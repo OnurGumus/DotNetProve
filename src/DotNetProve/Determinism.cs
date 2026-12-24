@@ -12,7 +12,8 @@ sealed partial class Proof
     {
         CheckElementName(type);
         if (PrimitiveRules.Integral(Primitive(type)) || Primitive(type) == "String" ||
-            EnumType(type) || FrameworkTime(type) || SingletonUnion(type)) return;
+            EnumType(type) || FrameworkTime(type) || SingletonUnion(type) ||
+            type == "System.Guid" && FrameworkGuid()) return;
         if (!active.Add(type))
             throw new Unsupported("[Deterministic] recursive record " + type);
         if (OpenName(type) is OptionType or MapType && ImmutableGraph(type))
@@ -162,6 +163,7 @@ sealed partial class Proof
         _secondCall = true;
         _secondInputStart = _inputs.Count;
         _staticInputs.Clear();
+        _readCounts.Clear();
         _measure = null;
         _measuredWhen = Cond.False;
         var pass = contracted ? new Pass { Where = Short(_self.Key), Result = FreshResult(resultType) } : null;

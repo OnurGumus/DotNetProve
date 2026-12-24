@@ -202,7 +202,7 @@ def format_tooltip(match):
             description = description.partition('. ')[0]
         if not description.endswith(('.', '?', '!')):
             description += '.'
-    elif signature.startswith(('Item:', 'ContainsKey:')):
+    elif signature.startswith(('Item:', 'ContainsKey:', 'Ticks:')):
         description = description.splitlines()[0]
     return result + f'<p>{html.escape(description)}</p>'
 

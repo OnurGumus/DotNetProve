@@ -124,18 +124,24 @@ object is allowed. Unsupported effects can leave the check skipped.
 
 Turn on `dotnetProve.fsharpPurity` to discover F# projects without proof annotations and
 check functions by convention. A record instance counts as an input, so this includes
-queries like `meter.Current()` and computed properties. Use `[<Impure>]` from Prove.fs
+queries like `meter.Current()` and computed properties. The convention leaves out helpers
+marked `[<OpaqueDeterministic>]`. Callers still report the assumption that the helper
+is pure, returns normally and gives repeatable results. Use `[<Impure>]` from Prove.fs
 to opt out of an inferred check. Other parameterless methods, functions taking `unit`, and functions
 returning `unit`, `Task`, `ValueTask` or `Async` are excluded. An explicit `[<Pure>]` still
 requests a check. See [purity examples](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-purity).
 
 ### Check determinism
 
-Use `[Deterministic]` in C# or `[<Deterministic>]` in F# on a pure static
-integer function. For example, `n + Offset` can return different results
-for the same `n` when a mutable static `Offset` changes between calls.
-The diagnostic shows both calls. Passing the offset as an explicit argument
-makes it part of the inputs that must stay the same.
+Use `[Deterministic]` in C# or `[<Deterministic>]` in F# on a static function.
+This checks purity and compares two calls with equal arguments. For example,
+`n + Offset` can return different results for the same `n` when a mutable static
+`Offset` changes between calls.
+[Clock and generator reads](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values)
+such as `DateTime.UtcNow` and `Random.Shared.Next()` can vary even within one call.
+A successful draw advances the generator and violates purity even if you discard it.
+The diagnostic shows what each call read and returned. Pass a recorded value as
+an argument to keep it the same in both calls.
 
 ### Compare two implementations
 

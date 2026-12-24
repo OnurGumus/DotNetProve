@@ -128,6 +128,9 @@ The runtime harness calls implementations directly.
 
 ## Reproduce
 
+The [input manifest](sources.json) includes a [documentation-only change
+to the shared annotations](../Transfer/README.md#reproduce) since the first run.
+
 From the repository root with Z3 on PATH or its absolute path in `Z3`,
 run the following commands. Run the summary even when evaluation exits 1.
 The runner returns a nonzero status if any case is unresolved or incorrect.

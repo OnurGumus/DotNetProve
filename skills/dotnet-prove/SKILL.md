@@ -11,7 +11,8 @@ description: >-
   concurrency, async races, deadlocks, Zero exception handling, collections,
   linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity inference,
   composition, partial application, list pipelines, folds,
-  closures and computation expressions. Use for contract discovery and
+  closures and computation expressions including FsToolkit.ErrorHandling
+  taskResult and asyncResult. Use for contract discovery and
   inference, equivalence, workflow reachability, opaque deterministic calls, mutation testing, MCP or diagnosing a failed,
   missing or skipped dotnet prove check.
 ---

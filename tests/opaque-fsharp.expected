@@ -22,4 +22,6 @@ ok   price (nint 32): proved (conditional on pure, total, deterministic Shipping
 ok   price (nint 64): proved (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 ok   change (nint 32): fails, as it must: violates [Pure]: writes to pre-existing memory at Shipping/Meter::set_Value IL_0002 when grams = 0 (0x0), meter = { Value = 0 } (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
 ok   change (nint 64): fails, as it must: violates [Pure]: writes to pre-existing memory at Shipping/Meter::set_Value IL_0002 when grams = 0 (0x0), meter = { Value = 0 } (conditional on pure, total, deterministic Shipping::fee(Shipping/Zone,Int32,String)Int32)
+ok   sameHash (nint 32): proved (deterministic) (conditional on pure, total, deterministic Shipping::fingerprint(String)String)
+ok   sameHash (nint 64): proved (deterministic) (conditional on pure, total, deterministic Shipping::fingerprint(String)String)
 exit 0

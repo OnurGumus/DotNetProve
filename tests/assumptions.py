@@ -34,12 +34,28 @@ for project, caller, callee in (("determinism", "Caller", "Constant"), ("determi
                for c in rows[callee]), rows
     assert all(c["status"] == "proved" and c["dependencies"] for c in rows[caller]), rows
 
+# A contract retry must still check the purity that its caller uses.
+rows = checks("determinism", "--only", "ReliesOnWrites", code=1)
+assert all(c["contractStatus"] == "refuted" for c in rows["Writes"]), rows
+assert all(c["status"] == "dependency_unproved" for c in rows["ReliesOnWrites"]), rows
+
+# A constant return cannot hide the state change from a discarded draw.
+rows = checks("determinism", "--only", "ReliesOnDraw", "--require-unconditional", code=1)
+assert all(c["status"] == "refuted" and "advances Random.Shared state" in c["message"]
+           for c in rows["DiscardDraw"]), rows
+assert all(c["status"] == "dependency_unproved" for c in rows["ReliesOnDraw"]), rows
+
 # Both attempts can stop at the same call. Report both verdicts and name the call once.
 for c in checks("determinism", "--only", "BothSkipped", code=1)["BothSkipped"]:
     assert c["status"] == c["contractStatus"] == "skipped" and not c["expectationMet"], c
     assert c["message"].count("System.Console::Read") == 1, c
 
 for flags in ((), ("--require-unconditional",)):
+    rows = checks("opaque-fsharp", "--only", "sameHash", *flags, code=1 if flags else 0)
+    for c in rows["sameHash"]:
+        assert c["status"] == "conditional" and c["expectationMet"] == (not flags), c
+        assert c["opaqueAssumptions"] == ["Shipping::fingerprint(String)String"], c
+
     rows = checks("determinism", "--only", "ViaAssumption", *flags, code=1)
     assert all(c["contractStatus"] == "conditional" and c["status"] == "skipped" for c in rows["Nonnegative"]), rows
     for c in rows["ViaAssumption"]:

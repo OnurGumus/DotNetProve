@@ -387,6 +387,12 @@ python3 -m unittest test_score
 CASE_SECONDS=15 QUERY_SECONDS=3 python3 run.py
 ```
 
+The recorded runs used `annotations/Prove.cs` with SHA-256
+`c5b931769ddbc87c321cfdb7061709fe50fdf839c499b9712946c5975dab27d4`.
+Commit `ae576cd` changed only the XML comment on `DeterministicAttribute`
+in that file. The transfer and holdout manifests now pin the revised file.
+All other input hashes remain unchanged.
+
 The runner verifies [frozen input hashes](baseline.json) including the two
 generated sources, runs all runtime controls and uses one optimized build per
 configuration. Each method calls only itself or framework code, so other edits
