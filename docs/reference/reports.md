@@ -68,6 +68,7 @@ Each entry in `checks`:
 | `signature` | The method, with its parameter and return types. |
 | `width` | The native integer width that the check assumed. |
 | `status` | The result, from the [table below](#statuses). |
+| `contractStatus` | The separate contract verdict when [determinism](../topics/side-effects.md#checking-determinism) was skipped. A caller can use a proved contract even when the method's overall status is `skipped`. |
 | `dependencies` | Other checks that this one relies on. |
 | `source` | The source position, when available. |
 | `problems` | Counterexample values, histories and source locations. |

@@ -156,15 +156,15 @@ sealed partial class Proof
 
     // Use the same storage key as ldfld. Inactive arms of an option or
     // Result contain arbitrary bits, not additional live object references.
-    IEnumerable<(Cond Active, Slot Part, Val Value)> DataReferences(int region, int offset, Slot slot)
+    IEnumerable<(Cond Active, Slot Part, Val Value)> DataReferences(int region, int offset, Slot slot,
+        ImmutableDictionary<int, string> memory)
     {
-        var empty = ImmutableDictionary<int, string>.Empty;
         var field = new RefV(region, Smt.Const((ulong)offset, 64));
         if (slot.Kind == 'o')
-            yield return (Cond.True, slot, LoadObjectReference(empty, field, slot.RequireType()));
+            yield return (Cond.True, slot, LoadObjectReference(memory, field, slot.RequireType()));
         else if (slot.Cases is { } cases && (cases.First?.Kind == 'o' || cases.Other.Kind == 'o'))
         {
-            var value = CaseValue(ReadCase(DataField(region, offset, slot, empty), slot, FieldLocation(empty, field)));
+            var value = CaseValue(ReadCase(DataField(region, offset, slot, memory), slot, FieldLocation(memory, field)));
             if (cases.First is { Kind: 'o' } first)
                 yield return (_s.Not(value.Second), first, value.RequireFirst());
             if (cases.Other.Kind == 'o') yield return (value.Second, cases.Other, value.Other);
@@ -217,7 +217,7 @@ sealed partial class Proof
                 }
                 if (slot.Kind == 'a')
                     throw new Unsupported("[StateMachine] array fields need an immutable representation");
-                foreach (var (active, part, value) in DataReferences(r, offset, slot))
+                foreach (var (active, part, value) in DataReferences(r, offset, slot, empty))
                     foreach (int child in ConstrainDataReference(active, part.RequireType(), value))
                         pending.Enqueue(child);
             }
@@ -229,6 +229,11 @@ sealed partial class Proof
         if (ConcreteTypes(type) == null || InvariantOf(type) != null)
             throw new Unsupported($"[StateMachine] needs a closed payload without a type invariant for {type}");
         if (value.Obj?.Beyond is { } beyond) throw new Unsupported(beyond);
+        return ConstrainInputReference(active, value);
+    }
+
+    int[] ConstrainInputReference(Cond active, Val value)
+    {
         var id = ObjectId(value)!;
         var valid = _s.Or(_s.Not(active), Smt.NullOf(value));
         var children = ObjectRegions(value);
@@ -389,7 +394,7 @@ sealed partial class Proof
                     {
                         if (IsStruct(slot))
                             possible = _s.And(possible, StructConstruction(DataField(r, offset, slot, empty), slot));
-                        foreach (var (active, _, child) in DataReferences(r, offset, slot))
+                        foreach (var (active, _, child) in DataReferences(r, offset, slot, empty))
                             possible = _s.And(possible, _s.Or(_s.Not(active), Constructible(child)));
                     }
                     checkedObjects[r] = possible;

@@ -23,8 +23,7 @@ sealed partial class Proof
     }
 
     bool ImmutableLeaf(string type) =>
-        FrameworkTime(type) || world.Enums.ContainsKey(type) || Primitive(type) is "Boolean" or "Char" or "Byte" or "SByte"
-            or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64" or "Single" or "Double" or "String";
+        FrameworkTime(type) || world.Enums.ContainsKey(type) || PrimitiveRules.Scalar(Primitive(type)) || Primitive(type) == "String";
 
     // A cycle is safe only after every outgoing edge has been checked.
     // A failed walk says nothing about the other nodes it visited.

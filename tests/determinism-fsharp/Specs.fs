@@ -16,3 +16,198 @@ let fixedOffset (n: int) =
 
 [<Deterministic>]
 let isEven (n: int) = n % 2 = 0
+
+open System
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+type Limits = { Last: int option }
+type Request = { Version: int }
+
+[<Pure; Deterministic>]
+let isOld (limits: Limits) (request: Request) : bool =
+    Contract.Ensures(limits.Last.IsSome || not (Contract.Result<bool>()))
+    match limits.Last with
+    | None -> false
+    | Some last -> request.Version <= last
+
+[<Prove>]
+let nothingIsOldAtFirst (request: Request) =
+    not (isOld { Last = None } request)
+
+[<Deterministic>]
+let fromRequest (request: Request) = { Last = Some request.Version }
+
+[<Deterministic>]
+let label (value: string option) =
+    match value with
+    | Some text -> text
+    | None -> "unknown"
+
+[<Deterministic>]
+let wrap (text: string) = Some text
+
+type Decision = Old | New
+
+[<Deterministic>]
+let decide (now: DateTimeOffset) (expires: DateTimeOffset) =
+    if now > expires then Old else New
+
+[<Deterministic>]
+let remember (versions: Map<string, int>) (key: string) (value: int) =
+    versions.Add(key, value)
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let unstableRecord () = { Last = Some offset }
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let unstableOption () = if offset = 0 then Some 0 else None
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let unstableString () = if offset = 0 then "A" else "B"
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let unstableDecision () = if offset = 0 then Old else New
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let unstableMap (versions: Map<int, int>) = versions.Add(0, offset)
+
+[<Deterministic; ProveFails "skipped: [Deterministic] cannot compare reference identity">]
+let sameObject (a: Request) (b: Request) = obj.ReferenceEquals(a, b)
+
+type Mutable = { mutable Value: int }
+type Wrapper = { Inner: Mutable }
+
+[<Deterministic; ProveFails "skipped: [Deterministic] unsupported or mutable type">]
+let readMutable (wrapper: Wrapper) = wrapper.Inner.Value
+
+[<Pure; Deterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let read (item: Mutable) =
+    Contract.Ensures(Contract.Result<int>() = item.Value)
+    item.Value
+
+[<Prove>]
+let useRead (n: int) = read { Value = n } = n
+
+type Envelope = { Request: Request; Name: string; Expires: DateTimeOffset option }
+
+[<Deterministic>]
+let envelope (version: int) (name: string) (expiry: DateTimeOffset option) =
+    { Request = { Version = version }; Name = name; Expires = expiry }
+
+[<Deterministic>]
+let freshOrOriginal (value: Request) =
+    if offset = 0 then value else { Version = value.Version }
+
+[<Deterministic>]
+let requestOption (request: Request option) = request
+
+[<Deterministic>]
+let sameMap (m: Map<int, string>) =
+    if offset = 0 then m.Add(1, "a").Add(2, "b") else m.Add(2, "b").Add(1, "a")
+
+[<Deterministic; ProveFails "skipped: [Deterministic] cannot compare reference identity">]
+let interned (s: string) = obj.ReferenceEquals(s, "known")
+
+[<Deterministic; ProveFails "skipped: [Deterministic] cannot compare reference identity">]
+let sameSome (a: int option) (b: int option) = obj.ReferenceEquals(a, b)
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedKey () = Map.empty.Add(offset, 42)
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let nullPayload () : string option = if offset = 0 then Some null else None
+
+[<Deterministic>]
+let atInstant (now: DateTimeOffset) = now
+
+type Flag = { Flag: bool }
+type Sign = Positive
+type Signed = { Sign: Sign }
+type Nested = { Child: Flag; Direction: Sign option }
+
+[<Deterministic>]
+let canonicalFlag (x: Flag) =
+    if offset = 0 then x.Flag else (if x.Flag then true else false)
+
+[<Deterministic>]
+let nestedFlag (x: Nested) = if offset = 0 then x.Child.Flag else (if x.Child.Flag then true else false)
+
+[<Deterministic>]
+let onlySign (x: Signed) = if offset = 0 then x.Sign else Positive
+
+[<Deterministic>]
+let nestedSign (x: Nested) =
+    if offset = 0 then x.Direction
+    elif x.Direction.IsSome then Some Positive
+    else None
+
+[<Deterministic>]
+let sameDate (m: Map<int, DateTime>) =
+    if offset = 0 || not (m.ContainsKey 0) then m else m.Add(0, m.[0])
+
+[<Deterministic>]
+let sameInstant (m: Map<int, DateTimeOffset>) =
+    if offset = 0 || not (m.ContainsKey 0) then m else m.Add(0, m.[0])
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let forwardedRecord (x: Request option) =
+    if offset = 0 then x else Some { Version = 1 }
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let forwardedField (x: Envelope) =
+    if offset = 0 then x.Request else { Version = 1 }
+
+type Native = { Value: nativeint; Size: unativeint }
+
+[<Deterministic>]
+let nativeRecord (x: Native) = { Value = x.Value; Size = x.Size }
+
+[<Deterministic>]
+let nativeOption (x: nativeint option) = x
+
+[<Deterministic>]
+let nativeMap (m: Map<nativeint, unativeint>) = m
+
+// A valid input can still distinguish the branches.
+type RecordedDecision = { Decision: Decision }
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedDecision (x: RecordedDecision) = if offset = 0 then x.Decision else Old
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedFlag (x: Flag) = if offset = 0 then x.Flag else false
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedInstant (m: Map<int, DateTimeOffset>) =
+    if offset = 0 || not (m.ContainsKey 0) then m else m.Add(0, DateTimeOffset.MinValue)
+
+[<Deterministic>]
+let stablePayload (x: Request option) =
+    if offset = 0 then x
+    else
+        match x with
+        | None -> None
+        | Some r -> Some { Version = r.Version }
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let forwardedNested (x: Request option option) =
+    if offset = 0 then x else Some (Some { Version = 1 })
+
+[<Deterministic>]
+let nestedPayload (x: Flag option option) =
+    match x with
+    | Some (Some f) when offset <> 0 -> Some (Some { Flag = if f.Flag then true else false })
+    | _ -> x
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedNested (x: Flag option option) =
+    match x with
+    | Some (Some f) when offset <> 0 -> Some (Some { Flag = not f.Flag })
+    | _ -> x
+
+[<Deterministic; ProveFails "skipped: collection value of type">]
+let recordMap (m: Map<int, Request>) = m
+
+[<Deterministic; ProveFails "skipped: collection value of type">]
+let optionMap (m: Map<int, int option>) = m

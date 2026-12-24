@@ -3,4 +3,50 @@ tests/determinism-fsharp/Specs.fs(7,26): error PROVE001: addOffset (nint 64): di
 ok   cancels (nint 64): proved (deterministic)
 ok   fixedOffset (nint 64): proved (deterministic)
 ok   isEven (nint 64): proved (deterministic)
+ok   isOld (nint 64): proved (deterministic)
+ok   nothingIsOldAtFirst (nint 64): proved (with the contracts of Stable::isOld)
+ok   fromRequest (nint 64): proved (deterministic)
+ok   label (nint 64): proved (deterministic)
+ok   wrap (nint 64): proved (deterministic)
+ok   decide (nint 64): proved (deterministic)
+ok   remember (nint 64): proved (deterministic)
+ok   unstableRecord (nint 64): fails, as it must: different results for the same arguments at Stable::unstableRecord when first call Stable::offset = 1 (0x1), second call Stable::offset = 0 (0x0)
+ok   unstableOption (nint 64): fails, as it must: different results for the same arguments at Stable::unstableOption when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   unstableString (nint 64): fails, as it must: different results for the same arguments at Stable::unstableString when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   unstableDecision (nint 64): fails, as it must: different results for the same arguments at Stable::unstableDecision when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   unstableMap (nint 64): fails, as it must: different results for the same arguments at Stable::unstableMap when versions.Count = 1, first call Stable::offset = 1 (0x1), second call Stable::offset = 0 (0x0)
+ok   sameObject (nint 64): skipped, as it must: [Deterministic] cannot compare reference identity for equal input values (when b is a)
+ok   readMutable (nint 64): skipped, as it must: [Deterministic] unsupported or mutable type Stable/Wrapper
+FAIL read (nint 64): skipped: [Deterministic] unsupported or mutable type Stable/Mutable (contract proved)
+tests/determinism-fsharp/Specs.fs(86,5): error PROVE001: read (nint 64): skipped: [Deterministic] unsupported or mutable type Stable/Mutable (contract proved)
+ok   useRead (nint 64): proved (with the contracts of Stable::read)
+ok   envelope (nint 64): proved (deterministic)
+ok   freshOrOriginal (nint 64): proved (deterministic)
+ok   requestOption (nint 64): proved (deterministic)
+ok   sameMap (nint 64): proved (deterministic)
+ok   interned (nint 64): skipped, as it must: [Deterministic] cannot compare reference identity for equal input values
+ok   sameSome (nint 64): skipped, as it must: [Deterministic] cannot compare reference identity for equal input values
+ok   changedKey (nint 64): fails, as it must: different results for the same arguments at Stable::changedKey when first call Stable::offset = -1 (0xFFFFFFFF), second call Stable::offset = 0 (0x0)
+ok   nullPayload (nint 64): fails, as it must: different results for the same arguments at Stable::nullPayload when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   atInstant (nint 64): proved (deterministic)
+ok   canonicalFlag (nint 64): proved (deterministic)
+ok   nestedFlag (nint 64): proved (deterministic)
+ok   onlySign (nint 64): proved (deterministic)
+ok   nestedSign (nint 64): proved (deterministic)
+ok   sameDate (nint 64): proved (deterministic)
+ok   sameInstant (nint 64): proved (deterministic)
+ok   forwardedRecord (nint 64): fails, as it must: different results for the same arguments at Stable::forwardedRecord when x = None, first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   forwardedField (nint 64): fails, as it must: different results for the same arguments at Stable::forwardedField when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1), x = { Request = Request#1, Name = null, Expires = None }, Request#1 = { Version = -2147483647 }
+ok   nativeRecord (nint 64): proved (deterministic)
+ok   nativeOption (nint 64): proved (deterministic)
+ok   nativeMap (nint 64): proved (deterministic)
+ok   changedDecision (nint 64): fails, as it must: different results for the same arguments at Stable::changedDecision when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1), x = { Decision = New }
+ok   changedFlag (nint 64): fails, as it must: different results for the same arguments (first call returned true, second call returned false) at Stable::changedFlag when first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1), x = { Flag = true }
+ok   changedInstant (nint 64): fails, as it must: different results for the same arguments at Stable::changedInstant when m.Count = 1, first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   stablePayload (nint 64): proved (deterministic)
+ok   forwardedNested (nint 64): fails, as it must: different results for the same arguments at Stable::forwardedNested when x = None, first call Stable::offset = 0 (0x0), second call Stable::offset = 1 (0x1)
+ok   nestedPayload (nint 64): proved (deterministic)
+ok   changedNested (nint 64): fails, as it must: different results for the same arguments at Stable::changedNested when x = Some (Some Flag#1), first call Stable::offset = -2147483648 (0x80000000), second call Stable::offset = 0 (0x0), Flag#1 = { Flag = false }
+ok   recordMap (nint 64): skipped, as it must: collection value of type Stable/Request
+ok   optionMap (nint 64): skipped, as it must: collection value of type Microsoft.FSharp.Core.FSharpOption`1<Int32>
 exit 1

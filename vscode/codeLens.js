@@ -69,11 +69,30 @@ function declaration(lines, method, fsharp) {
 const time = ms => ms === 0 ? '<1 ms' : ms + ' ms';
 const compact = s => s.length > 55 ? s.slice(0, 54) + '…' : s;
 
+// Older editor reports only carry the assumption in the display text.
+// Separate signatures at ", " (parameter lists use commas without spaces).
+function opaqueNames(group) {
+    const names = new Set();
+    for (const { result, proof } of group) {
+        const signatures = proof.opaqueAssumptions ??
+            /\(conditional on pure, total, deterministic (.+?)\)(?= \(|$)/.exec(result)?.[1].split(', ');
+        for (const signature of signatures ?? []) {
+            const name = /::([^()]+)\(/.exec(signature)?.[1];
+            if (name) names.add(name);
+        }
+    }
+    return [...names].sort();
+}
+
 function summary(group, showInputs) {
     const first = group[0];
     const kind = proofKind(first.proof, first.result);
     let title = labels[kind];
     if (kind === 'proved') title += ' · ' + time(group.reduce((sum, m) => sum + m.ms, 0));
+    if (kind === 'conditional' || kind === 'bounded') {
+        const helpers = opaqueNames(group);
+        if (helpers.length) title += ' · assumes ' + compact(helpers.join(', '));
+    }
     if (kind === 'bounded') {
         const limits = group.map(m => /^proved for spans up to (\d+)/.exec(m.result)).filter(Boolean);
         if (limits.length) title += ' · spans up to ' + Math.min(...limits.map(match => Number(match[1])));

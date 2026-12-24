@@ -315,7 +315,7 @@ if (editor) world.Editor = new(specs);
 var done = new List<ProofResult>();
 var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)>();
 ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver solver,
-    HashSet<MethodRef>? peers = null, ProofResult? previous = null, Trial trial = Trial.None)
+    HashSet<MethodRef>? peers = null, ProofResult? previous = null, Trial trial = Trial.None, bool skipDeterminism = false)
 {
     var id = world.Resolve(m, h).RequireDefinition();
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string? reason);
@@ -350,7 +350,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
-                    r < 0 ? null : receivers![r]);
+                    r < 0 ? null : receivers![r], skipDeterminism);
                 interpreted = candidate;
                 return candidate.Check(options);
             }
@@ -436,6 +436,16 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     catch (OperationCanceledException) when (deadline.IsCancellationRequested)
     {
         result = $"skipped: the {options.BudgetMs} ms --budget ended before this check finished";
+    }
+    // A skipped comparison says nothing about the contract. Start over
+    // with fresh proof state for every alias case, including all the usual
+    // dependency, assumption, vacuity and recursive checks.
+    if (proof.CheckingDeterministicContract && result.StartsWith("skipped: ", StringComparison.Ordinal)
+        && !deadline.IsCancellationRequested)
+    {
+        long spent = sw.ElapsedMilliseconds;
+        var contract = ProveMethod(m, h, width, solver, peers, previous, trial, skipDeterminism: true);
+        return contract with { DeterminismSkip = result, Ms = spent + contract.Ms };
     }
     // An unsupported instruction can interrupt a trial after an opaque
     // call but before its dependencies were collected.
@@ -695,7 +705,7 @@ static bool ExpectedFailure(ProofResult check)
             r.Contains(" = ", StringComparison.Ordinal) && inputs != null &&
             inputs.Any(value => value == r || value.StartsWith(r + " (", StringComparison.Ordinal))));
     if (expectsSkip)
-        return check.Result.StartsWith(skip, StringComparison.Ordinal) && Matches(check.Result[skip.Length..]);
+        return check.ReportedResult.StartsWith(skip, StringComparison.Ordinal) && Matches(check.ReportedResult[skip.Length..]);
     bool dependency = check.Result.StartsWith("relies on ", StringComparison.Ordinal);
     bool allMatch = reason != null && (dependency ? Matches(check.Result) :
         check.Found.Count != 0 && check.Found.All(f => f.Failure != null && Matches(f.Failure, f.Inputs)));
@@ -713,8 +723,11 @@ static bool ExpectedFailure(ProofResult check)
     // a counterexample.
     // A reason "skipped: ..." says what the prover can't decide: the spec
     // must be skipped for it, never proved.
-    bool ok = d.MustFail ? ExpectedFailure(d) : d.Result.StartsWith("proved");
-    string result = d.Result;
+    string result = d.ReportedResult;
+    bool ok = d.MustFail ? ExpectedFailure(d) : result.StartsWith("proved");
+    if (d.DeterminismSkip is { } skip && skip != d.Result)
+        result += d.Result.StartsWith("proved") ? $" (contract {d.Result})"
+            : skip.Contains("[Deterministic]") ? $" ({skip})" : $" ([Deterministic] {skip})";
     if (d.ReachStatus is { } reach)
     {
         ok = d.ReachWitness != null;
@@ -808,8 +821,8 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
         Console.WriteLine("PROVE_EDITOR " + JsonSerializer.Serialize(new {
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
-            bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines,
-            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count + d.Trusted.Count + d.Unverified.Count, ok, d.MustFail, d.Result), ok
+            bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines, opaqueAssumptions = d.Opaque.Order(),
+            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count + d.Trusted.Count + d.Unverified.Count, ok, d.MustFail, d.ReportedResult), ok
         }));
     }
     foreach (string replay in d.Replays)
@@ -888,6 +901,10 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
+    // Result is the verdict callers depend on. The method's own report
+    // must still fail if only its contract could be established.
+    public string? DeterminismSkip { get; init; }
+    public string ReportedResult => DeterminismSkip != null && Result.StartsWith("proved") ? DeterminismSkip : Result;
     public string? ReachWitness { get; init; }
     public string? ReachStatus => Result == "proved" && Ref.M.HasAttribute(Ref.H, "ReachableAttribute")
         ? ReachWitness == null ? "unreachable" : "reachable" : null;
@@ -2410,7 +2427,10 @@ sealed partial class Proof
         return v;
     }
 
-    public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None, string? derived = null)
+    public bool CheckingDeterministicContract { get; private set; }
+
+    public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None,
+        string? derived = null, bool skipDeterminism = false)
     {
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
@@ -2504,12 +2524,14 @@ sealed partial class Proof
             return;
         if (m.Attribute(h, "EquivalentToAttribute", out string? reference))
             _equivalentTo = ResolveReference(self, reference, sig);
-        _deterministic = m.HasAttribute(h, "DeterministicAttribute");
-        if (_deterministic) CheckComparisonSignature(self, sig, "Deterministic");
+        bool wantsDeterminism = m.HasAttribute(h, "DeterministicAttribute");
+        _deterministic = wantsDeterminism && !skipDeterminism;
+        CheckingDeterministicContract = _deterministic && Contracts(self).Has;
+        if (_deterministic) CheckComparisonSignature(self, sig, Comparison.Deterministic);
         // [ProveFails] alone denotes a negative spec. With [NoThrow] a
         // false return is legal unless [Prove] also checks the result.
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
-            !noThrow && !TypedThrows && !_deterministic && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
+            !noThrow && !TypedThrows && !wantsDeterminism && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
         // A spec of another type is checked only for what fails on the way.
         bool managedTask = marked && TaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
@@ -2881,6 +2903,7 @@ sealed partial class Proof
                 if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
             }
         ConstrainChoiceInputs();
+        if (_valueInputs) ConstrainDeterministicInputs(args, mem);
         // Direct arguments of an exact class have the same readonly facts
         // as objects reached through fields. Replay once per alias group,
         // after its layout is settled. A receiver may still be unfinished.
@@ -9572,6 +9595,11 @@ sealed partial class Proof
                     _ => throw new Unsupported("comparing a reference with null by " + op),
                 };
             }
+            // The two executions share a representative of each immutable
+            // value. Equal values need not preserve reference sharing.
+            if (_valueInputs && (a.Option != null || b.Option != null || a.Span != null || b.Span != null ||
+                a.Ref != null || b.Ref != null || a.Obj != null || b.Obj != null))
+                throw new Unsupported("[Deterministic] cannot compare reference identity for equal input values");
             if (op == "=" && a.Table is { HashSetKey: not null } left && b.Table is { HashSetKey: not null } right)
             {
                 Cond x = Smt.NullOf(a), y = Smt.NullOf(b);

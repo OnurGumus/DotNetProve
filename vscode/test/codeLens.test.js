@@ -73,6 +73,24 @@ test('a conditional target prevents a full proof lens across targets', () => {
     assert.equal(methodGroups(source, false, methods)[0].title, 'Conditional · 2 checks');
 });
 
+test('opaque helpers are named once across widths with full assumptions on hover', () => {
+    const prefix = 'proved (with the contracts of My.Long.Rules::isOld) (conditional on pure, total, deterministic ';
+    const hash = 'My.Long.Rules::hash(String)String';
+    const first = method(prefix + hash + ')', true);
+    const second = method(prefix + hash + ', Other::zone(Int32,Boolean)Int32) (conditional on an Assume)', true);
+    second.proof.width = 32;
+    assert.equal(methodGroups(source, false, [first])[0].title, 'Conditional · assumes hash');
+    const [group] = methodGroups(source, false, [first, second]);
+    assert.equal(group.title, 'Conditional · assumes hash, zone · 2 checks');
+    assert.ok(group.tooltip.includes(second.result));
+    assert.ok(group.details.includes(first.result));
+    const row = { name: 'Next', method: 'Ops::Next(Int32)Int32', file: 'Ops.cs', line: 5, width: 64,
+        ok: true, proved: false, result: 'proved', opaqueAssumptions: [hash] };
+    const methods = [];
+    parseReport('PROVE_EDITOR ' + JSON.stringify(row), '/app/Demo.csproj', [], 'key', methods);
+    assert.equal(methodGroups(source, false, methods)[0].title, 'Conditional · assumes hash');
+});
+
 test('a proof without debug symbols still counts and does not create a lens', () => {
     const proofs = [], methods = [];
     const line = 'PROVE_EDITOR ' + JSON.stringify({ ok: true, proved: true, name: 'Next', method: 'Ops::Next', result: 'proved' });

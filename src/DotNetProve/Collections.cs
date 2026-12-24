@@ -258,6 +258,13 @@ sealed partial class Proof
     Val TableValue(Val value, Slot slot, State st) => slot.Kind == 't'
         ? StringIdToStore(value, st.Path) : StoreTo(value, slot);
 
+    Val ReadTableValue(string entry, Slot slot)
+    {
+        if (slot.Kind == 't') return StringOf(_s.Name($"((_ extract 31 0) {entry})", 32));
+        int bits = TableRules.EntryBits(slot.Type == "Boolean", slot.Bits);
+        return ReadScalar(_s.Name($"((_ extract {bits - 1} 0) {entry})", bits), slot);
+    }
+
     Cond ContainsEntry(string entry) => _s.Name($"(= ((_ extract 64 64) {entry}) #b1)");
 
     string ChangeTable(string version, Val k, Cond found, Val? value, bool tryAdd = false)
@@ -398,9 +405,7 @@ sealed partial class Proof
         if (TableRules.ReadsValue(op, argc))
         {
             if (valueSlot == null) throw new Unsupported("collection member " + key);
-            int bits = TableRules.EntryBits(valueSlot.Type == "Boolean", valueSlot.Bits);
-            Val value = valueSlot.Kind == 't' ? StringOf(_s.Name($"((_ extract 31 0) {entry})", 32))
-                : ReadScalar(_s.Name($"((_ extract {bits - 1} 0) {entry})", bits), valueSlot);
+            Val value = ReadTableValue(entry, valueSlot);
             if (op is "get_Item" or "Find")
             {
                 Guard(found, "looks up a missing key");

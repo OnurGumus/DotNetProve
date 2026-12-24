@@ -16,12 +16,32 @@ tests/determinism/Specs.cs(56,9): error PROVE001: LateAssumption (nint 64): an A
 ok   Weak (nint 64): proved
 FAIL ByWeakContract (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
 tests/determinism/Specs.cs(62,41): error PROVE001: ByWeakContract (nint 64): skipped: contracts or loop invariants allow different results for the same arguments
-FAIL Unsupported (nint 64): skipped: [Deterministic] needs a static, non-generic method with integer or Boolean parameters and result
-tests/determinism/Specs.cs(65,44): error PROVE001: Unsupported (nint 64): skipped: [Deterministic] needs a static, non-generic method with integer or Boolean parameters and result
+FAIL Unsupported (nint 64): skipped: [Deterministic] unsupported or mutable type Double
+tests/determinism/Specs.cs(65,44): error PROVE001: Unsupported (nint 64): skipped: [Deterministic] unsupported or mutable type Double
 FAIL Both (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::Both when first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
 tests/determinism/Specs.cs(68,26): error PROVE001: Both (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::Both when first call Stable::Offset = 1 (0x1), second call Stable::Offset = 0 (0x0)
 ok   Strong (nint 64): proved
 ok   ByStrongContract (nint 64): proved (deterministic) (with the contracts of Stable::Strong)
 FAIL Branches (nint 64): different results for the same arguments (first call returned 1, second call returned 2) at Stable::Branches when first call Stable::enabled = true, second call Stable::enabled = false
 tests/determinism/Specs.cs(82,9): error PROVE001: Branches (nint 64): different results for the same arguments (first call returned 1, second call returned 2) at Stable::Branches when first call Stable::enabled = true, second call Stable::enabled = false
+FAIL Constant (nint 64): skipped: [Deterministic] unsupported or mutable type Double (contract proved)
+tests/determinism/Specs.cs(92,9): error PROVE001: Constant (nint 64): skipped: [Deterministic] unsupported or mutable type Double (contract proved)
+ok   Caller (nint 64): proved (with the contracts of Independent::Constant)
+FAIL Broken (nint 64): breaks its Ensures (IL_0009) at Independent::Broken when value = 0 (skipped: [Deterministic] unsupported or mutable type Double)
+tests/determinism/Specs.cs(102,9): error PROVE001: Broken (nint 64): breaks its Ensures (IL_0009) at Independent::Broken when value = 0
+FAIL Blocked (nint 64): relies on the contract of Independent::Broken, which is not proved
+tests/determinism/Specs.cs(107,49): error PROVE001: Blocked (nint 64): relies on the contract of Independent::Broken, which is not proved
+FAIL Transitive (nint 64): relies on the contract of Independent::Broken, which is not proved (skipped: [Deterministic] unsupported or mutable type Double)
+tests/determinism/Specs.cs(112,9): error PROVE001: Transitive (nint 64): relies on the contract of Independent::Broken, which is not proved (skipped: [Deterministic] unsupported or mutable type Double)
+FAIL StillBlocked (nint 64): relies on the contract of Independent::Transitive, which is not proved
+tests/determinism/Specs.cs(117,54): error PROVE001: StillBlocked (nint 64): relies on the contract of Independent::Transitive, which is not proved
+FAIL Nonnegative (nint 64): skipped: [Deterministic] unsupported or mutable type Double (contract proved) (conditional on the Assume in Conditional::Nonnegative IL_0017)
+tests/determinism/Specs.cs(125,9): error PROVE001: Nonnegative (nint 64): skipped: [Deterministic] unsupported or mutable type Double (contract proved) (conditional on the Assume in Conditional::Nonnegative IL_0017)
+ok   ViaAssumption (nint 64): proved (with the contracts of Conditional::Nonnegative) (conditional on the Assume in Conditional::Nonnegative IL_0017)
+ok   Weak (nint 64): proved
+FAIL WeakComparison (nint 64): skipped: contracts or loop invariants allow different results for the same arguments (contract proved)
+tests/determinism/Specs.cs(138,9): error PROVE001: WeakComparison (nint 64): skipped: contracts or loop invariants allow different results for the same arguments (contract proved)
+ok   ViaWeakComparison (nint 64): proved (with the contracts of Conditional::WeakComparison)
+FAIL BothSkipped (nint 64): skipped: a call to System.Console::Read()Int32, not in the assemblies given
+tests/determinism/Specs.cs(151,9): error PROVE001: BothSkipped (nint 64): skipped: a call to System.Console::Read()Int32, not in the assemblies given
 exit 1
