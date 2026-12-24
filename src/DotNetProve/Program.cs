@@ -4514,6 +4514,12 @@ sealed partial class Proof
     // null. The method's own stores are checked against that too (Stfld).
     ImmutableDictionary<int, string> AwaitHavoc(ImmutableDictionary<int, string> mem)
     {
+        // A restarted loop uses an earlier snapshot, but ObjectFrom can
+        // select objects allocated since then, even on another path. Give
+        // those objects arbitrary memory with the same required fields.
+        for (int k = 0; k < _regions.Count; k++)
+            if (_regions[k] is { IsObject: true, PreExisting: false } && !mem.ContainsKey(k))
+                mem = mem.Add(k, Initial(k));
         var after = Havoc(mem);
         foreach (var (region, fn) in after)
             if (mem.GetValueOrDefault(region) != fn && _regions[region].IsObject)

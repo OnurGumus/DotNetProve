@@ -749,3 +749,42 @@ sealed class StockIndex
         if (Stock > 0) Save(Stock);
     }
 }
+
+sealed class BatchLoop
+{
+    sealed class Item { }
+    sealed class Batch
+    {
+        public Item Child = new();
+        public Item? Optional = null;
+    }
+
+    Batch batch = new();
+    static Task Pause() => Task.CompletedTask;
+
+    [Prove]
+    public async Task<bool> RequiredChild(int limit)
+    {
+        int sent = 0;
+        while (sent < limit)
+        {
+            batch = new Batch();
+            sent++;
+            await Pause();
+        }
+        return batch.Child != null;
+    }
+
+    [ProveFails("returns false")]
+    public async Task<bool> OptionalChild(int limit)
+    {
+        int sent = 0;
+        while (sent < limit)
+        {
+            batch = new Batch();
+            sent++;
+            await Pause();
+        }
+        return limit <= 0 || batch.Optional != null;
+    }
+}
