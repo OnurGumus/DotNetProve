@@ -53,7 +53,7 @@ namespace System
 
 namespace System.Runtime
 {
-    public static class CatchFrames
+    public static partial class CatchFrames
     {
 #if WASI_RECOVERY
         internal static bool SupportsWasmExceptions() => true;

@@ -369,13 +369,31 @@ If you don't use it, you can skip the rest of this page.
 Linux, WebAssembly or .NET itself. Check each target with its own core library
 and SDK references, because the same code can behave differently.
 
-Native Zero programs never run ordinary `catch` handlers. The prover therefore
-skips the [handler checks](#catching-exceptions) on ZeroCore, the core library
-of native targets. The SDK's `dotnet` target uses .NET handling.
+The SDK's `dotnet` target uses .NET handling. On a native target you can
+use `Catch.Run` or `Catch.RunAsync`. Each takes a **callback**, the function
+to run, and gives you the exception as a value.
 
-To recover from an exception on a native target, use the SDK's `Catch.Run` or
-`Catch.RunAsync`. Both take a **callback**, the function to run, and give you the
-exception as a value.
+### Checking generated Zero handlers
+
+With an SDK that supports `ZeroExceptionHandling`, enabling this option
+rewrites synchronous handlers into calls to `Catch.ProtectRegion`. The SDK
+keeps the local variables and arguments in a stack frame. For example, if
+a method sets a counter to 2 and then throws, the catch sees 2. A generated
+finally can update the counter again before a rethrow reaches an outer catch.
+
+Build the native executable first. Give the prover the rewritten assembly
+under `obj/Release/zero03/<target>/reflection/`, the target's
+`System.Private.CoreLib.dll` with `--corelib`, and its `BflatLib.dll` with
+`--ref`. The compiler's original assembly still contains ordinary exception
+clauses, which the prover skips on ZeroCore.
+
+The prover checks the generated instructions for each path, including type
+tests, writes before a throw, rethrows and finally blocks. It checks that
+the SDK forwards the callback and state to the native recovery call and
+returns the exception from the same frame. Unrecognized wrapper code
+leaves the check open. A proof of a handler's result does not establish
+native stack layout, lock release or arena cleanup. Treat checks that need
+the address of a frame field or an unsupported callback as unresolved.
 
 ### Recovering with Zero Catch.Run
 

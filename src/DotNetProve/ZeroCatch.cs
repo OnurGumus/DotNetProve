@@ -10,9 +10,9 @@ sealed partial class Proof
 
     // The SDK references BflatLib on ZeroCore. On .NET, it either references
     // ZeroLib or compiles the SDK source directly into the C# application.
-    bool ZeroRun(Callee call)
+    bool ZeroRun(Callee call, bool region = false)
     {
-        if (call.HasThis || call.Key is not (CatchAction or CatchFunc or CatchState or CatchAsync)
+        if (call.HasThis || (region ? call.Key != ProtectRegion : call.Key is not (CatchAction or CatchFunc or CatchState or CatchAsync))
             || call.Def is not { } method) return false;
         Module m = method.M;
         if (call.ReferencedAssembly is { } assembly)
@@ -26,6 +26,8 @@ sealed partial class Proof
             return false;
 
         // Require the SDK's trampoline implementation, not just the public name.
+        if (region)
+            return UsesZeroCore() && RegionForwarder(method, resume: false);
         var md = m.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0) return false;
         var calls = Calls(m, m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader());
@@ -37,11 +39,18 @@ sealed partial class Proof
                 && m.R.GetMethodDefinition(move.H).RelativeVirtualAddress is > 0 and var body
                 && Calls(m, m.Pe.GetMethodBody(body).GetILReader()).Any(inner =>
                     inner.Target is { } target && Short(target.Key) is "Catch::Run" or "Catch/BclScope::RunAsync"));
-        return calls
-            .Any(c => c.Target?.Def is { } invoke && invoke.M == m && Short(invoke.Key) == "Catch::Invoke"
-                && m.R.GetMethodDefinition(invoke.H).RelativeVirtualAddress is > 0 and var rva
-                && Calls(m, m.Pe.GetMethodBody(rva).GetILReader())
-                    .Any(inner => inner.Target != null && Short(inner.Target.Key) == "System.Runtime.CatchFrames::Run"));
+        return calls.Any(c => c.Target?.Def is { } invoke && invoke.M == m && Short(invoke.Key) == "Catch::Invoke"
+            && CallsRuntime(invoke, "System.Runtime.CatchFrames::Run", throughRecover: true));
+    }
+
+    bool CallsRuntime(MethodRef method, string target, bool throughRecover = false)
+    {
+        var m = method.M;
+        int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
+        return rva != 0 && Calls(m, m.Pe.GetMethodBody(rva).GetILReader()).Any(c =>
+            c.Target != null && (Short(c.Target.Key) == target || throughRecover && c.Target.Def is { } recover
+                && recover.M == m && Short(recover.Key) == "Catch::Recover"
+                && (UsesZeroCore() ? ForwardsRecovery(recover) : CallsRuntime(recover, target))));
     }
 
     // WASI and several native targets all use 32-bit words. Read the
@@ -65,7 +74,8 @@ sealed partial class Proof
     bool ZeroWasm() => UsesZeroCore() && (world.ZeroTargets == "wasm" || (ZeroPlatformConstant("IsWasi")
         ?? throw new Unsupported("cannot establish this ZeroCore target's Catch.Run behavior")));
 
-    void RunCatch(Callee call, string[] types, Frame f, State st, int pc, int next, Action<State> add, bool awaiting = false)
+    void RunCatch(Callee call, string[] types, Frame f, State st, int pc, int next, Action<State> add,
+        bool awaiting = false, ZeroCall? region = null)
     {
         bool async = call.Key == CatchAsync;
         string name = async ? "Catch.RunAsync" : "Catch.Run";
@@ -101,7 +111,7 @@ sealed partial class Proof
         if (signature.Header.IsInstance != (d.Target != null) || signature.GenericParameterCount != 0
             || (async ? TaskResult(signature.ReturnType) == null : signature.ReturnType != (result ? types[0] : "Void"))
             || (state ? signature.ParameterTypes is not [var arg] || arg != types[0] + "&"
-                      : signature.ParameterTypes.Length != 0))
+                      : region != null ? signature.ParameterTypes is not ["Void*"] : signature.ParameterTypes.Length != 0))
             throw new Unsupported("Catch.Run callback signature");
         var contract = Contracts(d.Fn);
         if (contract.Has && (contract.GuardEnd == 0 || contract.GuardEnd != contract.BlockEnd || PreservedInvariant(d.Fn) != null))
@@ -113,11 +123,12 @@ sealed partial class Proof
         // The error, the out value and the memory version must travel together.
         // The state overload keeps writes even on the exceptional path.
         f.CatchResults = true;
-        void Complete(Cond path, ImmutableDictionary<int, string> memory, Val? value, string? error)
+        void Complete(Cond path, ImmutableDictionary<int, string> memory, Val? value, string? error, ZeroFrame? frame = null)
         {
             if (path.K == false) return;
             var resume = st.Fork(next, path);
             resume.Mem = memory;
+            if (region != null) resume.Zero = frame ?? throw new Unsupported("missing Zero frame");
             if (result)
                 Store(resume, address!.Ref!, value ?? ZeroScalar(slot!), slot!.Bits / 8, f, pc, slot);
             var outcome = error == null ? NullLiteral with { CaughtType = "" }
@@ -137,14 +148,14 @@ sealed partial class Proof
             if (firmware && error is "System.NullReferenceException" or "System.DivideByZeroException" or "System.OverflowException"
                 && Feasible(path))
                 throw new Unsupported("Catch.Run cannot assume processor fault recovery on UEFI");
-            Complete(path, failed.Mem, null, error);
+            Complete(path, failed.Mem, null, error, region?.Current);
         }
 
         var previous = _catchSite;
         _catchSite = new([], st, add, previous, Recover);
         try
         {
-            var args = state ? DelegateArgs(d, address!) : DelegateArgs(d);
+            Val[] args = region != null ? [FrameAddress] : state ? DelegateArgs(d, address!) : DelegateArgs(d);
             if (async)
             {
                 foreach (var ret in RunZeroTask(d.Fn, args, st.Path, st.Mem, f.ChecksAt(pc)))
@@ -163,8 +174,8 @@ sealed partial class Proof
                 }
                 return;
             }
-            foreach (var ret in Run(d.Fn, args, [], st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true))
-                Complete(ret.Path, ret.Mem, result ? ret.RequireValue() : null, null);
+            foreach (var ret in Run(d.Fn, args, [], st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true, regionCall: region))
+                Complete(ret.Path, ret.Mem, result ? ret.RequireValue() : null, null, ret.Zero);
         }
         finally { _catchSite = previous; }
     }

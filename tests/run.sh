@@ -118,6 +118,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
         python3 "$root/tests/workflow-preservation.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$name"
     fi
     if [ "$name" = zero ]; then
+        bash "$root/tests/zero-regions/portable/check.sh" "$work/tool/DotNetProve.dll" "$work/regions"
         # Reject wrappers that ignore the offset or return an empty span for the full array.
         dotnet build "$root/tests/zero-lib" "${build[@]}" -p:DefineConstants=IGNORE_START \
             --artifacts-path "$work/offset-build" -o "$work/offset" > "$work/build.log" 2>&1 \
