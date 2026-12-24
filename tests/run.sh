@@ -712,6 +712,14 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     fi
     if [ "$name" = functions-fsharp ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
+        # A 65,534-byte array and the one-reference capture need 65,536 bytes.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only liveCapture --widths 16 --report text \
+            > "$work/live-capture.txt" || code=$?
+        if [ "$code" -ne 1 ] || ! grep -Fq "FAIL liveCapture (nint 16): keeps arrays live beyond the target address space" "$work/live-capture.txt"; then
+            cat "$work/live-capture.txt"
+            exit 1
+        fi
         # A single culture component can occupy the whole 16-bit string.
         for spec in longSign longDecimalSeparator longDoubleSeparator; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 16 --report text \

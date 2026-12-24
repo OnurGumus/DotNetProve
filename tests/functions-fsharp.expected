@@ -32,6 +32,12 @@ ok   arrayComponents (nint 32): proved
 ok   arrayComponents (nint 64): proved
 ok   escapedCapture (nint 32): skipped, as it must: an F# interpolation capture used outside its initializer
 ok   escapedCapture (nint 64): skipped, as it must: an F# interpolation capture used outside its initializer
+ok   liveCapture (nint 32): proved
+ok   liveCapture (nint 64): proved
+ok   cachedBoolean (nint 32): proved
+ok   cachedBoolean (nint 64): proved
+ok   singletonConcat (nint 32): proved
+ok   singletonConcat (nint 64): proved
 ok   listScore (nint 32): proved
 ok   listScore (nint 64): proved
 ok   arrayScore (nint 32): proved

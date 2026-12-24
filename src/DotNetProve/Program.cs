@@ -10479,7 +10479,7 @@ sealed partial class Proof
             {
                 if (Allocates(st, "new array", f, pc)) return;
                 var element = MetadataTokens.EntityHandle(r.ReadInt32());
-                if (StartInterpolation(m, element, st)) { Next(); return; }
+                if (StartInterpolation(m, element, st, method, pc)) { Next(); return; }
                 Val array = NewArray(st, Subst(m.TypeName(element), f.TypeArgs), Pop(), method, pc);
                 InitializeArrayData(m, f, st, pc, element, array, ref r);
                 Push(array);
@@ -11142,7 +11142,7 @@ sealed partial class Proof
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 var boxed = MetadataTokens.EntityHandle(r.ReadInt32());
-                if (CaptureHole(m, boxed, st, ref r)) { Next(); return; }
+                if (CaptureHole(m, boxed, st, method, pc, ref r)) { Next(); return; }
                 string type = Subst(m.TypeName(boxed), f.TypeArgs);
                 if (BoxPreservesReference(type))
                 {
@@ -12197,6 +12197,15 @@ sealed partial class Proof
                 if (array.Strings is not { Region: >= 0, Length.K: <= 64 } seq || Smt.NullOf(array).K != false)
                     throw new Unsupported("String.Concat requires a fresh string array of known length up to 64");
                 UseArray(st, seq.Region, method, pc);
+                if (seq.Length.K == 1)
+                {
+                    // A singleton preserves even a non-interned empty string.
+                    var at = new RefV(seq.Region, StringOffset(Smt.Const(0, 32)));
+                    Val id = LoadMem(st.Mem, at, StringIdBytes);
+                    Val empty = StringIdOf(LiteralString(""))!;
+                    stack.Add(StringOf(_s.Ite(_s.NonZero(id), id, empty)) with { Null = null });
+                    return true;
+                }
                 var parts = new Val[seq.Length.K.Value];
                 for (int i = 0; i < parts.Length; i++)
                 {

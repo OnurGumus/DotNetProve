@@ -111,3 +111,9 @@ try
     check "oversized double separator" (formattedLength 1.5 = 32769)
 finally
     System.Globalization.CultureInfo.CurrentCulture <- originalCulture
+
+check "live capture" (Interpolation.liveCapture ())
+for b in [true; false] do
+    check "cached Boolean text" (Interpolation.cachedBoolean b)
+for text in [null; ""; "x"] do
+    check "singleton concatenation" (Interpolation.singletonConcat text)

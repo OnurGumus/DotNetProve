@@ -4,11 +4,11 @@ using System.Reflection.Metadata.Ecma335;
 
 // Only the compiler's temporary capture array. Argument expressions still
 // run as ordinary IL, including calls, branches and arithmetic checks.
-sealed record Interpolation(string[] Literals, ImmutableArray<(string Type, Val Value)> Holes);
+sealed record Interpolation(int Region, string[] Literals, ImmutableArray<(string Type, Val Value)> Holes);
 
 sealed partial class Proof
 {
-    bool StartInterpolation(Module m, EntityHandle element, State st)
+    bool StartInterpolation(Module m, EntityHandle element, State st, MethodRef method, int pc)
     {
         var stack = st.Stack;
         if (!m.IsFSharp || stack.Count < 2 || stack[^1].K is not ulong count || UsesZeroCore() ||
@@ -32,7 +32,15 @@ sealed partial class Proof
         }
         if (count == 0 || count != (ulong)literals.Count) return false;
         literals.Add(format[start..].Replace("%%", "%"));
-        stack[^1] = new Val("interpolation", 0, null) { Format = new(literals.ToArray(), []) };
+        // The object[] stays live while the holes run. Only its storage
+        // needs a region, since the initializer cannot expose the array.
+        int region = _regions.Count;
+        int stride = StorageLayout.ReferenceBytes(nativeWidth);
+        Val length = Smt.Const(count, 32);
+        CheckPayload(st, length, stride, method, pc);
+        StartArray(st, region, length, stride);
+        _regions.Add(new("F# interpolation capture", ScaledBytes(length, stride), Logical: true));
+        stack[^1] = new Val("interpolation", 0, null) { Format = new(region, literals.ToArray(), []) };
         return true;
     }
 
@@ -65,7 +73,7 @@ sealed partial class Proof
         return true;
     }
 
-    bool CaptureHole(Module m, EntityHandle boxed, State st, ref BlobReader next)
+    bool CaptureHole(Module m, EntityHandle boxed, State st, MethodRef method, int pc, ref BlobReader next)
     {
         var stack = st.Stack;
         if (stack.Count < 5 || stack[^3].Format is not { } format) return false;
@@ -77,6 +85,7 @@ sealed partial class Proof
             !FrameworkType(m, boxed, type))
             throw new Unsupported("an unrecognized F# interpolation capture");
 
+        UseArray(st, format.Region, method, pc);
         Val value = stack[^1];
         // Formatting starts only after every argument has been evaluated.
         if (type is not ("System.String" or "System.Boolean") && !NumericFormat(type))
@@ -105,6 +114,7 @@ sealed partial class Proof
                 "Microsoft.FSharp.Core.ExtraTopLevelOperators::PrintFormatToString" + signature))
             throw new Unsupported("an unrecognized F# interpolation printer");
 
+        UseArray(st, format.Region, f.Method, pc);
         var parts = new Val[2 * format.Holes.Length + 1];
         for (int i = 0; i < format.Holes.Length; i++)
         {
@@ -179,7 +189,9 @@ sealed partial class Proof
         var t = LiteralString("True");
         var f = LiteralString("False");
         string bytes = _s.MemFn($"(ite {yes.Smt} ({_constantMem[t.Span!.Mem]} a) ({_constantMem[f.Span!.Mem]} a))");
-        return FormattedText(_s.Ite(yes, t.Span.Length, f.Span.Length), bytes);
+        // Boolean.ToString returns one of the two cached strings.
+        Val id = _s.Ite(yes, StringIdOf(t)!, StringIdOf(f)!);
+        return FormattedText(_s.Ite(yes, t.Span.Length, f.Span.Length), bytes, id);
     }
 
     Val NumberText(Val number, string type, State st, Frame f, int pc, bool invariant)
@@ -236,12 +248,12 @@ sealed partial class Proof
         return CheckedText(length);
     }
 
-    Val FormattedText(Val length, string bytes)
+    Val FormattedText(Val length, string bytes, Val? id = null)
     {
         int region = _regions.Count;
         _regions.Add(new("formatted value", _s.Binary("bvmul", _s.Resize(length, 64, false), Smt.Const(2, 64))));
         _constantMem[region] = bytes;
         _stringMem.Add(region);
-        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), length, 2));
+        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), length, 2, id));
     }
 }

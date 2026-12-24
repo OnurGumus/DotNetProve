@@ -98,3 +98,32 @@ let escapedCapture (n: int) =
     let text = sprintf (PrintfFormat<string, unit, string, string, int>(
         "%P()", expose [| box n |], Unchecked.defaultof<_>))
     text.Length > 0
+
+[<Prove>]
+let liveCapture () =
+    let data = Array.zeroCreate<byte> 65534
+    let text = sprintf (PrintfFormat<string, unit, string, string, byte>(
+        "%P()", [| box data.[0] |], Unchecked.defaultof<_>))
+    text.Length = 1
+
+type Message = { Text: string }
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let save text = { Text = text }
+
+[<Prove>]
+let cachedBoolean (b: bool) =
+    let text = string b
+    let saved = save text
+    let expected = if b then "True" else "False"
+    obj.ReferenceEquals(text, expected) && obj.ReferenceEquals(saved.Text, expected)
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let concat (parts: (string | null)[]) = System.String.Concat parts
+
+[<Prove>]
+let singletonConcat (value: string | null) =
+    let text = concat [| value |]
+    let saved = save text
+    let expected: string | null = if isNull value then "" else value
+    obj.ReferenceEquals(text, expected) && obj.ReferenceEquals(saved.Text, expected)
