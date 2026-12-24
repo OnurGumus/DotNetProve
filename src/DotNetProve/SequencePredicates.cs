@@ -1,0 +1,97 @@
+// A source carries the bounds of an F# range or the UTF-16 text of a
+// StringRuneEnumerator. Only the modeled predicates can consume it.
+sealed record PredicateSource(Val First, Val Last, Val Step, SpanV? Text = null);
+
+sealed partial class Proof
+{
+    const string RuneEnumerator = "System.Text.StringRuneEnumerator";
+    const string IntSequence = "System.Collections.Generic.IEnumerable`1<Int32>";
+    const string RuneSequence = "System.Collections.Generic.IEnumerable`1<System.Text.Rune>";
+    const string RuneValue = "System.Text.Rune::get_Value()Int32";
+    const string SeqModule = "Microsoft.FSharp.Collections.SeqModule::";
+    const string SeqTest = "(Microsoft.FSharp.Core.FSharpFunc`2<!!0,Boolean>," + LinqSource + ")Boolean`1";
+
+    bool SequenceCall(Callee c, string[] types, State st, Frame f, int pc)
+    {
+        var stack = st.Stack;
+        if (c.Key == "System.String::EnumerateRunes()" + RuneEnumerator && !UsesZeroCore())
+        {
+            RequireFrameworkMember(c);
+            var value = PopNumber(st);
+            StringThrows(st, _s.Not(Smt.NullOf(value)), "calls EnumerateRunes of null", f, pc, "System.NullReferenceException");
+            if (st.Path.K == false) return true;
+            var text = Text(value, "EnumerateRunes");
+            stack.Add(new Val("runes", 0, null) { Sequence = new(ZeroIndex, text.Length, OneIndex, text) });
+            return true;
+        }
+        if (c.Key == RuneValue && !UsesZeroCore())
+        {
+            RequireFrameworkMember(c);
+            var slot = SlotOf("System.Text.Rune");
+            if (slot.Bits != 32) throw new Unsupported("unexpected Rune layout");
+            stack.Add(Load(st, PopNumber(st).Ref ?? throw new Unsupported("unknown Rune receiver"), slot, f, pc));
+            return true;
+        }
+        if (c.HasThis || !FSharpMember(c)) return false;
+        if (c.Key == "Microsoft.FSharp.Core.Operators/OperatorIntrinsics::RangeInt32(Int32,Int32,Int32)" + IntSequence)
+        {
+            Val last = PopNumber(st), step = PopNumber(st), first = PopNumber(st);
+            NumericGuard(st, _s.NonZero(step), "an integer range with zero step", f, pc, "System.ArgumentException");
+            if (st.Path.K == false) return true;
+            if (Allocates(st, "creates an integer range", f, pc))
+                st.Path = Cond.False;
+            else
+                stack.Add(new Val("range", 0, null) { Sequence = new(first, last, step) });
+            return true;
+        }
+        if (types is not [var type] || stack.Count == 0 || stack[^1].Sequence is not { } source) return false;
+        if (type != (source.Text == null ? "Int32" : "System.Text.Rune")) return false;
+        if (c.Key == "Microsoft.FSharp.Core.Operators::CreateSequence(" + LinqSource + ")" + LinqSource + "`1")
+            return true;
+        if (c.Key is not (SeqModule + "ForAll" + SeqTest or SeqModule + "Exists" + SeqTest)) return false;
+        PopNumber(st);
+        Val fn = PopNumber(st);
+        var d = new DelegateV(fn, FunctionTarget(fn, [type, "Boolean"]).RequireDefinition());
+        if (CallbackBody(d.Fn) == CallbackEffect.Unknown)
+            RequireReadOnlyPredicate(d.Fn, "a sequence predicate that writes memory");
+        bool exists = MethodName(c.Key) == "Exists";
+        // Complementing a descending range preserves the scan order even
+        // at Int32.MinValue. Unsigned distances cover the full 32-bit span.
+        Cond descending = _s.Compare("bvslt", source.Step, ZeroIndex);
+        Val Order(Val x) => descending.K == false ? x
+            : _s.Ite(descending, _s.Binary("bvxor", x, Smt.Const(uint.MaxValue, 32)), x);
+        Val lo = Order(source.First), hi = Order(source.Last);
+        Cond result = Quantify(lo, hi, st, f, exists, true, (i, range) =>
+        {
+            Val item = Order(i);
+            Cond selected = Cond.True;
+            if (source.Text is { } text)
+                (item, selected) = RuneAt(st, text, i);
+            else if (source.Step.K is not (1 or uint.MaxValue))
+            {
+                Val stride = _s.Ite(descending, _s.Binary("bvsub", ZeroIndex, source.Step), source.Step);
+                selected = _s.Compare("=", _s.Binary("bvurem", _s.Binary("bvsub", i, lo), stride), ZeroIndex);
+            }
+            Cond test = Predicate(d, item, _s.And(range, selected), st, f);
+            return exists ? test : _s.Or(_s.Not(selected), test);
+        }, inclusive: source.Text == null);
+        stack.Add(_s.FromCond(result));
+        return true;
+    }
+
+    // Enumerate one scalar at each leading code unit. Lone surrogates
+    // produce U+FFFD. A paired low surrogate never invokes the callback.
+    (Val Value, Cond Selected) RuneAt(State st, SpanV text, Val i)
+    {
+        Val At(Val index) => _s.Resize(ElementOf(st, text, index), 32, false);
+        Val Sub(Val x, uint n) => _s.Binary("bvsub", x, Smt.Const(n, 32));
+        Cond Surrogate(Val x, uint start) => _s.Compare("bvult", Sub(x, start), Smt.Const(1024, 32));
+        Val c = At(i), nextIndex = _s.Binary("bvadd", i, OneIndex), next = At(nextIndex);
+        Cond high = Surrogate(c, 0xd800), low = Surrogate(c, 0xdc00);
+        Cond tail = _s.And(low, _s.And(_s.NonZero(i), Surrogate(At(Sub(i, 1)), 0xd800)));
+        Cond pair = _s.And(high, _s.And(_s.Compare("bvult", nextIndex, text.Length), Surrogate(next, 0xdc00)));
+        Val scalar = _s.Binary("bvadd", _s.Binary("bvmul", Sub(c, 0xd800), Smt.Const(1024, 32)),
+            _s.Binary("bvadd", Sub(next, 0xdc00), Smt.Const(0x10000, 32)));
+        return (_s.Ite(pair, scalar, _s.Ite(_s.Or(high, low), Smt.Const(0xfffd, 32), c)), _s.Not(tail));
+    }
+}

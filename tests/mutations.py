@@ -33,6 +33,11 @@ def check(assembly, fs):
     summary = report(assembly, contracts=True)
     assert not summary['errors'], summary
     assert not result['errors'], result
+    if fs:
+        excluded = [s for s in result['excludedSpecs'] if '::exact(' in s['method']]
+        assert len(excluded) == 1 and '::indirectAssertion(' in excluded[0]['spec'], excluded
+        assert 'Boolean' in excluded[0]['reason'], excluded
+        assert 'excluded Rules::indirectAssertion' in run(assembly, '--only', 'exact', code=0)
     for contracts, full, key in [(False, result, 'mutations'), (True, summary, 'contracts')]:
         stopped = report(assembly, '--budget', '1', contracts=contracts)
         assert not full['partial'] and stopped['partial'] and not stopped['errors'], stopped
@@ -42,6 +47,10 @@ def check(assembly, fs):
             source = summary['contracts'] if contracts else result['mutations']
             return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
 
+        if fs:
+            for name in ("bump", "judge", "chooseCase", "approve"):
+                assert {r["status"] for r in rows(name)} == {"killed"}, rows(name)
+            assert {"Ok -> Error", "Error -> Ok"} <= {r["change"] for r in rows("chooseCase")}
         weak_discount = 'discount' if fs else 'Discount'
         exact_discount = 'exactDiscount' if fs else 'ExactDiscount'
         assert {r['status'] for r in rows(weak_discount)} == {'survived'}
@@ -72,6 +81,18 @@ def check(assembly, fs):
         assert len(strong) >= 4 and all(r['status'] == 'killed' and 'cutoff' in r['detectedBy'].lower()
                                         and 'returns false' in r['failure'] for r in strong), strong
         if fs:
+            increment, = rows('increment')
+            assert increment['status'] == 'killed' and 'incrementsByOne' in increment['detectedBy'], increment
+            assert increment['specs'] == ['Rules::incrementsByOne(Int32)Boolean',
+                                          'Rules::throughSafety(Int32)Boolean'], increment
+            for impl, detector in [('isSmall', 'smallHasSizeOne'), ('isBig', 'bigHasSizeTwo')]:
+                indirect = rows(impl)
+                assert len(indirect) == 4 and all(r['status'] == 'killed' for r in indirect), indirect
+                assert any(detector in r['detectedBy'] for r in indirect), indirect
+                assert all(sum(detector in name for name in r['specs']) == 1 for r in indirect), indirect
+            assert all('weakBig' in r['specs'][0] for r in rows('isBig'))
+            cutoff, = [r for r in rows('isSmall') if r['change'].endswith('< -> <=')]
+            assert 'n = 10 ' in cutoff['failure'], cutoff
             edits = {r['change']: r['status'] for r in rows('isOld')}
             assert edits['DateTimeOffset <= -> <'] == edits['DateTimeOffset <= -> >='] == 'uncovered', edits
             # `record` needs only the second clause of `behind`. The spec with
@@ -182,7 +203,7 @@ def check(assembly, fs):
         assert missing['errors'] == ['No method matching Missing.'], missing
         instance = report(assembly, '--only', 'InstanceGuarantee', contracts=True)
         assert 'requires a static' in instance['errors'][0] and 'CONTRACTS_FULL' not in instance['errors'][0], instance
-        for flag in ['--infer', '--replay', '--suggest', '--fsharp-purity', '--mutate-contracts']:
+        for flag in ['--check-callers', '--infer', '--replay', '--suggest', '--fsharp-purity', '--mutate-contracts']:
             run(assembly, flag, code=2)
         run(assembly, '--report', 'msbuild', code=2)
     else:

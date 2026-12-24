@@ -247,3 +247,43 @@ let oldSingleton (quantity: int) =
     let c = Accepted
     Contract.Ensures(not (obj.ReferenceEquals(Contract.OldValue(c), c)))
     quantity
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let percent (part: int) (total: int) =
+    Contract.Requires(total > 0 && part >= 0 && part <= total)
+    int (int64 part * 100L / int64 total)
+
+let plain (n: int) = percent 1 n
+let safePlain (n: int) = if n > 0 then percent 1 n else 0
+let copiedPlain n = positive n
+let unrelated n = n + 1
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let letter (text: string) (index: int) =
+    Contract.Requires(not (isNull text) && index >= 0 && index < text.Length)
+    text.[index]
+
+let outside (text: string) = if isNull text then ' ' else letter text text.Length
+
+[<Prove>]
+let markedTask () = task {
+    do! System.Threading.Tasks.Task.Yield()
+    return percent 1 2 |> ignore
+}
+
+let safeTask () = task {
+    do! System.Threading.Tasks.Task.Yield()
+    percent 1 2 |> ignore
+    return false
+}
+
+let plainTask (n: int) = task {
+    do! System.Threading.Tasks.Task.Yield()
+    return percent 1 n
+}
+
+let asyncPlain (n: int) = task {
+    do! System.Threading.Tasks.Task.Yield()
+    if n > 0 then return percent 1 n
+    else return 0
+}

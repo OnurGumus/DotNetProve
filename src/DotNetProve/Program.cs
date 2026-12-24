@@ -315,6 +315,7 @@ var widths = options.Widths.Distinct().ToArray();
 // Per entry of done: each problem and where it is (--report msbuild).
 bool editor = options.Msbuild && Environment.GetEnvironmentVariable("DOTNETPROVE_EDITOR") == "1";
 if (editor) world.Editor = new(specs);
+var callers = options.CheckCallers ? probe.RequiresCallers(specs) : null;
 var done = new List<ProofResult>();
 var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)>();
 ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver solver,
@@ -358,7 +359,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
-                        r < 0 ? null : receivers![r], skipDeterminism);
+                        r < 0 ? null : receivers![r], skipDeterminism, checkTaskCaller: callers?.GetValueOrDefault(id) == true);
                 if (candidate == proof) interpreted = candidate;
                 return candidate.Check(options);
             }
@@ -581,7 +582,8 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute") && !specs.HasAttribute(h, "AssumeContractAttribute")
         && !boundaries.Contains(h) && !specs.HasOwnership(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
-        && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h) && !(options.Infer && Proof.CanInfer(specs, h)))
+        && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h)
+        && callers?.ContainsKey(implementation) != true && !(options.Infer && Proof.CanInfer(specs, h)))
         continue;
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only
         && !(world.Implementations.TryGetValue(implementation, out var rules)
@@ -730,6 +732,8 @@ static bool ExpectedFailure(ProofResult check)
     return ResultPolicy.Expected(check.Refuted, dependency, check.HasUnknown, reason != null, allMatch);
 }
 
+static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('(')];
+
 (string Message, bool Ok) DescribeCheck(ProofResult d)
 {
     // A [ProveFails] spec checks the check: Z3 must find its counterexample
@@ -785,10 +789,12 @@ static bool ExpectedFailure(ProofResult check)
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
     if (d.Trusted.Count != 0)
-        result += " (conditional on the trusted contract " + string.Join(", ", d.Trusted.Select(t => $"{t.Key[..t.Key.IndexOf('(')]} for {world.TrustedTarget(t.M, t.H)}").Order(StringComparer.Ordinal)) + ")";
+        result += " (conditional on the trusted contract " + string.Join(", ", d.Trusted.Select(t => $"{ShortName(t)} for {world.TrustedTarget(t.M, t.H)}").Order(StringComparer.Ordinal)) + ")";
     if (d.Unverified.Count != 0)
         result += " (conditional on " + TrustedAssume.Describe(d.Unverified) + ")";
-    if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, shims.Length != 0 || d.Conditional, d.MustFail))
+    bool unapproved = shims.Length != 0 || d.Unverified.Count != 0 || d.Opaque.Count != 0
+        || d.Trusted.Any(t => !options.AllowedAssumptions.Contains(ShortName(t)));
+    if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, unapproved, d.MustFail))
     {
         ok = false;
         result = "requires an unconditional proof: " + result;
@@ -891,6 +897,8 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
         }
     }
 }
+foreach (var unused in options.AllowedAssumptions.Except(done.SelectMany(d => d.Trusted).Select(ShortName)))
+    Console.Error.WriteLine($"prove: warning: no check used --allow-assumption {unused}");
 // A misspelled or renamed spec must not pass by checking nothing, nor a
 // build whose contracts compiled away (no CONTRACTS_FULL).
 bool matched = !ResultPolicy.Missing(ran, options.Suggest, examined, only != null);
@@ -1838,6 +1846,8 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
+    public Val? OffsetTicks { get; init; }
+    public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
     public CaseV? Case { get; init; }
@@ -2016,6 +2026,7 @@ sealed partial class Smt
     // Concurrent schedules often rebuild exactly the same symbolic
     // memory or expression. Share only definitions, never fresh inputs.
     Dictionary<(string Sort, string Args, string Body), string>? _definitions;
+    public bool SharesDefinitions => _definitions != null;
     public void ShareDefinitions() => _definitions = new();
 
     string Define(string prefix, string sort, string args, string body)
@@ -2104,6 +2115,12 @@ sealed partial class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.OffsetTicks != null || b.OffsetTicks != null)
+        {
+            Val utc = Ite(c, a with { OffsetTicks = null }, b with { OffsetTicks = null });
+            return utc with { OffsetTicks = a.OffsetTicks != null && b.OffsetTicks != null
+                ? Ite(c, a.OffsetTicks, b.OffsetTicks) : null };
+        }
         if (a.Format != null || b.Format != null)
             throw new Unsupported("different F# interpolation captures meet");
         if (a.IsAsyncMarker || b.IsAsyncMarker)
@@ -2112,6 +2129,9 @@ sealed partial class Smt
             throw new Unsupported("different F# async workflows meet");
         if (a.Awaited != null || b.Awaited != null)
             throw new Unsupported("different tasks meet");
+        if (ReferenceEquals(a, Proof.UnknownToken) || ReferenceEquals(b, Proof.UnknownToken))
+            return a.Cancellation != null || b.Cancellation != null
+                ? Proof.UnknownToken : throw new Unsupported("a cancellation token meets another value");
         if (a.Cancellation != null || b.Cancellation != null)
         {
             if (a.Cancellation is not { } left || b.Cancellation is not { } right)
@@ -2120,6 +2140,8 @@ sealed partial class Smt
         }
         if (a.StackPointer || b.StackPointer)
             throw new Unsupported("merging native stack addresses");
+        if (a.Sequence != null || b.Sequence != null)
+            throw new Unsupported("different sequence sources meet");
         if (a.Strings != null || b.Strings != null)
             throw new Unsupported("different string lists or arrays meet");
         if (a.Row != null || b.Row != null)
@@ -2241,7 +2263,7 @@ sealed partial class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.IsAsyncMarker || v.Workflow != null || v.Awaited != null ? Cond.True
+        : v.IsAsyncMarker || v.Workflow != null || v.Awaited != null || v.Sequence != null ? Cond.True
         : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Choice != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
@@ -2458,7 +2480,7 @@ sealed partial class Proof
         md.GetParameters().Select(p => m.R.GetParameter(p)).Where(p => p.SequenceNumber > 0)
             .OrderBy(p => p.SequenceNumber).Select(p => m.R.GetString(p.Name)).ToList();
 
-    Val ScalarInput(string name, Slot slot)
+    Val ScalarInput(string name, Slot slot, bool utcClock = false)
     {
         Val v;
         if (slot.Type == "Boolean")
@@ -2470,7 +2492,8 @@ sealed partial class Proof
         }
         else
         {
-            v = _s.Resize(FreshScalar(name, slot), slot.StackWidth, slot.Signed);
+            v = _s.Resize(FreshScalar(name, slot, utcClock), slot.StackWidth, slot.Signed);
+            if (v.OffsetTicks is { K: null } offset) _inputOffsets.Add(name, offset);
             _inputs.Add((name, slot, slot.Bits));
             if (slot.Type is not null && !FrameworkTime(slot.Type))
                 InputIds(v.Smt, slot.Type, 0);
@@ -2481,7 +2504,7 @@ sealed partial class Proof
     public bool CheckingDeterministicContract { get; private set; }
 
     public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None,
-        string? derived = null, bool skipDeterminism = false)
+        string? derived = null, bool skipDeterminism = false, bool checkTaskCaller = false)
     {
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
@@ -2588,7 +2611,7 @@ sealed partial class Proof
         if (marked && OpenName(sig.ReturnType) == AsyncType)
             throw new Unsupported("returning F# Async does not run it. Use Async.RunSynchronously in a Boolean spec");
         // A spec of another type is checked only for what fails on the way.
-        bool managedTask = marked && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
+        bool managedTask = (marked || checkTaskCaller) && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
@@ -2622,6 +2645,9 @@ sealed partial class Proof
         var inNames = new string[args.Length];
         for (int i = 0; i < args.Length; i++)
         {
+            if (sig.GenericParameterCount > 0 && m.IsFSharp && i < names.Count && (!instance || i > 0) &&
+                sig.ParameterTypes[i - (instance ? 1 : 0)].StartsWith("!!", StringComparison.Ordinal))
+                throw new Unsupported($"generic parameter {names[i]} in {where}. Add a concrete type annotation or call it from a specialized spec");
             slots[i] = instance && i == 0 ? new Slot(0, 0, false, 'r') { Type = owner }
                 : IsCtor(self) ? ConstructorSlot(self, sig.ParameterTypes[i - 1])
                 : ParameterSlot(sig.ParameterTypes[i - (instance ? 1 : 0)], captured != null);
@@ -2686,6 +2712,11 @@ sealed partial class Proof
                 int seq = i + (instance ? 0 : 1);
                 args[i] = UnknownStringArray(name, DeclaredNonNull(self, seq, slot.RequireType()) ? null : NullInput(name));
                 _inputs.Add((args[i].Strings!.Length!.Smt, ScalarSlot("Int32"), 32));
+                continue;
+            }
+            if (slot.Kind == 'k')
+            {
+                args[i] = UnknownToken;
                 continue;
             }
             if (slot.Kind == 'u')
@@ -3066,8 +3097,11 @@ sealed partial class Proof
             CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, DefinedExecution());
             pass = null;
         }
-        // (A string returned too: one made here has no id to stand for it.)
-        bool objectResult = pass?.Result is { } model && (model.Option != null || model.Case != null ||
+        // Use the actual return when scalar equality loses information.
+        // DateTimeOffset equality compares instants, but Ensures can also
+        // observe the offset on this particular return path.
+        bool useReturnedValue = pass?.Result is { } model && (model.OffsetTicks != null ||
+            model.Option != null || model.Case != null ||
             model.Strings != null || model.Obj != null || model.Span?.Id != null || model.List != null);
         void CheckReceiver(Return exit, bool exceptional)
         {
@@ -3101,9 +3135,9 @@ sealed partial class Proof
             pass.After = true;
             // An object returned is the result itself (it may be one made
             // here, which no fresh reference could stand for).
-            if (objectResult)
+            if (useReturnedValue)
                 pass.Result = ret.Value;
-            Cond path = pass.Result is null || objectResult ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.RequireValue()));
+            Cond path = pass.Result is null || useReturnedValue ? ret.Path : _s.And(ret.Path, _s.Compare("=", pass.Result, ret.RequireValue()));
             // An exception evaluating Ensures is a contract failure, even
             // when the method body is permitted to throw that same type.
             var postChecks = TypedThrows ? (checks & ~BodyChecks.TypedThrows) | BodyChecks.NoThrow : checks;
@@ -3396,6 +3430,7 @@ sealed partial class Proof
     // could have an arbitrary implementation of Count or the indexer.
     Slot LocalSlot(string type) => OpenName(type) is ReadOnlyList or ReadOnlyCount or ReadOnlyWrapper
         ? new Slot(0, 0, false, 'R') { Type = type }
+        : type == RuneEnumerator && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
         : TrySlotOf(type) ?? new Slot(-1, -1, false, 'x') { Why = type };
 
     Val Zero(Slot l) => l.Kind switch
@@ -5527,9 +5562,10 @@ sealed partial class Proof
             var code = (ILOpCode)op;
             if (InstructionEffects.FieldMutation((int)code))
             {
-                string field = FieldName(m, il.ReadInt32());
-                if (!existing || code != ILOpCode.Stfld || last != ILOpCode.Newobj)
-                    found.Add(field);
+                int token = il.ReadInt32();
+                if ((code != ILOpCode.Ldflda || !ReadsTicks(m, token, il)) &&
+                    (!existing || code != ILOpCode.Stfld || last != ILOpCode.Newobj))
+                    found.Add(FieldName(m, token));
             }
             else if (code == ILOpCode.Switch)
             {
@@ -5842,9 +5878,10 @@ sealed partial class Proof
             throw new Unsupported("a static field of another assembly");
         var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
         name = FieldName(m, token);
-        // Its type's static constructor runs at the first read and could
-        // throw; it isn't modeled (as in Run).
+        // Require a safe initializer before interpreting the field value.
         values = Statics(m, fd.GetDeclaringType()) ?? throw StaticInitializationError(m, fd.GetDeclaringType());
+        if (values.GetValueOrDefault(name) == StartupCollection)
+            throw new Unsupported("reading a collection initialized in F# startup code: " + name);
         if (MayWriteStatic(m, fd.GetDeclaringType(), name))
             throw new Unsupported("static field " + name + ", which a method may set");
         // Only the assemblies read are searched for stores: one that isn't
@@ -5985,13 +6022,31 @@ sealed partial class Proof
         // (one may read another case's field).
         var pending = new List<(MethodRef Invariant, Val Obj, ImmutableDictionary<int, string> Mem, string Type)>();
         var cmd = m.R.GetMethodDefinition(cctor);
-        var il = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress).GetILReader();
+        var body = m.Pe.GetMethodBody(cmd.RelativeVirtualAddress);
+        var il = body.GetILReader();
         bool fileBody = false;
         bool fsharpStartup = m.IsFSharp && own.StartsWith("<StartupCode$", StringComparison.Ordinal);
         try
         {
+            // A module containing only the generated init@ trigger is safe
+            // exactly when its file initializer is safe. Do not import the
+            // file's fields into the module or skip any other module code.
+            if (m.IsFSharp && !fsharpStartup && !IsSumType(m, td)
+                && FileTrigger(m, th, moduleOnly: true) is { File: var startupFile })
+            {
+                var fileOwner = m.R.GetMethodDefinition(startupFile.H).GetDeclaringType();
+                if (Statics(m, fileOwner) == null) throw StaticInitializationError(m, fileOwner);
+                return values;
+            }
+            if (fsharpStartup && body.ExceptionRegions.Length != 0) return _statics[(m, th)] = null;
+            var literals = fsharpStartup ? StartupCollections(m, th, cctor, il) : null;
             while (il.RemainingBytes > 0)
             {
+                if (literals != null && stack.Count == 0 && literals.TryGetValue(il.Offset, out int store))
+                {
+                    stack.Add(StartupCollection);
+                    il.Offset = store;
+                }
                 int pc = il.Offset, op = il.ReadByte();
                 if (op == 0xFE)
                 {
@@ -6022,6 +6077,19 @@ sealed partial class Proof
                     case ILOpCode.Ldc_i4:
                         stack.Add(Smt.Const((ulong)(long)il.ReadInt32(), 32));
                         break;
+                    case ILOpCode.Ldc_i8 when fsharpStartup:
+                        stack.Add(Smt.Const(il.ReadUInt64(), 64));
+                        break;
+                    case ILOpCode.Conv_i8 or ILOpCode.Conv_u8 when fsharpStartup && stack.Count > 0 && stack[^1].Width == 32:
+                        stack[^1] = _s.Resize(stack[^1], 64, code == ILOpCode.Conv_i8);
+                        break;
+                    case ILOpCode.Ldsfld when fsharpStartup:
+                    {
+                        int field = il.ReadInt32();
+                        string name = FieldName(m, field);
+                        stack.Add(TimeConstant(m, field, name) ?? throw new Unsupported("a read of " + name));
+                        break;
+                    }
                     case ILOpCode.Ldc_r4:
                         stack.Add(FloatBits(il.ReadUInt32(), 32));
                         break;
@@ -6033,11 +6101,16 @@ sealed partial class Proof
                         break;
                     case ILOpCode.Volatile:
                         break;
-                    case ILOpCode.Call when fileBody:
+                    case ILOpCode.Call when fileBody || fsharpStartup:
                     case ILOpCode.Newobj:
                     {
                         var token = MetadataTokens.EntityHandle(il.ReadInt32());
-                        if (code == ILOpCode.Call) token = CaseConstructor(m, th, token);
+                        if (fsharpStartup && StartupTime(world.Resolve(m, token), code, stack)) break;
+                        if (code == ILOpCode.Call)
+                        {
+                            if (!fileBody) throw new Unsupported("a call " + world.Resolve(m, token).Key);
+                            token = CaseConstructor(m, th, token);
+                        }
                         // The lambdas' cache (C#'s <>c, whose name the keys
                         // can't hold): no fields, a constructor that only
                         // calls object's. Made, not run.
@@ -6158,7 +6231,7 @@ sealed partial class Proof
         }
         catch (Unsupported ex)
         {
-            if (fileBody) _startupErrors[(m, th)] = ex.Message;
+            if (fileBody || m.IsFSharp) _startupErrors[(m, th)] = ex.Message;
         }
         return _statics[(m, th)] = null;
     }
@@ -6200,6 +6273,57 @@ sealed partial class Proof
 
     const string Permutation = "Prove::EnsuresPermutation(Byte[])Void";
     const string ContractType = "System.Diagnostics.Contracts.Contract::";
+
+    // Both Roslyn and F# pass the state machine type to Start. Collect
+    // owners while scanning, then resolve MoveNext after all sites are known.
+    IEnumerable<(MethodRef Caller, Callee Call, int Pc)> CallerSites(IEnumerable<MethodRef> methods,
+        Dictionary<TypeDefinitionHandle, MethodRef> machines)
+    {
+        foreach (var caller in methods)
+        {
+            var m = caller.M;
+            int rva = m.R.GetMethodDefinition(caller.H).RelativeVirtualAddress;
+            if (rva == 0) continue;
+            foreach (var (call, end) in Calls(m, m.Pe.GetMethodBody(rva).GetILReader()))
+            {
+                if (call == null) continue;
+                if (call.MethodArgs is [var type] && BuilderCall(call, "Start") &&
+                    world.Types.TryGetValue(OpenName(type), out var machine) && machine is var (module, handle) && module == m)
+                    machines[handle] = caller;
+                yield return (caller, call, end - 5);
+            }
+        }
+    }
+
+    static MethodRef? TaskKickoff(MethodRef caller, Dictionary<TypeDefinitionHandle, MethodRef> machines) =>
+        MethodName(caller.Key) == "MoveNext"
+            ? machines.GetValueOrDefault(caller.M.R.GetMethodDefinition(caller.H).GetDeclaringType()) : null;
+
+    // A copied F# clause is itself a call site. Mark task callers so the
+    // proof runs their continuations without asserting a Boolean result.
+    public Dictionary<MethodRef, bool> RequiresCallers(Module m)
+    {
+        var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
+        var sites = new HashSet<MethodRef>();
+        var requires = new Dictionary<MethodRef, bool>();
+        var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition());
+        foreach (var (caller, call, pc) in CallerSites(methods, machines))
+        {
+            if (sites.Contains(caller)) continue;
+            if (ClauseOf(call) == "Requires" && Copied(caller, pc)) sites.Add(caller);
+            else if (call.Def is { } target && target.M != world.Types.GetValueOrDefault("System.Object")?.M)
+            {
+                if (!requires.TryGetValue(target, out bool has))
+                    requires[target] = has = Clauses(target).Any(c => c.Clause == "Requires" && !Copied(target, c.Pc));
+                if (has) sites.Add(caller);
+            }
+        }
+        var callers = new Dictionary<MethodRef, bool>();
+        foreach (var site in sites)
+            if (TaskKickoff(site, machines) is { } kickoff) callers[kickoff] = true;
+            else callers.TryAdd(site, false);
+        return callers;
+    }
 
     // GuardEnd ends the initial argument checks. BlockEnd also includes
     // explicit contracts. Both offsets point just past the last call.
@@ -7657,7 +7781,7 @@ sealed partial class Proof
                         // each override; another may run anything.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                         writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !ConcreteListRead(callee) && !ListRead(callee)
-                            && !DictionaryRead(callee) && (callee.Def is null
+                            && !DictionaryRead(callee) && !PureMapOperation(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
                         continue;
                     }
@@ -7666,6 +7790,8 @@ sealed partial class Proof
                         // A constructor writes its new object, which is no
                         // one else's, and maybe statics: followed like a call.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        if (PureMapOperation(callee))
+                            continue;
                         if (callee.Def is not null && RecordEquality(callee.Def) && (afterNull || !RecordFieldsWrite(callee.Def)))
                             continue;
                         // A lambda's closure and its delegate: no memory.
@@ -7703,15 +7829,22 @@ sealed partial class Proof
 
     // Memory after a call that may have written it: anything, but literals.
     int _havocs;
-    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem, bool loop = false)
+    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem, bool loop = false, bool keepRecords = false)
     {
         // Objects first met in a field too; and a field may now hold any
         // object made so far.
         _escapedAll = true;
         foreach (int region in mem.Keys.Union(_poolMem.Keys).ToList())
-            if (!_constantMem.ContainsKey(region))
-                mem = mem.SetItem(region, loop && _numericDictionaries.Contains(region)
-                    ? LoopDictionary() : _s.FreshMem($"havoc{_havocs++}"));
+        {
+            if (_constantMem.ContainsKey(region)) continue;
+            // Losing the callee's write paths does not give it a setter on
+            // an immutable F# record. Do not extend this to constructors,
+            // loop heads, mutable children or address-exposed fields.
+            if (keepRecords && _regions[region] is { IsObject: true, Fields: { } layout }
+                && RecordState(layout.Type) && ImmutableGraph(layout.Type)) continue;
+            mem = mem.SetItem(region, loop && _numericDictionaries.Contains(region)
+                ? LoopDictionary() : _s.FreshMem($"havoc{_havocs++}"));
+        }
         return mem;
     }
 
@@ -7720,6 +7853,7 @@ sealed partial class Proof
     // writable arguments only. Unknown reachability still requires Havoc.
     ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
     {
+        ImmutableDictionary<int, string> UnknownWrites() => Havoc(mem, keepRecords: !IsCtor(callee));
         HashSet<int>? reached;
         // What can't be decided (a call Resolve refuses, a type not laid
         // out) is the old answer: every object.
@@ -7727,13 +7861,13 @@ sealed partial class Proof
         try
         {
             reached = WritableRoots(args, callee, out needsPaths);
-            if (reached == null || !ReachesOnlyArguments(callee)) return Havoc(mem);
+            if (reached == null || !ReachesOnlyArguments(callee)) return UnknownWrites();
         }
-        catch (Unsupported) { return Havoc(mem); }
+        catch (Unsupported) { return UnknownWrites(); }
         if ((needsPaths || reached.Count != 0) && FieldFrame(mem, args, callee, reached) is { } fields)
             return fields;
         // Forgetting just the parents would miss writes to shared children.
-        if (needsPaths) return Havoc(mem);
+        if (needsPaths) return UnknownWrites();
         foreach (int k in reached)
             if (!_constantMem.ContainsKey(k))
                 mem = mem.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
@@ -8064,10 +8198,11 @@ sealed partial class Proof
             if (made.Count > 0)
                 made.AddRange(Enumerable.Range(0, _regions.Count).Where(k => _regions[k].IsObject && !_regions[k].PreExisting));
             Val id = _s.Fresh($"result{_results++}", 32);
+            if (declaredResult?.Nullness == 1) id = _s.Ite(_s.NonZero(id), id, OneIndex);
             return ObjectFrom(id, type, id.Smt, made);
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
-            return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false);
+            return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false, passed: passed);
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -8272,13 +8407,14 @@ sealed partial class Proof
     }
 
     Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
-        List<ArrayUse>? reads = null, bool filter = false, bool firstMatch = false)
+        List<ArrayUse>? reads = null, bool filter = false, bool firstMatch = false, bool inclusive = false,
+        Action<string, Func<string, string>>? mapWord = null)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
         Val qv = new(q, 32, null);
         int start = _s.Defs.Length;
-        Cond range = _s.And(_s.Compare("bvsle", lo, qv), _s.Compare("bvslt", qv, hi));
+        Cond range = mapWord != null ? Cond.True : _s.And(_s.Compare("bvsle", lo, qv), _s.Compare(inclusive ? "bvsle" : "bvslt", qv, hi));
         // Run on the range alone: p(q) mustn't hold the path that led here,
         // or the quantifier's value would be wrong where it is used on
         // another one (Result() == ForAll(...)). What the body checks (an
@@ -8313,11 +8449,12 @@ sealed partial class Proof
         // time out. Expand only a complete, statically known range. Keep
         // nested quantifiers and loop storage tracking on the general path.
         bool canThrow = completion.K != true;
-        bool expand = shortCircuit && !firstMatch && canThrow && lo.K == 0 && hi.K is <= ExactItems
+        bool expand = shortCircuit && !inclusive && !firstMatch && canThrow && lo.K == 0 && hi.K is <= ExactItems
             && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
+        mapWord?.Invoke(q, atIndex);
         if (expand)
             return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
@@ -8353,6 +8490,9 @@ sealed partial class Proof
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
         string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
+        // Hint generation uses the predecessor of the exclusive end.
+        // Only the hints need that encoding, never the range test itself.
+        if (inclusive) hi = _s.Binary("bvadd", hi, OneIndex);
         // Inside another one's body it depends on that one's index (each_q
         // mentions it): written as it is, so the outer one's rewriting
         // carries it, and the proof is asked with real quantifiers only.
@@ -8873,6 +9013,8 @@ sealed partial class Proof
         if (count is not null)
             _counts[(region, next)] = count;
         CarryListFields(region, prev, next, offset, bytes);
+        if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
+            _storedOffsets[next] = (offset, v.OffsetTicks);
         if (v.Number == NumberKind.Decimal && bytes == 16)
             _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
@@ -9781,6 +9923,11 @@ sealed partial class Proof
             if (_valueInputs && (a.Option != null || b.Option != null || a.Span != null || b.Span != null ||
                 a.Ref != null || b.Ref != null || a.Obj != null || b.Obj != null))
                 throw new Unsupported("[Deterministic] cannot compare reference identity for equal input values");
+            // Original field descriptors are object identities. A synthetic
+            // descriptor for a persistent edit only denotes the contents.
+            if (op == "=" && !_valueInputs && _storedMaps.Count == 0
+                && a.Table?.Descriptor is { } firstMap && b.Table?.Descriptor is { } secondMap)
+                return _s.Compare("=", _s.Ite(Smt.NullOf(a), ZeroIndex, firstMap), _s.Ite(Smt.NullOf(b), ZeroIndex, secondMap));
             if (op == "=" && a.Table is { HashSetKey: not null } left && b.Table is { HashSetKey: not null } right)
             {
                 Cond x = Smt.NullOf(a), y = Smt.NullOf(b);
@@ -9800,7 +9947,7 @@ sealed partial class Proof
                 throw new Unsupported("comparing F# async builders or activations by object identity");
             if (a.Workflow != null || b.Workflow != null || a.Awaited != null || b.Awaited != null)
                 throw new Unsupported("comparing tasks or F# async workflows by object identity");
-            bool Collection(Val v) => ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
+            bool Collection(Val v) => v.Sequence != null || ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
                 v.Case != null || v.Choice != null, v.Table != null, v.Some != null, v.Items != null);
             if (Collection(a) || Collection(b))
                 throw new Unsupported("comparing collection or option references");
@@ -9962,7 +10109,12 @@ sealed partial class Proof
                 try { cargs[i] = StoreTo(Pop(), SlotOf(Subst(callee.Sig.ParameterTypes[i - skip], methodArgs))); }
                 catch (Unsupported ex)
                 {
-                    throw new Unsupported($"{ex.Message} in argument {i - skip + 1} of {callee.Key} at {Where(method, pc)}");
+                    string hint = "";
+                    if (callee.Def is { } target && target.M.IsFSharp &&
+                        callee.Sig.ParameterTypes[i - skip].StartsWith("!!", StringComparison.Ordinal) &&
+                        ParameterNames(target.M, target.M.R.GetMethodDefinition(target.H)).ElementAtOrDefault(i - skip) is { Length: > 0 } name)
+                        hint = $". Consider a concrete type annotation for {name}";
+                    throw new Unsupported($"{ex.Message} in argument {i - skip + 1} of {callee.Key} at {Where(method, pc)}{hint}");
                 }
             }
             return cargs;
@@ -10440,7 +10592,18 @@ sealed partial class Proof
             case ILOpCode.Ldarga_s: Push(AddressOf(true, r.ReadByte())); Next(); return;
             case ILOpCode.Ldarga: Push(AddressOf(true, r.ReadUInt16())); Next(); return;
             case ILOpCode.Ldloca_s: case ILOpCode.Ldloca:
-                Push(AddressOf(false, IlDecoder.ReadLocal(op, ref r))); Next(); return;
+            {
+                int local = IlDecoder.ReadLocal(op, ref r);
+                if (locals[local].Kind == 't' && StringToString(f, r, out int end))
+                {
+                    var text = LoadSlot(false, local);
+                    if (!NotNull(text, "calls ToString")) return;
+                    Push(text);
+                    r.Offset = end;
+                }
+                else Push(AddressOf(false, local));
+                Next(); return;
+            }
             case ILOpCode.Ldind_r4: Push(Load(st, PopRef(), ScalarSlot("Single"), f, pc)); Next(); return;
             case ILOpCode.Ldind_r8: Push(Load(st, PopRef(), ScalarSlot("Double"), f, pc)); Next(); return;
             case >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_i:
@@ -10957,7 +11120,15 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc)) { Next(); return; }
+                if (SequenceCall(callee, methodArgs, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
+                if (ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
+                {
+                    Next(); return;
+                }
                 if (GuidComparison(callee, methodArgs))
                 {
                     Val b = Pop();
@@ -11146,8 +11317,17 @@ sealed partial class Proof
                 // (F#'s isNull boxes its argument) is boxed as itself, as IL
                 // defines it.
                 var boxed = MetadataTokens.EntityHandle(r.ReadInt32());
-                if (CaptureHole(m, boxed, st, method, pc, ref r)) { Next(); return; }
-                string type = Subst(m.TypeName(boxed), f.TypeArgs);
+                string parameter = m.TypeName(boxed);
+                if (CaptureHole(m, boxed, st, f, pc, ref r) || GenericFormatting(f, st, pc, parameter, ref r))
+                {
+                    Next(); return;
+                }
+                string type = Subst(parameter, f.TypeArgs);
+                if (type == RuneEnumerator && stack[^1].Sequence?.Text != null)
+                {
+                    if (Allocates(st, "boxes " + type, f, pc)) return;
+                    Next(); return;
+                }
                 if (BoxPreservesReference(type))
                 {
                     Next(); return;
@@ -11171,6 +11351,10 @@ sealed partial class Proof
             case ILOpCode.Isinst or ILOpCode.Castclass or ILOpCode.Unbox_any:
             {
                 string target = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                if (target == RuneSequence && stack[^1].Sequence?.Text != null)
+                {
+                    Next(); return;
+                }
                 if (IsChoiceType(target))
                 {
                     Val input = Pop();
@@ -11669,13 +11853,18 @@ sealed partial class Proof
 
     Val StoreTo(Val v, Slot slot, string? type = null)
     {
+        if (ReferenceEquals(v, InvariantProvider))
+            throw new Unsupported("storing CultureInfo.InvariantCulture");
+        if (slot.Kind == 'E' || v.Sequence != null)
+            return v.Sequence != null && (v.Sequence.Text == null ? slot.Type == IntSequence : slot.Type is RuneEnumerator or RuneSequence)
+                ? v : throw new Unsupported("unsupported sequence storage");
         if (slot.Kind == 'W')
             return v.Workflow != null && slot.Type == AsyncType + "<" + v.Workflow.Result + ">"
                 ? v : throw new Unsupported("unknown F# async workflow");
         if (slot.Kind == 'G')
             return ReferenceEquals(v, _grid?.Input) ? v : throw new Unsupported("different grid inputs");
         if (slot.Kind == 'k')
-            return v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
+            return ReferenceEquals(v, UnknownToken) || v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
         if (slot.Kind == 'C')
             return v.IsNullLiteral || v.Ref is { Offset.K: 0 } cell && _regions[cell.Mem].Fields?.Type == slot.Type
                 ? v : throw new Unsupported("an unknown F# reference cell");
@@ -11747,16 +11936,17 @@ sealed partial class Proof
 
     // Numeric slots share the IL stack and memory. Decimal values need
     // packing only when stored in a byte-addressed region.
-    Val ZeroScalar(Slot slot) => slot.Number == NumberKind.Decimal
-        ? _s.DecimalValue("0") : Smt.Const(0, slot.StackWidth) with { Number = slot.Number };
+    Val ZeroScalar(Slot slot) => slot.Type == OffsetType ? OffsetConstant(default)
+        : slot.Number == NumberKind.Decimal ? _s.DecimalValue("0")
+        : Smt.Const(0, slot.StackWidth) with { Number = slot.Number };
 
-    Val FreshScalar(string name, Slot slot)
+    Val FreshScalar(string name, Slot slot, bool utcClock = false)
     {
         if (slot.Number == NumberKind.Decimal) return FreshDecimal(name);
         var value = _s.Fresh(name, slot.Bits) with { Number = slot.Number };
         // Constructor replay and history witnesses also create arguments here.
         AssumeTicks(value.Smt, slot.Type);
-        return value;
+        return slot.Type == OffsetType ? value with { OffsetTicks = utcClock ? Smt.Const(0, 64) : AnyOffset(value) } : value;
     }
 
     Val ReadScalar(Val bits, Slot slot)
@@ -12050,7 +12240,8 @@ sealed partial class Proof
                 stack.Add(text.Length);
             else
             {
-                StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc, "System.IndexOutOfRangeException");
+                StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc,
+                    "System.IndexOutOfRangeException", stopsScan: _indices.Count == 0 ? null : _indices.Peek());
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
                 stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
@@ -12128,7 +12319,7 @@ sealed partial class Proof
     bool ModelledStringMember(Callee callee)
     {
         if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
-            || TextKey(callee.Key) && !UsesZeroCore())
+            || (TextKey(callee.Key) || callee.Key == RuneValue) && !UsesZeroCore())
         {
             RequireFrameworkMember(callee);
             return true;
@@ -12683,7 +12874,9 @@ sealed partial class Proof
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
         string inputs = _machine != null ? _machine.ModelInputs : string.Join(" ", _inputs.Select(i => i.Name)
+            .Concat(_inputOffsets.Values.Concat(_secondOffsets.Values).Select(v => v.Smt))
             .Concat(ListReadTerms())
+            .Concat(MapReadTerms())
             .Concat(_loopValues.Select(i => i.Name))
             .Concat(_loopValues.Select(i => i.Path).Concat(_loopMemory.Select(i => i.Path))
                 .Where(path => path.K is null).Select(path => path.Smt).Distinct())
@@ -13345,6 +13538,7 @@ sealed partial class Proof
             if (System.Text.RegularExpressions.Regex.Match(model, @"\(" + lit.Smt + @"\s+(#x[0-9a-f]+|#b[01]+)\)") is { Success: true } lm
                 && Literal(lm.Groups[1].Value) is BigInteger lv)
                 _stringInputIds.TryAdd(lv, Quoted(text, text.Length));
+        ReadMapExamples(Value);
         var displayed = _deterministic && !ComparesCalls(obligation) ? _inputs.Take(_secondInputStart) : _inputs;
         if (_listExample != null)
             foreach (string name in _singleRows)
@@ -13385,12 +13579,22 @@ sealed partial class Proof
             if (_tableInputs.TryGetValue(name, out var table))
             {
                 if (!nulls.Contains(table.Name))
-                    parts.Add($"{InputName(table.Name)}.Count = {k}");
+                    parts.Add(_mapExamples.TryGetValue((table.Version, BigInteger.Zero), out var example)
+                        ? $"{InputName(table.Name)} = {example}" : $"{InputName(table.Name)}.Count = {k}");
                 continue;
             }
             string shown = slot.Type is null && slot.Number == NumberKind.Bits ? $"{(slot.Signed ? ConstantBits.SignExtend((ulong)k, bits) : (ulong)k)} (0x{(ulong)k:X})" : Shown(k, slot with { Bits = bits });
             string label = InputName(name);
             if (_deterministic) label = StaticInputLabel(label);
+            if (_inputOffsets.TryGetValue(name, out var offset))
+            {
+                string Minutes(Val val) => Value(val.Smt) is string raw && Literal(raw) is BigInteger ticks
+                    ? (unchecked((long)(ulong)ticks) / (long)PerMinute).ToString() : "?";
+                string offsets = ComparesCalls(obligation) && _secondOffsets.TryGetValue(name, out var other)
+                    ? $"first offset {Minutes(offset)} min, second offset {Minutes(other)} min"
+                    : $"offset {Minutes(offset)} min";
+                shown = $"{shown} UTC ticks ({offsets})";
+            }
             parts.Add($"{label} = {shown}");
         }
         if (_listExample?.Difference is { } difference) parts.Add(difference);
@@ -13570,7 +13774,7 @@ sealed partial class Proof
         if (slot.Kind == 'a')
             return ArrayName(v);
         if (slot.Kind == 'D')
-            return v.IsZero ? "null" : "map (entries not displayed)";
+            return v.IsZero ? "null" : _mapExamples.GetValueOrDefault((slot.RequireType(), v), "map (entries not displayed)");
         if (slot.Kind == 'l')
             return v.IsZero ? "null" : $"list of length {v & int.MaxValue}";
         if (slot.Kind == 'z')

@@ -15,7 +15,7 @@
 | Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
 | Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
-| Can mutable state, a clock or a generator change the result for equal arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). Callers can rely on its checked purity without adding `Pure`. It compares supported immutable F# records, options, strings and maps by value. Avoid reference identity tests. For [clock and generator reads](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values), compare the named readings and the two results. An unused clock reading can be harmless. A successful `Random.Shared.Next` advances the generator and violates purity even if discarded. Check invalid bounds separately. If the comparison is skipped, inspect `contractStatus` and the caller's assumptions. A proved contract leaves determinism unresolved. |
+| Can mutable state, a clock or a generator change the result for equal arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). Callers can rely on its checked purity without adding `Pure`. It compares supported immutable F# records, options, `Result` inputs and outputs, strings and maps by value. Avoid reference identity tests. For [clock and generator reads](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values), compare the named readings and the two results. An unused clock reading can be harmless. A successful `Random.Shared.Next` advances the generator and violates purity even if discarded. Check invalid bounds separately. If the comparison is skipped, inspect `contractStatus` and the caller's assumptions. A proved contract leaves determinism unresolved. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
 | Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html). |
@@ -42,20 +42,23 @@ For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for either CLI mutation mode. Treat `partial` reports and
-inconclusive rows as unresolved. For static leaf methods returning integers
-or Booleans, inspect
+inconclusive rows as unresolved. For static leaf methods returning integers,
+Booleans, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
-input even though its direct Boolean specs still prove. Check that input
+input even though its selected Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
 Rebuild and rerun both commands. A killed change has a failing spec. An
 equivalent change needs no distinguishing test. Report uncovered and
 inconclusive results separately. Check that the compiled assembly contains a
-direct `[Prove]` call, especially with F# inlining. Killing every generated
-change leaves untested operations and indirect callers open.
+call path from a `[Prove]` spec, especially with F# inlining. Body mutation
+follows resolved calls through helpers in the same assembly. Check
+`excludedSpecs` for callers that cannot participate in a trial, such as a
+unit-returning assertion. Delegate calls and specs in other assemblies can
+fall outside the search.
 
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
-unchanged contracts and direct specs. Use `--mutate-contracts --only Discount
+unchanged contracts and specs that reach the method. Use `--mutate-contracts --only Discount
 --report json` to omit individual `Ensures` clauses in callers. Inspect
 `contracts[].callers` at each width. A required clause prevents a failure
 under a weaker summary. That failure can be impossible for the real body.
@@ -92,6 +95,12 @@ Write the clause as `Contract.Requires` or `Prove.Assume`, prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
 
 ## Trusted contracts
+
+With `--require-unconditional`, use `--allow-assumption Type::Method` only
+for an explicitly accepted witness. Copy its case-sensitive name from the
+conditional verdict, including its namespace. Review unused-name warnings.
+The flag covers all overloads of that witness and leaves ordinary assumptions,
+opaque helpers and shims subject to the strict check.
 
 Use [AssumeContract](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html)
 for a method the prover can't read, such as a remote call:

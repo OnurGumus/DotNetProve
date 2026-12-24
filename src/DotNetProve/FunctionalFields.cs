@@ -190,6 +190,15 @@ sealed partial class Proof
         Cond Valid(Slot part, int at)
         {
             if (recursive && part.Cases is { } inner) return ValidCaseBits(CaseBits(bits, at, part.Bits), inner);
+            // Comparing a fieldless union can observe its ID without ever
+            // dereferencing it. Exclude phantom cases on the live arm.
+            if (part.Kind == 'o' && SingletonUnion(part.RequireType()) && Singletons(part.RequireType()) is { } ids)
+            {
+                var id = CaseBits(bits, at, part.Bits);
+                Cond allowed = part.Nullness == 1 ? Cond.False : _s.Not(_s.NonZero(id));
+                foreach (int region in ids) allowed = _s.Or(allowed, _s.Compare("=", id, IdOf(region)));
+                return allowed;
+            }
             return part.Nullness == 1 ? _s.NonZero(CaseBits(bits, at, part.Bits)) : Cond.True;
         }
         Cond valid = cases.First is { } first ? _s.Or(second, Valid(first, 8)) : Cond.True;

@@ -73,8 +73,98 @@ sealed partial class Proof
         return true;
     }
 
-    bool CaptureHole(Module m, EntityHandle boxed, State st, MethodRef method, int pc, ref BlobReader next)
+    // fsc boxes !!n even when the call supplies a primitive. Only use the
+    // concrete instantiation, never the apparent shape of the symbolic value.
+    string GenericHole(Frame f, string parameter)
     {
+        string actual = Subst(parameter, f.TypeArgs);
+        CheckElementName(actual);
+        string type = "System." + Primitive(actual);
+        if (type is "System.String" or "System.Boolean" || NumericFormat(type)) return type;
+
+        var m = f.Method.M;
+        var md = m.R.GetMethodDefinition(f.Method.H);
+        var signature = md.DecodeSignature(new TypeText(m), null);
+        var names = ParameterNames(m, md);
+        var matching = names.Where((_, i) => i < signature.ParameterTypes.Length && signature.ParameterTypes[i] == parameter);
+        string name = string.Join(", ", matching);
+        throw new Unsupported($"F# interpolation of {(name.Length > 0 ? name : parameter)} ({actual}) in {Short(f.Method.Key)}. " +
+            "Add a type annotation such as (field: string) or pass a supported primitive");
+    }
+
+    // Newer fsc tests a boxed generic value for IFormattable. Recognize
+    // only the compiler's isolated temporaries. Strings and bools take the
+    // null test and ordinary ToString path. Numbers use invariant culture.
+    bool GenericFormatting(Frame f, State st, int pc, string parameter, ref BlobReader next)
+    {
+        var m = f.Method.M;
+        if (!m.IsFSharp || UsesZeroCore() || !parameter.StartsWith("!!", StringComparison.Ordinal)) return false;
+        var code = Instructions(f, annotated: false, forwardSwitches: true);
+        if (code == null) return false;
+        int start = next.Offset;
+        int i = code.FindIndex(x => x.Pc == start);
+        if (i < 0 || i + 14 >= code.Count) return false;
+        Instruction At(int n) => code[i + n];
+        bool Temp(int store, params int[] reads)
+        {
+            int slot = At(store).Local;
+            return At(store).StoresLocal && f.LocalRegion[slot] < 0 &&
+                reads.All(n => At(n).LoadsLocal && At(n).Local == slot) &&
+                code.Count(x => x.Local == slot) == reads.Length + 1;
+        }
+        const string formattable = "System.IFormattable";
+        if (!Temp(0, 1, 4, 7) || At(2).Code != ILOpCode.Isinst ||
+            !FrameworkType(m, MetadataTokens.EntityHandle(At(2).Operand), formattable) ||
+            At(3).Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s) || At(3).Target != At(7).Pc ||
+            At(5).Code is not (ILOpCode.Brfalse or ILOpCode.Brfalse_s) ||
+            At(6).Code is not (ILOpCode.Br or ILOpCode.Br_s) ||
+            At(8).Code != ILOpCode.Unbox_any || At(8).Operand != At(2).Operand ||
+            !Temp(9, 10) || At(11).Code != ILOpCode.Ldnull ||
+            At(12).Code != ILOpCode.Call || At(13).Code != ILOpCode.Callvirt ||
+            code.Any(x => x.Pc != At(3).Pc && x.Target > pc && x.Target < At(14).Pc ||
+                x.SwitchTargets?.Any(t => t > pc && t < At(14).Pc) == true)) return false;
+        var culture = world.Resolve(m, MetadataTokens.EntityHandle(At(12).Operand));
+        var print = world.Resolve(m, MetadataTokens.EntityHandle(At(13).Operand));
+        if (culture.HasThis || culture.Key != "System.Globalization.CultureInfo::get_InvariantCulture()System.Globalization.CultureInfo" ||
+            !print.HasThis || print.Key != "System.IFormattable::ToString(String,System.IFormatProvider)String") return false;
+        RequireFrameworkMember(culture);
+        RequireFrameworkMember(print);
+        string type = GenericHole(f, parameter);
+        if (type != "System.String") Allocates(st, "boxes " + type, f, pc);
+        if (NumericFormat(type))
+        {
+            st.Stack[^1] = NumberText(st.Stack[^1], type, st, f, pc, invariant: true);
+            next.Offset = At(14).Pc;
+        }
+        else
+        {
+            // A boxed false is still a non-null object.
+            if (type == "System.Boolean") st.Stack[^1] = OneIndex;
+            next.Offset = At(5).Pc;
+        }
+        return true;
+    }
+
+    bool StringToString(Frame f, BlobReader next, out int end)
+    {
+        end = 0;
+        var m = f.Method.M;
+        if (!m.IsFSharp || UsesZeroCore() || next.RemainingBytes < 11 || next.ReadByte() != 0xfe ||
+            (0xfe00 | next.ReadByte()) != (int)ILOpCode.Constrained) return false;
+        var token = MetadataTokens.EntityHandle(next.ReadInt32());
+        string type = Subst(m.TypeName(token), f.TypeArgs);
+        if (Primitive(type) != "String" || next.ReadByte() != (byte)ILOpCode.Callvirt) return false;
+        CheckElementName(type);
+        var call = world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32()));
+        if (!call.HasThis || call.Key != "System.Object::ToString()String") return false;
+        RequireFrameworkMember(call);
+        end = next.Offset;
+        return true;
+    }
+
+    bool CaptureHole(Module m, EntityHandle boxed, State st, Frame f, int pc, ref BlobReader next)
+    {
+        var method = f.Method;
         var stack = st.Stack;
         if (stack.Count < 5 || stack[^3].Format is not { } format) return false;
         var il = next;
@@ -82,9 +172,10 @@ sealed partial class Proof
         if (!ReferenceEquals(stack[^3], stack[^4]) || stack[^2].K != (ulong)format.Holes.Length ||
             il.RemainingBytes < 5 || il.ReadByte() != (byte)ILOpCode.Stelem ||
             !FrameworkType(m, MetadataTokens.EntityHandle(il.ReadInt32()), "System.Object") ||
-            !FrameworkType(m, boxed, type))
+            !type.StartsWith("!!", StringComparison.Ordinal) && !FrameworkType(m, boxed, type))
             throw new Unsupported("an unrecognized F# interpolation capture");
 
+        if (type.StartsWith("!!", StringComparison.Ordinal)) type = GenericHole(f, type);
         UseArray(st, format.Region, method, pc);
         Val value = stack[^1];
         // Formatting starts only after every argument has been evaluated.
@@ -101,6 +192,10 @@ sealed partial class Proof
         var stack = st.Stack;
         if (stack.Count < 3 || stack[^2].Format is not { } format) return false;
         var il = next;
+        // A helper returning the interpolated string can tail-call the printer.
+        var prefix = il;
+        if (prefix.RemainingBytes >= 2 && prefix.ReadByte() == 0xfe && (0xfe00 | prefix.ReadByte()) == (int)ILOpCode.Tail)
+            il = prefix;
         if (!ctor.HasThis || !stack[^1].IsNullLiteral || format.Holes.Length + 1 != format.Literals.Length ||
             !FSharpMember(ctor) || ctor.Key != "Microsoft.FSharp.Core.PrintfFormat`5::.ctor(String,Object[],System.Type[])Void" ||
             ctor.TypeArgs is not ["String", FSharpUnit, "String", "String", _] ||
@@ -148,8 +243,10 @@ sealed partial class Proof
             return false;
         var token = MetadataTokens.EntityHandle(il.ReadInt32());
         string type = m.TypeName(token);
-        if ((type != "System.Boolean" && !NumericFormat(type)) || !FrameworkType(m, token, type)
-            || il.ReadByte() != (byte)ILOpCode.Callvirt) return false;
+        if (il.ReadByte() != (byte)ILOpCode.Callvirt) return false;
+        if (type.StartsWith("!!", StringComparison.Ordinal)) type = GenericHole(f, type);
+        else if (!FrameworkType(m, token, type)) return false;
+        if (type != "System.Boolean" && !NumericFormat(type)) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
         if (!call.HasThis || call.Key != "System.Object::ToString()String") return false;
         RequireFrameworkMember(call);

@@ -265,3 +265,69 @@ let wasSeen (limits: Limits) version =
 [<Prove>]
 let advancingKeepsOld (limits: Limits) version next =
     not (wasSeen limits version) || wasSeen (advance next limits) version
+
+[<Deterministic>]
+let fromResult (r: Result<int, string>) = match r with Ok n -> n | Error _ -> 0
+
+[<Deterministic>]
+let resultOutput (n: int) : Result<int, string> =
+    if n > 0 then Ok n else Error "small"
+
+[<Deterministic>]
+let resultStrings (r: Result<string, string>) = r
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedCase () : Result<int, int> = if offset = 0 then Ok 0 else Error 0
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedOk () : Result<int, string> = Ok offset
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let changedError () : Result<int, string> = Error (if offset = 0 then "A" else "B")
+
+[<Deterministic; ProveFails "skipped: [Deterministic] unsupported or mutable type">]
+let mutableError (r: Result<int, Mutable>) = r
+
+type Item = { Name: string; At: DateTimeOffset }
+
+[<Deterministic>]
+let isOlder (a: Item) (b: Item) = a.At < b.At
+
+[<Prove>]
+let ticksAgree (a: Item) (b: Item) = a.At.UtcTicks >= b.At.UtcTicks || a.At < b.At
+
+type Taken = Accepted | Repeat
+type Refused = Expired | Different
+
+[<Deterministic>]
+let take (n: int) : Result<Taken, Refused> =
+    if n > 0 then Ok Accepted
+    elif n = 0 then Ok Repeat
+    else Error Expired
+
+[<Prove>]
+let okEquality (n: int) = (take n = Ok Accepted) = (n > 0)
+
+[<Prove>]
+let errorEquality (n: int) = (take n <> Error Expired) = (n >= 0)
+
+[<ProveFails "returns false">]
+let wrongUnion (n: int) = n >= 0 || take n = Error Different
+
+[<Deterministic>]
+let stableResult (r: Result<Request, string>) =
+    match r with
+    | Ok item when offset = 0 -> Ok { Version = item.Version }
+    | _ -> r
+
+[<Deterministic>]
+let resultField (r: Result<Taken, Refused>) = r
+
+type Response = { Outcome: Result<int, string> }
+
+[<Deterministic>]
+let response (r: Response) = { Outcome = r.Outcome }
+
+[<Prove>]
+let allOutcomes (r: Result<Taken, Refused>) =
+    r = Ok Accepted || r = Ok Repeat || r = Error Expired || r = Error Different

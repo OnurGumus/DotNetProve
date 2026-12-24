@@ -11,6 +11,7 @@ sealed partial class Proof
         if (map.IsNullLiteral) return ZeroIndex;
         if (map.Table is not { Region: < 0 } table)
             throw new Unsupported("unknown immutable map in a record field");
+        if (table.Descriptor is { } original) return _s.Ite(Smt.NullOf(map), ZeroIndex, original);
         var id = Smt.Const(NewIds + (ulong)_storedMaps.Count, 32);
         _storedMaps.Add((slot.RequireType(), table.Version));
         return _s.Ite(Smt.NullOf(map), ZeroIndex, id);
@@ -32,12 +33,14 @@ sealed partial class Proof
                 $"(ite (= {count.Smt} (_ bv0 32)) {Absent} (mapEntry {id.Smt} k))");
             _initialMaps.Add(key, version);
         }
+        var input = new MapSource(version, slot.RequireType(), id.Smt);
         for (int i = 0; i < _storedMaps.Count; i++)
         {
             if (_storedMaps[i].Type != slot.Type) continue;
             var selected = _s.Compare("=", id, Smt.Const(NewIds + (ulong)i, 32));
             version = JoinTables(selected, _storedMaps[i].Version, version);
         }
-        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id))) { Table = new(version) };
+        if (_indices.Count == 0 && id.K == null) _mapSources[version] = input;
+        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id))) { Table = new(version, Descriptor: id) };
     }
 }

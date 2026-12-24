@@ -2,7 +2,7 @@ using System.Collections.Immutable;
 
 // Immutable maps and sets carry their version directly. A mutable table's
 // aliases all consult the same region in the current path's memory.
-sealed record TableRef(string Version, int Region = -1, string? HashSetKey = null);
+sealed record TableRef(string Version, int Region = -1, string? HashSetKey = null, Val? Descriptor = null);
 
 sealed partial class Proof
 {
@@ -78,7 +78,11 @@ sealed partial class Proof
         {
             if (a.Table == b.Table) return a with { Null = nil };
             if (a.Table.Region < 0 && b.Table.Region < 0)
-                return a with { Table = new(JoinTables(c, a.Table.Version, b.Table.Version)), Null = nil };
+            {
+                Val? descriptor = a.Table.Descriptor is { } first && b.Table.Descriptor is { } second
+                    ? _s.Ite(c, first, second) : null;
+                return a with { Table = new(JoinTables(c, a.Table.Version, b.Table.Version), Descriptor: descriptor), Null = nil };
+            }
         }
         throw new Unsupported("different mutable collection references meet");
     }
@@ -114,6 +118,23 @@ sealed partial class Proof
     string LoopDictionary() =>
         UnknownTable(_s.Resize(_s.Fresh("loop_count" + _tableCounts.Count, 31), 32, false));
 
+    // These operations cannot invoke user comparison code when all keys
+    // and payloads are built-in values. A predicate passed to ForAll can.
+    bool PureMapOperation(Callee call)
+    {
+        if (!FSharpMember(call)) return false;
+        static bool Simple(string t) => PrimitiveRules.Integral(t) || t == "String";
+        if (call.MethodArgs is [var t] && GenericComparison(call) == "=")
+            return OpenName(t) is OptionType or MapType && FunctionalTypes(t).All(Simple);
+        if (Short(call.Key) == OptionType + "::Some") return true;
+        var key = Short(call.Key);
+        if (key is not (MapModule + "::Add" or MapModule + "::Remove" or MapModule + "::TryFind"
+            or MapModule + "::ContainsKey" or MapModule + "::Find" or MapModule + "::Count"
+            or MapType + "::Add" or MapType + "::Remove" or MapType + "::TryFind"
+            or MapType + "::ContainsKey" or MapType + "::get_Item" or MapType + "::get_Count")) return false;
+        return (call.HasThis ? call.TypeArgs : call.MethodArgs) is [var k, var v] && Simple(k) && Simple(v);
+    }
+
     bool DictionaryRead(Callee callee)
     {
         // TryGetValue writes its out argument. Only ordinary reads may
@@ -133,6 +154,7 @@ sealed partial class Proof
         _s.Defs.Append($"(assert (bvsge {count.Smt} (_ bv0 32)))\n");
         string version = UnknownTable(count);
         _tableInputs.Add(count.Smt, (name, version, types[0]));
+        if (OpenName(type) == MapType) _mapSources[version] = new(version);
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
         if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
             RegisterSetInput(types[0], version);
@@ -286,6 +308,7 @@ sealed partial class Proof
         Val delta = _s.Resize(_s.FromCond(value == null ? found : _s.Not(found)), count.Width, false);
         Val nextCount = _s.Binary(value == null ? "bvsub" : "bvadd", count, delta);
         var next = TableVersion(nextCount, $"(ite (= k {k.Smt}) {updated} ({version} k))");
+        if (_mapSources.TryGetValue(version, out var source)) _mapSources[next] = source;
         if (_setRemainders.TryGetValue(version, out var remainder)) _setRemainders[next] = remainder;
         return next;
     }
@@ -304,7 +327,7 @@ sealed partial class Proof
             bool map = types.Length == 2;
             if (map && (item.Smt != "pair" || item.Items == null || Smt.NullOf(item).K != false))
                 throw new Unsupported("a map entry other than a non-null pair");
-            Val k = TableKey(map ? item.Items!.Peek() : item, types[0], st);
+            Val k = map ? MapKey(item.Items!.Peek(), types[0], st) : TableKey(item, types[0], st);
             if (!map) _observedKeys.TryAdd((types[0], k.Smt), k);
             Val value = map ? TableValue(item.Items!.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
             version = ChangeTable(version, k, ContainsEntry($"({version} {k.Smt})"), value);
@@ -322,7 +345,9 @@ sealed partial class Proof
         if (FSharpSetAlgebra(callee, owner, op, typeArgs, methodArgs, st, f, pc)) return true;
         if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule))
             return false;
-        if (_indices.Count != 0 && (!DictionaryRead(callee) || typeArgs.Any(t => Primitive(t) == "String")))
+        if (_indices.Count != 0 && !(owner is MapModule or MapType && FSharpMember(callee)
+            && op is "TryFind" or "Find" or "get_Item" or "ContainsKey" or "Count" or "get_Count")
+            && (!DictionaryRead(callee) || typeArgs.Any(t => Primitive(t) == "String")))
             throw new Unsupported("a collection call inside a quantified predicate");
         // The table model hides storage (including capacity and resizing).
         // Conservatively charge operations that can allocate on a valid call.
@@ -377,6 +402,11 @@ sealed partial class Proof
         }
         string version = mutable ? st.Mem[table.Region] : table.Version;
         Val count = TableCount(version);
+        if (owner == MapModule && op == "ForAll" && argc == 1 && FSharpMember(callee))
+        {
+            stack.Add(_s.FromCond(MapForAll(version, types, args[0], st, f, pc)));
+            return true;
+        }
         if (owner == HashSetType && callee.Sig.ParameterTypes is ["System.Collections.Generic.IEnumerable`1<!0>"])
         {
             RequireFrameworkMember(callee);
@@ -398,11 +428,13 @@ sealed partial class Proof
             throw new Unsupported("collection member " + key);
         if (owner == DictionaryType && Primitive(types[0]) == "String")
             Guard(_s.Not(Smt.NullOf(args[0])), "uses a null dictionary key");
-        Val k = TableKey(args[0], types[0], st);
+        Val k = owner is MapType or MapModule ? MapKey(args[0], types[0], st) : TableKey(args[0], types[0], st);
         // A key depending on a bound index is not a global observation.
         if (_indices.Count == 0) _observedKeys.TryAdd((types[0], k.Smt), k);
         string entry = $"({version} {k.Smt})";
         Cond found = _s.And(_s.NonZero(count), ContainsEntry(entry));
+        if (!mutable && map && (op == "ContainsKey" || TableRules.ReadsValue(op, argc)))
+            NoteMapLookup(version, types, args[0], k, st.Path);
         if (op is "Contains" or "ContainsKey")
         {
             stack.Add(_s.FromCond(found));

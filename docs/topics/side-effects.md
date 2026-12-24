@@ -355,13 +355,19 @@ its fields.
 - Static, non-generic methods and F# module functions.
 - Integers (including native integers), Booleans, characters, enums and strings.
   Strings compare by contents and distinguish null from the empty string.
-- Immutable F# reference records with supported fields, options, fieldless
+- Immutable F# reference records with supported fields, options, `Result` values, fieldless
   F# unions with generated equality, and F# maps with supported scalar or string
   keys and values. Options compare the case and any present value, including
-  nested option parameters. Maps compare bindings, so insertion order can differ.
+  nested option parameters. A [`Result` input or return value](../../tests/determinism-fsharp/Specs.fs)
+  requires two supported immutable payload types. The check compares the case
+  and only its active payload. Maps compare bindings, so insertion order can differ.
   Record and option map values, mutable children and recursive records are unsupported.
 - Supported time operations on `DateTime`, `TimeSpan` and `DateTimeOffset`.
-  Two `DateTimeOffset` values compare by UTC instant.
+  Two `DateTimeOffset` values compare by UTC instant. The two calls can
+  receive different valid offsets for that instant. Returning `d.UtcTicks`
+  is deterministic, while returning `d.Offset.Ticks` can fail. The offset
+  of `DateTimeOffset.UtcNow` is always zero.
+  Reading `item.At.UtcTicks` leaves an immutable record eligible for this check.
 - `Guid` arguments and results compare by value.
 - Mutable static fields that hold a single number or Boolean and that the prover can
   model.

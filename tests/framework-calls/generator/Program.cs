@@ -22,6 +22,19 @@ foreach (var (name, test) in new (string, Func<char, bool>)[] { ("IsWhiteSpace",
     specs.AppendLine($"    [Prove] static bool {name}(char c) => char.{name}(c) == ({string.Join(" || ", ranges)});");
 }
 
+// Compare a Unicode category against the CLR's independent range test.
+specs.AppendLine("    [Prove] static bool Surrogate(char c) => (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Surrogate) == (c >= 0xd800 && c <= 0xdfff);");
+
+// Keep the date symbolic so these exercise the Gregorian cycle calculation
+// even when constant constructors can be evaluated by the host.
+foreach (int year in new[] { 4, 100, 400, 1900, 2000, 2100, 9998 })
+{
+    var t = new DateTimeOffset(year, 12, 31, 23, 59, 59, TimeSpan.FromHours(-2));
+    string given = $"if (t.UtcTicks != {t.UtcTicks}L || t.Offset.Ticks != {t.Offset.Ticks}L) return true; ";
+    Result("DateTimeOffset t", given, "t.Year", () => t.Year.ToString());
+    Result("DateTimeOffset t", given, "t.AddSeconds(1.0).Year", () => t.AddSeconds(1.0).Year.ToString());
+}
+
 const string Alphabet = " \t\u00a0\u2003\0ab1\u0661x";
 string[] units = ["Days", "Hours", "Minutes", "Seconds", "Milliseconds"];
 for (int i = 0; i < count; i++)

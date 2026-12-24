@@ -145,7 +145,7 @@ alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--check-callers] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
@@ -161,7 +161,21 @@ before a review. It has [its own page](topics/review-branch.md).
 | --- | --- |
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. [More on widths](#native-integer-widths). |
+| `--check-callers` | Include unannotated methods in the input assembly that directly call a method with an emitted `Contract.Requires`. Use `--only` with the **caller** name. Incompatible with mutation analysis and `--suggest`. |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](topics/side-effects.md#checking-purity) in the input assembly. Off by default. |
+
+For example, `dotnet prove Specs.dll --check-callers --only plain` checks
+whether [`plain`](../tests/inlined-contracts-fsharp/Specs.fs) meets the
+requirements of `percent 1 n`. The call fails at `n = 0` because `percent`
+requires a positive total. Omit `--only` to include all such callers alongside
+the usual checks. For supported async methods, select the source method
+by name, including when the call occurs after an await. A Boolean caller
+or a task returning a Boolean may return false unless marked as a spec.
+
+Build the callee with `CONTRACTS_FULL`. Discovery follows resolved calls in
+the compiled assembly and recognizes preconditions copied by the F# compiler
+when their origin is known. Calls through delegates, unresolved targets and
+calls compiled away can be missed. Review skipped callers individually.
 
 ### Choose the output
 
@@ -222,6 +236,7 @@ For a single method, you can also
 | `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic in every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec of this run. That means it has no side effects, always returns normally, and gives equal results for equal inputs. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](reference/fsharp.md#opaque-deterministic-helpers). |
 | `--shim Name=model.dll` | Substitute a [proof model](topics/shims.md) for one dependency. Repeat for multiple dependencies. |
 | `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](topics/assumptions.md), a [trusted contract](topics/trusted-contracts.md), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
+| `--allow-assumption Type::Method` | With `--require-unconditional`, accept this exact, case-sensitive name of an `AssumeContract` witness. Repeat for additional names. The report still lists each assumption and warns on stderr about unused names. |
 
 ### Point to assemblies and Z3
 

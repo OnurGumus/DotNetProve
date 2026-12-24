@@ -671,7 +671,7 @@ These notes apply to both proof tools.
 ### Mutation checks
 
 - `mutate_project(project, method?, framework?, widths?, properties?)` tests symbolic edits
-  to an implementation against its contracts and direct specs. Read `mutations`.
+  to an implementation against its contracts and specs that reach it through compiled calls. Read `mutations`.
   For a StateMachine transition, inspect `killedBy` and `unresolved` on
   each [guard mutation](topics/spec-strength.md#workflow-guard-mutations).
 - `mutate_contracts(project, method?, framework?, widths?, properties?)` withholds one

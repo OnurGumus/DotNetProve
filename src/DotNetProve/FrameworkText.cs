@@ -19,6 +19,7 @@ sealed partial class Proof
     }.Select(zero => (zero, zero + 9)).ToArray();
 
     static bool TextKey(string key) => key is
+        "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
         or "System.String::StartsWith(Char)Boolean" or "System.String::EndsWith(Char)Boolean" or "System.String::Contains(Char)Boolean"
@@ -28,6 +29,38 @@ sealed partial class Proof
         or "System.String::Trim()String" or "System.String::TrimStart()String" or "System.String::TrimEnd()String"
         or "System.String::Trim(Char)String" or "System.String::TrimStart(Char)String" or "System.String::TrimEnd(Char)String"
         or "System.String::CompareOrdinal(String,String)Int32";
+
+    // Compress the host runtime's BMP table into runs, then binary-search
+    // the run boundaries. Char classifies a single UTF-16 unit, including
+    // surrogate halves. No arbitrary framework initializer is executed.
+    static readonly Lazy<string> CategoryTable = new(() =>
+    {
+        var runs = new List<(int Start, int Category)>();
+        for (int i = 0; i <= char.MaxValue; i++)
+        {
+            int category = (int)char.GetUnicodeCategory((char)i);
+            if (i == 0 || runs[^1].Category != category) runs.Add((i, category));
+        }
+        string Tree(int lo, int end)
+        {
+            if (end == lo + 1) return $"#x{runs[lo].Category:x2}";
+            int mid = (lo + end) / 2;
+            return $"(ite (bvult c #x{runs[mid].Start:x4}) {Tree(lo, mid)} {Tree(mid, end)})";
+        }
+        return Tree(0, runs.Count);
+    });
+
+    bool _hasCategoryTable;
+    Val CharacterCategory(Val value)
+    {
+        if (value.K is ulong k) return Smt.Const((ulong)char.GetUnicodeCategory((char)k), 32);
+        if (!_hasCategoryTable)
+        {
+            _s.Defs.AppendLine($"(define-fun charCategory ((c (_ BitVec 16))) (_ BitVec 8) {CategoryTable.Value})");
+            _hasCategoryTable = true;
+        }
+        return _s.Resize(_s.Name($"(charCategory {_s.Resize(value, 16, false)})", 8), 32, false);
+    }
 
     Cond InRanges(Val character, (int From, int To)[] ranges)
     {
@@ -89,7 +122,8 @@ sealed partial class Proof
         string name = MethodName(key);
         if (key.StartsWith("System.Char::", StringComparison.Ordinal))
         {
-            stack.Add(_s.FromCond(InRanges(Pop(), name == "IsDigit" ? Digits : WhiteSpace)));
+            stack.Add(name == "GetUnicodeCategory" ? CharacterCategory(Pop())
+                : _s.FromCond(InRanges(Pop(), name == "IsDigit" ? Digits : WhiteSpace)));
             return true;
         }
 

@@ -30,7 +30,7 @@ report = json.loads(run.stdout)
 wrong = [c for c in report["checks"] if not c["expectationMet"]]
 for check in wrong[:20]:
     print(check["method"], check["message"])
-expected = 2 * int(cases) + 2
+expected = 2 * int(cases) + 3 + 2 * 7  # character predicates and year boundaries
 if wrong or len(report["checks"]) != expected or run.returncode:
     sys.exit(f"{len(wrong)} of {len(report['checks'])} framework answers differ from .NET (expected {expected} checks, seed {seed})\n{run.stderr}")
 print(f"ok   framework calls agree with .NET on {expected} generated specs")

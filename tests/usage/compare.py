@@ -241,9 +241,9 @@ def caller_checks(root, widths, edges, *options, success=False):
         sys.exit(f"Missing transitive checks: {pending}")
 
 
+leaf = ["CallChain::Leaf(Int32)Int32"]
 for root in ("Root", "BadArgument"):
     for widths in ("32,64", "64,32"):
-        leaf = ["CallChain::Leaf(Int32)Int32"]
         edges = {"Leaf": [], "BadArgument": leaf} if root == "BadArgument" else {
             "Root": ["CallChain::Bridge(Int32)Int32"], "Bridge": leaf, "Leaf": []
         }
@@ -263,6 +263,14 @@ for root in ("Root", "BadArgument"):
             if row["status"] != status:
                 sys.exit(f"Incorrect dependency at {widths}: {row}")
 print("ok   inline preconditions and transitive failures in both width orders")
+
+# Select Inline itself without enabling inference. Its failing call is
+# independent of the width-specific failure in Leaf.
+for method, width, row in caller_checks("Inline", "32,64", {"Inline": leaf, "Leaf": []}, "--check-callers"):
+    if method == "Inline" and (row["status"] != "refuted" or row["suggestions"] is not None or
+                               "breaks the Requires of CallChain::Leaf at CallChain::Inline" not in row["message"]):
+        sys.exit(f"Missing unannotated caller at {width}: {row}")
+print("ok   --check-callers selects an unannotated C# method without inference")
 
 # An exact result at 64 bits must neither supply suggestions for a narrow
 # caller nor replace its failing termination proof during the recursive pass.

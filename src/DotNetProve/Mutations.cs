@@ -9,7 +9,8 @@ sealed partial class Proof
     // Edits belong to a single symbolic run. Neither metadata nor the shared
     // IL reader changes. Every invocation of the target sees the same edit.
     sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
-        int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false, bool? Branch = null);
+        int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false,
+        bool? Branch = null, bool SwapResult = false);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
@@ -71,6 +72,11 @@ sealed partial class Proof
             if (code == Call)
             {
                 var callee = world.Resolve(method.M, MetadataTokens.EntityHandle(ins.Operand));
+                // A tag change is well-typed only if the payload also fits
+                // the other case. Never invent a value for an unrelated arm.
+                if (FSharpMember(callee) && callee.TypeArgs is [var ok, var error] && ok == error
+                    && Short(callee.Key) is ResultType + "::NewOk" or ResultType + "::NewError")
+                    yield return new(method, pc, MethodName(callee.Key) == "NewOk" ? "Ok -> Error" : "Error -> Ok", SwapResult: true);
                 string? type = ComparisonType(callee);
                 if (type == null) continue;
                 string name = GenericComparison(callee) switch
@@ -129,10 +135,12 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
-        // Omission uses the existing contract summary, so any type the proof
-        // itself can model will do. Only body edits require the bit-vector
-        // result comparator.
-        bool Supported(string type) => contracts || PrimitiveRules.Integral(type);
+        // Body edits compare immutable data by value. Contract omissions
+        // need no result comparator.
+        bool Supported(string type) => contracts || PrimitiveRules.Integral(type)
+            || RecordState(type) && ImmutableGraph(type)
+            || OpenName(type) == ResultType && TrySlotOf(type)?.Kind == 'V'
+                && FunctionalTypes(type).All(t => t == FSharpUnit && m.IsFSharp || ImmutableGraph(t));
         return !sig.Header.IsInstance && sig.GenericParameterCount == 0
             && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count == 0
             && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType));
@@ -143,11 +151,11 @@ sealed partial class Proof
         var m = method.M;
         if (!MutationSignature(method, false) || DeclaringType(method) == "Prove"
             || m.HasAttribute(method.H, "ProveAttribute") || m.HasAttribute(method.H, "ProveFailsAttribute")
-            || m.HasAttribute(method.H, "EquivalentToAttribute") || m.HasAttribute(method.H, "DeterministicAttribute") || TrustedContract(method)
+            || m.HasAttribute(method.H, "EquivalentToAttribute") || TrustedContract(method)
             || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
             || m.HasAttribute(method.H, "DecisionTableAttribute") || m.HasAttribute(method.H, "NoOverflowAttribute")
             || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute") || m.HasOwnership(method.H))
-            throw new Unsupported("expected a static scalar implementation without proof markers");
+            throw new Unsupported("expected a static scalar, immutable record or Result implementation without incompatible proof markers");
 
         // Restrict edits to ordinary leaf bodies. In particular an edit must
         // never alter an assumption, a contract or the loop induction domain.
@@ -167,6 +175,9 @@ sealed partial class Proof
                     continue;
                 if (c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal) || ConvertsIntegerToDecimal(c))
                     continue;
+                if (ins.Code == Newobj && c.Def is { } ctor && RecordState(DeclaringType(ctor)) && PlainSentinelCtor(m, c))
+                    continue;
+                if (FSharpMember(c) && Short(c.Key) is ResultType + "::NewOk" or ResultType + "::NewError") continue;
                 if (ins.Code != Newobj)
                 {
                     // Keep unresolved framework calls available to the
@@ -203,6 +214,11 @@ sealed partial class Proof
     // Only used in fresh, failure-only trials from the loop entry.
     HashSet<(MethodRef Method, int Pc, string? What)>? _loopPrefixSites;
 
+    static bool ExcludedMutationTrial(MethodRef method) =>
+        method.M.HasAttribute(method.H, "ProveFailsAttribute") ||
+        method.M.HasAttribute(method.H, "StateMachineAttribute") ||
+        method.M.HasAttribute(method.H, "ConcurrentProveAttribute");
+
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
         HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
@@ -216,15 +232,14 @@ sealed partial class Proof
             solver.Budget.ThrowIfCancellationRequested();
             bool spec = method.M.HasAttribute(method.H, "ProveAttribute");
             bool task = options.MutateContracts && spec && AnyTaskResult(world.Resolve(method.M, method.H).Sig.ReturnType) != null;
-            if ((!anySignature && !task && !MutationSignature(method, spec, options.MutateContracts)) || method.M.HasAttribute(method.H, "ProveFailsAttribute")
-                || method.M.HasAttribute(method.H, "StateMachineAttribute") || method.M.HasAttribute(method.H, "ConcurrentProveAttribute"))
+            if ((!anySignature && !task && !MutationSignature(method, spec, options.MutateContracts)) || ExcludedMutationTrial(method))
                 return new("requires a supported static contract or Boolean spec");
             proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
             };
-            proof.RunSpec(method.M, method.H, solver);
+            proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
             assumed.UnionWith(proof.OpaqueAssumptions);
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
@@ -456,9 +471,45 @@ sealed partial class Proof
                 if (!check.Proved)
                     outcome = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
             }
+            if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")
+                outcome = outcome with { message = outcome.message +
+                    ". Only compiled calls were checked. For inlined helpers, rebuild with [<NoCompilerInlining>]." };
             // A surviving caller may reach a helper only under this edit.
             yield return outcome with { opaqueAssumptions = assumed.Count == 0 ? null : [.. assumed] };
         }
+    }
+
+    sealed record ExcludedSpec(string method, string spec, string reason);
+
+    // Walk backwards from the implementation. Breadth first keeps direct
+    // specs first and visits a shared caller only once, even through cycles.
+    List<MethodRef> ReachingSpecs(MethodRef target, Dictionary<MethodRef, List<MethodRef>> callers,
+        List<ExcludedSpec> excludedSpecs)
+    {
+        List<MethodRef> specs = [];
+        var seen = new HashSet<MethodRef> { target };
+        var pending = new Queue<MethodRef>();
+        pending.Enqueue(target);
+        while (pending.TryDequeue(out var method))
+        {
+            if (!callers.TryGetValue(method, out var parents)) continue;
+            foreach (var caller in parents)
+            {
+                if (!seen.Add(caller)) continue;
+                // A void safety spec can still lead to a Boolean detector.
+                if (caller.M.HasAttribute(caller.H, "ProveAttribute"))
+                {
+                    if (ExcludedMutationTrial(caller))
+                        excludedSpecs.Add(new(target.Key, caller.Key, "expected failure, state machine or concurrent spec"));
+                    else if (!MutationSignature(caller, spec: true))
+                        excludedSpecs.Add(new(target.Key, caller.Key, "requires a static, non-generic Boolean spec"));
+                    else
+                        specs.Add(caller);
+                }
+                pending.Enqueue(caller);
+            }
+        }
+        return specs;
     }
 
     bool _partialMutations;
@@ -479,7 +530,9 @@ sealed partial class Proof
         {
             try
             {
-                if (!m.HasAttribute(spec.H, "ProveAttribute") && !(options.MutateContracts && Contracts(spec).Has))
+                if (options.MutateContracts
+                    ? !m.HasAttribute(spec.H, "ProveAttribute") && !Contracts(spec).Has
+                    : m.R.GetMethodDefinition(spec.H).RelativeVirtualAddress == 0)
                     continue;
                 var body = MutationBody(spec, true);
                 if (options.MutateContracts && m.HasAttribute(spec.H, "ProveAttribute") &&
@@ -492,7 +545,7 @@ sealed partial class Proof
                         ?? throw new Unsupported("unsupported task body");
                     AsyncEntry(ref frame, ref body);
                 }
-                foreach (var target in body.Where(i => i.Code is Call or Callvirt)
+                foreach (var target in body.Where(i => i.Code is Call or Callvirt || !options.MutateContracts && i.Code == Newobj)
                     .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def).Distinct())
                 {
                     if (target == null || target.M != m) continue;
@@ -534,6 +587,7 @@ sealed partial class Proof
             catch (Unsupported e) { errors.Add($"Could not resolve {spec.Key}: {e.Message}"); }
         }
         List<MutationRow> rows = [];
+        List<ExcludedSpec> excludedSpecs = [];
         foreach (var method in targets)
         {
             List<Mutation> edits;
@@ -546,18 +600,21 @@ sealed partial class Proof
             }
             if (edits.Count == 0 && options.Only != null) errors.Add(method.Key + ": no supported edits");
             if (edits.Count == 0) continue;
+            var specs = workflow.Length == 0 ? ReachingSpecs(method, callers, excludedSpecs) : [];
             foreach (int width in options.Widths.Distinct())
                 rows.AddRange(workflow.Length > 0 ? AnalyzeWorkflow(options, solver, method, width, edits, workflow)
-                    : AnalyzeTarget(options, solver, method, width, edits, callers.GetValueOrDefault(method) ?? []));
+                    : AnalyzeTarget(options, solver, method, width, edits, specs));
         }
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, counts, mutations = rows }));
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, excludedSpecs, counts, mutations = rows }));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);
+            foreach (var exclusion in excludedSpecs)
+                Console.WriteLine($"excluded {exclusion.spec} for {exclusion.method} ({exclusion.reason})");
             foreach (var r in rows)
             {
                 Console.WriteLine($"{r.status}  {r.method} (nint {r.width}) {r.site} {r.change}");
@@ -573,7 +630,7 @@ sealed partial class Proof
                 if (r.failure != null) Console.WriteLine("    " + r.failure);
                 if (r.opaqueAssumptions != null)
                     Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", r.opaqueAssumptions));
-                if (r.status == "uncovered") Console.WriteLine("    no direct [Prove] callers in this assembly");
+                if (r.status == "uncovered") Console.WriteLine("    no eligible [Prove] callers found through compiled calls in this assembly");
             }
             Console.WriteLine($"{rows.Count} mutations: " + string.Join(", ", counts.Select(c => $"{c.Value} {c.Key}")));
         }

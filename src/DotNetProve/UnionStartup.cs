@@ -21,14 +21,20 @@ sealed partial class Proof
         if (!m.IsFSharp) return null;
         if (_unionFiles.TryGetValue((m, union), out var known)) return known;
         _unionFiles[(m, union)] = null;
-        if (!IsSumType(m, m.R.GetTypeDefinition(union)) || CctorOf(m.TypeName(union)) is not { } ctor)
-            return null;
+        if (!IsSumType(m, m.R.GetTypeDefinition(union))) return null;
+        return _unionFiles[(m, union)] = FileTrigger(m, union, moduleOnly: false);
+    }
+
+    UnionTrigger? FileTrigger(Module m, TypeDefinitionHandle owner, bool moduleOnly)
+    {
+        if (CctorOf(m.TypeName(owner)) is not { } ctor || ctor.M != m) return null;
         var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(ctor.H).RelativeVirtualAddress);
         if (body.ExceptionRegions.Length != 0) return null;
         var ins = Instructions(new Frame { Method = ctor, Il = body.GetILReader() }, annotated: false)?
             .Where(i => i.Code != ILOpCode.Nop).ToArray();
         if (ins is not [.., { Code: ILOpCode.Ldc_i4_0 }, { Code: ILOpCode.Stsfld } store,
             { Code: ILOpCode.Ldsfld } load, { Code: ILOpCode.Pop }, { Code: ILOpCode.Ret } ret]
+            || moduleOnly && ins.Length != 5
             || store.Operand != load.Operand || MetadataTokens.EntityHandle(store.Operand).Kind != HandleKind.FieldDefinition)
             return null;
         var flag = m.R.GetFieldDefinition((FieldDefinitionHandle)MetadataTokens.EntityHandle(store.Operand));
@@ -36,7 +42,7 @@ sealed partial class Proof
         if (m.R.GetString(flag.Name) != "init@" || !file.StartsWith("<StartupCode$", StringComparison.Ordinal)
             || CctorOf(file) is not { } startup || startup.M != m)
             return null;
-        return _unionFiles[(m, union)] = new UnionTrigger(startup, store.Pc, load.Pc, ret.Pc);
+        return new UnionTrigger(startup, store.Pc, load.Pc, ret.Pc);
     }
 
     // Only inline the generated NewCase factory when its entire body is

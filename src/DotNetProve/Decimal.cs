@@ -53,7 +53,11 @@ sealed partial class Proof
                     break;
                 version = store.Previous;
             }
-        return ReadScalar(LoadMem(memory, at, slot.Bits / 8), slot);
+        Val value = ReadScalar(LoadMem(memory, at, slot.Bits / 8), slot);
+        if (slot.Type == OffsetType && memory.TryGetValue(at.Mem, out string? stored)
+            && _storedOffsets.TryGetValue(stored, out var date) && date.Address.Smt == at.Offset.Smt)
+            return value with { OffsetTicks = date.Offset };
+        return value;
     }
 
     Val PackDecimal(Val v)

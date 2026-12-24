@@ -47,6 +47,7 @@ sealed partial class Proof
 
     // Only tokens constructed from a Boolean or None have a fixed state.
     // A token backed by a mutable source cannot be treated as a snapshot.
+    internal static readonly Val UnknownToken = new("unknown cancellation token", 0, null);
     static Val FixedToken(Cond canceled) => new("cancellation token", 0, null) { Cancellation = canceled };
 
     bool TokenCall(Callee call, State st, Frame f, int pc)

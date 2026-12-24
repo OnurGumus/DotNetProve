@@ -11,10 +11,31 @@ with the common case and lists the limits after it.
 | Active patterns or `Choice` | [Active patterns and Choice](#f-active-patterns-and-choice) |
 | `option`, `voption` or `Result` | [Options and results in fields](#options-and-results-in-fields) |
 | `DateTimeOffset`, `DateTime` or `TimeSpan` | [Comparing time values](#comparing-time-values) |
+| `Seq.forall` and `Seq.exists` | [Integer ranges and runes](#integer-ranges-and-runes) |
 | Lists | [F# lists](fsharp-lists.md), a separate page |
 
 When a feature is unsupported, the check can't give an answer: the claim stays
 open, and it is neither proved nor refuted.
+
+## Integer ranges and runes
+
+```fsharp no-check reason="Excerpt from tests/validation-fsharp/Specs.fs"
+[<Prove>]
+let hasEnd (a: int) (b: int) =
+    (seq { a .. b } |> Seq.exists (fun i -> i = b)) = (a <= b)
+```
+
+The upper endpoint is inclusive even when `b` is `Int32.MaxValue`.
+When `a > b`, this range is empty. Then `Seq.exists` returns false and
+`Seq.forall` returns true. Both predicates also accept `seq { a .. step .. b }`.
+A negative step scans downwards and a zero step throws.
+
+The callback must be read-only. The prover checks it only at positions the
+scan reaches. For example, `stopsBeforeDivision` in the
+[validation checks](../../tests/validation-fsharp/Specs.fs) finds a match at
+−1, so it never divides by zero at the next position. For text, use a range
+of UTF-16 indices or [scan runes](text-and-numbers.md#unicode-categories-and-runes)
+when a character can span two positions.
 
 ## F# functions and computation expressions
 
@@ -490,12 +511,20 @@ Supported:
 
 - Integral payloads, strings and `unit`. Constructors, pattern matching and structural
   equality retain the case and payload.
+- Fieldless unions with generated equality in either arm of a `Result`.
+  For example, [`okEquality`](../../tests/determinism-fsharp/Specs.fs) compares
+  `take n = Ok Accepted`. Another success case and every error compare unequal.
 - These cases in fields of reference records and classes.
 - A `Result<int option, string>` argument can be `Ok None`, `Ok (Some n)`
   or `Error e`. Local results can also carry lists and pairs, as in the
   [FsToolkit examples](#fstoolkit-examples).
 - Arguments and fields that carry a sealed reference type, including the
   containing F# record. Both arms of a `Result` can carry records.
+  In an `Ensures`, pass `Contract.Result<Result<Order,string>>()` to a
+  helper that pattern matches on the result. In the
+  [parser tests](../../tests/map-contracts-fsharp/Specs.fs), `parse` promises a
+  code different from `""` on success. Its caller `parsedCode` can use that
+  guarantee. The contract leaves the order's name unspecified.
 - Either arm of a `Result` can hold a list, an `option` or a `voption`.
   For example, `Result<int option, FieldError list>` can distinguish a
   missing field (`Ok None`), a valid zero (`Ok (Some 0)`) and invalid input
@@ -632,7 +661,7 @@ both fall on the first day, so a later time need not mean a later day.
 | --- | --- |
 | `TimeSpan` | `+`, `-`, negation, `Duration`, `FromDays` to `FromMilliseconds` with one number, `FromTicks`, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, and `new TimeSpan` from ticks or from hours, minutes and seconds |
 | `DateTime` | `+` and `-`, `AddDays` to `AddMilliseconds`, `AddTicks`, `Date`, `TimeOfDay`, `DayOfWeek`, `Hour` to `Millisecond`, and `new DateTime` from ticks or from a constant calendar date |
-| `DateTimeOffset` | The difference between two values, and `UtcDateTime` |
+| `DateTimeOffset` | The difference between two values, addition and subtraction of a `TimeSpan`, `AddTicks`, `AddDays` through `AddMilliseconds`, `UtcDateTime`, `Ticks`, `Offset` and `Year` |
 
 Calculations that .NET rejects fail a proof, in the same way as an index out of
 range:
@@ -648,15 +677,45 @@ range:
 prover follows .NET 7 and later. For older targets it skips them. `AddTicks` and
 adding a `TimeSpan` work for every target.
 
+### Local dates and module values
+
+`DateTimeOffset.Year` and `Ticks` use local time. For example, midnight on
+January 1, 2000 at +01:00 is still in 1999 in UTC. Arithmetic keeps the
+offset and checks that both clocks stay in range. When a value comes from
+packed storage that retains only UTC ticks, the prover allows any valid
+offset. This can produce a false failure.
+
+For a `DateTimeOffset` parameter, the counterexample reports UTC ticks and
+the signed offset in minutes. To replay it, construct the UTC value with
+offset zero, then call `ToOffset` with the reported offset.
+
+[Times.fs](../../tests/validation-fsharp/Times.fs) keeps a five-minute
+`TimeSpan` and a `DateTimeOffset` in module-level bindings. Use literal
+ticks or hours, minutes and seconds for the duration. A constant offset
+date takes ticks or six calendar components followed by a constant duration.
+The file initializer must be safe. An unrelated literal character set or
+string array can initialize alongside those values. Reading those collections
+still needs its own model. An invalid date blocks the initializer.
+
+### Checking rules after parsing
+
+[The parsing checks](../../tests/validation-fsharp/Specs.fs) use
+`DateTimeOffset.TryParseExact` with `"yyyy-MM-dd'T'HH:mm:sszzz"`,
+`CultureInfo.InvariantCulture` and `DateTimeStyles.None`. A null string
+fails. For any other input the prover considers both failure with a default
+result and success with any valid offset date. This lets you prove a bound
+that your validator checks after parsing. It cannot establish which strings
+parse or what instant they denote. Replay counterexamples that depend on
+the input text.
+
 ### What the time model leaves out
 
-- The model omits offsets and `Kind`. Operations that need them, time zone
-  conversions and constructing a `DateTimeOffset` are skipped.
+- The model omits `DateTime.Kind` and skips time zone conversions.
 - Only [determinism checks](../topics/side-effects.md#clock-readings-and-generated-values)
   model clock reads such as `DateTime.UtcNow`. For other checks, pass the
   current time as an argument to cover every possible time.
-- `Year`, `Month`, `Day`, `AddMonths`, `AddYears`, parsing and formatting are
-  skipped.
+- `DateTime.Year`, `Month`, `Day`, `AddMonths`, `AddYears`, other parsing
+  calls and date formatting are skipped.
 - The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
   The logical tick value describes comparisons and cannot represent the physical
   layout.

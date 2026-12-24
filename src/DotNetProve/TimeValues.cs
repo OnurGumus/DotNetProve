@@ -1,8 +1,9 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    // Logical values only. Offset and Kind are unobservable to these operations.
+    // The scalar is the comparison key. DateTimeOffset also carries a local offset.
     // In particular DateTimeOffset.Ticks is *not* the represented value.
     static bool TimeType(string? type) => type is "System.DateTimeOffset" or "System.DateTime" or "System.TimeSpan";
 
@@ -10,6 +11,23 @@ sealed partial class Proof
         !world.AmbiguousStorage.Contains(type) &&
         world.Types.GetValueOrDefault(type) is { } def &&
         world.Types.GetValueOrDefault("System.Object") is { } core && core.M == def.M;
+
+    // An immediate call to a framework tick getter consumes the field
+    // address without writing through it or letting the address escape.
+    static bool ReadsTicks(Module m, int field, BlobReader next)
+    {
+        if (next.RemainingBytes < 5 || next.ReadByte() != (byte)ILOpCode.Call) return false;
+        var token = MetadataTokens.EntityHandle(next.ReadInt32());
+        if (token.Kind != HandleKind.MemberReference) return false;
+        var member = m.R.GetMemberReference((MemberReferenceHandle)token);
+        if (member.Parent.Kind != HandleKind.TypeReference) return false;
+        string type = m.TypeName(member.Parent);
+        return TimeType(type) && FieldTypeOf(m, field) == type &&
+            m.R.StringComparer.Equals(member.Name, type == "System.DateTimeOffset" ? "get_UtcTicks" : "get_Ticks") &&
+            FrameworkTypeReference(m, member.Parent, "System.Runtime") &&
+            member.DecodeMethodSignature(new TypeText(m), null) is
+                { Header.IsInstance: true, GenericParameterCount: 0, ParameterTypes.Length: 0, ReturnType: "Int64" };
+    }
 
     void AssumeTicks(string bits, string? type)
     {
@@ -73,10 +91,12 @@ sealed partial class Proof
             throw new Unsupported("unresolved time field " + field);
         return field switch
         {
-            "System.TimeSpan::Zero" or "System.DateTime::MinValue" or "System.DateTimeOffset::MinValue" => Smt.Const(0, 64),
+            "System.DateTimeOffset::MinValue" => OffsetConstant(DateTimeOffset.MinValue),
+            "System.DateTimeOffset::MaxValue" => OffsetConstant(DateTimeOffset.MaxValue),
+            "System.TimeSpan::Zero" or "System.DateTime::MinValue" => Smt.Const(0, 64),
             "System.TimeSpan::MinValue" => Smt.Const(1UL << 63, 64),
             "System.TimeSpan::MaxValue" => Smt.Const(long.MaxValue, 64),
-            "System.DateTime::MaxValue" or "System.DateTimeOffset::MaxValue" => Smt.Const((ulong)DateTime.MaxValue.Ticks, 64),
+            "System.DateTime::MaxValue" => Smt.Const((ulong)DateTime.MaxValue.Ticks, 64),
             _ => throw new Unsupported("time field " + field)
         };
     }
@@ -111,7 +131,7 @@ sealed partial class Proof
         if (call.HasThis && call.Sig.ParameterTypes.Length == 0 &&
             op == (type == "System.DateTimeOffset" ? "get_UtcTicks" : "get_Ticks"))
         {
-            stack.Add(Receiver());
+            stack.Add(Receiver() with { OffsetTicks = null });
             return true;
         }
         if (TimeKey(call.Key))
@@ -147,9 +167,7 @@ sealed partial class Proof
     const long PerDay = TimeSpan.TicksPerDay, PerHour = TimeSpan.TicksPerHour, PerMinute = TimeSpan.TicksPerMinute,
         PerSecond = TimeSpan.TicksPerSecond, PerMillisecond = TimeSpan.TicksPerMillisecond;
 
-    // Arithmetic that depends only on the ticks. A DateTime's Kind passes
-    // through it unseen. A DateTimeOffset's own offset decides when most of
-    // its operations go out of range, so only its differences are here.
+    // DateTime.Kind passes through these operations unseen.
     static readonly HashSet<string> _timeKeys =
     [
         "System.TimeSpan::.ctor(Int64)", "System.TimeSpan::.ctor(Int32,Int32,Int32)", "System.TimeSpan::FromTicks(Int64)",
@@ -174,6 +192,12 @@ sealed partial class Proof
         "System.DateTime::AddMinutes(Double)", "System.DateTime::AddSeconds(Double)", "System.DateTime::AddMilliseconds(Double)",
         "System.DateTime::get_Date()", "System.DateTime::get_TimeOfDay()", "System.DateTime::get_DayOfWeek()",
         "System.DateTime::get_Hour()", "System.DateTime::get_Minute()", "System.DateTime::get_Second()", "System.DateTime::get_Millisecond()",
+        OffsetCalendar, OffsetFromTicks,
+        "System.DateTimeOffset::op_Addition(System.DateTimeOffset,System.TimeSpan)", "System.DateTimeOffset::Add(System.TimeSpan)",
+        "System.DateTimeOffset::op_Subtraction(System.DateTimeOffset,System.TimeSpan)", "System.DateTimeOffset::Subtract(System.TimeSpan)",
+        "System.DateTimeOffset::AddTicks(Int64)", "System.DateTimeOffset::AddDays(Double)", "System.DateTimeOffset::AddHours(Double)",
+        "System.DateTimeOffset::AddMinutes(Double)", "System.DateTimeOffset::AddSeconds(Double)", "System.DateTimeOffset::AddMilliseconds(Double)",
+        "System.DateTimeOffset::get_Year()", "System.DateTimeOffset::get_Ticks()", "System.DateTimeOffset::get_Offset()",
         "System.DateTimeOffset::op_Subtraction(System.DateTimeOffset,System.DateTimeOffset)",
         "System.DateTimeOffset::Subtract(System.DateTimeOffset)", "System.DateTimeOffset::get_UtcDateTime()"
     ];
@@ -212,6 +236,13 @@ sealed partial class Proof
             Check(_s.Compare("bvule", ticks, Long(DateTime.MaxValue.Ticks)), "makes a date out of range", OutOfRange);
             return ticks;
         }
+        Val Shift(Val utc)
+        {
+            if (type != OffsetType) return Date(utc);
+            Val offset = OffsetOf(args[0]);
+            Date(_s.Binary("bvadd", utc, offset));
+            return Date(utc) with { OffsetTicks = offset };
+        }
         // The sum leaves the range exactly when both operands have a sign
         // that the result doesn't.
         Val Sum(Val a, Val b, bool subtract)
@@ -232,6 +263,13 @@ sealed partial class Proof
 
         switch (op)
         {
+            case ".ctor" when type == OffsetType:
+                try { return OffsetConstant(CalendarOffset(args)); }
+                catch (ArgumentException e)
+                {
+                    Check(Cond.False, "makes a DateTimeOffset out of range", e.GetType().FullName!);
+                    return OffsetConstant(default);
+                }
             case ".ctor" when args.Length == 1:
                 return type == "System.TimeSpan" ? args[0] : Date(args[0]);
             case ".ctor" when type == "System.TimeSpan":
@@ -251,7 +289,12 @@ sealed partial class Proof
                 catch (ArgumentException) { Check(Cond.False, "makes a date of an unknown kind", "System.ArgumentException"); return Long(0); }
             }
             case "FromTicks" or "get_UtcDateTime":
-                return args[0];
+                return args[0] with { OffsetTicks = null };
+            case "get_Offset":
+                return OffsetOf(args[0]);
+            case "get_Ticks" or "get_Year":
+                Val local = _s.Binary("bvadd", args[0], OffsetOf(args[0]));
+                return op == "get_Year" ? CalendarYear(local) : local;
             case "op_Addition" or "Add" when type == "System.TimeSpan":
                 return Sum(args[0], args[1], false);
             case "op_Subtraction" or "Subtract" when type == "System.TimeSpan":
@@ -266,11 +309,11 @@ sealed partial class Proof
             case "op_Subtraction" or "Subtract" when key.Contains($"({type})") || key.Contains($"({type},{type})"):
                 return _s.Binary("bvsub", args[0], args[1]);
             case "op_Subtraction" or "Subtract":
-                return Date(_s.Binary("bvsub", args[0], args[1]));
+                return Shift(_s.Binary("bvsub", args[0], args[1]));
             case "op_Addition" or "Add" or "AddTicks":
-                return Date(_s.Binary("bvadd", args[0], args[1]));
+                return Shift(_s.Binary("bvadd", args[0], args[1]));
             case "AddDays" or "AddHours" or "AddMinutes" or "AddSeconds" or "AddMilliseconds":
-                return Date(_s.Binary("bvadd", args[0], UnitTicks(args[1], TicksPer(op))));
+                return Shift(_s.Binary("bvadd", args[0], UnitTicks(args[1], TicksPer(op))));
             // Valid date ticks are nonnegative. Match the signed operations
             // emitted for Ticks / TicksPerDay and Ticks % TicksPerDay.
             case "get_Date":
