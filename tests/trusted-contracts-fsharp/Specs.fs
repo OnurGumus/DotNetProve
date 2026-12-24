@@ -130,6 +130,43 @@ type Worker() =
     }
 
 type Stock = { Count: int }
+type Totals = { Sent: int }
+
+// F# keeps a counter changed inside the loop in a reference cell.
+type Sender(first: Stock) =
+    let mutable stock = first
+    member _.Set value = stock <- value
+
+    [<Prove>]
+    member _.Drain() = task {
+        let mutable sent = 0
+        let! first = outside ()
+        let mutable more = first > 0
+        while more do
+            if stock.Count > 0 then
+                let left = record stock.Count
+                stock <- { Count = left - 1 }
+                sent <- sent + 1
+            let! next = outside ()
+            more <- next > 0
+        return { Sent = sent }
+    }
+
+    [<ProveFails("breaks the Requires of Orders::record")>]
+    member _.ChecksFirstOnly() = task {
+        let mutable sent = 0
+        let! first = outside ()
+        let mutable more = first > 0
+        while more do
+            if sent > 0 || stock.Count > 0 then
+                let left = record stock.Count
+                stock <- { Count = left - 1 }
+                sent <- sent + 1
+            let! next = outside ()
+            more <- next > 0
+        return { Sent = sent }
+    }
+
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let take (stock: Stock) =

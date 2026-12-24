@@ -4666,6 +4666,8 @@ sealed partial class Proof
         }
         Region r = _regions[region];
         string own = r.RequireLayout().Type;
+        if (CellApart(own, type))
+            return false;
         if (OpaqueCanBe(own, type) is bool opaque)
             return opaque;
         if (IsA(own, type, cases: cases) != false)
@@ -8911,7 +8913,7 @@ sealed partial class Proof
     Layout LayoutOf(string type)
     {
         if (FrameworkTime(type)) throw new Unsupported("physical layout of " + type);
-        if (_opaqueTypes.Contains(type)) return new(type, 0, false, []);
+        if (_opaqueTypes.Contains(type)) return OpaqueLayout(type);
         if (_layouts.TryGetValue(type, out Layout? known))
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
         // A List<T> of numbers: its Count here, its elements after it in

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.Contracts;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 
 enum Tier { Basic, Gold }
@@ -437,13 +438,73 @@ sealed class Loop
         }
     }
 
-    [ProveFails("skipped: changing locals across async loop iterations")]
+    [ProveFails("returns false")]
     public async System.Threading.Tasks.Task<bool> CarriedCounter()
     {
         int count = 0;
         while (stock > 0)
             if (await Send()) count++;
         return count == 0;
+    }
+
+    sealed record Batch(int Size);
+    Batch batch = new(1);
+
+    // The counter is any number when an iteration starts.
+    [Prove]
+    public async System.Threading.Tasks.Task CountsSends()
+    {
+        int count = 0;
+        while (stock > 0)
+        {
+            if (await Send()) count++;
+            if (count > 0) Save(count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Loop::Save")]
+    public async System.Threading.Tasks.Task SecondIteration()
+    {
+        int left = 1;
+        while (stock > 0)
+        {
+            Save(left);
+            left = 0;
+            await Send();
+        }
+    }
+
+    [Prove]
+    public async System.Threading.Tasks.Task ReplacesBatch()
+    {
+        while (await Send())
+        {
+            if (batch.Size > 0) Save(batch.Size);
+            batch = new Batch(0);
+        }
+    }
+
+    // The next iteration can find the object this one made.
+    [ProveFails("breaks the Requires of Loop::Save")]
+    public async System.Threading.Tasks.Task MeetsItsOwnBatch()
+    {
+        batch = new Batch(1);
+        while (await Send())
+        {
+            Save(batch.Size);
+            batch = new Batch(0);
+        }
+    }
+
+    [ProveFails("skipped: changing locals across async loop iterations")]
+    public async System.Threading.Tasks.Task CarriesAnObject()
+    {
+        var next = new Batch(1);
+        while (await Send())
+        {
+            Save(next.Size);
+            next = new Batch(0);
+        }
     }
 
     [ProveFails("breaks the Requires of Loop::Save")]
@@ -494,6 +555,120 @@ sealed class Depot(System.Net.Http.HttpClient client)
         string name = names.Dequeue();
         await Outside();
         Save(name.Length + 1);
+    }
+}
+
+// A queue's count stays the same until an await or a call that may change it.
+sealed class Counted
+{
+    readonly Queue<int> waiting = new();
+    readonly Queue<int> other = new();
+    readonly Dictionary<string, string> states = new();
+    Queue<int> current = new();
+    int stock;
+
+    static Task<int> Outside() => throw new NotImplementedException();
+    static void Close(int left) => Contract.Requires(left == 0);
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    void Refill() { waiting.Enqueue(1); stock = 1; }
+
+    [Prove]
+    public async Task CloseEmpty()
+    {
+        await Outside();
+        stock = 2;
+        if (waiting.Count == 0) Close(waiting.Count);
+    }
+
+    [Prove]
+    public async Task CloseEmptyLoop()
+    {
+        while (waiting.Count == 0)
+        {
+            int woke = await Outside();
+            if (woke == 0 && waiting.Count == 0) Close(waiting.Count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task StaleAfterAwait()
+    {
+        if (waiting.Count != 0) return;
+        await Outside();
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task StaleLoop()
+    {
+        while (waiting.Count == 0)
+        {
+            await Outside();
+            Close(waiting.Count);
+        }
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterEnqueue()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        waiting.Enqueue(1);
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterDequeue()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        waiting.Dequeue();
+        Close(waiting.Count);
+    }
+
+    // Two fields may hold the same queue.
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterAliasEnqueue()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        current.Enqueue(1);
+        Close(waiting.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task OtherQueue()
+    {
+        await Outside();
+        if (waiting.Count == 0) Close(other.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterReplace()
+    {
+        await Outside();
+        if (current.Count != 0) return;
+        current = other;
+        Close(current.Count);
+    }
+
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterHelper()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        Refill();
+        Close(waiting.Count);
+    }
+
+    // The dictionary's comparer can add to the queue.
+    [ProveFails("breaks the Requires of Counted::Close")]
+    public async Task AfterDictionaryWrite()
+    {
+        await Outside();
+        if (waiting.Count != 0) return;
+        states["order"] = "sent";
+        if (waiting != null) Close(waiting.Count);
     }
 }
 

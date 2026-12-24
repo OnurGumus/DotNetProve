@@ -139,7 +139,9 @@ A class may hold a field the prover has no model for, such as a `Queue<T>`,
 a client or an F# function. Methods that leave it alone are checked as usual.
 An async method marked for this check can also call `Enqueue`, `Dequeue` and
 `Count` on a queue field and assign through a dictionary field's indexer. The
-contents stay unknown, so `Dequeue` can return any element. This includes null
+contents stay unknown, so `Dequeue` can return any element. `Count` keeps its
+value until an await, an `Enqueue` or `Dequeue`, or a call that may change the
+queue. After that it is any value again, so read it again. `Dequeue` can return null
 for an F# field of type `Queue<Stock | null>`. In C#, `Dequeue` needs a queue
 of value types.
 
@@ -151,9 +153,11 @@ awaited result can also refer to an object passed to the call.
 Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
-single while loop can change shared fields when the locals carried into the
-next iteration stay the same. Loops that create new heap objects, more complex
-control flow and custom awaiters can be skipped. The check makes no claim about termination, cancellation or task faults.
+single while loop can change shared fields, create objects and carry a
+Boolean, `int` or `long` into the next iteration. A carried value that changes
+is treated as any value, so test it again before relying on it. A loop is
+skipped if it carries a changing object, creates arrays or F# choices, or has
+more complex control flow. Custom awaiters can be skipped too. The check makes no claim about termination, cancellation or task faults.
 
 ## Describe the outside call
 

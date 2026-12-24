@@ -164,7 +164,7 @@ sealed partial class Proof
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
         var body = AsyncEntry(ref frame, ref instructions);
-        var loop = managed ? TaskLoop(instructions) : null;
+        var loop = managed ? TaskLoop(frame.Method, body?.Type, instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || !managed && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
@@ -204,7 +204,11 @@ sealed partial class Proof
                 var worker = current;
                 var st = worker.Local;
                 var x = worker.Next;
-                if (loop != null && x.Pc == loop.Test && CloseTaskLoop(ref worker, loop)) continue;
+                if (loop != null && x.Pc == loop.Test)
+                {
+                    if (CloseTaskLoop(ref worker, loop)) continue;
+                    st = worker.Local;
+                }
                 if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
                     throw new Unsupported("async loop entered outside its condition");
                 void Add(State next)
