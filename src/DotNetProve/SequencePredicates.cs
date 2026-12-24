@@ -29,7 +29,7 @@ sealed partial class Proof
             RequireFrameworkMember(c);
             var slot = SlotOf("System.Text.Rune");
             if (slot.Bits != 32) throw new Unsupported("unexpected Rune layout");
-            stack.Add(Load(st, PopNumber(st).Ref ?? throw new Unsupported("unknown Rune receiver"), slot, f, pc));
+            stack.Add(DecodeRune(Load(st, PopNumber(st).Ref ?? throw new Unsupported("unknown Rune receiver"), slot, f, pc)));
             return true;
         }
         if (c.HasThis || !FSharpMember(c)) return false;
@@ -77,6 +77,29 @@ sealed partial class Proof
         }, inclusive: source.Text == null);
         stack.Add(_s.FromCond(result));
         return true;
+    }
+
+    bool FrameworkRune(string? type) => type == "System.Text.Rune" && !UsesZeroCore() &&
+        world.Types.GetValueOrDefault(type) is { } def &&
+        world.Types.GetValueOrDefault("System.Object") is { } core && core.M == def.M;
+
+    // Every Rune constructor rejects surrogates and values past U+10FFFF.
+    Cond ValidRune(Val bits) => _s.And(_s.Compare("bvult", bits, Smt.Const(0x110000, 32)),
+        _s.Not(_s.Compare("bvult", _s.Binary("bvsub", bits, Smt.Const(0xd800, 32)), Smt.Const(0x800, 32))));
+
+    void AssumeRune(Val bits)
+    {
+        // This can add definitions of its own, so finish it first.
+        Cond valid = ValidRune(bits);
+        _s.Defs.Append($"(assert {valid.Smt})\n");
+    }
+
+    // Arrays and unread storage can hold any bits. As for date ticks, keep
+    // the domain in the term, since a quantifier can bind the index.
+    Val DecodeRune(Val raw)
+    {
+        Cond valid = ValidRune(raw);
+        return valid.K == true ? raw : _s.Ite(valid, raw, ZeroIndex);
     }
 
     // Enumerate one scalar at each leading code unit. Lone surrogates

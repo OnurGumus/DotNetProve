@@ -174,8 +174,17 @@ or a task returning a Boolean may return false unless marked as a spec.
 
 Build the callee with `CONTRACTS_FULL`. Discovery follows resolved calls in
 the compiled assembly and recognizes preconditions copied by the F# compiler
-when their origin is known. Calls through delegates, unresolved targets and
-calls compiled away can be missed. Review skipped callers individually.
+when their origin is known. A call through an interface uses the `Requires`
+from its [contract class](topics/type-contracts.md). Calls through delegates,
+unresolved targets and calls compiled away can be missed. Review skipped
+callers individually.
+
+A call inside a lambda or local function is checked as part of the method you
+wrote, so guards around it count. In the same file, `safeClosure` tests `n > 0`
+before it passes on a lambda that calls `percent part n`, and it proves.
+`returnedClosure` only returns such a lambda. Nothing runs it there, so the
+report says `skipped: did not run` and names the generated method. Check a
+method that both creates and runs the lambda instead.
 
 ### Choose the output
 

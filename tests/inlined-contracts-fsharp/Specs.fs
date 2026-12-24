@@ -287,3 +287,13 @@ let asyncPlain (n: int) = task {
     if n > 0 then return percent 1 n
     else return 0
 }
+
+// A closure's checked call belongs to the method that creates it.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let applyTo (value: int) (f: int -> int) = f value
+
+let safeClosure (n: int) = if n > 0 then applyTo 1 (fun part -> percent part n) else 0
+let plainClosure (n: int) = applyTo 1 (fun part -> percent part n)
+
+// Nothing here runs the closure, so its guard cannot be checked.
+let returnedClosure (n: int) = Some (fun part -> percent part n)

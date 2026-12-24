@@ -342,6 +342,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     int? bounded = null;
     var coverage = new ProofCoverage();
     HashSet<string>? thrown = trial == Trial.Throws ? new(StringComparer.Ordinal) : null;
+    // Closures and local functions with checked calls that this proof covers.
+    var unvisited = trial == Trial.None && callers?.GetValueOrDefault(id) is { } check ? check.Generated.ToHashSet() : [];
     List<ProofDiagnostic> diagnostics = [];
     try
     {
@@ -359,7 +361,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
-                        r < 0 ? null : receivers![r], skipDeterminism, checkTaskCaller: callers?.GetValueOrDefault(id) == true);
+                        r < 0 ? null : receivers![r], skipDeterminism, checkTaskCaller: callers?.GetValueOrDefault(id)?.Task == true);
                 if (candidate == proof) interpreted = candidate;
                 return candidate.Check(options);
             }
@@ -423,6 +425,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 proof.CheckCoverage(coverage, r);
                 proof.CollectAssumes(assumed);
                 if (thrown != null) proof.CollectThrows(thrown);
+                unvisited.ExceptWith(proof.Interpreted);
             }
             CollectDependencies();
             if (result != "proved" && proof.AliasNote is string note)
@@ -437,6 +440,9 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (diagnostics.FirstOrDefault(d => d.IsError) is { } issue)
                 result = issue.Message;
         }
+        if (result == "proved" && !mustFail && unvisited.Count != 0)
+            result = "skipped: did not run " + string.Join(", ", unvisited.Select(g => g.Key[..g.Key.IndexOf('(')]).Order(StringComparer.Ordinal))
+                + ", which calls a method with a Requires";
         if (result == "proved" && bounded is int bound)
             result = $"proved for spans up to {bound} items";
     }
@@ -3264,6 +3270,7 @@ sealed partial class Proof
         if (_calls.Count > MaxDepth)
             throw new Unsupported("calls nest too deep (recursion?) in " + method.Key);
         Module m = method.M;
+        Interpreted.Add(method);
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         var handlers = ReadHandlers(f);
@@ -4683,6 +4690,12 @@ sealed partial class Proof
             AssumeTicks(raw.Smt, type);
             return;
         }
+        if (FrameworkRune(type))
+        {
+            AssumeRune(LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
+                new(region, Smt.Const((ulong)at, 64)), 4));
+            return;
+        }
         if (world.Enums.ContainsKey(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
             || !IsValueType(m, m.R.GetTypeDefinition(h)))
             return;
@@ -4716,6 +4729,11 @@ sealed partial class Proof
         if (FrameworkTime(type))
         {
             AssumeTicks($"((_ extract {at * 8 + 63} {at * 8}) {bits})", type);
+            return;
+        }
+        if (FrameworkRune(type))
+        {
+            AssumeRune(new($"((_ extract {at * 8 + 31} {at * 8}) {bits})", 32, null));
             return;
         }
         if (world.Enums.ContainsKey(type) || !world.Types.TryGetValue(type, out var d) || d is not var (m, h)
@@ -6305,7 +6323,7 @@ sealed partial class Proof
 
     // A copied F# clause is itself a call site. Mark task callers so the
     // proof runs their continuations without asserting a Boolean result.
-    public Dictionary<MethodRef, bool> RequiresCallers(Module m)
+    public Dictionary<MethodRef, CallerCheck> RequiresCallers(Module m)
     {
         var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
         var sites = new HashSet<MethodRef>();
@@ -6318,15 +6336,15 @@ sealed partial class Proof
             else if (call.Def is { } target && target.M != world.Types.GetValueOrDefault("System.Object")?.M)
             {
                 if (!requires.TryGetValue(target, out bool has))
-                    requires[target] = has = Clauses(target).Any(c => c.Clause == "Requires" && !Copied(target, c.Pc));
+                {
+                    // An interface states its contract in the companion class.
+                    var stated = world.InterfaceSlots.TryGetValue(target, out var rule) ? rule.Template : target;
+                    requires[target] = has = Clauses(stated).Any(c => c.Clause == "Requires" && !Copied(stated, c.Pc));
+                }
                 if (has) sites.Add(caller);
             }
         }
-        var callers = new Dictionary<MethodRef, bool>();
-        foreach (var site in sites)
-            if (TaskKickoff(site, machines) is { } kickoff) callers[kickoff] = true;
-            else callers.TryAdd(site, false);
-        return callers;
+        return SourceCallers(m, sites, machines);
     }
 
     // GuardEnd ends the initial argument checks. BlockEnd also includes

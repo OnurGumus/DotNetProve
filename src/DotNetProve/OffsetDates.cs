@@ -72,7 +72,8 @@ sealed partial class Proof
     const string InvariantCulture = "System.Globalization.CultureInfo::get_InvariantCulture()System.Globalization.CultureInfo";
     // Only the exact framework getter can supply this opaque provider.
     static readonly Val InvariantProvider = Smt.Mixed with { Null = Cond.False };
-    int _parseResults;
+    // Later parses of the same text must agree with these.
+    readonly List<(Val Input, Cond Path, Cond Success, Val Time)> _parses = [];
 
     bool ParseTime(Callee c, State st, Frame f, int pc)
     {
@@ -94,14 +95,42 @@ sealed partial class Proof
         if (f.NoAlloc || _indices.Count > 0 || _mapping != 0 || _constructing != 0)
             throw new Unsupported("TryParseExact in an allocation check, predicate or constructor replay");
         RequireExactWitness("date parsing");
-        int n = _parseResults++;
-        Cond ok = _s.And(_s.Not(Smt.NullOf(input)), _s.FreshBool($"parsed{n}"));
+        Slot slot = SlotOf(OffsetType);
+        var (success, time) = ParsedText(input, st, slot);
+        Cond ok = _s.And(_s.Not(Smt.NullOf(input)), success);
         // Every valid result is possible on success. Failure clears the
         // caller's out parameter, including any previous nonzero offset.
-        Slot slot = SlotOf(OffsetType);
-        Val result = _s.Ite(ok, FreshScalar($"parsedUtc{n}", slot), ZeroScalar(slot));
+        Val result = _s.Ite(ok, time, ZeroScalar(slot));
         Store(st, address, result, 8, f, pc, slot);
         st.Stack.Add(_s.FromCond(ok));
         return true;
+    }
+
+    // Parsing is a function of the text. Equal strings can come from
+    // different objects, so compare contents wherever both calls run.
+    (Cond Success, Val Time) ParsedText(Val input, State st, Slot slot)
+    {
+        if (input.IsNullLiteral) return (Cond.False, ZeroScalar(slot));
+        SpanV text = Text(input, "TryParseExact");
+        foreach (var earlier in _parses)
+        {
+            SpanV other = Text(earlier.Input, "TryParseExact");
+            if (StorageLayout.SameSpan(text.Mem == other.Mem, text.Start.Smt == other.Start.Smt, text.Length.Smt == other.Length.Smt))
+                return (earlier.Success, earlier.Time);
+        }
+        int n = _parses.Count;
+        Cond success = _s.FreshBool($"parsed{n}");
+        Val time = FreshScalar($"parsedUtc{n}", slot);
+        foreach (var earlier in _parses)
+        {
+            Cond both = _s.And(_s.And(st.Path, earlier.Path), _s.And(_s.Not(Smt.NullOf(input)), _s.Not(Smt.NullOf(earlier.Input))));
+            if (both.K == false) continue;
+            Cond same = _s.And(both, SameText(Text(earlier.Input, "TryParseExact"), text, st.Mem, both, indexed: false));
+            if (same.K == false) continue;
+            _s.Defs.Append($"(assert (=> {same.Smt} (and (= {earlier.Success.Smt} {success.Smt}) (= {earlier.Time.Smt} {time.Smt}) " +
+                $"(= {OffsetOf(earlier.Time).Smt} {OffsetOf(time).Smt}))))\n");
+        }
+        _parses.Add((input, st.Path, success, time));
+        return (success, time);
     }
 }

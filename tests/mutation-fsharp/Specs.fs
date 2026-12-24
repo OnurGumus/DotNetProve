@@ -184,3 +184,20 @@ let approvesAtTen x =
     match approve x with
     | Ok () -> x >= 10
     | Error _ -> x < 10
+
+[<NoCompilerInlining>]
+let isLarge (n: int) = n > 100
+
+[<Prove>]
+let weakLarge () = isLarge 500
+
+[<NoCompilerInlining>]
+let positiveLarge n = n > 0 && isLarge n
+
+// This never reaches the comparison.
+[<Prove>]
+let zeroIsNotLarge () = not (positiveLarge 0)
+
+// This spec is wrong before any change, so it cannot judge one.
+[<Prove>]
+let alwaysLarge n = positiveLarge n

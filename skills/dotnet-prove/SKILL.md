@@ -55,7 +55,9 @@ at the relevant method and leave the source unchanged.
    Verify each side, including helpers whose promises the proof uses.
    Use `--check-callers` to include unannotated direct callers of emitted
    `Contract.Requires` clauses. With `--only`, select the caller by its
-   source name, including for calls after an await.
+   source name, including for calls after an await or inside a lambda.
+   `skipped: did not run` means the caller never invoked that lambda.
+   Check the code that does.
    If a valid call fails, investigate the code and contract. Preserve the
    intended domain when fixing either one.
 

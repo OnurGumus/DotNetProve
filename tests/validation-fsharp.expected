@@ -92,4 +92,24 @@ ok   nonnegativeOffset (nint 32): fails, as it must: returns false at Validation
 ok   nonnegativeOffset (nint 64): fails, as it must: returns false at Validation::nonnegativeOffset when a = 2305843328870252544 UTC ticks (offset -666 min)
 ok   rangeAllocates (nint 32): fails, as it must: allocates: creates an integer range at Validation::rangeAllocates IL_0008 when n = 0 (0x0)
 ok   rangeAllocates (nint 64): fails, as it must: allocates: creates an integer range at Validation::rangeAllocates IL_0008 when n = 0 (0x0)
+ok   validRune (nint 32): proved
+ok   validRune (nint 64): proved
+ok   belowLastRune (nint 32): fails, as it must: returns false at Validation::belowLastRune when r = { _value = 1114111 }
+ok   belowLastRune (nint 64): fails, as it must: returns false at Validation::belowLastRune when r = { _value = 1114111 }
+ok   neverAfterSurrogates (nint 32): fails, as it must: returns false at Validation::neverAfterSurrogates when r = { _value = 57344 }
+ok   neverAfterSurrogates (nint 64): fails, as it must: returns false at Validation::neverAfterSurrogates when r = { _value = 57344 }
+ok   validRuneField (nint 32): proved
+ok   validRuneField (nint 64): proved
+ok   validRuneItem (nint 32): proved
+ok   validRuneItem (nint 64): proved
+ok   parsedYear (nint 32): proved (deterministic)
+ok   parsedYear (nint 64): proved (deterministic)
+ok   equalTextsParseAlike (nint 32): proved
+ok   equalTextsParseAlike (nint 64): proved
+ok   copiedTextParsesAlike (nint 32): proved
+ok   copiedTextParsesAlike (nint 64): proved
+ok   matchedLiteralParsesAlike (nint 32): proved
+ok   matchedLiteralParsesAlike (nint 64): proved
+ok   differentTextsCanDiffer (nint 32): fails, as it must: returns false at Validation::differentTextsCanDiffer
+ok   differentTextsCanDiffer (nint 64): fails, as it must: returns false at Validation::differentTextsCanDiffer
 exit 0
