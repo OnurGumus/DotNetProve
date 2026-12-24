@@ -30,22 +30,41 @@ sealed partial class Proof
         throw new Unsupported(writeDiagnostic);
     }
 
+    const int GroupInitializerSize = 19;
+
+    // Outlining can expand Roslyn's short branch. Both forms must bypass
+    // exactly the initializer, ending immediately after the cache store.
+    static bool CacheBranch(ref BlobReader il, int skip)
+    {
+        if (il.RemainingBytes < 2 || il.ReadByte() != (byte)ILOpCode.Dup) return false;
+        return (ILOpCode)il.ReadByte() switch
+        {
+            ILOpCode.Brtrue_s => il.RemainingBytes >= 1 && il.ReadSByte() == skip,
+            ILOpCode.Brtrue => il.RemainingBytes >= 4 && il.ReadInt32() == skip,
+            _ => false
+        };
+    }
+
     // Roslyn can reuse one cache field at several call sites. Require
-    // byte-identical initializers in the same module (same tokens), with
+    // identical loads and initializers in the same module (same tokens), with
     // no jump into the middle and no writes through the field's address.
     bool SameMethodGroup(string name, Module m, int pc, int end, int body)
     {
         if (!world.MethodGroupSites.TryGetValue(name, out var sites) || sites.Count == 0) return false;
         var source = m.Pe.GetMethodBody(body).GetILReader();
         source.Offset = pc;
-        var bytes = source.ReadBytes(end - pc);
+        var field = source.ReadBytes(5);
+        source.Offset = end - GroupInitializerSize;
+        var initializer = source.ReadBytes(GroupInitializerSize);
         foreach (var (owner, at, load, store) in sites)
         {
-            if (owner != m || load < 0 || store + 5 - load != bytes.Length) return false;
+            if (owner != m || load < 0 || store < load) return false;
             var il = m.Pe.GetMethodBody(at).GetILReader();
-            if (BranchTargets(il).Any(t => t > load && t < load + bytes.Length)) return false;
+            if (BranchTargets(il).Any(t => t > load && t < store + 5)) return false;
             il.Offset = load;
-            if (!il.ReadBytes(bytes.Length).SequenceEqual(bytes)) return false;
+            if (!il.ReadBytes(5).SequenceEqual(field) || !CacheBranch(ref il, initializer.Length)
+                || il.Offset + initializer.Length != store + 5
+                || !il.ReadBytes(initializer.Length).SequenceEqual(initializer)) return false;
         }
         return true;
     }
@@ -65,9 +84,8 @@ sealed partial class Proof
             || SettableOutside(m, m.R.GetFieldDefinition((FieldDefinitionHandle)h)))
             return false;
         var r = rest;
-        int skip = group ? 19 : 23;
-        if (r.RemainingBytes < skip + 8 || r.ReadByte() != (byte)ILOpCode.Dup || r.ReadByte() != (byte)ILOpCode.Brtrue_s
-            || r.ReadSByte() != skip || r.ReadByte() != (byte)ILOpCode.Pop
+        int skip = GroupInitializerSize + (group ? 0 : 4);
+        if (!CacheBranch(ref r, skip) || r.RemainingBytes < skip + 5 || r.ReadByte() != (byte)ILOpCode.Pop
             || r.ReadByte() != (byte)(group ? ILOpCode.Ldnull : ILOpCode.Ldsfld))
             return false;
         int singleton = group ? 0 : r.ReadInt32();

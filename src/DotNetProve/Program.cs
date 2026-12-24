@@ -2301,6 +2301,7 @@ sealed class Smt
 sealed class State
 {
     public Caught? Caught;
+    public ZeroFrame? Zero;
     public int Pc;
     public ProofPath? Trace;
     public required Cond Path;
@@ -2320,7 +2321,7 @@ sealed class State
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
-        FreshArrays = FreshArrays, Caught = Caught,
+        FreshArrays = FreshArrays, Caught = Caught, Zero = Zero,
         LoopReads = LoopReads,
         CctorStores = CctorStores, Trace = Trace,
     };
@@ -2389,6 +2390,7 @@ sealed class Pass
 
 sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem, ProofPath? Trace = null)
 {
+    public ZeroFrame? Zero { get; init; }
     public Val RequireValue() => Value ?? throw new Unsupported("missing return value");
 }
 
@@ -3199,7 +3201,7 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3271,18 +3273,19 @@ sealed partial class Proof
                 pending[st.Pc] = list = new();
             list.Add(st);
         }
+        if (regionCall != null) f.CatchResults = true;
         // A copy: starg changes this run's arguments, not the caller's array,
         // which a contract's pass after the body reads again (an Ensures
         // speaks of the arguments as passed, as its callers see them).
-        Add(new State { Pc = 0, Trace = trace, Path = entry, Args = (Val[])args.Clone(), Locals = locals, Stack = new(), Mem = mem });
+        Add(new State { Pc = 0, Trace = trace, Zero = regionCall?.Current, Path = entry,
+            Args = (Val[])args.Clone(), Locals = locals, Stack = new(), Mem = mem });
 
         while (pending.Count > 0)
         {
             _solver.Budget.ThrowIfCancellationRequested();
             var (pc, all) = pending.First();
             pending.Remove(pc);
-            // Paths split by which object a reference is run one by one;
-            // the rest are merged.
+            // Keep resolved objects on separate paths.
             var merged = all.Where(s => !s.Resolved).ToList();
             var states = all.Where(s => s.Resolved).ToList();
             // Keep distinct slice locations and F# closure environments
@@ -3308,6 +3311,7 @@ sealed partial class Proof
         void RunOne(State st, int pc, int n)
         {
             sourcePc = pc;
+            if (regionCall != null) regionCall.Current = st.Zero!;
             // A loop bounded by a symbolic value (a span's length under an
             // Assume) unrolls on paths Z3 can rule out: ask now and then.
             // At every instruction, not only at loops' heads: a loop of a
@@ -8695,7 +8699,8 @@ sealed partial class Proof
     }
 
     string MergeKey(State st)
-        => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(MergeLocation));
+        => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(MergeLocation))
+            + (st.Zero == null ? "" : RegionKey(st.Zero));
 
     State Merge(List<State> states)
     {
@@ -8711,6 +8716,7 @@ sealed partial class Proof
             for (int j = 0; j < r.Args.Length; j++) r.Args[j] = _s.Ite(c, o.Args[j], r.Args[j]);
             for (int j = 0; j < r.Locals.Length; j++) r.Locals[j] = _s.Ite(c, o.Locals[j], r.Locals[j]);
             for (int j = 0; j < r.Stack.Count; j++) r.Stack[j] = MergeVal(c, o.Stack[j], r.Stack[j]);
+            if (r.Zero != null) r.Zero = MergeRegion(c, o.Zero!, r.Zero);
             r.Mem = MergeMem(c, o.Mem, r.Mem);
             if (r.FreshArrays != o.FreshArrays)
                 MergeArrayUses(r, o);
@@ -9570,6 +9576,11 @@ sealed partial class Proof
         }
         var code = (ILOpCode)op;
         var stack = st.Stack;
+        if (st.Zero != null && RegionInstruction(m, f, st, code, ref r, add))
+        {
+            if (code != ILOpCode.Call) Next();
+            return;
+        }
         if ((st.Caught != null || f.CatchResults) && stack.Any(v => v.CaughtType != null) && ExceptionInstruction(m, st, code, ref r))
         {
             Next();
@@ -9874,6 +9885,7 @@ sealed partial class Proof
         Val AddressOf(bool isArg, int i)
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
+            if (!isArg && RegionLocal(f, st, i, slot)) return FrameAddress;
             if (slot.Kind is 'S' or 'V' or 'k')
                 return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
@@ -10692,7 +10704,7 @@ sealed partial class Proof
                     throw new Unsupported("returning a ref into its own local or argument");
                 if (st.Trace != null && result != null)
                     Record(st, new(pc, "Return", result, Type: _returnType));
-                rets.Add(new(st.Path, result, st.Mem, st.Trace));
+                rets.Add(new(st.Path, result, st.Mem, st.Trace) { Zero = st.Zero });
                 return;
             }
             case ILOpCode.Rethrow:

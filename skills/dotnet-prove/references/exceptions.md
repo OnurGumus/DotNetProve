@@ -2,9 +2,11 @@
 
 For [typed exception checks](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
 
-For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved. Native Zero does not run ordinary catch handlers.
+For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved.
 
 ## Zero and cancellation
+
+For [generated Zero handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-generated-zero-handlers), enable `ZeroExceptionHandling` and check the rewritten assembly under `obj/Release/zero03/<target>/reflection/` with its target core library and `BflatLib.dll`. Check writes before a throw, typed catches and the effect of any generated finally. Ordinary exception clauses on ZeroCore, aliased frame fields and unsupported callbacks stay unresolved. Check native resource cleanup separately.
 
 For [Zero Catch.Run](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#recovering-with-zero-catch.run), check each target with its own core library and SDK references. Test the error and the result together. On failure, `out` gets the default value and `ref` keeps earlier writes. On WebAssembly, check the selected core for recovery support and the host for `try_table`. SDK 0.25.0 and earlier terminate on a throw. Leave unsupported callbacks and uncertain processor fault recovery open.
 
