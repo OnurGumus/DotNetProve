@@ -140,7 +140,18 @@ sealed partial class Proof
                 bindings.Add(_s.Resize(raw, Math.Max(bits, 32), false));
             }
             Cond present = ContainsEntry($"({version} {k.Smt})");
-            return _s.And(present, _s.Name($"(= (ordinal{id} {k.Smt}) {i.Smt})"));
+            Cond binding = _s.And(present, _s.Name($"(= (ordinal{id} {k.Smt}) {i.Smt})"));
+            if (instance || key.Kind != 't') return binding;
+
+            // MapKey compares the concrete prefix by content. A quantified
+            // key also has to differ in text from every earlier key, even
+            // when the solver assigns the two strings different class IDs.
+            Cond distinct = Quantify(ZeroIndex, i, st, f, false, false, (j, _) =>
+            {
+                Val earlier = _s.Name($"(keyAt{id} {j.Smt})", 32);
+                return _s.Not(StringsEqual(StringOf(raw), StringOf(earlier), st.Mem, st.Path));
+            });
+            return _s.And(binding, distinct);
         }
         // Instantiate small counts directly. Keep the same inverse for
         // the quantified tail so no later key can duplicate these keys.

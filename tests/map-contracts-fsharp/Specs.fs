@@ -252,3 +252,16 @@ let threeIntKeys (m: Map<int,int>) =
 [<ProveFails("returns false")>]
 let fourIntKeys (m: Map<int,int>) =
     m.Count <> 4 || not (Map.forall (fun k _ -> k >= 0 && k <= 3) m)
+
+[<Prove>]
+let threeStringKeys (m: Map<string,int>) =
+    not (Map.forall (fun k _ -> k = "a" || k = "b" || k = "c") m) || m.Count <= 3
+
+[<ProveFails("returns false")>]
+let fourStringKeys (m: Map<string,int>) =
+    m.Count <> 4 || not (Map.forall (fun k _ -> k = "a" || k = "b" || k = "c" || k = "d") m)
+
+// The fourth and fifth positions are both quantified.
+[<Prove>]
+let fourStringBound (m: Map<string,int>) =
+    not (Map.forall (fun k _ -> k = "a" || k = "b" || k = "c" || k = "d") m) || m.Count <= 4

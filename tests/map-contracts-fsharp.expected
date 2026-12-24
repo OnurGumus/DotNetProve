@@ -108,4 +108,10 @@ ok   threeIntKeys (nint 32): proved
 ok   threeIntKeys (nint 64): proved
 ok   fourIntKeys (nint 32): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
 ok   fourIntKeys (nint 64): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
+ok   threeStringKeys (nint 32): proved
+ok   threeStringKeys (nint 64): proved
+ok   fourStringKeys (nint 32): fails, as it must: returns false at Rules::fourStringKeys when m.Count = 4
+ok   fourStringKeys (nint 64): fails, as it must: returns false at Rules::fourStringKeys when m.Count = 4
+ok   fourStringBound (nint 32): proved
+ok   fourStringBound (nint 64): proved
 exit 0
