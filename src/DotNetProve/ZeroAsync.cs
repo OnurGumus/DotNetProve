@@ -204,7 +204,8 @@ sealed partial class Proof
         var pending = new Stack<Activation>();
         var returns = new List<Return>();
         State Start(Cond entry, ImmutableDictionary<int, string> memory) =>
-            new() { Args = body == null ? args : [MachineThis], Locals = InitialLocals(frame), Path = entry, Mem = memory, Stack = [] };
+            new() { Args = body == null ? args : [MachineThis], Locals = InitialLocals(frame), Path = entry, Mem = memory, Stack = [],
+                ResolvedIds = managed ? ImmutableDictionary<string, int?>.Empty : null };
         pending.Push(new(code, Start(path, mem), Machine: body == null ? null : StartMachine(body, args)));
         _calls.Push(method.Key);
         int steps = 0;
@@ -213,7 +214,12 @@ sealed partial class Proof
             while (pending.TryPop(out var current))
             {
                 _solver.Budget.ThrowIfCancellationRequested();
-                if (++steps > MaxConcurrentSteps) throw new Unsupported("too many steps in Catch.RunAsync");
+                if (++steps > MaxConcurrentSteps)
+                {
+                    if (!managed) throw new Unsupported("too many steps in Catch.RunAsync");
+                    string hint = _loaded.Count == 0 ? "" : ". If you read a field repeatedly, try saving its value in a local after the await";
+                    throw new Unsupported($"too many steps in {Short(method.Key)}{hint}");
+                }
                 var worker = current;
                 var st = worker.Local;
                 var x = worker.Next;
@@ -344,6 +350,7 @@ sealed partial class Proof
                     }
                     if (managed && (call.TrustedTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
+                        CheckContractName(call, frame.Method, x.Pc);
                         if (!call.TrustedTask && m.IsFSharp && call.Def is { } helper && helper.M == m &&
                             !call.HasThis && IsResultTask(call.Sig.ReturnType) && call.MethodArgs.Length == 0 &&
                             call.TypeArgs.Length == 0 && (FSharpTaskAwait(worker, after) || resultFactory && after.Code == ILOpCode.Ret))

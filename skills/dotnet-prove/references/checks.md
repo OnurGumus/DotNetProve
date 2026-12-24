@@ -106,6 +106,11 @@ static int Scoring(int customer)
 }
 ```
 
+Use the compiled name, including any namespace. For a client in
+`Shop.Orders`, use `[AssumeContract("Shop.Orders.Client::Send")]`. If a
+caller reports `PROVE012`, check the suggested name against the intended
+overload. Rerun the witness and caller and inspect `checks[].assumptions`.
+
 Use a static witness. Include the receiver first for instance targets and
 name closed generic calls like `Client::Echo<Int32>`. Supported records,
 unions, options and results can appear in the signature. State a task's

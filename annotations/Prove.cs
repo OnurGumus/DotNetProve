@@ -102,7 +102,7 @@ sealed class OpaqueDeterministicAttribute : Attribute
     public OpaqueDeterministicAttribute(string helper) { }
 }
 
-/// <summary>Trust this method's Requires and Ensures for "Type::Method", with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
+/// <summary>Trust this method's Requires and Ensures for "Type::Method" (include the namespace if present), with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class AssumeContractAttribute(string target) : Attribute
 {

@@ -100,6 +100,8 @@ sealed partial class Proof
         return new() { [loop.Cut] = InferReadOnly(loop, candidate) };
     }
 
+    readonly HashSet<(MethodRef Method, int Pc)> _inferredOrderMeasures = new();
+
     Loop InferReadOnly(Loop loop, Inference candidate)
     {
         Val Generate(LoopFacts facts)
@@ -108,8 +110,11 @@ sealed partial class Proof
             // retry starts at entry and never assumes the candidate.
             if (_loopPrefixSites != null) return Smt.Const(0, 64);
             if (facts.Assuming)
+            {
+                _inferredOrderMeasures.Add((facts.Method, loop.Measure.Pc));
                 foreach (var (_, slot) in loop.Modified)
                     _inferredOrderState.Add(facts.Head.Locals[slot].Smt);
+            }
             return candidate.Generate(facts);
         }
         return loop with { Inferred = candidate with { Generate = Generate } };
@@ -135,6 +140,7 @@ sealed partial class Proof
 
     sealed class LoopFacts(Proof proof, Frame frame, State entry, State head, int pc, string? check)
     {
+        public MethodRef Method => frame.Method;
         public State Entry => entry;
         public State Head => head;
         public bool Assuming => check == null;

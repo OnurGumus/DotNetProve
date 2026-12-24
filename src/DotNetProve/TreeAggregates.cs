@@ -146,8 +146,14 @@ sealed partial class Proof
 
             // Check subtrees first. A concrete parent uses a child answer
             // only after verifying it on that exact subtree and argument.
+            var emptyChecked = new HashSet<int>();
             Val Sample(SampleTree? tree, int threshold)
             {
+                // Step substitutes the identity for null children. Check the
+                // base case at this argument before using that substitution.
+                if (tree != null && emptyChecked.Add(paired ? threshold : 0))
+                    Sample(null, threshold);
+                if (failed) return empty;
                 var parts = new Dictionary<Val, AggregatePart>();
                 Val Child(SampleTree? t, ulong id)
                 {
@@ -163,7 +169,6 @@ sealed partial class Proof
                 return Step(new(tree == null ? Nil : Id(1), [left, right], parts, Cond.True),
                     Word(tree?.Value ?? 0), Word(threshold));
             }
-            Sample(null, 0);
             if (key != null)
             {
                 Sample(new(0, null, new(-1)), 0);

@@ -154,7 +154,7 @@ class Trusted
     [AssumeContract("Scoring::Unstated"), ProveFails("skipped: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures")]
     static int Unstated(int n) => 0;
 
-    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32")]
+    [AssumeContract("Scoring::Scoer"), ProveFails("skipped: [AssumeContract] cannot find another method Scoring::Scoer matching Trusted::Typo(Int32)Int32")]
     static int Typo(int n) { Contract.Ensures(Contract.Result<int>() > 0); return 1; }
 
     [AssumeContract("Scoring::Loose"), ProveFails("skipped: [AssumeContract] cannot model")]
@@ -787,4 +787,71 @@ sealed class BatchLoop
         }
         return limit <= 0 || batch.Optional != null;
     }
+}
+
+namespace Shop.Orders
+{
+    static class Client
+    {
+        public static Task<bool> Send(int n) => throw new NotImplementedException();
+        public static Task<bool> Send(string order) => throw new NotImplementedException();
+        public static Task<bool> Confirm(int n) => throw new NotImplementedException();
+    }
+
+    static class Specs
+    {
+        // The global Client.Send returns Task<int>. Only the namespaced
+        // overload matches the witness, and a hint must never bind it.
+        [AssumeContract("Client::Send"), ProveFails("skipped: Did you mean Shop.Orders.Client::Send?")]
+        static bool SendContract(int n)
+        {
+            Contract.Requires(n > 0);
+            return true;
+        }
+
+        [Prove]
+        public static async Task Caller(int n) { await Client.Send(n); }
+
+        [Prove]
+        public static async Task OtherSendOverload() { await Client.Send("order"); }
+
+        [AssumeContract("Shop.Orders.Client::Confirm")]
+        static bool ConfirmContract(int n)
+        {
+            Contract.Requires(n > 0);
+            return true;
+        }
+
+        [ProveFails("breaks the Requires of Shop.Orders.Specs::ConfirmContract")]
+        public static async Task CheckedCaller(int n) { await Client.Confirm(n); }
+    }
+}
+
+namespace North
+{
+    static class Price
+    {
+        public static int Quote(int n) => n;
+    }
+}
+
+namespace South
+{
+    static class Price
+    {
+        public static int Quote(int n) => n;
+    }
+}
+
+static class Quotes
+{
+    [AssumeContract("Price::Quote"), ProveFails("skipped: choose from North.Price::Quote, South.Price::Quote")]
+    static int QuoteContract(int n)
+    {
+        Contract.Requires(n > 0);
+        return n;
+    }
+
+    [Prove]
+    static bool QuoteCaller(int n) => North.Price.Quote(n) == n;
 }

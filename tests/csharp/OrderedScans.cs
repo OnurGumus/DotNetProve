@@ -165,6 +165,10 @@ static class OrderedScanChecks
         return FirstRise(a) != 0;
     }
 
+    // The second iteration reaches a real failure in a different loop.
+    [ProveFails("loop measure does not decrease")]
+    static bool MeasureAfterScan(int[] a) => FirstRise(a) != 2 || BadProgress();
+
     // The branch skips an early return. Read the pair in either order,
     // compare with a signed literal and express the property independently.
     [Prove, NoThrow, NoOverflow]

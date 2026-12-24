@@ -163,6 +163,14 @@ for name, group in known.items():
 for name in ("copiedRequires", "copiedGuard", "copiedEndBlock", "copiedIntoNoThrow", "copiedIntoContract", "ownRequires", "ownGuard"):
     assert all(c["status"] == "conditional" for c in unknown[name]), unknown[name]
 
+# A missing namespace must be visible even when only the caller runs.
+caller = checks("trusted-contracts", "--only", "Caller")
+assert caller.keys() == {"Caller"}, caller
+for row in caller["Caller"]:
+    warning, = row["diagnostics"]
+    assert warning["code"] == "PROVE012" and "Shop.Orders.Client::Send" in warning["message"], row
+    assert not row["assumptions"] and not row["dependencies"], row
+
 # Every caller names the trusted contract. The contract's own proof shows only
 # that it is possible, so that stays proved.
 trusted = checks("trusted-contracts")
@@ -186,13 +194,16 @@ for name, group in trusted.items():
         elif name in uses:
             assert [a["contract"].split("(")[0] for a in found] == ["Trusted::" + uses[name]] and found[0]["source"]["line"] > 0, check
             assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check
-        elif name in ("Read", "Echo", "Load", "Send", "Fetch", "Allow"):
+        elif name in ("Read", "Echo", "Load", "Send", "Fetch", "Allow", "ConfirmContract"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
         elif name in ("Reads", "Closed", "ClosedTask", "Snapshot", "ReadResult", "TrustedResult", "TrustedValue", "AlwaysSent", "CanSend"):
             assert check["status"] == "conditional" and found, check
             assert all(a["method"].startswith("Client::") for a in found), check
             if name == "CanSend":
                 assert "[Send]" in check["witness"], check
+        elif name in ("Caller", "QuoteCaller", "OtherSendOverload"):
+            assert check["status"] == "proved" and not found, check
+            assert [d["code"] for d in check["diagnostics"]] == ([] if name == "OtherSendOverload" else ["PROVE012"]), check
         elif name in unconditional:
             assert check["status"] == "proved" and not check["assumptions"], check
         elif name == "RecheckAfterInsert" or check["signature"].startswith("Depot::Next("):

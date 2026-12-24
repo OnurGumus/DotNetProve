@@ -36,8 +36,8 @@ ok   Second (nint 32): skipped, as it must: [AssumeContract] found more than one
 ok   Second (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Twice(Int32)Int32
 ok   Unstated (nint 32): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
 ok   Unstated (nint 64): skipped, as it must: [AssumeContract] Trusted::Unstated has no Contract.Requires or Contract.Ensures. Define CONTRACTS_FULL to keep them
-ok   Typo (nint 32): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32
-ok   Typo (nint 64): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer(Int32)Int32
+ok   Typo (nint 32): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer matching Trusted::Typo(Int32)Int32
+ok   Typo (nint 64): skipped, as it must: [AssumeContract] cannot find another method Scoring::Scoer matching Trusted::Typo(Int32)Int32
 ok   Loose (nint 32): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double
 ok   Loose (nint 64): skipped, as it must: [AssumeContract] cannot model Scoring::Loose(Double)Double
 ok   Processors (nint 32): proved (the contract is possible, System.Environment::get_ProcessorCount()Int32 is not checked)
@@ -216,6 +216,24 @@ ok   OptionalChild (nint 32): fails, as it must: returns false at BatchLoop::Opt
 ok   OptionalChild (nint 64): fails, as it must: returns false at BatchLoop::OptionalChild when limit = 1073741824 (0x40000000), this = { batch = an object not modelled }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
+ok   QuoteContract (nint 32): skipped, as it must: [AssumeContract] cannot find Price::Quote. Include the namespace to choose from North.Price::Quote, South.Price::Quote
+ok   QuoteContract (nint 64): skipped, as it must: [AssumeContract] cannot find Price::Quote. Include the namespace to choose from North.Price::Quote, South.Price::Quote
+ok   QuoteCaller (nint 32): proved
+tests/trusted-contracts/Specs.cs(856,39): warning PROVE012: QuoteCaller (nint 32): [AssumeContract] for Price::Quote was not applied to North.Price::Quote. Include the namespace in the target (IL_0001)
+ok   QuoteCaller (nint 64): proved
+tests/trusted-contracts/Specs.cs(856,39): warning PROVE012: QuoteCaller (nint 64): [AssumeContract] for Price::Quote was not applied to North.Price::Quote. Include the namespace in the target (IL_0001)
+ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
+ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
+ok   Caller (nint 32): proved
+tests/trusted-contracts/Specs.cs(813,50): warning PROVE012: Caller (nint 32): [AssumeContract] for Client::Send was not applied to Shop.Orders.Client::Send. Include the namespace in the target (IL_0010)
+ok   Caller (nint 64): proved
+tests/trusted-contracts/Specs.cs(813,50): warning PROVE012: Caller (nint 64): [AssumeContract] for Client::Send was not applied to Shop.Orders.Client::Send. Include the namespace in the target (IL_0010)
+ok   OtherSendOverload (nint 32): proved
+ok   OtherSendOverload (nint 64): proved
+ok   ConfirmContract (nint 32): proved (the contract is possible, Shop.Orders.Client::Confirm(Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   ConfirmContract (nint 64): proved (the contract is possible, Shop.Orders.Client::Confirm(Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   CheckedCaller (nint 32): fails, as it must: breaks the Requires of Shop.Orders.Specs::ConfirmContract at Shop.Orders.Specs/<CheckedCaller>d__4::MoveNext IL_0010 when n = 0 (0x0) (conditional on the trusted contract Shop.Orders.Specs::ConfirmContract for Shop.Orders.Client::Confirm(Int32)System.Threading.Tasks.Task`1<Boolean>)
+ok   CheckedCaller (nint 64): fails, as it must: breaks the Requires of Shop.Orders.Specs::ConfirmContract at Shop.Orders.Specs/<CheckedCaller>d__4::MoveNext IL_0010 when n = 0 (0x0) (conditional on the trusted contract Shop.Orders.Specs::ConfirmContract for Shop.Orders.Client::Confirm(Int32)System.Threading.Tasks.Task`1<Boolean>)
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 32): proved
