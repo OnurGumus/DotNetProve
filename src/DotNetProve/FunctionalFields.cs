@@ -47,7 +47,7 @@ sealed partial class Proof
         return FunctionalScalar(type);
     }
 
-    Slot CaseField(Slot slot, Module m, Func<int, byte> annotation)
+    Slot CaseField(Slot slot, Module m, Func<int, byte> annotation, bool parameter = false)
     {
         var types = FunctionalTypes(slot.RequireType());
         // Nullable metadata visits reference arguments in order. A primitive
@@ -55,6 +55,23 @@ sealed partial class Proof
         int index = 1;
         Slot Payload(string type)
         {
+            // Result<option<_>,_> parameters need a distinct wrapper ID:
+            // Ok None and Error have different outer tags. Only admit
+            // scalar children here, with no nested object invariants.
+            if (parameter && slot.Kind == 'V' && OpenName(type) == OptionType)
+            {
+                index++;
+                var element = FunctionalTypes(type)[0];
+                var inner = new CaseStorage(null, FunctionalScalar(element), element);
+                return SlotOf(type) with { Bits = inner.Bits, Cases = inner };
+            }
+            // Unit is a reference in nullable metadata, but () is always
+            // null. Reserve one byte in the logical layout for its zero.
+            if (type == FSharpUnit && SlotOf(type) is { Kind: 'u' } unit)
+            {
+                index++;
+                return unit with { Bits = 8 };
+            }
             var part = CasePayload(type);
             if (part.Kind == 's') return part;
             byte flag = annotation(index++);
@@ -81,8 +98,9 @@ sealed partial class Proof
         }
         if (_valueInputs && slot.Kind == 'p' && OpenName(FunctionalTypes(slot.RequireType())[0]) == OptionType)
             return Pack(slot, 0);
-        if (!FunctionalTypes(slot.RequireType()).Any(t => TrySlotOf(t)?.Kind is 'r' or 't')) return null;
-        return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i));
+        if (!FunctionalTypes(slot.RequireType()).Any(t => TrySlotOf(t)?.Kind is 'r' or 't' or 'u'
+            || slot.Kind == 'V' && OpenName(t) == OptionType)) return null;
+        return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i), parameter: true);
     }
 
     Val CaseBits(Val bits, int at, int width) =>
@@ -129,6 +147,13 @@ sealed partial class Proof
         {
             if (part.Kind == 's' && part.Type != "Boolean" && !TimeType(part.Type)) return;
             Val raw = CaseBits(bits, at, part.Bits);
+            if (part.Cases is { } nested)
+            {
+                AssumeCaseInput(raw, nested);
+                return;
+            }
+            if (part.Kind == 'u')
+                _s.Defs.Append($"(assert (= {raw.Smt} #x00))\n");
             AssumeTicks(raw.Smt, part.Type);
             if (part.Kind == 'o')
                 _s.Defs.Append($"(assert (bvult {raw.Smt} (_ bv{NewIds} 32)))\n");
@@ -149,6 +174,7 @@ sealed partial class Proof
             var raw = CaseBits(bits, at, part.Bits);
             return part.Kind switch
             {
+                'u' => NullLiteral,
                 'p' => ReadCase(raw, part, where),
                 'o' => ObjectFrom(raw, part.RequireType(), $"case {where} {at}"),
                 'z' => StringOf(raw),
@@ -205,6 +231,7 @@ sealed partial class Proof
         {
             if (active.K == false) return Smt.Const(0, part.Bits);
             Val item = StoreTo(payload, part);
+            if (part.Kind == 'u') return Smt.Const(0, part.Bits);
             if (part.Kind == 'z') return StringIdToStore(item, _s.And(path, active));
             if (part.Kind == 'o')
             {

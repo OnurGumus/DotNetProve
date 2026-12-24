@@ -102,6 +102,56 @@ Limits and workarounds:
   use the contract instead of the body.) The prover needs the method body to
   follow what happens to captured state.
 
+### FsToolkit examples
+
+DotNetProve follows the compiled builder and module functions. The
+[FsToolkit.ErrorHandling tests](../../tests/fstoolkit-fsharp/Specs.fs) use package version
+5.2.0. Build in Release and set `CopyLocalLockFileAssemblies` to `true` in
+your proof project so the prover can read the package DLL beside your assembly.
+The VS Code extension builds a separate Release copy for saved files and
+unsaved edits. You can keep debugging your application in Debug. Code
+inside `#if DEBUG` is absent from the proof unless the proof build also
+defines `DEBUG`.
+
+| Expression or function | What the examples check |
+| --- | --- |
+| `result`, `Result.requireTrue`, `Result.check` | A successful `do!` continues with `Ok ()`. An error stops the computation. |
+| `option`, `resultOption`, `ResultOption.map`, `Option.traverseResult` | An absent value stays distinct from an error and from a present value. |
+| `Result.zip`, `validation` with `and!` | Both items in a pair and the order of two validation errors. |
+| `List.traverseResultM`, `List.sequenceResultM`, `List.traverseOptionM` | The output values and their order on a two-item list with arbitrary integers. |
+| `taskResult`, `TaskResult.ofResult`, `TaskResult.map`, `TaskResult.bind` | A directly awaited task returns the transformed value or the first error. |
+| `asyncResult`, `AsyncResult.ofResult`, `AsyncResult.map`, `AsyncResult.bind` | Each run executes the delayed computation. An error skips the success callback. |
+
+To check `taskResult`, await it directly inside a `[<Prove>]` function that
+returns `Task<bool>`. You can also await a local F# helper that returns
+`TaskResult.ofResult` directly. For example, `taskInput` checks both cases
+of an arbitrary result, including the original error string.
+
+```fsharp
+[<Prove>]
+let taskInput (input: Result<int,string>) = task {
+    let! actual = taskResult {
+        let! x = input
+        return x + 1
+    }
+    return actual = Result.map ((+) 1) input
+}
+```
+
+For `asyncResult`, compare the value of `Async.RunSynchronously work` in a
+Boolean spec. The prover skips a spec that returns `Async<_>` because
+constructing the workflow leaves its assertions unexecuted.
+The [`asyncDeferred` test](../../tests/fstoolkit-fsharp/Specs.fs)
+checks that creating a workflow leaves a captured counter unchanged and
+running it twice increments the counter twice.
+
+These checks cover sequential computations with already available results.
+Suspension or external awaits in a nested result task, explicit timeouts or
+cancellation in `RunSynchronously`, and task or workflow identity comparisons
+are unsupported. The list examples leave arbitrary-length traversal open.
+Debug can retain builder calls and generic closures that the prover skips,
+including in `List.sequenceResultM`.
+
 ## Opaque deterministic helpers
 
 Some helpers do work that the prover can't follow, such as computing a SHA-256
@@ -421,15 +471,20 @@ let makeRes (b:bool) (n:int) =
 
 Supported:
 
-- Integral payloads and strings. Constructors, pattern matching and structural
+- Integral payloads, strings and `unit`. Constructors, pattern matching and structural
   equality retain the case and payload.
 - These cases in fields of reference records and classes.
+- A `Result<int option, string>` argument can be `Ok None`, `Ok (Some n)`
+  or `Error e`. Local results can also carry lists and pairs, as in the
+  [FsToolkit examples](#fstoolkit-examples).
 - Arguments and fields that carry a sealed reference type, including the
   containing F# record. Both arms of a `Result` can carry records.
 
 Watch for:
 
 - Reading the value of `None` or `ValueNone` fails a proof.
+- The prover skips comparisons that depend on a struct's custom equality,
+  even when the struct is inside a pair, option or list in a `Result`.
 - For record payloads, pattern match and compare the relevant fields explicitly.
   Structural equality of record payloads and nested wrappers such as
   `Result<Employee option, string>` are unsupported.

@@ -390,6 +390,29 @@ test('unexpected worker exit falls back to a fresh build, preserving diagnostics
     assert.equal(worker.session, undefined);
 });
 
+test('FsToolkit result tasks and workflows use managed proofs on save and during edits', async t => {
+    const { check } = await fixture(t);
+    const dir = path.resolve(extension, '../tests/fstoolkit-fsharp');
+    const project = path.join(dir, 'Specs.fsproj'), file = path.join(dir, 'Specs.fs');
+    const source = await fs.readFile(file, 'utf8');
+    const saved = await check(project, { restoreMissingAssets: false });
+    assert.deepEqual(saved.issues, []);
+    for (const name of ['taskBuilder', 'asyncBuilder', 'taskMap', 'asyncMap', 'taskBind', 'asyncBind', 'awaitCompletedResult'])
+        assert.equal(saved.methods.find(m => m.name === name)?.result, 'proved', name);
+
+    const edit = source
+        .replace(/let! x = validate n\s+return x \+ 1/g, binding => binding.replace('+ 1', '+ 2'))
+        .replace(/\[<ProveFails\(".*"\)>\](?=\s+let (coldAsync|builderIdentity)\b)/g, '[<Prove>]');
+    const live = await check(project, { snapshots: new Map([[file, edit]]) });
+    assert.match(live.methods.find(m => m.name === 'coldAsync')?.result, /skipped: .*Async\.RunSynchronously/);
+    assert.match(live.methods.find(m => m.name === 'builderIdentity')?.result, /skipped: comparing F# async builders/);
+    for (const name of ['taskBuilder', 'asyncBuilder']) {
+        const method = live.methods.find(m => m.name === name);
+        assert.equal(method?.file, file);
+        assert.match(method.result, /returns false/);
+    }
+});
+
 test('unsaved F# files preserve compile order, source locations and the saved build', async t => {
     const { dir, cache, check } = await fixture(t);
     const project = path.join(dir, 'Preview.fsproj');

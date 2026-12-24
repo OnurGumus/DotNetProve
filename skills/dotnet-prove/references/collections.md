@@ -196,6 +196,23 @@ use the real builder. Check the result on both success and failure. A
 continuation. A failure in a generated `Invoke` can point to this assertion.
 Supply a concrete callback whose compiled body is available.
 
+For [FsToolkit.ErrorHandling](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#fstoolkit-examples),
+check a Release build with the package DLL beside the proof assembly.
+Exercise `do!` with both `Ok ()` and `Error`, and distinguish `Ok None` from
+`Error` in `resultOption`. For `validation` with `and!`, check the order of
+accumulated errors. Keep fixed-length traversal checks separate from claims
+about arbitrary lists. Treat comparisons that depend on a struct's custom
+equality as unresolved, including inside nested `Result` payloads.
+
+For `taskResult`, await the computation directly in a `[<Prove>]` task
+returning `bool`. This includes a local F# helper returning `TaskResult.ofResult`.
+For `asyncResult`, use `Async.RunSynchronously` in a Boolean spec. A spec
+returning `Async<_>` is skipped because it never runs the workflow.
+Check `ofResult`, `map` and `bind` on both cases and distinguish
+the first error from a later one. These examples use already available
+results. Leave nested task suspension, external awaits, explicit cancellation,
+timeouts and reference identity unresolved.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),
