@@ -143,6 +143,9 @@ TOOLTIP_TEXT = {
     'string': 'An immutable sequence of UTF-16 code units (System.String).',
     'obj': 'The F# name for System.Object.',
     'byte': 'An unsigned 8-bit integer (System.Byte).',
+    'System.Nullable`1': 'Holds a value of the underlying type or no value.',
+    'HasValue: bool': 'True when the nullable value is present, including when it is zero.',
+    'GetValueOrDefault: unit -> int': 'Returns the stored integer, or zero if it is missing.',
     'System.Span`1': 'A view over a contiguous region of memory, such as part of an array.',
     "AsSpan: int * int -> Span<'T>": (
         'Creates a span over part of the array, from a start index for a given length.'),
@@ -187,6 +190,8 @@ def format_tooltip(match):
     description = html.unescape(match[2])
     if signature in TOOLTIP_TEXT:
         description = TOOLTIP_TEXT[signature]
+    elif signature.startswith('Value: ') and 'valid underlying value' in description:
+        description = 'Returns the stored value. Throws InvalidOperationException if HasValue is false.'
     elif signature == 'IsEmpty: bool' and 'current span' in description:
         description = 'True if the span contains no elements.'
     elif signature == 'Length: int' and 'dimensions' in description:
