@@ -184,6 +184,7 @@ sealed partial class Proof
                 _entrySites.RemoveWhere(pc => pc >= frame.PreconditionsEnd);
             }
         }
+        _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;
         var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), signature.ReturnType, frame.Regions, body);
@@ -235,7 +236,7 @@ sealed partial class Proof
                     {
                         if (loop != null) throw new Unsupported("explicit suspension in an async loop");
                         if (CannotSuspend()) continue;
-                        if (managed) st.Mem = Havoc(st.Mem);
+                        if (managed) st.Mem = AwaitHavoc(st.Mem);
                         pending.Push(worker with { Local = Start(st.Path, st.Mem), Machine = suspended with { Pending = false } });
                         continue;
                     }
@@ -282,7 +283,7 @@ sealed partial class Proof
                             Step(m, frame, st, resumed =>
                             {
                                 var value = TakeAsync(resumed);
-                                resumed.Mem = Havoc(resumed.Mem);
+                                resumed.Mem = AwaitHavoc(resumed.Mem);
                                 resumed.Stack.Add(CompletedTask(value));
                                 Add(resumed);
                             }, returns, awaitingContract: true);
@@ -302,7 +303,7 @@ sealed partial class Proof
                             string item = TaskResult(call.Sig.ReturnType)!;
                             var value = item is "Void" or FSharpUnit ? NullLiteral : FreshResult(item)
                                 ?? throw new Unsupported("unknown task result " + item);
-                            st.Mem = Havoc(st.Mem);
+                            st.Mem = AwaitHavoc(st.Mem);
                             st.Stack.Add(CompletedTask(value));
                             Next();
                         }
