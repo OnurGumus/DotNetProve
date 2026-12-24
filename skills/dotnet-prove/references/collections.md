@@ -256,8 +256,9 @@ A `StateMachine` skips `IsNullOrWhiteSpace` on a command's text. Put the test in
 opaque helper with `NoInlining` when the rule doesn't depend on what is blank, and
 report the condition.
 
-`DateTime.UtcNow` and `Guid.NewGuid()` are skipped. Pass the time or ID in as an
-argument, so that the proof covers every value.
+[Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values)
+models each `DateTime.UtcNow` or `Guid.NewGuid()` read independently. For other
+checks, pass the time or ID as an argument so the proof covers every value.
 
 ## F# song selection
 

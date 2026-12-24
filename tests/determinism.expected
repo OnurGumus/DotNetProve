@@ -44,4 +44,31 @@ tests/determinism/Specs.cs(138,9): error PROVE001: WeakComparison (nint 64): ski
 ok   ViaWeakComparison (nint 64): proved (with the contracts of Conditional::WeakComparison)
 FAIL BothSkipped (nint 64): skipped: a call to System.Console::Read()Int32, not in the assemblies given
 tests/determinism/Specs.cs(151,9): error PROVE001: BothSkipped (nint 64): skipped: a call to System.Console::Read()Int32, not in the assemblies given
+ok   LocalTicks (nint 64): fails, as it must: different results for the same arguments (first call returned 1, second call returned 0) at Sources::LocalTicks when first call DateTime.Now = 1, second call DateTime.Now = 0
+ok   ValidTicks (nint 64): proved (deterministic)
+ok   Uptime (nint 64): fails, as it must: different results for the same arguments (first call returned 1, second call returned 0) at Sources::Uptime when first call Environment.TickCount64 = 1 (0x1), second call Environment.TickCount64 = 0 (0x0)
+ok   NonnegativeUptime (nint 64): proved (deterministic)
+ok   SignedTickCount (nint 64): fails, as it must: different results for the same arguments (first call returned true, second call returned false) at Sources::SignedTickCount when first call Environment.TickCount = 0 (0x0), second call Environment.TickCount = -1 (0xFFFFFFFF)
+ok   Draw (nint 64): fails, as it must: violates [Deterministic] purity: advances Random.Shared state at Sources::Draw IL_0005 when first call Random.Shared.Next = 0 (0x0)
+       different results for the same arguments (first call returned 0, second call returned 1) at Sources::Draw when first call Random.Shared.Next = 0 (0x0), second call Random.Shared.Next = 1 (0x1)
+ok   NoChoice (nint 64): fails, as it must: violates [Deterministic] purity: advances Random.Shared state at Sources::NoChoice IL_0006 when first call Random.Shared.Next = 0 (0x0), first call Random.Shared.Next #2 = 0 (0x0)
+       violates [Deterministic] purity: advances Random.Shared state at Sources::NoChoice IL_0011 when first call Random.Shared.Next = 0 (0x0), first call Random.Shared.Next #2 = 0 (0x0)
+ok   SameBounds (nint 64): fails, as it must: violates [Deterministic] purity: advances Random.Shared state at Sources::SameBounds IL_0007 when n = 0 (0x0), first call Random.Shared.Next = 0 (0x0)
+ok   SignedDraw (nint 64): fails, as it must: violates [Deterministic] purity: advances Random.Shared state at Sources::SignedDraw IL_0008 when first call Random.Shared.Next = -1 (0xFFFFFFFF)
+       different results for the same arguments (first call returned -1, second call returned -2) at Sources::SignedDraw when first call Random.Shared.Next = -1 (0xFFFFFFFF), second call Random.Shared.Next = -2 (0xFFFFFFFE)
+ok   NewId (nint 64): fails, as it must: different results for the same arguments (first call returned ffffffff-ffff-4fff-bfff-ffffffffffff, second call returned 00000000-0000-4000-8000-000000000000) at Sources::NewId when first call Guid.NewGuid = ffffffff-ffff-4fff-bfff-ffffffffffff, second call Guid.NewGuid = 00000000-0000-4000-8000-000000000000
+ok   InvalidBounds (nint 64): fails, as it must: Random.Shared.Next has an invalid range at Sources::InvalidBounds IL_0007
+ok   CaughtInvalidBounds (nint 64): proved (deterministic)
+ok   UncaughtInvalidBounds (nint 64): fails, as it must: Random.Shared.Next has an invalid range at Sources::UncaughtInvalidBounds IL_0006
+FAIL DiscardDraw (nint 64): violates [Deterministic] purity: advances Random.Shared state at Sources::DiscardDraw IL_0014 when first call Random.Shared.Next = 0 (0x0)
+tests/determinism/Specs.cs(209,9): error PROVE001: DiscardDraw (nint 64): violates [Deterministic] purity: advances Random.Shared state at Sources::DiscardDraw IL_0014 when first call Random.Shared.Next = 0 (0x0)
+FAIL ReliesOnDraw (nint 64): relies on the contract of Sources::DiscardDraw, which is not proved
+tests/determinism/Specs.cs(214,42): error PROVE001: ReliesOnDraw (nint 64): relies on the contract of Sources::DiscardDraw, which is not proved
+ok   WithinBounds (nint 64): fails, as it must: violates [Deterministic] purity: advances Random.Shared state at Sources::WithinBounds IL_000d when min = 0 (0x0), max = 1 (0x1), first call Random.Shared.Next = 0 (0x0)
+ok   SometimesReads (nint 64): fails, as it must: different results for the same arguments (first call returned false, second call returned true) at Sources::SometimesReads when first call Environment.TickCount = 0 (0x0), first call DateTimeOffset.Now = 0, second call Environment.TickCount = 0 (0x0), second call DateTimeOffset.Now = 1
+ok   OrdinarySpec (nint 64): skipped, as it must: time operation System.DateTime::get_UtcNow
+FAIL Writes (nint 64): violates [Deterministic] purity: writes to pre-existing memory at Fallback::Writes IL_0020 when data = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (skipped: [Deterministic] unsupported or mutable type Int32[])
+tests/determinism/Specs.cs(242,9): error PROVE001: Writes (nint 64): violates [Deterministic] purity: writes to pre-existing memory at Fallback::Writes IL_0020 when data = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+FAIL ReliesOnWrites (nint 64): relies on the contract of Fallback::Writes, which is not proved
+tests/determinism/Specs.cs(249,9): error PROVE001: ReliesOnWrites (nint 64): relies on the contract of Fallback::Writes, which is not proved
 exit 1

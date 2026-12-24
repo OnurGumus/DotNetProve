@@ -200,9 +200,9 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
   [strings, `bool`, `char`, integers or enums](#numbers-enums-and-several-arguments).
 - The spec must be a `Prove`, `ProveFails` or `StateMachine` spec that needs only
   repeatability. [`Reachable`](#reachable-states) checks have extra rules.
-- A method with `Pure`, `Requires` or `Ensures` can call a helper that carries the
-  marker itself. Its proof is conditional on the helper, and so is the proof of
-  every caller that relies on its contract.
+- A method with `Pure`, `Deterministic`, `Requires` or `Ensures` can call a helper
+  that carries the marker itself. Its proof and the proofs of callers that
+  rely on its contract are conditional on that helper.
 - The prover rejects `[MustThrow]` on an opaque helper because the model assumes
   normal return.
 
@@ -213,6 +213,10 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
 | The helper | F#: `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`, after opening `System.Runtime.CompilerServices`. C#: `[OpaqueDeterministic]`. | Calls to that helper. |
 | One spec | F#: `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`. C#: `[Prove, OpaqueDeterministic("Rotation::fingerprint")]`. It works the same way next to `StateMachine` or `Reachable`. | That spec. The implementation stays as it is. |
 | The whole run | CLI option `--opaque Rotation::fingerprint` or MCP argument `"opaque": ["Rotation::fingerprint"]`. | Every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec in the run. |
+
+The [F# purity convention](../topics/side-effects.md#f-purity-by-convention)
+leaves the body of a helper marked `[<OpaqueDeterministic>]` unchecked.
+An explicit `[<Pure>]` still requests a check of that body.
 
 When you name a helper, use the exact compiled type and method name. If several
 overloads qualify, give the full signature that the error lists, such as
@@ -538,8 +542,9 @@ adding a `TimeSpan` work for every target.
 
 - The model omits offsets and `Kind`. Operations that need them, time zone
   conversions and constructing a `DateTimeOffset` are skipped.
-- Reading the clock, as in `DateTime.UtcNow`, is skipped. Pass the current time to
-  the method as an argument, and the proof covers every possible time.
+- Only [determinism checks](../topics/side-effects.md#clock-readings-and-generated-values)
+  model clock reads such as `DateTime.UtcNow`. For other checks, pass the
+  current time as an argument to cover every possible time.
 - `Year`, `Month`, `Day`, `AddMonths`, `AddYears`, parsing and formatting are
   skipped.
 - The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.

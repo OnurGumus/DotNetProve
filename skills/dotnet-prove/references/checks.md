@@ -15,7 +15,7 @@
 | Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
 | Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
-| Can mutable state affect the result for equal argument values? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). It includes purity and compares supported immutable F# records, options, strings and maps by value. Avoid reference identity tests. If the comparison is skipped, inspect `contractStatus` and the caller's assumptions. A proved contract leaves determinism unresolved. |
+| Can mutable state, a clock or a generator change the result for equal arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). Callers can rely on its checked purity without adding `Pure`. It compares supported immutable F# records, options, strings and maps by value. Avoid reference identity tests. For [clock and generator reads](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values), compare the named readings and the two results. An unused clock reading can be harmless. A successful `Random.Shared.Next` advances the generator and violates purity even if discarded. Check invalid bounds separately. If the comparison is skipped, inspect `contractStatus` and the caller's assumptions. A proved contract leaves determinism unresolved. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
 | Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
 | Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html). |
@@ -133,9 +133,10 @@ integers or enums, use
 [OpaqueDeterministic](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#opaque-deterministic-helpers)
 only when purity, totality and repeatable results are justified.
 In F# put `[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]`
-on the helper after opening `System.Runtime.CompilerServices`. This also
-allows a caller marked only `[<Pure>]` to prove conditionally. For a
-single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`,
+on the helper after opening `System.Runtime.CompilerServices`. A caller marked
+only `[<Pure>]` or `[<Deterministic>]` can then prove conditionally.
+`--fsharp-purity` leaves the marked helper out of the convention. Add `[<Pure>]`
+to check its body explicitly. For a single spec use `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]`,
 or the same attribute next to `StateMachine` or `Reachable`.
 For a whole proof call use `--opaque Rotation::fingerprint` or pass
 `opaque: ["Rotation::fingerprint"]` to `prove_temporary` or `prove_project`.

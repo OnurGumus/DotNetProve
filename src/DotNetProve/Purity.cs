@@ -26,7 +26,7 @@ sealed partial class Module
         {
             var md = R.GetMethodDefinition(h);
             if (md.RelativeVirtualAddress == 0 || HasAttribute(h, "ConcurrentProveAttribute") || RequiresPurity(h) ||
-                optedOutAccessors.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
+                IsOpaqueHelper(h) || optedOutAccessors.Contains(h) || OptedOut(md.GetCustomAttributes()) ||
                 Has(md.GetCustomAttributes(), "CompilerGeneratedAttribute")) continue;
             // F# emits closure classes, state machines and lifted functions
             // with an @ in their generated names.
@@ -53,7 +53,8 @@ sealed partial class Module
     }
 
     // Property and event annotations live on the metadata row, not on the
-    // accessor methods. Only the Code Contracts attribute has this meaning.
+    // accessor methods. Deterministic implies the same purity obligation
+    // for callers and for the contract retry when comparison is unsupported.
     HashSet<MethodDefinitionHandle>? _pure;
     public bool RequiresPurity(MethodDefinitionHandle method)
     {
@@ -71,7 +72,7 @@ sealed partial class Module
             var type = R.GetTypeDefinition(handle);
             bool all = Marked(type.GetCustomAttributes());
             foreach (var h in type.GetMethods())
-                if (all || Marked(R.GetMethodDefinition(h).GetCustomAttributes()))
+                if (all || Marked(R.GetMethodDefinition(h).GetCustomAttributes()) || HasAttribute(h, "DeterministicAttribute"))
                     pure.Add(h);
             foreach (var ph in type.GetProperties())
             {
@@ -132,14 +133,15 @@ sealed partial class Proof
 
     string PurityPromise => _machine != null ? "[StateMachine] purity"
         : _rules != null ? "[DecisionTable] purity"
-        : _deterministic ? "[Deterministic] purity"
+        : Marked("DeterministicAttribute") ? "[Deterministic] purity"
         : _equivalentTo != null ? "[EquivalentTo] purity"
         : _self.M.PureByConvention(_self.H) ? "F# purity convention" : "[Pure]";
 
-    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc, ProofCaller? caller = null)
+    void CheckPurity(State st, Cond allowed, string effect, MethodRef method, int pc, ProofCaller? caller = null,
+        bool blocksComparison = true)
     {
         if (_quiet > 0)
             throw new Unsupported($"a possible side effect in a contract expression under {PurityPromise}");
-        Oblige(st, allowed, $"violates {PurityPromise}: {effect}", method, pc, caller: caller);
+        Oblige(st, allowed, $"violates {PurityPromise}: {effect}", method, pc, caller: caller, blocksComparison: blocksComparison);
     }
 }

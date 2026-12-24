@@ -81,6 +81,7 @@ sealed partial class Proof
     {
         if (_concurrent != null) return ScheduleTerms(index);
         if (IsComparison(index) && _comparisonType != null) inputs += $" actual{index} reference{index}";
+        if (_readPaths.Count != 0) inputs += " " + string.Join(" ", _readPaths.Values.Select(p => p.Smt).Distinct());
         if (!CanExplain(index)) return inputs;
         var obligation = _obligations[index];
         var names = new HashSet<string>();

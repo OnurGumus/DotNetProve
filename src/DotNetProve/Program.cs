@@ -1303,6 +1303,11 @@ sealed partial class Module
     // (but with Unchecked.defaultof).
     public bool IsFSharp => Has(R.GetAssemblyDefinition().GetCustomAttributes(), "FSharpInterfaceDataVersionAttribute");
 
+    public ImmutableArray<string> AttributeParameters(CustomAttribute attr) =>
+        attr.Constructor.Kind == HandleKind.MemberReference
+            ? R.GetMemberReference((MemberReferenceHandle)attr.Constructor).DecodeMethodSignature(new TypeText(this), null).ParameterTypes
+            : R.GetMethodDefinition((MethodDefinitionHandle)attr.Constructor).DecodeSignature(new TypeText(this), null).ParameterTypes;
+
     // Whether the method has the attribute, and its first argument if that
     // is a string ([ProveFails("calls FailFast")]).
     public bool Attribute(MethodDefinitionHandle h, string attributeName, out string? text)
@@ -1311,10 +1316,7 @@ sealed partial class Module
         if (FindAttribute(h, attributeName) is not { } a) return false;
         // A parameterless constructor leaves the named-argument count right
         // after the prolog. Its low byte is not a serialized string length.
-        var signature = a.Constructor.Kind == HandleKind.MemberReference
-            ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).DecodeMethodSignature(new TypeText(this), null)
-            : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).DecodeSignature(new TypeText(this), null);
-        if (signature.ParameterTypes is not ["String", ..]) return true;
+        if (AttributeParameters(a) is not ["String", ..]) return true;
         // Blob: prolog 0x0001, then a SerString (0xFF for null).
         var blob = R.GetBlobReader(a.Value);
         if (blob.Length > 2 && blob.ReadUInt16() == 1 && blob.RemainingBytes > 0)
@@ -2368,7 +2370,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true);
 
 sealed partial class Proof
 {
@@ -2952,7 +2954,7 @@ sealed partial class Proof
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
-        if (_compareMutation || _deterministic || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
+        if (_compareMutation || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
         {
             int receiverRegion = IsCtor(self) ? args[0].Ref?.Mem ?? throw new Unsupported("a constructor with an unknown receiver") : -1;
             _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
@@ -9445,7 +9447,8 @@ sealed partial class Proof
     // asks that some way it returns can happen at all).
     int _replayNarrowed;
 
-    void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null)
+    void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null,
+        bool blocksComparison = true)
     {
         var action = ProofRules.Obligation(prop.K == true, st.Path.K == false, _quiet);
         if (action == ObligationAction.Discard) return;
@@ -9454,7 +9457,7 @@ sealed partial class Proof
             _quietDoubts++;
             return;
         }
-        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace));
+        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -10812,6 +10815,11 @@ sealed partial class Proof
                     RequireFrameworkMember(callee);
                     Push(_s.FromCond(Cmp("=")));
                     Next(); return;
+                }
+                if (_deterministic && ChangingRead(callee, st, f, pc, code == ILOpCode.Callvirt))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
                 }
                 if (TimeCall(callee, st, f, pc)) { Next(); return; }
                 if (GuidComparison(callee, methodArgs))
@@ -13069,6 +13077,7 @@ sealed partial class Proof
         foreach (var (name, slot, bits) in displayed)
         {
             if (hidden.Contains(name)) continue;
+            if (_readPaths.TryGetValue(name, out var path) && model.Contains($"({path.Smt} false)")) continue;
             if (_listExample != null && name.EndsWith("$2e$Length", StringComparison.Ordinal)
                 && _listExample.Inputs.TryGetValue(name[..^10], out var list))
             {
@@ -13297,6 +13306,12 @@ sealed partial class Proof
             BigInteger sv = slot.Signed && slot.Bits > 0 && v >= BigInteger.One << (slot.Bits - 1) ? v - (BigInteger.One << slot.Bits) : v;
             ulong key = sv.Sign < 0 ? unchecked((ulong)(long)sv) : (ulong)sv;
             return names.TryGetValue(key, out string? n) ? $"{n} ({sv})" : sv.ToString();
+        }
+        if (slot.Type == "System.Guid" && FrameworkGuid())
+        {
+            var bytes = new byte[16];
+            if (!v.TryWriteBytes(bytes, out _, isUnsigned: true)) throw new Unsupported("invalid Guid in model");
+            return new Guid(bytes).ToString();
         }
         if (slot.Type is { } lt && _layouts.TryGetValue(lt, out Layout? l) && l is not null)
             return l.Fields.Count == 0 ? "{ }" : "{ " + string.Join(", ", l.Fields.Select(fl =>
