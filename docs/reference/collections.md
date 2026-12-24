@@ -345,9 +345,13 @@ Make the predicate safe on every entry. The prover can check an entry even
 if an earlier one would have stopped the scan.
 
 For Boolean, byte and signed byte keys, the prover counts every present key.
-For larger domains, it requires a distinct key for each entry counted by
-`Map.forall`. The report can omit keys that the caller never looked up. Under `NoAlloc`, the prover treats
-map equality as a potential allocation.
+For larger domains, `Map.forall` requires a distinct present key for each
+entry in `Count`. For example, if every integer key equals zero, the map
+has at most one entry. A counterexample can display only some of the keys.
+
+Under `NoAlloc`, the prover treats map equality as a potential allocation.
+The prover skips equality for maps with floating-point values. A map
+containing `Double.NaN` can compare unequal to itself.
 
 The [map tests](../../tests/map-contracts-fsharp/Specs.fs) show both forms
 in contracts. `copy` also checks `obj.ReferenceEquals` for an unchanged map

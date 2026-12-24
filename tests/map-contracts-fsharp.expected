@@ -96,4 +96,16 @@ ok   twoShortKeys (nint 32): proved
 ok   twoShortKeys (nint 64): proved
 ok   twoLongKeys (nint 32): fails, as it must: returns false at Rules::twoLongKeys when m.Count = 2
 ok   twoLongKeys (nint 64): fails, as it must: returns false at Rules::twoLongKeys when m.Count = 2
+ok   singleKeyAlternative (nint 32): proved
+ok   singleKeyAlternative (nint 64): proved
+ok   safeKnownDivisor (nint 32): proved
+ok   safeKnownDivisor (nint 64): proved
+ok   unsafeDivisor (nint 32): fails, as it must: divides by zero at Rules/unsafeDivisor@241::Invoke IL_0002 when a = map [(0, 0); ...]
+ok   unsafeDivisor (nint 64): fails, as it must: divides by zero at Rules/unsafeDivisor@241::Invoke IL_0002 when a = map [(0, 0); ...]
+ok   singleStringKey (nint 32): proved
+ok   singleStringKey (nint 64): proved
+ok   threeIntKeys (nint 32): proved
+ok   threeIntKeys (nint 64): proved
+ok   fourIntKeys (nint 32): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
+ok   fourIntKeys (nint 64): fails, as it must: returns false at Rules::fourIntKeys when m.Count = 4
 exit 0

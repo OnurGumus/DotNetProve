@@ -226,3 +226,29 @@ let twoShortKeys (m: Map<int16,int>) =
 [<ProveFails("returns false")>]
 let twoLongKeys (m: Map<int64,int>) =
     m.Count <> 2 || not (Map.forall (fun k _ -> k = -1L || k = 1L) m)
+
+[<Prove>]
+let singleKeyAlternative (a: Map<int,int>) =
+    a.Count <> 1 || Map.forall (fun k _ -> k >= 0) a || Map.forall (fun k _ -> k < 0) a
+
+[<Prove>]
+let safeKnownDivisor (a: Map<int,int>) =
+    a.Count <> 1 || not (Map.containsKey 1 a) || Map.forall (fun k _ -> 1 / k = 1) a
+
+[<ProveFails("divides by zero")>]
+let unsafeDivisor (a: Map<int,int>) =
+    if a.Count = 2 && Map.containsKey 0 a then
+        Map.forall (fun k _ -> 1 / k = 1) a |> ignore
+
+[<Prove>]
+let singleStringKey (m: Map<string,int>) =
+    not (Map.forall (fun k _ -> k = "a") m) || m.Count <= 1
+
+// Exercise the quantified entries beyond the first three keys.
+[<Prove>]
+let threeIntKeys (m: Map<int,int>) =
+    not (Map.forall (fun k _ -> k >= 0 && k <= 2) m) || m.Count <= 3
+
+[<ProveFails("returns false")>]
+let fourIntKeys (m: Map<int,int>) =
+    m.Count <> 4 || not (Map.forall (fun k _ -> k >= 0 && k <= 3) m)

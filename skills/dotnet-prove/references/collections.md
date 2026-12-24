@@ -332,9 +332,10 @@ instant, `DateTime` by ticks and `TimeSpan` by signed duration. Check equality
 at the last airtime. For [F# maps](https://onurgumus.github.io/DotNetProve/reference/collections.html#f-map-and-set)
 with string or integer entries, use equality against `Map.add k v before`
 in a helper called from `Ensures` to guarantee all other keys survive. Use a read-only `Map.forall` predicate
-for individual bindings. For key types wider than a byte, check that the
-reported count permits enough distinct keys satisfying the predicate.
-Map equality can allocate. Guard indexer reads. Map witnesses show observed
-input entries and can omit other keys. Use partial active patterns directly,
+for individual bindings. A predicate that allows just one key implies
+`Count <= 1` because every entry needs a distinct key.
+Map equality can allocate. The prover skips equality for floating-point
+values, even when comparing a map to itself. Guard indexer reads. Map
+witnesses show observed input entries and can omit other keys. Use partial active patterns directly,
 including Boolean and parameterised forms. On a skip, follow the field path
 and check the operations in each pattern.
