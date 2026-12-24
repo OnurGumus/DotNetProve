@@ -1,5 +1,13 @@
 # Release notes
 
+## 0.1.35
+
+- Bundle [DotNetProve 0.1.19](https://github.com/OnurGumus/DotNetProve/tree/v0.1.19), its MCP server and the updated agent skill.
+- See which opaque helpers a conditional proof relies on in CodeLens, including helpers called indirectly.
+- See when a method’s contract proved even though the determinism check was skipped. Callers can still use that contract.
+- Check calls across direct awaits in more classes, including those with queue, dictionary or client fields. The report identifies collection calls that must return normally.
+- Catch null writes in synchronous helpers and stale checks after dictionary updates. Awaited results can refer to objects passed to the call.
+
 ## 0.1.34
 
 - Bundle [DotNetProve 0.1.18](https://github.com/OnurGumus/DotNetProve/tree/v0.1.18), its MCP server and the updated agent skill.
