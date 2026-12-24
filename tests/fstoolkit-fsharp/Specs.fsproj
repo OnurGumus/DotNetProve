@@ -8,5 +8,6 @@
     <PackageReference Include="FsToolkit.ErrorHandling" Version="5.2.0" />
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
+    <Compile Include="Validation.fs" />
   </ItemGroup>
 </Project>

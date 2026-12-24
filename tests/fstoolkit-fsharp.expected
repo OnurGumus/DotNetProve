@@ -1,3 +1,13 @@
+ok   guardedName (nint 32): proved
+ok   guardedName (nint 64): proved
+ok   nullCases (nint 32): proved
+ok   nullCases (nint 64): proved
+ok   ignoresNull (nint 32): fails, as it must: returns false at Validation::ignoresNull when value = null
+ok   ignoresNull (nint 64): fails, as it must: returns false at Validation::ignoresNull when value = null
+ok   allErrorsOkMeansPresent (nint 32): proved
+ok   allErrorsOkMeansPresent (nint 64): proved
+ok   collectsBothEnds (nint 32): proved
+ok   collectsBothEnds (nint 64): proved
 ok   guarded (nint 32): proved
 ok   guarded (nint 64): proved
 ok   admitsZero (nint 32): fails, as it must: fails a Contract.Assert at Toolkit::admitsZero IL_002a when n = 0 (0x0)

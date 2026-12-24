@@ -14,6 +14,8 @@ Two fields can share an array with each other or with a parameter.
 
 For [F# active patterns and Choice](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#f-active-patterns-and-choice),
 match the actual pattern and check each branch against the original input.
+For `Null` and `NonNull` on a `string | null`, keep both null and empty text
+in the domain when checking a length guard.
 Include a boundary that distinguishes adjacent cases. Check the payload
 as well as the case. For nested `Choice` values, follow the selected case
 at each level. Use `=` for contents and `obj.ReferenceEquals` for identity.
@@ -288,6 +290,12 @@ so a proof that uses them stays unconditional:
   [arithmetic](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#calculating-with-time-values).
   `makes a date out of range` is a real failure: .NET throws there. Limit the
   date in the spec when the caller guarantees it.
+
+For [F# interpolated messages](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#f-interpolated-validation-messages),
+check the validation decision even when an error includes a number. Boolean
+text is exact. Numeric characters are unknown and current-culture formatting
+can give conservative length failures. Replay failures that depend on the
+message text before changing the rule.
 
 A `StateMachine` skips `IsNullOrWhiteSpace` on a command's text. Put the test in an
 opaque helper with `NoInlining` when the rule doesn't depend on what is blank, and
