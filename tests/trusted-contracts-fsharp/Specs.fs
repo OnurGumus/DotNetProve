@@ -130,6 +130,43 @@ type Worker() =
     }
 
 type Stock = { Count: int }
+type Totals = { Sent: int }
+
+// F# keeps a counter changed inside the loop in a reference cell.
+type Sender(first: Stock) =
+    let mutable stock = first
+    member _.Set value = stock <- value
+
+    [<Prove>]
+    member _.Drain() = task {
+        let mutable sent = 0
+        let! first = outside ()
+        let mutable more = first > 0
+        while more do
+            if stock.Count > 0 then
+                let left = record stock.Count
+                stock <- { Count = left - 1 }
+                sent <- sent + 1
+            let! next = outside ()
+            more <- next > 0
+        return { Sent = sent }
+    }
+
+    [<ProveFails("breaks the Requires of Orders::record")>]
+    member _.ChecksFirstOnly() = task {
+        let mutable sent = 0
+        let! first = outside ()
+        let mutable more = first > 0
+        while more do
+            if sent > 0 || stock.Count > 0 then
+                let left = record stock.Count
+                stock <- { Count = left - 1 }
+                sent <- sent + 1
+            let! next = outside ()
+            more <- next > 0
+        return { Sent = sent }
+    }
+
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let take (stock: Stock) =
@@ -263,3 +300,25 @@ type Depot(first: Stock, notify: string -> unit) =
 
     [<ProveFails("skipped: a member of a generic type: System.Collections.Generic.Queue`1::Clear")>]
     member _.Unmodelled() = task { waiting.Clear() }
+
+[<ProveFails("skipped: a record in an F# reference cell across async loop iterations")>]
+let carriesRecord () = task {
+    let mutable stock = { Count = 1 }
+    let! first = outside ()
+    let mutable more = first > 0
+    while more do
+        stock <- { Count = stock.Count - 1 }
+        let! next = outside ()
+        more <- next > 0
+}
+
+[<ProveFails("uses a field of null")>]
+let nullRecordCell () = task {
+    let! first = outside ()
+    let mutable more = first > 0
+    while more do
+        let stock = ref { Count = 1 }
+        let! next = outside ()
+        stock.contents <- Unchecked.defaultof<Stock>
+        more <- next > stock.contents.Count
+}

@@ -178,7 +178,7 @@ sealed partial class Proof
         bool resultFactory = nested && body == null && m.IsFSharp && IsResultTask(resultType);
         if (managed && body == null && !(resultFactory && frame.Regions.Length == 0))
             throw new Unsupported("expected a compiler-generated async method or task expression");
-        var loop = managed && body != null ? TaskLoop(instructions) : null;
+        var loop = managed && body != null ? TaskLoop(frame.Method, body.Type, instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || (!managed || resultFactory) && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
@@ -217,7 +217,11 @@ sealed partial class Proof
                 var worker = current;
                 var st = worker.Local;
                 var x = worker.Next;
-                if (loop != null && x.Pc == loop.Test && CloseTaskLoop(ref worker, loop)) continue;
+                if (loop != null && x.Pc == loop.Test)
+                {
+                    if (CloseTaskLoop(ref worker, loop)) continue;
+                    st = worker.Local;
+                }
                 if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
                     throw new Unsupported("async loop entered outside its condition");
                 void Add(State next)

@@ -142,10 +142,22 @@ ok   Save (nint 32): proved
 ok   Save (nint 64): proved
 ok   Recheck (nint 32): proved (with the contracts of Loop::Save)
 ok   Recheck (nint 64): proved (with the contracts of Loop::Save)
-ok   CarriedCounter (nint 32): skipped, as it must: changing locals across async loop iterations
-ok   CarriedCounter (nint 64): skipped, as it must: changing locals across async loop iterations
-ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
-ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__5::MoveNext IL_0072 when this = { stock = 0 }
+ok   CarriedCounter (nint 32): fails, as it must: returns false at Loop::CarriedCounter when this = { stock = 0, batch = an object not modelled }
+ok   CarriedCounter (nint 64): fails, as it must: returns false at Loop::CarriedCounter when this = { stock = 0, batch = an object not modelled }
+ok   CountsSends (nint 32): proved (with the contracts of Loop::Save)
+ok   CountsSends (nint 64): proved (with the contracts of Loop::Save)
+ok   SecondIteration (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<SecondIteration>d__8::MoveNext IL_0020 when this = { stock = 0, batch = an object not modelled }
+ok   SecondIteration (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<SecondIteration>d__8::MoveNext IL_0020 when this = { stock = 0, batch = an object not modelled }
+ok   ReplacesBatch (nint 32): proved (with the contracts of Loop::Save)
+ok   ReplacesBatch (nint 64): proved (with the contracts of Loop::Save)
+ok   MeetsItsOwnBatch (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<MeetsItsOwnBatch>d__10::MoveNext IL_002a when this = { stock = 0, batch = an object not modelled }
+ok   MeetsItsOwnBatch (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<MeetsItsOwnBatch>d__10::MoveNext IL_002a when this = { stock = 0, batch = an object not modelled }
+ok   CarriesAnObject (nint 32): skipped, as it must: changing locals across async loop iterations
+ok   CarriesAnObject (nint 64): skipped, as it must: changing locals across async loop iterations
+ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__12::MoveNext IL_0072 when this = { stock = 0, batch = an object not modelled }
+ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Loop::Save at Loop/<StaleLoop>d__12::MoveNext IL_0072 when this = { stock = 0, batch = an object not modelled }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 ok   Save (nint 32): proved
 ok   Save (nint 64): proved
 ok   Unused (nint 32): proved (with the contracts of Depot::Save)
@@ -156,6 +168,36 @@ ok   UncheckedNext (nint 32): fails, as it must: breaks the Requires of Depot::S
 ok   UncheckedNext (nint 64): fails, as it must: breaks the Requires of Depot::Save at Depot/<UncheckedNext>d__10::MoveNext IL_0080 when this = { stock = 0, waiting = an object not modelled, names = an object not modelled, client = an object not modelled }
 ok   NextName (nint 32): skipped, as it must: an element of a queue of String, which may be null
 ok   NextName (nint 64): skipped, as it must: an element of a queue of String, which may be null
+ok   Close (nint 32): proved
+ok   Close (nint 64): proved
+ok   CloseEmpty (nint 32): proved (with the contracts of Counted::Close)
+ok   CloseEmpty (nint 64): proved (with the contracts of Counted::Close)
+ok   CloseEmptyLoop (nint 32): proved (with the contracts of Counted::Close)
+ok   CloseEmptyLoop (nint 64): proved (with the contracts of Counted::Close)
+ok   StaleAfterAwait (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<StaleAfterAwait>d__10::MoveNext IL_0086 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   StaleAfterAwait (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<StaleAfterAwait>d__10::MoveNext IL_0086 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   StaleLoop (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<StaleLoop>d__11::MoveNext IL_0076 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   StaleLoop (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<StaleLoop>d__11::MoveNext IL_0076 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterEnqueue (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterEnqueue>d__12::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterEnqueue (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterEnqueue>d__12::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterDequeue (nint 32): fails, as it must: breaks the Requires of Counted::OneLeft at Counted/<AfterDequeue>d__13::MoveNext IL_0090 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterDequeue (nint 64): fails, as it must: breaks the Requires of Counted::OneLeft at Counted/<AfterDequeue>d__13::MoveNext IL_0090 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterAliasEnqueue (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterAliasEnqueue>d__14::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterAliasEnqueue (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterAliasEnqueue>d__14::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   OtherQueue (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<OtherQueue>d__15::MoveNext IL_0081 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   OtherQueue (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<OtherQueue>d__15::MoveNext IL_0081 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterReplace (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterReplace>d__16::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterReplace (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterReplace>d__16::MoveNext IL_008f when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterHelper (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterHelper>d__17::MoveNext IL_0089 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterHelper (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterHelper>d__17::MoveNext IL_0089 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterDictionaryWrite (nint 32): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterDictionaryWrite>d__18::MoveNext IL_00a3 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   AfterDictionaryWrite (nint 64): fails, as it must: breaks the Requires of Counted::Close at Counted/<AfterDictionaryWrite>d__18::MoveNext IL_00a3 when this = { waiting = an object not modelled, other = an object not modelled, states = an object not modelled, current = an object not modelled, stock = 0 }
+ok   OneLeft (nint 32): proved
+ok   OneLeft (nint 64): proved
+ok   ReplaceAndEnqueue (nint 32): proved (with the contracts of Counted::Close)
+ok   ReplaceAndEnqueue (nint 64): proved (with the contracts of Counted::Close)
+ok   ReplaceInLoop (nint 32): proved
+ok   ReplaceInLoop (nint 64): proved
 ok   ReadAfterNull (nint 32): fails, as it must: stores null in QueueOwner::waiting, which its type says can't be at QueueOwner::ReadAfterNull IL_0002 when this = { waiting = an object not modelled }
        returns false at QueueOwner::ReadAfterNull when this = { waiting = an object not modelled }
 ok   ReadAfterNull (nint 64): fails, as it must: stores null in QueueOwner::waiting, which its type says can't be at QueueOwner::ReadAfterNull IL_0002 when this = { waiting = an object not modelled }
@@ -168,6 +210,16 @@ ok   StaleAfterInsert (nint 32): fails, as it must: breaks the Requires of Stock
 ok   StaleAfterInsert (nint 64): fails, as it must: breaks the Requires of StockIndex::Save at StockIndex/<StaleAfterInsert>d__3::MoveNext IL_008f when this = { States = an object not modelled, Stock = 0 }
 ok   RecheckAfterInsert (nint 32): proved (with the contracts of StockIndex::Save) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in StockIndex/<RecheckAfterInsert>d__4::MoveNext IL_007b)
 ok   RecheckAfterInsert (nint 64): proved (with the contracts of StockIndex::Save) (conditional on the normal return of System.Collections.Generic.Dictionary`2::set_Item in StockIndex/<RecheckAfterInsert>d__4::MoveNext IL_007b)
+ok   RequiredChild (nint 32): proved
+ok   RequiredChild (nint 64): proved
+ok   OptionalChild (nint 32): fails, as it must: returns false at BatchLoop::OptionalChild when limit = 1073741824 (0x40000000), this = { batch = an object not modelled }
+ok   OptionalChild (nint 64): fails, as it must: returns false at BatchLoop::OptionalChild when limit = 1073741824 (0x40000000), this = { batch = an object not modelled }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
 ok   .ctor (nint 32): proved

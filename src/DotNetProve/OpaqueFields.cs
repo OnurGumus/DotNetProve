@@ -91,6 +91,15 @@ sealed partial class Proof
         throw new Unsupported($"a reference of type {type} that may be a {own}");
     }
 
+    // F#'s reference cell is sealed and derives from Object alone. So it is
+    // never one of a class we read, a framework collection or a function.
+    bool CellApart(string own, string type)
+    {
+        static bool Cell(string t) => t.StartsWith(CellType + "<", StringComparison.Ordinal);
+        bool Other(string t) => t != "System.Object" && (ClassHere(t) || Collection(t) || HoldsFunction(t));
+        return Cell(own) && Other(type) || Cell(type) && Other(own);
+    }
+
     bool ClassHere(string type) => world.Types.TryGetValue(type, out var def) && def is var (m, h)
         && (m.R.GetTypeDefinition(h).Attributes & TypeAttributes.Interface) == 0;
 
@@ -105,7 +114,8 @@ sealed partial class Proof
         next.Offset -= 4;
         if (!Field(f.Method.M, next.ReadInt32()).Slot.Opaque) return false;
         RequireFrameworkMember(callee);
-        _regions.Add(new("new " + TypeShort(type), Smt.Const(0, 64), IsObject: true, Logical: true, Fields: LayoutOf(type), Exact: true));
+        var layout = LayoutOf(type);
+        _regions.Add(new("new " + TypeShort(type), Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true, Fields: layout, Exact: true));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         st.Stack.Add(new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64))));
         return true;
@@ -118,8 +128,37 @@ sealed partial class Proof
         _s.Defs.Append($"(assert {not})\n");
     }
 
+    // A queue's Count is kept in its memory, so what forgets a field (an
+    // await, a call that may write) forgets it too.
+    static Layout OpaqueLayout(string type) => OpenName(type) == QueueType
+        ? new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]) : new(type, 0, false, []);
+
+    // Each modelled queue the receiver can be, and when it is that one.
+    IEnumerable<(int Region, Cond Is)> Queues(Val receiver) => receiver.Ref is { } at ? [(at.Mem, Cond.True)]
+        : ObjectRegions(receiver).Select(k => (k, _s.Compare("=", new Val(receiver.Smt, 32, receiver.K), IdOf(k)))).ToList();
+
+    // A queue past those modelled has any count at each read.
+    Val QueueCount(State st, Val receiver)
+    {
+        Val count = FreshResult("Int32")!;
+        foreach (var (region, isIt) in Queues(receiver))
+            count = _s.Ite(isIt, LoadMem(st.Mem, new(region, Smt.Const(0, 64)), 4), count);
+        return count;
+    }
+
+    // Enqueue and Dequeue leave any count, only on the queue they change.
+    void ForgetQueueCount(State st, Val receiver, Frame f, int pc)
+    {
+        Val any = FreshResult("Int32")!;
+        foreach (var (region, isIt) in Queues(receiver))
+        {
+            var at = new RefV(region, Smt.Const(0, 64));
+            Store(st, at, _s.Ite(isIt, any, LoadMem(st.Mem, at, 4)), 4, f, pc);
+        }
+    }
+
     // Calls on an opaque collection in an async call-site check. Its contents
-    // are unknown, so a result is any value. An object put in may come out again.
+    // are unknown, so an element is any value. An object put in may come out again.
     bool OpaqueCollectionCall(Callee callee, State st, Frame f, int pc, Func<Val, string, bool> notNull)
     {
         if (!_awaits || callee.TypeArgs.Length == 0 || !callee.HasThis) return false;
@@ -157,6 +196,12 @@ sealed partial class Proof
         // GetHashCode and Equals can mutate shared state even when the
         // indexer returns normally. The comparer is unknown.
         if (dictionaryWrite) st.Mem = Havoc(st.Mem);
+        else if (member == QueueType + "::get_Count()Int32")
+        {
+            st.Stack.Add(QueueCount(st, receiver));
+            return true;
+        }
+        else ForgetQueueCount(st, receiver, f, pc);
         if (callee.Sig.ReturnType == "Void") return true;
         bool element = callee.Sig.ReturnType == "!0";
         string type = element ? Subst(callee.TypeArgs[0], f.TypeArgs) : callee.Sig.ReturnType;
