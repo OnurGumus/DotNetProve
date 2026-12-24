@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.36
+
+- Bundle [DotNetProve 0.1.20](https://github.com/OnurGumus/DotNetProve/tree/v0.1.20), its MCP server and the updated agent skill.
+- Track queue counts and loop state across supported awaits in C# and F#.
+- Check nullable values and nested F# Result payloads, including strings that must stay non-null.
+- Distinguish a concrete counterexample from a check that ran out of steps.
+
 ## 0.1.35
 
 - Bundle [DotNetProve 0.1.19](https://github.com/OnurGumus/DotNetProve/tree/v0.1.19), its MCP server and the updated agent skill.
