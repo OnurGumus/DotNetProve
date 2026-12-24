@@ -617,13 +617,13 @@ sealed class Counted
         Close(waiting.Count);
     }
 
-    [ProveFails("breaks the Requires of Counted::Close")]
+    [ProveFails("breaks the Requires of Counted::OneLeft")]
     public async Task AfterDequeue()
     {
         await Outside();
-        if (waiting.Count != 0) return;
+        if (waiting.Count != 1) return;
         waiting.Dequeue();
-        Close(waiting.Count);
+        OneLeft(waiting.Count);
     }
 
     // Two fields may hold the same queue.
@@ -669,6 +669,27 @@ sealed class Counted
         if (waiting.Count != 0) return;
         states["order"] = "sent";
         if (waiting != null) Close(waiting.Count);
+    }
+
+    static void OneLeft(int left) => Contract.Requires(left == 1);
+
+    [Prove]
+    public async Task ReplaceAndEnqueue()
+    {
+        await Outside();
+        current = new Queue<int>();
+        Close(current.Count);
+        current.Enqueue(1);
+    }
+
+    [Prove]
+    public async Task ReplaceInLoop()
+    {
+        while (await Outside() > 0)
+        {
+            current = new Queue<int>();
+            current.Enqueue(1);
+        }
     }
 }
 

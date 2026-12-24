@@ -30,6 +30,10 @@ ok   record (nint 32): proved
 ok   record (nint 64): proved
 ok   take (nint 32): proved
 ok   take (nint 64): proved
+ok   carriesRecord (nint 32): skipped, as it must: a record in an F# reference cell across async loop iterations
+ok   carriesRecord (nint 64): skipped, as it must: a record in an F# reference cell across async loop iterations
+ok   nullRecordCell (nint 32): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
+ok   nullRecordCell (nint 64): fails, as it must: uses a field of null at Orders/nullRecordCell@316::MoveNext IL_012f
 ok   Checked (nint 32): proved (with the contracts of Orders::record)
 ok   Checked (nint 64): proved (with the contracts of Orders::record)
 ok   Stale (nint 32): fails, as it must: breaks the Requires of Orders::record at Orders/Stale@112::MoveNext IL_009f when this = { stock = 1073741824 }

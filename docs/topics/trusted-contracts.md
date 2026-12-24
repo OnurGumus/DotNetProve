@@ -156,8 +156,10 @@ of contract blocks, user exception handlers and mutable static inputs. A
 single while loop can change shared fields, create objects and carry a
 Boolean, `int` or `long` into the next iteration. A carried value that changes
 is treated as any value, so test it again before relying on it. A loop is
-skipped if it carries a changing object, creates arrays or F# choices, or has
-more complex control flow. Custom awaiters can be skipped too. The check makes no claim about termination, cancellation or task faults.
+skipped if it carries a changing object or an F# reference cell holding a
+record, creates arrays or F# choices, or has more complex control flow.
+Custom awaiters can be skipped too. The check makes no claim about
+termination, cancellation or task faults.
 
 ## Describe the outside call
 

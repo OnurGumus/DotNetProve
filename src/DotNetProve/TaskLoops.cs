@@ -82,6 +82,14 @@ sealed partial class Proof
             throw new Unsupported("nonempty async loop stack");
         if (machine.Loop is not { } entry)
         {
+            // A captured F# mutable can keep the same cell while replacing
+            // the record inside it. The cell has no nullability metadata, so
+            // forgetting its contents would invent a possible null record.
+            bool RecordCell(Val v) => v is { Smt: "cell", Ref: { } at }
+                && _regions[at.Mem].Fields?.Fields is [{ Slot.Kind: 'o' }];
+            if (loop.Live.Any(i => RecordCell(st.Locals[i])) ||
+                machine.Fields.Any(p => loop.LiveFields.Contains(p.Key) && RecordCell(p.Value)))
+                throw new Unsupported("a record in an F# reference cell across async loop iterations");
             // Check both the exit and the body from arbitrary memory.
             // Every return to this point must fit that same initial state.
             st.Mem = AwaitHavoc(st.Mem);

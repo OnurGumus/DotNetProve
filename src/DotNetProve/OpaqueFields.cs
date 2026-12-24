@@ -114,7 +114,8 @@ sealed partial class Proof
         next.Offset -= 4;
         if (!Field(f.Method.M, next.ReadInt32()).Slot.Opaque) return false;
         RequireFrameworkMember(callee);
-        _regions.Add(new("new " + TypeShort(type), Smt.Const(0, 64), IsObject: true, Logical: true, Fields: LayoutOf(type), Exact: true));
+        var layout = LayoutOf(type);
+        _regions.Add(new("new " + TypeShort(type), Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true, Fields: layout, Exact: true));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         st.Stack.Add(new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64))));
         return true;
