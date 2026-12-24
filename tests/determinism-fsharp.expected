@@ -49,7 +49,7 @@ ok   nestedPayload (nint 64): proved (deterministic)
 ok   changedNested (nint 64): fails, as it must: different results for the same arguments at Stable::changedNested when x = Some (Some Flag#1), first call Stable::offset = -2147483648 (0x80000000), second call Stable::offset = 0 (0x0), Flag#1 = { Flag = false }
 ok   recordMap (nint 64): skipped, as it must: collection value of type Stable/Request
 ok   optionMap (nint 64): skipped, as it must: collection value of type Microsoft.FSharp.Core.FSharpOption`1<Int32>
-ok   isPast (nint 64): fails, as it must: different results for the same arguments (first call returned true, second call returned false) at Stable::isPast when first call DateTimeOffset.UtcNow = 3019705606440218057, second call DateTimeOffset.UtcNow = 135706355042857744, limits = { Last = Some 137399644960222600 }
+ok   isPast (nint 64): fails, as it must: different results for the same arguments (first call returned true, second call returned false) at Stable::isPast when first call DateTimeOffset.UtcNow = 3020270721056608567, second call DateTimeOffset.UtcNow = 137404000861922474, limits = { Last = Some 137404000861922474 }
 FAIL ticks (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::ticks when first call DateTime.UtcNow = 1, second call DateTime.UtcNow = 0
 tests/determinism-fsharp/Specs.fs(224,16): error PROVE001: ticks (nint 64): different results for the same arguments (first call returned 1, second call returned 0) at Stable::ticks when first call DateTime.UtcNow = 1, second call DateTime.UtcNow = 0
 ok   roll (nint 64): fails, as it must: Random.Shared.Next has an invalid range at Stable::roll IL_0008 when sides = -1 (0xFFFFFFFF)

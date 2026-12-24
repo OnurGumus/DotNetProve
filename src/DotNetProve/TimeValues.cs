@@ -28,7 +28,11 @@ sealed partial class Proof
     Val DecodeDateTicks(Val raw)
     {
         var max = Smt.Const((ulong)DateTime.MaxValue.Ticks, 64);
-        return _s.Ite(_s.Compare("bvule", raw, max), raw, max);
+        Val ticks = _s.Ite(_s.Compare("bvule", raw, max), raw, max);
+        // DateTime.MaxValue.Ticks fits in 62 bits. Expose the two high
+        // zeros after clamping so Z3 simplifies signed and unsigned division
+        // of date ticks alike, even across repeated reads.
+        return _s.Narrow(ticks, 62, false, 64);
     }
 
     Val CompareTicks(Val left, Val right) =>

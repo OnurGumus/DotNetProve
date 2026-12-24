@@ -28,5 +28,9 @@ static class Division
     [ProveFails("returns false")] static bool MixedDivision(int a, int b) =>
         ((uint)a / I < (uint)b / I) == (a - a % I < b - b % I);
 
+    // Subtracting someone else's remainder need not preserve the order.
+    [ProveFails("returns false")] static bool CrossedRemainders(int a, int b) =>
+        a > b || a - b % I <= b - a % I;
+
     [Prove] static bool RemaindersOnly(int a, int b) => a % I + b % I < 2 * I;
 }

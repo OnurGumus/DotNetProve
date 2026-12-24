@@ -26,10 +26,14 @@ sealed partial class Smt
         if (!StateDivisionFacts) return;
         if (op == "bvsub")
         {
-            // Only x - (x % k) is monotone. A plain remainder needs no
-            // quotient, and y - (x % k) has no such order guarantee.
-            if (_remainders.Count != 0 && _remainders.TryGetValue(by.Smt, out var rem) && rem.Of == x.Smt)
-                RelateOrder(rem.Kind, rem.Group.Multiples, x.Smt, result.Smt);
+            // Two reads of the same ticks can have different names. State
+            // the order only for the actual dividend minus its remainder.
+            // Z3 can then match equal reads without assuming x is that dividend.
+            if (_remainders.Count != 0 && _remainders.TryGetValue(by.Smt, out var rem))
+            {
+                string multiple = rem.Of == x.Smt ? result.Smt : $"(bvsub {rem.Of} {by.Smt})";
+                RelateOrder(rem.Kind, rem.Group.Multiples, rem.Of, multiple);
+            }
             return;
         }
         bool signed = op is "bvsdiv" or "bvsrem";
