@@ -151,20 +151,22 @@ sealed partial class Proof
     }
 
     // Decode the same return metadata for the method's obligations and its
-    // callers. Only the selected arm must meet the declared list guarantees.
-    Slot? ContractListResult(MethodRef method, string type) =>
+    // callers. Only the selected arm and present option payloads are live.
+    Slot? ContractResultSlot(MethodRef method, string type) =>
         type.StartsWith(ResultType + "<", StringComparison.Ordinal) && type.EndsWith('>')
-            && FunctionalTypes(type).Any(t => OpenName(t) == ListType)
             ? CaseParameter(method, 0, SlotOf(type)) : null;
 
-    void CheckResultLists(MethodRef method, Return ret, CaseStorage cases, string where)
+    void CheckResultPayloads(MethodRef method, Return ret, CaseStorage cases, string where)
     {
         foreach (var (active, part, value) in CaseParts(ret.RequireValue(), cases, Cond.True))
         {
-            if (part.Kind != 'l') continue;
             Cond path = _s.And(ret.Path, active);
             if (part.Nullness == 1 && Smt.NullOf(value) is { K: not false } nil)
-                _obligations.Add(new(path, _s.Not(nil), "returns a null Result list", where, method, -1, Trace: ret.Trace));
+            {
+                string message = part.Kind == 'l' ? "returns a null Result list" : "returns a null Result payload";
+                _obligations.Add(new(path, _s.Not(nil), message, where, method, -1, Trace: ret.Trace));
+            }
+            if (part.Kind != 'l') continue;
             Cond present = ListElementsPresent(value, part, Cond.True);
             if (present.K != true)
                 _obligations.Add(new(path, present, "returns a Result list with a null element", where, method, -1, Trace: ret.Trace));

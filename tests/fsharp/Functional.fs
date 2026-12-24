@@ -337,6 +337,39 @@ let wrapString (x: string) : Result<string option, int> =
 let readWrappedString (x: string) = hasText x (wrapString x)
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
+let optionalText ok present : Result<string option, string voption> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<string option, string voption>>()) = ok)
+    if ok then Ok (if present then Some "ok" else None)
+    else Error (if present then ValueSome "error" else ValueNone)
+
+[<Prove>]
+let readOptionalText ok present =
+    match optionalText ok present with
+    | Ok (Some s) | Error (ValueSome s) -> s.Length >= 0
+    | _ -> true
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let nullableText (s: string | null) : Result<(string | null) option, int> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<(string | null) option, int>>()))
+    Ok (Some s)
+
+[<ProveFails("returns false")>]
+let missingText () =
+    match nullableText null with
+    | Ok (Some s) -> not (isNull s)
+    | _ -> true
+
+[<ProveFails("null Result payload")>]
+let invalidSome () : Result<string option, int> =
+    Contract.Ensures(Result.isOk (Contract.Result<Result<string option, int>>()))
+    Ok (Some Unchecked.defaultof<string>)
+
+[<ProveFails("null Result payload")>]
+let invalidValueSome () : Result<int, string voption> =
+    Contract.Ensures(Result.isError (Contract.Result<Result<int, string voption>>()))
+    Error (ValueSome Unchecked.defaultof<string>)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
 let hasMessage x (r: Result<int, string list>) =
     match r with Error [y] -> x = y | _ -> false
 

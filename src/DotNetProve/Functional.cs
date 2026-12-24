@@ -49,14 +49,15 @@ sealed partial class Proof
         // share SMT names with the in_ symbols of independent parameters.
         name = report ? "fs_" + name[3..] : "fsResult_" + name[3..];
         var types = FunctionalTypes(slot.RequireType());
-        Val Input(string field, string type)
+        Val Input(string field, string type, Slot? declared = null)
         {
             field = "$2e$" + field;
             if (type == FSharpUnit && SlotOf(type).Kind == 'u') return NullLiteral;
             if (Primitive(type) == "String")
             {
                 if (report) _stringInputs.Add(name + field);
-                return StringOf(_s.Fresh(name + field, 32));
+                Val id = _s.Fresh(name + field, 32);
+                return StringOf(!report && declared?.Nullness == 1 ? _s.Ite(_s.NonZero(id), id, OneIndex) : id);
             }
             Slot s = FunctionalScalar(type);
             int bits = s.Type == "Boolean" ? 1 : s.Bits;
@@ -69,7 +70,7 @@ sealed partial class Proof
             return SymbolicList(slot, name, input: true, required, nonNullElements);
         if (slot.Kind == 'p')
         {
-            var value = Input("Value", types[0]);
+            var value = Input("Value", types[0], slot.Cases?.Other);
             var nil = report ? NullInput(name) : _s.FreshBool(name + "_null");
             var id = _s.Fresh("optionId_" + name, 32);
             _s.Defs.Append($"(assert (= {nil.Smt} (= {id.Smt} (_ bv0 32))))\n");
@@ -93,13 +94,13 @@ sealed partial class Proof
                         required: part.Nullness == 1, nonNullElements: part.NonNullElements)
                         : FunctionalInput(part, symbol, false, false, report: false);
                 }
-                return Input(arm, type);
+                return Input(arm, type, declared);
             }
             catch (Unsupported e) { throw new Unsupported($"{arm} payload of type {type}: {e.Message}"); }
         }
         Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
-            ? Case(second, null, Input("Value", types[0]))
+            ? Case(second, null, Input("Value", types[0], slot.Cases?.Other))
             : Case(second, Arm("Ok", types[0], slot.Cases?.First), Arm("Error", types[1], slot.Cases?.Other));
     }
 

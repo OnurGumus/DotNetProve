@@ -499,6 +499,8 @@ Supported:
   With nullable checking enabled, the prover checks the selected arm on
   return. A caller can read a `string list` element without a null check.
   An element of a `(string | null) list` can still be null.
+  For `string option` and `string voption`, only `Some` and `ValueSome`
+  carry a string that must be non-null. `None` and `ValueNone` remain valid.
 
 Watch for:
 

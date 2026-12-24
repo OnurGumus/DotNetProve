@@ -301,6 +301,12 @@ ok   resultForall (nint 64): proved
 ok   accountScan (nint 64): proved
 ok   wrapString (nint 64): proved
 ok   readWrappedString (nint 64): proved (with the contracts of Functional::wrapString)
+ok   optionalText (nint 64): proved
+ok   readOptionalText (nint 64): proved (with the contracts of Functional::optionalText)
+ok   nullableText (nint 64): proved
+ok   missingText (nint 64): fails, as it must: returns false at Functional::missingText
+ok   invalidSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidSome
+ok   invalidValueSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidValueSome
 ok   stringFailure (nint 64): proved
 ok   readStringFailure (nint 64): proved (with the contracts of Functional::stringFailure)
 ok   checkedLists (nint 64): proved
