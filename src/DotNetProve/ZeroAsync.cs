@@ -164,11 +164,24 @@ sealed partial class Proof
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
         var body = AsyncEntry(ref frame, ref instructions);
-        var loop = managed ? TaskLoop(instructions) : null;
+        return RunTaskBody(method, signature.ReturnType, args, path, mem, checks, root, managed, frame, instructions, body);
+    }
+
+    List<Return> RunTaskBody(MethodRef method, string resultType, Val[] args, Cond path,
+        ImmutableDictionary<int, string> mem, BodyChecks checks, bool root, bool managed, Frame frame,
+        List<Instruction> instructions, AsyncBody? body)
+    {
+        var m = method.M;
+        bool nested = managed && !root;
+        // A directly awaited F# helper can return Task.FromResult without
+        // a state machine. Interpret its IL and require a known task at ret.
+        bool resultFactory = nested && body == null && m.IsFSharp && IsResultTask(resultType);
+        if (managed && body == null && !(resultFactory && frame.Regions.Length == 0))
+            throw new Unsupported("expected a compiler-generated async method or task expression");
+        var loop = managed && body != null ? TaskLoop(instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
-            || !managed && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
+            || (!managed || resultFactory) && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
-        if (managed && body == null) throw new Unsupported("expected a compiler-generated async method or task expression");
         if (root)
         {
             // MoveNext's state load and local store precede the outer try.
@@ -187,7 +200,7 @@ sealed partial class Proof
         _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;
-        var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), signature.ReturnType, frame.Regions, body);
+        var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), resultType, frame.Regions, body);
         var pending = new Stack<Activation>();
         var returns = new List<Return>();
         State Start(Cond entry, ImmutableDictionary<int, string> memory) =>
@@ -225,6 +238,29 @@ sealed partial class Proof
                     Oblige(st, Cond.False, "cannot suspend at Task.Yield on WebAssembly", frame.Method, x.Pc);
                     return true;
                 }
+                void Resume(IEnumerable<Return> results, int pc)
+                {
+                    foreach (var ret in results)
+                    {
+                        var next = st.Fork(pc, ret.Path);
+                        next.Mem = ret.Mem;
+                        next.Stack.Add(ret.RequireValue());
+                        Add(next);
+                    }
+                }
+                void RunChild(Callee call, MethodRef child)
+                {
+                    var values = new Val[call.Sig.ParameterTypes.Length];
+                    for (int i = values.Length - 1; i >= 0; i--)
+                        values[i] = StoreTo(TakeAsync(st), SlotOf(call.Sig.ParameterTypes[i]));
+                    Resume(RunZeroTask(child, values, st.Path, st.Mem, checks, managed: managed), x.End);
+                }
+                if (managed && worker.Machine != null && m.IsFSharp && x.Code == ILOpCode.Initobj &&
+                    NestedResultTask(worker, st, checks, out var tasks, out int end))
+                {
+                    Resume(tasks, end);
+                    continue;
+                }
                 if (worker.Machine != null && AsyncStorage(ref worker, st))
                 {
                     Next();
@@ -234,6 +270,7 @@ sealed partial class Proof
                 {
                     if (worker.Machine is { Pending: true } suspended)
                     {
+                        if (nested) throw new Unsupported("suspension in a nested F# result task");
                         if (loop != null) throw new Unsupported("explicit suspension in an async loop");
                         if (CannotSuspend()) continue;
                         if (managed) st.Mem = AwaitHavoc(st.Mem);
@@ -241,6 +278,8 @@ sealed partial class Proof
                         continue;
                     }
                     var value = worker.Machine == null ? TakeAsync(st) : worker.Machine.Completed;
+                    if (resultFactory && value?.Awaited == null)
+                        throw new Unsupported("unknown task returned by an F# result helper");
                     if (value?.Awaited == null && value?.IsNullLiteral != true)
                         throw new Unsupported("unknown task returned to Catch.RunAsync");
                     returns.Add(new(st.Path, value, st.Mem));
@@ -250,7 +289,15 @@ sealed partial class Proof
                 {
                     var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
                     if (worker.Machine is { } active && ReadsToken(call) && CancellationMember(call))
-                        st.Stack[^1] = ReadAwaiter(st.Stack[^1], st, active);
+                        st.Stack[^1] = ReadAsyncValue(st.Stack[^1], st, active);
+                    // Pattern matching a captured Result takes the address of
+                    // a machine field. Resolve it at the point of the read.
+                    if (managed && worker.Machine is { } resultMachine && m.IsFSharp && call.HasThis && FSharpMember(call) &&
+                        call.Key.StartsWith(ResultType + "::", StringComparison.Ordinal))
+                    {
+                        var receiver = ^(call.Sig.ParameterTypes.Length + 1);
+                        st.Stack[receiver] = ReadAsyncValue(st.Stack[receiver], st, resultMachine);
+                    }
                     if (Short(call.Key) == TaskType + "::FromCanceled" && call.Def is { } factory
                         && ZeroTaskRuntime(factory) && TaskRuntime(call) && call.Sig.ParameterTypes is [TokenType])
                     {
@@ -261,9 +308,29 @@ sealed partial class Proof
                     }
                     if (worker.Machine is { } machine && TaskRuntime(call)
                         && Short(call.Key) is TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult"
-                        && ReferenceEquals(ReadAwaiter(st.Stack[^1], st, machine), CanceledTask))
+                        && ReferenceEquals(ReadAsyncValue(st.Stack[^1], st, machine), CanceledTask))
                     {
                         ExceptionCheck(st, Cond.False, TaskCanceled, "awaits a canceled task", frame, x.Pc);
+                        continue;
+                    }
+                    var after = code.Instructions[x.End];
+                    if (nested && worker.Machine is { } builderMachine && BuilderCall(call, "get_Task") && after.Code == ILOpCode.Callvirt &&
+                        after.Call == TaskType + "::get_IsCompleted()Boolean" &&
+                        TaskRuntime(world.Resolve(m, MetadataTokens.EntityHandle(after.Operand))))
+                    {
+                        // The inlined TaskResult builder tests its own completion
+                        // before calling SetResult. Never expose the builder's task.
+                        if (TakeAsync(st) != MachineBuilder) throw new Unsupported("unknown task builder");
+                        st.Stack.Add(Smt.Const(builderMachine.Completed == null ? 0UL : 1UL, 32));
+                        st.Pc = after.End;
+                        Add(st);
+                        continue;
+                    }
+                    if (managed && m.IsFSharp && Short(call.Key) == TaskType + "::FromResult" &&
+                        call.MethodArgs is [var itemType] && OpenName(itemType) == ResultType && TaskRuntime(call))
+                    {
+                        st.Stack.Add(CompletedTask(TakeAsync(st)));
+                        Next();
                         continue;
                     }
                     if (AsyncCall(call, ref worker, st))
@@ -271,9 +338,16 @@ sealed partial class Proof
                         Next();
                         continue;
                     }
-                    var after = code.Instructions[x.End];
                     if (managed && (call.TrustedTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
+                        if (!call.TrustedTask && m.IsFSharp && call.Def is { } helper && helper.M == m &&
+                            !call.HasThis && IsResultTask(call.Sig.ReturnType) && call.MethodArgs.Length == 0 &&
+                            call.TypeArgs.Length == 0 && (FSharpTaskAwait(worker, after) || resultFactory && after.Code == ILOpCode.Ret))
+                        {
+                            RunChild(call, helper);
+                            continue;
+                        }
+                        if (nested) throw new Unsupported("outside await in a nested F# result task");
                         if (!OutsideAwait(worker, after, call.TrustedValueTask))
                             throw new Unsupported("await the outside call directly");
                         if (call.TrustedTask)
@@ -375,16 +449,7 @@ sealed partial class Proof
                             || call.TypeArgs.Length != 0 || call.Sig.ParameterTypes.Any(t => t is not ("Int32" or "Boolean" or TokenType))
                             || after.Code != ILOpCode.Ret && !DirectAwait(worker, after) && !BindsTask(worker, after))
                             throw new Unsupported("await or forward a known task directly in Catch.RunAsync");
-                        var values = new Val[call.Sig.ParameterTypes.Length];
-                        for (int i = values.Length - 1; i >= 0; i--)
-                            values[i] = StoreTo(TakeAsync(st), SlotOf(call.Sig.ParameterTypes[i]));
-                        foreach (var ret in RunZeroTask(child, values, st.Path, st.Mem, checks))
-                        {
-                            var next = st.Fork(x.End, ret.Path);
-                            next.Mem = ret.Mem;
-                            next.Stack.Add(ret.RequireValue());
-                            Add(next);
-                        }
+                        RunChild(call, child);
                         continue;
                     }
                 }

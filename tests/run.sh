@@ -48,7 +48,7 @@ status=0
 # broken and broken-fsharp hold what must be reported: their expected
 # reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp fsharp immutability immutability-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -74,7 +74,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
@@ -684,6 +684,18 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp fsha
             grep -Fq "ok   $spec (nint 32): proved" "$work/live-loop.txt" || { cat "$work/live-loop.txt"; exit 1; }
         done
         echo "ok   F# array loop storage"
+    fi
+    if [ "$name" = fstoolkit-fsharp ]; then
+        dotnet fsi --reference:"$out/FsToolkit.ErrorHandling.dll" --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
+        # Release inlines the option builder. Debug exercises its base constructor.
+        dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-fstoolkit" -v quiet -nologo \
+            > "$work/debug-fstoolkit.log" 2>&1 || { cat "$work/debug-fstoolkit.log"; exit 2; }
+        dotnet "$work/tool/DotNetProve.dll" "$work/debug-fstoolkit/Specs.dll" --widths 32,64 --only increment --report text \
+            > "$work/debug-fstoolkit.txt" || { cat "$work/debug-fstoolkit.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   increment (nint $width): proved" "$work/debug-fstoolkit.txt"
+        done
+        echo "ok   FsToolkit runtime examples and Debug option builder"
     fi
     if [ "$name" = functions-fsharp ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"

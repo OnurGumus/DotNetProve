@@ -101,6 +101,24 @@ let clearAndPrint (a: int array) =
 [<Pure; ProveFails("skipped: cannot establish [Pure]")>]
 let printedFreshWrite () = clearAndPrint [| 7 |]
 
+open System.Runtime.CompilerServices
+
+[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let normalize (text: string) = text.ToUpperInvariant()
+
+let sameLabel text = normalize text = normalize text
+
+[<Pure; OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let explicitlyChecked (n: int) =
+    printfn "%d" n
+    n
+
+// A named assumption on a spec does not exempt that spec from purity.
+[<Prove; OpaqueDeterministic("Convention::normalize")>]
+let namedSpec (n: int) =
+    printfn "%d" n
+    true
+
 [<EntryPoint>]
 [<Impure>]
 let main _ = 0

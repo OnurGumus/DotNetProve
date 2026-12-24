@@ -14,6 +14,9 @@ sealed partial class Proof
     const string ValueTaskAwaiter = CompilerServices + "ValueTaskAwaiter";
     const string TaskAwaiter = CompilerServices + "TaskAwaiter";
     const string TaskData = "Microsoft.FSharp.Control.TaskStateMachineData`1<";
+    const string ResultData = "FsToolkit.ErrorHandling.TaskResultStateMachineData`2";
+    static bool TaskDataField(string field) => field.StartsWith(TaskData, StringComparison.Ordinal)
+        || field.StartsWith(ResultData + "<", StringComparison.Ordinal);
 
     static string? TaskResult(string type) => type switch
     {
@@ -94,7 +97,7 @@ sealed partial class Proof
                 else if (field == type + "::<>1__state" && prev.Code == ILOpCode.Ldc_i4_m1)
                     initialized = true;
                 else if (field != type + "::<>t__builder" &&
-                    !(m.IsFSharp && field.StartsWith(TaskData, StringComparison.Ordinal) && field.EndsWith("::MethodBuilder")))
+                    !(m.IsFSharp && TaskDataField(field) && field.EndsWith("::MethodBuilder")))
                     throw Invalid();
             }
             else if (x.Call != null)
@@ -112,6 +115,14 @@ sealed partial class Proof
         }
         if (!created || !returned || !initialized) throw Invalid();
 
+        var layout = new AsyncBody(type, frame.ArgSlots.Length, captures);
+        MoveNextBody(m, td, out frame, out instructions);
+        return layout;
+    }
+
+    void MoveNextBody(Module m, TypeDefinition td, out Frame frame, out List<Instruction> instructions)
+    {
+        Unsupported Invalid() => new("unsupported async MoveNext in " + m.R.GetString(td.Name));
         var moves = td.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, "MoveNext")).ToArray();
         if (moves.Length != 1) throw Invalid();
         var move = world.Resolve(m, moves[0]).RequireDefinition();
@@ -121,12 +132,11 @@ sealed partial class Proof
         if (regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1 ||
             regions.Any(r => r.Kind is not (ExceptionRegionKind.Catch or ExceptionRegionKind.Finally)))
             throw new Unsupported("[ConcurrentProve] unsupported async exception handlers");
-        var layout = new AsyncBody(type, frame.ArgSlots.Length, captures);
         frame = CreateFrame(move, [], ImmutableDictionary<int, string>.Empty, concurrentWorker: true, asyncMoveNext: true);
         instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("[ConcurrentProve] unsupported async dispatch");
-        if (!instructions.Any(x => x.Call != null && BuilderCall(Resolve(x), "SetException"))) throw Invalid();
-        return layout;
+        if (!instructions.Any(x => x.Call != null &&
+            BuilderCall(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)), "SetException"))) throw Invalid();
     }
 
     static AsyncState StartMachine(AsyncBody body, Val[] args)
@@ -142,7 +152,7 @@ sealed partial class Proof
         if (worker.Code.Async is not { } body || !InstructionEffects.InstanceField((int)worker.Next.Code))
             return false;
         string owner = FieldOwner(FieldName(worker.Code.Frame.Method.M, worker.Next.Operand));
-        return owner == body.Type || owner.StartsWith(TaskData, StringComparison.Ordinal);
+        return owner == body.Type || TaskDataField(owner);
     }
 
     static Val TakeAsync(State st)
@@ -165,7 +175,7 @@ sealed partial class Proof
             var value = x.Code == ILOpCode.Stfld ? TakeAsync(st) : null;
             var receiver = TakeAsync(st);
             string field = FieldName(m, x.Operand);
-            bool data = field.StartsWith(TaskData, StringComparison.Ordinal);
+            bool data = TaskDataField(field);
             if (receiver != (data ? MachineData : MachineThis))
                 throw new Unsupported("unknown async field receiver");
             string name = field[(field.LastIndexOf("::", StringComparison.Ordinal) + 2)..];
@@ -187,6 +197,14 @@ sealed partial class Proof
         if (x.StoresLocal && (st.Stack[^1].Width == 0 || st.Stack[^1].Awaited != null))
         {
             st.Locals[x.Local] = TakeAsync(st);
+            return true;
+        }
+        // F# clears the hoisted awaiter by copying a zero-initialized local.
+        if (m.IsFSharp && x.LoadsLocal && st.Locals[x.Local].Width < 0 &&
+            worker.Code.Frame.LocalSlots[x.Local].Why?.StartsWith(TaskAwaiter + "`1<", StringComparison.Ordinal) == true &&
+            worker.Code.Instructions[x.End].Code == ILOpCode.Stfld)
+        {
+            st.Stack.Add(NullLiteral);
             return true;
         }
         if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
@@ -217,7 +235,7 @@ sealed partial class Proof
         return false;
     }
 
-    static Val ReadAwaiter(Val v, State st, AsyncState machine)
+    static Val ReadAsyncValue(Val v, State st, AsyncState machine)
     {
         if (v is { Smt: "async local", Held: { } local }) return st.Locals[local.Index];
         if (v.Smt.StartsWith(AsyncFieldAddress, StringComparison.Ordinal) && machine.Fields.TryGetValue(v.Smt[AsyncFieldAddress.Length..], out var value))
@@ -308,7 +326,7 @@ sealed partial class Proof
         if (worker.Machine is not { } machine) return false;
         if (BuilderCall(call, "AwaitUnsafeOnCompleted"))
         {
-            if (ReadAwaiter(TakeAsync(st), st, machine) != MachineThis || ReadAwaiter(TakeAsync(st), st, machine) != YieldReady ||
+            if (ReadAsyncValue(TakeAsync(st), st, machine) != MachineThis || ReadAsyncValue(TakeAsync(st), st, machine) != YieldReady ||
                 !ScheduleSteps.BuilderReady(TakeAsync(st) == MachineBuilder, machine.Pending, machine.Completed != null))
                 throw new Unsupported("[ConcurrentProve] unsupported task suspension");
             worker = worker with { Machine = machine with { Pending = true } };
@@ -325,11 +343,11 @@ sealed partial class Proof
         switch (method)
         {
             case YieldType + "::GetAwaiter":
-                if (ReadAwaiter(TakeAsync(st), st, machine) != YieldToken) throw new Unsupported("unknown yield source");
+                if (ReadAsyncValue(TakeAsync(st), st, machine) != YieldToken) throw new Unsupported("unknown yield source");
                 st.Stack.Add(YieldReady);
                 return true;
             case ValueTaskType + "`1::GetAwaiter" when _concurrent == null:
-                var source = ReadAwaiter(TakeAsync(st), st, machine);
+                var source = ReadAsyncValue(TakeAsync(st), st, machine);
                 if (source.Awaited == null) throw new Unsupported("unknown value task source");
                 st.Stack.Add(source);
                 return true;
@@ -340,7 +358,7 @@ sealed partial class Proof
             case ValueTaskAwaiter + "`1::GetResult" when _concurrent == null:
             case YieldAwaiter + "::get_IsCompleted": case TaskAwaiter + "::get_IsCompleted": case TaskAwaiter + "`1::get_IsCompleted":
             case YieldAwaiter + "::GetResult": case TaskAwaiter + "::GetResult": case TaskAwaiter + "`1::GetResult":
-                var awaiter = ReadAwaiter(TakeAsync(st), st, machine);
+                var awaiter = ReadAsyncValue(TakeAsync(st), st, machine);
                 if (awaiter != YieldReady && awaiter.Awaited == null) throw new Unsupported("unknown awaiter");
                 if (method.EndsWith("::get_IsCompleted", StringComparison.Ordinal))
                     st.Stack.Add(Smt.Const(awaiter == YieldReady ? 0UL : 1UL, 32));

@@ -1,6 +1,14 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
+sealed partial class Module
+{
+    // Only the parameterless form marks the implementation. A named
+    // assumption on a spec does not exempt the spec from purity checks.
+    public bool IsOpaqueHelper(MethodDefinitionHandle method) =>
+        FindAttribute(method, "OpaqueDeterministicAttribute") is { } attr && AttributeParameters(attr).IsEmpty;
+}
+
 sealed partial class Proof
 {
     public HashSet<string> OpaqueAssumptions { get; } = [];
@@ -10,16 +18,7 @@ sealed partial class Proof
     // witness that needs one fails for a helper that never repeats a result.
     readonly List<Cond> _collisions = [];
 
-    // The parameterless form marks the implementation. The other form is
-    // local to the current spec, including when it lives in a temporary DLL.
-    static bool OpaqueHelper(MethodRef method) =>
-        method.M.FindAttribute(method.H, "OpaqueDeterministicAttribute") is { } attr &&
-        OpaqueParameters(method.M, attr).Length == 0;
-
-    static System.Collections.Immutable.ImmutableArray<string> OpaqueParameters(Module m, CustomAttribute attr) =>
-        attr.Constructor.Kind == HandleKind.MemberReference
-            ? m.R.GetMemberReference((MemberReferenceHandle)attr.Constructor).DecodeMethodSignature(new TypeText(m), null).ParameterTypes
-            : m.R.GetMethodDefinition((MethodDefinitionHandle)attr.Constructor).DecodeSignature(new TypeText(m), null).ParameterTypes;
+    static bool OpaqueHelper(MethodRef method) => method.M.IsOpaqueHelper(method.H);
 
     void ReadOpaqueTargets()
     {
@@ -27,7 +26,7 @@ sealed partial class Proof
         // report its assumption. Other checked methods run the real helper.
         foreach (string helper in world.Opaque) AddOpaqueTarget(helper, global: true);
         if (_code.FindAttribute(_self.H, "OpaqueDeterministicAttribute") is not { } attr) return;
-        var parameters = OpaqueParameters(_code, attr);
+        var parameters = _code.AttributeParameters(attr);
         if (parameters.Length == 0) return;
         var blob = _code.R.GetBlobReader(attr.Value);
         if (parameters is not ["String"] || blob.ReadUInt16() != 1 ||

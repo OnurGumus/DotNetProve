@@ -1,0 +1,91 @@
+ok   guarded (nint 32): proved
+ok   guarded (nint 64): proved
+ok   admitsZero (nint 32): fails, as it must: fails a Contract.Assert at Toolkit::admitsZero IL_002a when n = 0 (0x0)
+ok   admitsZero (nint 64): fails, as it must: fails a Contract.Assert at Toolkit::admitsZero IL_002a when n = 0 (0x0)
+ok   checkValue (nint 32): proved
+ok   checkValue (nint 64): proved
+ok   propagate (nint 32): proved
+ok   propagate (nint 64): proved
+ok   rejectSuccess (nint 32): fails, as it must: returns false at Toolkit::rejectSuccess when input = Ok ()
+ok   rejectSuccess (nint 64): fails, as it must: returns false at Toolkit::rejectSuccess when input = Ok ()
+ok   roundTrip (nint 32): proved
+ok   roundTrip (nint 64): proved
+ok   increment (nint 32): proved
+ok   increment (nint 64): proved
+ok   optional (nint 32): proved
+ok   optional (nint 64): proved
+ok   rejectsNone (nint 32): fails, as it must: returns false at Toolkit::rejectsNone when input = Ok None
+ok   rejectsNone (nint 64): fails, as it must: returns false at Toolkit::rejectsNone when input = Ok None
+ok   traverse (nint 32): proved
+ok   traverse (nint 64): proved
+ok   losesSome (nint 32): fails, as it must: returns false at Toolkit::losesSome when n = 1 (0x1)
+ok   losesSome (nint 64): fails, as it must: returns false at Toolkit::losesSome when n = 1 (0x1)
+ok   zipped (nint 32): proved
+ok   zipped (nint 64): proved
+ok   swapped (nint 32): fails, as it must: returns false at Toolkit::swapped when a = 256 (0x100), b = 0 (0x0)
+ok   swapped (nint 64): fails, as it must: returns false at Toolkit::swapped when a = 256 (0x100), b = 0 (0x0)
+ok   accumulated (nint 32): proved
+ok   accumulated (nint 64): proved
+ok   allValid (nint 32): proved
+ok   allValid (nint 64): proved
+ok   wrongOrder (nint 32): fails, as it must: returns false at Toolkit::wrongOrder when n = 2 (0x2)
+ok   wrongOrder (nint 64): fails, as it must: returns false at Toolkit::wrongOrder when n = 2 (0x2)
+ok   traverseOption (nint 32): proved
+ok   traverseOption (nint 64): proved
+ok   sequence (nint 32): proved
+ok   sequence (nint 64): proved
+ok   pairEquality (nint 32): skipped, as it must: structural equality of type Toolkit/Parity
+ok   pairEquality (nint 64): skipped, as it must: structural equality of type Toolkit/Parity
+ok   optionEquality (nint 32): skipped, as it must: structural equality of type Toolkit/Parity
+ok   optionEquality (nint 64): skipped, as it must: structural equality of type Toolkit/Parity
+ok   listEquality (nint 32): skipped, as it must: structural equality of type Toolkit/Parity
+ok   listEquality (nint 64): skipped, as it must: structural equality of type Toolkit/Parity
+ok   nestedEquality (nint 32): skipped, as it must: structural equality of type Toolkit/Parity
+ok   nestedEquality (nint 64): skipped, as it must: structural equality of type Toolkit/Parity
+ok   taskBuilder (nint 32): proved
+ok   taskBuilder (nint 64): proved
+ok   taskDropsError (nint 32): fails, as it must: returns false at Toolkit::taskDropsError when n = -1 (0xFFFFFFFF)
+ok   taskDropsError (nint 64): fails, as it must: returns false at Toolkit::taskDropsError when n = -1 (0xFFFFFFFF)
+ok   taskMap (nint 32): proved
+ok   taskMap (nint 64): proved
+ok   taskBind (nint 32): proved
+ok   taskBind (nint 64): proved
+ok   asyncBuilder (nint 32): proved
+ok   asyncBuilder (nint 64): proved
+ok   asyncDropsError (nint 32): fails, as it must: returns false at Toolkit::asyncDropsError when n = -1 (0xFFFFFFFF)
+ok   asyncDropsError (nint 64): fails, as it must: returns false at Toolkit::asyncDropsError when n = -1 (0xFFFFFFFF)
+ok   asyncMap (nint 32): proved
+ok   asyncMap (nint 64): proved
+ok   asyncBind (nint 32): proved
+ok   asyncBind (nint 64): proved
+ok   taskSteps (nint 32): proved
+ok   taskSteps (nint 64): proved
+ok   asyncSteps (nint 32): proved
+ok   asyncSteps (nint 64): proved
+ok   asyncDeferred (nint 32): proved
+ok   asyncDeferred (nint 64): proved
+ok   timedAsync (nint 32): skipped, as it must: F# async cancellation or timeout
+ok   timedAsync (nint 64): skipped, as it must: F# async cancellation or timeout
+ok   suspendedTask (nint 32): skipped, as it must: suspension in a nested F# result task
+ok   suspendedTask (nint 64): skipped, as it must: suspension in a nested F# result task
+ok   taskInput (nint 32): proved
+ok   taskInput (nint 64): proved
+ok   asyncInput (nint 32): proved
+ok   asyncInput (nint 64): proved
+ok   asyncIdentity (nint 32): skipped, as it must: comparing tasks or F# async workflows by object identity
+ok   asyncIdentity (nint 64): skipped, as it must: comparing tasks or F# async workflows by object identity
+ok   taskIdentity (nint 32): skipped, as it must: comparing tasks or F# async workflows by object identity
+ok   taskIdentity (nint 64): skipped, as it must: comparing tasks or F# async workflows by object identity
+ok   coldAsync (nint 32): skipped, as it must: returning F# Async does not run it. Use Async.RunSynchronously in a Boolean spec
+ok   coldAsync (nint 64): skipped, as it must: returning F# Async does not run it. Use Async.RunSynchronously in a Boolean spec
+ok   runColdAsync (nint 32): fails, as it must: fails a Contract.Assert at Toolkit/coldAsync@307::Invoke IL_000c when n = 0 (0x0)
+ok   runColdAsync (nint 64): fails, as it must: fails a Contract.Assert at Toolkit/coldAsync@307::Invoke IL_000c when n = 0 (0x0)
+ok   builderIdentity (nint 32): skipped, as it must: comparing F# async builders or activations by object identity
+ok   builderIdentity (nint 64): skipped, as it must: comparing F# async builders or activations by object identity
+ok   awaitCompletedResult (nint 32): proved
+ok   awaitCompletedResult (nint 64): proved
+ok   completedDropsError (nint 32): fails, as it must: returns false at Toolkit::completedDropsError when n = -1 (0xFFFFFFFF)
+ok   completedDropsError (nint 64): fails, as it must: returns false at Toolkit::completedDropsError when n = -1 (0xFFFFFFFF)
+ok   awaitMissingTask (nint 32): skipped, as it must: unknown task returned by an F# result helper
+ok   awaitMissingTask (nint 64): skipped, as it must: unknown task returned by an F# result helper
+exit 0

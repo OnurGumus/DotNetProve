@@ -90,13 +90,15 @@ sealed partial class Proof
             || world.Enums.ContainsKey(type) && world.Types.GetValueOrDefault(type) is not null;
     }
 
+    static bool PlainClassLayout(TypeDefinition td) =>
+        !td.BaseType.IsNil && td.GetGenericParameters().Count == 0 && td.GetLayout().IsDefault
+        && (td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.AutoLayout;
+
     // Both the owner and the allocated class must load. Static fields
     // can require the loader to lay out a value type too.
     bool SentinelLayout(Module m, TypeDefinition td)
     {
-        if (td.BaseType.IsNil || m.TypeName(td.BaseType) != "System.Object"
-            || td.GetGenericParameters().Count != 0 || !td.GetLayout().IsDefault
-            || (td.Attributes & TypeAttributes.LayoutMask) != TypeAttributes.AutoLayout)
+        if (!PlainClassLayout(td) || m.TypeName(td.BaseType) != "System.Object")
             return false;
         foreach (var h in td.GetFields())
         {

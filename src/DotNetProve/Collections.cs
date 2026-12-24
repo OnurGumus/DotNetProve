@@ -59,6 +59,13 @@ sealed partial class Proof
         Cond nil = _s.Or(_s.And(c, Smt.NullOf(a)), _s.And(_s.Not(c), Smt.NullOf(b)));
         if (a.IsNullLiteral || b.IsNullLiteral)
             return (a.IsNullLiteral ? b : a) with { Null = nil };
+        if (a is { Smt: "pair", Items: { } left } && b is { Smt: "pair", Items: { } right })
+        {
+            var items = ImmutableStack<Val>.Empty
+                .Push(_s.Ite(c, left.Pop().Peek(), right.Pop().Peek()))
+                .Push(_s.Ite(c, left.Peek(), right.Peek()));
+            return a with { Items = items, Null = nil };
+        }
         if (a.List != null && b.List != null)
             return JoinLists(c, a.List, b.List) with { Null = nil };
         if (a.Case != null && b.Case != null)
@@ -295,7 +302,8 @@ sealed partial class Proof
         foreach (Val item in list.Items)
         {
             bool map = types.Length == 2;
-            if (map && (item.Smt != "pair" || item.Items == null)) throw new Unsupported("a map entry other than a pair");
+            if (map && (item.Smt != "pair" || item.Items == null || Smt.NullOf(item).K != false))
+                throw new Unsupported("a map entry other than a non-null pair");
             Val k = TableKey(map ? item.Items!.Peek() : item, types[0], st);
             if (!map) _observedKeys.TryAdd((types[0], k.Smt), k);
             Val value = map ? TableValue(item.Items!.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
