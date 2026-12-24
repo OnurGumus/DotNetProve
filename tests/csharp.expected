@@ -499,7 +499,7 @@ ok   OrdinalEquality (nint 64): proved
 ok   EmptyArray (nint 64): proved
 ok   SameId (nint 64): proved
 ok   DefaultId (nint 64): proved
-ok   NeverEmptyId (nint 64): fails, as it must: returns false at FrameworkText::NeverEmptyId when a = { _a = 0, _b = 0, _c = 0, _d = 0, _e = 0, _f = 0, _g = 0, _h = 0, _i = 0, _j = 0, _k = 0 }
+ok   NeverEmptyId (nint 64): fails, as it must: returns false at FrameworkText::NeverEmptyId when a = 00000000-0000-0000-0000-000000000000
 ok   ResetClock (nint 64): proved
 ok   ResetKeepsTicks (nint 64): fails, as it must: returns false at FrameworkTime::ResetKeepsTicks
 ok   Difference (nint 64): proved

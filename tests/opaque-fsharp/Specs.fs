@@ -68,3 +68,6 @@ type Meter = { mutable Value: int }
 
 [<System.Diagnostics.Contracts.Pure; ProveFails "violates [Pure]">]
 let change (meter: Meter) grams = meter.Value <- fee Zone.Local grams "air"
+
+[<Deterministic>]
+let sameHash text stored = fingerprint text = stored

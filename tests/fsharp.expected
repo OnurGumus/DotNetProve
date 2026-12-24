@@ -293,8 +293,8 @@ ok   distinctOptions (nint 64): fails, as it must: returns false at Functional::
 ok   nestedListNull (nint 64): fails, as it must: returns false at Functional::nestedListNull when r = Error null
 ok   arrayListNull (nint 64): fails, as it must: returns false at Functional::arrayListNull when r = Error null
 ok   nestedListNonNull (nint 64): proved
-ok   customOptionEquality (nint 64): skipped, as it must: functional collection element of type Functional/Modulo
-ok   customListEquality (nint 64): skipped, as it must: functional collection element of type Functional/Modulo
+ok   customOptionEquality (nint 64): skipped, as it must: structural equality of type Functional/Modulo
+ok   customListEquality (nint 64): skipped, as it must: structural equality of type Functional/Modulo
 ok   listReflexive (nint 64): proved
 ok   resultReversed (nint 64): proved
 ok   resultForall (nint 64): proved

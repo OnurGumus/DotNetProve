@@ -152,3 +152,102 @@ public static class Unresolved
         return System.Console.Read();
     }
 }
+
+public static class Sources
+{
+    [Deterministic, ProveFails("different results for the same arguments")]
+    public static long LocalTicks() => System.DateTime.Now.Ticks;
+
+    [Deterministic]
+    public static bool ValidTicks() => System.DateTime.UtcNow.Ticks >= 0;
+
+    [Deterministic, ProveFails("different results for the same arguments")]
+    public static long Uptime() => System.Environment.TickCount64;
+
+    [Deterministic]
+    public static bool NonnegativeUptime() => System.Environment.TickCount64 >= 0;
+
+    [Deterministic, ProveFails("different results for the same arguments")]
+    public static bool SignedTickCount() => System.Environment.TickCount >= 0;
+
+    [Deterministic, ProveFails("advances Random.Shared state|different results for the same arguments")]
+    public static int Draw() => System.Random.Shared.Next();
+
+    [Deterministic, ProveFails("advances Random.Shared state")]
+    public static int NoChoice() => System.Random.Shared.Next(1) + System.Random.Shared.Next(0);
+
+    [Deterministic, ProveFails("advances Random.Shared state")]
+    public static int SameBounds(int n) => System.Random.Shared.Next(n, n);
+
+    [Deterministic, ProveFails("advances Random.Shared state|different results for the same arguments")]
+    public static int SignedDraw() => System.Random.Shared.Next(-2, 0);
+
+    [Deterministic, ProveFails("different results for the same arguments")]
+    public static System.Guid NewId() => System.Guid.NewGuid();
+
+    [Deterministic, ProveFails("Random.Shared.Next has an invalid range")]
+    public static int InvalidBounds() => System.Random.Shared.Next(2, 1);
+
+    [Deterministic]
+    public static int CaughtInvalidBounds()
+    {
+        try { return System.Random.Shared.Next(-1); }
+        catch (System.ArgumentOutOfRangeException) { return 0; }
+    }
+
+    [Deterministic, ProveFails("Random.Shared.Next has an invalid range")]
+    public static int UncaughtInvalidBounds()
+    {
+        try { return System.Random.Shared.Next(-1); }
+        catch (System.InvalidOperationException) { return 0; }
+    }
+
+    [Pure, Deterministic]
+    public static int DiscardDraw()
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        System.Random.Shared.Next(10);
+        return 0;
+    }
+
+    [Prove]
+    public static bool ReliesOnDraw() => DiscardDraw() == 0;
+
+    [Deterministic, ProveFails("advances Random.Shared state")]
+    public static bool WithinBounds(int min, int max)
+    {
+        if (min >= max) return true;
+        var random = System.Random.Shared;
+        int n = random.Next(min, max);
+        return n >= min && n < max;
+    }
+
+    [Deterministic, ProveFails("different results for the same arguments")]
+    public static bool SometimesReads() =>
+        System.Environment.TickCount == 0 && System.DateTimeOffset.Now.UtcTicks > 0;
+
+    [ProveFails("skipped: time operation System.DateTime::get_UtcNow")]
+    public static bool OrdinarySpec() => System.DateTime.UtcNow.Ticks >= 0;
+}
+
+public static class Fallback
+{
+    // An unsupported comparison still needs to establish purity before
+    // callers may rely on the contract.
+    [Deterministic]
+    public static int Writes(int[] data)
+    {
+        Contract.Requires(data != null && data.Length > 0);
+        Contract.Ensures(Contract.Result<int>() == 1);
+        data[0] = 1;
+        return 1;
+    }
+
+    [Prove]
+    public static bool ReliesOnWrites()
+    {
+        int[] data = [0];
+        Writes(data);
+        return data[0] == 0;
+    }
+}

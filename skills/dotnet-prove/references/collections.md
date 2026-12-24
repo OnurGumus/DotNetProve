@@ -209,6 +209,23 @@ use the real builder. Check the result on both success and failure. A
 continuation. A failure in a generated `Invoke` can point to this assertion.
 Supply a concrete callback whose compiled body is available.
 
+For [FsToolkit.ErrorHandling](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#fstoolkit-examples),
+check a Release build with the package DLL beside the proof assembly.
+Exercise `do!` with both `Ok ()` and `Error`, and distinguish `Ok None` from
+`Error` in `resultOption`. For `validation` with `and!`, check the order of
+accumulated errors. Keep fixed-length traversal checks separate from claims
+about arbitrary lists. Treat comparisons that depend on a struct's custom
+equality as unresolved, including inside nested `Result` payloads.
+
+For `taskResult`, await the computation directly in a `[<Prove>]` task
+returning `bool`. This includes a local F# helper returning `TaskResult.ofResult`.
+For `asyncResult`, use `Async.RunSynchronously` in a Boolean spec. A spec
+returning `Async<_>` is skipped because it never runs the workflow.
+Check `ofResult`, `map` and `bind` on both cases and distinguish
+the first error from a later one. These examples use already available
+results. Leave nested task suspension, external awaits, explicit cancellation,
+timeouts and reference identity unresolved.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),
@@ -269,8 +286,9 @@ A `StateMachine` skips `IsNullOrWhiteSpace` on a command's text. Put the test in
 opaque helper with `NoInlining` when the rule doesn't depend on what is blank, and
 report the condition.
 
-`DateTime.UtcNow` and `Guid.NewGuid()` are skipped. Pass the time or ID in as an
-argument, so that the proof covers every value.
+[Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values)
+models each `DateTime.UtcNow` or `Guid.NewGuid()` read independently. For other
+checks, pass the time or ID as an argument so the proof covers every value.
 
 ## F# song selection
 

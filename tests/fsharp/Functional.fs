@@ -289,12 +289,12 @@ type Modulo =
         | _ -> false
     override x.GetHashCode() = x.Value % 10
 
-[<ProveFails("skipped: functional collection element")>]
+[<ProveFails("skipped: structural equality")>]
 let customOptionEquality () =
     let x : Result<Modulo option, int> = Ok (Some { Value = 1 })
     x <> Ok (Some { Value = 11 })
 
-[<ProveFails("skipped: functional collection element")>]
+[<ProveFails("skipped: structural equality")>]
 let customListEquality () =
     let x : Result<Modulo list, int> = Ok [{ Value = 1 }]
     x <> Ok [{ Value = 11 }]

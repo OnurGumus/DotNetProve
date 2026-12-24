@@ -238,6 +238,9 @@ string? only = options.Only;
 // user's assembly. Treat those methods like a referenced library in the
 // editor. Contracts relied on by application proofs are still checked below.
 string? zeroDotnetDir = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_DOTNET_DIR") : null;
+// The editor clears inherited Zero settings with an empty value for ordinary
+// .NET projects. Keep those tasks on the same managed path as the CLI.
+if (zeroDotnetDir == "") zeroDotnetDir = null;
 
 world.ZeroDotnetDirectory = zeroDotnetDir;
 world.ZeroTargets = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_TARGETS") : null;
@@ -1303,6 +1306,11 @@ sealed partial class Module
     // (but with Unchecked.defaultof).
     public bool IsFSharp => Has(R.GetAssemblyDefinition().GetCustomAttributes(), "FSharpInterfaceDataVersionAttribute");
 
+    public ImmutableArray<string> AttributeParameters(CustomAttribute attr) =>
+        attr.Constructor.Kind == HandleKind.MemberReference
+            ? R.GetMemberReference((MemberReferenceHandle)attr.Constructor).DecodeMethodSignature(new TypeText(this), null).ParameterTypes
+            : R.GetMethodDefinition((MethodDefinitionHandle)attr.Constructor).DecodeSignature(new TypeText(this), null).ParameterTypes;
+
     // Whether the method has the attribute, and its first argument if that
     // is a string ([ProveFails("calls FailFast")]).
     public bool Attribute(MethodDefinitionHandle h, string attributeName, out string? text)
@@ -1311,10 +1319,7 @@ sealed partial class Module
         if (FindAttribute(h, attributeName) is not { } a) return false;
         // A parameterless constructor leaves the named-argument count right
         // after the prolog. Its low byte is not a serialized string length.
-        var signature = a.Constructor.Kind == HandleKind.MemberReference
-            ? R.GetMemberReference((MemberReferenceHandle)a.Constructor).DecodeMethodSignature(new TypeText(this), null)
-            : R.GetMethodDefinition((MethodDefinitionHandle)a.Constructor).DecodeSignature(new TypeText(this), null);
-        if (signature.ParameterTypes is not ["String", ..]) return true;
+        if (AttributeParameters(a) is not ["String", ..]) return true;
         // Blob: prolog 0x0001, then a SerString (0xFF for null).
         var blob = R.GetBlobReader(a.Value);
         if (blob.Length > 2 && blob.ReadUInt16() == 1 && blob.RemainingBytes > 0)
@@ -1803,6 +1808,8 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     // An opaque handler value. The empty string denotes a failed type test.
     public string? CaughtType { get; init; }
     public Val? Awaited { get; init; }
+    public AsyncWorkflow? Workflow { get; init; }
+    public bool IsAsyncMarker { get; init; }
     public Cond? Cancellation { get; init; }
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
@@ -2072,6 +2079,12 @@ sealed class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.IsAsyncMarker || b.IsAsyncMarker)
+            throw new Unsupported("different F# async markers meet");
+        if (a.Workflow != null || b.Workflow != null)
+            throw new Unsupported("different F# async workflows meet");
+        if (a.Awaited != null || b.Awaited != null)
+            throw new Unsupported("different tasks meet");
         if (a.Cancellation != null || b.Cancellation != null)
         {
             if (a.Cancellation is not { } left || b.Cancellation is not { } right)
@@ -2099,7 +2112,7 @@ sealed class Smt
             throw new Unsupported("an array element meets another object");
         }
         if (a.List != null || b.List != null || a.Case != null || b.Case != null || a.Choice != null || b.Choice != null
-            || a.Table != null || b.Table != null || a.Some != null || b.Some != null)
+            || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Smt == "pair" || b.Smt == "pair")
             return JoinCollections(c, a, b);
         if (a.Items != null || b.Items != null)
             throw new Unsupported("different collection literals meet");
@@ -2201,6 +2214,7 @@ sealed class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
+        : v.IsAsyncMarker || v.Workflow != null || v.Awaited != null ? Cond.True
         : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Choice != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
@@ -2368,7 +2382,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true);
 
 sealed partial class Proof
 {
@@ -2537,6 +2551,10 @@ sealed partial class Proof
         // false return is legal unless [Prove] also checks the result.
         bool marked = _rules != null || m.HasAttribute(h, "ProveAttribute") ||
             !noThrow && !TypedThrows && !wantsDeterminism && _equivalentTo == null && m.HasAttribute(h, "ProveFailsAttribute");
+        // Returning a cold workflow only constructs it. Its assertions have
+        // no coverage until the caller explicitly runs the computation.
+        if (marked && OpenName(sig.ReturnType) == AsyncType)
+            throw new Unsupported("returning F# Async does not run it. Use Async.RunSynchronously in a Boolean spec");
         // A spec of another type is checked only for what fails on the way.
         bool managedTask = marked && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
@@ -2952,7 +2970,7 @@ sealed partial class Proof
             }
             entry = RunInvariant(inv, args[i], entry, mem, null, where);
         }
-        if (_compareMutation || _deterministic || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
+        if (_compareMutation || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
         {
             int receiverRegion = IsCtor(self) ? args[0].Ref?.Mem ?? throw new Unsupported("a constructor with an unknown receiver") : -1;
             _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
@@ -3326,7 +3344,7 @@ sealed partial class Proof
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
-        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'R' or 'C' or 'J' => NullLiteral,
+        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'P' or 'R' or 'C' or 'J' or 'W' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -9294,6 +9312,8 @@ sealed partial class Proof
         if (type == TokenType) return new Slot(0, 0, false, 'k') { Type = type };
         if (type.StartsWith(CellType + "<", StringComparison.Ordinal))
             return new Slot(0, 0, false, 'C') { Type = type };
+        if (_execution?.Method.M.IsFSharp == true && OpenName(type) is AsyncType or ActivationType)
+            return new Slot(0, 0, false, 'W') { Type = type };
         // A compiled F# unit argument is represented by null.
         if (type == "Microsoft.FSharp.Core.Unit" && _execution?.Method.M is { IsFSharp: true }
             && (!world.Types.TryGetValue(type, out var unit) || unit?.M.Name == "FSharp.Core"))
@@ -9452,7 +9472,8 @@ sealed partial class Proof
     // asks that some way it returns can happen at all).
     int _replayNarrowed;
 
-    void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null)
+    void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null,
+        bool blocksComparison = true)
     {
         var action = ProofRules.Obligation(prop.K == true, st.Path.K == false, _quiet);
         if (action == ObligationAction.Discard) return;
@@ -9461,7 +9482,7 @@ sealed partial class Proof
             _quietDoubts++;
             return;
         }
-        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace));
+        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -9686,6 +9707,10 @@ sealed partial class Proof
                 throw new Unsupported("comparing array elements by object identity");
             if (a.Clo != null || b.Clo != null)
                 throw new Unsupported("comparing closures by object identity");
+            if (a.IsAsyncMarker || b.IsAsyncMarker)
+                throw new Unsupported("comparing F# async builders or activations by object identity");
+            if (a.Workflow != null || b.Workflow != null || a.Awaited != null || b.Awaited != null)
+                throw new Unsupported("comparing tasks or F# async workflows by object identity");
             bool Collection(Val v) => ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
                 v.Case != null || v.Choice != null, v.Table != null, v.Some != null, v.Items != null);
             if (Collection(a) || Collection(b))
@@ -10826,6 +10851,11 @@ sealed partial class Proof
                     Push(_s.FromCond(Cmp("=")));
                     Next(); return;
                 }
+                if (_deterministic && ChangingRead(callee, st, f, pc, code == ILOpCode.Callvirt))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 if (NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc)) { Next(); return; }
                 if (GuidComparison(callee, methodArgs))
                 {
@@ -10863,6 +10893,8 @@ sealed partial class Proof
                     RunCatch(callee, methodArgs, f, st, pc, r.Offset, add);
                     return;
                 }
+                if (m.IsFSharp && FSharpMember(callee) &&
+                    AsyncWorkflowCall(callee, methodArgs, st, f, pc, r, add)) return;
                 if (callee.Key is ListMapSignature or ListFilterCall && FSharpMember(callee) && !callee.HasThis &&
                     TransformList(callee, methodArgs, st, f, pc,
                         (target, args) => Invoke(target, args, [], out var value) ? value : null))
@@ -11519,6 +11551,9 @@ sealed partial class Proof
 
     Val StoreTo(Val v, Slot slot, string? type = null)
     {
+        if (slot.Kind == 'W')
+            return v.Workflow != null && slot.Type == AsyncType + "<" + v.Workflow.Result + ">"
+                ? v : throw new Unsupported("unknown F# async workflow");
         if (slot.Kind == 'G')
             return ReferenceEquals(v, _grid?.Input) ? v : throw new Unsupported("different grid inputs");
         if (slot.Kind == 'k')
@@ -11555,7 +11590,7 @@ sealed partial class Proof
         if (v.IsNullLiteral && slot.Kind == 'r' && slot.Type is not null)
             return new("null", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: Cond.True);
         if (slot.Kind == 'P')
-            return v.Smt == "pair" && v.Items != null ? v : throw new Unsupported("an unknown F# pair");
+            return v.IsNullLiteral || v.Smt == "pair" && v.Items != null ? v : throw new Unsupported("an unknown F# pair");
         if (slot.Kind == 'c')
             return v.Clo is not null ? v : throw new Unsupported("a closure from something else");
         if (slot.Kind == 'S')
@@ -11711,6 +11746,7 @@ sealed partial class Proof
             && stack[^1] is { Smt: "pair", Items: { } items })
         {
             RequireFrameworkMember(callee);
+            NumericGuard(st, _s.Not(Smt.NullOf(stack[^1])), "reads an item of a null pair", f, pc, "System.NullReferenceException");
             stack[^1] = key.EndsWith("!0", StringComparison.Ordinal) ? items.Peek() : items.Pop().Peek();
             return true;
         }
@@ -13084,6 +13120,7 @@ sealed partial class Proof
         foreach (var (name, slot, bits) in displayed)
         {
             if (hidden.Contains(name)) continue;
+            if (_readPaths.TryGetValue(name, out var path) && model.Contains($"({path.Smt} false)")) continue;
             if (_listExample != null && name.EndsWith("$2e$Length", StringComparison.Ordinal)
                 && _listExample.Inputs.TryGetValue(name[..^10], out var list))
             {
@@ -13288,6 +13325,7 @@ sealed partial class Proof
     // object's fields.
     string Shown(BigInteger v, Slot slot)
     {
+        if (slot.Kind == 'u') return "()";
         if (slot.Cases is { } cases) return ShowCase(v, slot.Kind, cases);
         if (slot.Type?.StartsWith(NullableType + "<", StringComparison.Ordinal) == true)
             return ShowNullable(v, slot.Type);
@@ -13314,6 +13352,12 @@ sealed partial class Proof
             BigInteger sv = slot.Signed && slot.Bits > 0 && v >= BigInteger.One << (slot.Bits - 1) ? v - (BigInteger.One << slot.Bits) : v;
             ulong key = sv.Sign < 0 ? unchecked((ulong)(long)sv) : (ulong)sv;
             return names.TryGetValue(key, out string? n) ? $"{n} ({sv})" : sv.ToString();
+        }
+        if (slot.Type == "System.Guid" && FrameworkGuid())
+        {
+            var bytes = new byte[16];
+            if (!v.TryWriteBytes(bytes, out _, isUnsigned: true)) throw new Unsupported("invalid Guid in model");
+            return new Guid(bytes).ToString();
         }
         if (slot.Type is { } lt && _layouts.TryGetValue(lt, out Layout? l) && l is not null)
             return l.Fields.Count == 0 ? "{ }" : "{ " + string.Join(", ", l.Fields.Select(fl =>

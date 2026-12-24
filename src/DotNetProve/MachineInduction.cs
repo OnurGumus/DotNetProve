@@ -462,13 +462,7 @@ sealed partial class Proof
             if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
                 _commandInputs.Add((symbol, slot.Bits, slot.Signed));
             if (slot.Type == "System.Guid" && FrameworkGuid())
-                return model =>
-                {
-                    var bytes = new byte[16];
-                    if (!StateValue(model, symbol).TryWriteBytes(bytes, out _, isUnsigned: true))
-                        throw new Unsupported("invalid Guid in workflow model");
-                    return new Guid(bytes).ToString();
-                };
+                return model => Shown(StateValue(model, symbol), slot);
             if (slot.Kind == 'z')
             {
                 StringFns();

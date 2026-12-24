@@ -142,24 +142,30 @@ sealed partial class Proof
     // F# file constructor. Restrict this to stateless objects with precisely
     // the compiler's empty constructor. The rest of the file still has to
     // pass the usual static initialization checks.
-    bool EmptyFSharpObject(Module m, Callee ctor)
+    bool EmptyFSharpObject(Module m, Callee ctor, bool allowBase = true)
     {
         if (!m.IsFSharp || ctor.Def is not { } method || method.M != m || ctor.Sig.ParameterTypes.Length != 0
             || !IsCtor(method)) return false;
         var md = m.R.GetMethodDefinition(method.H);
         var td = m.R.GetTypeDefinition(md.GetDeclaringType());
-        if (md.RelativeVirtualAddress == 0 || !SentinelLayout(m, td) || td.GetFields().Count != 0
+        if (md.RelativeVirtualAddress == 0 || !PlainClassLayout(td) || td.GetFields().Count != 0
             || InvariantOf(DeclaringType(method)) != null
             || td.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
             return false;
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var il = body.GetILReader();
-        return body.ExceptionRegions.Length == 0 && il.Length == 9
-            && (ILOpCode)il.ReadByte() == ILOpCode.Ldarg_0
-            && (ILOpCode)il.ReadByte() is ILOpCode.Call or ILOpCode.Callvirt
-            && ObjectCtor(world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())))
-            && (ILOpCode)il.ReadByte() == ILOpCode.Ldarg_0
-            && (ILOpCode)il.ReadByte() == ILOpCode.Pop
-            && (ILOpCode)il.ReadByte() == ILOpCode.Ret;
+        if (body.ExceptionRegions.Length != 0 || il.Length != 9
+            || (ILOpCode)il.ReadByte() != ILOpCode.Ldarg_0
+            || (ILOpCode)il.ReadByte() is not (ILOpCode.Call or ILOpCode.Callvirt)) return false;
+        var parent = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+        if ((ILOpCode)il.ReadByte() != ILOpCode.Ldarg_0 || (ILOpCode)il.ReadByte() != ILOpCode.Pop
+            || (ILOpCode)il.ReadByte() != ILOpCode.Ret) return false;
+        if (m.TypeName(td.BaseType) == "System.Object") return ObjectCtor(parent);
+        // Some builders share operations through a fieldless base class.
+        // Require its actual local constructor to pass the same checks.
+        return allowBase && td.BaseType.Kind == HandleKind.TypeDefinition
+            && parent.Def is { } baseCtor && baseCtor.M == m
+            && m.R.GetMethodDefinition(baseCtor.H).GetDeclaringType() == (TypeDefinitionHandle)td.BaseType
+            && EmptyFSharpObject(m, parent, allowBase: false);
     }
 }

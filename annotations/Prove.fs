@@ -80,7 +80,7 @@ type ThrowsAttribute(exceptionType: Type) = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method ||| AttributeTargets.Constructor)>]
 type NoOverflowAttribute() = inherit Attribute()
 
-/// <summary>The same arguments give the same result across changes to mutable static fields.</summary>
+/// <summary>The same arguments give the same result even when mutable static fields, clock readings or generated values change.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type DeterministicAttribute() = inherit Attribute()
 

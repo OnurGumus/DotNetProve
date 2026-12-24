@@ -390,6 +390,29 @@ test('unexpected worker exit falls back to a fresh build, preserving diagnostics
     assert.equal(worker.session, undefined);
 });
 
+test('FsToolkit result tasks and workflows use managed proofs on save and during edits', async t => {
+    const { check } = await fixture(t);
+    const dir = path.resolve(extension, '../tests/fstoolkit-fsharp');
+    const project = path.join(dir, 'Specs.fsproj'), file = path.join(dir, 'Specs.fs');
+    const source = await fs.readFile(file, 'utf8');
+    const saved = await check(project, { restoreMissingAssets: false });
+    assert.deepEqual(saved.issues, []);
+    for (const name of ['taskBuilder', 'asyncBuilder', 'taskMap', 'asyncMap', 'taskBind', 'asyncBind', 'awaitCompletedResult'])
+        assert.equal(saved.methods.find(m => m.name === name)?.result, 'proved', name);
+
+    const edit = source
+        .replace(/let! x = validate n\s+return x \+ 1/g, binding => binding.replace('+ 1', '+ 2'))
+        .replace(/\[<ProveFails\(".*"\)>\](?=\s+let (coldAsync|builderIdentity)\b)/g, '[<Prove>]');
+    const live = await check(project, { snapshots: new Map([[file, edit]]) });
+    assert.match(live.methods.find(m => m.name === 'coldAsync')?.result, /skipped: .*Async\.RunSynchronously/);
+    assert.match(live.methods.find(m => m.name === 'builderIdentity')?.result, /skipped: comparing F# async builders/);
+    for (const name of ['taskBuilder', 'asyncBuilder']) {
+        const method = live.methods.find(m => m.name === name);
+        assert.equal(method?.file, file);
+        assert.match(method.result, /returns false/);
+    }
+});
+
 test('unsaved F# files preserve compile order, source locations and the saved build', async t => {
     const { dir, cache, check } = await fixture(t);
     const project = path.join(dir, 'Preview.fsproj');
@@ -529,6 +552,40 @@ let ignored () = 2`;
     assert.equal(on.issues[0].line, 5);
     const snapshots = new Map([[file, code.replace('printfn "%d" x', '()')]]);
     assert.deepEqual((await check(project, { fsharpPurity: true, snapshots })).counts, { proved: 2 });
+});
+
+test('F# purity leaves opaque helpers out and reports deterministic callers and clock reads', async t => {
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'App.fsproj');
+    await fs.copyFile(path.resolve(extension, '../annotations/Prove.fs'), path.join(dir, 'Prove.fs'));
+    await fs.writeFile(project, `<Project Sdk="Microsoft.NET.Sdk">
+        <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+        <ItemGroup><Compile Include="Prove.fs" /><Compile Include="App.fs" /></ItemGroup>
+    </Project>`);
+    await fs.writeFile(path.join(dir, 'App.fs'), `module App
+open System
+open System.Runtime.CompilerServices
+[<OpaqueDeterministic; MethodImpl(MethodImplOptions.NoInlining)>]
+let normalize (text: string) = text.ToUpperInvariant()
+[<Deterministic>]
+let matches text stored = normalize text = stored
+[<Deterministic>]
+let ticks () = DateTime.UtcNow.Ticks
+[<Deterministic>]
+let uptime () = Environment.TickCount64 >= 0L
+[<Deterministic>]
+let discard () =
+    Random.Shared.Next(10) |> ignore
+    0
+let identity (n: int) = n`);
+    const { counts, methods, issues } = await check(project, { fsharpPurity: true });
+    assert.deepEqual(counts, { conditional: 1, failed: 2, proved: 2 });
+    assert.equal(methods.some(m => m.name === 'normalize'), false);
+    assert.match(methods.find(m => m.name === 'matches').result, /conditional on .*App::normalize/);
+    assert.equal(issues.length, 2);
+    assert.ok(issues.every(issue => !issue.warning));
+    assert.ok(issues.some(issue => /different results .*first call DateTime\.UtcNow .*second call DateTime\.UtcNow/.test(issue.message)));
+    assert.ok(issues.some(issue => /violates \[Deterministic\] purity: advances Random\.Shared state/.test(issue.message)));
 });
 
 test('Pure reports the write inside the C# helper and keeps its caller', async t => {
