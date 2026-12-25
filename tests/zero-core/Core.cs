@@ -37,7 +37,13 @@ namespace System
     public delegate T Func<T>();
     public class Exception { }
     public class ArgumentException : Exception { }
-    public class ArgumentNullException : ArgumentException { }
+    public class ArgumentNullException : ArgumentException
+    {
+        public static void ThrowIfNull(object value, string name)
+        {
+            if (value == null) throw new ArgumentNullException();
+        }
+    }
     public class ArithmeticException : Exception { }
     public class DivideByZeroException : ArithmeticException { }
     public class OverflowException : ArithmeticException { }

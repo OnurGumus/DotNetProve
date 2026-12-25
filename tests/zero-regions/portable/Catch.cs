@@ -1,6 +1,38 @@
 using System;
 using System.Runtime;
 
+public static class Arena
+{
+    public static bool DebugChecks => false;
+}
+
+public static class Temporary
+{
+    public ref struct Scope
+    {
+        public void Dispose()
+        {
+#if THROW_DISPOSE
+            throw new ArgumentNullException();
+#endif
+        }
+    }
+
+    public static Scope Open() => default;
+
+    public static T Run<T>(Func<T> body)
+    {
+        ArgumentNullException.ThrowIfNull(body, "body");
+        using var round = Open();
+#if DISCARD_TEMPORARY
+        _ = body();
+        return default;
+#else
+        return body();
+#endif
+    }
+}
+
 // Only the forwarding and outcome of the native trampoline are modeled.
 public static unsafe class Catch
 {

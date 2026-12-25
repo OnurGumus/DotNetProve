@@ -36,8 +36,11 @@ sealed partial class Proof
             CheckCopyAllocation();
             _promotionChecked = m;
         }
-        NativeContract(f, st, "Zero exception promotion contract",
-            "Promotion to a distinct live parent may succeed or fail during allocation or reallocation. On failure the recovery hook delivers a live reserved System.OutOfMemoryException. Native dispatch and cleanup work. Table sizes, layout, reference maps, headers and padding are valid. Successful allocations, zeroing, memmove and collection callbacks work. External references stay live.");
+        string allocation = world.ZeroPromotionOom
+            ? "Promotion to a distinct live parent may succeed or fail during allocation or reallocation. On failure the recovery hook delivers a live reserved System.OutOfMemoryException. "
+            : "A distinct live parent has enough space. Native allocation and reallocation succeed. ";
+        NativeContract(f, st, "Zero exception promotion contract", allocation +
+            "Native dispatch and cleanup work. Table sizes, layout, reference maps, headers and padding are valid. Successful allocations, zeroing, memmove and collection callbacks work. External references stay live.");
     }
 
     void CheckCopyCallback(Module m)
