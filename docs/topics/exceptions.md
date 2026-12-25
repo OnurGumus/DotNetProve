@@ -421,8 +421,20 @@ Use `--require-unconditional` to reject results that rely on them.
 | --- | --- |
 | `Temporary.Run<int>` | Pool allocation succeeds. By default, the runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
 | `Arena.Scratch` and `Arena.ScratchOnStack` | The byte allocations fit. One thread restores its buffer, depth and cursor. Equal unguarded rounds reuse the first allocation. Guarded addresses can differ. |
-| Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh empty `ConcurrentDictionary<int, int>`. |
+| Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh `ConcurrentDictionary<int, int>`. |
 | One `Fiber.Spawn` immediately followed by `Fiber.Run` | An empty scheduler can start the worker and drain it once. The worker can read the dictionary count and write a captured integer. |
+
+For a fresh `ConcurrentDictionary<int, int>`, check the indexer and `Count`
+together. Storing zero creates an entry. Looking up another key throws
+`KeyNotFoundException`. In the handler, check that the count still includes
+the stored key. The prover checks the SDK wrapper and its lock scope before
+applying the ordinary dictionary model. Access from a different recovery
+frame stays unresolved.
+
+A single immediately drained worker can branch on the supplied integer and
+write a captured integer. Check both the written value and the value left
+when the worker skips the write. A second pending worker or a loop in the
+worker leaves the check open.
 
 When a callback throws, the runtime copies the exception into the parent
 arena. If the parent runs out of space during the copy, the handler can

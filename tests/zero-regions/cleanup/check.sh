@@ -27,6 +27,20 @@ for width in [32, 64]:
     assert results['BoundsHandler']['status'] == 'proved'
     for name in ['OriginalOnly', 'PermitReplacement', 'NestedRecovery', 'PromotionWrites', 'WrongReplacementWrite']:
         assert results[name]['status'] == 'conditional', results[name]
+    for name in ['LockRecovery', 'LockTransfer', 'NestedLog', 'DictionaryLookup', 'FiberRecovery', 'FiberWrite']:
+        c = results[name]
+        assert c['status'] == 'conditional' and c['expectationMet'], c
+        contracts = {a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'}
+        if name != 'FiberWrite':
+            assert 'Zero lock contract' in contracts, c
+        if name.startswith('Fiber'):
+            assert 'single Zero fiber contract' in contracts, c
+    for name in ['WrongTransfer', 'WrongLockDepth', 'ExtraExit', 'WrongDictionaryLookup', 'WrongFiberCount']:
+        c = results[name]
+        assert c['status'] == 'refuted' and c['expectationMet'], c
+    assert 'key = 42' in results['WrongDictionaryLookup']['message']
+    assert 'exits an unheld Zero lock' in results['ExtraExit']['message']
+    assert results['MultipleFibers']['status'] == 'skipped'
     result = results['Recovery']
     assert result['status'] == 'conditional', result
     assert {a['contract'] for a in result['assumptions'] if a['kind'] == 'nativeRuntime'} == {
@@ -69,7 +83,7 @@ for mutation in tracker scratch locks; do
 done
 
 # These changes preserve the public API but alter a cleanup path.
-for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks Reenter Growth Removal Unwind Transfer Fiber Pool Scratch; do
+for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks Reenter Growth Removal Unwind Transfer Scope Fiber Pool Scratch; do
     case $mutation in
         Depth|Promotion) script=Cleanup; reason="missing Zero" ;;
         Locks) script=Locks; reason="missing Zero" ;;
@@ -77,6 +91,7 @@ for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track
         Snapshot) script=Cleanup; reason="unrecognized Zero arena recovery snapshot" ;;
         Dispose|Return|Track|Tickets) script=Cleanup; reason="unrecognized Zero temporary cleanup" ;;
         Reenter|Growth|Removal|Unwind|Transfer) script=Locks; reason="unrecognized Zero lock log" ;;
+        Scope) script=Locks; reason="unrecognized Zero dictionary wrapper" ;;
         Fiber) script=Locks; reason="unrecognized Zero fiber wrapper" ;;
         Pool) script=Pool; reason="unrecognized Zero pool implementation" ;;
         Scratch) script=Scratch; reason="unrecognized Zero scratch wrapper" ;;

@@ -287,6 +287,11 @@ sealed partial class Proof
     List<Instruction> ZeroWrapper(Callee call) =>
         ZeroBody(call.RequireDefinition().M, call.Key) ?? throw new Unsupported("unrecognized Zero wrapper " + call.Key);
 
+    // A sequential method without a generated exception frame can also
+    // create a dictionary or drain a worker. Give its resources a local owner.
+    static void StartResources(Frame f, State st) =>
+        st.Zero ??= new(f, "", ImmutableDictionary<int, Val>.Empty, new());
+
     const string SpawnOne = "Fiber::Spawn(!!0,System.Action`1<!!0>,Int32)Int32`1";
 
     // Only a single worker immediately drained by Run. No yields, other
@@ -294,12 +299,12 @@ sealed partial class Proof
     void DrainWorker(Callee call, Frame f, State st, BlobReader il, Action<State> add)
     {
         var stack = st.Stack;
-        if (ZeroWasm() || call.MethodArgs is not ["Int32"] || stack.Count < 3 || stack[^1].K != 0 ||
+        if (ZeroWasm() || call.HasThis || call.MethodArgs is not ["Int32"] || stack.Count < 3 || stack[^1].K != 0 ||
             stack[^2].Del is not { Target.Clo: { } capture } d || d.Fn.M != world.Specs ||
             !d.Fn.Key.EndsWith("(Int32)Void", StringComparison.Ordinal) ||
             il.RemainingBytes < 6 || il.ReadByte() != (byte)Pop || il.ReadByte() != (byte)Call ||
-            world.Resolve(f.Method.M, MetadataTokens.EntityHandle(il.ReadInt32())) is not { Key: "Fiber::Run()Void" } drain ||
-            !ZeroLibrary(drain) || _catchSite != null || st.Zero?.Resources is not { } state)
+            world.Resolve(f.Method.M, MetadataTokens.EntityHandle(il.ReadInt32())) is not { Key: "Fiber::Run()Void", HasThis: false } drain ||
+            !ZeroLibrary(drain) || _catchSite != null || st.Zero == null)
             throw new Unsupported("requires a single Zero fiber immediately followed by Fiber.Run");
         var m = call.RequireDefinition().M;
         if (ZeroWrapper(call) is not [
@@ -313,15 +318,21 @@ sealed partial class Proof
 
         foreach (var x in CleanupBody(d.Fn))
         {
-            if (x.Code is Ldarg_0 or Ldarg_1 or Ret or Ldfld or Stfld or Add or Sub || IntLiteral(x) != null) continue;
-            if (x.Code == Callvirt && TargetOf(d.Fn, x) == EmptyMap + "::get_Count()Int32") continue;
+            if (x.Code is Ldarg_0 or Ldarg_1 or Ret or Ldfld or Stfld or Add or Sub or
+                >= Br_s and <= Blt_un or >= Ceq and <= Clt_un || IntLiteral(x) != null)
+            {
+                if (x.Code is >= Br_s and <= Blt_un && x.Target <= x.Pc)
+                    throw new Unsupported("loop inside a Zero fiber");
+                continue;
+            }
+            if (x.Code == Callvirt && TargetOf(d.Fn, x) == ZeroCount) continue;
             throw new Unsupported("unsupported operation inside a Zero fiber");
         }
         NativeContract(f, st, "single Zero fiber contract",
             "The scheduler starts empty, can allocate one worker, and drains that worker once to completion.");
         Val input = stack[^3];
         stack.RemoveRange(stack.Count - 3, 3);
-        var worker = st.Zero with { Resources = state with { Worker = capture } };
+        var worker = st.Zero with { Resources = (st.Zero.Resources ?? new()) with { Worker = capture } };
         foreach (var ret in Run(d.Fn, DelegateArgs(d, input), [], st.Path, st.Mem,
             checks: f.ChecksAt(st.Pc), inline: true, regionCall: new(worker)))
         {
@@ -362,8 +373,6 @@ sealed partial class Proof
         return true;
     }
 
-    const string NativeLock = "System.Threading.Lock";
-    const string EmptyMap = "System.Collections.Concurrent.ConcurrentDictionary`2";
     readonly Dictionary<int, (string Type, Frame Owner)> _zeroObjects = [];
 
     Val NativeObject(string type, State st)
@@ -426,43 +435,33 @@ sealed partial class Proof
             return true;
         }
         if (!ZeroLibrary(c)) return false;
-        if (code == Newobj && (c.Key == NativeLock + "::.ctor()Void" ||
-            c.Key == EmptyMap + "::.ctor()Void" && c.TypeArgs is ["Int32", "Int32"]))
+        if (code == Newobj && c.Key == ZeroLockType + "::.ctor()Void")
         {
+            if (!FreshLockCtor(c.RequireDefinition().M)) throw new Unsupported("unrecognized Zero lock constructor");
             NativeContract(f, st, "Zero lock contract",
-                "Fresh uncontended locks. Each recovery point unwinds its own abandoned entries, including internal dictionary locks.");
-            stack.Add(NativeObject(c.TypeArgs.Length == 0 ? NativeLock : EmptyMap, st));
+                "Fresh uncontended locks. Each recovery point unwinds its own abandoned entries.");
+            stack.Add(NativeObject(ZeroLockType, st));
             return true;
         }
-        if (c.Key is NativeLock + "::Enter()Void" or NativeLock + "::Exit()Void" or
-            NativeLock + "::get_IsHeldByCurrentThread()Boolean" or "System.Threading.Monitor::Exit(Object)Void")
+        if (c.Key is TakeLock or LeaveLock or HoldsLock or EnterLock or ExitLock or IsEntered)
         {
-            bool monitor = !c.HasThis;
-            int id = ResourceId(st, stack[^1], monitor ? "System.Object" : NativeLock);
+            if (!LockWrapper(c)) throw new Unsupported("unrecognized Zero lock wrapper " + c.Key);
+            int id = ResourceId(st, stack[^1], c.HasThis ? ZeroLockType : "System.Object");
             stack.RemoveAt(stack.Count - 1);
-            if (c.Key == NativeLock + "::get_IsHeldByCurrentThread()Boolean")
-                stack.Add(Smt.Const(st.Zero!.Resources?.Locks.Any(l => l.Id == id) == true ? 1UL : 0UL, 32));
-            else ChangeLock(st, id, c.Key == NativeLock + "::Enter()Void");
+            if (!c.HasThis)
+                NativeContract(f, st, "Zero monitor contract", "An uncontended monitor tracks entries for the current thread.");
+            bool held = st.Zero!.Resources?.Locks.Any(l => l.Id == id) == true;
+            if (c.Key is HoldsLock or IsEntered)
+                stack.Add(Smt.Const(held ? 1UL : 0UL, 32));
+            else if (!held && c.Key is LeaveLock or ExitLock)
+            {
+                Oblige(st, Cond.False, "exits an unheld Zero lock", f.Method, st.Pc);
+                st.Path = Cond.False;
+            }
+            else ChangeLock(st, id, c.Key is TakeLock or EnterLock);
             return true;
         }
-        if (c.TypeArgs is not ["Int32", "Int32"]) return false;
-        if (c.Key == EmptyMap + "::get_Item(!0)!1")
-        {
-            int id = ResourceId(st, stack[^2], EmptyMap);
-            ChangeLock(st, id, true);
-            ExceptionCheck(st, Cond.False, "System.Collections.Generic.KeyNotFoundException",
-                "looks up a missing key", f, st.Pc);
-            return true;
-        }
-        if (c.Key == EmptyMap + "::get_Count()Int32")
-        {
-            int id = ResourceId(st, stack[^1], EmptyMap);
-            if (st.Zero!.Resources?.Locks.Any(l => l.Id == id) == true)
-                throw new Unsupported("unreleased native dictionary lock");
-            stack[^1] = Smt.Const(0, 32);
-            return true;
-        }
-        return false;
+        return code != Newobj && ZeroDictionaryMember(c, st, f);
     }
 
     // Consume the compiler's ref flag only as the adjacent Monitor.Enter
@@ -472,7 +471,8 @@ sealed partial class Proof
         var peek = il;
         if (peek.RemainingBytes < 5 || peek.ReadByte() != (byte)Call || st.Stack.Count < 2) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
-        if (call.Key != "System.Threading.Monitor::Enter(Object,Boolean&)Void" || !ZeroLibrary(call)) return false;
+        if (call.Key != EnterTaken || !ZeroLibrary(call)) return false;
+        if (!LockWrapper(call)) throw new Unsupported("unrecognized Zero monitor wrapper");
         if (st.Zero!.Fields.GetValueOrDefault(token)?.K != 0)
             throw new Unsupported("Monitor.Enter requires a clear flag");
         NativeContract(f, st, "Zero monitor contract", "An uncontended monitor sets the flag and records the acquisition.");

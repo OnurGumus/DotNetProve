@@ -9602,6 +9602,8 @@ sealed partial class Proof
             CheckElementName("String");
             return new Slot(0, 0, false, 'Q') { Type = type };
         }
+        if (type == ZeroDictionaryType + "<Int32,Int32>" && UsesZeroCore())
+            return new Slot(0, 0, false, 'r') { Type = type };
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
@@ -11032,7 +11034,7 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc))
+                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc) || ZeroDictionaryCtor(callee, st, f))
                 {
                     Next(); return;
                 }
@@ -11238,6 +11240,12 @@ sealed partial class Proof
                 if (TokenCall(callee, st, f, pc))
                 {
                     Next(); return;
+                }
+                if (code == ILOpCode.Call && callee.Key == SpawnOne && ZeroLibrary(callee))
+                {
+                    StartResources(f, st);
+                    DrainWorker(callee, f, st, r, add);
+                    return;
                 }
                 if (CleanupCallback(callee))
                 {

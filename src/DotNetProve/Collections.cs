@@ -335,7 +335,7 @@ sealed partial class Proof
         st.Stack[^1] = MakeTable(version, false, ref st.Mem);
     }
 
-    bool TableMember(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc)
+    bool TableMember(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc, bool catchMissing = false)
     {
         string key = Short(callee.Key);
         int at = key.IndexOf("::", StringComparison.Ordinal);
@@ -448,7 +448,12 @@ sealed partial class Proof
             Val value = ReadTableValue(entry, valueSlot);
             if (op is "get_Item" or "Find")
             {
-                Guard(found, "looks up a missing key");
+                if (catchMissing)
+                {
+                    ExceptionCheck(st, found, "System.Collections.Generic.KeyNotFoundException", "looks up a missing key", f, pc);
+                    st.Path = _s.And(st.Path, found);
+                }
+                else Guard(found, "looks up a missing key");
                 stack.Add(value);
                 return true;
             }

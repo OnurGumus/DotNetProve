@@ -39,6 +39,13 @@ match fsi.CommandLineArgs[3] with
     let step = finish.Body.Instructions |> Seq.find (fun i -> i.OpCode = OpCodes.Add)
     if step.Previous.OpCode <> OpCodes.Ldc_I4_1 then failwith "Expected transfer loop"
     step.Previous.OpCode <- OpCodes.Ldc_I4_2
+| "Scope" ->
+    // Dispose the scope without releasing its gate.
+    let dispose = methodOf "System.Threading.Lock/Scope" "Dispose"
+    let exit = dispose.Body.Instructions |> Seq.find (fun i ->
+        i.OpCode = OpCodes.Call && (i.Operand :?> MethodReference).Name = "Exit")
+    exit.OpCode <- OpCodes.Pop
+    exit.Operand <- null
 | "Fiber" ->
     // Leave the queued callback pending.
     let run = methodOf "Fiber" "Run"
