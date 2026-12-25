@@ -164,3 +164,44 @@ let sharedAreaEitherWay (a: Label) (b: Label) = sharedArea a b = sharedArea b a
 let productWithZero (a: int) (b: int) =
     Prove.Assume(a = 0 || b = 0)
     a * b = 0
+
+[<Prove>]
+let boundedProduct (x: int64) (y: int64) (w: int64) (h: int64) =
+    Prove.Assume(0L <= x && x <= w && w <= 2147483647L)
+    Prove.Assume(0L <= y && y <= h && h <= 2147483647L)
+    let p = x * y
+    0L <= p && p <= w * h
+
+[<ProveFails("returns false")>]
+let productOrderWraps (x: int) (w: int) (h: int) =
+    Prove.Assume(x = 1 && w = 65536 && h = 65536)
+    x * h <= w * h
+
+[<ProveFails("returns false")>]
+let productOrderNegative (x: int64) (w: int64) (h: int64) =
+    Prove.Assume(x = -1L && w = 1L && h = 2L)
+    let p = x * h
+    0L <= p && p <= w * h
+
+[<Prove>]
+let signedParts (n: int) = (n / 1000) * 1000 + n % 1000 = n
+
+[<Prove>]
+let unsignedParts (n: uint64) = n % 1000UL + (n / 1000UL) * 1000UL = n
+
+[<ProveFails("returns false")>]
+let mixedParts (n: int) =
+    Prove.Assume((n = -1))
+    (n / 1000) * 1000 + int (uint32 n % 1000u) = n
+
+// Each axis chooses the shared interval before multiplying. Only equality
+// of the factors matters, even when endpoint arithmetic wraps.
+let spanSize (a: int64) (b: int64) (x: int64) (y: int64) =
+    max 0L (min (a + x) (b + y) - max a b)
+
+[<Prove>]
+let productOfSpans (a: int64) (b: int64) (c: int64) (d: int64)
+                   (x: int64) (y: int64) (z: int64) (w: int64) =
+    let first = spanSize a b x y * spanSize c d z w
+    let second = spanSize b a y x * spanSize d c w z
+    first = second

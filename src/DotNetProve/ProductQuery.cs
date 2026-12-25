@@ -5,24 +5,32 @@ using System.Text;
 // The real operators are one interpretation, so only unsat carries over.
 sealed class ProductQuery
 {
-    public const int Work = 2_000_000;
+    public int Work => _products == 2 ? 5_000_000 : 2_000_000;
+    public const int CoarseWork = 32_000_000;
+    // Fall back to smt if bit-blasting reaches its resource limit mid-tactic.
+    public const string CoarseCheck = "(check-sat-using (then simplify propagate-values solve-eqs (or-else (then ackermannize_bv bit-blast sat) smt)))";
     public const string Check = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
 
     // Defs is append-only. Register each binary operator at emission, never
     // when reusing a shared definition. Xor by itself needs no extra query.
-    readonly List<(int Offset, string Op, int Width)> _operators = new();
-    public bool HasProducts { get; private set; }
+    public readonly record struct Binary(string Op, int Width, string Left, string Right, bool Constant);
+    readonly List<(int Offset, string Name, Binary Term)> _operators = new();
+    int _products;
+    public bool HasProducts => _products > 0;
+    // Strides and constant multipliers usually need exact arithmetic.
+    public bool TryCoarse => _products >= 2 && !_operators.Any(p => p.Term is { Op: "bvmul", Constant: true });
 
-    public void Record(int offset, string op, int width)
+    public void Record(int offset, string name, Binary term)
     {
-        _operators.Add((offset, op, width));
-        HasProducts |= op == "bvmul";
+        _operators.Add((offset, name, term));
+        if (term.Op == "bvmul") _products++;
     }
 
-    public string Abstract(string defs)
+    public string Abstract(string defs, bool coarse = false)
     {
+        var ops = _operators.Where(p => coarse || p.Term.Op is "bvmul" or "bvxor");
         var result = new StringBuilder(defs.Length);
-        foreach (var (op, w) in _operators.Select(p => (p.Op, p.Width)).Distinct().Order())
+        foreach (var (op, w) in ops.Select(p => (p.Term.Op, p.Term.Width)).Distinct().Order())
         {
             result.Append($"(declare-fun {op}_of_{w} ((_ BitVec {w}) (_ BitVec {w})) (_ BitVec {w}))\n");
             if (op == "bvmul")
@@ -32,12 +40,37 @@ sealed class ProductQuery
             }
         }
         int start = 0;
-        foreach (var (offset, op, width) in _operators)
+        foreach (var (offset, _, term) in ops)
         {
+            var (op, width, _, _, _) = term;
             result.Append(defs, start, offset - start);
-            result.Append(op == "bvmul" ? "product_" : "bvxor_of_").Append(width);
+            result.Append(op == "bvmul" ? "product_" : op + "_of_").Append(width);
             start = offset + op.Length;
         }
-        return result.Append(defs, start, defs.Length - start).ToString();
+        result.Append(defs, start, defs.Length - start);
+        if (!coarse && _products == 2)
+        {
+            var pair = ops.Where(p => p.Term.Op == "bvmul").ToArray();
+            var (_, a, x) = pair[0];
+            var (_, b, y) = pair[1];
+            if (x.Width == y.Width && x.Width is 32 or 64)
+            {
+                Bound(a, x, b, y);
+                Bound(b, y, a, x);
+            }
+        }
+        return result.ToString();
+
+        // Unsigned comparisons bound all four factors by 2^(w/2-1)-1.
+        // Then neither product can wrap or set its sign bit. Outside that
+        // range, signed multiplication need not preserve order.
+        void Bound(string a, Binary x, string b, Binary y)
+        {
+            int w = x.Width;
+            string limit = $"(_ bv{(1UL << (w / 2 - 1)) - 1} {w})";
+            result.Append($"(assert (=> (and (bvule {x.Left} {y.Left}) (bvule {x.Right} {y.Right}) ");
+            result.Append($"(bvule {y.Left} {limit}) (bvule {y.Right} {limit})) ");
+            result.Append($"(and (bvsge {a} (_ bv0 {w})) (bvsle {a} {b}))))\n");
+        }
     }
 }

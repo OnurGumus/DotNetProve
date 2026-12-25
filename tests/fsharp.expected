@@ -741,6 +741,13 @@ ok   areaEitherWay (nint 64): proved
 ok   areaWrongSide (nint 64): fails, as it must: returns false at StructValues::areaWrongSide when a = 6 (0x6), b = 1 (0x1), c = -2305843009213693952 (0xE000000000000000)
 ok   sharedAreaEitherWay (nint 64): proved
 ok   productWithZero (nint 64): proved
+ok   boundedProduct (nint 64): proved
+ok   productOrderWraps (nint 64): fails, as it must: returns false at StructValues::productOrderWraps when x = 1 (0x1), w = 65536 (0x10000), h = 65536 (0x10000)
+ok   productOrderNegative (nint 64): fails, as it must: returns false at StructValues::productOrderNegative when x = -1 (0xFFFFFFFFFFFFFFFF), w = 1 (0x1), h = 2 (0x2)
+ok   signedParts (nint 64): proved
+ok   unsignedParts (nint 64): proved
+ok   mixedParts (nint 64): fails, as it must: returns false at StructValues::mixedParts when n = -1 (0xFFFFFFFF)
+ok   productOfSpans (nint 64): proved
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   post (nint 64): proved

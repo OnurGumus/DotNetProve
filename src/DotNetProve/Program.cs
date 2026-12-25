@@ -2079,14 +2079,14 @@ sealed partial class Smt
 
     public ProductQuery? Products { get; private set; }
 
-    string Define(string prefix, string sort, string args, string body, string? op = null, int width = 0)
+    string Define(string prefix, string sort, string args, string body, ProductQuery.Binary? binary = null)
     {
         var key = (sort, args, body);
         if (_definitions != null && _definitions.TryGetValue(key, out var known)) return known;
         string n = prefix + _next++;
         Defs.Append($"(define-fun {n} {args} {sort} ");
-        if (op != null)
-            (Products ??= new()).Record(Defs.Length + 1, op, width); // after the opening parenthesis
+        if (binary is { } term)
+            (Products ??= new()).Record(Defs.Length + 1, n, term); // after the opening parenthesis
         Defs.Append(body).Append(")\n");
         _definitions?.Add(key, n);
         return n;
@@ -2373,9 +2373,9 @@ sealed partial class Smt
         }
         // A power-of-two scale (especially an array stride) is a cheap shift.
         static bool Shift(Val v) => v.K is ulong k && System.Numerics.BitOperations.IsPow2(k);
-        bool abstractable = op == "bvxor" || op == "bvmul" && !Shift(a) && !Shift(b);
+        bool abstractable = op is "bvxor" or "bvadd" or "bvsub" || op == "bvmul" && !Shift(a) && !Shift(b);
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", $"({op} {a.Smt} {b.Smt})",
-            abstractable ? op : null, w), w, null);
+            abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null), w, null);
         RelateDivision(op, a, b, result);
         return result;
     }
@@ -13137,10 +13137,21 @@ sealed partial class Proof
         if (_machine == null && dependencies == null && !_s.MixedTheory && !_s.Nested && _s.Products is { HasProducts: true } query)
         {
             var open = all.Where(i => answers[i].Answer is not ("unsat" or "sat"));
-            var products = Ask(query.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: ProductQuery.Work);
+            var products = Ask(query.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: query.Work);
             if (error != null) return error;
             foreach (var (i, result) in products)
                 if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+            // When equality depends only on congruence, even the sums and
+            // differences need no arithmetic. Retry hard comparisons only.
+            var retry = products.Where(p => p.Value.Answer == "unknown").Select(p => p.Key).ToList();
+            if (retry.Count > 0 && query.TryCoarse)
+            {
+                var coarse = Ask(query.Abstract(defs, coarse: true), retry, ProductQuery.CoarseCheck,
+                    seconds, inputs, out error, work: ProductQuery.CoarseWork);
+                if (error != null) return error;
+                foreach (var (i, result) in coarse)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+            }
         }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
