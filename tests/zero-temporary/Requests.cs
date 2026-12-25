@@ -45,4 +45,37 @@ static class Requests
         await Task.Yield();
         return await pending;
     }
+
+    [NoEscape]
+    static async Task<int> Echo(int id)
+    {
+        await Temporary.Delay(10);
+        return id;
+    }
+
+    [NoEscape]
+    static async Task<int> Leak(int id)
+    {
+        var items = new List<int> { id };
+        await Temporary.Delay(10);
+        saved = items;
+        return id;
+    }
+
+    // Avoid a delegate constructor so the checker reaches the registration.
+    [NoEscape]
+    static async Task<int> Register(int id)
+    {
+        await Task.Yield();
+        Temporary.Delay(10).OnCompleted(null);
+        return id;
+    }
+
+    [NoEscape]
+    static async Task<int> Untracked(int id)
+    {
+        _ = Task.Delay(10);
+        await Task.Yield();
+        return id;
+    }
 }

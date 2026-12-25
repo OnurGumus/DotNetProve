@@ -112,6 +112,10 @@ native implementation of BflatLib with request tracking. Check both compiler
 modes, a dropped task and a static store after suspension. The caller must
 join the returned task in the same request. The proof assumes SDK-checked
 callers and runtime cleanup. Test faults and cancellation separately.
+For a timed wait, use a prover and SDK with `Temporary.Delay(int)` support.
+Await it directly with `await` or `do!`. The proof covers lifetime across the
+wait. Timer accuracy and eventual completion are outside its scope.
+`Task.Delay` and manual continuation registration leave the check unresolved.
 
 Inspect every verdict at `--widths 32,64`. Test both F# optimization modes.
 A proved F# callback can still allocate its closure before the scope opens.

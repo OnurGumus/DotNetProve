@@ -457,9 +457,18 @@ static async Task<int> Drop(int id)
 `Count` proves, because it awaits each task where it starts it. `Drop` starts a second read and
 never waits for it, so it fails with `possible unjoined request task`.
 
+With a Zero SDK that provides `Temporary.Delay(int)`, use
+`await Temporary.Delay(10);` in C# or `do! Temporary.Delay(10)` in F#.
+The value stores a duration. The timer starts only when the handler suspends,
+and the request stays alive through the wait. The checker still reports a
+static store of a temporary list after the wait, as in `Leak` and `leak`.
+This proof covers object lifetime. It gives no guarantee about timer accuracy
+or eventual completion.
+
 ### What you need
 
-- DotNetProve 0.1.12 or newer.
+- DotNetProve 0.1.12 or newer for task helpers. For `Temporary.Delay(int)`,
+  use a [source build](../cli.md#run-from-source) with delay support.
 - The checked SDK's implementation assemblies, passed as [above](#which-assemblies-to-pass),
   including a `BflatLib.dll` with request tracking.
 - A method that returns `Task<int>` and takes either no arguments or one integer.
@@ -480,6 +489,7 @@ These fail:
 
 These remain unsupported:
 
+- `Task.Delay` and manual continuation registration with `OnCompleted` or `UnsafeOnCompleted`
 - unknown calls
 - recursion
 - other parameter types

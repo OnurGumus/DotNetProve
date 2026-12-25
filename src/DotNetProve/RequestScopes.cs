@@ -10,6 +10,7 @@ sealed partial class Proof
     // that can publish a reference, including the bodies of all continuations.
     void CheckRequestTask(MethodRef root)
     {
+        const string DelayAwaitable = "Temporary/DelayAwaitable";
         var m = root.M;
         // Only the checked native library tracks tasks through cleanup.
         if (world.ByKey("Arena::ReserveRequestWork()Arena/RequestWork") is not { } reserve ||
@@ -152,7 +153,7 @@ sealed partial class Proof
                     case ILOpCode.Ldfld when FieldOwner(FieldName(m, x.Operand)) == owner:
                     case ILOpCode.Stfld or ILOpCode.Ldflda when !m.IsFSharp && FieldOwner(FieldName(m, x.Operand)) == owner:
                     case ILOpCode.Initobj when !m.IsFSharp && m.TypeName(MetadataTokens.EntityHandle(x.Operand))
-                        is YieldAwaiter or TaskAwaiter + "`1<Int32>":
+                        is YieldAwaiter or DelayAwaitable or TaskAwaiter + "`1<Int32>":
                     case ILOpCode.Unbox_any when m.IsFSharp && m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == FSharpUnit:
                         continue;
                     case ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj:
@@ -183,7 +184,13 @@ sealed partial class Proof
                              call.TypeArgs is ["Int32"] && name is "System.Collections.Generic.List`1::.ctor"
                                 or "System.Collections.Generic.List`1::Add" or "System.Collections.Generic.List`1::get_Item"
                                 or "System.Collections.Generic.List`1::get_Count")) continue;
-                        if (ZeroLoanMember(call, "BflatLib") && (name == TaskType + "::Yield" ||
+                        // Delay(int) holds only a duration until the C# builder suspends
+                        // or F# Bind starts the wait. Never allow manual registration.
+                        if (ZeroLoanMember(call, "BflatLib") && (
+                            call.Key == "Temporary::Delay(Int32)" + DelayAwaitable ||
+                            !m.IsFSharp && call.Key is DelayAwaitable + "::GetAwaiter()" + DelayAwaitable
+                                or DelayAwaitable + "::get_IsCompleted()Boolean" or DelayAwaitable + "::GetResult()Void" ||
+                            name == TaskType + "::Yield" ||
                             name == "System.Threading.Tasks.TaskCompletionSource`1::get_Task" ||
                             !m.IsFSharp && name is YieldType + "::GetAwaiter" or YieldAwaiter + "::get_IsCompleted"
                             or YieldAwaiter + "::GetResult" or TaskType + "`1::GetAwaiter" or TaskAwaiter + "`1::GetResult"
