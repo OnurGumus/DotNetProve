@@ -25,7 +25,8 @@ checks = json.loads(Path('results.json').read_text())['checks']
 for width in [32, 64]:
     results = {c['method']: c for c in checks if c['width'] == width}
     assert results['BoundsHandler']['status'] == 'proved'
-    assert results['OriginalOnly']['status'] == 'conditional'
+    for name in ['OriginalOnly', 'PermitReplacement', 'NestedRecovery', 'PromotionWrites', 'WrongReplacementWrite']:
+        assert results[name]['status'] == 'conditional', results[name]
     result = results['Recovery']
     assert result['status'] == 'conditional', result
     assert {a['contract'] for a in result['assumptions'] if a['kind'] == 'nativeRuntime'} == {
@@ -67,8 +68,8 @@ for mutation in tracker scratch locks; do
     echo "ok   rejected altered $mutation hook at both widths"
 done
 
-# The escape in OriginalOnly is intentional. Check the individual verdicts,
-# including the successful copy path and an unrelated ordinary handler.
+# The replacement exception exposes both an unhandled throw and a stale
+# local expectation. Neither failure is reachable on successful promotion.
 code=0
 prove --ref "$ref/BflatLib.dll" --zero-promotion-oom --report json > oom.json || code=$?
 test "$code" = 1
@@ -79,17 +80,21 @@ from pathlib import Path
 checks = json.loads(Path('oom.json').read_text())['checks']
 for width in [32, 64]:
     results = {c['method']: c for c in checks if c['width'] == width}
-    assert {name for name, c in results.items() if not c['expectationMet']} == {'OriginalOnly'}, results
+    failed = {name for name, c in results.items() if not c['expectationMet']}
+    assert failed == {'OriginalOnly', 'WrongReplacementWrite'}, failed
     assert results['BoundsHandler']['status'] == 'proved'
-    assert results['Recovery']['status'] == 'conditional'
-    for name in ['OriginalOnly', 'AlwaysOutOfMemory', 'Recovery']:
+    positive = ['Recovery', 'PermitReplacement', 'NestedRecovery', 'PromotionWrites']
+    for name in positive:
+        assert results[name]['status'] == 'conditional', results[name]
+    for name in positive + ['OriginalOnly', 'AlwaysOutOfMemory', 'WrongReplacementWrite']:
         c = results[name]
         assert 'Zero exception promotion contract' in {
             a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'}, c
     escape = results['OriginalOnly']
     assert escape['status'] == 'refuted' and 'throws System.OutOfMemoryException' in escape['message'], escape
-    success = results['AlwaysOutOfMemory']
-    assert success['status'] == 'refuted' and 'returns false' in success['message'], success
+    for name in ['AlwaysOutOfMemory', 'WrongReplacementWrite']:
+        c = results[name]
+        assert c['status'] == 'refuted' and 'returns false' in c['message'], c
     print(f'ok   Zero promotion success and allocation failure (nint {width})')
 PY
 reject 'requires an unconditional proof' --ref "$ref/BflatLib.dll" --zero-promotion-oom --require-unconditional
@@ -103,7 +108,9 @@ for mutation in CopyResult CopyFailure CopyRoot CopyBytes CopyQueue CopyField Co
 done
 dotnet fsi --reference:"$cecil" --exec "$here/ChangeAllocation.fsx" "$ref/System.Private.CoreLib.dll"
 for mutation in ArrayLimit ArrayProduct ArrayLength TraceWords BoxPadding AllocatorSize NativeLimit ResizeLimit \
-    CopyOrder CopyCount OomHook OomReserve; do
+    CopyOrder CopyCount OomHook OomReserve get_HasPointers get_RequiresAlign8 get_IsParameterized \
+    get_ElementTypeKind get_IsValueType get_BaseType get_Start get_GCSeriesCount GCSeriesSize GCSeriesOffset \
+    GCPatternPointers GCPatternSkip; do
     corelib="$mutation/System.Private.CoreLib.dll" reject 'skipped: unrecognized Zero copy allocation' \
         --ref "$ref/BflatLib.dll" --zero-promotion-oom
     echo "ok   rejected $mutation at both widths"

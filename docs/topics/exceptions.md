@@ -423,10 +423,13 @@ arena. If the parent runs out of space during the copy, the handler can
 receive a reserved `OutOfMemoryException` instead. Add
 `--zero-promotion-oom --widths 32,64` to check both outcomes. For example,
 a handler that catches only `IndexOutOfRangeException` can let the
-replacement exception escape. The original exception remains possible.
+replacement exception escape. An enclosing handler can catch it, or
+`[Throws(typeof(OutOfMemoryException))]` can allow it to escape the method.
+Both handlers see any writes to locals made before the throw.
 
-The prover checks the SDK's promotion, graph copy and allocation code
-before using this model. Unrecognized code leaves the check unresolved.
+The prover checks the SDK's promotion, graph copy and allocation code,
+including how the runtime reads the method table to locate child references.
+Unrecognized code leaves the check unresolved.
 The **Zero exception promotion contract** assumes a distinct live parent,
 valid object layouts and reference maps, working native copy and cleanup,
 and an available reserved exception. The option does not model arbitrary

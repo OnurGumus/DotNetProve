@@ -99,7 +99,7 @@ sealed partial class Proof
     static bool SupportedException(string type) => type is
         "System.ArgumentException" or "System.ArgumentNullException" or "System.ArgumentOutOfRangeException"
         or "System.InvalidOperationException" or "System.NotSupportedException" or "System.NotImplementedException"
-        or "System.ObjectDisposedException" or "System.FormatException" or "System.Exception"
+        or "System.OutOfMemoryException" or "System.ObjectDisposedException" or "System.FormatException" or "System.Exception"
         or "System.ArithmeticException" or "System.DivideByZeroException" or "System.OverflowException"
         or "System.IndexOutOfRangeException" or "System.NullReferenceException" or "System.InvalidCastException"
         or "System.Collections.Generic.KeyNotFoundException" or "System.TimeoutException"

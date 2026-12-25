@@ -52,6 +52,7 @@ sealed partial class Proof
         c.Ops(Conv_u2, Ret);
         c.End();
 
+        CheckCopyLayout(core);
         CheckArrayAllocation(core);
         CheckFixedAllocation(core);
         CheckObjectStorage(core);

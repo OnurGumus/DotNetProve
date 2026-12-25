@@ -10,7 +10,8 @@ sealed class ProveFailsAttribute : Attribute
 
 static class RegionChecks
 {
-    public static int Main() => Recovery() && BoundedRecovery() && BoundsHandler(42) && !WrongHandler(42) &&
+    public static int Main() => Recovery() && NestedRecovery() && PromotionWrites(42) &&
+        BoundedRecovery() && BoundsHandler(42) && !WrongHandler(42) &&
         !WrongScratch() && !WrongDepth() && !WrongCount() &&
         !WrongHelper() && !WrongTemporaryLock() && !WrongScratchLock() &&
         (Arena.PageProtection != PageProtection.None || !WrongNestedScratch()) ? 0 : 1;
@@ -92,15 +93,17 @@ static class RegionChecks
         if (PromotionKind() != 1) return false;
         var parent = Arena.Create(throwOnOutOfMemory: true, maxCapacity: 1);
         int kind;
+        bool recovered;
         unsafe
         {
             // Only the scalar result leaves the parent scope.
             var scope = parent.AllocateObjectsHere();
             kind = PromotionKind();
+            recovered = NestedRecovery() && PromotionWrites(42);
             scope.Dispose();
             parent.Destroy();
         }
-        return kind == 2 && PromotionKind() == 1;
+        return kind == 2 && recovered && PromotionKind() == 1;
     }
 
     [Prove]
@@ -108,6 +111,53 @@ static class RegionChecks
     {
         try { _ = Temporary.Run(static () => (new int[1])[2]); return false; }
         catch (IndexOutOfRangeException) { return true; }
+    }
+
+    [Throws(typeof(OutOfMemoryException))]
+    static void PermitReplacement()
+    {
+        try { _ = Temporary.Run(static () => (new int[1])[2]); }
+        catch (IndexOutOfRangeException) { }
+    }
+
+    [Prove]
+    static bool NestedRecovery()
+    {
+        try
+        {
+            try { _ = Temporary.Run(static () => (new int[1])[2]); return false; }
+            catch (IndexOutOfRangeException) { return true; }
+        }
+        catch (OutOfMemoryException) { return true; }
+    }
+
+    [Prove]
+    static bool PromotionWrites(int input)
+    {
+        int saved = 0;
+        try
+        {
+            saved = input;
+            _ = Temporary.Run(static () => (new int[1])[2]);
+            return false;
+        }
+        catch (IndexOutOfRangeException) { return saved == input; }
+        catch (OutOfMemoryException) { return saved == input; }
+    }
+
+    // Only the replacement path expects the stale initial value.
+    [Prove]
+    static bool WrongReplacementWrite(int input)
+    {
+        int saved = 0;
+        try
+        {
+            saved = input;
+            _ = Temporary.Run(static () => (new int[1])[2]);
+            return false;
+        }
+        catch (IndexOutOfRangeException) { return saved == input; }
+        catch (OutOfMemoryException) { return saved == 0; }
     }
 
     [ProveFails("returns false")]

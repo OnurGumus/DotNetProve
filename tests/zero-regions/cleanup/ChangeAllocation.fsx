@@ -58,3 +58,24 @@ mutate "CopyCount" native "Copy" (fun ops ->
     count.OpCode <- OpCodes.Ldc_I4_0
     let il = ops |> Seq.find (fun i -> i.OpCode = OpCodes.Call)
     ops.Insert(ops.IndexOf(il), Instruction.Create(OpCodes.Conv_U)))
+
+// Preserve the references from GraphCopy but change the helpers they call.
+let layout name = mutate name "Internal.Runtime.MethodTable" name
+layout "get_HasPointers" (fun ops ->
+    ops.Clear()
+    ops.Add(Instruction.Create(OpCodes.Ldc_I4_0))
+    ops.Add(Instruction.Create(OpCodes.Ret)))
+layout "get_RequiresAlign8" (replace OpCodes.And OpCodes.Or)
+layout "get_IsParameterized" (replace OpCodes.And OpCodes.Or)
+layout "get_ElementTypeKind" (replace OpCodes.Shr_Un OpCodes.Shl)
+layout "get_IsValueType" (replace OpCodes.Blt_Un_S OpCodes.Bgt_Un_S)
+layout "get_BaseType" (replace OpCodes.Brtrue_S OpCodes.Brfalse_S)
+layout "get_Start" (fun ops ->
+    let ret = first OpCodes.Ret ops
+    ops.Insert(ops.IndexOf(ret), Instruction.Create(OpCodes.Ldc_I4_1))
+    ops.Insert(ops.IndexOf(ret), Instruction.Create(OpCodes.Add)))
+layout "get_GCSeriesCount" (replace OpCodes.Ldc_I4_M1 OpCodes.Ldc_I4_1)
+layout "GCSeriesSize" (replace OpCodes.Sub OpCodes.Add)
+layout "GCSeriesOffset" (replace OpCodes.Ldc_I4_2 OpCodes.Ldc_I4_1)
+layout "GCPatternPointers" (replace OpCodes.Ldind_U2 OpCodes.Ldind_I2)
+layout "GCPatternSkip" (replace OpCodes.Ldind_U4 OpCodes.Ldind_U2)
