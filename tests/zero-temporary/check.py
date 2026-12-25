@@ -1,4 +1,4 @@
-"""Optional integration test against a checked ZeroCSharp SDK with Temporary.Open.
+"""Optional integration test against a checked ZeroCSharp SDK with Temporary.Open and Temporary.Delay(int).
 
 Run after dotnet build src/DotNetProve -c Release:
     python3 tests/zero-temporary/check.py /path/to/zero-csharp
@@ -25,6 +25,7 @@ fs = [ref / name for name in ("fsharp/System.Runtime.Extensions.dll", "fsharp/FS
 expired = "possible use after object scope disposal"
 moved = "possible use after move"
 stored = "possible arena escape through a static field"
+unsupported = "skipped: [NoEscape] unsupported request operation "
 common = {"CountBeforeClosing": "proved", "CheckLine": "proved", "LateCount": expired,
           "ExpiredLine": expired, "OldDraft": moved}
 csharp = dict(common, KeepValue="proved", GrowOutside="proved", LocalBuffer="proved",
@@ -65,9 +66,11 @@ def check(work, label, sources, expected, opt="+"):
         raise SystemExit(f"{label}: unexpected prover exit {result.returncode}\n{result.stdout[:500]}")
     checks = json.loads(result.stdout)["checks"]
     for name, reason in expected.items():
+        status = "proved" if reason == "proved" else "error"
+        if reason.startswith(unsupported):
+            status = "skipped"
         for width in (32, 64):
             rows = [r for r in checks if r["method"] == name and r["width"] == width]
-            status = "proved" if reason == "proved" else "error"
             if len(rows) != 1 or rows[0]["status"] != status or reason not in rows[0]["message"]:
                 raise SystemExit(f"{label}: {name} at {width} expected {reason}, got {rows}")
     if expected is rounds:
@@ -109,7 +112,11 @@ with tempfile.TemporaryDirectory() as folder:
     for opt in ("+", "-"):
         check(work, "Rounds" + opt, [here / "Rounds.fs"], rounds, opt)
         unjoined = "possible unjoined request task"
-        cases = dict(Count="proved", Publish=stored, Drop=unjoined, Later=unjoined)
+        registration = unsupported + "Temporary/DelayAwaitable::"
+        cases = dict(Count="proved", Publish=stored, Drop=unjoined, Later=unjoined,
+                     Echo="proved", Leak=stored, Register=registration + "OnCompleted",
+                     Untracked=unsupported + "System.Threading.Tasks.Task::Delay(Int32)")
         check(work, "RequestsCS" + opt, [here / "Requests.cs"], cases, opt)
-        check(work, "RequestsFS" + opt, [here / "Requests.fs"],
-              {name.lower(): reason for name, reason in cases.items()}, opt)
+        fs_cases = {name.lower(): reason for name, reason in cases.items()}
+        fs_cases["register"] = registration + "UnsafeOnCompleted"
+        check(work, "RequestsFS" + opt, [here / "Requests.fs"], fs_cases, opt)
