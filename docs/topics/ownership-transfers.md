@@ -707,8 +707,12 @@ The [examples](../../tests/no-escape/ReferenceSlots.cs) use local variables
 and parameters. Object and array `ref` locals, field addresses, `ref` returns,
 `out` parameters and views returned from a replaceable parameter remain
 unsupported. The ownership check models the three- and five-argument
-`Array.Copy` overloads with 32-bit indices for primitive arrays. Check
-bounds, sizes and whether every rental is released separately.
+`Array.Copy` overloads with 32-bit indices for primitive arrays. A helper
+returning an owned or borrowed `byte[]` can supply the source. The destination
+must be writable. After a `ref object` call the variable may hold a reference
+array, so a copy using that variable stays skipped. Use `ref byte[]` when the
+replacement must be a byte array. Check bounds, sizes and whether every
+rental is released separately.
 
 ## Pass a number by reference
 

@@ -1008,6 +1008,20 @@ FAIL CopyToShared (nint 32): [Ownership] write through a shared borrow at Refere
 FAIL CopyToShared (nint 64): [Ownership] write through a shared borrow at ReferenceSlots::CopyToShared IL_0005
 FAIL CopyObjects (nint 32): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyObjects IL_0003
 FAIL CopyObjects (nint 64): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyObjects IL_0003
+ok   ReplaceWithBoxes (nint 32): proved
+ok   ReplaceWithBoxes (nint 64): proved
+FAIL CopyAfterObjectReplacement (nint 32): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyAfterObjectReplacement IL_0029
+FAIL CopyAfterObjectReplacement (nint 64): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyAfterObjectReplacement IL_0029
+ok   CopyAfterTypedEdit (nint 32): proved
+ok   CopyAfterTypedEdit (nint 64): proved
+ok   MakeBytes (nint 32): proved
+ok   MakeBytes (nint 64): proved
+ok   CopyOwner (nint 32): proved
+ok   CopyOwner (nint 64): proved
+ok   CopyView (nint 32): proved
+ok   CopyView (nint 64): proved
+FAIL CopyIntoView (nint 32): [Ownership] write through a shared borrow at ReferenceSlots::CopyIntoView IL_000c
+FAIL CopyIntoView (nint 64): [Ownership] write through a shared borrow at ReferenceSlots::CopyIntoView IL_000c
 FAIL OwnedRef (nint 32): skipped: [Owned] ref would leave the caller pointing to a moved object. Remove ref or return the new owner with [return: Owned]
 FAIL OwnedRef (nint 64): skipped: [Owned] ref would leave the caller pointing to a moved object. Remove ref or return the new owner with [return: Owned]
 FAIL WrongModifier (nint 32): skipped: use [BorrowedMut] ref or [Borrowed] in for an array or object variable

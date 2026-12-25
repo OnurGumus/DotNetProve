@@ -469,7 +469,7 @@ sealed partial class Proof
             string type = contract.TakesSlot(k) ? argumentTypes[k][..^1] : argumentTypes[k];
             bool input = general && type != "String" && !PlainArray(type) && !type.EndsWith('&') && !PrimitiveRules.Scalar(type);
             entry.Add(new ScopeValue(call.Arguments[k],
-                ScalarArray: PlainArray(type) && type != "String[]",
+                ScalarArray: PrimitiveArray(type),
                 Outside: new(0, 0, Input: input, Open: input && (k > 63 || (call.Made & 1UL << k) == 0))));
         }
         for (int k = 0; k < call.Arguments.Length; k++)
@@ -2083,8 +2083,11 @@ sealed partial class Proof
                                 {
                                     var root = origins.Replacement(pc, parameter);
                                     if (iteration != null) repeatedSites |= root;
+                                    // A ref object can replace a primitive array with a reference array.
+                                    // Only the declared slot type still constrains the new owner.
+                                    string slotType = callee.Sig.ParameterTypes[parameter - (callee.HasThis ? 1 : 0)];
                                     Assign(variable, new ScopeValue(root | Lifetime.Direct,
-                                        ScalarArray: references[parameter].ScalarArray, Outside: reached));
+                                        ScalarArray: PrimitiveArray(slotType[..^1]), Outside: reached));
                                 }
                             var tableFacts = summary.ReturnedTable;
                             if (permissions.ReturnsSpan)
@@ -2097,13 +2100,15 @@ sealed partial class Proof
                                 values.Add(Fresh(view));
                             }
                             else if (permissions.ReturnsOwner)
-                                values.Add(new ScopeValue(OwnerAtSite(summary.Returns), Table: tableFacts, OwnsElements: summary.ReturnsOwnedElements));
+                                values.Add(new ScopeValue(OwnerAtSite(summary.Returns), Table: tableFacts,
+                                    OwnsElements: summary.ReturnsOwnedElements, ScalarArray: PrimitiveArray(callee.Sig.ReturnType)));
                             else if (callee.Sig.ReturnType != "Void")
                             {
                                 var result = CallerLifetime(summary.Returns, args);
                                 values.Add(Fresh(permissions.ReturnsLoan ? ProjectLoan(result) : result) with
                                 {
                                     Table = tableFacts, OwnsElements = summary.ReturnsOwnedElements,
+                                    ScalarArray = PrimitiveArray(callee.Sig.ReturnType),
                                     Outside = result == Lifetime.Outer && callee.Sig.ReturnType != "String" &&
                                         !PlainArray(callee.Sig.ReturnType) && !PrimitiveRules.Scalar(callee.Sig.ReturnType) ? reached : default
                                 });

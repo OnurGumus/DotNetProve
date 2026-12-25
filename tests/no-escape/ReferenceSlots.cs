@@ -135,6 +135,32 @@ static class ReferenceSlots
         Array.Copy(source, 0, target, 0, 1);
     static void CopyObjects([Owned] Box[] source, [Owned] Box[] target) => Array.Copy(source, target, 1);
 
+    static void ReplaceWithBoxes([BorrowedMut] ref object slot) => slot = new Box[1];
+
+    [CheckOwnership]
+    static void CopyAfterObjectReplacement()
+    {
+        object source = new byte[1], target = new byte[1];
+        ReplaceWithBoxes(ref source);
+        ReplaceWithBoxes(ref target);
+        Array.Copy((Array)source, (Array)target, 1);
+    }
+
+    static void CopyAfterTypedEdit([Owned] byte[] data)
+    {
+        Edit(ref data);
+        Array.Copy(data, new byte[1], 1);
+    }
+
+    [return: Owned]
+    static byte[] MakeBytes() => new byte[1];
+
+    [CheckOwnership]
+    static void CopyOwner() => Array.Copy(MakeBytes(), new byte[1], 1);
+
+    static void CopyView([Borrowed] byte[] data) => Array.Copy(View(data), 0, MakeBytes(), 0, 1);
+    static void CopyIntoView([Borrowed] byte[] data) => Array.Copy(MakeBytes(), View(data), 1);
+
     // Unsupported forms must stay skipped.
     static void OwnedRef([Owned] ref byte[] data) { }
     static void WrongModifier([Borrowed] ref Box box) { }

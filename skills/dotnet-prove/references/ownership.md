@@ -65,6 +65,8 @@ use `[BorrowedMut] ref` for a caller-owned variable or `[Borrowed] in` to read.
 Test a missing replacement after a move on one normal path, a view saved before
 the call and a fresh read after it. Do not rely on a replacement after a throw.
 Keep ref locals, ref returns and field addresses out of these calls.
+For `Array.Copy`, keep the primitive array type in helper results and `ref`
+parameters. A `ref object` call can replace the array with a different type.
 
 ## Pools, streams and exception handlers
 
