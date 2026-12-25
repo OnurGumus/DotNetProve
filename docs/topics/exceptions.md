@@ -406,8 +406,14 @@ first entry intact. The prover tracks each entry and its owning recovery
 point. It also follows the compiler's monitor flag through the adjacent
 `Monitor.Enter` call and the generated finally block.
 
-The prover checks the SDK's recovery and cleanup hooks before applying
-these models. A **conditional** result depends on the runtime guarantees
+Before applying these models, the prover checks the compiled SDK code
+that saves the recovery frame, closes temporary tickets, restores scratch
+storage and unwinds recursive locks. It checks the pool operations when
+reading retained capacity and the spawn and drain wrappers for a fiber.
+An unrecognized sequence leaves the affected check unresolved. Use the
+matching SDK and core library for the rewritten assembly.
+
+A **conditional** result depends on the runtime guarantees
 listed in the JSON report under `assumptions` with kind `nativeRuntime`.
 Use `--require-unconditional` to reject results that rely on them.
 

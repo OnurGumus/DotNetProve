@@ -68,6 +68,26 @@ for mutation in tracker scratch locks; do
     echo "ok   rejected altered $mutation hook at both widths"
 done
 
+# These changes preserve the public API but alter a cleanup path.
+for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks Reenter Growth Removal Unwind Transfer Fiber Pool Scratch; do
+    case $mutation in
+        Depth|Promotion) script=Cleanup; reason="missing Zero" ;;
+        Locks) script=Locks; reason="missing Zero" ;;
+        Buffer|Leave|Empty) script=Cleanup; reason="unrecognized Zero scratch cleanup" ;;
+        Snapshot) script=Cleanup; reason="unrecognized Zero arena recovery snapshot" ;;
+        Dispose|Return|Track|Tickets) script=Cleanup; reason="unrecognized Zero temporary cleanup" ;;
+        Reenter|Growth|Removal|Unwind|Transfer) script=Locks; reason="unrecognized Zero lock log" ;;
+        Fiber) script=Locks; reason="unrecognized Zero fiber wrapper" ;;
+        Pool) script=Pool; reason="unrecognized Zero pool implementation" ;;
+        Scratch) script=Scratch; reason="unrecognized Zero scratch wrapper" ;;
+    esac
+    mkdir "changed-$mutation"
+    dotnet fsi --reference:"$ref/../tools/zero-bitcode/Mono.Cecil.dll" --exec \
+        "$here/Change$script.fsx" "$ref/BflatLib.dll" "changed-$mutation/BflatLib.dll" "$mutation"
+    reject "skipped: $reason" --ref "changed-$mutation/BflatLib.dll"
+    echo "ok   rejected $mutation at both widths"
+done
+
 # The replacement exception exposes both an unhandled throw and a stale
 # local expectation. Neither failure is reachable on successful promotion.
 code=0
