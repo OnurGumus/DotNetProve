@@ -2,6 +2,7 @@
 // too when nobody can tell whether the spec states it or F# copied it.
 sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrigin Origin = ClauseOrigin.Written, string Clause = "Assume")
 {
+    public bool Native { get; init; }
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
         ClauseOrigin.Inlined => " inlined from a helper",
@@ -102,7 +103,7 @@ sealed partial class Proof
 
     // Ask only after a proof. A path already includes the assumptions before
     // it, so one implied by an earlier trusted assumption adds nothing.
-    public void CollectAssumes(TrustedAssumes trusted)
+    public void CollectAssumes(TrustedAssumes trusted, bool nativeOnly = false)
     {
         if (_assumes.Count == 0) return;
         string hints = _s.QuantifierHints();
@@ -113,6 +114,7 @@ sealed partial class Proof
             quantified != null && Answer(path, AssumeLimitMs, hints, quantified) == "unsat";
         foreach (var (site, (broken, kept)) in _assumes)
         {
+            if (nativeOnly && !site.Native) continue;
             if (Impossible(broken)) continue;
             if (_hiddenAssumes.Contains(site)) trusted.Hidden.Add(site);
             else trusted.Include(site, !Impossible(kept));

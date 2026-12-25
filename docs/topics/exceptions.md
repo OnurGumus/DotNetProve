@@ -396,7 +396,43 @@ the SDK forwards the callback and state to the native recovery call and
 returns the exception from the same frame. Unrecognized wrapper code
 leaves the check open. A proof of a handler's result does not establish
 native stack layout, lock release or arena cleanup. Treat checks that need
-the address of a frame field or an unsupported callback as unresolved.
+an escaping frame address or an unsupported callback as unresolved.
+
+#### What a conditional cleanup proof covers
+
+A catch can observe state that outlives the callback. For example, if a
+caller already holds a lock, an exception in a second entry must leave the
+first entry intact. The prover tracks each entry and its owning recovery
+point. It also follows the compiler's monitor flag through the adjacent
+`Monitor.Enter` call and the generated finally block.
+
+The prover checks the SDK's recovery and cleanup hooks before applying
+these models. A **conditional** result depends on the runtime guarantees
+listed in the JSON report under `assumptions` with kind `nativeRuntime`.
+Use `--require-unconditional` to reject results that rely on them.
+
+| Operation | What the proof assumes |
+| --- | --- |
+| `Temporary.Run<int>` | Allocation succeeds. The runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
+| `Arena.Scratch` and `Arena.ScratchOnStack` | The byte allocations fit. One thread restores its buffer, depth and cursor. Equal unguarded rounds reuse the first allocation. Guarded addresses can differ. |
+| Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh empty `ConcurrentDictionary<int, int>`. |
+| One `Fiber.Spawn` immediately followed by `Fiber.Run` | An empty scheduler can start the worker and drain it once. The worker can read the dictionary count and write a captured integer. |
+
+Counterexamples also list the native contracts that the check relied on.
+For example, a wrong recursion count is refuted under the lock contract.
+Check that the runtime satisfies that contract before relying on the result.
+
+An outlined handler shares its caller's lock history. A helper with its own
+generated frame has a separate history. The prover skips access to a lock
+or dictionary from a different frame and callbacks that would lose resource
+changes on return. It also skips address probes inside a live scratch round.
+The outer allocation can move the cursor or switch the backing buffer.
+
+The model checks the handler's logic under those conditions. It cannot
+establish memory safety, prove the native allocator implements its contract,
+or explore competing fiber schedules. Run the native executable separately.
+The SDK fixture exercises the cleanup paths and checks that missing hooks
+leave the proof open.
 
 ### Recovering with Zero Catch.Run
 

@@ -30,8 +30,8 @@ static class JsonReport
             }))
             .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
             {
-                kind = a.Clause == "Assume" ? "assume" : a.Clause.StartsWith("normal return of ", StringComparison.Ordinal) ? "normalReturn" : "requires", method = a.Method.Key, contract = (string?)null, message = a.Message.Length == 0 ? null : a.Message,
-                origin = (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
+                kind = a.Native ? "nativeRuntime" : a.Clause == "Assume" ? "assume" : a.Clause.StartsWith("normal return of ", StringComparison.Ordinal) ? "normalReturn" : "requires", method = a.Method.Key, contract = a.Native ? a.Clause : null, message = a.Message.Length == 0 ? null : a.Message,
+                origin = a.Native ? null : (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :
             d.ReachStatus ?? (d.ReportedResult != d.Result ? "skipped" : Status(d, conditional)),
