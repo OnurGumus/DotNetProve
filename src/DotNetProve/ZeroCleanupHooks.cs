@@ -59,6 +59,8 @@ sealed partial class Proof
             !Field(repair, Ldfld, "System.Runtime.CatchFrame::Inner") || include.Target != found.Pc ||
             !CleanupBody(Hook("Catch::LocksAfter(Catch/HeldLocks*,Boolean)Void")).Any(x => Field(x, Ldsfld, "Catch::s_leaveLock")))
             throw new Unsupported("missing Zero lock unwind");
+        CheckArenaRecovery(recovery.M);
+        CheckLockLog(recovery.M);
         _checkedCleanupHooks = true;
     }
 }

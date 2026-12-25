@@ -86,6 +86,7 @@ sealed partial class Proof
             world.ZeroPromotionOom
                 ? "Pool allocation and cleanup succeed. Guard settings stay fixed. An unguarded round retains capacity without competing borrowers."
                 : "Ordinary execution with successful allocation and stable guard settings. A throw promotes the exception before pool return. An unguarded round leaves nonzero idle capacity without competing borrowers.");
+        CheckTemporaryCleanup(method.M);
         var frame = st.Zero with { Resources = (st.Zero.Resources ?? new()) with { Returned = true } };
         if (_catchSite?.Region is { } active && ReferenceEquals(active.Current, st.Zero)) active.Current = frame;
         _temporaryDepth++;
@@ -109,24 +110,56 @@ sealed partial class Proof
     int _scratchSamples;
     int _scratchDepth;
 
+    // The SDK loads the scope and optional state from the same arguments
+    // that it received. The finally must close the thread and mark (or
+    // previous buffer) just opened, including the exact leave target.
+    bool ScratchWrapper(MethodRef method, bool buffer, bool state)
+    {
+        var m = method.M;
+        var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress);
+        if (body.ExceptionRegions is not [{ Kind: ExceptionRegionKind.Finally } region] ||
+            Instructions(new Frame { Method = method, Il = body.GetILReader() }, true) is not { } code)
+            return false;
+        int start = code.FindIndex(x => x.Pc == region.TryOffset);
+        if (start < 0) return false;
+        if (buffer)
+        {
+            if (code[..start] is not [
+                { Code: Ldarg_0 }, { Code: Call, Call: "Arena::StackBytes(Int32)Int32" }, { Code: Stloc_0 },
+                { Code: Ldloc_0 }, { Code: Conv_u }, { Code: Localloc }, { Code: Ldloc_0 },
+                { Code: Newobj, Call: "System.Span`1::.ctor(Void*,Int32)Void" },
+                { Code: Ldloca_s, Operand: 2 }, { Code: Call, Call: "Arena::EnterBuffer(System.Span`1<Byte>,Void*&)ScratchThread*" },
+                { Code: Stloc_1 }]) return false;
+        }
+        else if (code[..start] is not [{ Code: Ldloca_s, Operand: 1 },
+            { Code: Call, Call: "Arena::EnterScratch(Arena/Mark&)ScratchThread*" }, { Code: Stloc_0 }]) return false;
+        int thread = buffer ? 1 : 0;
+        int invoke = start + (state ? 4 : 3);
+        if (code.Count <= invoke || code[start].Argument != thread + (state ? 1 : 0) ||
+            !code[start + 1].LoadsLocal || code[start + 1].Local != thread ||
+            code[start + 2] is not { Code: Newobj, Call: "ScratchScope::.ctor(ScratchThread*)Void" } ||
+            state && code[start + 3].Argument != thread ||
+            code[invoke..] is not [
+                { Code: Callvirt } action, { Code: Leave_s or Leave } leave,
+                { LoadsLocal: true } released, { LoadsLocal: true } mark,
+                { Code: Call } close, { Code: Endfinally }, { Code: Ret } ret]) return false;
+        var target = world.Resolve(m, MetadataTokens.EntityHandle(action.Operand));
+        return target.HasThis && target.Def?.M == m &&
+            (state ? action.Call == "ScratchAction`1::Invoke(ScratchScope,!0&)Void" && target.TypeArgs is ["!!0"]
+                   : action.Call == "ScratchAction::Invoke(ScratchScope)Void") &&
+            released.Local == thread && mark.Local == thread + 1 &&
+            close.Call == (buffer ? "Arena::LeaveBuffer(ScratchThread*,Void*)Void" : "Arena::LeaveScratch(ScratchThread*,Arena/Mark)Void") &&
+            region.TryOffset == code[start].Pc && region.TryLength == released.Pc - region.TryOffset &&
+            region.HandlerOffset == released.Pc && region.HandlerLength == ret.Pc - released.Pc && leave.Target == ret.Pc;
+    }
+
     void RunScratch(Callee c, DelegateV d, Frame f, State st, int next, Action<State> add)
     {
         var method = c.Def!;
-        var code = CleanupBody(method);
         bool buffer = c.Key == StackRun, probe = c.Key == ScratchRef;
-        int first = buffer ? 11 : 3;
-        if (code.Count != first + (probe ? 11 : 10) ||
-            !DisposesOnReturn(method, code[first], code[^5], code[^1]) ||
-            code[first - 2].Code != Call || Short(TargetOf(method, code[first - 2])) != (buffer ? "Arena::EnterBuffer" : "Arena::EnterScratch") ||
-            code[first].Argument != (buffer || probe ? 1 : 0) || code[first + 1].Local != (buffer ? 1 : 0) ||
-            code[first + 2].Code != Newobj || Short(TargetOf(method, code[first + 2])) != "ScratchScope::.ctor" ||
-            probe && code[first + 3].Code != Ldarg_0 || code[^7].Code != Callvirt ||
-            Short(TargetOf(method, code[^7])) != (probe ? "ScratchAction`1::Invoke" : "ScratchAction::Invoke") ||
-            code[^6].Code != Leave_s || code[^6].Target != code[^1].Pc || code[^2].Code != Endfinally ||
-            code[^3].Code != Call || Short(TargetOf(method, code[^3])) != (buffer ? "Arena::LeaveBuffer" : "Arena::LeaveScratch") ||
-            code[^1].Code != Ret ||
+        if (!ScratchWrapper(method, buffer, probe) ||
             !d.Fn.Key.EndsWith(probe ? "(ScratchScope,IntPtr&)Void" : "(ScratchScope)Void", StringComparison.Ordinal))
-            throw new Unsupported("unrecognized SDK scratch wrapper " + method.Key);
+            throw new Unsupported("unrecognized Zero scratch wrapper " + method.Key);
         if (buffer)
         {
             if (st.Stack[^1].K is not (> 0 and <= int.MaxValue)) throw new Unsupported("unknown scratch buffer size");
@@ -134,6 +167,7 @@ sealed partial class Proof
         }
         NativeContract(f, st, "Zero scratch contract",
             "Sufficient space, one thread, no interference. Scratch restores cursor, depth and buffer. Equal unguarded rounds reuse the same first allocation.");
+        CheckScratchCleanup(method.M);
         if (probe)
         {
             // A nested call starts at the live cursor, possibly in a stack
@@ -213,11 +247,13 @@ sealed partial class Proof
         if (NativeLockInstruction(c, f, st, code)) return true;
         if (frame.Resources is { Returned: true } && ZeroLibrary(c))
         {
-            if (c.Key == "Arena::get_DebugChecks()Boolean")
+            if (c.Key is DebugGetter or ProtectionGetter or CapacityGetter && !PoolGetter(c.RequireDefinition()))
+                throw new Unsupported("unrecognized Zero pool implementation");
+            if (c.Key == DebugGetter)
                 stack.Add(_zeroDebug ??= _s.FromCond(_s.NonZero(_s.Fresh("zeroDebug", 1))));
-            else if (c.Key == "Arena::get_PageProtection()PageProtection")
+            else if (c.Key == ProtectionGetter)
                 stack.Add(_zeroPages ??= _s.Fresh("zeroPages", 32));
-            else if (c.Key == "Temporary/AsyncHandler::get_RetainedCapacity()UIntPtr")
+            else if (c.Key == CapacityGetter)
             {
                 var capacity = _s.Fresh("zeroCapacity" + _capacityReads++, nativeWidth);
                 _zeroDebug ??= _s.FromCond(_s.NonZero(_s.Fresh("zeroDebug", 1)));
@@ -248,6 +284,9 @@ sealed partial class Proof
         return false;
     }
 
+    List<Instruction> ZeroWrapper(Callee call) =>
+        ZeroBody(call.RequireDefinition().M, call.Key) ?? throw new Unsupported("unrecognized Zero wrapper " + call.Key);
+
     const string SpawnOne = "Fiber::Spawn(!!0,System.Action`1<!!0>,Int32)Int32`1";
 
     // Only a single worker immediately drained by Run. No yields, other
@@ -262,6 +301,16 @@ sealed partial class Proof
             world.Resolve(f.Method.M, MetadataTokens.EntityHandle(il.ReadInt32())) is not { Key: "Fiber::Run()Void" } drain ||
             !ZeroLibrary(drain) || _catchSite != null || st.Zero?.Resources is not { } state)
             throw new Unsupported("requires a single Zero fiber immediately followed by Fiber.Run");
+        var m = call.RequireDefinition().M;
+        if (ZeroWrapper(call) is not [
+                { Code: Ldarg_0 }, { Code: Ldarg_1 }, { Code: Ldarg_2 }, { Code: Ldc_i4_1 },
+                { Code: Call, Call: "Fiber::StartFiber(!!0,System.Action`1<!!0>,Int32,Boolean)Int32`1" } start, { Code: Ret }] ||
+            world.Resolve(m, MetadataTokens.EntityHandle(start.Operand)) is not { HasThis: false, MethodArgs: ["!!0"], Def: { } fn } ||
+            fn.M != m || drain.Def?.M != m || ZeroWrapper(drain) is not [
+                { Code: Ldnull }, { Code: Call, Call: "Fiber::RunUntil(System.Threading.Tasks.Task)Void" } until, { Code: Ret }] ||
+            world.Resolve(m, MetadataTokens.EntityHandle(until.Operand)).Def?.M != m)
+            throw new Unsupported("unrecognized Zero fiber wrapper");
+
         foreach (var x in CleanupBody(d.Fn))
         {
             if (x.Code is Ldarg_0 or Ldarg_1 or Ret or Ldfld or Stfld or Add or Sub || IntLiteral(x) != null) continue;

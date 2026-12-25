@@ -11,10 +11,38 @@ sealed class ProveFailsAttribute : Attribute
 static class RegionChecks
 {
     public static int Main() => Recovery() && NestedRecovery() && PromotionWrites(42) &&
+        SavedGraph() && GraphCopies.Check() && LockHistories.Check() &&
         BoundedRecovery() && BoundsHandler(42) && !WrongHandler(42) &&
         !WrongScratch() && !WrongDepth() && !WrongCount() &&
         !WrongHelper() && !WrongTemporaryLock() && !WrongScratchLock() &&
         (Arena.PageProtection != PageProtection.None || !WrongNestedScratch()) ? 0 : 1;
+    // Exercise the graph copier directly. The SDK rejects these constructors
+    // inside Temporary.Run and cannot rewrite a using around a raw arena.
+    static bool SavedGraph()
+    {
+        Exception saved;
+        bool distinct;
+        unsafe
+        {
+            // Only the copy and the distinctness result leave the source arena.
+            Arena source = Arena.Create();
+            var scope = source.AllocateObjectsHere();
+            string message = new string('Z', 97);
+            var original = new Exception(message, new IndexOutOfRangeException(message));
+            scope.Dispose();
+            saved = source.CopyOut(original);
+            distinct = !object.ReferenceEquals(original, saved) &&
+                !object.ReferenceEquals(original.Message, saved.Message) &&
+                !object.ReferenceEquals(original.InnerException, saved.InnerException);
+            source.Destroy();
+        }
+        if (!distinct || saved.InnerException is not IndexOutOfRangeException inner ||
+            !object.ReferenceEquals(saved.Message, inner.Message) || saved.Message.Length != 97) return false;
+        for (int i = 0; i < saved.Message.Length; ++i)
+            if (saved.Message[i] != 'Z') return false;
+        return true;
+    }
+
     static nint ScratchStart()
     {
         nint start = 0;
@@ -275,6 +303,140 @@ static class RegionChecks
             });
         }
         catch (ArgumentException) { return false; }
+        return true;
+    }
+}
+
+// The root array queues all nodes before the first node is visited. Its
+// second half repeats the keys after any resizes. Every node has a cycle
+// and a shared edge, so a missed visit leaves a reference into the source.
+static class GraphCopies
+{
+    sealed class Node
+    {
+        public int Id;
+        public Node Next;
+        public Node Shared;
+    }
+
+    static bool Check(int count)
+    {
+        unsafe
+        {
+            Arena source = Arena.Create(), destination = Arena.Create();
+            var build = source.AllocateObjectsHere();
+            var nodes = new Node[2 * count];
+            for (int i = 0; i < count; ++i)
+                nodes[i] = nodes[i + count] = new Node { Id = i };
+            for (int i = 0; i < count; ++i)
+            {
+                nodes[i].Next = nodes[(i + 1) % count];
+                nodes[i].Shared = nodes[0];
+            }
+            build.Dispose();
+
+            var target = destination.AllocateObjectsHere();
+            var copy = source.CopyOut(nodes);
+            target.Dispose();
+            // The source consists solely of the reachable array and nodes.
+            // Equal byte counts also detect extra, unreachable allocations.
+            bool ok = source.Used == destination.Used && copy != nodes && copy.Length == nodes.Length;
+            for (int i = 0; ok && i < count; ++i)
+                ok = copy[i] != null && copy[i] != nodes[i] && copy[i].Id == i &&
+                    copy[i] == copy[i + count] && copy[i].Next == copy[(i + 1) % count] &&
+                    copy[i].Shared == copy[0];
+            source.Destroy();
+            destination.Destroy();
+            return ok;
+        }
+    }
+
+    public static bool Check()
+    {
+        if (!Check(0) || !Check(1)) return false;
+        // The root counts as a map entry. Pending grows on node 65.
+        for (int boundary = 32; boundary <= 512; boundary *= 2)
+            for (int count = boundary - 2; count <= boundary + 1; ++count)
+                if (!Check(count)) return false;
+        return true;
+    }
+}
+
+// Native differential check. Model each lock by its depth and the smallest
+// depth reached since each try began. An exception restores that minimum,
+// including any explicit exits across marks. No acquisition log is used.
+static class LockHistories
+{
+    sealed class Depth
+    {
+        public int Current, Outer, Inner;
+        public void Exit()
+        {
+            Current--;
+            if (Outer > Current) Outer = Current;
+            if (Inner > Current) Inner = Current;
+        }
+    }
+
+    static bool History(int commands, int count, int outcomes)
+    {
+        var gate = new Lock();
+        var monitor = new object();
+        var a = new Depth();
+        var b = new Depth();
+        gate.Enter();
+        a.Current = a.Outer = 1;
+        try
+        {
+            Monitor.Enter(monitor);
+            b.Current = 1;
+            a.Inner = b.Inner = 1;
+            try
+            {
+                for (int i = 0; i < count; i++, commands >>= 2)
+                {
+                    switch (commands & 3)
+                    {
+                        case 0: gate.Enter(); a.Current++; break;
+                        case 1: Monitor.Enter(monitor); b.Current++; break;
+                        case 2: if (a.Current > 0) { gate.Exit(); a.Exit(); } break;
+                        case 3: if (b.Current > 0) { Monitor.Exit(monitor); b.Exit(); } break;
+                    }
+                }
+                if ((outcomes & 1) != 0) throw new ArgumentException();
+            }
+            catch (ArgumentException) { a.Current = a.Inner; b.Current = b.Inner; }
+            if (gate.IsHeldByCurrentThread != (a.Current > 0) || Monitor.IsEntered(monitor) != (b.Current > 0))
+                return false;
+            if ((outcomes & 2) != 0) throw new ArgumentException();
+        }
+        catch (ArgumentException) { a.Current = a.Outer; b.Current = b.Outer; }
+        // Drain exactly the predicted depth. A Boolean ownership check alone
+        // could miss a leaked recursive acquisition.
+        while (a.Current-- > 0)
+        {
+            if (!gate.IsHeldByCurrentThread) return false;
+            gate.Exit();
+        }
+        while (b.Current-- > 0)
+        {
+            if (!Monitor.IsEntered(monitor)) return false;
+            Monitor.Exit(monitor);
+        }
+        return !gate.IsHeldByCurrentThread && !Monitor.IsEntered(monitor);
+    }
+
+    public static bool Check()
+    {
+        for (int outcomes = 0; outcomes < 4; outcomes++)
+        {
+            for (int commands = 0; commands < 1024; commands++)
+                if (!History(commands, 5, outcomes)) return false;
+            // Four inline slots, eight more, then a second growth. Remove
+            // a non-tail entry after growing and transfer into a nonempty log.
+            if (!History(0x20000001, 15, outcomes) || !History(0x30000001, 15, outcomes))
+                return false;
+        }
         return true;
     }
 }
