@@ -319,6 +319,14 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
             exit 1
         fi
         echo "ok   arena escape source diagnostic"
+        # IConfiguration moved into the shared runtime in .NET 11.
+        runtime11=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App \(11\.[^ ]*\) \[\(.*\)\]$/\2\/\1/p' | tail -1)
+        if [[ -n "$runtime11" && $(dotnet --version | cut -d. -f1) -ge 11 ]]; then
+            dotnet build "$root/tests/ownership-configuration" "${build[@]}" -o "$work/configuration" \
+                > "$work/configuration.log" 2>&1 || { cat "$work/configuration.log"; exit 2; }
+            python3 "$root/tests/ownership-configuration/check.py" "$work/tool/DotNetProve.dll" \
+                "$work/configuration/Specs.dll" "$runtime11/Microsoft.Extensions.Configuration.Abstractions.dll"
+        fi
         # Unoptimized code stores a null test in a local before it branches.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loans" -v quiet -nologo \
             > "$work/debug-loans.log" 2>&1 || { cat "$work/debug-loans.log"; exit 2; }

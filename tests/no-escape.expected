@@ -766,6 +766,44 @@ FAIL UnknownFactory (nint 32): skipped: [Ownership] cannot establish [OwnedEleme
 FAIL UnknownFactory (nint 64): skipped: [Ownership] cannot establish [OwnedElements] for QueueStackLoans::TakeTop at QueueStackLoans::UnknownFactory IL_0007
 FAIL EscapingQueue (nint 32): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
 FAIL EscapingQueue (nint 64): [Ownership] possible use after object scope disposal at QueueStackLoans::EscapingQueue IL_0018
+ok   ValueOnly (nint 32): proved (the contract is possible, ReceiverLoans/ICfg::Get()Int32 is not checked)
+ok   ValueOnly (nint 64): proved (the contract is possible, ReceiverLoans/ICfg::Get()Int32 is not checked)
+ok   ReadConfig (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/Base::Get()Int32, Specs!ReceiverLoans/Derived::Get()Int32, Specs!ReceiverLoans/Explicit::ReceiverLoans.ICfg.Get()Int32)
+ok   ReadConfig (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/Base::Get()Int32, Specs!ReceiverLoans/Derived::Get()Int32, Specs!ReceiverLoans/Explicit::ReceiverLoans.ICfg.Get()Int32)
+ok   ReadName (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/More::get_Item(String)String, Specs!ReceiverLoans/Settings::get_Item(String)String)
+ok   ReadName (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/More::get_Item(String)String, Specs!ReceiverLoans/Settings::get_Item(String)String)
+FAIL BadWriter (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b called from ReceiverLoans::BadWriter
+FAIL BadWriter (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b called from ReceiverLoans::BadWriter
+FAIL BadRetention (nint 32): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001 called from ReceiverLoans::BadRetention
+FAIL BadRetention (nint 64): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001 called from ReceiverLoans::BadRetention
+FAIL BadChild (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Parent::Change IL_0010 called from ReceiverLoans::BadChild
+FAIL BadChild (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Parent::Change IL_0010 called from ReceiverLoans::BadChild
+FAIL BadMove (nint 32): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001 called from ReceiverLoans::BadMove
+FAIL BadMove (nint 64): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001 called from ReceiverLoans::BadMove
+FAIL AssumedWriter (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c called from ReceiverLoans::AssumedWriter
+FAIL AssumedWriter (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c called from ReceiverLoans::AssumedWriter
+ok   Trusted (nint 32): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
+ok   Trusted (nint 64): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
+ok   TrustedCaller (nint 32): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
+ok   TrustedCaller (nint 64): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
+FAIL OtherOverload (nint 32): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::OtherOverload IL_0002
+FAIL OtherOverload (nint 64): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::OtherOverload IL_0002
+FAIL Typo (nint 32): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::Typo IL_0006
+WARN PROVE012: Typo (nint 32): [AssumeBorrowedReceiver] cannot match ReceiverLoans/IExternal::Gte(System.String). Check the overload and --ref (IL_0000)
+FAIL Typo (nint 64): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::Typo IL_0006
+WARN PROVE012: Typo (nint 64): [AssumeBorrowedReceiver] cannot match ReceiverLoans/IExternal::Gte(System.String). Check the overload and --ref (IL_0000)
+FAIL WrongOverload (nint 32): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::WrongOverload IL_0006
+WARN PROVE012: WrongOverload (nint 32): [AssumeBorrowedReceiver] cannot match ReceiverLoans/IExternal::Get(System.Boolean). Check the overload and --ref (IL_0000)
+FAIL WrongOverload (nint 64): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IExternal::Get at ReceiverLoans::WrongOverload IL_0006
+WARN PROVE012: WrongOverload (nint 64): [AssumeBorrowedReceiver] cannot match ReceiverLoans/IExternal::Get(System.Boolean). Check the overload and --ref (IL_0000)
+ok   ReadString (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/Echo::Lookup(String)String)
+ok   ReadString (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/Echo::Lookup(String)String)
+FAIL NoPromise (nint 32): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IUnknown::Get at ReceiverLoans::NoPromise IL_0001
+FAIL NoPromise (nint 64): skipped: [Ownership] open virtual dispatch to ReceiverLoans/IUnknown::Get at ReceiverLoans::NoPromise IL_0001
+FAIL NoBody (nint 32): skipped: [Ownership] no receiver implementation body for ReceiverLoans/IAbsent::Missing at ReceiverLoans::NoBody IL_0001
+FAIL NoBody (nint 64): skipped: [Ownership] no receiver implementation body for ReceiverLoans/IAbsent::Missing at ReceiverLoans::NoBody IL_0001
+FAIL UnsupportedResult (nint 32): skipped: [Ownership] [BorrowedReceiver] needs a non-generic virtual or interface method with scalar or string arguments and a scalar, string or void result at ReceiverLoans::UnsupportedResult IL_0001
+FAIL UnsupportedResult (nint 64): skipped: [Ownership] [BorrowedReceiver] needs a non-generic virtual or interface method with scalar or string arguments and a scalar, string or void result at ReceiverLoans::UnsupportedResult IL_0001
 ok   TryRead (nint 32): proved
 ok   TryRead (nint 64): proved
 ok   Sum (nint 32): proved
@@ -1520,6 +1558,44 @@ FAIL OwnFinally (nint 32): skipped: [NoEscape] unsupported exception handler out
 FAIL OwnFinally (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::OwnFinally IL_000a
 FAIL ReplacedObject (nint 32): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
 FAIL ReplacedObject (nint 64): skipped: [NoEscape] unsupported exception handler outside a recognized using or foreach at Usings::ReplacedObject IL_000e
+ok   Get (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/Base::Get()Int32, Specs!ReceiverLoans/Derived::Get()Int32, Specs!ReceiverLoans/Explicit::ReceiverLoans.ICfg.Get()Int32)
+ok   Get (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/Base::Get()Int32, Specs!ReceiverLoans/Derived::Get()Int32, Specs!ReceiverLoans/Explicit::ReceiverLoans.ICfg.Get()Int32)
+ok   ReceiverLoans.ICfg.Get (nint 32): proved
+ok   ReceiverLoans.ICfg.Get (nint 64): proved
+ok   Get (nint 32): proved
+ok   Get (nint 64): proved
+ok   Get (nint 32): proved
+ok   Get (nint 64): proved
+ok   get_Item (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/More::get_Item(String)String, Specs!ReceiverLoans/Settings::get_Item(String)String)
+ok   get_Item (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/More::get_Item(String)String, Specs!ReceiverLoans/Settings::get_Item(String)String)
+ok   get_Item (nint 32): proved
+ok   get_Item (nint 64): proved
+FAIL Write (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b
+FAIL Write (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b
+FAIL ReceiverLoans.IWrite.Write (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b
+FAIL ReceiverLoans.IWrite.Write (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Writing::ReceiverLoans.IWrite.Write IL_000b
+FAIL Save (nint 32): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001
+FAIL Save (nint 64): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001
+FAIL Change (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Parent::Change IL_0010
+FAIL Change (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Parent::Change IL_0010
+ok   Move (nint 32): proved
+ok   Move (nint 64): proved
+FAIL HandOff (nint 32): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001
+FAIL HandOff (nint 64): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001
+FAIL get_Value (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c
+FAIL get_Value (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c
+FAIL AdditionalPromise (nint 32): skipped: additional proof obligations on an abstract [BorrowedReceiver] method
+FAIL AdditionalPromise (nint 64): skipped: additional proof obligations on an abstract [BorrowedReceiver] method
+ok   AdditionalPromise (nint 32): proved
+ok   AdditionalPromise (nint 64): proved
+ok   Lookup (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/Echo::Lookup(String)String)
+ok   Lookup (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/Echo::Lookup(String)String)
+FAIL Missing (nint 32): skipped: [Ownership] no receiver implementation body for ReceiverLoans/IAbsent::Missing
+FAIL Missing (nint 64): skipped: [Ownership] no receiver implementation body for ReceiverLoans/IAbsent::Missing
+FAIL Build (nint 32): skipped: [Ownership] [BorrowedReceiver] needs a non-generic virtual or interface method with scalar or string arguments and a scalar, string or void result
+FAIL Build (nint 64): skipped: [Ownership] [BorrowedReceiver] needs a non-generic virtual or interface method with scalar or string arguments and a scalar, string or void result
 FAIL SetOwn (nint 32): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Point::SetOwn IL_0002
 FAIL SetOwn (nint 64): [Ownership] write through a shared borrow by Setters/Point::set_X at Setters/Point::SetOwn IL_0002
+FAIL Save (nint 32): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001
+FAIL Save (nint 64): [Ownership] possible reference escape through a static field at ReceiverLoans/Retaining/Bad::Save IL_0001
 exit 1

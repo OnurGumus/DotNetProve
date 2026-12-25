@@ -152,7 +152,16 @@ sealed partial class Proof
         while (true)
         {
             var analysis = new ScopeAnalysis(this, requireScope);
-            analysis.Invoke(method, Lifetime.Outer, arguments, null);
+            if (world.ReceiverSlots.TryGetValue(method, out var rule) && rule.Declared)
+            {
+                if (rule.Problem != null) throw new Unsupported("[Ownership] " + rule.Problem);
+                foreach (var body in rule.Bodies)
+                {
+                    RecordReceiver(body);
+                    analysis.Invoke(body, Lifetime.Outer, arguments, null);
+                }
+            }
+            else analysis.Invoke(method, Lifetime.Outer, arguments, null);
             try
             {
                 analysis.Run();
@@ -1547,6 +1556,13 @@ sealed partial class Proof
                     values.Add(new ScopeValue(made[0], Outside: general
                         ? AfterHelper(given, built.Effects) with { Objects = OutsideSite(), Open = true } : default));
                     break;
+                // F# emits tail. before a returned interface call. Leave the
+                // call itself to verify the receiver and any caller-specific trust.
+                case ILOpCode.Tail when general && ownership && world.ReceiverSlots.Count != 0 &&
+                    instructions[i.End] is { Code: ILOpCode.Callvirt } dispatch &&
+                    instructions[dispatch.End].Code == ILOpCode.Ret &&
+                    world.ResolveMethod(m, MetadataTokens.EntityHandle(dispatch.Operand)).Def is { } dispatchSlot &&
+                    world.ReceiverSlots.ContainsKey(dispatchSlot):
                 case ILOpCode.Tail when general && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt } last &&
                     instructions[last.End].Code == ILOpCode.Ret && (PoolSite(last.Call) || OutsideCall(m, last) != null):
                     break; // the call itself checks its arguments
@@ -1937,9 +1953,45 @@ sealed partial class Proof
                             values.Add(Fresh(allocation | Lifetime.Outer | (inputs & (Origins | Lifetime.Shared | Lifetime.Row))));
                             break;
                         default:
-                            var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
-                            if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
-                                throw Stop("open virtual dispatch to " + Short(callee.Key));
+                            var callee = world.ResolveMethod(m, MetadataTokens.EntityHandle(i.Operand));
+                            if (i.Code == ILOpCode.Callvirt && callee.Def is { } receiverTarget && Overridable(receiverTarget))
+                            {
+                                if (!ownership || !general || callee.TypeArgs.Length != 0 ||
+                                    world.AmbiguousStorage.Contains(DeclaringType(receiverTarget)) ||
+                                    callee.LocalOwner != receiverTarget.M && callee.ReferencedAssembly != Identity(receiverTarget.M))
+                                    throw Stop("open virtual dispatch to " + Short(callee.Key));
+                                var rule = world.ReceiverSlots.GetValueOrDefault(receiverTarget);
+                                if (rule == null || !rule.Declared && !rule.TrustingCallers.Contains(method))
+                                    throw Stop("open virtual dispatch to " + Short(callee.Key));
+                                if (rule.Problem != null) throw Stop(rule.Problem);
+                                if (!rule.Declared)
+                                    _receiverAssumptions.Add(new(method, pc, callee.Key,
+                                        Clause: "trusted receiver contract for " + callee.Key));
+                                OutsideObject receiverInputs = default;
+                                var inputsForSlot = new Lifetime[callee.Sig.ParameterTypes.Length + 1];
+                                for (int k = inputsForSlot.Length - 1; k >= 0; k--)
+                                {
+                                    var input = PopValue();
+                                    CheckOpen(input);
+                                    Whole(input.Life);
+                                    if (!input.Outside.Plain) receiverInputs = receiverInputs.Join(input.Outside);
+                                    inputsForSlot[k] = input.Life;
+                                }
+                                if (rule.Bodies.Count != 0)
+                                {
+                                    bool returnedNormally = false;
+                                    foreach (var bodyMethod in rule.Bodies)
+                                    {
+                                        RecordReceiver(bodyMethod);
+                                        var checkedBody = analysis.Invoke(bodyMethod, allocation, inputsForSlot, call, pc);
+                                        AfterHelper(receiverInputs, checkedBody.Effects);
+                                        returnedNormally |= checkedBody.Returns != Lifetime.None;
+                                    }
+                                    if (!returnedNormally) continue;
+                                }
+                                if (callee.Sig.ReturnType != "Void") values.Add(Lifetime.Outer);
+                                break;
+                            }
                             if (callee.MethodArgs.Length != 0 || !DirectHelperBody(callee, allowRefs: true))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
@@ -2179,6 +2231,9 @@ sealed partial class Proof
                         returned = (returned & (Origins | Lifetime.Row)) |
                             (contract.ReturnsLoan ? Lifetime.Loan : Lifetime.Shared);
                     }
+                    else if (sig.ReturnType == "String" && world.ReceiverBodies.Contains(method))
+                        // A string result cannot grant access to mutable receiver state.
+                        returned = Lifetime.Outer | (returned & Lifetime.Row);
                     else if (contract != default && (returned & Origins) != 0)
                         throw Escape("return of a tracked reference without [BorrowedFrom]");
                     call.ReturnsOwnedElements &= output.OwnsElements;

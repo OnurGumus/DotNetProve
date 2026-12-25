@@ -8,6 +8,8 @@ sealed partial class Module
     // an ORM's namespaced OwnedAttribute does not request a lifetime proof.
     public bool HasOwnership(MethodDefinitionHandle method) =>
         Has(R.GetMethodDefinition(method).GetCustomAttributes(), "CheckOwnershipAttribute", exact: true) ||
+        Has(R.GetMethodDefinition(method).GetCustomAttributes(), "BorrowedReceiverAttribute", exact: true) ||
+        Has(R.GetMethodDefinition(method).GetCustomAttributes(), "AssumeBorrowedReceiverAttribute", exact: true) ||
         HasOwnershipParameters(method);
 
     bool HasOwnershipParameters(MethodDefinitionHandle method)
@@ -244,8 +246,10 @@ sealed partial class Proof
     OwnershipContract OwnershipOf(MethodRef method)
     {
         if (_ownership.TryGetValue(method, out var known)) return known;
+        if (world.ReceiverWarnings.TryGetValue(method, out var warnings))
+            foreach (var warning in warnings) ContractWarnings.Add(new("PROVE012", 0, warning, method));
         var m = method.M;
-        if (!m.HasOwnership(method.H)) return _ownership[method] = ScopedHelper(method);
+        if (!m.HasOwnership(method.H) && !world.ReceiverBodies.Contains(method)) return _ownership[method] = ScopedHelper(method);
         if (ErasedBoundary() is { } problem) throw new Unsupported(problem);
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
