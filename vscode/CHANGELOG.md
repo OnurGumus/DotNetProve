@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+- Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
+
 ## 0.1.35
 
 - Bundle [DotNetProve 0.1.19](https://github.com/OnurGumus/DotNetProve/tree/v0.1.19), its MCP server and the updated agent skill.
