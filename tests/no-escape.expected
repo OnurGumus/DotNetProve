@@ -902,6 +902,84 @@ ok   SeparateSpanRefs (nint 32): proved
 ok   SeparateSpanRefs (nint 64): proved
 ok   CopiedSpanRef (nint 32): proved
 ok   CopiedSpanRef (nint 64): proved
+ok   Take (nint 32): proved
+ok   Take (nint 64): proved
+ok   Edit (nint 32): proved
+ok   Edit (nint 64): proved
+ok   Forward (nint 32): proved
+ok   Forward (nint 64): proved
+ok   Read (nint 32): proved
+ok   Read (nint 64): proved
+ok   View (nint 32): proved
+ok   View (nint 64): proved
+ok   Grow (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   Grow (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   GrowLocal (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   GrowLocal (nint 64): proved (does not check that every pooled array or disposable object is released)
+ok   StillLive (nint 32): proved
+ok   StillLive (nint 64): proved
+ok   ResetObject (nint 32): proved
+ok   ResetObject (nint 64): proved
+ok   Reset (nint 32): proved
+ok   Reset (nint 64): proved
+ok   ResetBox (nint 32): proved
+ok   ResetBox (nint 64): proved
+ok   Exchange (nint 32): proved
+ok   Exchange (nint 64): proved
+FAIL ReadAfterEdit (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ReferenceSlots::ReadAfterEdit IL_000d
+FAIL ReadAfterEdit (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ReferenceSlots::ReadAfterEdit IL_000d
+FAIL ReadAfterGrow (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ReferenceSlots::ReadAfterGrow IL_000d
+FAIL ReadAfterGrow (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ReferenceSlots::ReadAfterGrow IL_000d
+FAIL OldAlias (nint 32): [Ownership] possible use after move at ReferenceSlots::OldAlias IL_0008
+FAIL OldAlias (nint 64): [Ownership] possible use after move at ReferenceSlots::OldAlias IL_0008
+FAIL MissingReplacement (nint 32): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::MissingReplacement IL_0012
+FAIL MissingReplacement (nint 64): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::MissingReplacement IL_0012
+FAIL Empty (nint 32): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::Empty IL_0003
+FAIL Empty (nint 64): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::Empty IL_0003
+FAIL SharedWrite (nint 32): [Ownership] write through a shared borrow at ReferenceSlots::SharedWrite IL_0003
+FAIL SharedWrite (nint 64): [Ownership] write through a shared borrow at ReferenceSlots::SharedWrite IL_0003
+FAIL SharedRefill (nint 32): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::SharedRefill IL_0003
+FAIL SharedRefill (nint 64): [Ownership] [BorrowedMut] ref requires a live owner on every normal return at ReferenceSlots::SharedRefill IL_0003
+FAIL TwoOwners (nint 32): [Ownership] possible alias between a ref owner and another output at ReferenceSlots::TwoOwners IL_0004
+FAIL TwoOwners (nint 64): [Ownership] possible alias between a ref owner and another output at ReferenceSlots::TwoOwners IL_0004
+FAIL SameVariable (nint 32): [Ownership] possible alias in a mutable borrow at ReferenceSlots::SameVariable IL_0004
+FAIL SameVariable (nint 64): [Ownership] possible alias in a mutable borrow at ReferenceSlots::SameVariable IL_0004
+FAIL NoOwner (nint 32): [Ownership] [BorrowedMut] ref requires a live owner at ReferenceSlots::NoOwner IL_0002
+FAIL NoOwner (nint 64): [Ownership] [BorrowedMut] ref requires a live owner at ReferenceSlots::NoOwner IL_0002
+FAIL Duplicate (nint 32): [Ownership] possible alias between a ref owner and another output at ReferenceSlots::Duplicate IL_0002
+FAIL Duplicate (nint 64): [Ownership] possible alias between a ref owner and another output at ReferenceSlots::Duplicate IL_0002
+FAIL Interrupted (nint 32): [Ownership] possible use after move at ReferenceSlots::Interrupted IL_000a
+FAIL Interrupted (nint 64): [Ownership] possible use after move at ReferenceSlots::Interrupted IL_000a
+ok   Swap (nint 32): proved
+ok   Swap (nint 64): proved
+FAIL SwapSame (nint 32): [Ownership] possible alias in a mutable borrow at ReferenceSlots::SwapSame IL_0004
+FAIL SwapSame (nint 64): [Ownership] possible alias in a mutable borrow at ReferenceSlots::SwapSame IL_0004
+ok   SwapSeparate (nint 32): proved
+ok   SwapSeparate (nint 64): proved
+ok   Edit (nint 32): proved
+ok   Edit (nint 64): proved
+FAIL EditAlias (nint 32): [Ownership] possible alias in a mutable borrow at ReferenceSlots::EditAlias IL_0003
+FAIL EditAlias (nint 64): [Ownership] possible alias in a mutable borrow at ReferenceSlots::EditAlias IL_0003
+ok   EditSeparate (nint 32): proved
+ok   EditSeparate (nint 64): proved
+ok   InterruptedGrow (nint 32): proved (does not check that every pooled array or disposable object is released)
+ok   InterruptedGrow (nint 64): proved (does not check that every pooled array or disposable object is released)
+FAIL ReadInCatch (nint 32): [Ownership] possible use after move at ReferenceSlots::ReadInCatch IL_000b
+FAIL ReadInCatch (nint 64): [Ownership] possible use after move at ReferenceSlots::ReadInCatch IL_000b
+FAIL CopyToShared (nint 32): [Ownership] write through a shared borrow at ReferenceSlots::CopyToShared IL_0005
+FAIL CopyToShared (nint 64): [Ownership] write through a shared borrow at ReferenceSlots::CopyToShared IL_0005
+FAIL CopyObjects (nint 32): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyObjects IL_0003
+FAIL CopyObjects (nint 64): skipped: [Ownership] Array.Copy requires primitive arrays at ReferenceSlots::CopyObjects IL_0003
+FAIL OwnedRef (nint 32): skipped: [Owned] ref would leave the caller pointing to a moved object. Remove ref or return the new owner with [return: Owned]
+FAIL OwnedRef (nint 64): skipped: [Owned] ref would leave the caller pointing to a moved object. Remove ref or return the new owner with [return: Owned]
+FAIL WrongModifier (nint 32): skipped: use [BorrowedMut] ref or [Borrowed] in for an array or object variable
+FAIL WrongModifier (nint 64): skipped: use [BorrowedMut] ref or [Borrowed] in for an array or object variable
+FAIL RefResult (nint 32): skipped: ownership checks do not support ref returns
+FAIL RefResult (nint 64): skipped: ownership checks do not support ref returns
+FAIL RefLocal (nint 32): skipped: ownership checks require a direct ref argument
+FAIL RefLocal (nint 64): skipped: ownership checks require a direct ref argument
+FAIL FieldAddress (nint 32): skipped: [Ownership] unsupported instruction Ldflda at ReferenceSlots::FieldAddress IL_0001
+FAIL FieldAddress (nint 64): skipped: [Ownership] unsupported instruction Ldflda at ReferenceSlots::FieldAddress IL_0001
 ok   Count (nint 32): proved
 ok   Count (nint 64): proved
 ok   KeepCopy (nint 32): proved

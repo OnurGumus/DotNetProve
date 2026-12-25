@@ -129,7 +129,7 @@ sealed class OwnedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class OwnedElementsAttribute : Attribute;
 
-/// <summary>Lends exclusive write access to a reference or span. The callee cannot take ownership.</summary>
+/// <summary>Lends exclusive write access. A by-reference object or array variable may be replaced and must hold a live owner on normal return.</summary>
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class BorrowedMutAttribute : Attribute;
 

@@ -1732,7 +1732,7 @@ sealed partial class World
     // its key (for the calls handled by name), the type arguments of its
     // generic type (Span<T>'s T) and its own (Unsafe.Add<T>'s T), as written
     // at the call: they may name the caller's own (!!0).
-    Callee ResolveMethod(Module m, EntityHandle token)
+    internal Callee ResolveMethod(Module m, EntityHandle token)
     {
         string[] methodArgs = [];
         if (token.Kind == HandleKind.MethodSpecification)

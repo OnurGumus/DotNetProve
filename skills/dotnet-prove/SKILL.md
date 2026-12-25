@@ -86,6 +86,8 @@ caller, including saved aliases and any returned view.
 | --- | --- |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
+| Replace an owned array or object and restore a live owner on normal return | `[BorrowedMut] ref` on a direct variable |
+| Read an array or object passed by readonly reference | `[Borrowed] in` |
 | Pass a number by `ref`, `out`, `in` or `ref readonly` | No attribute. The modifier gives exclusive or read-only access |
 | Take ownership and invalidate the caller's old aliases | `[Owned]` on the parameter |
 | Give the caller a fresh object or transfer a live owner back | `[return: Owned]` |

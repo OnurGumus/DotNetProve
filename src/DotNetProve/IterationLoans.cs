@@ -64,7 +64,8 @@ sealed partial class Proof
     // -1 means that it is not known which reference this is.
     readonly record struct ScopeValue(Lifetime Life, IterationWindow? Window = null, KnownSequence Sequence = KnownSequence.Unknown,
         TableFacts Table = TableFacts.Unknown, bool OwnsElements = false, OutsideObject Outside = default, bool Null = false,
-        bool MaybeNull = false, bool True = false, bool Reserved = false, int Identity = -1, int Test = 0)
+        bool MaybeNull = false, bool True = false, bool Reserved = false, int Identity = -1, int Test = 0,
+        int? SlotAddress = null, bool ScalarArray = false)
     {
         // Null, or zero, on every path so far. It adds nothing to what another
         // path stored except MaybeNull. True is a comparison that holds on
@@ -81,7 +82,9 @@ sealed partial class Proof
             Window is { } loop && OwnershipRules.LeavesIteration(loop.Header, loop.Last, target)
                 ? this with { Window = IterationWindow.Ended } : this;
 
-        public ScopeValue Join(ScopeValue other) => Null && other.Null ? this
+        public ScopeValue Join(ScopeValue other) => SlotAddress != other.SlotAddress
+            ? throw new Unsupported("ownership checks require a direct ref argument")
+            : Null && other.Null ? this
             : Null ? other with { MaybeNull = true, True = false, Test = Test == other.Test ? Test : 0 }
             : other.Null ? this with { MaybeNull = true, True = false, Test = Test == other.Test ? Test : 0 } :
             new(Life | other.Life, IterationWindow.Intersect(Window, other.Window),
@@ -89,7 +92,8 @@ sealed partial class Proof
                 (TableFacts)OwnershipRules.MeetTableFacts((int)Table, (int)other.Table, returning: false),
                 OwnsElements && other.OwnsElements, Outside.Join(other.Outside),
                 MaybeNull: MaybeNull || other.MaybeNull, True: True && other.True,
-                Test: Test == other.Test ? Test : 0, Reserved: Reserved && other.Reserved, Identity: Identity == other.Identity ? Identity : -1);
+                Test: Test == other.Test ? Test : 0, Reserved: Reserved && other.Reserved, Identity: Identity == other.Identity ? Identity : -1,
+                SlotAddress: SlotAddress, ScalarArray: ScalarArray && other.ScalarArray);
     }
 
     const string SpanEnumerator = "System.Span`1::GetEnumerator()System.Span`1/Enumerator<!0>";

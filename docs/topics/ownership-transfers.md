@@ -41,7 +41,7 @@ You write these rules as attributes:
 | [`[OwnedElements]`](../how-to/own-queue-items.md) | Require independent mutable entries on an owned or mutably borrowed queue or stack. |
 | `[return: Owned]` | Hand the caller a fresh array or a live owner on every normal return. |
 | `[Borrowed]` | Read the reference without writing through it, moving it or storing it. |
-| `[BorrowedMut]` | Lend exclusive write access for this call. The callee, meaning the method being called, can lend it again, but cannot move or store it. |
+| `[BorrowedMut]` by value | Lend exclusive write access for this call. The callee, meaning the method being called, can lend it again, but cannot move or store it. |
 | `[return: BorrowedFrom(nameof(data))]` | Return a shared view of the named input or one of its children. A move, write or mutable loan invalidates earlier views. |
 | `[return: BorrowedMutFrom(nameof(box))]` | Return a writable view of a mutable input or its owned field. Finish using it before accessing the parent again. |
 | `[CheckOwnership]` | Check a caller whose signature has no ownership markers. A marked signature already starts a check. |
@@ -603,6 +603,44 @@ These cases are skipped:
 Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the
 [F# tests](../../tests/no-escape-fsharp/Rows.fs).
 
+## Replace an array or object by reference
+
+```csharp
+static void Grow([BorrowedMut] ref byte[] buffer)
+{
+    var bigger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+    Array.Copy(buffer, bigger, buffer.Length);
+    ArrayPool<byte>.Shared.Return(buffer);
+    buffer = bigger;
+}
+
+static int Read([Borrowed] in byte[] data) => data.Length;
+```
+
+Pass a variable you own directly to `Grow(ref buffer)`. The method can edit
+the array, replace it or move the old array out. Every normal return must
+leave a live owner in the variable, independent of any other output. Remove
+`buffer = bigger;` and the check fails because the pool took the old array.
+A catch block cannot count on the replacement if the call throws.
+
+Use the variable again after the call. Reading a view saved before `Grow`
+fails with `possible use of a borrow after a write or mutable borrow`, even
+if the callee only edits the contents. Take a new view after the call.
+`Read(in buffer)` leaves earlier shared views valid. It may neither replace
+the array nor write its elements.
+
+The same rules apply to supported class instances. For a one-way transfer,
+remove `ref` and use `[Owned]`. For a replacement by value, return the new
+owner with `[return: Owned]`. An `[Owned] ref` parameter would leave the
+caller pointing to a moved object, so the checker rejects that signature.
+
+The [examples](../../tests/no-escape/ReferenceSlots.cs) use local variables
+and parameters. Object and array `ref` locals, field addresses, `ref` returns,
+`out` parameters and views returned from a replaceable parameter remain
+unsupported. The ownership check models the three- and five-argument
+`Array.Copy` overloads with 32-bit indices for primitive arrays. Check
+bounds, sizes and whether every rental is released separately.
+
 ## Pass a number by reference
 
 `ref`, `out`, `in` and `ref readonly` parameters that hold a number, `bool` or
@@ -631,8 +669,8 @@ address again makes a second reference, and writing through one ends the other.
 `scoped` stops a reference from escaping. It doesn't change the access, so a
 `scoped ref` still needs exclusive access.
 
-These still leave the check open: returning a reference, a reference to an object
-or struct variable, a static field, and framework methods such as `int.TryParse`.
+Returning a reference, taking the address of a struct variable or static field,
+and calling framework methods such as `int.TryParse` still leave the check open.
 
 ## Keep F# calls visible
 

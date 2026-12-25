@@ -117,15 +117,18 @@ sealed partial class Proof
 
     readonly record struct OwnershipContract(Lifetime Owned, Lifetime Mutable, Lifetime Borrowed,
         Lifetime Spans, Lifetime DefaultTables, Lifetime OwnedElements, Lifetime Returns,
-        bool ReturnsOwner, bool ReturnsLoan, bool ReturnsSpan, bool Checked = true, Lifetime InferMutable = 0)
+        bool ReturnsOwner, bool ReturnsLoan, bool ReturnsSpan, bool Checked = true, Lifetime InferMutable = 0,
+        Lifetime ReferenceSlots = 0)
     {
+        public bool TakesSlot(int slot) => ReferenceSlots != 0 && (ReferenceSlots & Origin(slot)) != 0;
         public bool NeedsOwnedElements(int slot) => OwnedElements != 0 && (OwnedElements & Origin(slot)) != 0;
         public bool NeedsDefaultTable(int slot) =>
             DefaultTables != 0 && (DefaultTables & Origin(slot)) != 0;
         public bool RequiresOwner(int slot) => Owned != 0 && (Owned & Origin(slot)) != 0;
         public bool RequiresMutable(int slot) => Mutable != 0 && (Mutable & Origin(slot)) != 0;
         public bool AllowsExclusive(Lifetime value, bool move) =>
-            OwnershipRules.CanTakeExclusive((ulong)value, (ulong)Mutable, move);
+            // A ref loan can move its contents, subject to the return check.
+            OwnershipRules.CanTakeExclusive((ulong)value, (ulong)(Mutable & ~ReferenceSlots), move);
         public bool TakesSpan(int slot) => Spans != 0 && (Spans & Origin(slot)) != 0;
         public bool Lends(int slot) => Borrowed != 0 && (Borrowed & Origin(slot)) != 0;
         public bool Names(int slot) => Returns != 0 && (Returns & Origin(slot)) != 0;
@@ -238,6 +241,8 @@ sealed partial class Proof
         int offset = sig.Header.IsInstance ? 1 : 0;
         Lifetime owned = 0, mutable = 0, borrowed = 0, spans = 0, defaults = 0, elements = 0, returns = 0;
         bool returnsOwner = false, returnsLoan = false, returnsSpan = false;
+        Lifetime referenceSlots = 0;
+        if (sig.ReturnType.EndsWith('&')) throw new Unsupported("ownership checks do not support ref returns");
         bool Reference(string type) => !type.EndsWith('&') && OwnershipReference(type);
         bool ExclusiveType(string type) => type is not ("String" or "System.String") && Reference(type);
         var sources = new Dictionary<string, Lifetime>(StringComparer.Ordinal);
@@ -283,7 +288,18 @@ sealed partial class Proof
                         throw new Unsupported("a ref or out number takes [BorrowedMut], and an in or ref readonly number takes [Borrowed]");
                     continue; // the modifier already grants this access
                 }
-                if (ScalarSpan(type))
+                if (type.EndsWith('&'))
+                {
+                    if (take)
+                        throw new Unsupported("[Owned] ref would leave the caller pointing to a moved object. Remove ref or return the new owner with [return: Owned]");
+                    if (p.Attributes.HasFlag(ParameterAttributes.Out) || edit == ReadOnlyRef(m, p))
+                        throw new Unsupported("use [BorrowedMut] ref or [Borrowed] in for an array or object variable");
+                    if (!(lend ? Reference(type[..^1]) : ExclusiveType(type[..^1])))
+                        throw new Unsupported("unsupported ownership parameter " + (edit ? "ref " : "in ") + type[..^1] +
+                            ". Remove ref or return the new owner with [return: Owned]");
+                    referenceSlots |= id;
+                }
+                else if (ScalarSpan(type))
                 {
                     if (take || edit && !type.StartsWith("System.Span`1<", StringComparison.Ordinal))
                         throw new Unsupported("only a writable Span<T> can take a mutable loan, and spans cannot take ownership");
@@ -341,6 +357,12 @@ sealed partial class Proof
         for (int j = 0; j < sig.ParameterTypes.Length; j++)
         {
             var type = sig.ParameterTypes[j];
+            if (type.EndsWith('&') && !ScalarRef(type))
+            {
+                if ((referenceSlots & Origin(j + offset)) == 0)
+                    throw new Unsupported("a reference variable requires [BorrowedMut] ref or [Borrowed] in");
+                continue;
+            }
             if (ScalarSpan(type)) spans |= Origin(j + offset);
             else if (ScalarRef(type) || !ArenaHandle(type) && !OwnershipReference(type)) continue;
             borrowed |= Origin(j + offset) & ~(owned | mutable);
@@ -356,7 +378,10 @@ sealed partial class Proof
                 throw new Unsupported("[BorrowedMutFrom] needs a [BorrowedMut] parameter named " + name);
             returns |= id;
         }
-        return _ownership[method] = new(owned, mutable, borrowed, spans, defaults, elements, returns, returnsOwner, returnsLoan, returnsSpan);
+        if ((returns & mutable & referenceSlots) != 0)
+            throw new Unsupported("returning a view from a replaceable ref parameter");
+        return _ownership[method] = new(owned, mutable, borrowed, spans, defaults, elements, returns,
+            returnsOwner, returnsLoan, returnsSpan, ReferenceSlots: referenceSlots);
     }
 
     // Accept a field permission only from the actual local definition.

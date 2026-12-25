@@ -48,6 +48,12 @@ The checker follows the body and propagates mutable loans through calls.
 A scoped parameter alone selects no check. Keep explicit borrow contracts
 for returned views and for independently checked methods.
 
+For [array and object variables](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#replace-an-array-or-object-by-reference),
+use `[BorrowedMut] ref` for a caller-owned variable or `[Borrowed] in` to read.
+Test a missing replacement after a move on one normal path, a view saved before
+the call and a fresh read after it. Do not rely on a replacement after a throw.
+Keep ref locals, ref returns and field addresses out of these calls.
+
 ## Pools, streams and exception handlers
 
 For [pooled arrays](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#rent-an-array-and-give-it-back),
