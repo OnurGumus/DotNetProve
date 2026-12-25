@@ -41,7 +41,10 @@ You write these rules as attributes:
 | [`[OwnedElements]`](../how-to/own-queue-items.md) | Require independent mutable entries on an owned or mutably borrowed queue or stack. |
 | `[return: Owned]` | Hand the caller a fresh array or a live owner on every normal return. |
 | `[Borrowed]` | Read the reference without writing through it, moving it or storing it. |
-| `[BorrowedMut]` | Lend exclusive write access for this call. The callee, meaning the method being called, can lend it again, but cannot move or store it. |
+| [`[BorrowedReceiver]`](#borrow-the-receiver-of-an-interface-or-virtual-call) | Check that implementations only read the receiver and its mutable children. |
+| [`[AssumeBorrowedReceiver]`](#trust-one-external-overload) | Trust an external method at calls from this caller. The result is conditional. |
+| [`[BorrowedMut] ref`](#replace-an-array-or-object-by-reference) | Lend an owned variable and require a live owner on every normal return. |
+| `[BorrowedMut]` by value | Lend exclusive write access for this call. The callee, meaning the method being called, can lend it again, but cannot move or store it. |
 | `[return: BorrowedFrom(nameof(data))]` | Return a shared view of the named input or one of its children. A move, write or mutable loan invalidates earlier views. |
 | `[return: BorrowedMutFrom(nameof(box))]` | Return a writable view of a mutable input or its owned field. Finish using it before accessing the parent again. |
 | `[CheckOwnership]` | Check a caller whose signature has no ownership markers. A marked signature already starts a check. |
@@ -603,6 +606,118 @@ These cases are skipped:
 Try the [C# tests](../../tests/no-escape/HandlerLoans.cs) and the
 [F# tests](../../tests/no-escape-fsharp/Rows.fs).
 
+## Borrow the receiver of an interface or virtual call
+
+```csharp
+public interface ICfg
+{
+    [BorrowedReceiver] int Get();
+}
+
+sealed class DefaultCfg : ICfg
+{
+    public int Get() => 3;
+}
+
+static int ReadConfig([Borrowed] ICfg cfg) => cfg.Get();
+```
+
+The **receiver** is the object to the left of the dot, here `cfg`.
+The promise applies to the implementation's `this` and the mutable objects
+reachable through it. The method must neither write to them, retain them
+nor transfer them. For a virtual property or indexer put the attribute on
+the accessor, as in `public virtual int Limit { [BorrowedReceiver] get => 3; }`.
+A getter that caches a computed result in an instance field fails because
+it writes to the receiver. A getter without a promise gets no special treatment.
+
+A successful `ReadConfig` check lists `DefaultCfg::Get`. The checker follows
+the matching implementations in the loaded assemblies, including explicit
+implementations, inherited methods and overrides, even with `--only ReadConfig`.
+Look for `receiver implementations checked` in the text report or
+`checkedReceivers` in JSON. As with [interface contracts](type-contracts.md#interfaces-in-another-dll),
+a public interface can also have implementations outside those assemblies.
+The result gives no guarantee for those. Check each assembly containing
+implementations and verify that the expected bodies are listed.
+If a loaded class inherits the interface implementation through a missing
+base class, the checker skips the call. Pass the base class assembly with
+`--ref` so the checker can follow the override, even when the derived
+class also comes from a referenced assembly.
+
+Use non-generic instance methods on classes or interfaces. Parameters may
+be primitive scalars or strings. Results may also be `void`. A declared
+promise without a known implementation, an unresolved override, a default
+interface body or a mutable reference result leaves the check open.
+See the [C# calls](../../tests/no-escape/ReceiverLoans.cs) and the
+[F# calls](../../tests/no-escape-fsharp/Rows.fs). In F#, put
+`[<BorrowedReceiver>]` on the abstract member and keep the caller visible
+with `MethodImplOptions.NoInlining` as described [below](#keep-f-calls-visible).
+
+### Trust one external overload
+
+```csharp
+[AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]
+static string? ReadRetries([Borrowed] IConfiguration config) =>
+    config["Api:Retries"];
+```
+
+This [.NET 11 example](../../tests/ownership-configuration/Program.cs) uses
+`Microsoft.Extensions.Configuration`. Pass the matching
+`Microsoft.Extensions.Configuration.Abstractions.dll` with `--ref` if the
+checker cannot find it. Trust this promise only if you have established
+it for the providers your application uses.
+
+The attribute names the declaring type, the compiled method name and
+every parameter type in order. It applies only to calls in the annotated
+method. The result and proofs relying on it are **conditional**. Available
+implementations are still checked. A write in one of them fails. A typo
+or a nonexistent overload produces `PROVE012`. An assignment such as
+`config["Api:Retries"] = "9"` calls `set_Item` and stays skipped.
+
+`AssumeContract` describes values. It grants no permission to borrow a
+receiver. A receiver promise says nothing about the value returned.
+
+## Replace an array or object by reference
+
+```csharp
+static void Grow([BorrowedMut] ref byte[] buffer)
+{
+    var bigger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2);
+    Array.Copy(buffer, bigger, buffer.Length);
+    ArrayPool<byte>.Shared.Return(buffer);
+    buffer = bigger;
+}
+
+static int Read([Borrowed] in byte[] data) => data.Length;
+```
+
+Pass a variable you own directly to `Grow(ref buffer)`. The method can edit
+the array, replace it or move the old array out. Every normal return must
+leave a live owner in the variable, independent of any other output. Remove
+`buffer = bigger;` and the check fails because the pool took the old array.
+A catch block cannot count on the replacement if the call throws.
+
+Use the variable again after the call. Reading a view saved before `Grow`
+fails with `possible use of a borrow after a write or mutable borrow`, even
+if the callee only edits the contents. Take a new view after the call.
+`Read(in buffer)` leaves earlier shared views valid. It may neither replace
+the array nor write its elements.
+
+The same rules apply to supported class instances. For a one-way transfer,
+remove `ref` and use `[Owned]`. For a replacement by value, return the new
+owner with `[return: Owned]`. An `[Owned] ref` parameter would leave the
+caller pointing to a moved object, so the checker rejects that signature.
+
+The [examples](../../tests/no-escape/ReferenceSlots.cs) use local variables
+and parameters. Object and array `ref` locals, field addresses, `ref` returns,
+`out` parameters and views returned from a replaceable parameter remain
+unsupported. The ownership check models the three- and five-argument
+`Array.Copy` overloads with 32-bit indices for primitive arrays. A helper
+returning an owned or borrowed `byte[]` can supply the source. The destination
+must be writable. After a `ref object` call the variable may hold a reference
+array, so a copy using that variable stays skipped. Use `ref byte[]` when the
+replacement must be a byte array. Check bounds, sizes and whether every
+rental is released separately.
+
 ## Pass a number by reference
 
 `ref`, `out`, `in` and `ref readonly` parameters that hold a number, `bool` or
@@ -631,8 +746,8 @@ address again makes a second reference, and writing through one ends the other.
 `scoped` stops a reference from escaping. It doesn't change the access, so a
 `scoped ref` still needs exclusive access.
 
-These still leave the check open: returning a reference, a reference to an object
-or struct variable, a static field, and framework methods such as `int.TryParse`.
+Returning a reference, taking the address of a struct variable or static field,
+and calling framework methods such as `int.TryParse` still leave the check open.
 
 ## Keep F# calls visible
 
@@ -727,6 +842,15 @@ unmarked helper allocates for itself, and a source that might be null.
 
 To fix this, mark the method that creates the object `[return: Owned]` if it really
 hands ownership to its caller, or mark the helper's signature.
+
+### Missing parameter types
+
+If an ownership parameter type lives in a library the checker could not find,
+pass its DLL with `--ref`. For example, `IConfiguration` needs
+`Microsoft.Extensions.Configuration.Abstractions.dll`. Use the version for the
+target framework, even if the runtime keeps it in a shared framework directory.
+Loading the type lets the checker inspect its signature. It gives no permission
+to assume a getter is read-only.
 
 ### Writes in unmarked helpers
 

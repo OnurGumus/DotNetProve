@@ -1,5 +1,6 @@
 static class ReferenceAssemblyInputs
 {
+    static void BorrowShape([Borrowed] Shape shape) { }
     [ProveFails("returns false")] static bool ShapeNull(Shape? s) => s is null;
     [ProveFails("returns false")] static bool ShapeNonNull(Shape s, int k) => k != 3;
     [ProveFails("returns false")] static bool FriendNull(Item? item) => item is null;

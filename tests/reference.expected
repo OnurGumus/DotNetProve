@@ -1,3 +1,4 @@
+ok   BorrowShape (nint 64): proved
 ok   ShapeNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::ShapeNull when s = { }
 ok   ShapeNonNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::ShapeNonNull when k = 3 (0x3), s = { }
 ok   FriendNull (nint 64): fails, as it must: returns false at ReferenceAssemblyInputs::FriendNull when item = { }

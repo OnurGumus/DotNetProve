@@ -727,3 +727,23 @@ let addToShared ([<Borrowed>] data: int[]) = addTo &data[0] 1
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let addSameElement ([<BorrowedMut>] data: int[]) = addBoth &data[0] &data[0]
+
+type IConfig =
+    [<BorrowedReceiver>]
+    abstract member Get : unit -> int
+
+type ExampleConfig() =
+    interface IConfig with member _.Get() = 3
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readConfig ([<Borrowed>] config: IConfig) = config.Get()
+
+type IExternal =
+    abstract member Lookup : string -> int
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<AssumeBorrowedReceiver(typeof<IExternal>, "Lookup", typeof<string>)>]
+let lookup ([<Borrowed>] config: IExternal) = config.Lookup("key")
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let untrustedLookup ([<Borrowed>] config: IExternal) = config.Lookup("key")

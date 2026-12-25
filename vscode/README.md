@@ -415,7 +415,7 @@ Reads use the latest completed saved check. They never start a build, run Z3 or 
 
 For unsaved edits the extension builds temporary copies in VS Code workspace storage and removes them when the check finishes or is cancelled. Your editor stays unsaved. The file must already belong to a project. Save changes to project files and build settings before checking them. To run checks only on saved files, turn off **DotNetProve › Live Checking**.
 
-DotNetProve looks for contract calls, proof attributes and projects defining `CONTRACTS_FULL`. It associates source files with the closest matching project directory and tracks compiled inputs from referenced projects after the first build.
+DotNetProve looks for contract calls, proof attributes and projects defining `CONTRACTS_FULL`. Any ownership marker on its own selects a project, including a marker on a return value. Adding the attribute definitions in `Prove.cs` alone leaves the project idle. DotNetProve associates source files with the closest matching project directory and tracks compiled inputs from referenced projects after the first build.
 
 On a fresh project, DotNetProve runs `dotnet restore` if `obj/project.assets.json` is missing. This gives Ionide and other language services the references they need. Subsequent checks skip this step while the file exists.
 

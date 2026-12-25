@@ -1,5 +1,12 @@
 # Release notes
 
+## Unreleased
+
+- Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
+- Check direct `[BorrowedMut] ref` and `[Borrowed] in` calls on arrays and objects. Detect stale views and missing replacements, including when a helper copies a primitive array and returns it to the pool. `Array.Copy` recognizes primitive arrays returned by helpers and skips uncertain replacements through `ref object`.
+- Name the missing assembly and suggest `--ref` when the checker cannot load an ownership parameter type.
+- Check `[BorrowedReceiver]` on interface and virtual methods, including getters. Reports list the implementations checked. A missing base assembly that could hide an override leaves the check open. A caller using `[AssumeBorrowedReceiver]` gets a conditional proof, and unmatched overloads produce `PROVE012`.
+
 ## 0.1.35
 
 - Bundle [DotNetProve 0.1.19](https://github.com/OnurGumus/DotNetProve/tree/v0.1.19), its MCP server and the updated agent skill.

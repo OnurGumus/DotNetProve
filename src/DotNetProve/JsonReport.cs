@@ -22,6 +22,7 @@ static class JsonReport
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
+        checkedReceivers = d.Result == "proved" && d.CheckedReceivers.Count > 0 ? d.CheckedReceivers.Order(StringComparer.Ordinal).ToArray() : null,
         opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
         assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, contract = (string?)null, message = (string?)null, origin = (string?)null, source = (object?)null })
             .Concat(d.Trusted.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => new
@@ -30,7 +31,11 @@ static class JsonReport
             }))
             .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
             {
-                kind = a.Native ? "nativeRuntime" : a.Clause == "Assume" ? "assume" : a.Clause.StartsWith("normal return of ", StringComparison.Ordinal) ? "normalReturn" : "requires", method = a.Method.Key, contract = a.Native ? a.Clause : null, message = a.Message.Length == 0 ? null : a.Message,
+                kind = a.Native ? "nativeRuntime" :
+                    a.Clause.StartsWith("trusted receiver contract for ", StringComparison.Ordinal) ? "borrowedReceiver" :
+                    a.Clause == "Assume" ? "assume" :
+                    a.Clause.StartsWith("normal return of ", StringComparison.Ordinal) ? "normalReturn" : "requires",
+                method = a.Method.Key, contract = a.Native ? a.Clause : null, message = a.Message.Length == 0 ? null : a.Message,
                 origin = a.Native ? null : (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :

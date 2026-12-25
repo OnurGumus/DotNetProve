@@ -76,6 +76,7 @@ Each entry in `checks`:
 | `problems` | Counterexample values, histories and source locations. |
 | `diagnostics` | Warnings, including unreachable assertions. |
 | `witness` | For a [reachability check](../business-rules.md#finding-a-reachable-state), the history that reaches the state. |
+| `checkedReceivers` | Assembly names and signatures of implementations checked for a [receiver promise](../topics/ownership-transfers.md#borrow-the-receiver-of-an-interface-or-virtual-call), when applicable. |
 | `assumptions` | What the proof takes on trust. See [assumptions](#assumptions). |
 | `opaqueAssumptions` | The signatures of [opaque helpers](fsharp.md#opaque-deterministic-helpers) that the proof makes an assumption about. |
 | `explanations` | The path to a failure. See [counterexamples](#counterexamples-and-source-locations). |
@@ -113,7 +114,7 @@ unrolling. It does not establish nontermination.
 
 The `assumptions` array lists each opaque helper, each
 [`Assume` taken on trust](../topics/assumptions.md) and each
-[trusted contract](../topics/trusted-contracts.md). [Shims](../topics/shims.md)
+[trusted contract](../topics/trusted-contracts.md), including [receiver assumptions](../topics/ownership-transfers.md#trust-one-external-overload). [Shims](../topics/shims.md)
 stay in the top-level `shims` array.
 
 A `refuted` check can include `nativeRuntime` entries. These contracts supply
@@ -122,10 +123,10 @@ appear only on proofs.
 
 | Field | Contents |
 | --- | --- |
-| `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `opaqueDeterministic` or `trustedContract`. A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
+| `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `opaqueDeterministic`, `borrowedReceiver` or `trustedContract`. A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
 | `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
 | `contract` | For `nativeRuntime`, the name of the assumed guarantee. For `trustedContract`, the method that describes the real one. Its position is in `source`. |
-| `source`, `message` | For `assume`, `requires` and `nativeRuntime`, the source position and any message. |
+| `source`, `message` | For `assume`, `requires` and `nativeRuntime`, the source position and any message. For `borrowedReceiver`, the call site and trusted overload. |
 | `origin` | For `assume` and `requires`: `written`, `inlined` for a copy of an F# helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](../topics/assumptions.md#copied-f-helpers). A `requires` entry always has an `unknown` origin. |
 
 ### Statuses
@@ -254,7 +255,7 @@ All codes:
 | `PROVE009` | Error | The solver could not establish whether this decision rule can match. The proof is skipped. |
 | `PROVE010` | Warning | The results are conditional on [proof shims](../topics/shims.md). |
 | `PROVE011` | Warning | No execution reaching this [trusted `Assume`](../topics/assumptions.md) can satisfy it. |
-| `PROVE012` | Warning | A matching [trusted contract](../topics/trusted-contracts.md#include-the-namespace) omitted the namespace and did not apply to this call. |
+| `PROVE012` | Warning | A matching [trusted contract](../topics/trusted-contracts.md#include-the-namespace) omitted the namespace and did not apply to this call, or `AssumeBorrowedReceiver` could not match the specified overload. |
 
 Codes 004 to 009 come from the [vacuous proof checks](../topics/spec-strength.md#checking-for-vacuous-proofs),
 which run automatically. A vacuous proof is one that would pass only because its

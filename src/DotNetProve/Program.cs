@@ -246,7 +246,7 @@ world.ZeroDotnetDirectory = zeroDotnetDir;
 world.ZeroTargets = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_TARGETS") : null;
 int failures = 0, ran = 0;
 var probe = new Proof(world, 64);
-try { probe.BindInterfaces(); }
+try { probe.BindInterfaces(); probe.BindReceiverContracts(); }
 catch (Exception e) when (e is Unsupported or BadImageFormatException)
 {
     Console.Error.WriteLine("Cannot bind interface contracts: " + e.Message);
@@ -337,6 +337,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var relies = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
     var assumed = new TrustedAssumes();
+    var checkedReceivers = new HashSet<string>();
     var contractWarnings = new HashSet<ProofDiagnostic>();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
@@ -371,6 +372,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 relies.UnionWith(proof.Relies);
                 contractWarnings.UnionWith(proof.ContractWarnings);
                 checks.UnionWith(proof.InterfaceChecks);
+                checkedReceivers.UnionWith(proof.CheckedReceivers);
                 foreach (string type in proof.AssumesInitialized)
                     if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
                 if (proof.AssumesInvariant.Count != 0) checks.UnionWith(unknownWriters);
@@ -492,7 +494,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen };
+        { Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -589,6 +591,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute") && !specs.HasAttribute(h, "AssumeContractAttribute")
+        && !world.ReceiverBodies.Contains(implementation)
         && !boundaries.Contains(h) && !specs.HasOwnership(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
         && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h)
         && callers?.ContainsKey(implementation) != true && !(options.Infer && Proof.CanInfer(specs, h)))
@@ -781,6 +784,8 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
         result += $" (equivalent to {reference})";
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DeterministicAttribute"))
         result += " (deterministic)";
+    if (result.StartsWith("proved") && d.CheckedReceivers.Count > 0)
+        result += " (receiver implementations checked: " + string.Join(", ", d.CheckedReceivers.Order(StringComparer.Ordinal)) + ")";
     if (result.StartsWith("proved") && d.ReleaseOpen)
         result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
@@ -957,6 +962,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
     public bool ReleaseOpen { get; init; }
+    public HashSet<string> CheckedReceivers { get; init; } = [];
 }
 
 sealed class Unsupported(string message) : Exception(message);
@@ -1741,7 +1747,7 @@ sealed partial class World
     // its key (for the calls handled by name), the type arguments of its
     // generic type (Span<T>'s T) and its own (Unsafe.Add<T>'s T), as written
     // at the call: they may name the caller's own (!!0).
-    Callee ResolveMethod(Module m, EntityHandle token)
+    internal Callee ResolveMethod(Module m, EntityHandle token)
     {
         string[] methodArgs = [];
         if (token.Kind == HandleKind.MethodSpecification)
@@ -2536,7 +2542,7 @@ sealed partial class Proof
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
         var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
-        bool ownership = m.HasOwnership(h);
+        bool ownership = m.HasOwnership(h) || world.ReceiverBodies.Contains(self);
         if (ownership && (reach || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "StateMachineAttribute")))
             throw new Unsupported("check ownership separately from concurrency and state machines");
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
@@ -2546,6 +2552,20 @@ sealed partial class Proof
         }
         if (Explain && Primitive(sig.ReturnType) is "Int32" or "UInt32" or "Int64" or "UInt64" or "IntPtr" or "UIntPtr" or "Boolean")
             _returnType = SlotOf(sig.ReturnType);
+        if (md.RelativeVirtualAddress == 0 && world.ReceiverSlots.GetValueOrDefault(self)?.Declared == true &&
+            md.Attributes.HasFlag(MethodAttributes.Abstract))
+        {
+            // This proves the receiver obligation only. There is no body
+            // here on which to check any independent method promises.
+            if (trial != Trial.None || TypedThrows || m.RequiresPurity(h) ||
+                new[] { "Prove", "ProveFails", "NoThrow", "NoEscape", "NoOverflow", "Deterministic",
+                    "NoAlloc", "EquivalentTo", "DecisionTable", "AssumeContract", "CheckOwnership" }
+                    .Any(name => m.HasAttribute(h, name + "Attribute")))
+                throw new Unsupported("additional proof obligations on an abstract [BorrowedReceiver] method");
+            OwnershipOf(self);
+            CheckObjectScopes(self, md, requireScope: false);
+            return;
+        }
         if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body: " + self.Key);
         if (m.FindAttribute(h, reach ? "ReachableAttribute" : "StateMachineAttribute") is { } machine)
         {
@@ -5323,7 +5343,7 @@ sealed partial class Proof
                 foreach (var ih in td.GetMethodImplementations())
                 {
                     var impl = dm.R.GetMethodImplementation(ih);
-                    string slot = world.Resolve(dm, impl.MethodDeclaration).Key;
+                    string slot = world.ResolveMethod(dm, impl.MethodDeclaration).Key;
                     if (slot == current.Key || slot == callee.Key)
                         next = world.Resolve(dm, impl.MethodBody) with { MethodArgs = callee.MethodArgs };
                 }
@@ -5366,7 +5386,7 @@ sealed partial class Proof
             foreach (var ih in td.GetMethodImplementations())
             {
                 var impl = dm.R.GetMethodImplementation(ih);
-                if (world.Resolve(dm, impl.MethodDeclaration).Key == callee.Key)
+                if (world.ResolveMethod(dm, impl.MethodDeclaration).Key == callee.Key)
                     return Slot(world.Resolve(dm, impl.MethodBody) with { MethodArgs = callee.MethodArgs });
             }
             if (td.GetInterfaceImplementations().Any(ii => dm.TypeName(dm.R.GetInterfaceImplementation(ii).Interface) == declared))
@@ -5383,7 +5403,7 @@ sealed partial class Proof
                         foreach (var ih in bm.R.GetTypeDefinition(bh).GetMethodImplementations())
                         {
                             var impl = bm.R.GetMethodImplementation(ih);
-                            if (world.Resolve(bm, impl.MethodDeclaration).Key == callee.Key)
+                            if (world.ResolveMethod(bm, impl.MethodDeclaration).Key == callee.Key)
                                 return Slot(world.Resolve(bm, impl.MethodBody) with { MethodArgs = callee.MethodArgs });
                         }
                     // Implicitly, only a public virtual method implements it

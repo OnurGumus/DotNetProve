@@ -59,11 +59,20 @@ sealed partial class Proof
     sealed class ScopeOrigins(int parameters)
     {
         readonly Dictionary<int, Lifetime> sites = new();
+        readonly Dictionary<(int Pc, int Parameter), Lifetime> replacements = new();
         readonly Dictionary<Place, Lifetime> children = new();
         readonly HashSet<Lifetime> fresh = new();
         readonly Dictionary<ArrayRange, Lifetime> ranges = new();
         Lifetime rangeBits;
-        Lifetime Next() => Origin(parameters + sites.Count + children.Count + ranges.Count);
+        Lifetime Next() => Origin(parameters + sites.Count + replacements.Count + children.Count + ranges.Count);
+
+        // Each normal ref output is independent of the result and other outputs.
+        public Lifetime Replacement(int pc, int parameter)
+        {
+            var key = (pc, parameter);
+            if (!replacements.TryGetValue(key, out var id)) replacements[key] = id = Next();
+            return id;
+        }
 
         public bool HasRange(Lifetime value) => (value & rangeBits) != 0;
         public bool IsRange(Lifetime value) =>

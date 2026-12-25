@@ -121,6 +121,19 @@ sealed class EquivalentToAttribute(string reference) : Attribute
 [AttributeUsage(AttributeTargets.Method)]
 sealed class CheckOwnershipAttribute : Attribute;
 
+/// <summary>Requires every checked implementation to borrow its receiver for reading only.</summary>
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
+sealed class BorrowedReceiverAttribute : Attribute;
+
+/// <summary>Trusts one external overload to borrow its receiver for reading only. Makes the proof conditional.</summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)]
+sealed class AssumeBorrowedReceiverAttribute(Type declaringType, string method, params Type[] parameterTypes) : Attribute
+{
+    public Type DeclaringType { get; } = declaringType;
+    public string Method { get; } = method;
+    public Type[] ParameterTypes { get; } = parameterTypes;
+}
+
 /// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
 [AttributeUsage(AttributeTargets.Parameter | AttributeTargets.ReturnValue | AttributeTargets.Field)]
 sealed class OwnedAttribute : Attribute;
@@ -129,7 +142,7 @@ sealed class OwnedAttribute : Attribute;
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class OwnedElementsAttribute : Attribute;
 
-/// <summary>Lends exclusive write access to a reference or span. The callee cannot take ownership.</summary>
+/// <summary>Lends exclusive write access. A by-reference object or array variable may be replaced and must hold a live owner on normal return.</summary>
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class BorrowedMutAttribute : Attribute;
 

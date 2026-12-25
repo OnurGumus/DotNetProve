@@ -242,4 +242,14 @@ FAIL addToShared (nint 32): [Ownership] write through a shared borrow by RowsFs:
 FAIL addToShared (nint 64): [Ownership] write through a shared borrow by RowsFs::addTo at RowsFs::addToShared IL_0008
 FAIL addSameElement (nint 32): [Ownership] possible alias in a mutable borrow at RowsFs::addSameElement IL_000e
 FAIL addSameElement (nint 64): [Ownership] possible alias in a mutable borrow at RowsFs::addSameElement IL_000e
+ok   readConfig (nint 32): proved (receiver implementations checked: Rows!RowsFs/ExampleConfig::RowsFs.IConfig.Get()Int32)
+ok   readConfig (nint 64): proved (receiver implementations checked: Rows!RowsFs/ExampleConfig::RowsFs.IConfig.Get()Int32)
+ok   lookup (nint 32): proved (conditional on the trusted receiver contract for RowsFs/IExternal::Lookup(String)Int32 in RowsFs::lookup IL_0008)
+ok   lookup (nint 64): proved (conditional on the trusted receiver contract for RowsFs/IExternal::Lookup(String)Int32 in RowsFs::lookup IL_0008)
+FAIL untrustedLookup (nint 32): skipped: [Ownership] open virtual dispatch to RowsFs/IExternal::Lookup at RowsFs::untrustedLookup IL_0008
+FAIL untrustedLookup (nint 64): skipped: [Ownership] open virtual dispatch to RowsFs/IExternal::Lookup at RowsFs::untrustedLookup IL_0008
+ok   Get (nint 32): proved (receiver implementations checked: Rows!RowsFs/ExampleConfig::RowsFs.IConfig.Get()Int32)
+ok   Get (nint 64): proved (receiver implementations checked: Rows!RowsFs/ExampleConfig::RowsFs.IConfig.Get()Int32)
+ok   RowsFs.IConfig.Get (nint 32): proved
+ok   RowsFs.IConfig.Get (nint 64): proved
 exit 1

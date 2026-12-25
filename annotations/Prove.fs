@@ -105,6 +105,18 @@ type EquivalentToAttribute(reference: string) =
 [<AttributeUsage(AttributeTargets.Method)>]
 type CheckOwnershipAttribute() = inherit Attribute()
 
+/// <summary>Requires every checked implementation to borrow its receiver for reading only.</summary>
+[<AttributeUsage(AttributeTargets.Method, Inherited = false)>]
+type BorrowedReceiverAttribute() = inherit Attribute()
+
+/// <summary>Trusts one external overload to borrow its receiver for reading only. Makes the proof conditional.</summary>
+[<AttributeUsage(AttributeTargets.Method, AllowMultiple = true, Inherited = false)>]
+type AssumeBorrowedReceiverAttribute(declaringType: Type, methodName: string, [<ParamArray>] parameterTypes: Type[]) =
+    inherit Attribute()
+    member _.DeclaringType = declaringType
+    member _.Method = methodName
+    member _.ParameterTypes = parameterTypes
+
 /// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
 [<AttributeUsage(AttributeTargets.Parameter ||| AttributeTargets.ReturnValue ||| AttributeTargets.Field)>]
 type OwnedAttribute() = inherit Attribute()
@@ -113,7 +125,7 @@ type OwnedAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Parameter)>]
 type OwnedElementsAttribute() = inherit Attribute()
 
-/// <summary>Lends exclusive write access to a reference or span. The callee cannot take ownership.</summary>
+/// <summary>Lends exclusive write access. A by-reference object or array variable may be replaced and must hold a live owner on normal return.</summary>
 [<AttributeUsage(AttributeTargets.Parameter)>]
 type BorrowedMutAttribute() = inherit Attribute()
 

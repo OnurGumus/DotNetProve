@@ -19,9 +19,15 @@ test('standalone contract markers each select a project for proof', async t => {
     t.after(() => fs.rm(root, { recursive: true, force: true }));
     const project = path.join(root, 'Demo.csproj'), source = path.join(root, 'Demo.cs');
     await fs.writeFile(project, '<Project/>');
+    await fs.copyFile(path.join(__dirname, '../../annotations/Prove.cs'), source);
+    assert.deepEqual((await new WorkspaceIndex().update([project, source], true)).queue, []);
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove.EnsuresPermutation(a)',
         '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
         '[CheckOwnership]', '[<CheckOwnership>]',
+        '[BorrowedReceiver]', '[<BorrowedReceiver>]', '[AssumeBorrowedReceiver(typeof(ICfg), nameof(ICfg.Get))]',
+        '[Owned]', '[OwnedElements]', '[Borrowed]', '[BorrowedMut]', '[return: Owned]',
+        '[return: BorrowedFrom(nameof(data))]', '[return: global::BorrowedMutFromAttribute(nameof(data))]',
+        '[<Borrowed>]', '[<return: BorrowedMutFrom(nameof data)>]', '[Other, BorrowedMut]',
         '[ConcurrentProve]', '[<ConcurrentProve>]', '[global::ConcurrentProveAttribute]',
         '[Throws(typeof(ArgumentException))]', '[<Throws(typeof<ArgumentException>)>]',
         '[MustThrow(typeof(ArgumentException))]', '[<MustThrow(typeof<ArgumentException>)>]',

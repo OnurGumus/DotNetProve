@@ -150,8 +150,10 @@ sealed partial class Proof
     static bool Creates(Callee callee) => callee.Key.StartsWith("System.IO.File::", StringComparison.Ordinal) ||
         callee.Key.StartsWith("System.IO.Directory::", StringComparison.Ordinal);
 
-    static bool PlainArray(string type) => type.EndsWith("[]", StringComparison.Ordinal) &&
-        (type == "String[]" || PrimitiveRules.Scalar(type[..^2]));
+    static bool PrimitiveArray(string type) =>
+        type.EndsWith("[]", StringComparison.Ordinal) && PrimitiveRules.Scalar(type[..^2]);
+
+    static bool PlainArray(string type) => type == "String[]" || PrimitiveArray(type);
 
     // Documented to work on a closed stream, or on any object.
     static bool ReadsAfterDispose(Callee callee) =>

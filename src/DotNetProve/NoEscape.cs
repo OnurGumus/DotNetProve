@@ -152,7 +152,16 @@ sealed partial class Proof
         while (true)
         {
             var analysis = new ScopeAnalysis(this, requireScope);
-            analysis.Invoke(method, Lifetime.Outer, arguments, null);
+            if (world.ReceiverSlots.TryGetValue(method, out var rule) && rule.Declared)
+            {
+                if (rule.Problem != null) throw new Unsupported("[Ownership] " + rule.Problem);
+                foreach (var body in rule.Bodies)
+                {
+                    RecordReceiver(body);
+                    analysis.Invoke(body, Lifetime.Outer, arguments, null);
+                }
+            }
+            else analysis.Invoke(method, Lifetime.Outer, arguments, null);
             try
             {
                 analysis.Run();
@@ -175,8 +184,8 @@ sealed partial class Proof
     // same-named type from a different dependency cannot describe its effects.
     bool DirectHelper(Callee callee) => callee.MethodArgs.Length == 0 && DirectHelperBody(callee);
 
-    // scalarRefs: only the lifetime check follows references to numbers.
-    bool DirectHelperBody(Callee callee, bool scalarRefs = false)
+    // Only the lifetime check follows by-reference arguments.
+    bool DirectHelperBody(Callee callee, bool allowRefs = false)
     {
         if (callee.Def is not { } def || ReferenceAssembly(def.M)) return false;
         var m = def.M;
@@ -194,9 +203,15 @@ sealed partial class Proof
             || callee.ReferencedAssembly != (m.ShimTarget?.Name ?? m.R.GetString(m.R.GetAssemblyDefinition().Name))))
             return false;
         static bool Indirect(string t) => t.EndsWith('&') || t.EndsWith('*') || t is "TypedReference" or "fnptr";
-        return callee.Sig.Header.CallingConvention == SignatureCallingConvention.Default
-            && !Indirect(callee.Sig.ReturnType) && !callee.Sig.ParameterTypes.Any(t => Indirect(t) && !(scalarRefs && ScalarRef(t)))
-            && callee.TypeArgs.Length == 0;
+        if (callee.Sig.Header.CallingConvention != SignatureCallingConvention.Default ||
+            Indirect(callee.Sig.ReturnType) || callee.TypeArgs.Length != 0) return false;
+        for (int k = 0; k < callee.Sig.ParameterTypes.Length; k++)
+        {
+            var type = callee.Sig.ParameterTypes[k];
+            if (Indirect(type) && !(allowRefs && (ScalarRef(type) ||
+                type.EndsWith('&') && OwnershipOf(def).TakesSlot(k + (callee.HasThis ? 1 : 0))))) return false;
+        }
+        return true;
     }
 
     Lifetime AnalyzeScopeCall(ScopeAnalysis analysis, ScopeCall call)
@@ -267,6 +282,10 @@ sealed partial class Proof
         // can run any finally or catch block, also after an exception.
         bool general = !analysis.RequiresScope && !call.BuilderBody && call.Ambient == Lifetime.Outer &&
             !code.Any(i => i.Call is OpenScopeCall or OpenTemporary);
+        if (contract.ReferenceSlots != 0 && !general)
+            throw Stop("ref object parameters in an arena scope");
+        if (ownership && localTypes.Any(t => t.EndsWith('&') && !ScalarRef(t)))
+            throw Stop("ref locals of array or object type");
         var handlers = new List<ExceptionRegion>();
         var outsideSites = new Dictionary<int, int>();
         // The program's own Dispose that a using calls through IDisposable.
@@ -447,9 +466,10 @@ sealed partial class Proof
             entry.Add(general && body.LocalVariablesInitialized && !SetByAddress(k) ? ScopeValue.NullReference : Lifetime.Outer);
         for (int k = 0; k < call.Arguments.Length; k++)
         {
-            string type = argumentTypes[k];
+            string type = contract.TakesSlot(k) ? argumentTypes[k][..^1] : argumentTypes[k];
             bool input = general && type != "String" && !PlainArray(type) && !type.EndsWith('&') && !PrimitiveRules.Scalar(type);
             entry.Add(new ScopeValue(call.Arguments[k],
+                ScalarArray: PrimitiveArray(type),
                 Outside: new(0, 0, Input: input, Open: input && (k > 63 || (call.Made & 1UL << k) == 0))));
         }
         for (int k = 0; k < call.Arguments.Length; k++)
@@ -561,12 +581,18 @@ sealed partial class Proof
             // A local, an argument or an operand already on the evaluation
             // stack may name the object. Keep dead borrows harmless until
             // a subsequent instruction actually reads them.
-            void Invalidate(Lifetime sources, bool move)
+            void Invalidate(Lifetime sources, bool move, bool replace = false)
             {
                 if ((sources & Origins) == 0) return;
                 for (int k = 0; k < values.Count; k++)
+                {
+                    // Replacement can consume direct aliases. A shared view
+                    // still gets the same stale-view diagnostic as any edit.
+                    var alias = values[k].Life;
+                    bool consumed = move || replace && (alias & Lifetime.Shared) == 0;
                     values[k] = values[k] with { Life = (Lifetime)OwnershipRules.AfterOwnerUse(
-                        (ulong)values[k].Life, (ulong)sources, move) };
+                        (ulong)alias, (ulong)sources, consumed) };
+                }
             }
             void EndViews(Lifetime affected)
             {
@@ -736,19 +762,29 @@ sealed partial class Proof
             {
                 if (values.Count <= slots) throw Stop("empty stack");
                 var value = values[^1];
+                if (value.SlotAddress != null) throw Stop("expected a direct ref argument");
                 values.RemoveAt(values.Count - 1);
                 unknownOperand |= value.Outside.Known;
                 CheckLive(value);
                 return value;
             }
-            void Store(int slot)
+            // The address is stable even if another argument changes the variable
+            // or moves its old value before the call. Read the contents only at use.
+            int PopSlot()
             {
-                var stored = PopRaw();
+                if (values.Count <= slots || values[^1].SlotAddress is not int slot)
+                    throw Stop("expected the address of an array or object variable");
+                values.RemoveAt(values.Count - 1);
+                return slot;
+            }
+            void Assign(int slot, ScopeValue stored)
+            {
                 values[slot] = SetByAddress(slot) ? stored with { Null = false, True = false, Test = 0 } : stored;
                 Invalidate(origins.LocalViews(slot), move: false);
                 for (int k = 0; k < values.Count; k++)
                     if (Math.Abs(values[k].Test) == slot + 1) values[k] = values[k] with { Test = 0 };
             }
+            void Store(int slot) => Assign(slot, PopRaw());
             void Load(int slot)
             {
                 CheckLive(values[slot]);
@@ -1176,7 +1212,9 @@ sealed partial class Proof
                 return count;
             }
 
-            if (i.Argument >= 0) Load(locals + i.Argument);
+            if (i.Argument >= 0 && contract.TakesSlot(i.Argument))
+                values.Add(new ScopeValue(Lifetime.None, SlotAddress: locals + i.Argument));
+            else if (i.Argument >= 0) Load(locals + i.Argument);
             else if (i.LoadsLocal) Load(i.Local);
             else if (i.StoresLocal)
             {
@@ -1187,6 +1225,7 @@ sealed partial class Proof
             {
                 case ILOpCode.Nop: break;
                 case ILOpCode.Starg: case ILOpCode.Starg_s:
+                    if (contract.TakesSlot(i.Operand)) throw Stop("rebinding a ref parameter");
                     Store(locals + i.Operand);
                     break;
                 case ILOpCode.Ldloca: case ILOpCode.Ldloca_s:
@@ -1332,6 +1371,8 @@ sealed partial class Proof
                     }
                     else if (ownership && PrimitiveRules.Scalar(argument ? argumentTypes[i.Operand] : localTypes[slot]))
                         values.Add(Address(origins.Local(slot) | Lifetime.Direct, 0));
+                    else if (general && ownership && OwnershipReference(argument ? argumentTypes[i.Operand] : localTypes[slot]))
+                        values.Add(new ScopeValue(Lifetime.None, SlotAddress: slot));
                     else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
                 case ILOpCode.Ldnull:
@@ -1415,7 +1456,8 @@ sealed partial class Proof
                     && ZeroLoanMember(world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)), "FSharp.Core"):
                 case ILOpCode.Newarr:
                     Pop();
-                    if (contract.Checked) values.Add(OwnerAtSite(allocation));
+                    if (contract.Checked) values.Add(new ScopeValue(OwnerAtSite(allocation),
+                        ScalarArray: i.Code == ILOpCode.Newarr && PrimitiveRules.Scalar(Primitive(m.TypeName(MetadataTokens.EntityHandle(i.Operand))))));
                     else values.Add(new ScopeValue(allocation | Lifetime.Outer, Outside:
                         general && !PlainArray(m.TypeName(MetadataTokens.EntityHandle(i.Operand)) + "[]") ? new(OutsideSite(), 0) : default));
                     break;
@@ -1425,6 +1467,10 @@ sealed partial class Proof
                     values.Add(allocation | Lifetime.Outer);
                     Next(instructions[i.End].End);
                     continue;
+                case ILOpCode.Newobj when contract.Checked && i.Call == "System.Object::.ctor()Void":
+                    RequireFrameworkMember(world.ResolveMethod(m, MetadataTokens.EntityHandle(i.Operand)));
+                    values.Add(OwnerAtSite(allocation));
+                    break;
                 case ILOpCode.Newobj when i.Call is "System.String::.ctor(Char,Int32)Void" or "System.Object::.ctor()Void":
                     if (i.Call == "System.String::.ctor(Char,Int32)Void") { Pop(); Pop(); }
                     values.Add(allocation | Lifetime.Outer);
@@ -1510,6 +1556,13 @@ sealed partial class Proof
                     values.Add(new ScopeValue(made[0], Outside: general
                         ? AfterHelper(given, built.Effects) with { Objects = OutsideSite(), Open = true } : default));
                     break;
+                // F# emits tail. before a returned interface call. Leave the
+                // call itself to verify the receiver and any caller-specific trust.
+                case ILOpCode.Tail when general && ownership && world.ReceiverSlots.Count != 0 &&
+                    instructions[i.End] is { Code: ILOpCode.Callvirt } dispatch &&
+                    instructions[dispatch.End].Code == ILOpCode.Ret &&
+                    world.ResolveMethod(m, MetadataTokens.EntityHandle(dispatch.Operand)).Def is { } dispatchSlot &&
+                    world.ReceiverSlots.ContainsKey(dispatchSlot):
                 case ILOpCode.Tail when general && instructions[i.End] is { Code: ILOpCode.Call or ILOpCode.Callvirt } last &&
                     instructions[last.End].Code == ILOpCode.Ret && (PoolSite(last.Call) || OutsideCall(m, last) != null):
                     break; // the call itself checks its arguments
@@ -1527,7 +1580,12 @@ sealed partial class Proof
                     var pooled = pooledValue.Life;
                     if (PopValue().Sequence != KnownSequence.SharedPool)
                         throw Stop("only ArrayPool<T>.Shared is supported");
-                    if (i.Call == PoolRent) { ReleaseOpen = true; values.Add(OwnerAtSite(allocation)); break; }
+                    if (i.Call == PoolRent)
+                    {
+                        ReleaseOpen = true;
+                        values.Add(new ScopeValue(OwnerAtSite(allocation), ScalarArray: true));
+                        break;
+                    }
                     // Return(null) throws before the transfer. Only the
                     // non-null alternative can reach the normal successor.
                     if (pooledValue.Null) continue;
@@ -1539,6 +1597,23 @@ sealed partial class Proof
                     if (!contract.AllowsExclusive(pooled, move: true))
                         throw Escape("returning an array to the pool requires an owned reference");
                     Invalidate(origins.Expand(pooled), move: true);
+                    break;
+                case ILOpCode.Call when ownership && general && i.Call is
+                    "System.Array::Copy(System.Array,System.Array,Int32)Void" or
+                    "System.Array::Copy(System.Array,Int32,System.Array,Int32,Int32)Void":
+                    var copy = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
+                    RequireFrameworkMember(copy);
+                    bool indexed = copy.Sig.ParameterTypes.Length == 5;
+                    Pop();
+                    if (indexed) Pop();
+                    var destination = PopValue();
+                    if (indexed) Pop();
+                    var sourceArray = PopValue();
+                    if (!sourceArray.ScalarArray || !destination.ScalarArray)
+                        throw Stop("Array.Copy requires primitive arrays");
+                    Whole(sourceArray.Life);
+                    Whole(destination.Life);
+                    Write(origins.Expand(destination.Life));
                     break;
                 case ILOpCode.Callvirt when general && ownDisposals.TryGetValue(pc, out var ownDispose):
                     var ending = PopValue();
@@ -1747,6 +1822,22 @@ sealed partial class Proof
                     EndLoans(origins.Conflicts(elementRange)); // a writable span of this element
                     values.Add(Address(elements, elementRange.Start));
                     break;
+                case ILOpCode.Ldind_ref when ownership:
+                    int readSlot = PopSlot();
+                    if (readSlot < locals || !contract.TakesSlot(readSlot - locals))
+                        throw Stop("indirect read outside a ref or in parameter");
+                    Load(readSlot);
+                    break;
+                case ILOpCode.Stind_ref when ownership:
+                    var replacement = PopRaw();
+                    int replaced = PopSlot();
+                    if (replaced < locals || !contract.TakesSlot(replaced - locals))
+                        throw Stop("indirect assignment outside a ref parameter");
+                    if (!contract.RequiresMutable(replaced - locals))
+                        throw Escape("assignment through a shared borrow");
+                    if ((replacement.Life & Lifetime.Row) != 0) throw Escape("arena escape through a ref parameter");
+                    Assign(replaced, replacement);
+                    break;
                 case >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_r8 when ownership:
                 case ILOpCode.Ldobj when ownership:
                     RangeAddress();
@@ -1862,10 +1953,46 @@ sealed partial class Proof
                             values.Add(Fresh(allocation | Lifetime.Outer | (inputs & (Origins | Lifetime.Shared | Lifetime.Row))));
                             break;
                         default:
-                            var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
-                            if (i.Code == ILOpCode.Callvirt && callee.Def != null && Overridable(callee.Def))
-                                throw Stop("open virtual dispatch to " + Short(callee.Key));
-                            if (callee.MethodArgs.Length != 0 || !DirectHelperBody(callee, scalarRefs: true))
+                            var callee = world.ResolveMethod(m, MetadataTokens.EntityHandle(i.Operand));
+                            if (i.Code == ILOpCode.Callvirt && callee.Def is { } receiverTarget && Overridable(receiverTarget))
+                            {
+                                if (!ownership || !general || callee.TypeArgs.Length != 0 ||
+                                    world.AmbiguousStorage.Contains(DeclaringType(receiverTarget)) ||
+                                    callee.LocalOwner != receiverTarget.M && callee.ReferencedAssembly != Identity(receiverTarget.M))
+                                    throw Stop("open virtual dispatch to " + Short(callee.Key));
+                                var rule = world.ReceiverSlots.GetValueOrDefault(receiverTarget);
+                                if (rule == null || !rule.Declared && !rule.TrustingCallers.Contains(method))
+                                    throw Stop("open virtual dispatch to " + Short(callee.Key));
+                                if (rule.Problem != null) throw Stop(rule.Problem);
+                                if (!rule.Declared)
+                                    _receiverAssumptions.Add(new(method, pc, callee.Key,
+                                        Clause: "trusted receiver contract for " + callee.Key));
+                                OutsideObject receiverInputs = default;
+                                var inputsForSlot = new Lifetime[callee.Sig.ParameterTypes.Length + 1];
+                                for (int k = inputsForSlot.Length - 1; k >= 0; k--)
+                                {
+                                    var input = PopValue();
+                                    CheckOpen(input);
+                                    Whole(input.Life);
+                                    if (!input.Outside.Plain) receiverInputs = receiverInputs.Join(input.Outside);
+                                    inputsForSlot[k] = input.Life;
+                                }
+                                if (rule.Bodies.Count != 0)
+                                {
+                                    bool returnedNormally = false;
+                                    foreach (var bodyMethod in rule.Bodies)
+                                    {
+                                        RecordReceiver(bodyMethod);
+                                        var checkedBody = analysis.Invoke(bodyMethod, allocation, inputsForSlot, call, pc);
+                                        AfterHelper(receiverInputs, checkedBody.Effects);
+                                        returnedNormally |= checkedBody.Returns != Lifetime.None;
+                                    }
+                                    if (!returnedNormally) continue;
+                                }
+                                if (callee.Sig.ReturnType != "Void") values.Add(Lifetime.Outer);
+                                break;
+                            }
+                            if (callee.MethodArgs.Length != 0 || !DirectHelperBody(callee, allowRefs: true))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                             var helper = callee.RequireDefinition();
@@ -1875,8 +2002,15 @@ sealed partial class Proof
                             OutsideObject passed = default;
                             ulong passedMade = 0;
                             var references = new ScopeValue[count];
+                            List<(int Parameter, int Slot)>? refOutputs = null;
                             for (int k = count - 1; k >= 0; k--)
                             {
+                                if (permissions.TakesSlot(k))
+                                {
+                                    int variable = PopSlot();
+                                    Load(variable);
+                                    if (permissions.RequiresMutable(k)) (refOutputs ??= []).Add((k, variable));
+                                }
                                 var argumentValue = PopValue();
                                 CheckOpen(argumentValue);
                                 if (k < 64 && MadeHere(argumentValue)) passedMade |= 1UL << k;
@@ -1919,6 +2053,9 @@ sealed partial class Proof
                                 if (inferred && (args[k] & (Origins | Lifetime.Shared)) == 0) continue;
                                 if (permissions.TakesSpan(k)) RequireWritableSpan(args[k]);
                                 if (!move && !references[k].Reserved) RequireWritableReference(args[k]);
+                                bool replace = permissions.TakesSlot(k);
+                                if (replace && !contract.AllowsExclusive(args[k], move: true))
+                                    throw Escape("[BorrowedMut] ref requires a live owner");
                                 if (!references[k].Reserved && !contract.AllowsExclusive(args[k], move))
                                     throw Escape(move ? "transfer requires an owned reference"
                                         : inferred && (args[k] & Lifetime.Shared) != 0
@@ -1931,10 +2068,27 @@ sealed partial class Proof
                                 // Even a read-only implementation may use its
                                 // permission to write under the declared contract.
                                 if (references[k].Reserved) EndOtherViews(references[k]);
-                                else if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move);
+                                else if (!summary.SliceOnly) Invalidate(origins.Expand(args[k]), move, replace);
                             }
                             var reached = AfterHelper(passed, summary.Effects);
+                            if (refOutputs != null && unwindsAfter)
+                            {
+                                // The contract restores ownership only on normal return.
+                                Unwind(pc, active, values);
+                                unwindsAfter = false;
+                            }
                             if (summary.Returns == Lifetime.None) continue; // wait for a normal return
+                            if (refOutputs != null)
+                                foreach (var (parameter, variable) in refOutputs)
+                                {
+                                    var root = origins.Replacement(pc, parameter);
+                                    if (iteration != null) repeatedSites |= root;
+                                    // A ref object can replace a primitive array with a reference array.
+                                    // Only the declared slot type still constrains the new owner.
+                                    string slotType = callee.Sig.ParameterTypes[parameter - (callee.HasThis ? 1 : 0)];
+                                    Assign(variable, new ScopeValue(root | Lifetime.Direct,
+                                        ScalarArray: PrimitiveArray(slotType[..^1]), Outside: reached));
+                                }
                             var tableFacts = summary.ReturnedTable;
                             if (permissions.ReturnsSpan)
                             {
@@ -1946,13 +2100,15 @@ sealed partial class Proof
                                 values.Add(Fresh(view));
                             }
                             else if (permissions.ReturnsOwner)
-                                values.Add(new ScopeValue(OwnerAtSite(summary.Returns), Table: tableFacts, OwnsElements: summary.ReturnsOwnedElements));
+                                values.Add(new ScopeValue(OwnerAtSite(summary.Returns), Table: tableFacts,
+                                    OwnsElements: summary.ReturnsOwnedElements, ScalarArray: PrimitiveArray(callee.Sig.ReturnType)));
                             else if (callee.Sig.ReturnType != "Void")
                             {
                                 var result = CallerLifetime(summary.Returns, args);
                                 values.Add(Fresh(permissions.ReturnsLoan ? ProjectLoan(result) : result) with
                                 {
                                     Table = tableFacts, OwnsElements = summary.ReturnsOwnedElements,
+                                    ScalarArray = PrimitiveArray(callee.Sig.ReturnType),
                                     Outside = result == Lifetime.Outer && callee.Sig.ReturnType != "String" &&
                                         !PlainArray(callee.Sig.ReturnType) && !PrimitiveRules.Scalar(callee.Sig.ReturnType) ? reached : default
                                 });
@@ -2048,6 +2204,21 @@ sealed partial class Proof
                         throw Escape("return of an array view without a matching borrow contract");
                     Whole(returned);
                     returned = origins.ToRoots(returned);
+                    if ((contract.ReferenceSlots & contract.Mutable) != 0)
+                    {
+                        var outputs = returned;
+                        for (int k = 0; k < argumentTypes.Length; k++)
+                        {
+                            if (!contract.TakesSlot(k) || !contract.RequiresMutable(k)) continue;
+                            var refOwner = values[locals + k].Strict.Life;
+                            if (!contract.AllowsExclusive(refOwner, move: true))
+                                throw Escape("[BorrowedMut] ref requires a live owner on every normal return");
+                            Whole(refOwner);
+                            if (origins.MayAlias(refOwner, outputs))
+                                throw Escape("possible alias between a ref owner and another output");
+                            outputs |= refOwner;
+                        }
+                    }
                     if ((returned & Lifetime.Row) != 0 && call.Ambient != Lifetime.Row)
                         throw Escape("possible arena escape through the return value");
                     if (contract.ReturnsOwner)
@@ -2065,6 +2236,9 @@ sealed partial class Proof
                         returned = (returned & (Origins | Lifetime.Row)) |
                             (contract.ReturnsLoan ? Lifetime.Loan : Lifetime.Shared);
                     }
+                    else if (sig.ReturnType == "String" && world.ReceiverBodies.Contains(method))
+                        // A string result cannot grant access to mutable receiver state.
+                        returned = Lifetime.Outer | (returned & Lifetime.Row);
                     else if (contract != default && (returned & Origins) != 0)
                         throw Escape("return of a tracked reference without [BorrowedFrom]");
                     call.ReturnsOwnedElements &= output.OwnsElements;

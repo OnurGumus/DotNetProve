@@ -105,6 +105,8 @@ sealed partial class Proof
     // it, so one implied by an earlier trusted assumption adds nothing.
     public void CollectAssumes(TrustedAssumes trusted, bool nativeOnly = false)
     {
+        if (!nativeOnly)
+            foreach (var site in _receiverAssumptions) trusted.Include(site, possible: true);
         if (_assumes.Count == 0) return;
         string hints = _s.QuantifierHints();
         string? quantified = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());

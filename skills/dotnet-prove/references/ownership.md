@@ -1,5 +1,18 @@
 # Ownership and borrowing
 
+When an ownership parameter needs a missing assembly, pass the matching DLL
+with `--ref` and recheck the verdict. Type resolution alone grants no permission
+to an interface call.
+
+For an [interface or virtual call](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#borrow-the-receiver-of-an-interface-or-virtual-call),
+mark the method or getter `[BorrowedReceiver]` and inspect `checkedReceivers`.
+Check each implementation assembly. If the receiver hierarchy is unresolved,
+supply missing base assemblies with `--ref`. A cache write is a real violation.
+For an external API, justify the exact overload before putting
+`[AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]`
+on the caller. Report `borrowedReceiver` assumptions and investigate `PROVE012`.
+Value contracts grant no ownership permissions.
+
 ## Transfers and fields
 
 For ownership across branches, test a second alias and a move on just
@@ -47,6 +60,14 @@ Test a shared read, a write through a shared input and overlapping arguments.
 The checker follows the body and propagates mutable loans through calls.
 A scoped parameter alone selects no check. Keep explicit borrow contracts
 for returned views and for independently checked methods.
+
+For [array and object variables](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#replace-an-array-or-object-by-reference),
+use `[BorrowedMut] ref` for a caller-owned variable or `[Borrowed] in` to read.
+Test a missing replacement after a move on one normal path, a view saved before
+the call and a fresh read after it. Do not rely on a replacement after a throw.
+Keep ref locals, ref returns and field addresses out of these calls.
+For `Array.Copy`, keep the primitive array type in helper results and `ref`
+parameters. A `ref object` call can replace the array with a different type.
 
 ## Pools, streams and exception handlers
 

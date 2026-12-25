@@ -5,7 +5,7 @@ description: >-
   Code Contracts, Requires, Ensures, object
   and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
   determinism, allocation, ownership,
-  Owned, Borrowed, BorrowedMut, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
+  Owned, Borrowed, BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
   scopes, async loops, queue counts, async preconditions, awaited request helpers,
   arena lifetimes, use after move, stale views, business rules, decision tables, workflow histories, C# 15 unions,
   concurrency, async races, deadlocks, Zero exception handling, collections,
@@ -86,8 +86,12 @@ caller, including saved aliases and any returned view.
 
 | Intended use | Signature |
 | --- | --- |
+| Verify that interface or virtual implementations borrow `this` for reading | `[BorrowedReceiver]` on the method or getter |
+| Trust one external overload in this caller | `[AssumeBorrowedReceiver]` on the caller. Report the conditional proof |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
+| Replace an owned array or object and restore a live owner on normal return | `[BorrowedMut] ref` on a direct variable |
+| Read an array or object passed by readonly reference | `[Borrowed] in` |
 | Pass a number by `ref`, `out`, `in` or `ref readonly` | No attribute. The modifier gives exclusive or read-only access |
 | Take ownership and invalidate the caller's old aliases | `[Owned]` on the parameter |
 | Give the caller a fresh object or transfer a live owner back | `[return: Owned]` |
