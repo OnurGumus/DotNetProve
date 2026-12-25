@@ -47,7 +47,9 @@ For a whole Unicode scalar, pass `s.EnumerateRunes()` to `Seq.exists` or
 `Seq.forall` and read `r.Value` in the callback. For example, the
 [runePair check](../../tests/validation-fsharp/Specs.fs) sees one value
 `0x1F600` for the two code units of 😀. An unpaired surrogate produces
-`0xFFFD`. Calling the method on a null string throws. Other uses of the
+`0xFFFD`. Calling the method on a null string throws. A `Rune` argument, field
+or array item can be any Unicode scalar, so `r.Value` is at most `0x10FFFF` and
+never a surrogate. Other uses of the
 enumerator, including manual iteration, are outside this model.
 
 ### F# interpolated validation messages

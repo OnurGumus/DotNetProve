@@ -111,7 +111,7 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?
-        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 8 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )MoveNext ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
+        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 12 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )(MoveNext|Invoke) ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
         for width in 32 64; do
             grep -Fq "FAIL plain (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
             grep -Fq "FAIL copiedPlain (nint $width): breaks a Requires inlined" "$work/plain.txt"
@@ -120,6 +120,9 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
             grep -Fq "ok   markedTask (nint $width): proved" "$work/plain.txt"
             grep -Fq "ok   safeTask (nint $width): proved" "$work/plain.txt"
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
+            grep -Fq "ok   safeClosure (nint $width): proved" "$work/plain.txt"
+            grep -Fq "FAIL plainClosure (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
+            grep -Eq "^FAIL returnedClosure \(nint $width\): skipped: did not run .*returnedClosure@.*::Invoke, which calls a method with a Requires" "$work/plain.txt"
         done
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --only plainTask --widths 32,64 --report text > "$work/filtered.txt" || code=$?
@@ -127,6 +130,18 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
         for width in 32 64; do
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
         done
+    fi
+    if [ "$name" = hierarchy ]; then
+        for spec in Unguarded Guarded GuardedLocal; do
+            code=0
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --only "$spec" --widths 32,64 \
+                --report text > "$work/interface-callers.txt" || code=$?
+            expected=0 verdict="ok   $spec (nint 64): proved"
+            [ "$spec" != Unguarded ] || expected=1 verdict="FAIL $spec (nint 64): breaks the Requires of ICredit::Apply"
+            [ "$code" = "$expected" ] && grep -Fq "$verdict" "$work/interface-callers.txt" \
+                && grep -Fq "${verdict/64/32}" "$work/interface-callers.txt" || { cat "$work/interface-callers.txt"; exit 1; }
+        done
+        echo "ok   --check-callers applies interface contracts and guards around local functions"
     fi
     if [ "$name" = choice-ambiguity ]; then
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"

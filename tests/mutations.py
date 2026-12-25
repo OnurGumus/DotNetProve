@@ -91,6 +91,14 @@ def check(assembly, fs):
                 assert any(detector in r['detectedBy'] for r in indirect), indirect
                 assert all(sum(detector in name for name in r['specs']) == 1 for r in indirect), indirect
             assert all('weakBig' in r['specs'][0] for r in rows('isBig'))
+            # A wrong indirect spec is excluded, and one that never reaches the
+            # edit still proves. Neither hides that the direct spec is weak.
+            large = {r['change']: r for r in rows('isLarge')}
+            assert Counter(r['status'] for r in large.values()) == {'survived': 3, 'killed': 1}, large
+            survivor = large['100 -> 101']
+            assert [s.split('(')[0] for s in survivor['specs']] == ['Rules::weakLarge', 'Rules::zeroIsNotLarge'], survivor
+            wrong = [s for s in result['excludedSpecs'] if '::isLarge(' in s['method'] and f'nint {width}' in s['reason']]
+            assert len(wrong) == 1 and '::alwaysLarge(' in wrong[0]['spec'] and 'returns false' in wrong[0]['reason'], wrong
             cutoff, = [r for r in rows('isSmall') if r['change'].endswith('< -> <=')]
             assert 'n = 10 ' in cutoff['failure'], cutoff
             edits = {r['change']: r['status'] for r in rows('isOld')}
@@ -132,9 +140,15 @@ def check(assembly, fs):
         # A newly reached invalid contract fails without the edit as well.
         invalid, = [r for r in rows('Enabled') if r['change'].endswith('-> <')]
         assert invalid['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::Invalid' in invalid['failure'], invalid
+        # No row lists a spec that the report excludes, whatever its status.
+        ready = rows('Ready')
+        assert [r['status'] for r in ready] == ['inconclusive', 'survived'], ready
+        assert all(r['specs'] == ['DependencyCases::ReadyAtZero()Boolean'] for r in ready), ready
+        assert any('::WrongReady(' in e['spec'] for e in result['excludedSpecs']), result['excludedSpecs']
         # Even when that dependency itself executes the mutation.
         broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
+        assert {r['status'] for r in rows('AfterAmbiguous')} == {'killed'}, rows('AfterAmbiguous')
         helper = ['OpaqueTrials::Hash(Int32)Int32']
         for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
                              ('MixedTrust', 'depends on [AssumeContract]'),

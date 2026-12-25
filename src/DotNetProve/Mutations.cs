@@ -405,15 +405,18 @@ sealed partial class Proof
         string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null,
         List<string>? killedBy = null, List<string>? unresolved = null, List<string>? opaqueAssumptions = null);
 
+    // Direct specs must prove on the original. Try the others only after
+    // those miss an edit, and leave out any that cannot judge it.
     IEnumerable<MutationRow> AnalyzeTarget(Options options, Solver solver, MethodRef method, int width,
-        List<Mutation> edits, List<MethodRef> callers)
+        List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs)
     {
         var inline = Contracts(method).Has ? method : null;
-        var names = callers.Select(s => s.Key).ToArray();
+        var callers = direct.ToList();
+        var untried = new Queue<MethodRef>(indirect);
         var original = new SortedSet<string>(StringComparer.Ordinal);
         var baseline = MutationTrial(options, solver, method, width);
         original.UnionWith(baseline.Opaque);
-        foreach (var spec in callers)
+        foreach (var spec in direct)
         {
             if (!baseline.Proved) break;
             var check = MutationTrial(options, solver, spec, width, inline: inline);
@@ -431,7 +434,7 @@ sealed partial class Proof
             }
             MutationRow Row(string status, string detail, Finding? witness = null, MethodRef? detector = null, string? failure = null)
                 => new(method.Key, width, $"IL_{edit.Pc:x4}", method.M.SpanAt(method.H, edit.Pc), edit.Change, status, detail,
-                    witness?.Inputs, names, detector?.Key, failure, opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed]);
+                    witness?.Inputs, callers.Concat(untried).Select(s => s.Key).ToArray(), detector?.Key, failure, opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed]);
             if (!baseline.Proved)
             {
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
@@ -459,18 +462,47 @@ sealed partial class Proof
                     continue;
                 }
             }
-            MutationRow outcome = Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
-            foreach (var spec in callers)
+            MutationRow? unresolved = null, killed = null;
+            // An indirect spec that fails or cannot run on the original
+            // says nothing about an edit. Its own proof reports the failure.
+            bool NextIndirect()
             {
+                while (untried.TryDequeue(out var spec))
+                {
+                    var check = MutationTrial(options, solver, spec, width, inline: inline);
+                    if (check.Proved)
+                    {
+                        original.UnionWith(check.Opaque);
+                        assumed.UnionWith(check.Opaque);
+                        callers.Add(spec);
+                        return true;
+                    }
+                    if (_partialMutations)
+                    {
+                        unresolved = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
+                        return false;
+                    }
+                    excludedSpecs.Add(new(method.Key, spec.Key, $"original failed (nint {width}): {check.Message}"));
+                }
+                return false;
+            }
+            for (int i = 0; i < callers.Count || NextIndirect(); i++)
+            {
+                var spec = callers[i];
                 var check = Trial(MutationTrial(options, solver, spec, width, edit, inline: inline));
                 if (check.Failure is { } failure)
                 {
-                    outcome = Row("killed", witness.Text, witness, spec, failure.Text);
+                    killed = Row("killed", witness.Text, witness, spec, failure.Text);
                     break;
                 }
-                if (!check.Proved)
-                    outcome = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
+                // A spec that never runs the edit still proves with it.
+                if (!check.Proved && check.Message != NotApplied)
+                    unresolved = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
             }
+            // A later baseline can exclude a spec that this row still lists.
+            unresolved = unresolved is null ? null : unresolved with { specs = callers.Concat(untried).Select(s => s.Key).ToArray() };
+            var outcome = killed ?? unresolved
+                ?? Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
             if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")
                 outcome = outcome with { message = outcome.message +
                     ". Only compiled calls were checked. For inlined helpers, rebuild with [<NoCompilerInlining>]." };
@@ -534,6 +566,14 @@ sealed partial class Proof
                     ? !m.HasAttribute(spec.H, "ProveAttribute") && !Contracts(spec).Has
                     : m.R.GetMethodDefinition(spec.H).RelativeVirtualAddress == 0)
                     continue;
+                if (!options.MutateContracts && !m.HasAttribute(spec.H, "ProveAttribute"))
+                {
+                    // Ordinary code only links a spec to the target. A call
+                    // that cannot be resolved must not fail the whole run.
+                    int rva = m.R.GetMethodDefinition(spec.H).RelativeVirtualAddress;
+                    AddCallers(Calls(m, m.Pe.GetMethodBody(rva).GetILReader()).Select(c => c.Target?.Def));
+                    continue;
+                }
                 var body = MutationBody(spec, true);
                 if (options.MutateContracts && m.HasAttribute(spec.H, "ProveAttribute") &&
                     AnyTaskResult(world.Resolve(m, spec.H).Sig.ReturnType) != null)
@@ -545,12 +585,17 @@ sealed partial class Proof
                         ?? throw new Unsupported("unsupported task body");
                     AsyncEntry(ref frame, ref body);
                 }
-                foreach (var target in body.Where(i => i.Code is Call or Callvirt || !options.MutateContracts && i.Code == Newobj)
-                    .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def).Distinct())
+                AddCallers(body.Where(i => i.Code is Call or Callvirt || !options.MutateContracts && i.Code == Newobj)
+                    .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def));
+
+                void AddCallers(IEnumerable<MethodRef?> called)
                 {
-                    if (target == null || target.M != m) continue;
-                    if (!callers.TryGetValue(target, out var list)) callers[target] = list = [];
-                    list.Add(spec);
+                    foreach (var target in called.Distinct())
+                    {
+                        if (target == null || target.M != m) continue;
+                        if (!callers.TryGetValue(target, out var list)) callers[target] = list = [];
+                        list.Add(spec);
+                    }
                 }
             }
             catch (Unsupported e) { errors.Add($"Could not scan {spec.Key}: {e.Message}"); }
@@ -601,9 +646,10 @@ sealed partial class Proof
             if (edits.Count == 0 && options.Only != null) errors.Add(method.Key + ": no supported edits");
             if (edits.Count == 0) continue;
             var specs = workflow.Length == 0 ? ReachingSpecs(method, callers, excludedSpecs) : [];
+            var direct = specs.Where(s => callers[method].Contains(s)).ToList();
             foreach (int width in options.Widths.Distinct())
                 rows.AddRange(workflow.Length > 0 ? AnalyzeWorkflow(options, solver, method, width, edits, workflow)
-                    : AnalyzeTarget(options, solver, method, width, edits, specs));
+                    : AnalyzeTarget(options, solver, method, width, edits, direct, specs.Except(direct).ToList(), excludedSpecs));
         }
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });

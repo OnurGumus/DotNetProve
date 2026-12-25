@@ -53,7 +53,8 @@ inconclusive results separately. Check that the compiled assembly contains a
 call path from a `[Prove]` spec, especially with F# inlining. Body mutation
 follows resolved calls through helpers in the same assembly. Check
 `excludedSpecs` for callers that cannot participate in a trial, such as a
-unit-returning assertion. Delegate calls and specs in other assemblies can
+unit-returning assertion or an indirect spec whose `original failed`.
+Fix that spec before relying on it. Delegate calls and specs in other assemblies can
 fall outside the search.
 
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),

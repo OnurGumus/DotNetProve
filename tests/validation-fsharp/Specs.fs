@@ -170,3 +170,64 @@ let nonnegativeOffset (a: DateTimeOffset) = a.Offset.Ticks >= 0L
 [<NoAlloc; ProveFails("allocates: creates an integer range")>]
 let rangeAllocates n =
     seq { 1 .. n } |> Seq.forall (fun i -> i >= 1)
+
+[<Prove>]
+let validRune (r: System.Text.Rune) =
+    r.Value >= 0 && r.Value <= 0x10FFFF && not (r.Value >= 0xD800 && r.Value <= 0xDFFF)
+
+[<ProveFails("returns false")>]
+let belowLastRune (r: System.Text.Rune) = r.Value < 0x10FFFF
+
+[<ProveFails("returns false")>]
+let neverAfterSurrogates (r: System.Text.Rune) = r.Value <> 0xE000
+
+type Letter = { Rune: System.Text.Rune; Count: int }
+
+[<Prove>]
+let validRuneField (letter: Letter) = letter.Rune.Value <= 0x10FFFF
+
+[<Prove>]
+let validRuneItem (runes: System.Text.Rune[]) =
+    isNull runes || runes.Length = 0 || runes[0].Value <= 0x10FFFF
+
+let private parse (s: string) =
+    match DateTimeOffset.TryParseExact(s, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None) with
+    | true, time -> time
+    | _ -> DateTimeOffset.MinValue
+
+[<Deterministic>]
+let parsedYear (s: string) = (parse s).Year
+
+[<Prove>]
+let equalTextsParseAlike (s: string) (t: string) =
+    s <> t || (let a, b = parse s, parse t in a = b && a.Offset.Ticks = b.Offset.Ticks)
+
+[<Prove>]
+let copiedTextParsesAlike (s: string) =
+    isNull s || s.Length < 25 || parse (s.Substring(0, 25)) = parse (s.Substring(0, 25))
+
+[<Prove>]
+let matchedLiteralParsesAlike (s: string) =
+    s <> "2000-01-01T00:00:00+00:00" || parse s = parse "2000-01-01T00:00:00+00:00"
+
+[<ProveFails("returns false")>]
+let differentTextsCanDiffer () =
+    parse "2000-01-01T00:00:00+00:00" = parse "2001-01-01T00:00:00+00:00"
+
+// Each branch parses `s`. The second must still relate it to `t`.
+[<Prove>]
+let branchesParseAlike (first: bool) (s: string) (t: string) =
+    if first then parse s = parse s
+    else s <> t || parse s = parse t
+
+[<ProveFails("returns false")>]
+let zeroRuneItem (runes: System.Text.Rune[]) =
+    Prove.Assume(not (isNull runes) && runes.Length = 1)
+    Contract.ForAll(0, runes.Length, fun i -> runes[i].Value <> 0)
+
+type Word = { Runes: System.Text.Rune[] }
+
+[<ProveFails("returns false")>]
+let zeroRuneInField (word: Word) =
+    Prove.Assume(not (isNull word.Runes) && word.Runes.Length = 1)
+    Contract.ForAll(0, word.Runes.Length, fun i -> word.Runes[i].Value <> 0)

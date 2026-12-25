@@ -58,4 +58,31 @@ static class OpaqueTrials
 static class ExternalTrial
 {
     public static int Value(int n) => System.Environment.TickCount;
+    public static int Twice(int n) => System.Environment.TickCount;
+}
+
+// Two contracts for one method are ambiguous. No spec depends on it, so it
+// must not affect the mutations of other methods.
+static class AmbiguousTrial
+{
+    [AssumeContract("ExternalTrial::Twice")]
+    static int First(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+
+    [AssumeContract("ExternalTrial::Twice")]
+    static int Second(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 1);
+        return 1;
+    }
+
+    // The scan must still see the second call.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    static bool UsesBoth(int n) => ExternalTrial.Twice(n) > 0 && AfterAmbiguous(n);
+
+    static bool AfterAmbiguous(int n) => n > 5;
+    [Prove] static bool AfterAmbiguousSpec() => AfterAmbiguous(6) && !AfterAmbiguous(5);
 }

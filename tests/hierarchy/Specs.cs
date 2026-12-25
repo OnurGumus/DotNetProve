@@ -258,3 +258,16 @@ public sealed class SmallReset : Resettable
     [ProveFails("breaks the invariant of SmallReset")]
     public void DirectBaseCall() => base.Reset();
 }
+
+// Unannotated callers of an interface contract, for --check-callers.
+public static class PlainCredit
+{
+    public static int Unguarded(int n) => ((ICredit)new ContractedCredit()).Apply(n);
+    public static int Guarded(int n) => n >= 0 ? ((ICredit)new ContractedCredit()).Apply(n) : 0;
+
+    public static int GuardedLocal(int n)
+    {
+        return n >= 0 ? Add(n) : 0;
+        static int Add(int amount) => ((ICredit)new ContractedCredit()).Apply(amount);
+    }
+}

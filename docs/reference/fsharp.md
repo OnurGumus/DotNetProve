@@ -703,7 +703,9 @@ still needs its own model. An invalid date blocks the initializer.
 `DateTimeOffset.TryParseExact` with `"yyyy-MM-dd'T'HH:mm:sszzz"`,
 `CultureInfo.InvariantCulture` and `DateTimeStyles.None`. A null string
 fails. For any other input the prover considers both failure with a default
-result and success with any valid offset date. This lets you prove a bound
+result and success with any valid offset date. Parsing equal strings always
+gives the same result, so a function that parses its argument can be
+`Deterministic`. This lets you prove a bound
 that your validator checks after parsing. It cannot establish which strings
 parse or what instant they denote. Replay counterexamples that depend on
 the input text.

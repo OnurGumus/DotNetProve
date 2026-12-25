@@ -77,4 +77,10 @@ static class DependencyCases
     }
 
     [Prove] static bool ConditionalEdit() => Active(1) || AlreadyBroken();
+
+    // The first change is inconclusive before the wrong indirect spec is tried.
+    static bool Ready(int n) => n > 0;
+    [Prove] static bool ReadyAtZero() => !Ready(0) || Invalid();
+    static bool ViaReady(int n) => Ready(n);
+    [Prove] static bool WrongReady(int n) => ViaReady(n);
 }

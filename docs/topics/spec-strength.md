@@ -266,6 +266,10 @@ Run the ordinary proof separately to check determinism.
 The report lists excluded specs separately under `excludedSpecs` in JSON.
 For example, a unit-returning assertion cannot serve as a Boolean detector.
 The prover still follows calls through it to find eligible specs.
+A spec that reaches the method through helpers is also excluded if it fails or
+is skipped before any change. The reason starts with `original failed`. A spec
+that calls the method directly must prove first. Until it does, every change to
+that method is `inconclusive`.
 
 A spec may also rely on the contracts of other methods. Each of those methods
 is proved again with the same change. If one no longer keeps its contract, the
