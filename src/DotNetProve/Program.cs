@@ -13259,7 +13259,7 @@ sealed partial class Proof
             ? QuestionReach(defs, _inferredIndexState) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredOrderState) : null;
-        HashSet<int> exactFolds = [];
+        Dictionary<int, string> exactFolds = new();
         if (reachesFold != null && _decimalSums.Count + _shortAggregates.Count == _foldNames.Count)
         {
             // An exact presence bit can already refute a check. Try the
@@ -13270,18 +13270,20 @@ sealed partial class Proof
                 .Select(a => a.Key).ToList();
             if (candidates.Count != 0)
             {
-                string exact = QuantifiedDefinitions(defs) + ShortFoldInputs();
+                string quantified = QuantifiedDefinitions(defs);
+                string exact = ShortFoldInputs();
                 foreach (string bounds in AggregateWitnessBounds())
                 {
-                    var trial = Ask(exact + bounds, candidates, "(check-sat)", Math.Min(seconds, 2), inputs, out var error);
+                    string witness = exact + bounds;
+                    var trial = Ask(quantified + witness, candidates, "(check-sat)", Math.Min(seconds, 2), inputs, out var error);
                     if (error != null) return error;
                     foreach (var (i, answer) in trial)
                         if (answer.Answer == "sat")
                         {
                             answers[i] = answer;
-                            exactFolds.Add(i);
+                            exactFolds[i] = witness;
                         }
-                    candidates.RemoveAll(i => exactFolds.Contains(i) || !reachesFold(_obligations[i]));
+                    candidates.RemoveAll(i => exactFolds.ContainsKey(i) || !reachesFold(_obligations[i]));
                     if (candidates.Count == 0) break;
                 }
             }
@@ -13355,7 +13357,7 @@ sealed partial class Proof
                     uncertain ??= "unknown error message text: " + o.What + " at " + o.Where;
                     continue;
                 }
-                bool fold = !exactFolds.Contains(index) && reachesFold?.Invoke(o) == true;
+                bool fold = !exactFolds.ContainsKey(index) && reachesFold?.Invoke(o) == true;
                 if (fold || reachesSum?.Invoke(o) == true)
                 {
                     uncertain ??= (fold ? "fold invariant" : "integer sum bounds") + " inconclusive: " + o.What + " at " + o.Where;
@@ -13393,7 +13395,7 @@ sealed partial class Proof
                 sat = true;
                 _listExample = null;
                 if (_listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
-                    _listExample = ListExampleFor(index, inputs, exactFolds.Contains(index), unitMapExample, seconds, ref model);
+                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index), unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
                     : Describe(model, index, out underInvariant);
                 string shown = string.Join(", ", witness);

@@ -46,6 +46,7 @@ sealed partial class Proof
     // or a path on which the abstract value is unused.
     readonly List<string> _shortAggregates = new();
     readonly List<Val> _maskedLengths = new();
+    readonly List<Val> _meanLengths = new();
 
     Val AggregateValue(Slot slot, Val length, Val? singleton = null, Cond? masked = null)
     {
@@ -61,6 +62,7 @@ sealed partial class Proof
             exact = $"(or {masked.Smt} {exact})";
             if (length.K == null) _maskedLengths.Add(length);
         }
+        else if (singleton != null && length.K == null) _meanLengths.Add(length);
         _shortAggregates.Add($"(assert {exact})\n");
         return result;
     }
@@ -71,6 +73,10 @@ sealed partial class Proof
     // solver to synthesize a predicate over a very large array.
     IEnumerable<string> AggregateWitnessBounds()
     {
+        // Give the floating-point division a concrete divisor before
+        // solving. The final retry still admits empty and masked inputs.
+        if (_meanLengths.Count != 0)
+            yield return string.Concat(_meanLengths.Select(n => $"(assert (= {n} #x00000001))\n"));
         if (_maskedLengths.Count != 0)
             yield return string.Concat(_maskedLengths.Select(n => $"(assert (bvule {n} #x00000002))\n"));
         yield return "";
