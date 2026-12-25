@@ -269,7 +269,7 @@ static class UnsupportedListSpecs
         return total;
     }
 
-    [ProveFails("skipped: Enumerable")]
+    [ProveFails("skipped: LINQ requires an exact List<T>")]
     static int ListLinq(List<int> xs) => System.Linq.Enumerable.Count(xs);
 
     [ProveFails("skipped: IList")]

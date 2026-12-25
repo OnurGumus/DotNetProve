@@ -79,7 +79,10 @@ throws `IndexOutOfRangeException`. See the
 - [Seeded LINQ `Aggregate`](../topics/list-pipelines.md) supports integral or enum
   elements and a folder that only reads. The folder is the function that combines the
   running result with the next element.
-- For `Aggregate`, `All` and `Any`, a subclass of `List<T>` could change what is
+- On `List<int>`, [minimum, maximum, average and counts](arrays-and-spans.md#empty-inputs)
+  use the current elements and count. Guard `Min`, `Max`, `MinBy`, `MaxBy` and
+  `Average` with `values.Count > 0` when an empty list needs special handling.
+- For these LINQ operations, `Aggregate`, `All` and `Any`, a subclass of `List<T>` could change what is
   enumerated. Use a list constructed locally, or establish the exact type of a
   non-null list with a runtime check such as `xs.GetType() == typeof(List<int>)`.
   Calls on list parameters without that check are skipped.

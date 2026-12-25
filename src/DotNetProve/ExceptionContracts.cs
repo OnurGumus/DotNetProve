@@ -119,7 +119,12 @@ sealed partial class Proof
         if (DispatchException(st, valid, exception)) return;
         if (!CheckingThrows(f, pc))
         {
-            Oblige(st, valid, failure, f.Method, pc);
+            // A throwing projection ends the traversal, including checked
+            // arithmetic. Unchecked NoOverflow checks do not stop a scan.
+            if (_mapping != 0 || _indices.Count != 0 && _foldAccumulator != null)
+                NumericGuard(st, valid, failure, f, pc);
+            else
+                Oblige(st, valid, failure, f.Method, pc);
             return;
         }
         if (_indices.Count != 0 || _quiet != 0)

@@ -25,6 +25,58 @@ ok   any (nint 64): proved
 ok   rethrowExact (nint 64): proved
 ok   translate (nint 64): proved
 ok   wrongFallback (nint 64): fails, as it must: returns false at Catches::wrongFallback when y = 0 (0x0)
+ok   lowestPrice (nint 64): fails, as it must: throws at EmptyInputs::lowestPrice IL_0043 when prices = 0 items []
+ok   lowestListed (nint 64): proved
+ok   averageScore (nint 64): fails, as it must: throws at EmptyInputs::averageScore IL_0043 when scores = 0 items []
+ok   averageRecorded (nint 64): proved
+ok   highestBid (nint 64): fails, as it must: throws at EmptyInputs::highestBid IL_002b when bids = []
+ok   highestOrZero (nint 64): proved
+ok   averageDelay (nint 64): fails, as it must: throws at EmptyInputs::averageDelay IL_0028 when delays = []
+ok   documentedFailure (nint 64): proved
+ok   wrongFailure (nint 64): fails, as it must: throws System.ArgumentException outside the [Throws] list at EmptyInputs::wrongFailure IL_003e when prices = 0 items []
+ok   lowestWithoutAllocation (nint 64): proved
+ok   emptyAllocates (nint 64): fails, as it must: allocates: an error message at EmptyInputs::emptyAllocates IL_0034 when prices = 0 items []
+ok   messageExists (nint 64): proved
+ok   messageLength (nint 64): skipped, as it must: unknown error message text: returns false at EmptyInputs::messageLength
+ok   messagesDiffer (nint 64): skipped, as it must: unknown error message text: returns false at EmptyInputs::messagesDiffer
+ok   unboundedMin (nint 64): fails, as it must: throws at EmptyInputs::unboundedMin IL_003b when values = 0 items []
+ok   guardedMax (nint 64): proved
+ok   minBoundsEveryItem (nint 64): proved
+ok   minAlwaysZero (nint 64): fails, as it must: returns false at EmptyInputs::minAlwaysZero when values = 1 items [01 00 00 00]
+ok   unboundedAverage (nint 64): fails, as it must: throws at EmptyInputs::unboundedAverage IL_003b when scores = 0 items []
+ok   guardedAverage (nint 64): proved
+ok   unboundedListMin (nint 64): fails, as it must: throws at EmptyInputs::unboundedListMin IL_0019 when values = []
+ok   guardedListMin (nint 64): proved
+ok   maxBoundsEveryBid (nint 64): proved
+ok   maxAlwaysHead (nint 64): fails, as it must: returns false at EmptyInputs::maxAlwaysHead when bids = [1; 2]
+ok   unboundedListAverage (nint 64): fails, as it must: throws at EmptyInputs::unboundedListAverage IL_0017 when scores = []
+ok   guardedListAverage (nint 64): proved
+ok   unboundedDoubleAverage (nint 64): fails, as it must: throws at EmptyInputs::unboundedDoubleAverage IL_003b when scores = 0 items []
+ok   guardedDoubleAverage (nint 64): proved
+ok   isEmptyOnNull (nint 64): proved
+ok   emptyMinBy (nint 64): fails, as it must: throws at EmptyInputs::emptyMinBy IL_003b when values = 0 items []
+ok   guardedMaxBy (nint 64): proved
+ok   emptyListMaxBy (nint 64): fails, as it must: throws at EmptyInputs::emptyListMaxBy IL_0019 when bids = []
+ok   guardedListMinBy (nint 64): proved
+ok   firstEqualKey (nint 64): proved
+ok   listMaxByBound (nint 64): proved
+ok   laterKeyFails (nint 64): fails, as it must: divides by zero at EmptyInputs::laterKeyFails IL_005f when values = 3 items [01 01 01 01 01 01 01 01 00 00 00 00]
+ok   emptyDoubleMin (nint 64): fails, as it must: throws at EmptyInputs::emptyDoubleMin IL_003b when values = 0 items []
+ok   guardedDoubleMax (nint 64): proved
+ok   listAverageAlwaysZero (nint 64): fails, as it must: returns false at EmptyInputs::listAverageAlwaysZero when xs = [1]
+ok   sameMessage (nint 64): skipped, as it must: unknown error message text: returns false at EmptyInputs::sameMessage
+ok   constantArrayKey (nint 64): proved
+ok   constantListKey (nint 64): proved
+ok   arrayKeyStops (nint 64): fails, as it must: divides by zero at EmptyInputs::arrayKeyStops IL_0077 when values = 9 items [01 00 00 00 00 00 00 00 FF FF FF FF 00 00 00 00 ...]
+ok   listKeyStops (nint 64): fails, as it must: divides by zero at EmptyInputs::listKeyStops IL_0090 when values = [1; 0; -1; -1]
+ok   tenItemMean (nint 64): proved
+ok   tenItemListMean (nint 64): proved
+ok   tenItemMaximum (nint 64): proved
+ok   boundedMaximum (nint 64): proved
+ok   checkedKeyStops (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs::checkedKeyStops IL_0078 when values = 9 items [01 00 00 00 FF FF FF 7F FF FF FF FF 00 00 00 00 ...]
+ok   checkedFirstKeyStops (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs::checkedFirstKeyStops IL_0047
+ok   unrelatedMessage (nint 64): fails, as it must: divides by zero at EmptyInputs::unrelatedMessage IL_0016 when inspect = false, n = 0 (0x0)
+ok   boundedAggregatePredicate (nint 64): proved
 ok   validateCount (nint 64): proved
 ok   alwaysReturns (nint 64): proved
 ok   divideEither (nint 64): proved

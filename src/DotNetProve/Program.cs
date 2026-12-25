@@ -1864,6 +1864,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
     public Val? OffsetTicks { get; init; }
+    public Cond? NullablePresence { get; init; }
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
@@ -1990,6 +1991,7 @@ sealed partial class Smt
          loop && Quantifiers.Count > 0 && _accessIndices.Count > 0);
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
+    public readonly List<string> ExtremumIndices = new();
     public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null)
     {
         // For a single obligation, try just the witnesses of the predicates
@@ -1998,7 +2000,9 @@ sealed partial class Smt
         var witnesses = Quantifiers.Where(x => goals == null || goals.Contains(x.Name)).ToList();
         var points = witnessesOnly ? Quantifiers.Select(x => $"w_{x.Q}").ToList() : goals == null
             ? Quantifiers.SelectMany(x => new[] { $"w_{x.Q}", x.Lo, $"(bvsub {x.Hi} #x00000001)" })
-                .Concat(Quantifiers.Count > 1 ? WitnessIndices.Select(i => i.Term) : []).Concat(SumIndices).Concat(ArrayIndices).Distinct().ToList()
+                .Concat(Quantifiers.Count > 1 ? WitnessIndices.Select(i => i.Term) : []).Concat(SumIndices).Concat(ArrayIndices)
+                .Concat(ExtremumIndices).Concat(ExtremumIndices.Count == 0 ? [] : _accessIndices.Take(MaxAccessIndices))
+                .Distinct().ToList()
             : witnesses.Select(x => $"w_{x.Q}")
                 .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
                 .Concat(_accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
@@ -2487,7 +2491,8 @@ sealed partial class Proof
     readonly List<(string Name, Slot Slot, int Bits)> _inputs = new();
     readonly Stack<string> _calls = new();
     readonly List<Region> _regions = new();
-    readonly List<(string Name, int ElemBytes, string Mem, string? Start)> _spanInputs = new();
+    sealed record SpanInput(string Name, int ElemBytes, string Mem, string? Start, string? Element);
+    readonly List<SpanInput> _spanInputs = new();
     readonly List<(string Name, Layout Layout)> _objectInputs = new();
     readonly List<(string Name, string Id)> _choiceInputs = new();
     readonly List<string> _stringInputs = new();
@@ -2846,7 +2851,7 @@ sealed partial class Proof
                     if (ownerIndex >= 0)
                     {
                         _inputArrays.Add(shared.Region);
-                        _spanInputs.Add((inNames[ownerIndex], slots[ownerIndex].ElemBytes, input, null));
+                        _spanInputs.Add(new(inNames[ownerIndex], slots[ownerIndex].ElemBytes, input, null, slots[ownerIndex].Elem));
                     }
                 }
                 if (slot.Type == "array")
@@ -2861,7 +2866,7 @@ sealed partial class Proof
                 _s.Defs.Append($"(assert (bvsge {len.Smt} (_ bv0 32)))\n");
                 Val bytes = _s.Binary("bvmul", _s.Resize(len, 64, false), Smt.Const((ulong)slot.ElemBytes, 64));
                 _s.Defs.Append($"(assert (and (bvule {start.Smt} {shared.Size.Smt}) (bvule {bytes.Smt} (bvsub {shared.Size.Smt} {start.Smt}))))\n");
-                _spanInputs.Add((name, slot.ElemBytes, inNames[First(i)] + "_mem", start.Smt));
+                _spanInputs.Add(new(name, slot.ElemBytes, inNames[First(i)] + "_mem", start.Smt, slot.Elem));
                 if (First(i) != i)
                     _aliases.Add($"{InputName(name)} shares memory with {InputName(inNames[First(i)])}");
                 args[i] = new("span", 0, null, Span: new(shared.Region, start, len, slot.ElemBytes));
@@ -2888,7 +2893,7 @@ sealed partial class Proof
                 if (slot.Type == "array" && RequiresRows(i))
                     input = NonNullRowMemory(input, slot.ElemBytes);
                 mem = mem.SetItem(_regions.Count - 1, input);
-                _spanInputs.Add((name, slot.ElemBytes, input, null));
+                _spanInputs.Add(new(name, slot.ElemBytes, input, null, slot.Elem));
                 args[i] = new(slot.Type == "array" ? "array" : "span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
                     Null: slot.Type == "array" && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "array") ? NullInput(name) : null);  // F# passes null arrays too
                 continue;
@@ -3339,6 +3344,7 @@ sealed partial class Proof
         }
         var code = handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
         var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
+        var aggregates = code is null ? null : AggregateLoops(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
         var listFolds = code is null ? null : ListFoldLoops(f, code);
         bool ownFrame = pass is { After: false, CallSite: null } && _framedMethods.Contains(method);
@@ -3446,6 +3452,8 @@ sealed partial class Proof
                 return;
             }
             if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
+                return;
+            if (aggregates is not null && aggregates.TryGetValue(pc, out var aggregate) && RunAggregate(aggregate, f, st, Add))
                 return;
             if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
@@ -3668,7 +3676,7 @@ sealed partial class Proof
         int region = _regions.Count - 1;
         string fn = _s.FreshMem(name + "_mem");
         _poolMem[region] = fn;
-        _spanInputs.Add((name, elemBytes, fn, null));
+        _spanInputs.Add(new(name, elemBytes, fn, null, elem));
         if (FrameworkRune(slot.Elem)) _runeInputs.Add(name);
         _arrayNames[name] = shown;
         return region;
@@ -5480,7 +5488,8 @@ sealed partial class Proof
         _stringFns = true;
     }
     readonly Dictionary<string, Val> _stringsOf = new();
-    Val StringOf(Val id)
+    Val StringOf(Val id) => StringOf(id, resource: false);
+    Val StringOf(Val id, bool resource)
     {
         if (id.K == 0)
             return new("null", 0, null);
@@ -5491,7 +5500,7 @@ sealed partial class Proof
         // Within a predicate the id can depend on the bound index.
         // Put the bound in its length expression so OverIndex carries it
         // to each instance. Real lengths always take the first branch.
-        if (_indices.Count != 0)
+        if (resource || _indices.Count != 0)
         {
             Val max = Smt.Const(StorageLimits.MaxStringLength, 32);
             len = _s.Ite(_s.Compare("bvule", len, max), len, max);
@@ -5508,7 +5517,7 @@ sealed partial class Proof
         _constantMem[region] = _s.MemFn($"(str_byte {id.Smt} a)");
         _stringMem.Add(region);
         Cond isNull = _s.Compare("=", id, Smt.Const(0, 32));
-        Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: isNull.K == false ? null : isNull);
+        Val v = new("string", 0, null, Span: new(region, Smt.Const(0, 64), len, 2, id), Null: resource || isNull.K == false ? null : isNull);
         _stringsOf[id.Smt] = v;
         return v;
     }
@@ -8464,13 +8473,13 @@ sealed partial class Proof
 
     Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
         List<ArrayUse>? reads = null, bool filter = false, bool firstMatch = false, bool inclusive = false,
-        Action<string, Func<string, string>>? mapWord = null)
+        bool allWords = false, Action<string, Func<string, string>>? lift = null)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
         Val qv = new(q, 32, null);
         int start = _s.Defs.Length;
-        Cond range = mapWord != null ? Cond.True : _s.And(_s.Compare("bvsle", lo, qv), _s.Compare(inclusive ? "bvsle" : "bvslt", qv, hi));
+        Cond range = allWords ? Cond.True : _s.And(_s.Compare("bvsle", lo, qv), _s.Compare(inclusive ? "bvsle" : "bvslt", qv, hi));
         // Run on the range alone: p(q) mustn't hold the path that led here,
         // or the quantifier's value would be wrong where it is used on
         // another one (Result() == ForAll(...)). What the body checks (an
@@ -8510,7 +8519,7 @@ sealed partial class Proof
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
-        mapWord?.Invoke(q, atIndex);
+        lift?.Invoke(q, atIndex);
         if (expand)
             return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
@@ -8545,6 +8554,7 @@ sealed partial class Proof
         }
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
+        if (filter && lift != null && !exists && body.K == true) return Cond.True;
         string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
         // Hint generation uses the predecessor of the exclusive end.
         // Only the hints need that encoding, never the range test itself.
@@ -9073,6 +9083,8 @@ sealed partial class Proof
         CarryListFields(region, prev, next, offset, bytes);
         if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
             _storedOffsets[next] = (offset, v.OffsetTicks);
+        if (v.NullablePresence != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
+            _storedPresence[(next, offset.Smt, v.Width)] = v.NullablePresence;
         if (v.Number == NumberKind.Decimal && bytes == 16)
             _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
@@ -9786,7 +9798,8 @@ sealed partial class Proof
         Val exact = _s.Binary("bv" + kind, wa, wb);
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
-        OverflowCheck(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f, pc);
+        NumericGuard(st, _s.Compare("=", _s.Resize(res, wide, signed), exact),
+            "overflows (checked arithmetic)", f, pc, "System.OverflowException");
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
@@ -12336,7 +12349,16 @@ sealed partial class Proof
         if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
             && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
             return true;
+        if (callee.Key == ArrayModule + "IsEmpty(!!0[])Boolean`1" && !callee.HasThis && FSharpMember(callee))
+        {
+            Val source = Pop();
+            NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls Array.isEmpty on null", f, pc, "System.ArgumentNullException");
+            if (st.Path.K == false) return dies = true;
+            stack.Add(_s.FromCond(_s.Not(_s.NonZero(ReadArrayLength(st, source, f, pc)))));
+            return true;
+        }
         if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
+            || NumericAggregate(callee, methodArgs, st, f, pc, out dies)
             || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
         // Array.Empty<T>(), which fsc also uses for [||], returns one shared
@@ -12356,6 +12378,12 @@ sealed partial class Proof
             dies = Allocates(st, "new array", f, pc);
             if (!dies)
                 stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc, shareEmpty: true));
+            return true;
+        }
+        if (EmptyInputText(callee))
+        {
+            dies = Allocates(st, "an error message", f, pc);
+            if (!dies) stack.Add(UnknownText());
             return true;
         }
         // F#'s String.length: 0 for null.
@@ -12408,6 +12436,7 @@ sealed partial class Proof
             RequireFrameworkMember(callee);
             return true;
         }
+        if (EmptyInputText(callee)) return true;
         return callee.Key is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char"
             or "System.String::IsNullOrEmpty(String)Boolean" or "System.String::op_Equality(String,String)Boolean"
             or "System.String::op_Inequality(String,String)Boolean" or "System.String::Equals(String,String)Boolean"
@@ -12627,6 +12656,10 @@ sealed partial class Proof
         if (xId is not null && yId is not null)
         {
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
+            // Leave resource classes unconstrained. A counterexample using
+            // one stays inconclusive, and no global assertion can make a
+            // failure on an independent path depend on the resource.
+            if (_resourceIds.Contains(xId.Smt) || _resourceIds.Contains(yId.Smt)) return same;
             // Distinct ids can have identical contents. Bind the byte
             // position inside the predicate so each pair has its own
             // witness to inequality. Equal classes already share all bytes.
@@ -12731,6 +12764,15 @@ sealed partial class Proof
     {
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        // .NET 11 lowers int?[].Min() and Max() to this conversion.
+        // Use the logical stride only here, never for sizeof or raw access.
+        if (typeArgs is [NullableInt] && !callee.HasThis
+            && callee.Key == "System.ReadOnlySpan`1::op_Implicit(!0[])System.ReadOnlySpan`1<!0>")
+        {
+            RequireFrameworkMember(callee);
+            stack.Add(SpanOfArray(st, Pop(), null, null, ArraySlot(NullableInt).ElemBytes, f, pc));
+            return true;
+        }
         int elem = SizeOf(typeArgs[0]);
         var args = new Val[callee.Sig.ParameterTypes.Length];
         for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
@@ -13165,7 +13207,7 @@ sealed partial class Proof
                 // The confirming execution starts from entry, so it has no
                 // abstract loop state. Prefer a printable input there too.
                 bool earlyWitness = _inputArrays.Count != 0 &&
-                    (_inferredOrderState.Count > 0 || _loopPrefixSites != null && !_mutationTrial);
+                    (_s.ExtremumIndices.Count > 0 || _inferredOrderState.Count > 0 || _loopPrefixSites != null && !_mutationTrial);
                 if (earlyWitness)
                 {
                     Dictionary<int, (string Answer, string Model)> witnesses = [];
@@ -13207,6 +13249,8 @@ sealed partial class Proof
         string? confirmedGoal = null;
         int witnessRetries = 3;
         string? uncertain = null;
+        var reachesText = _resourceIds.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(QuantifiedDefinitions(defs), _resourceIds) : null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -13215,22 +13259,33 @@ sealed partial class Proof
             ? QuestionReach(defs, _inferredIndexState) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredOrderState) : null;
-        HashSet<int> exactSums = [];
-        if (reachesFold != null && _decimalSums.Count == _foldNames.Count)
+        Dictionary<int, string> exactFolds = new();
+        if (reachesFold != null && _decimalSums.Count + _shortAggregates.Count == _foldNames.Count)
         {
-            var candidates = answers.Where(a => a.Value.Answer == "sat" && reachesFold(_obligations[a.Key]))
+            // An exact presence bit can already refute a check. Try the
+            // small input first for it too, keeping the original witness
+            // if only a longer array works.
+            var candidates = answers.Where(a => a.Value.Answer == "sat"
+                && (_maskedLengths.Count != 0 || reachesFold(_obligations[a.Key])))
                 .Select(a => a.Key).ToList();
             if (candidates.Count != 0)
             {
-                var trial = Ask(QuantifiedDefinitions(defs) + SingletonSums(), candidates, "(check-sat)",
-                    Math.Min(seconds, 2), inputs, out var error);
-                if (error != null) return error;
-                foreach (var (i, answer) in trial)
-                    if (answer.Answer == "sat")
-                    {
-                        answers[i] = answer;
-                        exactSums.Add(i);
-                    }
+                string quantified = QuantifiedDefinitions(defs);
+                string exact = ShortFoldInputs();
+                foreach (string bounds in AggregateWitnessBounds())
+                {
+                    string witness = exact + bounds;
+                    var trial = Ask(quantified + witness, candidates, "(check-sat)", Math.Min(seconds, 2), inputs, out var error);
+                    if (error != null) return error;
+                    foreach (var (i, answer) in trial)
+                        if (answer.Answer == "sat")
+                        {
+                            answers[i] = answer;
+                            exactFolds[i] = witness;
+                        }
+                    candidates.RemoveAll(i => exactFolds.ContainsKey(i) || !reachesFold(_obligations[i]));
+                    if (candidates.Count == 0) break;
+                }
             }
         }
         bool inconclusiveComparison = false;
@@ -13297,7 +13352,12 @@ sealed partial class Proof
                         "inferred dictionary state inconclusive: ") + o.What + " at " + o.Where;
                     continue;
                 }
-                bool fold = !exactSums.Contains(index) && reachesFold?.Invoke(o) == true;
+                if (reachesText?.Invoke(o) == true)
+                {
+                    uncertain ??= "unknown error message text: " + o.What + " at " + o.Where;
+                    continue;
+                }
+                bool fold = !exactFolds.ContainsKey(index) && reachesFold?.Invoke(o) == true;
                 if (fold || reachesSum?.Invoke(o) == true)
                 {
                     uncertain ??= (fold ? "fold invariant" : "integer sum bounds") + " inconclusive: " + o.What + " at " + o.Where;
@@ -13335,7 +13395,7 @@ sealed partial class Proof
                 sat = true;
                 _listExample = null;
                 if (_listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
-                    _listExample = ListExampleFor(index, inputs, exactSums.Contains(index), unitMapExample, seconds, ref model);
+                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index), unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
                     : Describe(model, index, out underInvariant);
                 string shown = string.Join(", ", witness);
@@ -13748,8 +13808,9 @@ sealed partial class Proof
             Layout l = _regions[obj].RequireLayout();
             parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
         }
-        foreach (var (name, elem, spanMem, spanStart) in _spanInputs)
+        foreach (var span in _spanInputs)
         {
+            var (name, elem, spanMem, spanStart, element) = span;
             if (nulls.Contains(name))
                 continue;
             var len = System.Text.RegularExpressions.Regex.Match(model, $@"\({name}_len #x([0-9a-f]+)\)");
@@ -13769,10 +13830,25 @@ sealed partial class Proof
             {
                 var b = spanStart is null
                     ? System.Text.RegularExpressions.Regex.Match(model, $@"\(\({spanMem} (?:\(_ bv{k} 64\)|#x{k:x16})\) #x([0-9a-f]+)\)") // z3 writes the index either way
-                    : System.Text.RegularExpressions.Regex.Match(model, System.Text.RegularExpressions.Regex.Escape(SpanByte((name, elem, spanMem, spanStart), k)).Replace(@"\ ", @"\s+") + @"\s+#x([0-9a-f]+)\)");
+                    : System.Text.RegularExpressions.Regex.Match(model, System.Text.RegularExpressions.Regex.Escape(SpanByte(span, k)).Replace(@"\ ", @"\s+") + @"\s+#x([0-9a-f]+)\)");
                 bytes.Add(b.Success ? b.Groups[1].Value.ToUpperInvariant() : "??");
             }
             if (_runeInputs.Contains(name)) ShowValidRunes(bytes);
+            if (element == NullableInt)
+            {
+                // The presence byte and the little-endian payload form
+                // one logical value. Omit partial items at the cutoff.
+                var items = new List<string>();
+                for (int i = 0; i + elem <= bytes.Count; i += elem)
+                {
+                    var item = bytes.GetRange(i, elem);
+                    item.Reverse();
+                    items.Add(item.Contains("??") ? "?" : ShowNullable(Literal("#x" + string.Concat(item))!.Value, element));
+                }
+                if (items.Count < n) items.Add("...");
+                parts.Add($"{_arrayNames.GetValueOrDefault(name) ?? InputName(name)} = {n} items [{string.Join(", ", items)}]");
+                continue;
+            }
             string from = "";
             if (spanStart is not null && System.Text.RegularExpressions.Regex.Match(model, $@"\({spanStart} #x([0-9a-f]+)\)") is { Success: true } st)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
@@ -13826,7 +13902,7 @@ sealed partial class Proof
 
     // A span input's k-th byte as SMT: in its own memory, or from its start
     // in memory it shares.
-    static string SpanByte((string Name, int ElemBytes, string Mem, string? Start) sp, int k)
+    static string SpanByte(SpanInput sp, int k)
         => sp.Start is null ? $"({sp.Mem} (_ bv{k} 64))" : $"({sp.Mem} (bvadd {sp.Start} (_ bv{k} 64)))";
 
     // A field as its code names it: C#'s <Total>k__BackingField and F#'s

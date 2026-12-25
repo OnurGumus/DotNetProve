@@ -22,6 +22,14 @@ sealed partial class Proof
     {
         CheckElementName(type);
         string elem = Primitive(type);
+        if (type == NullableInt)
+        {
+            // The existing nullable encoding uses one presence byte
+            // followed by four payload bytes, without CLR padding.
+            var nullable = LayoutOf(type);
+            _rows[type] = nullable;
+            return new Slot(0, 0, false, 'S', nullable.Size) { Type = "array", Elem = type };
+        }
         if (world.Enums.TryGetValue(type, out string? underlying))
             return new Slot(0, 0, false, 'S', SizeOf(underlying)) { Type = "array", Elem = type };
         if (!world.Types.TryGetValue(type, out var definition) || definition is not var (m, h) || elem != type
@@ -140,6 +148,7 @@ sealed partial class Proof
     {
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
+        if (layout.Type == NullableInt) return 8; // CLR aligns the Int32 payload after the presence flag.
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;

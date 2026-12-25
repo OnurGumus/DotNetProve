@@ -60,7 +60,7 @@ sealed partial class Proof
         }
         Cond EveryWord(string word, Func<Val, Cond> body) =>
             Quantify(ZeroIndex, ZeroIndex, st, f, false, false, (i, _) => body(i),
-                mapWord: (q, lift) => instance = $"(let (({q} {word})) {lift(instance)})");
+                allWords: true, lift: (q, lift) => instance = $"(let (({q} {word})) {lift(instance)})");
         Cond all = bits <= 32 ? EveryWord(witness.Smt, Apply)
             : EveryWord($"((_ extract 63 32) {witness.Smt})", high =>
                 EveryWord($"((_ extract 31 0) {witness.Smt})", low => Apply(_s.Name($"(concat {high.Smt} {low.Smt})", 64))));

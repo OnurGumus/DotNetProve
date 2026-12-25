@@ -54,6 +54,9 @@ sealed partial class Proof
                 version = store.Previous;
             }
         Val value = ReadScalar(LoadMem(memory, at, slot.Bits / 8), slot);
+        if (_storedPresence.Count != 0 && memory.TryGetValue(at.Mem, out string? versionOfNullable)
+            && _storedPresence.TryGetValue((versionOfNullable, at.Offset.Smt, slot.Bits), out var present))
+            return value with { NullablePresence = present };
         if (slot.Type == OffsetType && memory.TryGetValue(at.Mem, out string? stored)
             && _storedOffsets.TryGetValue(stored, out var date) && date.Address.Smt == at.Offset.Smt)
             return value with { OffsetTicks = date.Offset };

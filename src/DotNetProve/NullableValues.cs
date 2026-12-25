@@ -1,6 +1,7 @@
 sealed partial class Proof
 {
     const string NullableType = "System.Nullable`1";
+    const string NullableInt = NullableType + "<Int32>";
     const string NullableCtor = NullableType + "::.ctor(!0)Void";
 
     // One logical byte for presence followed by the underlying scalar.
@@ -36,6 +37,15 @@ sealed partial class Proof
         return Shown(bits, item);
     }
 
+    // The presence bit can be exact even when the payload is an abstract
+    // average. Keep it through a matching store and load. A different
+    // memory version or address falls back to extracting the packed byte.
+    readonly Dictionary<(string Version, string Address, int Bits), Cond> _storedPresence = new();
+    Cond HasNullableValue(Val packed) => packed.NullablePresence ?? _s.NonZero(CaseBits(packed, 0, 8));
+
+    Val PackNullable(Val bits, Cond present) =>
+        _s.Name($"(ite {present.Smt} (concat {bits.Smt} #x01) (_ bv0 {bits.Width + 8}))", bits.Width + 8) with { NullablePresence = present };
+
     Val NewNullable(Callee call, string type, Val value)
     {
         RequireFrameworkMember(call);
@@ -66,7 +76,7 @@ sealed partial class Proof
         Slot item = NullableElement(type);
         Val? otherwise = fallback ? StoreTo(PopNumber(st), item) : null;
         Val packed = Load(st, Address(), slot, frame, pc);
-        Cond present = _s.NonZero(CaseBits(packed, 0, 8));
+        Cond present = HasNullableValue(packed);
         if (call.Key == NullableType + "::get_HasValue()Boolean")
             st.Stack.Add(_s.FromCond(present));
         else
