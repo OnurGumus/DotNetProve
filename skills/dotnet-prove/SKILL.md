@@ -127,7 +127,7 @@ Read the reference for the task before selecting a specialized check.
 | Pick an attribute, check an interface, infer contracts, compare implementations or test spec strength | [Checks, discovery, EquivalentTo, mutation testing and proof shims](references/checks.md) |
 | Verify a policy, decision table or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
-| Check invalid inputs, handlers, cancellation, ZeroExceptionHandling or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
+| Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
 | Verify bounds or induction over loops, recursion, linked structures, trees, tries or grids | [Prove.UpTo, invariants and data structures](references/algorithms.md) |
 | Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, dictionaries or sets, or use text, dates and IDs | [Collections and F# patterns](references/collections.md) |
 | Investigate shared state, async races or deadlocks | [ConcurrentProve and ConcurrentAsync](references/concurrency.md) |
