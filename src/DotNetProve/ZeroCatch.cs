@@ -139,9 +139,11 @@ sealed partial class Proof
             // PromoteTemporary returns the nested recovery error on failure.
             // Both outcomes retain the same writes and completed cleanup.
             const string oom = "System.OutOfMemoryException";
-            if (error != null && world.ZeroPromotionOom && _temporaryDepth > entryDepth)
+            bool promoted = error != null && _temporaryDepth > entryDepth && native &&
+                world.Types.GetValueOrDefault("Arena/TemporaryPool")?.M == call.RequireDefinition().M;
+            if (promoted) CheckPromotion(call.RequireDefinition().M, resume, f);
+            if (promoted && world.ZeroPromotionOom && error != oom)
             {
-                CheckPromotion(call.RequireDefinition().M, resume, f);
                 var failed = _s.FreshBool($"promotionOom{_results++}");
                 var replacement = resume.Fork(next, _s.And(resume.Path, failed));
                 SeparatePendingCaptures(replacement, f);

@@ -419,12 +419,45 @@ Use `--require-unconditional` to reject results that rely on them.
 
 | Operation | What the proof assumes |
 | --- | --- |
-| `Temporary.Run<int>` | Pool allocation succeeds. By default, the runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
-| `Arena.Scratch` and `Arena.ScratchOnStack` | The byte allocations fit. One thread restores its buffer, depth and cursor. Equal unguarded rounds reuse the first allocation. Guarded addresses can differ. |
-| Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh empty `ConcurrentDictionary<int, int>`. |
+| `Temporary.Run<T>` with a supported scalar result | Pool allocation succeeds. By default, the runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
+| `Arena.Scratch` and `Arena.ScratchOnStack` | The byte allocations fit. One thread restores its buffer, depth and cursor. Equal unguarded thread rounds reuse the first address. Guarded and stack addresses can differ. |
+| Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh `ConcurrentDictionary<int, int>`. |
 | One `Fiber.Spawn` immediately followed by `Fiber.Run` | An empty scheduler can start the worker and drain it once. The worker can read the dictionary count and write a captured integer. |
 
-When a callback throws, the runtime copies the exception into the parent
+For a fresh `ConcurrentDictionary<int, int>`, check the indexer and `Count`
+together. Storing zero creates an entry. Looking up another key throws
+`KeyNotFoundException`. In the handler, check that the count still includes
+the stored key. The prover checks the SDK wrapper and its lock scope before
+applying the ordinary dictionary model. Access from a different recovery
+frame stays unresolved.
+
+A single immediately drained worker can branch on the supplied integer and
+write a captured integer. Check both the written value and the value left
+when the worker skips the write. A second pending worker or a loop in the
+worker leaves the check open.
+
+For a synchronous `Temporary.Run` callback, check its scalar return value
+and what happens when it throws. A null callback throws
+`ArgumentNullException`. For a caught exception, a direct null test on
+`Message` can use the fallback string in the ZeroCore getter. This requires
+a live exception and message. Text and object identity remain open.
+
+At an idle checkpoint, an unguarded temporary round leaves positive
+`Temporary.AsyncHandler.RetainedCapacity` on return or recovery. Check
+that `Arena.DebugChecks` is off and `Arena.PageProtection` is `None`.
+A guarded round can leave other slots occupied. A branch that skips the
+round can leave the pool empty. The same is true of a scratch call alone.
+Reading the pool inside a temporary callback stays unresolved.
+
+A scratch callback can take an integral `ref` argument and make one
+`AllocSpan<byte>` call with a known positive length. For example,
+`ScratchState` in the SDK fixture stores the low byte of its input in a
+two-byte span and adds both bytes. The second byte starts at zero even
+when the thread reuses an address. The result is `value & 255`.
+The storage must fit, including runtime metadata. A reused address
+does not extend the span's lifetime.
+
+When a temporary callback throws, the runtime copies the exception into the parent
 arena. If the parent runs out of space during the copy, the handler can
 receive a reserved `OutOfMemoryException` instead. Add
 `--zero-promotion-oom --widths 32,64` to check both outcomes. For example,
@@ -433,12 +466,13 @@ replacement exception escape. An enclosing handler can catch it, or
 `[Throws(typeof(OutOfMemoryException))]` can allow it to escape the method.
 Both handlers see any writes to locals made before the throw.
 
-The prover checks the SDK's promotion, graph copy and allocation code,
+Both modes check the SDK's promotion, graph copy and allocation code,
 including how the runtime reads the method table to locate child references.
 Unrecognized code leaves the check unresolved.
 The **Zero exception promotion contract** assumes a distinct live parent,
 valid object layouts and reference maps, working native copy and cleanup,
-and an available reserved exception. The option does not model arbitrary
+and sufficient space by default. With `--zero-promotion-oom`, the runtime
+must have a live reserved exception available. The option does not model arbitrary
 allocation failures, reserve exhaustion or process termination. It does
 not predict which copies fit. The native cleanup test exercises both paths
 by running the same callback before, during and after a one-byte parent limit.

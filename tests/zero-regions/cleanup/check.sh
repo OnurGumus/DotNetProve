@@ -27,13 +27,43 @@ for width in [32, 64]:
     assert results['BoundsHandler']['status'] == 'proved'
     for name in ['OriginalOnly', 'PermitReplacement', 'NestedRecovery', 'PromotionWrites', 'WrongReplacementWrite']:
         assert results[name]['status'] == 'conditional', results[name]
+    for name in ['LockRecovery', 'LockTransfer', 'NestedLog', 'DictionaryLookup', 'FiberRecovery', 'FiberWrite']:
+        c = results[name]
+        assert c['status'] == 'conditional' and c['expectationMet'], c
+        contracts = {a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'}
+        if name != 'FiberWrite':
+            assert 'Zero lock contract' in contracts, c
+        if name.startswith('Fiber'):
+            assert 'single Zero fiber contract' in contracts, c
+    for name in ['WrongTransfer', 'WrongLockDepth', 'ExtraExit', 'WrongDictionaryLookup', 'WrongFiberCount']:
+        c = results[name]
+        assert c['status'] == 'refuted' and c['expectationMet'], c
+    assert 'key = 42' in results['WrongDictionaryLookup']['message']
+    assert 'exits an unheld Zero lock' in results['ExtraExit']['message']
+    assert results['MultipleFibers']['status'] == 'skipped'
+    for name in ['ScratchRecovery', 'ColdScratch', 'MixedRecovery', 'ScratchState', 'LocalMessage',
+                 'SavedMessage', 'IdleAfterThrow', 'IdleAfterReturn', 'TemporaryIndex', 'TemporaryRecovery']:
+        c = results[name]
+        assert c['status'] == 'conditional' and c['expectationMet'], c
+        assert c['assumptions'] and all(a['kind'] == 'nativeRuntime' for a in c['assumptions']), c
+    for name in ['WrongScratchAddress', 'WrongScratchState', 'WrongMessage', 'WrongScratchPool',
+                 'WrongIdleBranch', 'WrongGuardedPool', 'WrongTemporaryCatch', 'WrongTemporaryResult']:
+        c = results[name]
+        assert c['status'] == 'refuted' and 'returns false' in c['message'] and c['expectationMet'], c
+    assert 'run = false' in results['WrongIdleBranch']['message']
+    assert results['TooLargeForScratch']['status'] == 'skipped'
+    for name in ['IdleAfterThrow', 'SavedMessage', 'TemporaryIndex', 'MixedRecovery']:
+        assert any(a['contract'] == 'Zero exception promotion contract' and 'enough space' in a['message']
+                   for a in results[name]['assumptions']), results[name]
+    assert all(a['contract'] != 'Zero exception promotion contract' for a in results['IdleAfterReturn']['assumptions'])
     result = results['Recovery']
     assert result['status'] == 'conditional', result
     assert {a['contract'] for a in result['assumptions'] if a['kind'] == 'nativeRuntime'} == {
         'Zero temporary cleanup contract', 'Zero scratch contract', 'Zero lock contract',
-        'Zero monitor contract', 'single Zero fiber contract'}
+        'Zero monitor contract', 'single Zero fiber contract', 'live Zero exception contract', 'idle Zero pool contract',
+        'Zero exception promotion contract'}
     premises = {
-        'WrongHandler': {'Zero temporary cleanup contract'},
+        'WrongHandler': {'Zero temporary cleanup contract', 'Zero exception promotion contract'},
         'WrongScratch': {'Zero scratch contract'},
         'WrongDepth': {'Zero lock contract'},
         'WrongCount': {'Zero lock contract', 'single Zero fiber contract'},
@@ -70,7 +100,7 @@ done
 
 # These changes preserve the public API but alter a cleanup path.
 for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks \
-    Reenter Growth Removal Unwind Transfer Fiber Pool CapacityOf CapacityGetter Claim ClaimBranch Scratch; do
+    Reenter Growth Removal Unwind Transfer Scope Fiber Pool CapacityOf CapacityGetter Claim ClaimBranch Scratch; do
     case $mutation in
         Depth|Promotion) script=Cleanup; reason="missing Zero" ;;
         Locks) script=Locks; reason="missing Zero" ;;
@@ -78,6 +108,7 @@ for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track
         Snapshot) script=Cleanup; reason="unrecognized Zero arena recovery snapshot" ;;
         Dispose|Return|Track|Tickets) script=Cleanup; reason="unrecognized Zero temporary cleanup" ;;
         Reenter|Growth|Removal|Unwind|Transfer) script=Locks; reason="unrecognized Zero lock log" ;;
+        Scope) script=Locks; reason="unrecognized Zero dictionary wrapper" ;;
         Fiber) script=Locks; reason="unrecognized Zero fiber wrapper" ;;
         Pool|CapacityOf|CapacityGetter|Claim|ClaimBranch) script=Pool; reason="unrecognized Zero pool implementation" ;;
         Scratch) script=Scratch; reason="unrecognized Zero scratch wrapper" ;;
@@ -102,7 +133,13 @@ checks = json.loads(Path('oom.json').read_text())['checks']
 for width in [32, 64]:
     results = {c['method']: c for c in checks if c['width'] == width}
     failed = {name for name, c in results.items() if not c['expectationMet']}
-    assert failed == {'OriginalOnly', 'WrongReplacementWrite'}, failed
+    escapes = {'OriginalOnly', 'MixedRecovery', 'SavedMessage', 'WrongMessage', 'IdleAfterThrow',
+               'TemporaryIndex', 'TemporaryRecovery', 'WrongTemporaryCatch'}
+    assert failed == escapes | {'WrongReplacementWrite'}, failed
+    for name in escapes:
+        c = results[name]
+        assert c['status'] == 'refuted' and 'throws System.OutOfMemoryException' in c['message'], c
+        assert 'Zero exception promotion contract' in {a['contract'] for a in c['assumptions']}, c
     assert results['BoundsHandler']['status'] == 'proved'
     positive = ['Recovery', 'PermitReplacement', 'NestedRecovery', 'PromotionWrites']
     for name in positive:
@@ -111,8 +148,6 @@ for width in [32, 64]:
         c = results[name]
         assert 'Zero exception promotion contract' in {
             a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'}, c
-    escape = results['OriginalOnly']
-    assert escape['status'] == 'refuted' and 'throws System.OutOfMemoryException' in escape['message'], escape
     for name in ['AlwaysOutOfMemory', 'WrongReplacementWrite']:
         c = results[name]
         assert c['status'] == 'refuted' and 'returns false' in c['message'], c
@@ -124,6 +159,7 @@ for mutation in CopyResult CopyFailure CopyRoot CopyBytes CopyQueue CopyField Co
     CopyHit CopyProbe CopyAlias CopyRehash CopyGrow CopyResize CopyPending CopyPop CopyCollections CopyFree; do
     mkdir "$mutation"
     dotnet fsi --reference:"$cecil" --exec "$here/ChangeCopy.fsx" "$ref/BflatLib.dll" "$mutation/BflatLib.dll" "$mutation"
+    reject 'skipped: unrecognized Zero exception promotion' --ref "$mutation/BflatLib.dll"
     reject 'skipped: unrecognized Zero exception promotion' --ref "$mutation/BflatLib.dll" --zero-promotion-oom
     echo "ok   rejected $mutation at both widths"
 done

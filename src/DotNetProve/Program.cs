@@ -9602,6 +9602,8 @@ sealed partial class Proof
             CheckElementName("String");
             return new Slot(0, 0, false, 'Q') { Type = type };
         }
+        if (type == ZeroDictionaryType + "<Int32,Int32>" && UsesZeroCore())
+            return new Slot(0, 0, false, 'r') { Type = type };
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
@@ -10663,7 +10665,7 @@ sealed partial class Proof
             case ILOpCode.Ldarga_s:
             {
                 int arg = r.ReadByte();
-                if (ReferenceEquals(st.Args[arg], ScratchToken)) r.Offset = ScratchDiscard(method, pc);
+                if (ReferenceEquals(st.Args[arg], ScratchToken)) Push(ScratchToken);
                 else Push(AddressOf(true, arg));
                 Next(); return;
             }
@@ -11032,7 +11034,7 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc))
+                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc) || ZeroDictionaryCtor(callee, st, f))
                 {
                     Next(); return;
                 }
@@ -11236,6 +11238,16 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (TokenCall(callee, st, f, pc))
+                {
+                    Next(); return;
+                }
+                if (code == ILOpCode.Call && callee.Key == SpawnOne && ZeroLibrary(callee))
+                {
+                    StartResources(f, st);
+                    DrainWorker(callee, f, st, r, add);
+                    return;
+                }
+                if (_scratch != null && ScratchMember(callee, st, f) || ZeroPoolRead(callee, st, f))
                 {
                     Next(); return;
                 }

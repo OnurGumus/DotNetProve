@@ -426,7 +426,9 @@ The F# compiler turns the block into calls on the builder.
 - With optimization off, use `use scope = Temporary.Open()` and finish reading the result
   before disposal.
 - The SDK can also refuse conditional returns that DotNetProve can follow.
-- The C# `Temporary.Run` callback overloads are outside this proof model.
+- The C# `Temporary.Run` callback overloads are outside the lifetime check.
+  A separate [exception check](exceptions.md#checking-generated-zero-handlers)
+  can follow a scalar callback's result and throws.
 
 ## Directly awaited Zero request helpers
 

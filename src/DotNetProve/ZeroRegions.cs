@@ -252,11 +252,6 @@ sealed partial class Proof
         {
             var peek = il;
             var target = world.Resolve(m, MetadataTokens.EntityHandle(peek.ReadInt32()));
-            if (code == Call && target.Key == SpawnOne && ZeroLibrary(target))
-            {
-                DrainWorker(target, f, st, peek, add);
-                return true;
-            }
             if (CleanupInstruction(target, f, st, code, ref peek))
             {
                 st.Pc = peek.Offset;

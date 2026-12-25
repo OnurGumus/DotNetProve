@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Threading;
 sealed class ProveAttribute : Attribute { }
 sealed class ProveFailsAttribute : Attribute
@@ -11,6 +12,13 @@ sealed class ProveFailsAttribute : Attribute
 static class RegionChecks
 {
     public static int Main() => Recovery() && NestedRecovery() && PromotionWrites(42) &&
+        LockRecovery(3) && LockTransfer(true) && LockTransfer(false) && !WrongLockDepth() &&
+        NestedLog(true, false, false) && NestedLog(false, true, true) && !WrongTransfer() &&
+        DictionaryLookup(42, 0) && DictionaryLookup(1, 2) && !WrongDictionaryLookup(42) &&
+        FiberRecovery(1) && FiberWrite(4, true) && FiberWrite(2, false) && !WrongFiberCount() &&
+        ArenaHistories() && LocalMessage() && SavedMessage() && !WrongMessage() && IdleAfterThrow() && IdleAfterReturn() &&
+        ScratchRecovery() && ScratchState(-2) && !WrongScratchState(7) && TemporaryIndex(0) && TemporaryIndex(-1) &&
+        TemporaryRecovery(42) && !WrongTemporaryCatch() && !WrongTemporaryResult() &&
         SavedGraph() && GraphCopies.Check() && LockHistories.Check() &&
         BoundedRecovery() && BoundsHandler(42) && !WrongHandler(42) &&
         !WrongScratch() && !WrongDepth() && !WrongCount() &&
@@ -41,6 +49,427 @@ static class RegionChecks
         for (int i = 0; i < saved.Message.Length; ++i)
             if (saved.Message[i] != 'Z') return false;
         return true;
+    }
+
+    static void Reject() => throw new ArgumentNullException();
+
+    [Prove]
+    static bool LockRecovery(int key)
+    {
+        var gate = new Lock();
+        var monitor = new object();
+        var dictionary = new ConcurrentDictionary<int, int>();
+        gate.Enter();
+        try
+        {
+            gate.Enter();
+            lock (monitor) { _ = dictionary[key]; }
+            return false;
+        }
+        catch (KeyNotFoundException)
+        {
+            if (!gate.IsHeldByCurrentThread || Monitor.IsEntered(monitor)) return false;
+        }
+        gate.Exit();
+        return !gate.IsHeldByCurrentThread && dictionary.Count == 0;
+    }
+
+    [Prove]
+    static bool LockTransfer(bool release)
+    {
+        var gate = new Lock();
+        gate.Enter();
+        try
+        {
+            if (release) gate.Exit();
+            else gate.Enter();
+            Reject();
+        }
+        catch (ArgumentException) { return gate.IsHeldByCurrentThread != release; }
+        return false;
+    }
+
+    // The initial acquisition survives unless it was explicitly released.
+    // The new gate and monitor acquisitions survive both returns or neither.
+    [Prove]
+    static bool NestedLog(bool releaseParent, bool innerThrows, bool outerThrows)
+    {
+        var gate = new Lock();
+        var monitor = new object();
+        gate.Enter();
+        try
+        {
+            Monitor.Enter(monitor);
+            try
+            {
+                if (releaseParent) gate.Exit();
+                gate.Enter();
+                gate.Enter();
+                Monitor.Enter(monitor);
+                gate.Exit();
+                if (innerThrows) Reject();
+            }
+            catch (ArgumentException) { }
+            if (!Monitor.IsEntered(monitor)) return false;
+            if (outerThrows) Reject();
+        }
+        catch (ArgumentException) { }
+        if (!outerThrows) Monitor.Exit(monitor);
+        if (!releaseParent) gate.Exit();
+        bool kept = !innerThrows && !outerThrows;
+        if (gate.IsHeldByCurrentThread != kept || Monitor.IsEntered(monitor) != kept) return false;
+        if (kept)
+        {
+            Monitor.Exit(monitor);
+            gate.Exit();
+        }
+        return !gate.IsHeldByCurrentThread && !Monitor.IsEntered(monitor);
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongTransfer()
+    {
+        var gate = new Lock();
+        try
+        {
+            try { gate.Enter(); }
+            catch (ArgumentException) { return false; }
+            Reject();
+        }
+        catch (ArgumentException) { return gate.IsHeldByCurrentThread; }
+        return false;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongLockDepth()
+    {
+        var gate = new Lock();
+        gate.Enter();
+        try { gate.Enter(); Reject(); }
+        catch (ArgumentException) { gate.Exit(); }
+        return gate.IsHeldByCurrentThread;
+    }
+
+    [ProveFails("exits an unheld Zero lock")]
+    static bool ExtraExit()
+    {
+        var gate = new Lock();
+        try { gate.Enter(); Reject(); }
+        catch (ArgumentException) { gate.Exit(); }
+        return true;
+    }
+
+    [Prove]
+    static bool DictionaryLookup(int key, int value)
+    {
+        var table = new ConcurrentDictionary<int, int>();
+        table[42] = value;
+        try { return table[key] == value && key == 42; }
+        catch (KeyNotFoundException) { return key != 42 && table.Count == 1; }
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongDictionaryLookup(int key)
+    {
+        var table = new ConcurrentDictionary<int, int>();
+        table[42] = 0;
+        try { _ = table[key]; return false; }
+        catch (KeyNotFoundException) { return true; }
+    }
+
+    [Prove]
+    static bool FiberRecovery(int key)
+    {
+        var gate = new Lock();
+        var table = new ConcurrentDictionary<int, int>();
+        gate.Enter();
+        try
+        {
+            gate.Enter();
+            lock (new object()) { _ = table[key]; }
+            return false;
+        }
+        catch (KeyNotFoundException)
+        {
+            if (!gate.IsHeldByCurrentThread) return false;
+        }
+        gate.Exit();
+        if (gate.IsHeldByCurrentThread) return false;
+        int count = -1;
+        Fiber.Spawn(0, _ => count = table.Count);
+        Fiber.Run();
+        return count == 0;
+    }
+
+    [Prove]
+    static bool FiberWrite(int input, bool run)
+    {
+        int result = -1;
+        if (run)
+        {
+            Fiber.Spawn(input, n => { if (n >= 0) result = n; });
+            Fiber.Run();
+        }
+        return result == (run && input >= 0 ? input : -1);
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongFiberCount()
+    {
+        var table = new ConcurrentDictionary<int, int>();
+        table[1] = 5;
+        int count = 0;
+        Fiber.Spawn(0, _ => count = table.Count);
+        Fiber.Run();
+        return count == 0;
+    }
+
+    [ProveFails("skipped: requires a single Zero fiber")]
+    static bool MultipleFibers()
+    {
+        int result = -1;
+        Fiber.Spawn(1, n => result = n);
+        Fiber.Spawn(2, n => result = n);
+        Fiber.Run();
+        return result == 2;
+    }
+
+    static int TemporaryLength() => new int[7].Length;
+
+    static nint ScratchAddress()
+    {
+        nint address = 0;
+        Arena.Scratch(ref address, static (scoped ScratchScope s, ref nint result) =>
+        {
+            var block = s.AllocSpan<byte>(1);
+            // Only compare the numeric addresses after the callbacks.
+            unsafe { result = (nint)Unsafe.AsPointer(ref block[0]); }
+        });
+        return address;
+    }
+
+    [Prove]
+    static bool ScratchRecovery()
+    {
+        nint before = ScratchAddress();
+        try
+        {
+            Arena.Scratch(static s => { s.AllocSpan<byte>(1000); throw new ArgumentNullException("x"); });
+            return false;
+        }
+        catch (ArgumentException) { }
+        try
+        {
+            Arena.ScratchOnStack(4096, static s => { s.AllocSpan<byte>(1000); throw new ArgumentNullException("x"); });
+            return false;
+        }
+        catch (ArgumentException) { }
+        return ScratchAddress() == before || Arena.PageProtection != PageProtection.None;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongScratchAddress() => ScratchAddress() != ScratchAddress();
+
+    static int FreshByte()
+    {
+        int value = -1;
+        Arena.Scratch(ref value, static (scoped ScratchScope s, ref int result) =>
+        {
+            result = s.AllocSpan<byte>(1)[0];
+        });
+        return value;
+    }
+
+    static int BoundsFailure() => (new int[1])[2];
+
+    static void ThreadFailure()
+    {
+        Arena.Scratch(static s =>
+        {
+            s.AllocSpan<byte>(1)[0] = 42;
+            _ = Temporary.Run(BoundsFailure);
+        });
+    }
+
+    static void StackFailure()
+    {
+        Arena.ScratchOnStack(4096, static s =>
+        {
+            s.AllocSpan<byte>(1)[0] = 42;
+            _ = Temporary.Run(BoundsFailure);
+        });
+    }
+
+    [Prove]
+    static bool ColdScratch()
+    {
+        try
+        {
+            Arena.Scratch(static s =>
+            {
+                s.AllocSpan<byte>(1)[0] = 42;
+                throw new ArgumentNullException("x");
+            });
+            return false;
+        }
+        catch (ArgumentException) { return FreshByte() == 0; }
+    }
+
+    [Prove]
+    static bool MixedRecovery(bool onStack)
+    {
+        nint before = ScratchAddress();
+        IndexOutOfRangeException saved;
+        try
+        {
+            if (onStack) StackFailure();
+            else ThreadFailure();
+            return false;
+        }
+        catch (IndexOutOfRangeException e) { saved = e; }
+        if (!Arena.DebugChecks && Arena.PageProtection == PageProtection.None &&
+            Temporary.AsyncHandler.RetainedCapacity == 0) return false;
+        return Temporary.Run(TemporaryLength) == 7 && saved.Message != null && FreshByte() == 0 &&
+            (ScratchAddress() == before || Arena.PageProtection != PageProtection.None);
+    }
+
+    static bool ArenaHistories()
+    {
+        if (!ColdScratch()) return false;
+        for (int i = 0; i < 32; ++i)
+            if (!MixedRecovery((i & 1) == 0) || !ScratchState(i)) return false;
+        return true;
+    }
+
+    [Prove]
+    static bool ScratchState(int value)
+    {
+        int result = value;
+        Arena.ScratchOnStack(4096, ref result, static (scoped ScratchScope s, ref int n) =>
+        {
+            Span<byte> bytes = s.AllocSpan<byte>(2);
+            bytes[0] = (byte)n;
+            n = bytes[0] + bytes[1];
+        });
+        return result == (value & 255);
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongScratchState(int value)
+    {
+        int result = value;
+        Arena.Scratch(ref result, static (scoped ScratchScope s, ref int n) => { n = s.AllocSpan<byte>(1)[0]; });
+        return result == value;
+    }
+
+    [ProveFails("skipped: scratch requires one positive byte allocation")]
+    static bool TooLargeForScratch()
+    {
+        Arena.ScratchOnStack(4096, static s => { s.AllocSpan<byte>(5000); });
+        return true;
+    }
+
+    [Prove]
+    static bool LocalMessage()
+    {
+        try { _ = BoundsFailure(); return false; }
+        catch (IndexOutOfRangeException e) { return e.Message != null; }
+    }
+
+    [Prove]
+    static bool SavedMessage()
+    {
+        IndexOutOfRangeException saved;
+        try { _ = Temporary.Run(static () => (new int[1])[2]); return false; }
+        catch (IndexOutOfRangeException e) { saved = e; }
+        _ = Temporary.Run(TemporaryLength);
+        return saved.Message != null;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongMessage()
+    {
+        try { _ = Temporary.Run(static () => (new int[1])[2]); return true; }
+        catch (IndexOutOfRangeException e) { return e.Message == null; }
+    }
+
+    [Prove]
+    static bool IdleAfterThrow()
+    {
+        try { _ = Temporary.Run(static () => (new int[1])[2]); return false; }
+        catch (IndexOutOfRangeException) { }
+        return PoolReady();
+    }
+
+    static bool PoolReady() => Arena.DebugChecks || Arena.PageProtection != PageProtection.None ||
+        Temporary.AsyncHandler.RetainedCapacity > 0;
+
+    [Prove]
+    static bool IdleAfterReturn()
+    {
+        _ = Temporary.Run(TemporaryLength);
+        return PoolReady();
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongScratchPool()
+    {
+        _ = FreshByte();
+        return Arena.DebugChecks || Arena.PageProtection != PageProtection.None ||
+            Temporary.AsyncHandler.RetainedCapacity > 0;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongIdleBranch(bool run)
+    {
+        if (run) _ = Temporary.Run(TemporaryLength);
+        return Arena.DebugChecks || Arena.PageProtection != PageProtection.None ||
+            Temporary.AsyncHandler.RetainedCapacity > 0;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongGuardedPool()
+    {
+        _ = Temporary.Run(TemporaryLength);
+        return Temporary.AsyncHandler.RetainedCapacity > 0;
+    }
+
+    [Prove]
+    static bool TemporaryIndex(int index)
+    {
+        try { return Temporary.Run(() => (new int[1])[index]) == 0 && index == 0; }
+        catch (IndexOutOfRangeException) { return index != 0; }
+    }
+
+    [Prove]
+    static bool TemporaryRecovery(int input)
+    {
+        int saved = 0;
+        try
+        {
+            saved = input;
+            _ = Temporary.Run(static () => (new int[1])[2]);
+            return false;
+        }
+        catch (ArgumentException) { return false; }
+        catch (IndexOutOfRangeException)
+        {
+            return saved == input && Temporary.Run(TemporaryLength) == 7;
+        }
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongTemporaryCatch()
+    {
+        try { return Temporary.Run(static () => (new int[1])[2]) == 0; }
+        catch (IndexOutOfRangeException) { return false; }
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongTemporaryResult()
+    {
+        try { return Temporary.Run(static () => new int[7].Length) == 0; }
+        catch (Exception) { return true; }
     }
 
     static nint ScratchStart()

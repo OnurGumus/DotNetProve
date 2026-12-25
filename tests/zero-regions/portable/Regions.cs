@@ -1,6 +1,10 @@
 using System;
 
 sealed class ProveAttribute : Attribute { }
+sealed class MustThrowAttribute : Attribute
+{
+    public MustThrowAttribute(Type type) { }
+}
 sealed class ProveFailsAttribute : Attribute
 {
     public ProveFailsAttribute(string reason) { }
@@ -47,6 +51,26 @@ static unsafe class Regions
         if ((n & 32768) != 0) count++;
         ((_ExceptionState1_*)state)->Saved = count;
     }
+
+    static void _Try3_(void* state)
+    {
+        ((_ExceptionState1_*)state)->Saved = Temporary.Run(static () => 17);
+        _ = Temporary.Run<int>(static () => throw new ArgumentNullException());
+    }
+
+    [Prove]
+    static bool TemporaryRecovery()
+    {
+        _ExceptionState1_ frame;
+        frame.Error = Catch.ProtectRegion(&_Try3_, &frame, false);
+        return (&frame)->Error is ArgumentNullException && (&frame)->Saved == 17;
+    }
+
+    [MustThrow(typeof(ArgumentNullException))]
+    static int NullTemporary() => Temporary.Run<int>(null);
+
+    [ProveFails("skipped: Zero pool observations require a sequential idle checkpoint")]
+    static bool ActivePool() => Temporary.Run(static () => Arena.DebugChecks);
 
     [Prove]
     static bool ManyBranches(int n)
