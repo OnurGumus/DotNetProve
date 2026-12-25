@@ -499,6 +499,8 @@ sealed partial class Proof
                 if (!check.Proved && check.Message != NotApplied)
                     unresolved = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
             }
+            // A later baseline can exclude a spec that this row still lists.
+            unresolved = unresolved is null ? null : unresolved with { specs = callers.Concat(untried).Select(s => s.Key).ToArray() };
             var outcome = killed ?? unresolved
                 ?? Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
             if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")

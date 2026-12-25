@@ -224,3 +224,10 @@ let branchesParseAlike (first: bool) (s: string) (t: string) =
 let zeroRuneItem (runes: System.Text.Rune[]) =
     Prove.Assume(not (isNull runes) && runes.Length = 1)
     Contract.ForAll(0, runes.Length, fun i -> runes[i].Value <> 0)
+
+type Word = { Runes: System.Text.Rune[] }
+
+[<ProveFails("returns false")>]
+let zeroRuneInField (word: Word) =
+    Prove.Assume(not (isNull word.Runes) && word.Runes.Length = 1)
+    Contract.ForAll(0, word.Runes.Length, fun i -> word.Runes[i].Value <> 0)

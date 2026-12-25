@@ -140,6 +140,11 @@ def check(assembly, fs):
         # A newly reached invalid contract fails without the edit as well.
         invalid, = [r for r in rows('Enabled') if r['change'].endswith('-> <')]
         assert invalid['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::Invalid' in invalid['failure'], invalid
+        # No row lists a spec that the report excludes, whatever its status.
+        ready = rows('Ready')
+        assert [r['status'] for r in ready] == ['inconclusive', 'survived'], ready
+        assert all(r['specs'] == ['DependencyCases::ReadyAtZero()Boolean'] for r in ready), ready
+        assert any('::WrongReady(' in e['spec'] for e in result['excludedSpecs']), result['excludedSpecs']
         # Even when that dependency itself executes the mutation.
         broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken

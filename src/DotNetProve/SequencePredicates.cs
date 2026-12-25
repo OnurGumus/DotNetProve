@@ -104,6 +104,8 @@ sealed partial class Proof
         return valid.K == true ? raw : _s.Ite(valid, raw, ZeroIndex);
     }
 
+    // Input arrays and spans of Rune, including arrays held in fields. The
+    // model has no arrays of structs that contain one.
     readonly HashSet<string> _runeInputs = new();
 
     // The proof reads invalid bits in an array as U+0000 (DecodeRune).

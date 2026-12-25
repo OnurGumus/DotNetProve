@@ -3637,6 +3637,7 @@ sealed partial class Proof
         string fn = _s.FreshMem(name + "_mem");
         _poolMem[region] = fn;
         _spanInputs.Add((name, elemBytes, fn, null));
+        if (FrameworkRune(slot.Elem)) _runeInputs.Add(name);
         _arrayNames[name] = shown;
         return region;
     }

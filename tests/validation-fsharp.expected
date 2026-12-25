@@ -116,4 +116,6 @@ ok   branchesParseAlike (nint 32): proved
 ok   branchesParseAlike (nint 64): proved
 ok   zeroRuneItem (nint 32): fails, as it must: returns false at Validation::zeroRuneItem when runes = 1 items [00 00 00 00]
 ok   zeroRuneItem (nint 64): fails, as it must: returns false at Validation::zeroRuneItem when runes = 1 items [00 00 00 00]
+ok   zeroRuneInField (nint 32): fails, as it must: returns false at Validation::zeroRuneInField when word = { Runes = array #1 }, array #1 = 1 items [00 00 00 00]
+ok   zeroRuneInField (nint 64): fails, as it must: returns false at Validation::zeroRuneInField when word = { Runes = array #1 }, array #1 = 1 items [00 00 00 00]
 exit 0
