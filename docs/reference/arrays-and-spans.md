@@ -105,9 +105,19 @@ comparisons and separation checks when this could matter.
 
 ## Records in array slots
 
-One-dimensional arrays can contain flat structs, or sealed classes derived
-directly from `object`. C# and F# records count. "Flat" means that the fields are
-single values such as integers, enums, booleans or decimals.
+One-dimensional arrays can contain structs or sealed classes derived
+directly from `object`. C# and F# records count. Fields can hold numbers,
+Booleans, enums, options of those, or nested structs of scalar fields.
+A sealed class may also have an object reference that the check never reads.
+For example, a scan can read each parcel's coordinates even when the parcel
+also points to an owner. See `parcelHeight` and `parcelOwner` in the
+[F# tests](../../tests/fsharp/StructContents.fs).
+
+The prover also recognizes a forward search that starts at index zero,
+stops at the first match and sets a Boolean flag only on a match.
+The `hasLower` example in the same file checks a nested coordinate.
+The index must advance by one on either branch. Other loops still use
+the usual loop checks.
 [Invoice lines as records](../topics/arrays.md#invoice-lines-as-records) has a
 worked example.
 
@@ -133,9 +143,9 @@ Skipped or unsupported:
   not by its identity. It therefore skips identity comparisons, writes that could
   change a stored object's fields through an alias, and calls or loops that
   could make the recorded values out of date.
-- An element's fields can be numbers, Booleans, enums, options of those, or structs
-  made of numbers, Booleans and enums. Elements that hold a string or another
-  object, and arrays of classes with object invariants, are unsupported. Arrays of strings are unsupported here too. See
+- Reading a nested object reference, even just to compare identities, is
+  skipped. Struct elements with object references, elements with string fields
+  and arrays of classes with object invariants are unsupported. See
   [strings](text-and-numbers.md#strings) for what works with them.
 - Record arrays have a logical layout, meaning that the prover tracks fields and
   not bytes. Raw byte access, span views and replay of record array inputs are

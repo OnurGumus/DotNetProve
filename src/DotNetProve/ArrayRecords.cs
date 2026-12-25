@@ -37,7 +37,8 @@ sealed partial class Proof
             return new Slot(0, 0, false, 'S', SizeOf(type)) { Type = "array", Elem = elem };
 
         var layout = LayoutOf(type);
-        if (layout.Fields.Count == 0 || layout.Fields.Any(f => !RowField(f.Slot))
+        if (layout.Fields.Count == 0 || layout.Fields.Any(f => !RowField(f.Slot) &&
+                (layout.IsValueType || f.Slot.Kind != 'o'))
             || !layout.IsValueType && (!IsSealed(type) || InvariantOf(type) is not null
                 || m.TypeName(m.R.GetTypeDefinition(h).BaseType) != "System.Object"))
             throw new Unsupported("an array of " + type + " needs a struct or sealed class with only scalar fields, structs of those or options of numbers");
@@ -49,8 +50,9 @@ sealed partial class Proof
             { Type = "array", Elem = type };
     }
 
-    // An element's fields are copied bytes, so none may lead to an object
-    // that another element or input also holds.
+    // Only these fields may be read. A sealed class can also carry an
+    // opaque object reference. A row read must reject that field before
+    // interpreting its bytes as an object ID. Struct copies have no such guard.
     bool RowField(Slot slot) => slot.Cases is { } cases
         ? cases is { First: null, Other: { Kind: 's', Cases: null } payload } && !IsStruct(payload)
         : slot.Kind == 's' && (!IsStruct(slot) || PlainStruct(slot.RequireType()));

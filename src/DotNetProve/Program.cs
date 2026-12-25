@@ -2077,12 +2077,17 @@ sealed partial class Smt
     public bool SharesDefinitions => _definitions != null;
     public void ShareDefinitions() => _definitions = new();
 
-    string Define(string prefix, string sort, string args, string body)
+    public ProductQuery? Products { get; private set; }
+
+    string Define(string prefix, string sort, string args, string body, string? op = null, int width = 0)
     {
         var key = (sort, args, body);
         if (_definitions != null && _definitions.TryGetValue(key, out var known)) return known;
         string n = prefix + _next++;
-        Defs.Append($"(define-fun {n} {args} {sort} {body})\n");
+        Defs.Append($"(define-fun {n} {args} {sort} ");
+        if (op != null)
+            (Products ??= new()).Record(Defs.Length + 1, op, width); // after the opening parenthesis
+        Defs.Append(body).Append(")\n");
         _definitions?.Add(key, n);
         return n;
     }
@@ -2366,7 +2371,11 @@ sealed partial class Smt
             case ZeroFold.Left: return a;
             case ZeroFold.Right: return b;
         }
-        var result = Name($"({op} {a.Smt} {b.Smt})", w);
+        // A power-of-two scale (especially an array stride) is a cheap shift.
+        static bool Shift(Val v) => v.K is ulong k && System.Numerics.BitOperations.IsPow2(k);
+        bool abstractable = op == "bvxor" || op == "bvmul" && !Shift(a) && !Shift(b);
+        var result = new Val(Define("t", $"(_ BitVec {w})", "()", $"({op} {a.Smt} {b.Smt})",
+            abstractable ? op : null, w), w, null);
         RelateDivision(op, a, b, result);
         return result;
     }
@@ -9198,6 +9207,14 @@ sealed partial class Proof
     // Is the path still possible? Asked of Z3 while a loop unrolls.
     bool Feasible(Cond path) => Answer(path) != "unsat";
 
+    // A retry can reach an unsupported call behind a scan that contradicts
+    // an earlier assumption. Instantiate small sets of scans at each other's
+    // witnesses so the solver sees that contradiction. Keep unknown paths.
+    bool CallFeasible(Cond path) =>
+        !_s.Nested && _indices.Count == 0 && _s.Quantifiers.Count is > 0 and <= 8
+            ? Answer(path, hints: _s.QuantifierHints(witnessesOnly: true)) != "unsat"
+            : Feasible(path);
+
     // --timeout in seconds, but a minute at most.
     static int ShortTimeout => QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
 
@@ -11062,7 +11079,7 @@ sealed partial class Proof
                 return;
             case ILOpCode.Newobj:
             {
-                if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
+                if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
                 if (FinishInterpolation(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.Key == NullableCtor && callee.TypeArgs is [var underlying])
@@ -11214,7 +11231,7 @@ sealed partial class Proof
             }
             case ILOpCode.Call or ILOpCode.Callvirt:
             {
-                if (PruneCalls && HasSymbolicAssumption && !Feasible(st.Path)) return;
+                if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
                 CheckContractName(callee, method, pc);
@@ -11655,6 +11672,11 @@ sealed partial class Proof
                     {
                         if (!reads || row.Layout != l)
                             throw new Unsupported("only direct field reads on reference array elements");
+                        if (slot.Kind == 'o')
+                        {
+                            if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
+                            throw new Unsupported("reading an object reference from a record array element");
+                        }
                         o = row.Fields;
                     }
                     else if (!l.IsValueType)
@@ -13112,10 +13134,10 @@ sealed partial class Proof
         }
         // Keep only unsat, as for local instances. The usual tactic still
         // finds every counterexample and settles what depends on arithmetic.
-        if (_machine == null && dependencies == null && !_s.MixedTheory && !_s.Nested && ProductQuery.Applies(defs))
+        if (_machine == null && dependencies == null && !_s.MixedTheory && !_s.Nested && _s.Products is { HasProducts: true } query)
         {
             var open = all.Where(i => answers[i].Answer is not ("unsat" or "sat"));
-            var products = Ask(ProductQuery.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: ProductQuery.Work);
+            var products = Ask(query.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: ProductQuery.Work);
             if (error != null) return error;
             foreach (var (i, result) in products)
                 if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;

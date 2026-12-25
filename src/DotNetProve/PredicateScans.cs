@@ -92,11 +92,22 @@ sealed partial class Proof
                     || loop[8].Code is not (ILOpCode.Br or ILOpCode.Br_s) || loop[8].Target != loop[10].Pc
                     || loop[9].Code != ILOpCode.Ldc_i4_0
                     || !bottom && (loop[10].Code is not (ILOpCode.Brfalse or ILOpCode.Brfalse_s) || loop[10].Target != back.End)
-                    || !loop[^5].StoresLocal || loop[^5].Local != found
                     || !loop[^4].LoadsLocal || loop[^4].Local != index || loop[^3].Code != ILOpCode.Ldc_i4_1
                     || loop[^2].Code != ILOpCode.Add || !loop[^1].StoresLocal || loop[^1].Local != index)
                     return null;
-                return new(loop[11].Pc, loop[^5].Pc, -1, index, found, loop[4], back.End);
+                if (loop[^5].StoresLocal && loop[^5].Local == found)
+                    return new(loop[11].Pc, loop[^5].Pc, -1, index, found, loop[4], back.End);
+
+                // Hand-written F# "if predicate then found <- true". On the
+                // false edge the flag stays false. Both edges must reach
+                // exactly the same increment, allowing only intervening nops.
+                if (loop.Count < 20 || loop[^7].Code != ILOpCode.Ldc_i4_1
+                    || !loop[^6].StoresLocal || loop[^6].Local != found
+                    || loop[^5].Code is not (ILOpCode.Br or ILOpCode.Br_s) || loop[^5].Target != loop[^4].Pc
+                    || !loop[^8].Code.IsBranch() || loop[^8].Code is ILOpCode.Br or ILOpCode.Br_s
+                    || loop[^8].Target < loop[^5].End || loop[^8].Target > loop[^4].Pc)
+                    return null;
+                return new(loop[11].Pc, loop[^6].Pc, loop[^8].Target, index, found, loop[4], back.End);
             }
         }
         return scans;

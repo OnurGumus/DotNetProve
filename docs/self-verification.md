@@ -556,7 +556,7 @@ only. It cannot establish that every call satisfies the contract.
 The [runtime comparisons](../tests/self/CompositionChecks.cs) cover all pairs
 of signed bytes, all worker and sleep masks for four workers, shift boundaries
 and switch offsets. The [end-to-end check](../tests/usage/compare.py) runs
-40 closed C# claims on .NET and compares each result with the 32-bit and
+44 closed C# claims on .NET and compares each result with the 32-bit and
 64-bit proofs. It caught a skipped pointer round-trip when `conv.u` discarded
 the symbolic location of a stack slot. The interpreter now keeps that
 location for [supported accesses](reference/objects.md#stack-addresses). Two separate

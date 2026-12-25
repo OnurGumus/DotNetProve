@@ -130,9 +130,20 @@ let equalFingerprints (a: int64) (b: int64) (c: int64) (d: int64) (e: int64) (f:
     Prove.Assume(a = d && b = e && c = f)
     mix (mix (mix 7L a) b) c = mix (mix (mix 7L d) e) f
 
-// Different keys can collide.
+// With a fixed second argument, xor and multiplication by an odd
+// constant are both one-to-one even when the product wraps.
+[<Prove>]
+let fixedSecondIsInjective (h: int64) (a: int64) (v: int64) = mix h v <> mix a v || h = a
+
+// Two distinct input pairs can give the same result.
 [<ProveFails("returns false")>]
-let uniqueFingerprints (h: int64) (a: int64) (v: int64) = mix h v <> mix a v || h = v
+let uniqueFingerprints (h: int64) (v: int64) (a: int64) (b: int64) =
+    Prove.Assume(h <> a || v <> b)
+    mix h v <> mix a b
+
+[<Prove>]
+let mixedProducts (x: int32) (y: int32) (z: int64) =
+    (x * y, int64 x * z) = (y * x, z * int64 x)
 
 [<Prove>]
 let areaEitherWay (a: int64) (b: int64) (c: int64) (d: int64) = min a b * min c d = min d c * min b a

@@ -34,7 +34,7 @@ def compare_editor(dll, report, *args):
 subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", assembly.parent, "-v:q"], check=True)
 actual = subprocess.check_output(["dotnet", assembly], text=True)
 claims = dict(line.split() for line in actual.splitlines())
-if len(claims) != 40 or sorted(claims.values()) != ["False"] * 20 + ["True"] * 20:
+if len(claims) != 44 or sorted(claims.values()) != ["False"] * 22 + ["True"] * 22:
     sys.exit(f"Missing .NET oracle results: {actual}")
 
 # False claims intentionally fail. Unsupported uses are negative tests of

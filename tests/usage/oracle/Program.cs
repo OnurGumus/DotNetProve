@@ -50,6 +50,13 @@ static class Oracle
     [Prove] public static bool FromInteger() => Convert.ToDecimal(Int(-1)) == -1m;
     [Prove] public static bool DecimalDirection() => Amount(decimal.MinValue) >= Amount(0m);
 
+    static (int, long) Pair(int a, long b) => (a, b);
+    [Prove] public static bool TupleFirst() => Pair(Int(-7), Long(3)).Item1 == -7;
+    [Prove] public static bool TupleSecond() => Pair(Int(-7), Long(3)).Item2 == -7;
+    static long Mix(long h, long v) => unchecked((h ^ v) * 1099511628211L);
+    [Prove] public static bool SameProduct() => Mix(Long(0), Long(-4)) == Mix(Long(-4), Long(0));
+    [Prove] public static bool DifferentProduct() => Mix(Long(0), Long(-4)) == Mix(Long(-4), Long(1));
+
     static unsafe int RoundTrip(int value)
     {
         int* start = &value;

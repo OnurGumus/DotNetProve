@@ -691,6 +691,14 @@ ok   binLimits (nint 64): proved
 ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 00 80 80 00 00 00 00 ...]
 ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
 ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   parcelHeight (nint 64): proved
+ok   parcelHeightWrong (nint 64): fails, as it must: returns false at StructContents::parcelHeightWrong when ps = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 ...]
+ok   parcelOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   noneBelow (nint 64): proved
+ok   unreachableOwner (nint 64): proved
+ok   reachableOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   oneBelow (nint 64): proved
+ok   ignoresLast (nint 64): fails, as it must: returns false at StructContents::ignoresLast when ps = 2 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   addTwo (nint 64): proved
 ok   addTwoWrong (nint 64): fails, as it must: returns false at StructContents::addTwoWrong when a = { X = 67108864, Y = 0 }, b = { X = -67108865, Y = 0 }
 ok   insertAndRemove (nint 64): proved
@@ -726,7 +734,9 @@ ok   loadEquality (nint 64): proved
 ok   loadEqualityWrong (nint 64): fails, as it must: returns false at StructValues::loadEqualityWrong when a = { First = Placed#1, Count = 0 }, b = { First = Placed#2, Count = 0 }, Placed#1 = { Box = { Corner = { X = 0, Y = 0 }, Width = 0, Sealed = true }, Layer = 357883937 }, Placed#2 = { Box = { Corner = { X = 0, Y = -9223372036854775808 }, Width = 0, Sealed = true }, Layer = 357883937 }
 ok   customEquality (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic(!!0,!!0)Boolean`1, not in the assemblies given
 ok   equalFingerprints (nint 64): proved
-ok   uniqueFingerprints (nint 64): fails, as it must: returns false at StructValues::uniqueFingerprints when h = 8 (0x8), a = 8 (0x8), v = -9 (0xFFFFFFFFFFFFFFF7)
+ok   fixedSecondIsInjective (nint 64): proved
+ok   uniqueFingerprints (nint 64): fails, as it must: returns false at StructValues::uniqueFingerprints when h = 0 (0x0), v = -4 (0xFFFFFFFFFFFFFFFC), a = -4 (0xFFFFFFFFFFFFFFFC), b = 0 (0x0)
+ok   mixedProducts (nint 64): proved
 ok   areaEitherWay (nint 64): proved
 ok   areaWrongSide (nint 64): fails, as it must: returns false at StructValues::areaWrongSide when a = 6 (0x6), b = 1 (0x1), c = -2305843009213693952 (0xE000000000000000)
 ok   sharedAreaEitherWay (nint 64): proved

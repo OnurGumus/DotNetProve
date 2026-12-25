@@ -182,6 +182,56 @@ let advanceInPlace (ss: Slider array) =
     ss.[0].Mark.Advance()
     ss.[0].Mark.Pos = old
 
+// An unread reference can share its target with any other input.
+type Parcel = { Corner: Spot; Label: Owner }
+
+[<Prove>]
+let parcelHeight (ps: Parcel array) (i: int) =
+    Prove.Assume(ps |> Array.forall (fun p -> p.Corner.Y >= 0L))
+    Prove.Assume(i >= 0 && i < ps.Length)
+    ps.[i].Corner.Y >= 0L
+
+[<ProveFails("returns false")>]
+let parcelHeightWrong (ps: Parcel array) = ps.Length = 0 || ps.[0].Corner.Y >= 0L
+
+[<ProveFails("skipped: reading an object reference from a record array element")>]
+let parcelOwner (ps: Parcel array) (owner: Owner) =
+    ps.Length = 0 || not (Object.ReferenceEquals(ps.[0].Label, owner))
+
+let hasLower (ps: Parcel array) (height: int64) =
+    let mutable i = 0
+    let mutable found = false
+    while not found && i < ps.Length do
+        if ps.[i].Corner.Y < height then found <- true
+        i <- i + 1
+    found
+
+[<Prove>]
+let noneBelow (ps: Parcel array) (height: int64) =
+    Prove.Assume(ps |> Array.forall (fun p -> p.Corner.Y >= height))
+    not (hasLower ps height)
+
+// The reference read is unreachable only under the universal premise.
+[<Prove>]
+let unreachableOwner (ps: Parcel array) (height: int64) (owner: Owner) =
+    Prove.Assume(ps |> Array.forall (fun p -> p.Corner.Y >= height))
+    if hasLower ps height then Object.ReferenceEquals(ps.[0].Label, owner) else true
+
+[<ProveFails("skipped: reading an object reference from a record array element")>]
+let reachableOwner (ps: Parcel array) (height: int64) (owner: Owner) =
+    Prove.Assume(ps |> Array.forall (fun p -> p.Corner.Y >= height))
+    if hasLower ps (height + 1L) then Object.ReferenceEquals(ps.[0].Label, owner) else true
+
+[<Prove>]
+let oneBelow (ps: Parcel array) (height: int64) (i: int) =
+    Prove.Assume(i >= 0 && i < ps.Length && ps.[i].Corner.Y < height)
+    hasLower ps height
+
+[<ProveFails("returns false")>]
+let ignoresLast (ps: Parcel array) =
+    Prove.Assume(ps.Length = 2 && ps.[0].Corner.Y = 0L && ps.[1].Corner.Y = -1L)
+    not (hasLower ps 0L)
+
 // A ResizeArray of structs.
 
 [<Prove>]

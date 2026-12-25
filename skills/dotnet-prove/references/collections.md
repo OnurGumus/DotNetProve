@@ -9,6 +9,10 @@ writes through aliases. A new reference array starts with null slots.
 For [record arrays held in fields](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#records-in-array-slots),
 check for null elements on input objects even when the field declares `Line[]`.
 Two fields can share an array with each other or with a parameter.
+A sealed record in an array can carry a reference to another object when the
+check only reads other fields, such as coordinates. Reading that reference
+or comparing its identity remains unsupported. Test the branch that can
+reach the reference as well as the one that cannot.
 
 ## F# active patterns and Choice
 
