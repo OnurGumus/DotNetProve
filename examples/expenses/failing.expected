@@ -1,0 +1,2 @@
+FAIL NobodyApprovesTheirOwn (nint 64): state invariant fails at Expenses::NobodyApprovesTheirOwn when history = [Submit(0), Reject, Resubmit(1), Approve(0)], state = Approved(0, 0)
+exit 1

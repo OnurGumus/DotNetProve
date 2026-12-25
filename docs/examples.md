@@ -8,6 +8,7 @@ the result.
 | --- | --- | --- |
 | [Benefit eligibility](#benefit-eligibility) | Does a filter keep exactly the right people? | F#, C# |
 | [Order histories](#order-histories) | Can any sequence of commands ship an unpaid order? | C#, F# |
+| [Expense approval](#expense-approval) | Can anyone approve their own expense? | C# |
 | [F# bank](#f-bank) | Does a transfer account for every cent? | F# |
 | [C# quicksort](#c-quicksort) | Is the result sorted, with no value lost? | C# |
 | [C# algorithms](#c-algorithms) | Are 18 standalone algorithms correct? | C# |
@@ -18,7 +19,7 @@ benefit eligibility.
 Run these examples from the repository root, so you need a clone of the
 repository. Use [the installed CLI](cli.md#install-as-a-net-tool)
 or [run the prover from source](cli.md#run-from-source). The [test suite](https://github.com/OnurGumus/DotNetProve/blob/main/tests/run.sh)
-checks the bank and quicksort reports. The algorithm projects have their own runner.
+checks the expense, bank and quicksort reports. The algorithm projects have their own runner.
 
 ## Benefit eligibility
 
@@ -178,6 +179,40 @@ The failure examples intentionally exit with code 1. The [state machine
 guide](topics/state-machines.md) explains the rules, the history flag
 and the exploration limit. To write both a transition check and a history check
 from scratch, [trace an order retry](how-to/check-order-history.md).
+
+## Expense approval
+
+A company has one rule: nobody approves their own expense. The approval step
+compares the approver with the person who submitted the expense:
+
+```csharp no-check reason="Excerpt from examples/expenses/failing/Expenses.cs"
+(Pending p, Approve a) when a.User != p.SubmittedBy =>
+    new Approved(p.Owner, ApprovedBy: a.User),
+```
+
+Alice can't submit an expense and then approve it. Is there another way for her
+to approve her own? Run the check from the repository root:
+
+```sh
+dotnet build src/DotNetProve -c Release
+dotnet build examples/expenses/failing -c Release
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/expenses/failing/bin/Release/net10.0/Expenses.dll
+```
+
+It fails and exits with code 1. The report gives the commands that break the rule:
+
+```text
+history = [Submit(0), Reject, Resubmit(1), Approve(0)], state = Approved(0, 0)
+```
+
+Alice (user 0) submits, the expense is rejected and Bob (user 1) resubmits it. The
+last submitter is now Bob, so Alice can approve an expense that is still hers.
+
+The [fixed version](../examples/expenses/fixed/Expenses.cs) also requires
+`a.User != p.Owner`. Replace `failing` with `fixed` in the last two commands and
+look for `proved (all finite histories)`. The
+[example's README](../examples/expenses/README.md) walks through the code and
+explains what the proof leaves out.
 
 ## F# bank
 
