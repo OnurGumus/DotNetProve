@@ -1,5 +1,9 @@
 # Ownership and borrowing
 
+When an ownership parameter needs a missing assembly, pass the matching DLL
+with `--ref` and recheck the verdict. Type resolution alone grants no permission
+to an interface call.
+
 ## Transfers and fields
 
 For ownership across branches, test a second alias and a move on just

@@ -4,6 +4,7 @@
 
 - Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
 - Check direct `[BorrowedMut] ref` and `[Borrowed] in` calls on arrays and objects. Detect stale views and missing replacements, including when a helper copies a primitive array and returns it to the pool.
+- Name the missing assembly and suggest `--ref` when the checker cannot load an ownership parameter type.
 
 ## 0.1.35
 

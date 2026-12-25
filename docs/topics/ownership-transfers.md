@@ -766,6 +766,15 @@ unmarked helper allocates for itself, and a source that might be null.
 To fix this, mark the method that creates the object `[return: Owned]` if it really
 hands ownership to its caller, or mark the helper's signature.
 
+### Missing parameter types
+
+If an ownership parameter type lives in a library the checker could not find,
+pass its DLL with `--ref`. For example, `IConfiguration` needs
+`Microsoft.Extensions.Configuration.Abstractions.dll`. Use the version for the
+target framework, even if the runtime keeps it in a shared framework directory.
+Loading the type lets the checker inspect its signature. It gives no permission
+to assume a getter is read-only.
+
 ### Writes in unmarked helpers
 
 A property setter, or any other helper without ownership attributes, can write

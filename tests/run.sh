@@ -85,7 +85,16 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     [ "$name" = no-escape-fsharp ] && options+=(--ref "$out/FSharp.Core.dll")
     [ "$name" = replay ] && options+=(--replay)
     # Neighbour discovery intentionally skips reference assemblies.
-    [ "$name" = reference ] && options+=(--ref "$out/RefTypes.dll")
+    if [ "$name" = reference ]; then
+        missing=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only BorrowShape --report text \
+            > "$work/missing-type.txt" || missing=$?
+        if [ "$missing" -ne 1 ] || ! grep -Fq 'skipped: ownership parameter type Shape needs RefTypes.dll, which was not found. Pass it with --ref' "$work/missing-type.txt"; then
+            cat "$work/missing-type.txt"
+            exit 1
+        fi
+        options+=(--ref "$out/RefTypes.dll")
+    fi
     dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" "${options[@]}" > "$out.out" 2>&1 || code=$?
     if [ "$name" = self ]; then
         # Show the failed contracts instead of dumping the entire JSON report.

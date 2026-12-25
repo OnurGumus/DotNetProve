@@ -107,6 +107,17 @@ sealed partial class Proof
         return PrimitiveRules.Scalar(element) || BoxPreservesReference(element);
     }
 
+    Unsupported UnsupportedParameter(Module module, string type, string? modifier = null)
+    {
+        // Only name a missing dependency when metadata identifies one source.
+        // An unsupported layout in a loaded library calls for a different fix.
+        if (!world.Types.ContainsKey(type) && Sources(module, type) is [var (assembly, _)] &&
+            !world.Modules.Any(m => Identity(m) == assembly))
+            return new Unsupported($"ownership parameter type {type} needs {assembly}.dll, which was not found. Pass it with --ref");
+        return new Unsupported(modifier == null ? "unsupported ownership parameter of type " + type
+            : $"unsupported ownership parameter {modifier} {type}. Remove the modifier or return the new owner with [return: Owned]");
+    }
+
     // A string is immutable. Any other source could be written through a
     // name that the analysis never saw.
     static bool MutableSource(Callee callee, int slot)
@@ -295,8 +306,7 @@ sealed partial class Proof
                     if (p.Attributes.HasFlag(ParameterAttributes.Out) || edit == ReadOnlyRef(m, p))
                         throw new Unsupported("use [BorrowedMut] ref or [Borrowed] in for an array or object variable");
                     if (!(lend ? Reference(type[..^1]) : ExclusiveType(type[..^1])))
-                        throw new Unsupported("unsupported ownership parameter " + (edit ? "ref " : "in ") + type[..^1] +
-                            ". Remove ref or return the new owner with [return: Owned]");
+                        throw UnsupportedParameter(m, type[..^1], edit ? "ref" : "in");
                     referenceSlots |= id;
                 }
                 else if (ScalarSpan(type))
@@ -305,7 +315,7 @@ sealed partial class Proof
                         throw new Unsupported("only a writable Span<T> can take a mutable loan, and spans cannot take ownership");
                 }
                 else if (!ArenaHandle(type) && !(lend ? Reference(type) : ExclusiveType(type)))
-                    throw new Unsupported("unsupported ownership parameter of type " + type);
+                    throw UnsupportedParameter(m, type);
                 if (take) owned |= id;
                 else
                 {
