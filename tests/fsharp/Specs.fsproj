@@ -13,6 +13,7 @@
     <Compile Include="Account.fs" />
     <Compile Include="Records.fs" />
     <Compile Include="StructValues.fs" />
+    <Compile Include="StructContents.fs" />
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
     <Compile Include="ForAll.fs" />

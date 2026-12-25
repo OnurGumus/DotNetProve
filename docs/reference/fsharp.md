@@ -10,7 +10,7 @@ with the common case and lists the limits after it.
 | A helper the prover can't read, such as a hash | [Opaque deterministic helpers](#opaque-deterministic-helpers) |
 | Active patterns or `Choice` | [Active patterns and Choice](#f-active-patterns-and-choice) |
 | `option`, `voption` or `Result` | [Options and results in fields](#options-and-results-in-fields) |
-| `struct (a, b)`, or `=` on records | [Struct tuples and record equality](#struct-tuples-and-record-equality) |
+| Tuples, `struct (a, b)`, or `=` on records | [Struct tuples and record equality](#struct-tuples-and-record-equality) |
 | `DateTimeOffset`, `DateTime` or `TimeSpan` | [Comparing time values](#comparing-time-values) |
 | `Seq.forall` and `Seq.exists` | [Integer ranges and runes](#integer-ranges-and-runes) |
 | Lists | [F# lists](fsharp-lists.md), a separate page |
@@ -515,7 +515,9 @@ Supported:
 - Fieldless unions with generated equality in either arm of a `Result`.
   For example, [`okEquality`](../../tests/determinism-fsharp/Specs.fs) compares
   `take n = Ok Accepted`. Another success case and every error compare unequal.
-- These cases in fields of reference records and classes.
+- These cases in fields of reference records and classes. A struct can have
+  `option` and `voption` fields, but not a `Result`: `default` would make it
+  an `Ok` that holds null.
 - A `Result<int option, string>` argument can be `Ok None`, `Ok (Some n)`
   or `Error e`. Local results can also carry lists and pairs, as in the
   [FsToolkit examples](#fstoolkit-examples).
@@ -627,7 +629,12 @@ You can also compare two records with `=` or `<>`. The prover runs the equality 
 that the F# compiler generated, including for records inside records. For custom
 equality, compare the fields that matter in the spec.
 
-See [StructValues.fs](../../tests/fsharp/StructValues.fs) for larger examples and
+An ordinary F# tuple can have two to seven items too. `<`, `<=`, `>`, `>=` and `=`
+compare tuples item by item when every item is an integer, a Boolean, a `char` or an
+enum. A tuple with text or a floating-point item can't be compared this way.
+
+See [StructValues.fs](../../tests/fsharp/StructValues.fs) and
+[StructContents.fs](../../tests/fsharp/StructContents.fs) for larger examples and
 for claims that must fail.
 
 ## Comparing time values

@@ -133,8 +133,9 @@ Skipped or unsupported:
   not by its identity. It therefore skips identity comparisons, writes that could
   change a stored object's fields through an alias, and calls or loops that
   could make the recorded values out of date.
-- Arrays of nested records, and arrays of classes with object invariants, are
-  unsupported. Arrays of strings are unsupported here too. See
+- An element's fields can be numbers, Booleans, enums, options of those, or structs
+  made of numbers, Booleans and enums. Elements that hold a string or another
+  object, and arrays of classes with object invariants, are unsupported. Arrays of strings are unsupported here too. See
   [strings](text-and-numbers.md#strings) for what works with them.
 - Record arrays have a logical layout, meaning that the prover tracks fields and
   not bytes. Raw byte access, span views and replay of record array inputs are

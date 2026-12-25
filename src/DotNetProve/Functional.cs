@@ -252,12 +252,12 @@ sealed partial class Proof
                 return _s.And(Smt.NullOf(x), Smt.NullOf(y));
             if (OpenName(type) is OptionType or ValueOptionType or ResultType or ListType)
                 return FunctionalEqual(x, y, FunctionalTypes(type), st, f);
-            if (OpenName(type) == "System.Tuple`2" && FunctionalTypes(type) is [var first, var second]
+            if (ReferenceTuple(type) && FunctionalTypes(type) is { } itemTypes
                 && x is { Smt: "pair", Items: { } left } && y is { Smt: "pair", Items: { } right })
             {
                 var nil = _s.And(Smt.NullOf(x), Smt.NullOf(y));
                 var live = _s.And(_s.NonZero(x), _s.NonZero(y));
-                var parts = _s.And(Same(left.Peek(), right.Peek(), first), Same(left.Pop().Peek(), right.Pop().Peek(), second));
+                var parts = left.Zip(right, itemTypes).Aggregate(Cond.True, (all, item) => _s.And(all, Same(item.First, item.Second, item.Third)));
                 return _s.Or(nil, _s.And(live, parts));
             }
             if (Primitive(type) == "String")
@@ -403,6 +403,14 @@ sealed partial class Proof
             CheckElementName(methodArgs[0]);
             Val right = Pop(), left = Pop();
             PushBool(_s.Compare(comparison, left, right));
+            return true;
+        }
+        if (methodArgs is [var tuple] && ReferenceTuple(tuple) && GenericComparison(callee) is string order)
+        {
+            Val right = Pop(), left = Pop();
+            // The generic comparison boxes each item.
+            if (Allocates(st, "calls " + key, f, pc)) st.Path = Cond.False;
+            else PushBool(CompareTuples(order, left, right, FunctionalTypes(tuple)));
             return true;
         }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")

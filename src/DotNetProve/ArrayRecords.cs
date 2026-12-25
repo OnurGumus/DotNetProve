@@ -37,10 +37,10 @@ sealed partial class Proof
             return new Slot(0, 0, false, 'S', SizeOf(type)) { Type = "array", Elem = elem };
 
         var layout = LayoutOf(type);
-        if (layout.Fields.Count == 0 || layout.Fields.Any(f => f.Slot.Kind != 's' || IsStruct(f.Slot))
+        if (layout.Fields.Count == 0 || layout.Fields.Any(f => !RowField(f.Slot))
             || !layout.IsValueType && (!IsSealed(type) || InvariantOf(type) is not null
                 || m.TypeName(m.R.GetTypeDefinition(h).BaseType) != "System.Object"))
-            throw new Unsupported("an array of " + type + " needs a flat struct or sealed class with scalar fields");
+            throw new Unsupported("an array of " + type + " needs a struct or sealed class with only scalar fields, structs of those or options of numbers");
         int stride = StorageLayout.RowBytes(layout.Size, layout.IsValueType);
         if (stride < 0)
             throw new Unsupported("a record array element too wide to represent");
@@ -48,6 +48,12 @@ sealed partial class Proof
         return new Slot(0, 0, false, 'S', stride)
             { Type = "array", Elem = type };
     }
+
+    // An element's fields are copied bytes, so none may lead to an object
+    // that another element or input also holds.
+    bool RowField(Slot slot) => slot.Cases is { } cases
+        ? cases is { First: null, Other: { Kind: 's', Cases: null } payload } && !IsStruct(payload)
+        : slot.Kind == 's' && (!IsStruct(slot) || PlainStruct(slot.RequireType()));
 
     Layout? ArrayLayout(string? elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
 
@@ -149,6 +155,8 @@ sealed partial class Proof
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         if (layout.Type == NullableInt) return 8; // CLR aligns the Int32 payload after the presence flag.
+        // The runtime's padding around a nested struct isn't modelled.
+        if (layout.Fields.Any(f => f.Slot.Kind != 's' || IsStruct(f.Slot))) return null;
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;
@@ -210,14 +218,15 @@ sealed partial class Proof
 
     void CheckFieldRows(Cond path, Val id, Layout row)
     {
-        if (row.IsValueType ? row.Type != _structReceiver : _fieldRows.Contains(row.Type))
+        bool holdsReceiver = _structReceiver is { } receiver && (row.IsValueType && row.Type == receiver || Holds(row, receiver));
+        if (!holdsReceiver && (row.IsValueType || _fieldRows.Contains(row.Type)))
             return;
         // The pool includes speculative inputs even for a freshly stored
         // array. Check the actual id on each path, including cache hits.
         Cond input = _s.And(_s.NonZero(id), _s.Compare("bvult", id, Smt.Const(NewIds, 32)));
         if (!Feasible(_s.And(path, input)))
             return;
-        if (row.IsValueType)
+        if (holdsReceiver)
             throw new Unsupported("the struct receiver may be an element of an array field");
         if (_writtenInputTypes.Contains(row.Type))
             throw new Unsupported("a write to an object that may appear in an array");
@@ -284,7 +293,23 @@ sealed partial class Proof
 
     static bool ReadsTemporary(List<Instruction> body, int j, List<int> temps) =>
         (body[j].Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s) && temps.Contains(body[j].Local)
-        && j + 1 < body.Count && body[j + 1].Code == ILOpCode.Ldfld;
+        && (j + 1 < body.Count && body[j + 1].Code == ILOpCode.Ldfld || ReadsField(body, j + 1));
+
+    bool ReadsFieldNext(Module m, BlobReader next)
+    {
+        if (next.RemainingBytes < 5) return false;
+        var code = (ILOpCode)next.ReadByte();
+        return code is ILOpCode.Ldfld or ILOpCode.Ldflda
+            || code == ILOpCode.Call && FieldGetter(world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32())));
+    }
+
+    // The address of a struct field used at once to read a field in it.
+    static bool ReadsField(List<Instruction> body, int j)
+    {
+        int end = j;
+        while (end < body.Count && body[end].Code == ILOpCode.Ldflda) end++;
+        return end > j && end < body.Count && body[end].Code == ILOpCode.Ldfld;
+    }
 
     static Val DeadTemporary() => new("unsupported: reference temporary after an array loop", -1, null);
 }

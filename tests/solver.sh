@@ -485,3 +485,19 @@ dotnet "$tool" "$work/histories/Specs.dll" --only Apply --suggest --suggest-budg
 grep -q 'Incomplete .*z3 could not establish state machine reachability' "$work/partial-graph"
 if grep -Eq '  (Invariant|Witness|Workflow)  ' "$work/partial-graph"; then exit 1; fi
 echo "ok   no workflow claims from a partial graph"
+
+# A path to something that can't run ends the check with one clear error. The
+# JSON report is still a whole document.
+printf 'not a program' > "$work/solver/unrunnable"
+chmod +x "$work/solver/unrunnable"
+code=0
+dotnet "$tool" "$work/diagnostics/Specs.dll" --report json --z3 "$work/solver/unrunnable" \
+    > "$work/solver.json" 2> "$work/solver.err" || code=$?
+[ "$code" = 2 ]
+grep -q "can't be run" "$work/solver.err"
+python3 - "$work/solver.json" <<'PY'
+import json, sys
+report = json.load(open(sys.argv[1]))
+assert not report['expectationsMet'] and "can't be run" in report['error'], report
+PY
+echo "ok   an unrunnable solver ends with one error and a whole JSON report"

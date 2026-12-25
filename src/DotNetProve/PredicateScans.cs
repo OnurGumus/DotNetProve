@@ -42,7 +42,7 @@ sealed partial class Proof
                         allowed = false;
                     temps.Add(t);
                 }
-                else if (!ReadsTemporary(body, j, temps) && !RowRead(f.Method.M, x)
+                else if (!ReadsTemporary(body, j, temps) && !RowRead(f.Method.M, x) && !ReadsField(body, j)
                     && CallbackCall(f.Method.M, x) == CallbackEffect.Unknown &&
                     (x.Code == ILOpCode.Call
                         ? !DecimalComparison(world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand)))

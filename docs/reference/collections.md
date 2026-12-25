@@ -35,6 +35,11 @@ supports:
 - `Add`, `Insert`, `RemoveAt` and `Clear`
 - `ToArray`
 
+A list of small structs, such as `ResizeArray<Region>`, supports the same
+operations except `ToArray`, read-only views and searches like `Contains`. Every
+number in the struct must have the same size, for example all `int64`, because
+padding would change how many elements fit in memory.
+
 Two references can point to the same list. A write through either one changes what
 both observe. It must also respect `Prove.Modifies`, which declares
 [which memory a method may write](../topics/arrays.md#array-frame-conditions).

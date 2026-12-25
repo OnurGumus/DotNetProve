@@ -665,6 +665,51 @@ ok   dateDefaults (nint 64): proved
 ok   makeOrder (nint 64): proved
 ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
 ok   emptyCount (nint 64): proved
+ok   limitInRange (nint 64): proved
+ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
+ok   limitAlwaysSet (nint 64): fails, as it must: returns false at StructContents::limitAlwaysSet when b = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }
+ok   limitNeverSet (nint 64): fails, as it must: returns false at StructContents::limitNeverSet when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   limitRoundTrip (nint 64): proved
+ok   copyKeepsLimit (nint 64): proved
+ok   copyDropsLimit (nint 64): fails, as it must: returns false at StructContents::copyDropsLimit when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   defaultHasNone (nint 64): proved
+ok   traySlots (nint 64): proved
+ok   traySlotsWrong (nint 64): fails, as it must: returns false at StructContents::traySlotsWrong when t = { Depth = 0, Slots = ValueSome -33554432 }
+ok   limitInsideRecord (nint 64): proved
+ok   limitInsideRecordWrong (nint 64): fails, as it must: returns false at StructContents::limitInsideRecordWrong when s = { Bin = { Size = 0, Limit = Some -366034444, Floor = { X = 0, Y = 0 } }, Row = 0 }, t = { Bin = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }, Row = 0 }
+ok   ownerStays (nint 64): proved
+ok   ownersDiffer (nint 64): fails, as it must: returns false at StructContents::ownersDiffer when t = { Code = 0, By = Some an object not modelled }, u = { Code = 0, By = Some an object not modelled }
+ok   resultInStruct (nint 64): skipped, as it must: Outcome.Last: field Last@ of StructContents/Outcome, of type Microsoft.FSharp.Core.FSharpResult`2<String,String>. Try a pure projection onto supported fields and check it against the original operation.
+ok   writeElement (nint 64): proved
+ok   elementsAlike (nint 64): fails, as it must: returns false at StructContents::elementsAlike when ps = 536870868 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   sameArray (nint 64): fails, as it must: returns false at StructContents::sameArray when ps = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when qs is ps)
+ok   allAboveFloor (nint 64): proved
+ok   allAboveFloorWrong (nint 64): fails, as it must: returns false at StructContents::allAboveFloorWrong when i = 1490909864 (0x58DD7AA8), cs = 2104631322 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   elementCorner (nint 64): proved
+ok   allPlacedAbove (nint 64): proved
+ok   binLimits (nint 64): proved
+ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 00 80 80 00 00 00 00 ...]
+ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
+ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   addTwo (nint 64): proved
+ok   addTwoWrong (nint 64): fails, as it must: returns false at StructContents::addTwoWrong when a = { X = 67108864, Y = 0 }, b = { X = -67108865, Y = 0 }
+ok   insertAndRemove (nint 64): proved
+ok   readPastEnd (nint 64): fails, as it must: indexes a list out of range at StructContents::readPastEnd IL_000f when a = { X = 0, Y = 0 }
+ok   sameList (nint 64): fails, as it must: returns false at StructContents::sameList when xs = { Count = 128 } (when ys is xs)
+ok   unevenList (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   findInList (nint 64): skipped, as it must: List<Spot>.Contains
+ok   tupleItems (nint 64): proved
+ok   tupleItemsWrong (nint 64): fails, as it must: returns false at StructContents::tupleItemsWrong when a = 1 (0x1), b = -1 (0xFFFFFFFF), c = 0 (0x0)
+ok   beforeByItem (nint 64): proved
+ok   beforeOneWay (nint 64): proved
+ok   beforeEitherWay (nint 64): fails, as it must: returns false at StructContents::beforeEitherWay when a = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }, b = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }
+ok   notAfterIsReflexive (nint 64): proved
+ok   unsignedItems (nint 64): proved
+ok   textItems (nint 64): skipped, as it must: tuple comparison of type String
+ok   tupleAllocates (nint 64): fails, as it must: allocates: new System.Tuple`3 at StructContents::order3 IL_0007 when a = -2147481600 (0x80000800), b = 2143291390 (0x7FC007FE), c = 0 (0x0)
+       allocates: new System.Tuple`3 at StructContents::order3 IL_0010 when a = 128 (0x80), b = 126 (0x7E), c = 0 (0x0)
+ok   Untouched (nint 64): skipped, as it must: the struct receiver may be an element of an array argument
+ok   UntouchedByList (nint 64): skipped, as it must: the struct receiver may be an element of a list
 ok   sortsThree (nint 64): proved
 ok   sortsThreeWrong (nint 64): fails, as it must: returns false at StructValues::sortsThreeWrong when a = -9223372036854775808 (0x8000000000000000), b = 0 (0x0), c = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
 ok   sortedFit (nint 64): proved

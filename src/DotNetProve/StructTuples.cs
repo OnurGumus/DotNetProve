@@ -37,6 +37,21 @@ sealed partial class Proof
     bool PlainStruct(string type) => LayoutOf(type).Fields is { Count: > 0 } fields &&
         fields.All(f => f.Slot.Kind == 's' && f.Slot.Cases == null && (!IsStruct(f.Slot) || PlainStruct(f.Slot.RequireType())));
 
+    // Every number in it has one width, so the runtime adds no padding and
+    // the size here is the real one.
+    bool PackedStruct(string type) => PlainStruct(type) && PackedBits(type) != 0;
+
+    int PackedBits(string type)
+    {
+        if (world.Types.GetValueOrDefault(type) is not var (m, h)) return 0;
+        var td = m.R.GetTypeDefinition(h);
+        int[] bits = LayoutOf(type).Fields.Select(f => IsStruct(f.Slot) ? PackedBits(f.Slot.RequireType())
+            : FrameworkTime(f.Slot.Type) ? 0 : f.Slot.Bits).Distinct().ToArray();
+        bool sequential = (td.Attributes & System.Reflection.TypeAttributes.LayoutMask) == System.Reflection.TypeAttributes.SequentialLayout;
+        return NumericModel.PackedArray(sequential, td.GetLayout().Size,
+            m.Has(td.GetCustomAttributes(), "System.Runtime.CompilerServices.InlineArrayAttribute"), bits[0], bits.Length != 1) ? bits[0] : 0;
+    }
+
     // The framework constructor only copies its arguments into the fields.
     bool NewStructTuple(Callee ctor, string[] typeArgs, Func<Val> pop, State st, Frame frame, int pc, out Val made)
     {
