@@ -125,6 +125,7 @@ sealed partial class Proof
         // The error, the out value and the memory version must travel together.
         // The state overload keeps writes even on the exceptional path.
         f.CatchResults = true;
+        int entryDepth = _temporaryDepth;
         void Complete(Cond path, ImmutableDictionary<int, string> memory, Val? value, string? error, ZeroFrame? frame = null)
         {
             if (path.K == false) return;
@@ -135,10 +136,27 @@ sealed partial class Proof
                     error != null && !cleanup);
             if (result)
                 Store(resume, address!.Ref!, value ?? ZeroScalar(slot!), slot!.Bits / 8, f, pc, slot);
-            var outcome = error == null ? NullLiteral with { CaughtType = "" }
-                : new Val("caught", 0, null, Bool: Cond.True) { CaughtType = error };
-            resume.Stack.Add(awaiting ? CompletedTask(outcome) : outcome);
-            add(resume);
+            // PromoteTemporary returns the nested recovery error on failure.
+            // Both outcomes retain the same writes and completed cleanup.
+            const string oom = "System.OutOfMemoryException";
+            if (error != null && world.ZeroPromotionOom && _temporaryDepth > entryDepth)
+            {
+                CheckPromotion(call.RequireDefinition().M, resume, f);
+                var failed = _s.FreshBool($"promotionOom{_results++}");
+                var replacement = resume.Fork(next, _s.And(resume.Path, failed));
+                SeparatePendingCaptures(replacement, f);
+                Return(replacement, oom);
+                resume.Path = _s.And(resume.Path, _s.Not(failed));
+            }
+            Return(resume, error);
+
+            void Return(State target, string? exception)
+            {
+                var outcome = exception == null ? NullLiteral with { CaughtType = "" }
+                    : new Val("caught", 0, null, Bool: Cond.True) { CaughtType = exception };
+                target.Stack.Add(awaiting ? CompletedTask(outcome) : outcome);
+                add(target);
+            }
         }
 
         void Recover(State failed, Cond path, string error)

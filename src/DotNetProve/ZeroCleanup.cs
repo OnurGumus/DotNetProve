@@ -58,6 +58,8 @@ sealed partial class Proof
     string TargetOf(MethodRef method, Instruction x) =>
         world.Resolve(method.M, MetadataTokens.EntityHandle(x.Operand)).Key;
 
+    int _temporaryDepth;
+
     void RunCleanup(Callee c, Frame f, State st, int next, Action<State> add)
     {
         if (st.Stack[^1].Del is not { } d || d.Fn.M != world.Specs)
@@ -81,18 +83,25 @@ sealed partial class Proof
             || !d.Fn.Key.EndsWith("()Int32", StringComparison.Ordinal))
             throw new Unsupported("unrecognized Temporary.Run callback or wrapper");
         NativeContract(f, st, "Zero temporary cleanup contract",
-            "Ordinary execution with successful allocation and stable guard settings. A throw promotes the exception before pool return. An unguarded round leaves nonzero idle capacity without competing borrowers.");
+            world.ZeroPromotionOom
+                ? "Pool allocation and cleanup succeed. Guard settings stay fixed. An unguarded round retains capacity without competing borrowers."
+                : "Ordinary execution with successful allocation and stable guard settings. A throw promotes the exception before pool return. An unguarded round leaves nonzero idle capacity without competing borrowers.");
         var frame = st.Zero with { Resources = (st.Zero.Resources ?? new()) with { Returned = true } };
         if (_catchSite?.Region is { } active && ReferenceEquals(active.Current, st.Zero)) active.Current = frame;
-        foreach (var ret in Run(d.Fn, DelegateArgs(d), [], st.Path, st.Mem, checks: f.ChecksAt(st.Pc), inline: true))
+        _temporaryDepth++;
+        try
         {
-            CheckCallbackResources(ret.Zero);
-            var resume = st.Fork(next, ret.Path);
-            resume.Mem = ret.Mem;
-            resume.Zero = frame;
-            resume.Stack.Add(ret.RequireValue());
-            add(resume);
+            foreach (var ret in Run(d.Fn, DelegateArgs(d), [], st.Path, st.Mem, checks: f.ChecksAt(st.Pc), inline: true))
+            {
+                CheckCallbackResources(ret.Zero);
+                var resume = st.Fork(next, ret.Path);
+                resume.Mem = ret.Mem;
+                resume.Zero = frame;
+                resume.Stack.Add(ret.RequireValue());
+                add(resume);
+            }
         }
+        finally { _temporaryDepth--; }
     }
 
     static readonly Val ScratchToken = new("scratch scope", 0, null);
@@ -222,7 +231,8 @@ sealed partial class Proof
         }
         if (frame.Resources is { Returned: true } && c.Key == "System.Exception::get_Message()String" &&
             c.Def is { } getter && getter.M == world.Types["System.Object"]?.M &&
-            stack[^1].CaughtType == "System.IndexOutOfRangeException" &&
+            (stack[^1].CaughtType == "System.IndexOutOfRangeException" ||
+             world.ZeroPromotionOom && stack[^1].CaughtType == "System.OutOfMemoryException") &&
             il.RemainingBytes > 0 && (ILOpCode)il.ReadByte() is Brtrue or Brtrue_s or Brfalse or Brfalse_s)
         {
             // Only the immediate null test is modeled. The core getter loads

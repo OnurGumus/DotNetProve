@@ -413,10 +413,29 @@ Use `--require-unconditional` to reject results that rely on them.
 
 | Operation | What the proof assumes |
 | --- | --- |
-| `Temporary.Run<int>` | Allocation succeeds. The runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
+| `Temporary.Run<int>` | Pool allocation succeeds. By default, the runtime promotes a thrown exception before releasing the arena. An isolated unguarded round retains capacity. Guard settings stay fixed. |
 | `Arena.Scratch` and `Arena.ScratchOnStack` | The byte allocations fit. One thread restores its buffer, depth and cursor. Equal unguarded rounds reuse the first allocation. Guarded addresses can differ. |
 | Lock and monitor entry | Fresh locks have no competing owner. The runtime unwinds abandoned entries, including the internal lock of a fresh empty `ConcurrentDictionary<int, int>`. |
 | One `Fiber.Spawn` immediately followed by `Fiber.Run` | An empty scheduler can start the worker and drain it once. The worker can read the dictionary count and write a captured integer. |
+
+When a callback throws, the runtime copies the exception into the parent
+arena. If the parent runs out of space during the copy, the handler can
+receive a reserved `OutOfMemoryException` instead. Add
+`--zero-promotion-oom --widths 32,64` to check both outcomes. For example,
+a handler that catches only `IndexOutOfRangeException` can let the
+replacement exception escape. An enclosing handler can catch it, or
+`[Throws(typeof(OutOfMemoryException))]` can allow it to escape the method.
+Both handlers see any writes to locals made before the throw.
+
+The prover checks the SDK's promotion, graph copy and allocation code,
+including how the runtime reads the method table to locate child references.
+Unrecognized code leaves the check unresolved.
+The **Zero exception promotion contract** assumes a distinct live parent,
+valid object layouts and reference maps, working native copy and cleanup,
+and an available reserved exception. The option does not model arbitrary
+allocation failures, reserve exhaustion or process termination. It does
+not predict which copies fit. The native cleanup test exercises both paths
+by running the same callback before, during and after a one-byte parent limit.
 
 Counterexamples also list the native contracts that the check relied on.
 For example, a wrong recursion count is refuted under the lock contract.

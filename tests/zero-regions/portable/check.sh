@@ -12,7 +12,7 @@ cp "$here/../../zero-lib/BflatLib.csproj" zero-lib/
 cp "$here/../../zero/Specs.csproj" zero/
 cp "$here/Core.cs" zero-core/Frame.cs
 cp "$here/Catch.cs" zero-lib/
-cp "$here/Regions.cs" zero/
+cp "$here/Regions.cs" "$here/GraphTableLaws.cs" "$here/CopySizeLaws.cs" zero/
 build() {
     dotnet build "$1" -c Release -v quiet -p:AllowUnsafeBlocks=true -p:NoWarn=8500 -o "$2" -p:DefineConstants="$3"
 }
@@ -36,6 +36,13 @@ dotnet "$tool" "${args[@]}" --ref clean/BflatLib.dll --budget 5000 | tee results
 for width in 32 64; do
     for spec in ManyBranches WriteBeforeThrow; do
         grep -Fq "ok   $spec (nint $width): proved" results
+    done
+    for spec in ProbeStep ProbeDistance TableOccupancy RehashSlots RehashPreserves PendingPush PendingProgress \
+                ArrayTotal ArrayLimit ArrayCopy ObjectCopy BoxedCopy TableBytes PendingBytes; do
+        grep -Fq "ok   $spec (nint $width): proved [" results
+    done
+    for spec in WrongProbeStep WrongByteGuard; do
+        grep -Fq "ok   $spec (nint $width): fails, as it must: returns false" results
     done
     grep -Fq "ok   LostWrite (nint $width): fails, as it must: returns false" results
 done
