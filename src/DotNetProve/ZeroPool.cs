@@ -83,49 +83,137 @@ sealed partial class Proof
     bool PoolGetter(MethodRef getter)
     {
         var m = getter.M;
-        var code = ZeroBody(m, getter.Key);
-        if (getter.Key == DebugGetter)
+        if (getter.Key != CapacityGetter) return PoolGuard(m, getter.Key);
+        if (!PoolGuard(m, DebugGetter) || !PoolGuard(m, ProtectionGetter)) return false;
+        CheckPoolCapacity(m);
+        CheckPoolTake(m);
+        return ZeroPoolReturn(m);
+    }
+
+    bool PoolGuard(Module m, string key)
+    {
+        var code = ZeroBody(m, key);
+        if (key == DebugGetter)
             return code is [{ Code: Ldsfld } flag, { Code: Ret }] && FieldName(m, flag.Operand) == "Arena::s_debugChecks";
-        if (getter.Key == ProtectionGetter)
+        if (key == ProtectionGetter)
             return code is [{ Code: Sizeof } size, { Code: Ldc_i4_8 }, { Code: Beq_s } test,
                 { Code: Ldc_i4_0 }, { Code: Ret }, { Code: Ldsflda } mode,
                 { Code: Call, Call: "System.Threading.Volatile::Read(Int32&)Int32" }, { Code: Ret }] &&
                 m.TypeName(MetadataTokens.EntityHandle(size.Operand)) is "UIntPtr" or "System.UIntPtr" &&
                 test.Target == mode.Pc && FieldName(m, mode.Operand) == "Arena/GuardSetUp::s_new";
-
-        if (code is not [{ Code: Call, Call: IdleCapacity }, { Code: Ret }] ||
-            ZeroBody(m, IdleCapacity) is not { Count: 12 } sum) return false;
-        string[] slots = [Pool + "s_idle", "Arena/TemporaryPool/Extra::Second",
-            "Arena/TemporaryPool/Extra::Third", "Arena/TemporaryPool/Extra::Fourth"];
-        int index = 0;
-        for (int i = 0; i < slots.Length; i++)
-        {
-            if (sum[index++] is not { Code: Ldsflda } field || FieldName(m, field.Operand) != slots[i] ||
-                sum[index++] is not { Code: Call, Call: CapacityOf }) return false;
-            if (i != 0 && sum[index++].Code != Add) return false;
-        }
-        return sum[index].Code == Ret && ZeroPoolTake(m) && ZeroPoolReturn(m);
+        return false;
     }
 
-    bool ZeroPoolTake(Module m)
+    sealed class PoolCode(Proof proof, Module m, string method)
+        : ZeroCode(proof, m, method, "pool implementation");
+
+    void CheckPoolCapacity(Module m)
     {
-        // Match the synchronous take and the SDK's two first-block sizes.
-        // An async take also drains the extra slots and cannot use this model.
-        return ZeroBody(m, Pool + "Take()Arena") is
-            [
-                { Code: Ldsflda } slot, { Code: Ldc_i4_0 }, { Code: Conv_i },
-                { Code: Call, Call: "System.Threading.Interlocked::Exchange(IntPtr&,IntPtr)IntPtr" },
-                { Code: Ldloca_s, Operand: 0 }, { Code: Call, Call: ClaimArena }, { Code: Ret }
-            ] && FieldName(m, slot.Operand) == Pool + "s_idle" &&
-            ZeroBody(m, ClaimArena) is
-            [
-                .., { Code: Call, Call: "Arena::getpagesize()Int32" }, { Code: Ldc_i4, Operand: 1024 },
-                { Code: Ble_s } test, { Code: Ldc_i4, Operand: LargeBlock }, { Code: Br_s } jump,
-                { Code: Ldc_i4, Operand: SmallBlock } small, { Code: Conv_u } size,
-                { Code: Ldstr }, { Code: Ldc_i4_1 }, { Code: Ldc_i4_0 }, { Code: Conv_i }, { Code: Ldstr }, _,
-                { Code: Call, Call: "Arena::Create(UIntPtr,String,Boolean,UIntPtr,String,Int32)Arena" },
-                { Code: Dup }, { Code: Call, Call: "Arena::KeptForGood(Arena)Void" }, { Code: Ret }
-            ] && test.Target == small.Pc && jump.Target == size.Pc;
+        var c = new PoolCode(this, m, CapacityGetter);
+        c.Invoke(IdleCapacity);
+        c.Ops(Ret);
+        c.End();
+
+        c = new(this, m, IdleCapacity);
+        string[] slots = [Pool + "s_idle", "Arena/TemporaryPool/Extra::Second",
+            "Arena/TemporaryPool/Extra::Third", "Arena/TemporaryPool/Extra::Fourth"];
+        for (int i = 0; i < slots.Length; i++)
+        {
+            c.Field(Ldsflda, slots[i]);
+            c.Invoke(CapacityOf);
+            if (i != 0) c.Ops(Add);
+        }
+        c.Ops(Ret);
+        c.End();
+
+        // An empty slot contributes zero. For a live slot, read the exact
+        // state taken by Exchange and preserve the result across restoration.
+        c = new(this, m, CapacityOf);
+        c.Ops(Ldarg_0, Ldc_i4_0, Conv_i);
+        c.Core("System.Threading.Interlocked::Exchange(IntPtr&,IntPtr)IntPtr");
+        c.Ops(Stloc_0, Ldloc_0);
+        int occupied = c.Jump(Brtrue_s);
+        c.Ops(Ldc_i4_0, Conv_i, Ret);
+        c.At(occupied);
+        c.Operand(Ldloca_s, 2);
+        c.Type(Initobj, "Arena");
+        c.Operand(Ldloca_s, 2);
+        c.Ops(Ldloc_0);
+        c.Field(Stfld, "Arena::_state");
+        c.Ops(Ldloc_2, Stloc_1);
+        c.Operand(Ldloca_s, 1);
+        const string capacity = "Arena::get_Capacity()UIntPtr";
+        c.Invoke(capacity);
+        c.Ops(Ldarg_0, Ldloc_0, Ldc_i4_0, Conv_i);
+        c.Core("System.Threading.Interlocked::CompareExchange(IntPtr&,IntPtr,IntPtr)IntPtr");
+        int restored = c.Jump(Brfalse_s);
+        c.Operand(Ldloca_s, 1);
+        c.Invoke("Arena::Destroy()Void");
+        c.At(restored);
+        c.Ops(Ret);
+        c.End();
+
+        c = new(this, m, capacity);
+        c.Ops(Ldarg_0);
+        c.Field(Ldfld, "Arena::_state");
+        c.Ops(Ldc_i4_0, Conv_u);
+        int live = c.Jump(Bne_un_s);
+        c.Ops(Ldc_i4_0, Conv_i, Ret);
+        c.At(live);
+        c.Ops(Ldarg_0);
+        c.Field(Ldfld, "Arena::_state");
+        c.Field(Ldfld, "Arena/State::Capacity");
+        c.Ops(Ret);
+        c.End();
+    }
+
+    void CheckPoolTake(Module m)
+    {
+        var c = new PoolCode(this, m, Pool + "Take()Arena");
+        c.Field(Ldsflda, Pool + "s_idle");
+        c.Ops(Ldc_i4_0, Conv_i);
+        c.Core("System.Threading.Interlocked::Exchange(IntPtr&,IntPtr)IntPtr");
+        c.Operand(Ldloca_s, 0);
+        c.Invoke(ClaimArena);
+        c.Ops(Ret);
+        c.End();
+
+        // Reuse exactly the claimed state only when both guards are off.
+        // A guarded claim destroys it before joining the empty-slot path.
+        c = new(this, m, ClaimArena);
+        c.Ops(Ldarg_0);
+        int allocate = c.Jump(Brfalse_s);
+        c.Operand(Ldloca_s, 1);
+        c.Type(Initobj, "Arena");
+        c.Operand(Ldloca_s, 1);
+        c.Ops(Ldarg_0);
+        c.Field(Stfld, "Arena::_state");
+        c.Ops(Ldloc_1, Stloc_0);
+        c.Invoke(DebugGetter);
+        int debug = c.Jump(Brtrue_s);
+        c.Invoke(ProtectionGetter);
+        int guarded = c.Jump(Brtrue_s);
+        c.Ops(Ldarg_1, Ldc_i4_0, Stind_i1, Ldloc_0, Ret);
+        c.At(debug);
+        c.At(guarded);
+        c.Operand(Ldloca_s, 0);
+        c.Invoke("Arena::Destroy()Void");
+        c.At(allocate);
+        c.Ops(Ldarg_1, Ldc_i4_1, Stind_i1);
+        c.Invoke("Arena::getpagesize()Int32");
+        c.Operand(Ldc_i4, 1024);
+        int small = c.Jump(Ble_s);
+        c.Operand(Ldc_i4, LargeBlock);
+        int size = c.Jump(Br_s);
+        c.At(small);
+        c.Operand(Ldc_i4, SmallBlock);
+        c.At(size);
+        c.Ops(Conv_u, Ldstr, Ldc_i4_1, Ldc_i4_0, Conv_i, Ldstr, Ldc_i4);
+        c.Invoke("Arena::Create(UIntPtr,String,Boolean,UIntPtr,String,Int32)Arena");
+        c.Ops(Dup);
+        c.Invoke("Arena::KeptForGood(Arena)Void");
+        c.Ops(Ret);
+        c.End();
     }
 
     bool ZeroPoolReturn(Module m)

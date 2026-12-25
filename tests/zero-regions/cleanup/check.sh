@@ -99,7 +99,8 @@ for mutation in tracker scratch locks; do
 done
 
 # These changes preserve the public API but alter a cleanup path.
-for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks Reenter Growth Removal Unwind Transfer Scope Fiber Pool Scratch; do
+for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track Tickets Locks \
+    Reenter Growth Removal Unwind Transfer Scope Fiber Pool CapacityOf CapacityGetter Claim ClaimBranch Scratch; do
     case $mutation in
         Depth|Promotion) script=Cleanup; reason="missing Zero" ;;
         Locks) script=Locks; reason="missing Zero" ;;
@@ -109,7 +110,7 @@ for mutation in Depth Buffer Leave Empty Snapshot Dispose Promotion Return Track
         Reenter|Growth|Removal|Unwind|Transfer) script=Locks; reason="unrecognized Zero lock log" ;;
         Scope) script=Locks; reason="unrecognized Zero dictionary wrapper" ;;
         Fiber) script=Locks; reason="unrecognized Zero fiber wrapper" ;;
-        Pool) script=Pool; reason="unrecognized Zero pool implementation" ;;
+        Pool|CapacityOf|CapacityGetter|Claim|ClaimBranch) script=Pool; reason="unrecognized Zero pool implementation" ;;
         Scratch) script=Scratch; reason="unrecognized Zero scratch wrapper" ;;
     esac
     mkdir "changed-$mutation"
