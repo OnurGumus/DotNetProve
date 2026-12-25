@@ -14,7 +14,7 @@ assembly=(obj/Release/zero03/*/reflection/Specs.dll)
 test "${#assembly[@]}" = 1
 prove() {
     dotnet "$work/tool/DotNetProve.dll" "${assembly[0]}" --no-neighbours \
-        --corelib "$ref/System.Private.CoreLib.dll" --widths 32,64 "$@"
+        --corelib "${corelib:-$ref/System.Private.CoreLib.dll}" --widths 32,64 "$@"
 }
 prove --ref "$ref/BflatLib.dll" --report json > results.json
 python3 - <<'PY'
@@ -25,6 +25,7 @@ checks = json.loads(Path('results.json').read_text())['checks']
 for width in [32, 64]:
     results = {c['method']: c for c in checks if c['width'] == width}
     assert results['BoundsHandler']['status'] == 'proved'
+    assert results['OriginalOnly']['status'] == 'conditional'
     result = results['Recovery']
     assert result['status'] == 'conditional', result
     assert {a['contract'] for a in result['assumptions'] if a['kind'] == 'nativeRuntime'} == {
@@ -64,6 +65,48 @@ for mutation in tracker scratch locks; do
         "$here/BreakHook.fsx" "$ref/BflatLib.dll" "$mutation/BflatLib.dll" "$mutation"
     reject 'skipped: missing Zero' --ref "$mutation/BflatLib.dll"
     echo "ok   rejected altered $mutation hook at both widths"
+done
+
+# The escape in OriginalOnly is intentional. Check the individual verdicts,
+# including the successful copy path and an unrelated ordinary handler.
+code=0
+prove --ref "$ref/BflatLib.dll" --zero-promotion-oom --report json > oom.json || code=$?
+test "$code" = 1
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+checks = json.loads(Path('oom.json').read_text())['checks']
+for width in [32, 64]:
+    results = {c['method']: c for c in checks if c['width'] == width}
+    assert {name for name, c in results.items() if not c['expectationMet']} == {'OriginalOnly'}, results
+    assert results['BoundsHandler']['status'] == 'proved'
+    assert results['Recovery']['status'] == 'conditional'
+    for name in ['OriginalOnly', 'AlwaysOutOfMemory', 'Recovery']:
+        c = results[name]
+        assert 'Zero exception promotion contract' in {
+            a['contract'] for a in c['assumptions'] if a['kind'] == 'nativeRuntime'}, c
+    escape = results['OriginalOnly']
+    assert escape['status'] == 'refuted' and 'throws System.OutOfMemoryException' in escape['message'], escape
+    success = results['AlwaysOutOfMemory']
+    assert success['status'] == 'refuted' and 'returns false' in success['message'], success
+    print(f'ok   Zero promotion success and allocation failure (nint {width})')
+PY
+reject 'requires an unconditional proof' --ref "$ref/BflatLib.dll" --zero-promotion-oom --require-unconditional
+cecil="$ref/../tools/zero-bitcode/Mono.Cecil.dll"
+for mutation in CopyResult CopyFailure CopyRoot CopyBytes CopyQueue CopyField CopyLength CopyHash CopySeen \
+    CopyHit CopyProbe CopyAlias CopyRehash CopyGrow CopyResize CopyPending CopyPop CopyCollections CopyFree; do
+    mkdir "$mutation"
+    dotnet fsi --reference:"$cecil" --exec "$here/ChangeCopy.fsx" "$ref/BflatLib.dll" "$mutation/BflatLib.dll" "$mutation"
+    reject 'skipped: unrecognized Zero exception promotion' --ref "$mutation/BflatLib.dll" --zero-promotion-oom
+    echo "ok   rejected $mutation at both widths"
+done
+dotnet fsi --reference:"$cecil" --exec "$here/ChangeAllocation.fsx" "$ref/System.Private.CoreLib.dll"
+for mutation in ArrayLimit ArrayProduct ArrayLength TraceWords BoxPadding AllocatorSize NativeLimit ResizeLimit \
+    CopyOrder CopyCount OomHook OomReserve; do
+    corelib="$mutation/System.Private.CoreLib.dll" reject 'skipped: unrecognized Zero copy allocation' \
+        --ref "$ref/BflatLib.dll" --zero-promotion-oom
+    echo "ok   rejected $mutation at both widths"
 done
 
 # Run only the prover on this copy. The SDK rejects the captured delegate

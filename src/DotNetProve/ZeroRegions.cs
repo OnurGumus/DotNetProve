@@ -153,6 +153,28 @@ sealed partial class Proof
         }
     }
 
+    // Roslyn can allocate the display class at method entry but populate
+    // its captures only after the handler. Each recovery path must get its
+    // own first write. Never detach an initialized or exposed closure.
+    static void SeparatePendingCaptures(State st, Frame owner)
+    {
+        if (st.Zero is not { } frame) return;
+        var fields = frame.Fields;
+        foreach (var (key, value) in frame.Fields)
+        {
+            if (value.Clo is not { Fields.Count: 0, Bound: null } closure || closure.UnusedIn != owner ||
+                fields[key].Clo != closure) continue;
+            var copy = value with { Clo = new(closure.Type, closure.Depth) { UnusedIn = owner } };
+            foreach (var (token, alias) in fields)
+                if (alias.Clo == closure) fields = fields.SetItem(token, copy);
+            for (int i = 0; i < st.Locals.Length; i++)
+                if (st.Locals[i].Clo == closure) st.Locals[i] = copy;
+            for (int i = 0; i < st.Stack.Count; i++)
+                if (st.Stack[i].Clo == closure) st.Stack[i] = copy;
+        }
+        if (fields != frame.Fields) st.Zero = frame with { Fields = fields };
+    }
+
     // Only join frames with the same initialized fields. Preserve the identity
     // of references and caught exceptions, even when their printed values agree.
     readonly Dictionary<Val, int> _frameValues = new(ReferenceEqualityComparer.Instance);

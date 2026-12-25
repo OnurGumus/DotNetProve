@@ -242,6 +242,7 @@ string? zeroDotnetDir = options.Msbuild ? Environment.GetEnvironmentVariable("DO
 // .NET projects. Keep those tasks on the same managed path as the CLI.
 if (zeroDotnetDir == "") zeroDotnetDir = null;
 
+world.ZeroPromotionOom = options.ZeroPromotionOom;
 world.ZeroDotnetDirectory = zeroDotnetDir;
 world.ZeroTargets = options.Msbuild ? Environment.GetEnvironmentVariable("DOTNETPROVE_ZERO_TARGETS") : null;
 int failures = 0, ran = 0;
@@ -1424,6 +1425,7 @@ sealed partial class World
     public IReadOnlyList<string> Opaque { get; init; } = [];
     public EditorContracts? Editor;
     public string? ZeroDotnetDirectory;
+    public bool ZeroPromotionOom;
     public string? ZeroTargets;
     readonly Dictionary<string, MethodRef> _byKey = new();
     // Keys more than one assembly defines: a reference to one can't be told
@@ -1877,6 +1879,9 @@ sealed record SpanV(int Mem, Val Start, Val Length, int ElemBytes, Val? Id = nul
 // starts, and only read after (a second write is refused).
 sealed class Closure(string type, int depth)
 {
+    // Until its first use, a generated Zero closure can live solely in
+    // the creating method's locals and rewritten exception frame.
+    public Frame? UnusedIn;
     public readonly string Type = type;
     public readonly int Depth = depth;
     public readonly Dictionary<string, Val> Fields = new();
@@ -9778,6 +9783,12 @@ sealed partial class Proof
             if (code is not (ILOpCode.Call or ILOpCode.Callvirt or ILOpCode.Newobj)) Next();
             return;
         }
+        // RegionInstruction handled direct stores into the generated frame.
+        // Any use beyond a local store can expose the object to an alias.
+        if (world.ZeroPromotionOom && code is not (ILOpCode.Stloc or ILOpCode.Stloc_s or
+            >= ILOpCode.Stloc_0 and <= ILOpCode.Stloc_3))
+            foreach (var v in stack)
+                if (v.Clo is { } captured) captured.UnusedIn = null;
         if ((st.Caught != null || f.CatchResults) && stack.Any(v => v.CaughtType != null) && ExceptionInstruction(m, st, code, ref r))
         {
             Next();
@@ -11038,6 +11049,8 @@ sealed partial class Proof
                     // C#'s is filled field by field after; F#'s constructor
                     // takes the values: run it on the closure.
                     var closure = new Val("closure", 0, null, Clo: new(DeclaringType(callee.Def), _indices.Count));
+                    if (world.ZeroPromotionOom && !m.IsFSharp && callee.Sig.ParameterTypes.Length == 0 && UsesZeroCore())
+                        closure.Clo!.UnusedIn = f;
                     if (callee.Sig.ParameterTypes.Length > 0)
                     {
                         var fargs = PopArgs(callee, [], 1);

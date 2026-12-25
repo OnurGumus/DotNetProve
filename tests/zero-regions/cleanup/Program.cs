@@ -10,7 +10,7 @@ sealed class ProveFailsAttribute : Attribute
 
 static class RegionChecks
 {
-    public static int Main() => Recovery() && BoundsHandler(42) && !WrongHandler(42) &&
+    public static int Main() => Recovery() && BoundedRecovery() && BoundsHandler(42) && !WrongHandler(42) &&
         !WrongScratch() && !WrongDepth() && !WrongCount() &&
         !WrongHelper() && !WrongTemporaryLock() && !WrongScratchLock() &&
         (Arena.PageProtection != PageProtection.None || !WrongNestedScratch()) ? 0 : 1;
@@ -36,9 +36,11 @@ static class RegionChecks
     static bool Recovery()
     {
         // First recovery point in the process, before any public Catch.Run.
-        IndexOutOfRangeException saved;
+        Exception saved;
         try { Temporary.Run(static () => (new int[1])[2]); return false; }
         catch (IndexOutOfRangeException e) { saved = e; }
+        // Promotion into the parent arena can exhaust it.
+        catch (OutOfMemoryException e) { saved = e; }
         if (!Arena.DebugChecks && Arena.PageProtection == PageProtection.None &&
             Temporary.AsyncHandler.RetainedCapacity == 0) return false;
         Temporary.Run(static () => new int[256].Length);
@@ -72,11 +74,51 @@ static class RegionChecks
         return count == 0;
     }
 
+    // Run the same callback with normal storage, a destination too small
+    // for the exception copy, and normal storage again after cleanup.
+    static int PromotionKind()
+    {
+        int kind;
+        Exception saved;
+        try { _ = Temporary.Run(static () => (new int[1])[2]); return 0; }
+        catch (IndexOutOfRangeException e) { saved = e; kind = 1; }
+        catch (OutOfMemoryException e) { saved = e; kind = 2; }
+        if (Temporary.Run(static () => new int[7].Length) != 7 || saved.Message == null) return 0;
+        return kind;
+    }
+
+    static bool BoundedRecovery()
+    {
+        if (PromotionKind() != 1) return false;
+        var parent = Arena.Create(throwOnOutOfMemory: true, maxCapacity: 1);
+        int kind;
+        unsafe
+        {
+            // Only the scalar result leaves the parent scope.
+            var scope = parent.AllocateObjectsHere();
+            kind = PromotionKind();
+            scope.Dispose();
+            parent.Destroy();
+        }
+        return kind == 2 && PromotionKind() == 1;
+    }
+
+    [Prove]
+    static bool OriginalOnly()
+    {
+        try { _ = Temporary.Run(static () => (new int[1])[2]); return false; }
+        catch (IndexOutOfRangeException) { return true; }
+    }
+
+    [ProveFails("returns false")]
+    static bool AlwaysOutOfMemory() => PromotionKind() == 2;
+
     [ProveFails("returns false")]
     static bool WrongHandler(int index)
     {
         try { return Temporary.Run(static () => (new int[1])[2]) == 0; }
         catch (IndexOutOfRangeException) { return index != 42; }
+        catch (OutOfMemoryException) { return index != 42; }
     }
 
     [ProveFails("returns false")]

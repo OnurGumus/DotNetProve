@@ -145,7 +145,7 @@ alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--check-callers] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--check-callers] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
@@ -162,6 +162,7 @@ before a review. It has [its own page](topics/review-branch.md).
 | `--only name` | Select all overloads with this exact, case-sensitive name and check the contracts they rely on. Supply the option once. A blank name is invalid. |
 | `--widths 32,64` | Check both native integer sizes. The default is the host process width. [More on widths](#native-integer-widths). |
 | `--check-callers` | Include unannotated methods in the input assembly that directly call a method with an emitted `Contract.Requires`. Use `--only` with the **caller** name. Incompatible with mutation analysis and `--suggest`. |
+| `--zero-promotion-oom` | Check both successful [Zero exception promotion](topics/exceptions.md#what-a-conditional-cleanup-proof-covers) and recoverable allocation failure in `Temporary.Run<int>`. Off by default. |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](topics/side-effects.md#checking-purity) in the input assembly. Off by default. |
 
 For example, `dotnet prove Specs.dll --check-callers --only plain` checks
