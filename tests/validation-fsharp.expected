@@ -112,4 +112,8 @@ ok   matchedLiteralParsesAlike (nint 32): proved
 ok   matchedLiteralParsesAlike (nint 64): proved
 ok   differentTextsCanDiffer (nint 32): fails, as it must: returns false at Validation::differentTextsCanDiffer
 ok   differentTextsCanDiffer (nint 64): fails, as it must: returns false at Validation::differentTextsCanDiffer
+ok   branchesParseAlike (nint 32): proved
+ok   branchesParseAlike (nint 64): proved
+ok   zeroRuneItem (nint 32): fails, as it must: returns false at Validation::zeroRuneItem when runes = 1 items [00 00 00 00]
+ok   zeroRuneItem (nint 64): fails, as it must: returns false at Validation::zeroRuneItem when runes = 1 items [00 00 00 00]
 exit 0

@@ -1,3 +1,5 @@
+using System.Text;
+
 // A source carries the bounds of an F# range or the UTF-16 text of a
 // StringRuneEnumerator. Only the modeled predicates can consume it.
 sealed record PredicateSource(Val First, Val Last, Val Step, SpanV? Text = null);
@@ -100,6 +102,18 @@ sealed partial class Proof
     {
         Cond valid = ValidRune(raw);
         return valid.K == true ? raw : _s.Ite(valid, raw, ZeroIndex);
+    }
+
+    readonly HashSet<string> _runeInputs = new();
+
+    // The proof reads invalid bits in an array as U+0000 (DecodeRune).
+    // Report that value, since no Rune can hold the raw bits.
+    static void ShowValidRunes(List<string> bytes)
+    {
+        for (int i = 0; i + 4 <= bytes.Count; i += 4)
+            if (!bytes.GetRange(i, 4).Contains("??") &&
+                !Rune.IsValid(Convert.ToInt32(bytes[i + 3] + bytes[i + 2] + bytes[i + 1] + bytes[i], 16)))
+                for (int k = i; k < i + 4; k++) bytes[k] = "00";
     }
 
     // Enumerate one scalar at each leading code unit. Lone surrogates

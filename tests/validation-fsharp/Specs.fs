@@ -213,3 +213,14 @@ let matchedLiteralParsesAlike (s: string) =
 [<ProveFails("returns false")>]
 let differentTextsCanDiffer () =
     parse "2000-01-01T00:00:00+00:00" = parse "2001-01-01T00:00:00+00:00"
+
+// Each branch parses `s`. The second must still relate it to `t`.
+[<Prove>]
+let branchesParseAlike (first: bool) (s: string) (t: string) =
+    if first then parse s = parse s
+    else s <> t || parse s = parse t
+
+[<ProveFails("returns false")>]
+let zeroRuneItem (runes: System.Text.Rune[]) =
+    Prove.Assume(not (isNull runes) && runes.Length = 1)
+    Contract.ForAll(0, runes.Length, fun i -> runes[i].Value <> 0)

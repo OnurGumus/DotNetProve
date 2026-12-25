@@ -2768,6 +2768,7 @@ sealed partial class Proof
                 args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem);
                 continue;
             }
+            if (slot.Kind == 'S' && FrameworkRune(slot.Elem)) _runeInputs.Add(name);
             if (slot.Kind == 'S' && Shared(i))
             {
                 // Spans and arrays in one memory: an array of the block owns
@@ -13718,6 +13719,7 @@ sealed partial class Proof
                     : System.Text.RegularExpressions.Regex.Match(model, System.Text.RegularExpressions.Regex.Escape(SpanByte((name, elem, spanMem, spanStart), k)).Replace(@"\ ", @"\s+") + @"\s+#x([0-9a-f]+)\)");
                 bytes.Add(b.Success ? b.Groups[1].Value.ToUpperInvariant() : "??");
             }
+            if (_runeInputs.Contains(name)) ShowValidRunes(bytes);
             string from = "";
             if (spanStart is not null && System.Text.RegularExpressions.Regex.Match(model, $@"\({spanStart} #x([0-9a-f]+)\)") is { Success: true } st)
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";

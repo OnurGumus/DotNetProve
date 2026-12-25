@@ -112,17 +112,18 @@ sealed partial class Proof
     {
         if (input.IsNullLiteral) return (Cond.False, ZeroScalar(slot));
         SpanV text = Text(input, "TryParseExact");
-        foreach (var earlier in _parses)
-        {
-            SpanV other = Text(earlier.Input, "TryParseExact");
-            if (StorageLayout.SameSpan(text.Mem == other.Mem, text.Start.Smt == other.Start.Smt, text.Length.Smt == other.Length.Smt))
-                return (earlier.Success, earlier.Time);
-        }
+        bool SameSource(Val earlier) => Text(earlier, "TryParseExact") is var other &&
+            StorageLayout.SameSpan(text.Mem == other.Mem, text.Start.Smt == other.Start.Smt, text.Length.Smt == other.Length.Smt);
+        var known = _parses.Where(p => SameSource(p.Input)).ToList();
+        if (known.Any(p => p.Path.Smt == st.Path.Smt)) return (known[0].Success, known[0].Time);
+        // Another branch may have parsed this string. Reuse its result, but
+        // record this path too: facts said there do not hold here.
         int n = _parses.Count;
-        Cond success = _s.FreshBool($"parsed{n}");
-        Val time = FreshScalar($"parsedUtc{n}", slot);
+        Cond success = known.Count != 0 ? known[0].Success : _s.FreshBool($"parsed{n}");
+        Val time = known.Count != 0 ? known[0].Time : FreshScalar($"parsedUtc{n}", slot);
         foreach (var earlier in _parses)
         {
+            if (earlier.Success.Smt == success.Smt) continue;
             Cond both = _s.And(_s.And(st.Path, earlier.Path), _s.And(_s.Not(Smt.NullOf(input)), _s.Not(Smt.NullOf(earlier.Input))));
             if (both.K == false) continue;
             Cond same = _s.And(both, SameText(Text(earlier.Input, "TryParseExact"), text, st.Mem, both, indexed: false));
