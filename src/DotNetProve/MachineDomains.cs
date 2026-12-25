@@ -7,18 +7,19 @@ sealed partial class Proof
     // F# passes a generic comparer even when generated Equals ignores it
     // or only forwards it to a field's generated Equals. Check both
     // bodies before substituting the unused argument. Execute both as usual.
-    bool UnusedUnionComparer(Module m, BlobReader next, bool allowPayload = true)
+    bool UnusedComparer(Module m, BlobReader next, int depth = 4)
     {
         // F# emits tail. for a terminal equality in a separate spec assembly.
         if (next.RemainingBytes < 5) return false;
         int nextOp = next.ReadByte();
         if (nextOp == 0xfe && next.RemainingBytes >= 6 && (0xfe00 | next.ReadByte()) == (int)ILOpCode.Tail)
             nextOp = next.ReadByte();
-        if (nextOp != (int)ILOpCode.Callvirt) return false;
+        // A struct record's Equals is called on its address.
+        if (nextOp is not ((int)ILOpCode.Callvirt or (int)ILOpCode.Call)) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32()));
         if (call.Def is not { } fn || !call.HasThis || !IsGenerated(fn) || Overridable(fn) ||
             call.Sig.ParameterTypes is not [var type, "System.Collections.IEqualityComparer"] ||
-            _machine?.Uses(type) != true && !SingletonUnion(type) ||
+            _machine?.Uses(type) != true && !SingletonUnion(type) && !RecordState(type) ||
             (FSharpUnion(type) != type && !RecordState(type)) || DeclaringType(fn) != type) return false;
         var md = fn.M.R.GetMethodDefinition(fn.H);
         if (!fn.M.R.StringComparer.Equals(md.Name, "Equals") || md.RelativeVirtualAddress == 0) return false;
@@ -28,8 +29,16 @@ sealed partial class Proof
             int op = il.ReadByte();
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
-            if (code == ILOpCode.Ldarg_2 && (!allowPayload || !UnusedUnionComparer(fn.M, il, false)))
+            if (code == ILOpCode.Ldarg_2 && (depth == 0 || !UnusedComparer(fn.M, il, depth - 1)))
                 return false;
+            // A struct record reads the other value through ldarga. Only the
+            // comparer's own slot matters: 0 is this, 1 the other value.
+            if (code is ILOpCode.Ldarg_s or ILOpCode.Ldarga_s or ILOpCode.Ldarg or ILOpCode.Ldarga)
+            {
+                int slot = code is ILOpCode.Ldarg_s or ILOpCode.Ldarga_s ? il.ReadByte() : il.ReadUInt16();
+                if (slot > 1) return false;
+                continue;
+            }
             if (InstructionEffects.MayUseComparer((int)code)) return false;
             if (code == ILOpCode.Switch)
             {

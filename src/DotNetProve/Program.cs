@@ -9234,6 +9234,8 @@ sealed partial class Proof
             return _layouts[type] = new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
         if (type.StartsWith(NullableType + "<", StringComparison.Ordinal) && type.EndsWith('>'))
             return _layouts[type] = NullableLayout(type);
+        if (StructTuple(type))
+            return _layouts[type] = TupleLayout(type);
         if (!world.Types.TryGetValue(type, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
@@ -11139,6 +11141,11 @@ sealed partial class Proof
                     Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(Subst(callee.TypeArgs[0], f.TypeArgs)), f, pc));
                     Next(); return;
                 }
+                if (NewStructTuple(callee, callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray(), () => Pop(), st, f, pc, out var tuple))
+                {
+                    Push(tuple);
+                    Next(); return;
+                }
                 if (callee.Def is null || callee.TypeArgs.Length > 0)
                     throw new Unsupported("new " + Short(key));
                 // A new object (or struct) in memory of its own, zero, made
@@ -11194,7 +11201,7 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
-                    && callee.ReferencedAssembly == "FSharp.Core" && UnusedUnionComparer(m, r))
+                    && callee.ReferencedAssembly == "FSharp.Core" && UnusedComparer(m, r))
                 {
                     Push(NullLiteral);
                     Next(); return;
@@ -13057,6 +13064,16 @@ sealed partial class Proof
                 _goalWork += _solver.Work - before;
                 foreach (var a in reached) answers[a.Key] = a.Value;
             }
+        }
+        // Keep only unsat, as for local instances. The usual tactic still
+        // finds every counterexample and settles what depends on arithmetic.
+        if (_machine == null && dependencies == null && !_s.MixedTheory && !_s.Nested && ProductQuery.Applies(defs))
+        {
+            var open = all.Where(i => answers[i].Answer is not ("unsat" or "sat"));
+            var products = Ask(ProductQuery.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: ProductQuery.Work);
+            if (error != null) return error;
+            foreach (var (i, result) in products)
+                if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
         }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real

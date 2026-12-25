@@ -665,6 +665,27 @@ ok   dateDefaults (nint 64): proved
 ok   makeOrder (nint 64): proved
 ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
 ok   emptyCount (nint 64): proved
+ok   sortsThree (nint 64): proved
+ok   sortsThreeWrong (nint 64): fails, as it must: returns false at StructValues::sortsThreeWrong when a = -9223372036854775808 (0x8000000000000000), b = 0 (0x0), c = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
+ok   sortedFit (nint 64): proved
+ok   mixedItems (nint 64): proved
+ok   mixedItemsWrong (nint 64): fails, as it must: returns false at StructValues::mixedItemsWrong when flag = false, small = 105 (0x69), p = { X = 0, Y = 0 }
+ok   tupleInput (nint 64): proved
+ok   tupleInputWrong (nint 64): fails, as it must: returns false at StructValues::tupleInputWrong when pair = { Item1 = -1, Item2 = 0 }
+ok   remainderInRange (nint 64): proved
+ok   tupleStaysOffTheHeap (nint 64): proved
+ok   tupleWithReference (nint 64): skipped, as it must: a struct tuple holding StructValues/Placed
+ok   pointEquality (nint 64): proved
+ok   boxEquality (nint 64): proved
+ok   loadEquality (nint 64): proved
+ok   loadEqualityWrong (nint 64): fails, as it must: returns false at StructValues::loadEqualityWrong when a = { First = Placed#1, Count = 0 }, b = { First = Placed#2, Count = 0 }, Placed#1 = { Box = { Corner = { X = 0, Y = 0 }, Width = 0, Sealed = true }, Layer = 357883937 }, Placed#2 = { Box = { Corner = { X = 0, Y = -9223372036854775808 }, Width = 0, Sealed = true }, Layer = 357883937 }
+ok   customEquality (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic(!!0,!!0)Boolean`1, not in the assemblies given
+ok   equalFingerprints (nint 64): proved
+ok   uniqueFingerprints (nint 64): fails, as it must: returns false at StructValues::uniqueFingerprints when h = 8 (0x8), a = 8 (0x8), v = -9 (0xFFFFFFFFFFFFFFF7)
+ok   areaEitherWay (nint 64): proved
+ok   areaWrongSide (nint 64): fails, as it must: returns false at StructValues::areaWrongSide when a = 6 (0x6), b = 1 (0x1), c = -2305843009213693952 (0xE000000000000000)
+ok   sharedAreaEitherWay (nint 64): proved
+ok   productWithZero (nint 64): proved
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   post (nint 64): proved
@@ -698,7 +719,7 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 16416, _h = 131072 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 12288, _h = 196608 }
 ok   primedNames (nint 64): proved
 ok   primedFails (nint 64): fails, as it must: returns false at Specs::primedFails when x' = 5 (0x5)
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }

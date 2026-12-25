@@ -10,6 +10,7 @@ with the common case and lists the limits after it.
 | A helper the prover can't read, such as a hash | [Opaque deterministic helpers](#opaque-deterministic-helpers) |
 | Active patterns or `Choice` | [Active patterns and Choice](#f-active-patterns-and-choice) |
 | `option`, `voption` or `Result` | [Options and results in fields](#options-and-results-in-fields) |
+| `struct (a, b)`, or `=` on records | [Struct tuples and record equality](#struct-tuples-and-record-equality) |
 | `DateTimeOffset`, `DateTime` or `TimeSpan` | [Comparing time values](#comparing-time-values) |
 | `Seq.forall` and `Seq.exists` | [Integer ranges and runes](#integer-ranges-and-runes) |
 | Lists | [F# lists](fsharp-lists.md), a separate page |
@@ -602,6 +603,32 @@ Following a chain can exhaust the prover's
 [object pool](objects.md#following-object-references), the limited number of
 objects it tracks for each type. A report that more objects are needed leaves
 the claim open.
+
+## Struct tuples and record equality
+
+A struct tuple returns several values without an allocation. DotNetProve follows
+its items like the fields of a small struct:
+
+```fsharp
+let sort2 (a: int64) (b: int64) = if a <= b then struct (a, b) else struct (b, a)
+
+[<Prove>]
+let sorted (a: int64) (b: int64) =
+    let struct (x, y) = sort2 a b
+    x <= y
+```
+
+- A struct tuple can have two to seven items. Each item is a number, a Boolean, a
+  `char`, an enum or a struct made only of those.
+- A tuple holding a string, record, option or other reference is skipped. The report
+  says `a struct tuple holding` and names the type.
+
+You can also compare two records with `=` or `<>`. The prover runs the equality code
+that the F# compiler generated, including for records inside records. For custom
+equality, compare the fields that matter in the spec.
+
+See [StructValues.fs](../../tests/fsharp/StructValues.fs) for larger examples and
+for claims that must fail.
 
 ## Comparing time values
 
