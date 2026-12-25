@@ -447,6 +447,8 @@ ok   FirstKeyOverflows (nint 64): fails, as it must: overflows (checked arithmet
 ok   FirstPredicateOverflows (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs/<>c::<FirstPredicateOverflows>b__53_0 IL_0004
 ok   NonemptyMissingMean (nint 64): fails, as it must: reads the value of an empty Nullable at EmptyInputs::NonemptyMissingMean IL_001d when values = 2 items [null, null]
 ok   NullablePrefix (nint 64): fails, as it must: returns false at EmptyInputs::NullablePrefix when values = 4 items [-1, null, 0, ...]
+ok   PresentMean (nint 64): fails, as it must: returns false at EmptyInputs::PresentMean when values = 9 items [42, 0, null, ...]
+ok   UnknownMean (nint 64): skipped, as it must: fold invariant inconclusive: returns false at EmptyInputs::UnknownMean
 ok   UndefinedPostcondition (nint 64): fails, as it must: divides by zero at ExceptionExits::UndefinedPostcondition IL_0006
 ok   UsesUndefinedPostcondition (nint 64): fails, as it must: relies on the contract of ExceptionExits::UndefinedPostcondition, which is not proved
 ok   GuardBeforeEnsures (nint 64): proved

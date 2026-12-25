@@ -335,4 +335,18 @@ static class EmptyInputs
                      !values[1].HasValue && values[2] == 0);
         return values.Min() == null;
     }
+
+    [Prove, ProveFails("returns false")]
+    static bool PresentMean(int?[] values)
+    {
+        Prove.Assume(values != null && values.Length == 9 && values[0] == 42);
+        return !values.Average().HasValue;
+    }
+
+    [Prove, ProveFails("skipped: fold invariant inconclusive")]
+    static bool UnknownMean(int?[] values)
+    {
+        Prove.Assume(values != null && values.Length == 9 && values[0] == 42);
+        return values.Average().Value == 0;
+    }
 }

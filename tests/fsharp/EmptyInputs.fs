@@ -247,3 +247,31 @@ let checkedKeyStops (values: int[]) =
     Contract.Requires(not (isNull values) && values.Length = 9 &&
                       values[0] = 1 && values[1] = Int32.MaxValue && values[2] = -1 && values[3] = 0)
     Array.maxBy (fun n -> 10 / Checked.(+) n 1) values
+
+[<NoThrow; ProveFails("overflows (checked arithmetic)")>]
+let checkedFirstKeyStops () =
+    Array.maxBy (fun n -> 10 / Checked.(+) n 1) [|Int32.MaxValue; -1|]
+
+[<Prove; ProveFails("divides by zero")>]
+let unrelatedMessage (inspect: bool) (n: int) =
+    if inspect then
+        LanguagePrimitives.ErrorStrings.InputArrayEmptyString =
+            LanguagePrimitives.ErrorStrings.InputSequenceEmptyString
+    else 10 / n = 10 / n
+
+// Use the same loop shape as an inlined Array.max, without exception
+// constructors in the predicate's read-only helper.
+[<NoCompilerInlining>]
+let private maximum (values: float[]) =
+    let mutable best = values[0]
+    let mutable i = 1
+    while i < values.Length do
+        let x = values[i]
+        if x > best then best <- x
+        i <- i + 1
+    best
+
+[<Prove>]
+let boundedAggregatePredicate () =
+    let values = [|1.; 2.|]
+    Contract.ForAll(0, 2, fun _ -> maximum values = 2.)

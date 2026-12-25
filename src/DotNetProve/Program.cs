@@ -1864,6 +1864,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
     public Val? OffsetTicks { get; init; }
+    public Cond? NullablePresence { get; init; }
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
@@ -9082,6 +9083,8 @@ sealed partial class Proof
         CarryListFields(region, prev, next, offset, bytes);
         if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
             _storedOffsets[next] = (offset, v.OffsetTicks);
+        if (v.NullablePresence != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
+            _storedPresence[(next, offset.Smt, v.Width)] = v.NullablePresence;
         if (v.Number == NumberKind.Decimal && bytes == 16)
             _storedDecimals[next] = (prev, offset, v);
         return mem.SetItem(region, next);
@@ -9795,7 +9798,8 @@ sealed partial class Proof
         Val exact = _s.Binary("bv" + kind, wa, wb);
         Val res = _s.Resize(exact, w, false);
         if (st.Trace != null) Record(st, new(pc, "bv" + kind, res, a, b, Type: new Slot(w, w, signed)));
-        OverflowCheck(st, _s.Compare("=", _s.Resize(res, wide, signed), exact), "overflows (checked arithmetic)", f, pc);
+        NumericGuard(st, _s.Compare("=", _s.Resize(res, wide, signed), exact),
+            "overflows (checked arithmetic)", f, pc, "System.OverflowException");
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
@@ -12652,6 +12656,10 @@ sealed partial class Proof
         if (xId is not null && yId is not null)
         {
             same = new($"(= (str_cls {xId.Smt}) (str_cls {yId.Smt}))", null);
+            // Leave resource classes unconstrained. A counterexample using
+            // one stays inconclusive, and no global assertion can make a
+            // failure on an independent path depend on the resource.
+            if (_resourceIds.Contains(xId.Smt) || _resourceIds.Contains(yId.Smt)) return same;
             // Distinct ids can have identical contents. Bind the byte
             // position inside the predicate so each pair has its own
             // witness to inequality. Equal classes already share all bytes.
@@ -13241,8 +13249,8 @@ sealed partial class Proof
         string? confirmedGoal = null;
         int witnessRetries = 3;
         string? uncertain = null;
-        var reachesText = _unknownTexts.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
-            ? QuestionReach(QuantifiedDefinitions(defs), _unknownTexts) : null;
+        var reachesText = _resourceIds.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(QuantifiedDefinitions(defs), _resourceIds) : null;
         var reachesFold = _foldNames.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _foldNames) : null;
         var reachesSum = _sumTotals.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -13254,7 +13262,11 @@ sealed partial class Proof
         HashSet<int> exactFolds = [];
         if (reachesFold != null && _decimalSums.Count + _shortAggregates.Count == _foldNames.Count)
         {
-            var candidates = answers.Where(a => a.Value.Answer == "sat" && reachesFold(_obligations[a.Key]))
+            // An exact presence bit can already refute a check. Try the
+            // small input first for it too, keeping the original witness
+            // if only a longer array works.
+            var candidates = answers.Where(a => a.Value.Answer == "sat"
+                && (_maskedLengths.Count != 0 || reachesFold(_obligations[a.Key])))
                 .Select(a => a.Key).ToList();
             if (candidates.Count != 0)
             {
@@ -13269,7 +13281,7 @@ sealed partial class Proof
                             answers[i] = answer;
                             exactFolds.Add(i);
                         }
-                    candidates.RemoveAll(exactFolds.Contains);
+                    candidates.RemoveAll(i => exactFolds.Contains(i) || !reachesFold(_obligations[i]));
                     if (candidates.Count == 0) break;
                 }
             }

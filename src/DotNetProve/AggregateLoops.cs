@@ -180,13 +180,13 @@ sealed partial class Proof
             Slot slot = ScalarSlot(element);
             items = new(source.Span!.Length, i => ReadScalar(ElementOf(st, source.Span, i), slot));
         }
-        if (_indices.Count != 0) throw new Unsupported("an aggregate loop inside a quantified predicate");
         // The floating-point summary loses the numeric result. Preserve
         // ordinary execution whenever the loop fits, including lengths
         // bounded by a precondition. Reserve one visit for the exit test.
         bool floating = sum || loop.Op == AggregateOp.DoubleExtremum;
         int limit = floating ? Limit - 1 : ExactItems;
         if (!Feasible(_s.And(st.Path, _s.Compare("bvult", Smt.Const((ulong)limit, 32), items.Length)))) return false;
+        if (_indices.Count != 0) throw new Unsupported("an aggregate loop inside a quantified predicate");
         NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads a null collection", f, st.Pc, "System.NullReferenceException");
         if (st.Path.K == false) return true;
         if (!list) ReadArrayLength(st, source, f, st.Pc);

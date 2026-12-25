@@ -74,6 +74,9 @@ ok   tenItemListMean (nint 64): proved
 ok   tenItemMaximum (nint 64): proved
 ok   boundedMaximum (nint 64): proved
 ok   checkedKeyStops (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs::checkedKeyStops IL_0078 when values = 9 items [01 00 00 00 FF FF FF 7F FF FF FF FF 00 00 00 00 ...]
+ok   checkedFirstKeyStops (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs::checkedFirstKeyStops IL_0047
+ok   unrelatedMessage (nint 64): fails, as it must: divides by zero at EmptyInputs::unrelatedMessage IL_0016 when inspect = false, n = 0 (0x0)
+ok   boundedAggregatePredicate (nint 64): proved
 ok   validateCount (nint 64): proved
 ok   alwaysReturns (nint 64): proved
 ok   divideEither (nint 64): proved

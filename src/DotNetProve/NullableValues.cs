@@ -37,10 +37,14 @@ sealed partial class Proof
         return Shown(bits, item);
     }
 
-    Cond HasNullableValue(Val packed) => _s.NonZero(CaseBits(packed, 0, 8));
+    // The presence bit can be exact even when the payload is an abstract
+    // average. Keep it through a matching store and load. A different
+    // memory version or address falls back to extracting the packed byte.
+    readonly Dictionary<(string Version, string Address, int Bits), Cond> _storedPresence = new();
+    Cond HasNullableValue(Val packed) => packed.NullablePresence ?? _s.NonZero(CaseBits(packed, 0, 8));
 
     Val PackNullable(Val bits, Cond present) =>
-        _s.Name($"(ite {present.Smt} (concat {bits.Smt} #x01) (_ bv0 {bits.Width + 8}))", bits.Width + 8);
+        _s.Name($"(ite {present.Smt} (concat {bits.Smt} #x01) (_ bv0 {bits.Width + 8}))", bits.Width + 8) with { NullablePresence = present };
 
     Val NewNullable(Callee call, string type, Val value)
     {
