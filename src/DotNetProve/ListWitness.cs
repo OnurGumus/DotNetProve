@@ -31,7 +31,7 @@ sealed partial class Proof
     // Only refine a confirmed counterexample. Request the entire example in
     // one model, including earlier inputs, real quantifiers and any exact
     // sum constraints. Failure to find a short input leaves the verdict alone.
-    ListExample? ListExampleFor(int index, string inputs, bool exactSums, bool unitMapExample, int seconds, ref string model)
+    ListExample? ListExampleFor(int index, string inputs, bool exactFolds, bool unitMapExample, int seconds, ref string model)
     {
         if (_listInputs.Count > 4 || _loopValues.Count != 0 || _loopMemory.Count != 0) return null;
         var o = _obligations[index];
@@ -163,7 +163,7 @@ sealed partial class Proof
                     : Sequence(p.Value.List, p.Value.Element, limit, p.Key));
                 foreach (var name in readers.Keys)
                     if (_nullInputs.Contains(name)) Require($"(not {name}_null)");
-                string defs = QuantifiedDefinitions(_s.Defs.ToString()) + (exactSums ? SingletonSums() : "") + bounds;
+                string defs = QuantifiedDefinitions(_s.Defs.ToString()) + (exactFolds ? ShortFoldInputs() : "") + bounds;
                 if (unitMapExample) defs = UnitMapInputs(defs);
                 var script = new StringBuilder($"(set-option :produce-models true)\n(set-option :timeout {Math.Min(750, SolverTimeout.Milliseconds(seconds))})\n");
                 script.Append(defs).Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n");

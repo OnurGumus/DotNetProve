@@ -235,6 +235,18 @@ timeouts and reference identity unresolved.
 
 ## Numeric lists
 
+For [minimum, maximum, average and counts](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#empty-inputs),
+check empty and null inputs separately. Use `NoThrow` on the real guard.
+On integer arrays and [F# lists](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#empty-inputs-to-min-max-and-average),
+try the optimized build without imposing a length cap. For LINQ on
+`List<int>`, establish the exact runtime type to exclude custom enumeration.
+Check that `MinBy` and `MaxBy` keep the first tie. Test two keys that
+throw different exceptions and verify that only the first is reported.
+For `int?[]`, include a nonempty all-null input. `Min()`, `Max()` and
+`Average()` then return null, and `Count()` still counts every slot.
+An empty count is zero. Safety of an average does not establish its numeric
+value on long inputs.
+
 In C# `Contract.ForAll` and `Contract.Exists`, read `Count` and the indexer
 directly on a [numeric list](https://onurgumus.github.io/DotNetProve/reference/collections.html#numeric-lists).
 Use the current count as the exclusive upper bound and check empty lists.

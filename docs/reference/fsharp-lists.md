@@ -50,6 +50,38 @@ Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
   check that a list isn't empty before you read its head.
 - When adding elements, ensure the resulting length fits in `Int32`.
 
+### Empty inputs to min, max and average
+
+```fsharp
+[<NoThrow>]
+let guardedListMin (values: int list) =
+    match values with
+    | [] -> 0
+    | _ -> List.min values
+```
+
+Without the match, `List.min []` throws `ArgumentException`. The
+[empty-input tests](../../tests/fsharp/EmptyInputs.fs) check both paths.
+Only return zero if it makes sense for your application. A caller that
+guarantees a nonempty list can state `Contract.Requires(not values.IsEmpty)`.
+
+In optimized builds, the prover recognizes the loops for `List.min`,
+`List.max`, `List.minBy`, `List.maxBy` and `List.averageBy float` on
+`int list` at any length. The same applies to [integer arrays](arrays-and-spans.md#empty-inputs).
+For `minBy` and `maxBy`, use an inlined integer expression such as
+`fun x -> x % 10`. The first item wins a tie, including when the key is
+constant. The prover checks keys in order. If a key throws, later keys and
+the code after the call are unreachable on that path.
+
+When the loop fits within the loop limit, the prover evaluates the
+floating-point additions in order. For an unbounded list it checks that
+the average can be taken and leaves the numeric result unknown. A different
+compiler loop or a more complex projection can still reach the loop limit.
+
+The error message for an empty input comes from a localized resource.
+The prover knows the message is non-null. If a possible failure depends
+on its contents or identity, the check remains inconclusive.
+
 ### Shared records
 
 For a list of supported F# reference records, a read at a valid index yields a

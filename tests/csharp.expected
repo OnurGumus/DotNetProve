@@ -391,6 +391,62 @@ ok   UnsignedDivision64 (nint 64): proved
 ok   MixedDivision (nint 64): fails, as it must: returns false at Division::MixedDivision when a = 2046 (0x7FE), b = -2147483522 (0x8000007E)
 ok   CrossedRemainders (nint 64): fails, as it must: returns false at Division::CrossedRemainders when a = 1610612736 (0x60000000), b = 2147483647 (0x7FFFFFFF)
 ok   RemaindersOnly (nint 64): proved
+ok   Minimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::Minimum IL_000a when values = 0 items []
+ok   Maximum (nint 64): fails, as it must: calls System.Linq.Enumerable::Max on an empty collection at EmptyInputs::Maximum IL_000a when values = 0 items []
+ok   Mean (nint 64): fails, as it must: calls System.Linq.Enumerable::Average on an empty collection at EmptyInputs::Mean IL_000a when scores = 0 items []
+ok   GuardedMean (nint 64): proved
+ok   ExtremaBoundEveryItem (nint 64): proved
+ok   MinimumOccurs (nint 64): proved
+ok   MinimumAlwaysZero (nint 64): fails, as it must: returns false at EmptyInputs::MinimumAlwaysZero when values = 3 items [01 00 00 80 00 00 00 00 00 00 00 00]
+ok   AverageDoesNotWrap (nint 64): proved
+ok   EmptyMaximum (nint 64): proved
+ok   NullMean (nint 64): proved
+ok   CatchEmptyMinimum (nint 64): proved
+ok   EmptyListMinimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::EmptyListMinimum IL_0021 when values = { Count = 0 }
+ok   GuardedListMean (nint 64): proved
+ok   UpdatedMaximum (nint 64): proved
+ok   CustomEnumeration (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
+ok   SmallestKey (nint 64): fails, as it must: calls System.Linq.Enumerable::MinBy on an empty collection at EmptyInputs::SmallestKey IL_0029 when values = 0 items []
+ok   GuardedLargestKey (nint 64): proved
+ok   FirstKeyWins (nint 64): proved
+ok   AllKeysEqual (nint 64): proved
+ok   KeyIsNotItem (nint 64): fails, as it must: returns false at EmptyInputs::KeyIsNotItem
+ok   LaterKeyThrows (nint 64): fails, as it must: divides by zero at EmptyInputs/<>c::<LaterKeyThrows>b__20_0 IL_0003
+ok   NullKeySelector (nint 64): proved
+ok   ListCounts (nint 64): proved
+ok   EmptyCount (nint 64): proved
+ok   CountSelected (nint 64): proved
+ok   CountBounds (nint 64): proved
+ok   CountVisitsAll (nint 64): fails, as it must: divides by zero at EmptyInputs/<>c::<CountVisitsAll>b__26_0 IL_0003
+ok   SingletonAverage (nint 64): proved
+ok   GenericMaximum (nint 64): proved
+ok   KeyOverflow (nint 64): fails, as it must: overflows (Math.Abs of MinValue) at EmptyInputs/<>c::<KeyOverflow>b__29_0 IL_0001
+ok   WritingSelector (nint 64): skipped, as it must: MaxBy requires a read-only integer selector
+ok   EmptyNullable (nint 64): proved
+ok   AllMissing (nint 64): proved
+ok   SkipMissing (nint 64): proved
+ok   NullableLimits (nint 64): proved
+ok   NullableMean (nint 64): proved
+ok   PresentItem (nint 64): proved
+ok   PresentMean (nint 64): proved
+ok   MissingMinimum (nint 64): fails, as it must: reads the value of an empty Nullable at EmptyInputs::MissingMinimum IL_000e
+ok   NullNullableSource (nint 64): proved
+ok   UpdatedNullable (nint 64): proved
+ok   ProjectedExtrema (nint 64): proved
+ok   ProjectedMean (nint 64): fails, as it must: calls System.Linq.Enumerable::Average on an empty collection at EmptyInputs::ProjectedMean IL_0029 when scores = 0 items []
+ok   GuardedProjection (nint 64): proved
+ok   LaterProjectionThrows (nint 64): fails, as it must: divides by zero at EmptyInputs/<>c::<LaterProjectionThrows>b__44_0 IL_0002
+ok   UncheckedNullableMean (nint 64): fails, as it must: reads the value of an empty Nullable at EmptyInputs::UncheckedNullableMean IL_0012 when values = 0 items []
+ok   AverageAlwaysZero (nint 64): fails, as it must: returns false at EmptyInputs::AverageAlwaysZero when values = 1 items [01 00 00 00]
+ok   LongMeanClaim (nint 64): skipped, as it must: fold invariant inconclusive: returns false at EmptyInputs::LongMeanClaim
+ok   AllMissingMean (nint 64): fails, as it must: reads the value of an empty Nullable at EmptyInputs::AllMissingMean IL_000f
+ok   NoMatches (nint 64): fails, as it must: divides by zero at EmptyInputs::NoMatches IL_002d
+ok   AllMatchBeforeEmpty (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::AllMatchBeforeEmpty IL_003a when values = 2 items [01 00 00 00 02 00 00 00], other = 0 items []
+ok   NullableWitness (nint 64): fails, as it must: returns false at EmptyInputs::NullableWitness when values = 2 items [42, null]
+ok   FirstKeyOverflows (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs/<>c::<FirstKeyOverflows>b__52_0 IL_0004
+ok   FirstPredicateOverflows (nint 64): fails, as it must: overflows (checked arithmetic) at EmptyInputs/<>c::<FirstPredicateOverflows>b__53_0 IL_0004
+ok   NonemptyMissingMean (nint 64): fails, as it must: reads the value of an empty Nullable at EmptyInputs::NonemptyMissingMean IL_001d when values = 2 items [null, null]
+ok   NullablePrefix (nint 64): fails, as it must: returns false at EmptyInputs::NullablePrefix when values = 4 items [-1, null, 0, ...]
 ok   UndefinedPostcondition (nint 64): fails, as it must: divides by zero at ExceptionExits::UndefinedPostcondition IL_0006
 ok   UsesUndefinedPostcondition (nint 64): fails, as it must: relies on the contract of ExceptionExits::UndefinedPostcondition, which is not proved
 ok   GuardBeforeEnsures (nint 64): proved
@@ -656,7 +712,7 @@ ok   ListContainsWitness (nint 64): proved
 ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
 ok   FloatListContains (nint 64): skipped, as it must: List.Contains
 ok   ListIteration (nint 64): skipped, as it must: try blocks in UnsupportedListSpecs::ListIteration(System.Collections.Generic.List`1<Int32>)Int32
-ok   ListLinq (nint 64): skipped, as it must: a call to System.Linq.Enumerable::Count(System.Collections.Generic.IEnumerable`1<!!0>)Int32`1, not in the assemblies given
+ok   ListLinq (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
 ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
 ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item
 ok   ListGrowthSpace (nint 64): skipped, as it must: List.get_Capacity

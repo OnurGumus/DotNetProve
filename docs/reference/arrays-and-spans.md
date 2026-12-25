@@ -10,6 +10,7 @@ write a rule about an array, start with
 | Which span methods are supported | [Span operations](#span-operations) |
 | What happens when two variables hold the same array | [Aliases and input limits](#aliases-and-input-limits) |
 | Arrays of structs, classes or records | [Records in array slots](#records-in-array-slots) |
+| Minimum, maximum, average and counts | [Empty inputs](#empty-inputs) |
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
@@ -157,6 +158,58 @@ An object invariant is a rule that a class promises to keep between calls. It ca
 use an array's length. Reading the array's elements in an invariant is
 unsupported, because another reference can change them without calling a method
 on the owner.
+
+### Empty inputs
+
+```csharp
+[NoThrow]
+static double GuardedMean(int[] scores) =>
+    scores == null || scores.Length == 0 ? 0 : scores.Average();
+```
+
+On an empty `int[]`, LINQ `Min`, `Max`, `Average`, `MinBy` and `MaxBy` throw
+`InvalidOperationException`. For example, [`Mean`](../../tests/csharp/EmptyInputs.cs)
+checks only for null and fails with `scores = 0 items []`. `GuardedMean`
+handles both cases. Use the fallback your application requires.
+The prover also recognizes `MemoryExtensions.Min` and `Max` on
+`ReadOnlySpan<int>`, including calls compiled from array syntax on .NET 11.
+A null array converts to an empty span. A null LINQ source throws
+`ArgumentNullException`.
+
+- The integer minimum and maximum occur in the array and bound every
+  element. With a read-only integer selector, `Min`, `Max` and `Average`
+  operate on the projected values. `MinBy` and `MaxBy` return the first
+  original item with the winning key. For example, on `[23, 11, 21]`,
+  `Min(x => x % 10)` returns 1 and `MinBy(x => x % 10)` returns 11.
+  A throwing selector stops the scan at the first exception.
+- `Count()` and `LongCount()` equal the length, including zero. With a
+  read-only predicate, the prover checks each evaluation. For longer
+  inputs it bounds the count and checks when none or all match.
+- The prover evaluates averages and predicate counts exactly for a proven
+  length of at most eight. For longer inputs an average has an unknown
+  value. A result that depends on an abstract value can remain inconclusive.
+- These LINQ checks also apply to [exact integer lists](collections.md#aggregation-and-search).
+  Arbitrary enumerators and custom comparers are outside this model.
+
+For `int?[]`, `Min()`, `Max()` and `Average()` ignore null entries. All three
+return null when the array is empty or contains only nulls. For example,
+`new int?[] { null, -5, null, 8 }` has a count of 4 and an average of 1.5.
+Check [`HasValue`](types-and-nullability.md#nullable-value-types) before
+reading `Value`. A length check alone cannot guarantee a result. Even for a
+longer array, the prover can detect a missing value when all items are null.
+Counterexamples show up to three complete nullable items, for example
+`4 items [-1, null, 0, ...]`.
+On .NET 11, the implicit array conversion for `Min()` and `Max()` can turn
+a null array into an empty span. Explicit `Enumerable.Min` and
+`Enumerable.Max` still reject a null source.
+
+F# `Array.min`, `Array.max`, `Array.minBy`, `Array.maxBy` and `Array.averageBy float`
+on integer arrays follow the [F# list rules](fsharp-lists.md#empty-inputs-to-min-max-and-average).
+Use `Array.isEmpty` on a non-null array or check its length. For F# arrays of
+`float` (double precision), the optimized loops for `Array.average`, `Array.min`
+and `Array.max` also support empty-input checks. The prover follows the
+floating-point operations in order when the loop fits within the loop
+limit. Otherwise it leaves the numeric result unknown.
 
 ## Array literals
 

@@ -1,6 +1,7 @@
 sealed partial class Proof
 {
     const string NullableType = "System.Nullable`1";
+    const string NullableInt = NullableType + "<Int32>";
     const string NullableCtor = NullableType + "::.ctor(!0)Void";
 
     // One logical byte for presence followed by the underlying scalar.
@@ -36,6 +37,11 @@ sealed partial class Proof
         return Shown(bits, item);
     }
 
+    Cond HasNullableValue(Val packed) => _s.NonZero(CaseBits(packed, 0, 8));
+
+    Val PackNullable(Val bits, Cond present) =>
+        _s.Name($"(ite {present.Smt} (concat {bits.Smt} #x01) (_ bv0 {bits.Width + 8}))", bits.Width + 8);
+
     Val NewNullable(Callee call, string type, Val value)
     {
         RequireFrameworkMember(call);
@@ -66,7 +72,7 @@ sealed partial class Proof
         Slot item = NullableElement(type);
         Val? otherwise = fallback ? StoreTo(PopNumber(st), item) : null;
         Val packed = Load(st, Address(), slot, frame, pc);
-        Cond present = _s.NonZero(CaseBits(packed, 0, 8));
+        Cond present = HasNullableValue(packed);
         if (call.Key == NullableType + "::get_HasValue()Boolean")
             st.Stack.Add(_s.FromCond(present));
         else
