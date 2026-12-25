@@ -10665,7 +10665,7 @@ sealed partial class Proof
             case ILOpCode.Ldarga_s:
             {
                 int arg = r.ReadByte();
-                if (ReferenceEquals(st.Args[arg], ScratchToken)) r.Offset = ScratchDiscard(method, pc);
+                if (ReferenceEquals(st.Args[arg], ScratchToken)) Push(ScratchToken);
                 else Push(AddressOf(true, arg));
                 Next(); return;
             }
@@ -11246,6 +11246,10 @@ sealed partial class Proof
                     StartResources(f, st);
                     DrainWorker(callee, f, st, r, add);
                     return;
+                }
+                if (_scratch != null && ScratchMember(callee, st, f) || ZeroPoolRead(callee, st, f))
+                {
+                    Next(); return;
                 }
                 if (CleanupCallback(callee))
                 {
