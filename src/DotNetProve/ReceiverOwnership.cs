@@ -94,6 +94,38 @@ sealed partial class Proof
         if (!md.Attributes.HasFlag(MethodAttributes.Abstract) && declaring.Attributes.HasFlag(TypeAttributes.Interface))
             throw new Unsupported("a default interface body for " + Short(slot.Key));
 
+        // IsA can be unknown simply because System.Object wasn't loaded.
+        // A framework parent cannot supply a slot introduced by an application.
+        // Follow loaded parents to distinguish this from a missing dependency
+        // that could hide the mapping to an override in any checked assembly.
+        bool applicationSlot = target.M.R.IsAssembly && target.M.ShimTarget == null &&
+            !FrameworkToken(Convert.ToHexString(target.M.R.GetAssemblyDefinition().GetAssemblyName().GetPublicKeyToken() ?? []));
+        var resolved = new HashSet<string>();
+        bool Unresolved(Module m, EntityHandle parent, int depth = 0)
+        {
+            if (parent.IsNil) return false;
+            if (depth > 32) return true;
+            string parentName = OpenName(m.TypeName(parent));
+            if (!world.Types.TryGetValue(parentName, out var definition))
+            {
+                if (parent.Kind == HandleKind.TypeSpecification)
+                {
+                    var blob = m.R.GetBlobReader(m.R.GetTypeSpecification((TypeSpecificationHandle)parent).Signature);
+                    if (blob.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
+                        blob.ReadSignatureTypeCode() == SignatureTypeCode.TypeHandle)
+                        parent = blob.ReadTypeHandle();
+                }
+                return !applicationSlot || !FrameworkAssembly(m, parent);
+            }
+            if (definition is not var (pm, ph) || world.AmbiguousStorage.Contains(parentName)) return true;
+            if (resolved.Contains(parentName)) return false;
+            var ancestor = pm.R.GetTypeDefinition(ph);
+            if (Unresolved(pm, ancestor.BaseType, depth + 1) || ancestor.GetInterfaceImplementations().Any(ih =>
+                Unresolved(pm, pm.R.GetInterfaceImplementation(ih).Interface, depth + 1))) return true;
+            resolved.Add(parentName);
+            return false;
+        }
+
         foreach (var module in world.Modules)
         foreach (var th in module.R.TypeDefinitions)
         {
@@ -102,18 +134,10 @@ sealed partial class Proof
             string name = module.TypeName(th);
             if (name == "<Module>") continue;
             bool? implements = IsA(name, owner, cases: false);
-            // A missing framework base (e.g. DbDataReader) cannot implement
-            // a slot introduced by the application. Other missing parents
-            // can hide an inherited mapping, so leave that check open.
-            if (implements == null && module == world.Specs)
-            {
-                bool Unresolved(EntityHandle parent) => !parent.IsNil &&
-                    !(target.M == module && FrameworkAssembly(module, parent)) &&
-                    IsA(module.TypeName(parent), owner, cases: false) == null;
-                if (Unresolved(type.BaseType) || type.GetInterfaceImplementations().Any(ih =>
-                    Unresolved(module.R.GetInterfaceImplementation(ih).Interface)))
-                    throw new Unsupported("unresolved receiver hierarchy for " + name);
-            }
+            if (implements == null && (Unresolved(module, type.BaseType) ||
+                type.GetInterfaceImplementations().Any(ih =>
+                    Unresolved(module, module.R.GetInterfaceImplementation(ih).Interface))))
+                throw new Unsupported("unresolved receiver hierarchy for " + name + ". Supply missing dependencies with --ref");
             if (implements != true) continue;
             if (world.Types.GetValueOrDefault(name) == null || type.GetGenericParameters().Count != 0 ||
                 IsValueType(module, type))

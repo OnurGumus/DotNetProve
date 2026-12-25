@@ -638,6 +638,10 @@ Look for `receiver implementations checked` in the text report or
 a public interface can also have implementations outside those assemblies.
 The result gives no guarantee for those. Check each assembly containing
 implementations and verify that the expected bodies are listed.
+If a loaded class inherits the interface implementation through a missing
+base class, the checker skips the call. Pass the base class assembly with
+`--ref` so the checker can follow the override, even when the derived
+class also comes from a referenced assembly.
 
 Use non-generic instance methods on classes or interfaces. Parameters may
 be primitive scalars or strings. Results may also be `void`. A declared

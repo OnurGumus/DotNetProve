@@ -6,7 +6,8 @@ to an interface call.
 
 For an [interface or virtual call](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#borrow-the-receiver-of-an-interface-or-virtual-call),
 mark the method or getter `[BorrowedReceiver]` and inspect `checkedReceivers`.
-Check each implementation assembly. A cache write is a real violation.
+Check each implementation assembly. If the receiver hierarchy is unresolved,
+supply missing base assemblies with `--ref`. A cache write is a real violation.
 For an external API, justify the exact overload before putting
 `[AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]`
 on the caller. Report `borrowedReceiver` assumptions and investigate `PROVE012`.

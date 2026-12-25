@@ -319,6 +319,9 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
             exit 1
         fi
         echo "ok   arena escape source diagnostic"
+        dotnet build "$root/tests/receiver-hierarchy/Child" "${build[@]}" -o "$work/receiver-hierarchy" \
+            > "$work/hierarchy.log" 2>&1 || { cat "$work/hierarchy.log"; exit 2; }
+        python3 "$root/tests/receiver-hierarchy/check.py" "$work/tool/DotNetProve.dll" "$work/receiver-hierarchy"
         # IConfiguration moved into the shared runtime in .NET 11.
         runtime11=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App \(11\.[^ ]*\) \[\(.*\)\]$/\2\/\1/p' | tail -1)
         if [[ -n "$runtime11" && $(dotnet --version | cut -d. -f1) -ge 11 ]]; then
