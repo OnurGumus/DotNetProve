@@ -6,7 +6,14 @@ sealed partial class Proof
 
     // The reversed prefix is private to a local collector. Prepend keeps
     // conditional yields sharing their old tail at control-flow joins.
-    static Val EmptyCollector() => ListValue(new(ZeroIndex, _ => ZeroIndex));
+    Val EmptyCollector(string item)
+    {
+        // A conditional first yield can read the empty branch at a join.
+        // Match the IL stack width of a yield, including native integers.
+        string type = Primitive(item);
+        Val zero = PrimitiveRules.Integral(type) ? ZeroScalar(ScalarSlot(type)) : ZeroIndex;
+        return ListValue(new(ZeroIndex, _ => zero));
+    }
 
     bool CollectorCall(Callee call, string[] types, State st, Frame f, int pc)
     {
@@ -41,7 +48,7 @@ sealed partial class Proof
         else
         {
             PopNumber(st);
-            st.Locals[local] = EmptyCollector();
+            st.Locals[local] = EmptyCollector(type);
             var last = _s.Binary("bvsub", prefix.Length, OneIndex);
             Val At(Val i)
             {

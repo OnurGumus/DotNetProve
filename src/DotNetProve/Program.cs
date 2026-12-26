@@ -3534,7 +3534,7 @@ sealed partial class Proof
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
-        'Y' => EmptyCollector(),
+        'Y' => EmptyCollector(FunctionalTypes(l.RequireType())[0]),
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.

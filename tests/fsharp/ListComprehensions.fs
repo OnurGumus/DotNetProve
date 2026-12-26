@@ -119,3 +119,15 @@ let many (xs: int list) =
     let mutable c = Unchecked.defaultof<ListCollector<int>>
     c.AddMany xs
     c.Close().Length = xs.Length
+
+[<Prove>]
+let wideFirst (x: int64) (y: int64) (keep: bool) =
+    let xs = [ if keep then yield x
+               yield y ]
+    xs.Head = (if keep then x else y) && xs[xs.Length - 1] = y
+
+[<Prove; ProveFails("returns false")>]
+let wrongWideFirst (x: uint64) (y: uint64) (keep: bool) =
+    let xs = [ if keep then yield x
+               yield y ]
+    xs[xs.Length - 1] = x
