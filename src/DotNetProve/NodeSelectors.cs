@@ -24,6 +24,25 @@ sealed partial class Proof
     {
         var m = spec.M;
         Callee Target(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+        // F# emits a fresh static delegate for a capture-free indexed predicate.
+        if (indexed && m.IsFSharp && code.Skip(pos).Take(4).ToArray() is
+            [{ Code: Ldnull }, { Code: Ldftn } fn, { Code: Newobj } create, { Code: ILOpCode.Call } call])
+        {
+            var ctorInfo = Target(create);
+            RequireFrameworkMember(ctorInfo);
+            if (ctorInfo.Key != "System.Func`3::.ctor(Object,IntPtr)Void" ||
+                !ctorInfo.TypeArgs.SequenceEqual([node, "Int32", "Boolean"]) ||
+                Target(call) is not { ReferencedAssembly: "System.Linq", HasThis: false, Key: IndexedWhere,
+                    MethodArgs: [var element] } || element != node ||
+                Target(fn) is not { HasThis: false, Def: { } method, MethodArgs: [],
+                    Sig.ParameterTypes: [var first, "Int32"], Sig.ReturnType: "Boolean" } ||
+                first != node || method.M != m) throw BadNodeSpec();
+            var owner = m.R.GetMethodDefinition(method.H).GetDeclaringType();
+            if (m.R.GetTypeDefinition(owner).GetMethods().Any(h =>
+                m.R.GetString(m.R.GetMethodDefinition(h).Name) == ".cctor")) throw BadNodeSpec();
+            pos += 4;
+            return method;
+        }
         var initializer = code.Skip(pos).Take(10).ToArray();
         if (initializer is not [{ Code: Ldsfld } cache, { Code: Dup }, { Code: Brtrue_s }, { Code: ILOpCode.Pop },
             { Code: Ldsfld }, { Code: Ldftn } function, { Code: Newobj } ctor, { Code: Dup },
@@ -48,8 +67,10 @@ sealed partial class Proof
 
     ChainStride ReadStride(MethodRef predicate)
     {
-        if (NodeBody(predicate) is [{ Argument: 2 }, var divisor, { Code: Rem }, var residue, { Code: Ceq }, { Code: Ret }]
-            && IntLiteral(divisor) is int step && step > 0 && IntLiteral(residue) is int offset && offset >= 0 && offset < step)
+        var attributes = predicate.M.R.GetMethodDefinition(predicate.H).Attributes;
+        int index = attributes.HasFlag(MethodAttributes.Static) ? 1 : 2;
+        if (NodeBody(predicate) is [{ Argument: var arg }, var divisor, { Code: Rem }, var residue, { Code: Ceq }, { Code: Ret }]
+            && arg == index && IntLiteral(divisor) is int step && step > 0 && IntLiteral(residue) is int offset && offset >= 0 && offset < step)
             return new(step, offset);
         throw new Unsupported("expected a snapshot index modulo a positive constant compared with a residue");
     }

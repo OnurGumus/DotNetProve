@@ -66,7 +66,7 @@ SECTIONS = {
         'leetcode/determine-if-two-strings-are-close',
         'leetcode/equal-row-and-column-pairs',
         'leetcode/reverse-linked-list', 'leetcode/delete-node-in-a-bst',
-        'leetcode/house-robber', 'leetcode/implement-trie', 'leetcode/prover-gaps',
+        'leetcode/house-robber', 'leetcode/implement-trie', 'leetcode/proof-steps', 'leetcode/prover-gaps',
     ],
     'agents': ['agents/index', 'agents/codex', 'agents/claude-code', 'agents/prompts'],
     'reference': [

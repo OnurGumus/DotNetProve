@@ -1305,6 +1305,19 @@ between zero and the number of elements already visited, so the next
 increment fits in an `int`. At the end, the prover can equate the result
 with the LINQ count if both tests agree at every index.
 
+In [F#](../../examples/algorithms/KthLargest/Solution.fs), a `while`
+loop with a conditional increment can reach the next cursor update by
+either branch. Compare the result with
+`nums.Count(fun x -> x > limit)` after opening `System.Linq`.
+
+A second loop can use a read-only count inside its invariant. In
+[Kth Largest](../leetcode/proof-steps.md#kth-largest-element-in-an-array),
+`Above(nums, low - 1) >= k` says that at least k entries reach the lower
+bound. The upper bound has fewer than k. The prover checks the scan each
+time it uses the invariant. A static helper in the same assembly can
+read an `int[]` and update local counters. A helper that changes the
+array is [rejected](../../tests/csharp/CountScans.cs).
+
 Change only the loop comparison to `>=`. A single reading equal to the
 limit now gives 1 where the spec expects 0. The
 [regression tests](../../tests/csharp/CountScans.cs) include this mistake

@@ -1,3 +1,7 @@
+ok   middleIdentity (nint 64): proved
+ok   wrongMiddleIdentity (nint 64): fails, as it must: chain of length 2: wrong node identity at ScanIdentity::middle IL_003b
+ok   strictThreshold (nint 64): proved
+ok   wrongThreshold (nint 64): fails, as it must: returns false at ScanIdentity::wrongThreshold when limit = 0 (0x0), values = 1 items [00 00 00 00]
 ok   fresh (nint 64): proved
 ok   snapshot (nint 64): proved
 ok   constructed (nint 64): proved

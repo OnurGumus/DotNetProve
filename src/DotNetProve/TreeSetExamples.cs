@@ -110,8 +110,9 @@ sealed partial class Proof
                     var paths = WalkEntry(entry, TreeSetOp);
                     for (int k = 0; k <= sampleNodes.Count && paths is [{ Result: null } head]; k++)
                         paths = WalkBlock(head, test, TreeSetOp);
-                    if (paths is [{ Result: not null }])
-                        CheckOrder(paths, expected.Contains(requested) != negate ? Cond.True : Cond.False);
+                    if (paths is [{ Result: not null } result])
+                        CheckQueryResult(result, expected.Contains(requested) != negate ? Cond.True : Cond.False,
+                            Smt.Const((uint)requested, 32));
                     return;
                 }
                 if (keyOperation == KeyOperation.Add) expected.Add(requested);

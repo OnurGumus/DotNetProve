@@ -178,13 +178,14 @@ sealed partial class Proof
         // stalls, ask only that question in a clean default solver with the
         // remaining budget. Never interpret unknown as a witness or proof.
         var indices = Enumerable.Range(0, batch.Length).ToList();
-        // Try empty arrays for inferred scans. A dictionary loop may
-        // require an index into the input, so allow short nonempty arrays
-        // too. Only sat with the actual predicates establishes reachability.
+        // Try empty arrays for inferred scans. An explicit loop may need
+        // a nonempty input or a pair of items. Try short arrays before
+        // asking Z3 for an unbounded quantified witness. Only sat with
+        // the actual predicates establishes reachability.
         // Retry every miss on the full domain, including an unsat sample.
         bool fixedArrays = _inferredOrderState.Count != 0;
         bool tryArrays = quantified && _inputArrays.Count != 0 && (budget == 0 || budget > 250) &&
-            (fixedArrays || _loopValues.Count != 0 && _numericDictionaries.Count != 0);
+            (fixedArrays || _loopValues.Count != 0);
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         if (trialBudget != 0)

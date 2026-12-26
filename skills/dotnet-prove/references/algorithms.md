@@ -76,8 +76,17 @@ For [counting matching elements](https://onurgumus.github.io/DotNetProve/topics/
 keep the optimized C# `foreach` or `for` over a non-null `int[]` unchanged.
 Compare a zero-based counter with one conditional increment to
 `a.Count(x => x > limit)` in a separate spec using `System.Linq`.
-Choose the predicate from the requirement. Check ties by changing only
-the loop comparison. Include empty arrays and keep the length unrestricted.
+For an optimized F# `while` loop, open `System.Linq` and compare
+with `a.Count(fun x -> x > limit)`. Keep the cursor increment after the
+conditional count increment. Choose the predicate from the requirement.
+Check ties by changing only the loop comparison. Include empty arrays and
+keep the length unrestricted where the input contract allows it.
+
+An outer loop invariant may call a static read-only `int[]` scan from
+the same module. Use a direct helper returning `int` with local counters,
+no writes to the array and no calls. For a rank search, check both
+`Above(nums, low - 1) >= k` and `Above(nums, high - 1) < k`, then compare
+the final rank with LINQ counts including and excluding ties.
 
 For [read-only array searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#read-only-array-searches),
 try optimized C# without annotations for forward or backward element
@@ -299,11 +308,16 @@ For [F# reversal](https://onurgumus.github.io/DotNetProve/leetcode/reverse-linke
 use mutable node fields, `nameof head.next` and `open System.Linq`.
 Save `let before = Prove.Nodes(head)` before rewiring links and check
 `Prove.SameNodes(result, before.Reverse())`. Use `obj.ReferenceEquals(node, null)`
-for reference null tests.
+for reference null tests. For a read-only lookup compare the result with
+`nodes.ElementAtOrDefault(index)` using `obj.ReferenceEquals` too. Test two
+distinct nodes with equal values and check which one was returned.
 
 For [reordered segments](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#reordering-chain-segments),
 compose `Take`, `Skip`, `TakeLast`, `SkipLast`, `Reverse` and `Concat` on the
-saved snapshot. Use nonnegative constant counts. Moving the last node to
+saved snapshot. Use nonnegative constant counts. For `Take` and `Skip` you
+can also use `before.Count() / d` for a positive constant `d`. To remove
+the later middle, set `m = before.Count() / 2` and check against
+`before.Take(m).Concat(before.Skip(m).Skip(1))`. Moving the last node to
 the front gives `before.TakeLast(1).Concat(before.SkipLast(1))`. Check
 two nodes for lost links and three for the direction of rotation. For a loop
 reversing a suffix after two nodes, try
@@ -315,6 +329,8 @@ For [short prefixes and regularly spaced nodes](https://onurgumus.github.io/DotN
 use `before.Take(3).Reverse().Concat(before.Skip(3))` for a three-node
 prefix reversal. Include a fourth node to check the join. For odd
 positions use `before.Where((_, i) => i % 2 == 0)` with `SameNodes`.
+For stable groups, concatenate two such filters with the same step
+and distinct offsets. In F# use `before.Where(fun _ i -> i % 2 = 0)`.
 Check both odd and even lengths and the null tail. Snapshot indices
 are mathematical. Keep the input length unrestricted when a counted
 walk exceeds the analysis limit and report the skip.
@@ -453,7 +469,13 @@ new root or balance condition needs a separate check.
 For [binary search tree search and insertion](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#searching-and-inserting-keys),
 assume `IsTree` and strictly increasing in-order keys. Take `TreeKeys`
 before the call. For a read-only search loop, compare the answer with
-`Contains(key)` on the snapshot. For recursive insertion, call `Add(key)`
+`Contains(key)` on the snapshot. For a node result, compute
+`present` from the snapshot first. Check
+`result == null ? !present : present && result.Key == key` in C# or
+`if obj.ReferenceEquals(result, null) then not present else present && result.Key = key`
+in F#. The loop must return the matching cursor or null. Try a hit
+below the root to detect a search that returns the original root.
+For recursive insertion, call `Add(key)`
 on the snapshot before the call and check strict order and `SetEquals`
 on the result. Include duplicate requests and empty inputs. Report the
 stack and allocation assumptions for insertion.

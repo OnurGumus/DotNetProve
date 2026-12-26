@@ -24,6 +24,12 @@ resulting integer counts.
 
 ## Explore the proofs
 
+The table below introduces 27 examples. [Proving a solution in steps](proof-steps.md)
+covers the next 27, from stacks through priority queues. Try the [binary search
+tree lookup](proof-steps.md#search-in-a-binary-search-tree) to see how checking
+the returned reference catches a bug that a membership test would miss.
+The [study plan](study-plan.md) separates complete proofs from verified steps.
+
 | Problem | What you learn | Result |
 | --- | --- | --- |
 | [1768. Merge Strings Alternately](merge-strings-alternately.md) | Verify every character in the buffer and the returned string. | Proved |
@@ -92,20 +98,21 @@ proved verdict for every method at each width. A missing or skipped check fails 
 
 ## Run the C# collection
 
-To repeat the same 27 problems in C#, pass their project names.
+Run the same 54 problems with the C# implementations.
 
 ```sh
-python3 examples/algorithms/check.py MergeAlternately GcdOfStrings KidsWithCandies CanPlaceFlowers \
-    ReverseVowels ReverseWords ProductExceptSelf IncreasingTriplet StringCompression \
-    MoveZeroes IsSubsequence MaxArea KSumPairs MaxAverage MaxVowels LongestOnes DeleteOne \
-    LargestAltitude PivotIndex FindDifference UniqueOccurrences \
-    CloseStrings EqualPairs ReverseList TreeRemove HouseRobber Trie
+python3 examples/algorithms/check.py --leetcode
 ```
+
+To run one topic, pass project names to either command. For example, the
+[stack examples](proof-steps.md#stacks) use `RemoveStars`, `AsteroidCollision`
+and `DecodeString`. A successful run verifies the named checks. Read each
+walkthrough for the part of the problem they cover.
 
 ## Read the results
 
-- **Proved** means every named check passed at both widths for the stated inputs.
-  Read each page for the exact guarantees and resource assumptions.
+- **Proved** means the checks cover the stated public behavior and passed at
+  both widths. Read each page for the exact guarantees and resource assumptions.
 - **Partial** means a smaller claim passed and the full problem is still open.
   See [how a partial proof became complete](prover-gaps.md#string-construction).
 - **Open** means a required check is missing, skipped, unsupported or timed out.

@@ -419,6 +419,8 @@ ok   DifferentLimit (nint 64): fails, as it must: returns false at CountScans::D
 ok   AfterWrite (nint 64): fails, as it must: returns false at CountScans::AfterWrite when a = 3 items [02 00 00 80 04 00 00 00 01 00 00 80]
 ok   SameLengthOnly (nint 64): fails, as it must: returns false at CountScans::SameLengthOnly when a = 1 items [01 00 00 00], b = 1 items [00 00 00 00]
 ok   NullGuard (nint 64): proved
+ok   ScanInInvariant (nint 64): proved
+ok   RejectWritingScan (nint 64): skipped, as it must: loop annotations must come first and be read-only (Call at IL_0005)
 ok   SignedDivision32 (nint 64): proved
 ok   SignedDivision64 (nint 64): proved
 ok   UnsignedDivision32 (nint 64): proved
@@ -1830,6 +1832,9 @@ ok   InvalidSecondType (nint 64): skipped, as it must: [Throws] needs a supporte
 ok   AbortIsNotAllowed (nint 64): fails, as it must: calls FailFast at AllowedExceptions::AbortIsNotAllowed IL_0005
 ok   .ctor (nint 64): proved
 ok   LookupByCursor (nint 64): proved
+ok   LookupReference (nint 64): proved
+ok   WrongReference (nint 64): fails, as it must: preorder [-1,_,0,_,_], lookup 0: wrong tree node at TreeLookups::OldRoot IL_000e
+ok   InvertedMiss (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
 ok   WrongDescent (nint 64): fails, as it must: preorder [-1,_,0,_,_], contains 0: wrong tree predicate (expected True, returned False) at TreeLookups::OnlyLeft IL_0019
 ok   NonDescendingLookup (nint 64): skipped, as it must: node induction: tree query must descend to a child at TreeLookups::Stuck IL_002b
 ok   InsertByValue (nint 64): proved

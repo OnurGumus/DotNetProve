@@ -89,9 +89,20 @@ sealed partial class Proof
         // In a counting scan, the taken branch skips count++ instead of
         // skipping an early return. Both loops use the same element test.
         int counter = -1;
-        if (!inTest && p + 9 == t && branch.Target == code[p + 5].Pc && second == null &&
+        // F# can lower the two arms to a join with nops and a forward
+        // branch before the cursor update. Keep the original IL for the
+        // induction step, including both paths through the join.
+        bool JoinsCursor()
+        {
+            if (p + 9 > t || branch.Target < code[p + 5].Pc || branch.Target > code[t - 4].Pc) return false;
+            for (int k = p + 5; k < t - 4; ++k)
+                if (code[k].Code != Nop &&
+                    !(code[k].Code is Br or Br_s && code[k].Target == code[t - 4].Pc)) return false;
+            return true;
+        }
+        if (!inTest && JoinsCursor() && second == null &&
             code[p + 1].LoadsLocal && code[p + 1].Local != cursor &&
-            Increment(p + 1, code[p + 1].Local) && Increment(p + 5, cursor) &&
+            Increment(p + 1, code[p + 1].Local) && Increment(t - 4, cursor) &&
             b - t == 4 && code[t + 1].Argument == first.Argument && code[t + 1].Local == first.Local)
             counter = code[p + 1].Local;
         else if (inTest ? p != b : branch.Target <= branch.Pc ||

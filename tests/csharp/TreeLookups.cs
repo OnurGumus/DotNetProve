@@ -25,6 +25,58 @@ public class TreeLookups
         return expected == new TreeLookups().Find(root, key);
     }
 
+    static BranchNode? Locate(BranchNode? p, int key)
+    {
+        while (p != null)
+        {
+            if (p.Key == key) return p;
+            p = p.Key < key ? p.B : p.A;
+        }
+        return null;
+    }
+
+    [Prove, NoThrow]
+    static bool LookupReference(BranchNode? root, int key)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(BranchNode.Key)));
+        bool present = Prove.TreeKeys(root, nameof(BranchNode.Key)).Contains(key);
+        var result = Locate(root, key);
+        return result == null ? !present : present && result.Key == key;
+    }
+
+    // Membership alone would accept the old root on every successful search.
+    static BranchNode? OldRoot(BranchNode? root, int key)
+    {
+        var p = root;
+        while (p != null)
+        {
+            if (p.Key == key) return root;
+            p = p.Key < key ? p.B : p.A;
+        }
+        return null;
+    }
+
+    [ProveFails("wrong tree node")]
+    static bool WrongReference(BranchNode? root, int key)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(BranchNode.Key)));
+        bool present = Prove.TreeKeys(root, nameof(BranchNode.Key)).Contains(key);
+        var result = OldRoot(root, key);
+        return result == null ? !present : present && result.Key == key;
+    }
+
+    [ProveFails("skipped: expected a node snapshot")]
+    static bool InvertedMiss(BranchNode? root, int key)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof(BranchNode.Key)));
+        bool present = Prove.TreeKeys(root, nameof(BranchNode.Key)).Contains(key);
+        var result = Locate(root, key);
+        return result == null ? present : present && result.Key == key;
+    }
+
     static bool OnlyLeft(BranchNode? p, int key)
     {
         while (p != null)

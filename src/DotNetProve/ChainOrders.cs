@@ -13,9 +13,8 @@ sealed partial class Proof
         List<Interval> Intervals(ChainOrder order, string lo, string hi)
         {
             string Term(string expr) => S.Term("Int", expr);
-            List<Interval> Clip(List<Interval> parts, int count, bool keep, bool end)
+            List<Interval> Clip(List<Interval> parts, string remaining, bool keep, bool end)
             {
-                string remaining = count.ToString();
                 for (int i = 0; i < parts.Count; i++)
                 {
                     int j = end ? parts.Count - i - 1 : i;
@@ -45,7 +44,9 @@ sealed partial class Proof
                         return Build(source).AsEnumerable().Reverse()
                             .Select(p => p with { Backwards = !p.Backwards }).ToList();
                     case ChainSlice(var source, var count, var keep, var end):
-                        return Clip(Build(source), count, keep, end);
+                        return Clip(Build(source), count.ToString(), keep, end);
+                    case ChainFraction(var source, var divisor, var keep):
+                        return Clip(Build(source), Term($"(div (- {hi} {lo}) {divisor})"), keep, false);
                     default: throw BadNodeSpec();
                 }
             }
@@ -87,6 +88,21 @@ sealed partial class Proof
                 return id => (Selected($"(+ {lo} {offset})"), Selected($"(+ {id.Smt} {step})"),
                     S.Name($"(and (<= {lo} {id.Smt}) (< {id.Smt} {hi}) (= (mod (- {id.Smt} {lo}) {step}) {offset}))"),
                     Cond.True);
+            }
+            // Concatenating disjoint residue classes redirects just the
+            // final link of the first class. Either class may be empty.
+            if (order is ChainJoin(ChainStride a, ChainStride b) && a.Step == b.Step && a.Offset != b.Offset)
+            {
+                var left = MapOrder(a, lo, hi);
+                var right = MapOrder(b, lo, hi);
+                Val OrElse(Val x, Val y) => Identity($"(ite (= {x.Smt} 0) {y.Smt} {x.Smt})");
+                return id =>
+                {
+                    var l = left(id);
+                    var r = right(id);
+                    var next = Identity($"(ite {l.Included.Smt} {OrElse(l.Next, r.Head).Smt} {r.Next.Smt})");
+                    return (OrElse(l.Head, r.Head), next, S.Or(l.Included, r.Included), Cond.True);
+                };
             }
             if (order is not AdjacentExchange) return new OrderMap(this, Intervals(order, lo, hi)).At;
             // Adjacent exchange is an involution on [lo,hi). Apply the
@@ -179,8 +195,8 @@ sealed partial class Proof
 
             if (countedWalk) VerifyCountedWalk(Original, Execute, PostOrder);
             else if (header >= 0 && code.Take(condition + 1).Any(x => x.Code == Stfld))
-                VerifyChangingWalk(probe, domain, Original, Execute, PostOrder, order as ChainStride);
-            else VerifyDistances(false, Execute, PostOrder, liveLengths: live);
+                VerifyChangingWalk(probe, domain, Original, Execute, PostOrder, order);
+            else VerifyDistances(false, Execute, PostOrder, boundCursors: true, liveLengths: live);
         }
 
         // Unroll only the counter, never the input length. Every path
@@ -225,9 +241,11 @@ sealed partial class Proof
         // each retained node before position its final successor. Other
         // links remain original, including those in the unread suffix.
         void VerifyChangingWalk(Val probe, Cond inHeap, Func<Val, Val> original,
-            Func<Path, Instruction, bool> execute, Action<Path, bool> post, ChainStride? filter)
+            Func<Path, Instruction, bool> execute, Action<Path, bool> post, ChainOrder order)
         {
-            if (filter == null) ReadLoop();
+            var filter = order as ChainStride;
+            var group = order is ChainJoin(ChainStride left, ChainStride) ? left : null;
+            if (filter == null && group == null) ReadLoop();
             if (code.Take(header).Any(x => x.Code == Stfld))
                 throw new Unsupported("expected unchanged links before the reversing walk");
             const string n = "in_prefixLength", position = "walk_step";
@@ -235,8 +253,8 @@ sealed partial class Proof
             proof._bodyPaths.Add(domain);
             var input = new Path(domain, new(S, original)) { Slots = new() { [Input] = original(nullId) } };
             var modified = code.GetRange(header, condition - header + 1).Select(Store).OfType<int>().ToHashSet();
-            int step = filter?.Step ?? 1;
-            var selected = filter == null ? null : MapOrder(filter, "1", $"(+ {n} 1)");
+            int step = group?.Step ?? filter?.Step ?? 1;
+            var selected = filter == null && group == null ? null : MapOrder(order, "1", $"(+ {n} 1)");
             foreach (var entry in WalkEntry(input, execute))
             {
                 if (entry.Result != null)
@@ -244,10 +262,19 @@ sealed partial class Proof
                     post(entry, true);
                     continue;
                 }
-                string first = filter != null ? (1 + filter.Offset).ToString() :
+                string first = group != null ? "1" : filter != null ? (1 + filter.Offset).ToString() :
                     S.Term("Int", $"(ite (= {entry.Get(cursor).Smt} 0) (+ {n} 1) {entry.Get(cursor).Smt})");
                 Val Reference(int slot, string at)
                 {
+                    // Each moving cursor advances by a group, keeping its
+                    // initial offset. Check this proposal on every back edge.
+                    if (group != null)
+                    {
+                        if (!modified.Contains(slot)) return entry.Get(slot);
+                        string origin = entry.Get(slot).Smt;
+                        var id = S.Term("Int", $"(+ {origin} (- {at} 1))");
+                        return Identity($"(ite (and (> {origin} 0) (<= {id} {n})) {id} 0)");
+                    }
                     if (filter == null && slot == cursor || filter != null && modified.Contains(slot))
                         return Identity($"(ite (<= {at} {n}) {at} 0)");
                     return modified.Contains(slot) ? Identity($"(ite (= {at} {first}) 0 (- {at} 1))") : entry.Get(slot);
@@ -270,9 +297,10 @@ sealed partial class Proof
                         Check(st.Guard, Eq(st.Get(slot), Reference(slot, at)), test, "node cursor or saved alias");
                     Check(S.And(st.Guard, inHeap), Eq(st.Heap.Read(probe), Link(probe, at)), test, "link frame");
                 }
-                Check(entry.Guard, S.Name($"(<= 1 {first} (+ {n} {step}))"), test, "invalid walk start");
+                string limit = group != null ? n : $"(+ {n} {step})";
+                Check(entry.Guard, S.Name($"(<= 1 {first} {limit})"), test, "invalid walk start");
                 Invariant(entry, first);
-                var range = S.Name($"(<= 1 {first} {position} (+ {n} {step}))");
+                var range = S.Name($"(<= 1 {first} {position} {limit})");
                 if (step > 1) range = S.And(range, S.Name($"(= (mod (- {position} {first}) {step}) 0)"));
                 var head = new Path(S.And(entry.Guard, range), new(S, id => Link(id, position)))
                 {
@@ -284,7 +312,7 @@ sealed partial class Proof
                     if (after.Result != null) post(after, false);
                     else
                     {
-                        Check(after.Guard, S.Name($"(<= {position} {n})"), test, "remaining suffix must shrink");
+                        Check(after.Guard, S.Name($"(<= (+ {position} {step}) {limit})"), test, "remaining suffix must shrink");
                         Invariant(after, $"(+ {position} {step})");
                     }
                 }
@@ -303,6 +331,8 @@ sealed partial class Proof
                 AdjacentExchange => input.Select((item, i) => (i ^ 1) < size ? Id((uint)(1 + (i ^ 1))) : item),
                 ChainReverse(var source) => Expected(source).Reverse(),
                 ChainJoin(var a, var b) => Expected(a).Concat(Expected(b)),
+                ChainFraction(var source, var divisor, true) => Expected(source).Take(size / divisor),
+                ChainFraction(var source, var divisor, false) => Expected(source).Skip(size / divisor),
                 ChainSlice(var source, var count, true, true) => Expected(source).TakeLast(count),
                 ChainSlice(var source, var count, true, false) => Expected(source).Take(count),
                 ChainSlice(var source, var count, false, true) => Expected(source).SkipLast(count),
