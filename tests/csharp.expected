@@ -265,7 +265,14 @@ ok   Mutated (nint 64): proved
 ok   WrongFallback (nint 64): fails, as it must: returns false at Catches::WrongFallback when y = 0 (0x0)
 ok   BadPostcondition (nint 64): fails, as it must: breaks its Ensures (IL_000b) at Catches::BadPostcondition when y = 0 (0x0)
 ok   Filtered (nint 64): skipped, as it must: try blocks in Catches::Filtered(Int32,Int32)Int32
-ok   Finally (nint 64): skipped, as it must: try blocks in Catches::Finally(Int32)Void
+ok   Finally (nint 64): fails, as it must: divides by zero at Catches::Finally IL_0008 when n = 0 (0x0)
+ok   CleanupBeforeReturn (nint 64): proved
+ok   CleanupBeforeCatch (nint 64): proved
+ok   CannotSkipCleanup (nint 64): fails, as it must: returns false at Catches::CannotSkipCleanup
+ok   ReplacementException (nint 64): proved
+ok   LeaveOneRegion (nint 64): proved
+ok   DifferentExits (nint 64): proved
+ok   TryDuringCleanup (nint 64): skipped, as it must: a try inside a finally block
 ok   Namesake (nint 64): proved
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved
@@ -722,7 +729,7 @@ ok   ListContainsMayMatch (nint 64): fails, as it must: returns false at ListSea
 ok   ListContainsWitness (nint 64): proved
 ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
 ok   FloatListContains (nint 64): skipped, as it must: List.Contains
-ok   ListIteration (nint 64): skipped, as it must: try blocks in UnsupportedListSpecs::ListIteration(System.Collections.Generic.List`1<Int32>)Int32
+ok   ListIteration (nint 64): skipped, as it must: List.GetEnumerator
 ok   ListLinq (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
 ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
 ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item

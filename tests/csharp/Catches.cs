@@ -144,10 +144,87 @@ static class Catches
         catch (Exception) when (x > 0) { return 0; }
     }
 
-    [NoThrow, ProveFails("skipped: try blocks")]
+    [NoThrow, ProveFails("divides by zero")]
     static void Finally(int n)
     {
         try { _ = 1 / n; }
         finally { _ = 1 / n; }
+    }
+
+    static int NestedCleanup(int[] a, int divisor)
+    {
+        try
+        {
+            try { a[0] = 2; return 1 / divisor; }
+            finally { a[0] += 3; }
+        }
+        finally { a[0] *= 7; }
+    }
+
+    [Prove]
+    static bool CleanupBeforeReturn()
+    {
+        var a = new int[1];
+        return NestedCleanup(a, 1) == 1 && a[0] == 35;
+    }
+
+    [Prove]
+    static bool CleanupBeforeCatch()
+    {
+        var a = new int[1];
+        try { NestedCleanup(a, 0); return false; }
+        catch (DivideByZeroException) { return a[0] == 35; }
+    }
+
+    [Prove, ProveFails("returns false")]
+    static bool CannotSkipCleanup()
+    {
+        var a = new int[1];
+        try { NestedCleanup(a, 0); return false; }
+        catch (DivideByZeroException) { return a[0] == 2; }
+    }
+
+    [MustThrow(typeof(InvalidOperationException))]
+    static void ReplacementException()
+    {
+        try { throw new ArgumentException(); }
+        finally { throw new InvalidOperationException(); }
+    }
+
+    [Prove]
+    static bool LeaveOneRegion(bool early)
+    {
+        int n = 0;
+        try
+        {
+            try
+            {
+                try { if (early) return true; }
+                finally { n++; }
+                n *= 3;
+            }
+            finally { n += 4; }
+        }
+        catch (Exception) { return false; }
+        return n == 7;
+    }
+
+    [Prove]
+    static bool DifferentExits(int divisor)
+    {
+        var a = new int[1];
+        try { return NestedCleanup(a, divisor) == 1 / divisor && a[0] == 35; }
+        catch (DivideByZeroException) { return divisor == 0 && a[0] == 35; }
+    }
+
+    [NoThrow, ProveFails("skipped: a try inside a finally block")]
+    static void TryDuringCleanup(int n)
+    {
+        try { _ = 1 / n; }
+        finally
+        {
+            try { _ = 2 / n; }
+            catch (DivideByZeroException) { }
+        }
     }
 }

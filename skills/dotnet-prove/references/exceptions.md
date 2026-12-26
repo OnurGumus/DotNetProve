@@ -2,7 +2,7 @@
 
 For [typed exception checks](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
 
-For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Custom filters and `finally` remain unresolved.
+For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Check `finally` on both normal and exceptional exits, including writes and replacement exceptions. With `--check-callers`, check that callers establish the preconditions of `NoThrow` helpers even inside a protected block. Custom filters and a nested `try` inside cleanup remain unresolved.
 
 ## Zero and cancellation
 

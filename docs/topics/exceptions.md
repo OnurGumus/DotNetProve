@@ -159,6 +159,12 @@ The prover follows these rules:
 - A bare rethrow (`throw;`) keeps the original exception type.
 - Writes made before the exception are kept.
 - Handlers can catch exceptions from helpers whose bodies the prover follows.
+- A `finally` block runs on normal and exceptional exits. Nested blocks run
+  from the inside out. A return expression keeps its value while cleanup runs.
+  If cleanup throws, the new exception replaces the pending return or exception.
+- A call inside a protected block can use a checked `NoThrow` contract with
+  explicit preconditions. The caller must still meet every `Requires`, even
+  when a surrounding handler catches all exceptions.
 - If a handler returns normally for some input, `MustThrow` fails for that input.
 
 The `--suggest` option can [propose a `Throws` list](discover-contracts.md#discovering-contracts)
@@ -166,11 +172,12 @@ for existing code. It counts only exceptions that escape.
 
 These are not supported:
 
-- a call inside the `try` block that the prover represents by its contract
+- a call inside a protected block represented by a contract that permits throws
+  or starts with executable argument guards
 - custom filters, such as C#'s `catch ... when (...)`. The type test that the F#
   compiler generates for a simple pattern such as `:? DivideByZeroException`
   is supported.
-- `finally`
+- another `try` inside a `finally` block in the same method
 - reading a property of the caught exception, such as its message
 - handlers in concurrent code
 

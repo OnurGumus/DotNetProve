@@ -39,6 +39,8 @@ ok   any (nint 64): proved
 ok   rethrowExact (nint 64): proved
 ok   translate (nint 64): proved
 ok   wrongFallback (nint 64): fails, as it must: returns false at Catches::wrongFallback when y = 0 (0x0)
+ok   cleanupOnReturn (nint 64): proved
+ok   cleanupChangesResult (nint 64): fails, as it must: returns false at Catches::cleanupChangesResult
 ok   lowestPrice (nint 64): fails, as it must: throws at EmptyInputs::lowestPrice IL_0043 when prices = 0 items []
 ok   lowestListed (nint 64): proved
 ok   averageScore (nint 64): fails, as it must: throws at EmptyInputs::averageScore IL_0043 when scores = 0 items []
