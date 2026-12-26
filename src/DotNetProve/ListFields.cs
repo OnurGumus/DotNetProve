@@ -182,6 +182,17 @@ sealed partial class Proof
         return ListValue(list) with { Null = _s.Not(_s.NonZero(bits)) };
     }
 
+    // A generic array name also starts with the list prefix.
+    static bool IsFSharpList(string? type) =>
+        type != null && type.StartsWith(ListType + "<", StringComparison.Ordinal) && type.EndsWith('>');
+
+    // Only bit-valued payloads can be reconstructed without inventing
+    // reference identities or interpreting arbitrary bytes as floating point.
+    bool PackedListElement(string type) => TrySlotOf(type) is { Kind: 's' } scalar &&
+        (FunctionalBits(type, scalar) || IsStruct(scalar) && PackedStruct(type)
+            && LayoutOf(type).Fields.All(f => f.Slot.Number == NumberKind.Bits &&
+                !IsStruct(f.Slot) && f.Slot.Type != "Boolean" && !FrameworkTime(f.Slot.Type)));
+
     ListV DecodeListField(Val bits, Slot slot, string version, RefV? field, string fieldName, bool initial)
     {
         string type = slot.RequireType();
@@ -200,7 +211,7 @@ sealed partial class Proof
         // A tag or length check does not need to inspect an unsupported
         // element. Preserve the descriptor and reject an actual read.
         Slot? scalar = record || text ? null : TrySlotOf(item);
-        if (!record && !text && (scalar == null || !FunctionalBits(item, scalar)))
+        if (!record && !text && (scalar == null || !PackedListElement(item)))
             return new(length, _ => throw new Unsupported("functional collection element of type " + item))
                 { Field = (key, slot.NonNullElements) };
         int width = scalar?.Type == "Boolean" ? 1 : scalar?.Bits ?? 32;

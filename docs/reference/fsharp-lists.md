@@ -180,6 +180,129 @@ length.
 - Unrecognized compiler loops, callbacks with writes and nested pair predicates
   can be skipped.
 
+### Grouping
+
+For up to eight candidates the prover executes the key function once
+per retained item in input order, including writes and exceptions.
+Groups appear in order of first occurrence. Each group keeps duplicates
+and the original order. For example, grouping `[3; 4; 3]` by parity and
+taking `List.map snd` gives `[[3; 3]; [4]]`.
+
+Keys can be integral values, Booleans, enums, packed F# struct records
+with same-width integer fields and generated equality, or supported
+reference tuples of those keys. Custom equality is unsupported.
+
+For a list parameter of **arbitrary length**, use an identity key or
+read a field or tuple of fields directly from non-null F# records.
+The prover can check that the result is empty exactly when the input
+is empty, has at most as many groups as inputs, and retains the first
+input at the head of the first group. At arbitrary valid indices it
+can check that groups are nonempty, have distinct keys, and contain
+only members matching their key at grouping time. `List.map snd` keeps
+these group sizes and members available.
+
+These facts do not describe every position in every group. If they
+cannot establish a claim, the prover can retry a Boolean spec with
+short inputs to find a concrete counterexample. Only a failure can
+come from this retry. Otherwise the claim stays open. Larger literal
+lists and projections that may throw or write still require the exact
+model and can be skipped.
+
+For a helper returning a list of lists, state the outer length and
+emptiness separately from the bounds on individual rows. In
+[LongGroups.fs](../../tests/fsharp/LongGroups.fs), `partition` promises
+
+```fsharp
+Contract.Ensures(Contract.ForAll(0, Contract.Result<int list list>().Length, fun i ->
+    let row = Contract.Result<int list list>().[i]
+    row.Length > 0 && row.Length <= xs.Length))
+```
+
+The caller `partitionMember` can use this fact at any valid index.
+An outer count alone leaves a row potentially null or empty. The
+prover tracks each returned row's null status and length independently.
+
+### Comparing references in a returned row
+
+For lists of supported reference records, use `obj.ReferenceEquals`
+to check identity at a valid row and column. In
+[RowIdentity.fs](../../tests/fsharp/RowIdentity.fs), `sameCell` saves
+one row and compares an element with a second read through the result.
+The comparison can be written as a helper for reference records.
+
+```fsharp
+let samePosition<'T when 'T : not struct> (rows: 'T list list) (i: int) (j: int) =
+    if i < 0 || i >= rows.Length || j < 0 || j >= rows[i].Length then true else
+    let row = rows[i]
+    obj.ReferenceEquals(row[j], rows[i][j])
+```
+
+The identity belongs to one return value and both indices. Different
+positions may hold the same object. Two results with equal row lengths
+may contain different objects. When the producer must return a specific
+object, include that comparison in its postcondition, as in `singleton`.
+The prover checks the producer before accepting the caller's proof.
+
+A row length guarantee alone leaves the elements' identities unknown.
+A comparison that depends on which objects the producer selected can
+remain inconclusive. This model supports identity checks only. Reading
+record fields, storing a reference into an object field and reading
+scalar elements through these row contracts remain unsupported.
+
+### Total number of grouped elements
+
+In [RowTotals.fs](../../tests/fsharp/RowTotals.fs), the helper `rowTotal`
+sums row lengths using a 64-bit accumulator. Keep the loop in a separate
+helper so it stays outside the contract block.
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let rowTotal (rows: int list list) =
+    List.sumBy (fun (row: int list) -> int64 row.Length) rows
+```
+
+The producer `grouped` calls `List.groupBy` followed by `List.map snd`.
+Each input position contributes once, even for duplicate values. Its
+postcondition `Contract.Ensures(rowTotal (Contract.Result<int list list>()) = int64 xs.Length)`
+lets `caller` prove the total without inspecting the grouping key.
+This says nothing about which individual values occur in each row.
+
+The prover recognizes the optimized checked addition starting at zero.
+It checks that each row is non-null. On a normal return, even the
+product of two maximum nonnegative Int32 lengths fits in Int64.
+In `missingTotal` the producer only guarantees row and group bounds.
+An inconclusive sum remains unresolved.
+
+### Preserving object references when grouping
+
+Two equal-sized groups can still lose an item. For example, replacing
+`[a; b]` with `[[a; a]]` preserves the total. When `a` and `b` are
+distinct objects, this replacement fails the following check even if
+the objects have identical fields.
+
+In [GroupReferences.fs](../../tests/fsharp/GroupReferences.fs),
+`partition` groups reference records by a field and returns the rows
+with `List.map snd`. Its postcondition is
+
+```fsharp
+Contract.Ensures(Prove.SameReferencesInGroups(xs, Contract.Result<Part list list>()))
+```
+
+The caller checks `Prove.SameReferencesInGroups(xs, partition xs)`.
+The predicate counts each reference as many times as it occurs in the
+input. It ignores order and group boundaries. An empty row is allowed.
+A null element counts like any other reference. A null source, outer
+list or row makes the predicate false.
+
+For supported key projections, the prover tracks the source of
+`List.groupBy` followed by `List.map snd` at any input length.
+Callers need a checked postcondition connecting that source and result.
+For other small lists of supported reference records the prover can
+compare the counts directly with at most eight entries per list.
+Keep separate checks for group keys, order and nonempty rows.
+
 ### Folds
 
 [List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit

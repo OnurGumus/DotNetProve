@@ -396,7 +396,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             try
             {
                 if (trial == Trial.None && !infer)
-                    proof.ArrayWitnessRun = Run;
+                    proof.ShortInputRun = Run;
                 result = RunWithPruning();
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
@@ -414,7 +414,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     if (safetyResult != "proved") result = safetyResult;
                 }
             }
-            catch (Proof.ArrayWitness witness)
+            catch (Proof.ShortInputWitness witness)
             {
                 (proof, result) = (witness.Proof, witness.Result);
             }
@@ -1941,7 +1941,8 @@ sealed record RefV(int Mem, Val Offset);
 // id it was told apart by.
 // Type: the declared type it was read as (a class derived from it, or one
 // that implements it, at run time).
-sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false);
+sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false,
+    bool IdentityOnly = false);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -2699,9 +2700,12 @@ sealed partial class Proof
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
-        if (instance || !returnsBool || taskSpec || m.IsFSharp || contracted || _rules != null ||
-            _deterministic || _equivalentTo != null || !sig.ParameterTypes.All(t => t is "Int32[]" or "Int32"))
-            ArrayWitnessRun = null;
+        bool listSpec = m.IsFSharp && sig.ParameterTypes.Any(IsFSharpList) &&
+            sig.ParameterTypes.All(t => t == "Int32" || IsFSharpList(t));
+        bool arraySpec = !m.IsFSharp && sig.ParameterTypes.All(t => t is "Int32[]" or "Int32");
+        if (instance || !returnsBool || taskSpec || contracted || _rules != null ||
+            _deterministic || _equivalentTo != null || !listSpec && !arraySpec)
+            ShortInputRun = null;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
@@ -2871,14 +2875,14 @@ sealed partial class Proof
                     }
                     else
                         size = _s.Fresh(first + "_size", 64);
-                    if (nativeWidth < 64 && (ownerIndex < 0 || ArrayLayout(slots[ownerIndex].Elem) is null))
+                    if (nativeWidth < 64 && (ownerIndex < 0 || !LogicalArray(slots[ownerIndex].Elem)))
                         _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                     // Decimal storage has a logical encoding. Two aliases of
                     // one decimal array are fine, a byte view is not.
                     bool decimals = Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Elem == "Decimal");
                     if (decimals && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
                         throw new Unsupported("decimal storage shared with another span");
-                    bool rows = ownerIndex >= 0 && ArrayLayout(slots[ownerIndex].Elem) != null;
+                    bool rows = ownerIndex >= 0 && LogicalArray(slots[ownerIndex].Elem);
                     if (rows && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
                         throw new Unsupported("record array storage shared with a span");
                     // (An array's: one a field may hold too.)
@@ -2926,11 +2930,11 @@ sealed partial class Proof
                 // On a 32-bit target a span (over native memory too) fits in
                 // the address space: a bigger one would have two indexes at
                 // one address, which can't happen.
-                if (nativeWidth < 64 && ArrayLayout(slot.Elem) is null)
+                if (nativeWidth < 64 && !LogicalArray(slot.Elem))
                     _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                 // (An array: one a field may hold too.)
                 bool ofDecimals = slot.Elem == "Decimal";
-                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || ArrayLayout(slot.Elem) != null, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
+                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || LogicalArray(slot.Elem), PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
                 if (slot.Type == "array")
                     _inputArrays.Add(_regions.Count - 1);
                 string input = _s.FreshMem(name + "_mem");
@@ -3080,7 +3084,13 @@ sealed partial class Proof
                 if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
             }
         ConstrainChoiceInputs();
-        if (_smallArrays)
+        // The separate witness run can only return an exact failure.
+        // Two positions suffice to expose a merged or split pair.
+        if (_shortInputs && listSpec)
+            foreach (var arg in args)
+                if (arg.List is { } input)
+                    _s.Defs.Append($"(assert (bvule {input.Length.Smt} (_ bv2 32)))\n");
+        if (_shortInputs)
             foreach (int region in _inputArrays)
                 _s.Defs.Append($"(assert (bvule {_regions[region].ArrayLen!.Smt} (_ bv3 32)))\n");
         if (_valueInputs) ConstrainDeterministicInputs(args, mem);
@@ -3378,11 +3388,11 @@ sealed partial class Proof
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var watched = _smallArrays && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
+        var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;
-        if (_smallArrays && loops != null)
-            throw new Unsupported("explicit induction in a short array search");
-        if (!_smallArrays && loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
+        if (_shortInputs && loops != null)
+            throw new Unsupported("explicit induction in a short input search");
+        if (!_shortInputs && loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
         {
             using var measurement = _solver.Profile?.Measure(CheckProfile.Phase.LoopInference);
             loops = InferLoops(f, args);
@@ -3406,7 +3416,7 @@ sealed partial class Proof
                 return;
             // Prune infeasible back edges before expanding another body in
             // the short search, especially for nested loops.
-            if (_smallArrays && st.Pc <= sourcePc && visits.Count != 0 && !Feasible(st.Path))
+            if (_shortInputs && st.Pc <= sourcePc && visits.Count != 0 && !Feasible(st.Path))
                 return;
             if (root && _rules != null && visits.Count != 0 && st.Pc <= sourcePc &&
                 _rules.Keys.Any(site => st.Pc <= site && site <= sourcePc))
@@ -3468,8 +3478,8 @@ sealed partial class Proof
                 return;
             if (n == 16)
             {
-                if (_smallArrays) throw new Unsupported("short array search exceeded its visit limit");
-                SearchShortArrays();
+                if (_shortInputs) throw new Unsupported("short input search exceeded its visit limit");
+                SearchShortInputs();
             }
             if (f.Pass is { BlockOnly: true } && pc >= f.BlockEnd)
             {
@@ -3503,6 +3513,8 @@ sealed partial class Proof
             if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
             if (listFolds is not null && listFolds.TryGetValue(pc, out var fold)
+                && (!fold.RowSum || _indices.Count == 0 && st.Locals[fold.Total].K == 0 &&
+                    st.Locals[fold.Cursor].List is { Keep: null, RowTotal: not null })
                 && !(fold.CallsFunction && st.Locals[fold.Cursor].List is { Keep: null, Length.K: <= ExactItems }))
             {
                 RunListFold(fold, f, st, Add);
@@ -3564,8 +3576,14 @@ sealed partial class Proof
     Val IdOf(int region) => Smt.Const(_regions[region].PreExisting ? (ulong)region + 1 : NewIds + (ulong)region, 32);
 
     // An object reference's id (null as 0), or null for what isn't one.
+    // A contracted row exposes identity without supplying an object
+    // layout. Never export its ID to a field, a store or an object join.
+    Val? ComparisonId(Val v) => v.Obj?.IdentityOnly == true
+        ? new(v.Smt, 32, v.K) : ObjectId(v);
+
     Val? ObjectId(Val v)
     {
+        if (v.Obj?.IdentityOnly == true) throw new Unsupported(RowIdentityOnly);
         if (v.IsNullLiteral)
             return Smt.Const(0, 32);
         if (v.Obj is not null && v.Ref is null)
@@ -3707,17 +3725,17 @@ sealed partial class Proof
     int MakeArray(string elem, Slot slot)
     {
         int elemBytes = slot.ElemBytes;
-        Layout? row = ArrayLayout(slot.Elem);
+        bool logical = LogicalArray(slot.Elem);
         string name = $"arr{_regions.Count}";
         Val len = _s.Fresh(name + "_len", 32);
         // Logical field bytes can differ from both padded structs and references.
         // Apply physical length limits just as for a direct array parameter.
         BoundArrayLength(len, ArrayStorageBytes(slot) ?? 1);
         Val size = ScaledBytes(len, elemBytes);
-        if (nativeWidth < 64 && row is null)
+        if (nativeWidth < 64 && !logical)
             _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
         string shown = $"array #{++_poolArrays}";
-        _regions.Add(new(shown, size, Logical: row != null, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
+        _regions.Add(new(shown, size, Logical: logical, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
         int region = _regions.Count - 1;
         string fn = InputRowMemory(_s.FreshMem(name + "_mem"), slot);
         _poolMem[region] = fn;
@@ -3812,7 +3830,7 @@ sealed partial class Proof
             StartArray(st, _regions.Count, len, physical, upperBound: strideBytes == null);
         }
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
-            Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
+            Logical: array.Elem == "Decimal" || LogicalArray(array.Elem), ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: StorageLayout.SharedEmpty(shareEmpty, len.K.HasValue, len.K.GetValueOrDefault())));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, stride));
@@ -9630,7 +9648,7 @@ sealed partial class Proof
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
         return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
-            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)
+            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || IsFSharpList(type)
                 || IsChoiceType(type)));
     }
 
@@ -9705,7 +9723,7 @@ sealed partial class Proof
         }
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
-        if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
+        if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
         if (IsChoiceType(type))
         {
@@ -10142,8 +10160,8 @@ sealed partial class Proof
                 // A reference that is one of several objects: by id. Of two
                 // types no object can be both (classes neither derived from
                 // the other, say), only when both are null.
-                Val ia = ObjectId(a) ?? throw new Unsupported("comparing an object reference with something else");
-                Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
+                Val ia = ComparisonId(a) ?? throw new Unsupported("comparing an object reference with something else");
+                Val ib = ComparisonId(b) ?? throw new Unsupported("comparing an object reference with something else");
                 // An array and a reference typed otherwise (object, Array,
                 // an interface; one of either, met at a join): the other's
                 // id isn't one of arrays (an input's region, a field's value
@@ -10870,7 +10888,14 @@ sealed partial class Proof
                 RefV? at = Element(Pop(), Pop(), "reads");
                 if (at is null)
                     return;
-                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
+                if (_regions[at.Mem].ArrayOf is string listType && IsFSharpList(listType))
+                {
+                    if (code == ILOpCode.Ldelema || e != null && e.Type != listType)
+                        throw new Unsupported("a list array accessed by address or as another type");
+                    var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry ?? throw new Unsupported("missing entry memory") : st.Mem;
+                    Push(ReadListField(LoadMem(memory, at, 8), SlotOf(listType), MemoryVersion(memory, at.Mem), at, "::item"));
+                }
+                else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
                 {
                     if (code == ILOpCode.Ldelema || e != null && e.Type != row.Type)
                         throw new Unsupported("a reference array accessed by address or as another type");
@@ -10893,7 +10918,13 @@ sealed partial class Proof
                 RefV? at = Element(Pop(), Pop(), "writes");
                 if (at is null)
                     return;
-                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
+                if (_regions[at.Mem].ArrayOf is string listType && IsFSharpList(listType))
+                {
+                    if (code != ILOpCode.Stelem_ref && element?.Type != listType)
+                        throw new Unsupported("a list array written as another type");
+                    Store(st, at, PackListField(v, SlotOf(listType)), 8, f, pc);
+                }
+                else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
                     StoreRow(st, at, layout, v, f, pc);
                 else
                     Store(st, at, v, bytes, f, pc, element);
@@ -11395,7 +11426,7 @@ sealed partial class Proof
                 }
                 if (m.IsFSharp && FSharpMember(callee) &&
                     AsyncWorkflowCall(callee, methodArgs, st, f, pc, r, add)) return;
-                if (callee.Key is ListMapSignature or ListFilterCall && FSharpMember(callee) && !callee.HasThis &&
+                if (callee.Key is ListMapSignature or ListFilterCall or ListGroupCall && FSharpMember(callee) && !callee.HasThis &&
                     TransformList(callee, methodArgs, st, f, pc,
                         (target, args) => Invoke(target, args, [], out var value) ? value : null))
                 {
@@ -11557,7 +11588,7 @@ sealed partial class Proof
                     if (Allocates(st, "boxes " + type, f, pc)) return;
                     Next(); return;
                 }
-                if (BoxPreservesReference(type))
+                if (BoxPreservesReference(type) || IsFSharpList(type) && stack[^1].List != null)
                 {
                     Next(); return;
                 }
@@ -11929,6 +11960,7 @@ sealed partial class Proof
     // a failure where it can be one not modelled.
     void Split(State st, Val o, Action<State> add, MethodRef method, int pc)
     {
+        if (o.Obj?.IdentityOnly == true) throw new Unsupported(RowIdentityOnly);
         Val id = new(o.Smt, 32, o.K);
         Cond any = Cond.False;
         void Fork(Cond c, int? region)
@@ -12163,6 +12195,7 @@ sealed partial class Proof
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
         {
+            if (slot.Type == "System.Object" && v.List != null) return v;
             if (slot.Type == "System.Object" && v.Smt is "array" or "string")
                 throw new Unsupported(v.Smt == "array" ? "an array passed as object" : "a string passed as object");
             return v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? v : throw new Unsupported("a ref from something else");
@@ -12508,6 +12541,19 @@ sealed partial class Proof
         if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
             && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
             return true;
+        if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
+            && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
+        {
+            Val source = Pop();
+            NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls Array.copy on null", f, pc, "System.ArgumentNullException");
+            if (st.Path.K == false) return dies = true;
+            var from = source.Span ?? throw new Unsupported("Array.copy on an unresolved array");
+            Allocates(st, "calls Array.copy", f, pc, _s.Not(_s.NonZero(from.Length)));
+            var copy = NewArray(st, copyType, from.Length, method, pc, shareEmpty: true);
+            CopySpan(st, from, copy.Span!, Cond.True, method, pc);
+            stack.Add(copy);
+            return true;
+        }
         if (callee.Key == ArrayModule + "IsEmpty(!!0[])Boolean`1" && !callee.HasThis && FSharpMember(callee))
         {
             Val source = Pop();
@@ -13132,13 +13178,13 @@ sealed partial class Proof
 
     public string Check(Options options)
     {
-        if (_smallArrays && (Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
+        if (_shortInputs && (_groupSymbols.Count != 0 || Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
             _loopValues.Count != 0 || _loopMemory.Count != 0))
-            throw new Unsupported("short array search requires execution from entry");
+            throw new Unsupported("short input search requires execution from entry");
         // An incorrect seed or inner sum can invalidate the invariant
         // even when the abstract exit satisfies the spec. Try a concrete
         // false return before solving the window induction obligations.
-        if (_windowWitnesses.Count != 0) SearchShortArrays();
+        if (_windowWitnesses.Count != 0) SearchShortInputs();
         ConstrainTableCounts();
         if (_machine == null) return CheckObligations(options);
         // Force a single interpretation across the whole trace, even
@@ -13292,7 +13338,7 @@ sealed partial class Proof
                 dependencies = null;
             }
         }
-        if (_smallArrays)
+        if (_shortInputs)
         {
             // Ask the actual quantified questions directly. A weakened
             // instance set cannot establish a counterexample. Keep safety
@@ -13301,8 +13347,8 @@ sealed partial class Proof
             answers = Ask(defs, all, "(check-sat)", 1, inputs, out var error);
             if (error != null) return error;
             if (answers.Any(a => a.Value.Answer != "unsat" &&
-                (a.Value.Answer != "sat" || _obligations[a.Key].What is not ("returns false" or RepeatedScan))))
-                throw new Unsupported("inconclusive short array search");
+                (a.Value.Answer != "sat" || !ExactFailure(_obligations[a.Key].What))))
+                throw new Unsupported("inconclusive short input search");
             dependencies = null;
         }
         else if (_pairIndices.Count > 0 && dependencies != null && !_s.MixedTheory)
@@ -13368,7 +13414,7 @@ sealed partial class Proof
                 // A failed local instance is only a hint. Try to reach a
                 // false return from entry before expanding the shared hints.
                 if (_inferredOrderState.Count != 0 && remaining.Any(i => _obligations[i].What == "returns false"))
-                    SearchShortArrays();
+                    SearchShortInputs();
                 // Share large sets of instances across push/pop. For nested
                 // induction, eliminate equalities before expanding products.
                 string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
@@ -13397,7 +13443,7 @@ sealed partial class Proof
                 // arbitrary scan head, try the complete spec from entry.
                 // Only a real counterexample can end the check here.
                 if (_inferredOrderState.Count != 0 && again.Any(i => _obligations[i].What == "returns false"))
-                    SearchShortArrays();
+                    SearchShortInputs();
                 string real = QuantifiedDefinitions(defs);
                 if (_quantifiedStringStore) hints = _s.QuantifierHints();
                 defs = real;
@@ -13468,6 +13514,12 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredIndexState) : null;
+        var reachesRowIdentity = _rowIdentities.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _rowIdentities) : null;
+        var reachesPartition = _partitions.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _partitions.Select(p => p.Same.Smt)) : null;
+        var reachesGroup = _groupSymbols.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _groupSymbols, _groupFacts) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredOrderState) : null;
         Dictionary<int, string> exactFolds = new();
@@ -13543,7 +13595,7 @@ sealed partial class Proof
                 // Retry it from entry like any other dependent assertion.
                 bool scanMeasure = _inferredOrderMeasures.Contains((o.AtMethod, o.AtPc));
                 if (scanMeasure && o.What == "loop measure does not decrease")
-                    SearchShortArrays();
+                    SearchShortInputs();
                 // A guessed invariant can be too strong on entry or too weak
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
@@ -13556,6 +13608,22 @@ sealed partial class Proof
                 }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
+                if (reachesRowIdentity?.Invoke(o) == true)
+                {
+                    uncertain ??= "contracted row identity inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
+                if (reachesPartition?.Invoke(o) == true)
+                {
+                    uncertain ??= "grouped reference counts inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
+                if (reachesGroup?.Invoke(o) == true)
+                {
+                    SearchShortInputs();
+                    uncertain ??= "List.groupBy summary inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
                 if (usesOrderScan || reachesIndexScan?.Invoke(o) == true)
                 {
                     (_inferredFailureSites ??= []).Add((o.AtMethod, o.AtPc, o.What));
@@ -13645,7 +13713,7 @@ sealed partial class Proof
 
     // Whether an obligation's question (its path, its property, and every
     // assertion made for all questions) depends on any of the given names.
-    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names)
+    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names, ISet<string>? localFacts = null)
     {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
@@ -13665,7 +13733,7 @@ sealed partial class Proof
                 if (Uses(line[(12 + name.Length)..]))
                     reaches.Add(name.Value);
             }
-            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global)
+            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global && localFacts?.Contains(line) != true)
                 global = Uses(line);
         return o => global || Uses(o.Path.Smt) || Uses(o.Prop.Smt);
     }

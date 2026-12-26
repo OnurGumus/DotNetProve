@@ -18,9 +18,18 @@ sealed partial class Proof
     readonly Dictionary<string, Layout> _rows = new();
     readonly HashSet<int> _storedObjects = new();
 
+    bool LogicalArray(string? elem) => IsFSharpList(elem) || ArrayLayout(elem) != null;
+
     Slot ArraySlot(string type)
     {
         CheckElementName(type);
+        if (IsFSharpList(type))
+        {
+            string item = FunctionalTypes(type)[0];
+            if (!PackedListElement(item))
+                throw new Unsupported("an array of lists of " + item);
+            return new Slot(0, 0, false, 'S', 8) { Type = "array", Elem = type };
+        }
         string elem = Primitive(type);
         if (type == NullableInt)
         {
@@ -76,6 +85,10 @@ sealed partial class Proof
     // Do this before stores and copies so a fresh Some keeps its actual ID.
     string InputRowMemory(string raw, Slot array)
     {
+        // Initial list descriptors cannot name a list created by a later
+        // store. Keep zero for null and the presence bit for a real [].
+        if (IsFSharpList(array.Elem))
+            return _s.MemFn($"(ite (= (bvand a (_ bv7 64)) (_ bv7 64)) (bvand ({raw} a) (_ bv{(NewIds - 1) >> 24} 8)) ({raw} a))");
         if (ArrayLayout(array.Elem) is not { } row) return raw;
         string Bytes(int start, int count)
         {
@@ -188,6 +201,7 @@ sealed partial class Proof
     // Unknown strides leave inputs with the count bound alone.
     int? ArrayStorageBytes(Slot array)
     {
+        if (IsFSharpList(array.Elem)) return nativeWidth / 8;
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         if (layout.Type == NullableInt) return 8; // CLR aligns the Int32 payload after the presence flag.

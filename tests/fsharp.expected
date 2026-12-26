@@ -1,3 +1,108 @@
+ok   buckets (nint 64): proved
+ok   sameCell (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   wrongRow (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongRow
+ok   wrongColumn (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongColumn
+ok   wrongCall (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongCall
+ok   fields (nint 64): skipped, as it must: only reference identity is available for a contracted row element
+ok   sharedCell (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::sharedCell
+ok   selected (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   beyond (nint 64): fails, as it must: indexes a list out of range at RowIdentity::beyond IL_002c when a = { Key = 0, Serial = 0 }
+ok   singleton (nint 64): proved
+ok   returned (nint 64): proved (with the contracts of RowIdentity::singleton)
+ok   replaces (nint 64): fails, as it must: breaks its Ensures (IL_0015) at RowIdentity::replaces when a = { Key = 0, Serial = 0 }, b = { Key = 0, Serial = 0 }
+ok   invalidDependency (nint 64): fails, as it must: relies on the contract of RowIdentity::replaces, which is not proved
+ok   cannotStore (nint 64): skipped, as it must: only reference identity is available for a contracted row element
+ok   partition (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   direct (nint 64): proved
+ok   repeated (nint 64): proved
+ok   replaced (nint 64): fails, as it must: returns false at GroupReferences::replaced when a = { Key = 0, Id = 0 }, b = { Key = 0, Id = 0 }
+ok   equalFields (nint 64): fails, as it must: returns false at GroupReferences::equalFields when a = { Key = 0, Id = 0 }
+ok   sameKeys (nint 64): proved
+ok   large (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   alias (nint 64): proved
+ok   nulls (nint 64): proved
+ok   empty (nint 64): proved
+ok   extra (nint 64): fails, as it must: returns false at GroupReferences::extra when a = { Key = 0, Id = 0 } (when b is a)
+ok   missing (nint 64): fails, as it must: returns false at GroupReferences::missing when a = { Key = 0, Id = 0 }
+ok   weak (nint 64): proved
+ok   weakCaller (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::weakCaller
+ok   wrongSource (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongSource
+ok   wrongResult (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongResult
+ok   balanced (nint 64): fails, as it must: returns false at GroupReferences::balanced when xs.Length = 2 (0x2), xs[0] = Part reference 1, xs[1] = Part reference 2
+ok   unrelated (nint 64): skipped, as it must: comparing grouped references needs a partition or at most 8 entries per list
+ok   grouped (nint 64): proved
+ok   total (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   literal (nint 64): proved
+ok   many (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   ungrouped (nint 64): proved
+ok   wrong (nint 64): fails, as it must: returns false at RowTotals::wrong when xs = []
+ok   duplicate (nint 64): fails, as it must: returns false at RowTotals::duplicate when xs = [0]
+ok   omit (nint 64): fails, as it must: returns false at RowTotals::omit when xs = [0], ys = []
+ok   nullRow (nint 64): fails, as it must: reads a null list at RowTotals::rowTotal IL_0022
+ok   offset (nint 64): fails, as it must: returns false at RowTotals::offset when xs = []
+ok   weak (nint 64): proved
+ok   missingTotal (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at RowTotals::missingTotal
+ok   repeated (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   fixedCount (nint 64): proved
+ok   missingNullCheck (nint 64): fails, as it must: reads a null row while summing lengths at RowTotals::rowTotal IL_0010 when xs = []
+ok   twice (nint 64): fails, as it must: breaks its Ensures (IL_0013) at RowTotals::twice when xs = [0]
+ok   countBounds (nint 64): proved
+ok   firstKey (nint 64): proved
+ok   groupMember (nint 64): proved
+ok   keysDiffer (nint 64): proved
+ok   sameFields (nint 64): proved
+ok   wrongDistinctCount (nint 64): fails, as it must: returns false at LongGroups::wrongDistinctCount when xs = [0; 0]
+ok   unsafeKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   partition (nint 64): proved
+ok   partitionCount (nint 64): proved (with the contracts of LongGroups::partition)
+ok   partitionMember (nint 64): proved (with the contracts of LongGroups::partition)
+ok   effectfulKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   longInput (nint 64): proved
+ok   arbitraryKey (nint 64): proved
+ok   noInventedCounterexample (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at LongGroups::noInventedCounterexample
+ok   groupHead (nint 64): proved
+ok   keySnapshot (nint 64): proved
+ok   nullableInput (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   independentDivision (nint 64): fails, as it must: divides by zero at LongGroups::independentDivision IL_001f when xs.Length = 10 (0xA), d = 0 (0x0)
+ok   impossibleThirdGroup (nint 64): skipped, as it must: List.groupBy summary inconclusive: divides by zero at LongGroups::impossibleThirdGroup IL_001f
+ok   independentOfMember (nint 64): fails, as it must: divides by zero at LongGroups::independentOfMember IL_0033 when xs = [0], d = 0 (0x0)
+ok   manySizes (nint 64): proved (with the contracts of LongGroups::partition)
+ok   tooSmall (nint 64): fails, as it must: returns false at LongGroups::tooSmall when xs = [0; 0]
+ok   firstValue (nint 64): skipped, as it must: reading members of a contracted inner list
+ok   countOnly (nint 64): proved
+ok   noGuarantee (nint 64): fails, as it must: reads a null list at LongGroups::noGuarantee IL_000d when xs = []
+       returns false at LongGroups::noGuarantee when xs = []
+ok   twoRows (nint 64): proved
+ok   separate (nint 64): proved (with the contracts of LongGroups::twoRows)
+ok   invalidSizes (nint 64): fails, as it must: breaks its Ensures (IL_001c) at LongGroups::invalidSizes when x = 0 (0x0)
+ok   readRow (nint 64): proved
+ok   writeRow (nint 64): proved
+ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)
+ok   emptyListSlot (nint 64): proved
+ok   copyKeepsSource (nint 64): proved
+ok   repeatedKeys (nint 64): proved
+ok   wrongCount (nint 64): fails, as it must: returns false at Grouping::wrongCount when a = 0 (0x0), b = 0 (0x0)
+ok   boundedGroups (nint 64): proved
+ok   tupleKey (nint 64): proved
+ok   groupOrder (nint 64): proved
+ok   copiedWrong (nint 64): fails, as it must: returns false at Grouping::copiedWrong
+ok   shortUnsafe (nint 64): fails, as it must: divides by zero at Grouping/gs@79-5::Invoke IL_0003
+ok   noTruncation (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at Grouping::noTruncation
+ok   rowWrong (nint 64): fails, as it must: returns false at Grouping::rowWrong
+ok   sameIdentity (nint 64): skipped, as it must: comparing collection or option references
+ok   keepOther (nint 64): proved
+ok   emptyGroups (nint 64): proved
+ok   singleEvaluation (nint 64): proved
+ok   copyNull (nint 64): proved
+ok   eightValues (nint 64): proved
+ok   ninthValue (nint 64): skipped, as it must: List.groupBy needs a proven length of at most 8
+ok   customKey (nint 64): skipped, as it must: List.groupBy key of type Grouping/ModKey
+ok   copiedStruct (nint 64): proved
+ok   filteredGroups (nint 64): proved
+ok   nullableArray (nint 64): fails, as it must: returns false at Grouping::nullableArray when rows = null
+ok   narrowKey (nint 64): proved
 ok   coverPoint (nint 64): proved
 ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
 ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)

@@ -174,6 +174,44 @@ check which child each write reaches before and after replacement.
 Test both shared and distinct children. Use a postcondition for the
 new scalar value when the caller needs it.
 
+## F# grouping and array copies
+
+For `List.groupBy`, check the key, first occurrence order and order inside
+each group. Include equal keys and repeated items. A tuple can combine
+integral values, flags and packed struct records with generated equality.
+For an arbitrary-length input list, use identity or direct field
+projections on non-null records. Pick arbitrary valid group and member
+indices to check matching keys. Check count bounds and empty inputs
+separately. For list-of-list returns, use `Contract.ForAll` in
+`Contract.Ensures` to give bounds on every row length. Check the caller
+at an arbitrary valid index. The outer count alone permits null or
+empty rows. For reference records, compare valid positions using
+`obj.ReferenceEquals`. The same returned row and column preserve identity.
+Different positions can alias. Check that a producer returning a particular
+input object promises its identity. Field reads through this model remain
+unsupported. See [Comparing references in a returned row](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#comparing-references-in-a-returned-row).
+
+For the total after `List.groupBy` and `List.map snd`, use a separate
+non-inlined helper with `List.sumBy (fun (row: int list) -> int64 row.Length) rows`.
+Check it in `Ensures` against the input length converted to Int64.
+Keep the row bounds too. The total alone cannot establish membership.
+
+For reference records, use `Prove.SameReferencesInGroups(xs, rows)`
+to check that every object occurs as often as in the input. Use it in
+the producer's `Ensures` and check it again on the same input and result
+in a caller. Try replacing one item with a different object with equal
+fields. Check keys, order and nonempty rows separately. See
+[Preserving object references](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#preserving-object-references-when-grouping).
+
+Exact execution of the key function needs at most eight candidates.
+Keep larger input domains intact. A short retry can find a counterexample
+but cannot prove a general claim. Report an inconclusive grouping as open.
+
+For `int list[]` or arrays of lists of packed integer structs, distinguish
+an uninitialized null slot from `[]`. Check whether two incoming arrays
+can alias. For a copy of a numeric array, write to the result of
+`Array.copy` and check the original element against its saved value.
+
 ## Lists and transformations
 
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
