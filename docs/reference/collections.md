@@ -8,6 +8,7 @@ it assumes about them. For step-by-step guides, start with
 | Collection | Section |
 | --- | --- |
 | `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
+| `ResizeArray<Record>` | [F# record builders](#f-record-builders) |
 | `List<string>` | [Lists of strings](#lists-of-strings) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
 | Union, intersection, subset | [HashSet algebra](#hashset-algebra), [F# set algebra](#f-set-algebra) |
@@ -126,6 +127,27 @@ To check for a span that is out of date after a list edit, use the experimental
 [list ownership check](../how-to/borrow-lists.md). It tracks
 `CollectionsMarshal.AsSpan` on primitive lists. The checks of values described above
 still skip that operation.
+
+### F# record builders
+
+A fresh `ResizeArray<Part>` can hold a sealed F# reference record with
+getter-only fields containing numbers or plain numeric structs. The
+record can mix widths. Construct the builder with no arguments or an
+initial capacity. Use `Count`, indexed reads and writes, `Add`, `Insert`,
+`RemoveAt` and `Clear`.
+
+`List.ofSeq` and `Seq.toList` save the current sequence of references.
+Editing the builder later leaves the saved order and length intact.
+Repeated entries can still point to the same object.
+
+For example, [snapshot](../../tests/fsharp/RecordBuilders.fs) saves two
+records, replaces the first element and clears the builder. It checks
+that the saved list still has both original references in order using
+`System.Object.ReferenceEquals`.
+
+This model requires a locally constructed builder. It skips incoming
+builders, records with writable properties or type invariants, and
+equality searches such as `Contains`. It gives no ownership guarantee.
 
 ### Lists of strings
 

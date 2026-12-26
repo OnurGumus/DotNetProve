@@ -1,3 +1,22 @@
+ok   fresh (nint 64): proved
+ok   snapshot (nint 64): proved
+ok   constructed (nint 64): proved
+ok   wrong (nint 64): fails, as it must: returns false at RecordBuilders::wrong when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   edits (nint 64): proved
+ok   indexed (nint 64): proved
+ok   emptySnapshot (nint 64): proved
+ok   nullable (nint 64): proved
+ok   afterClear (nint 64): fails, as it must: indexes a list out of range at RecordBuilders::afterClear IL_0015 when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   changedSnapshot (nint 64): fails, as it must: returns false at RecordBuilders::changedSnapshot when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }, b = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   separate (nint 64): proved
+ok   incoming (nint 64): skipped, as it must: a value of type System.Collections.Generic.List`1<RecordBuilders/Part>
+ok   mutableElement (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   snapshotDimension (nint 64): proved
+ok   nestedMember (nint 64): proved
+ok   distinctAllocations (nint 64): fails, as it must: returns false at RecordBuilders::distinctAllocations when n = 0 (0x0)
+ok   contains (nint 64): skipped, as it must: List<Part>.Contains
+ok   nestedOffset (nint 64): proved
+ok   wrongOffset (nint 64): fails, as it must: returns false at RecordBuilders::wrongOffset when i = 0 (0x0), a = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = 18014398509481984, Z = 0 } } }, b = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = -18014398509481985, Z = 0 } } }
 ok   buckets (nint 64): proved
 ok   sameCell (nint 64): proved (with the contracts of RowIdentity::buckets)
 ok   wrongRow (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongRow

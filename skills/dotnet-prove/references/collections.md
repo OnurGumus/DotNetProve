@@ -18,6 +18,16 @@ For a small fixed-length array of structs, check both native widths. On the
 32-bit CLR the prover can bound [allocation size even with unknown padding](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#reference-and-struct-arrays).
 An unresolved size check does not establish an allocation failure.
 
+## F# record builders
+
+For a fresh `ResizeArray<Record>`, use a sealed F# reference record with
+getter-only numeric fields or plain numeric structs and no type invariant.
+Check `Count`, indexed reads and writes, `Add`, `Insert`, `RemoveAt` and
+`Clear`. A `List.ofSeq` or `Seq.toList` snapshot keeps the original order
+and object identities. Use `System.Object.ReferenceEquals` to check aliases.
+Incoming builders, mutable records and `Contains` are unsupported.
+See [F# record builders](https://onurgumus.github.io/DotNetProve/reference/collections.html#f-record-builders).
+
 ## Conditional writes to a list of structs
 
 For a fresh [`ResizeArray` or `List<T>` of structs](https://onurgumus.github.io/DotNetProve/reference/collections.html#numeric-lists),
