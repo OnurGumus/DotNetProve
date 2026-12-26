@@ -6,9 +6,19 @@ ok   single (nint 64): proved
 ok   two (nint 64): proved
 ok   emptyRange (nint 64): proved
 ok   laterMismatch (nint 64): fails, as it must: returns false at CollectorLoops::laterMismatch when n = 2 (0x2)
-ok   compareTwo (nint 64): skipped, as it must: tuple comparison of type Double
+ok   compareTwo (nint 64): proved
 ok   singletonValue (nint 64): fails, as it must: returns false at CollectorLoops::singletonValue when n = 1 (0x1), x = 7 (0x7)
 ok   filtered (nint 64): proved
+ok   doubleOrder (nint 64): proved
+ok   singleOrder (nint 64): proved
+ok   signedZero (nint 64): proved
+ok   nanKeys (nint 64): proved
+ok   nanIsOrdered (nint 64): fails, as it must: returns false at CollectorLoops::nanIsOrdered when i = 0 (0x0)
+ok   tiedKeysIgnoreTag (nint 64): fails, as it must: returns false at CollectorLoops::tiedKeysIgnoreTag when i = 1 (0x1)
+ok   nanKeepsFirst (nint 64): proved
+ok   bestOfTwo (nint 64): proved
+ok   alwaysSecond (nint 64): fails, as it must: returns false at CollectorLoops::alwaysSecond when keep = true
+ok   chooseRecords (nint 64): proved
 ok   optional (nint 64): proved
 ok   candidates (nint 64): proved
 ok   built (nint 64): proved

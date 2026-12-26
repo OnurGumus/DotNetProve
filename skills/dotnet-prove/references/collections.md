@@ -186,6 +186,10 @@ bulk operations and collector updates in inductive loops remain unsupported.
 For short comprehensions followed by a selector, check the empty,
 singleton and multiple-element cases separately. A singleton can avoid
 comparing keys. Include a reachable second element to exercise comparison.
+For [tuple keys](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#struct-tuples-and-record-equality)
+with `float` or `float32`, check a later item breaking a signed-zero tie
+and a NaN at the deciding position. F# relational operators treat NaN
+as unordered. Avoid replacing them with `compare` in the spec.
 
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching

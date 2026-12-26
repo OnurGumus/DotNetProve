@@ -9010,6 +9010,11 @@ sealed partial class Proof
 
     int MergeLocation(Val value)
     {
+        // A selector can read a struct field through either of two
+        // records. Keep interior addresses in distinct regions apart
+        // until the field values can be joined.
+        if (_collectorChecksLeft >= 0 && value is { Smt: "ref", Ref: { } field })
+            return field.Mem;
         if (value.Clo is not { } closure || world.Types.GetValueOrDefault(closure.Type)?.M.IsFSharp != true)
             return ArrayMemory(value);
         if (!_closurePaths.TryGetValue(closure, out int key))

@@ -74,8 +74,10 @@ particular record choice is possible before merging paths. It drops
 a path only if the solver proves it impossible. A timeout keeps the
 path. This can still lead to a skipped check if an operation on that
 path is unsupported. [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
-covers empty ranges, filtered singletons and a reachable second element
-that requires an unsupported floating-point tuple comparison.
+covers empty ranges, filtered singletons and `List.maxBy` on two records
+with [floating-point tuple keys](fsharp.md#struct-tuples-and-record-equality).
+If the first key contains a NaN in the deciding position, neither
+`List.maxBy` nor `List.minBy` replaces that first element.
 
 ### Empty inputs to min, max and average
 
