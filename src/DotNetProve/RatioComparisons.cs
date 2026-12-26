@@ -12,6 +12,36 @@ sealed partial class Proof
     sealed record RatioTest(Val X, Val Y, Val Limit, int Scale, bool ScaledLeft,
         string Name, string Expression, string LessOrEqual);
 
+    // Compare (x / y, ...) keys by cross multiplication only when both
+    // divisions are exact. A signed 32-bit integer converts exactly to
+    // Double. Dividing by 2^k for 0 <= k <= 31 changes only the exponent
+    // of a nonzero input, and both cross products fit in signed 64 bits.
+    int _ratioChecks;
+    (Val Left, Val Right)? ExactRatioKeys(Val left, Val right, Cond path)
+    {
+        if (_indices.Count != 0 || _ratioChecks >= 8 ||
+            !_ratios.TryGetValue(left.Smt, out var a) || !_ratios.TryGetValue(right.Smt, out var b))
+            return null;
+
+        Val Wide(Val v) => _s.Resize(v, 64, true);
+        Cond Exact(Val x, Val y)
+        {
+            Val zero = Smt.Const(0, 64);
+            Cond fits = _s.Compare("=", x, Wide(_s.Resize(x, 32, true)));
+            Cond power = _s.Compare("=", _s.Binary("bvand", y, _s.Binary("bvsub", y, Smt.Const(1, 64))), zero);
+            Cond bounded = _s.And(_s.Compare("bvsgt", y, zero), _s.Compare("bvsle", y, Smt.Const(1UL << 31, 64)));
+            return _s.And(fits, _s.And(power, bounded));
+        }
+
+        Val ax = Wide(a.X), ay = Wide(a.Y), bx = Wide(b.X), by = Wide(b.Y);
+        Cond guard = _s.And(Exact(ax, ay), Exact(bx, by));
+        // The proof is local to this comparison. Never assume the guard
+        // on another path, or use the rewrite on an inconclusive answer.
+        _ratioChecks++;
+        if (Answer(_s.And(path, _s.Not(guard)), limitMs: 500) != "unsat") return null;
+        return (_s.Binary("bvmul", ax, by), _s.Binary("bvmul", bx, ay));
+    }
+
     void RatioOperation(string op, Val left, Val right, Val result)
     {
         if (result.Width != 64 || _indices.Count != 0) return;

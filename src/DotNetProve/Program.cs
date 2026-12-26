@@ -3327,7 +3327,7 @@ sealed partial class Proof
         }
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
-                .Select(t => LocalSlot(Subst(t, typeArgs))).ToArray();
+                .Select(t => LocalSlot(Subst(t, typeArgs), m.IsFSharp && body.LocalVariablesInitialized)).ToArray();
         var sig = md.DecodeSignature(new TypeText(m), null);
         if (f.NoOverflow)
         {
@@ -3410,6 +3410,10 @@ sealed partial class Proof
         var pending = new SortedDictionary<int, List<State>>();
         var visits = new Dictionary<int, int>();
         int sourcePc = 0;
+        // Enable a bounded amount of extra solver work once per proof,
+        // including projections called after the comprehension has closed.
+        if (_collectorChecksLeft < 0 && m.IsFSharp && f.LocalSlots.Any(slot => slot.Kind == 'Y'))
+            _collectorChecksLeft = 96;
         void Add(State st)
         {
             if (st.Path.K == false)
@@ -3423,6 +3427,19 @@ sealed partial class Proof
                 throw new Unsupported("Prove.Rule inside a loop");
             if (sourcePc < f.PreconditionsEnd && st.Pc >= f.PreconditionsEnd)
                 Admit(f, st.Path);
+            // An impossible iteration can add a record to a comprehension.
+            // A later selector can also split on an impossible receiver
+            // and merge incompatible field addresses. Check both before
+            // joining, keeping the path on timeout or an unknown answer.
+            if (_collectorChecksLeft > 0 && st.Path.K == null && visits.Count != 0 &&
+                (st.Pc < sourcePc || st.Pc == sourcePc && st.Resolved))
+            {
+                // Re-entering a selector loop can replicate every division.
+                // Spend more of the same budget on those back edges.
+                int units = _ratios.Count > 0 && st.Pc < sourcePc ? Math.Min(4, _collectorChecksLeft) : 1;
+                _collectorChecksLeft -= units;
+                if (Answer(st.Path, limitMs: 150 * units) == "unsat") return;
+            }
             if (!pending.TryGetValue(st.Pc, out var list))
                 pending[st.Pc] = list = new();
             list.Add(st);
@@ -3537,7 +3554,9 @@ sealed partial class Proof
 
     // Only local views of known lists are modelled. An interface input
     // could have an arbitrary implementation of Count or the indexer.
-    Slot LocalSlot(string type) => OpenName(type) is ReadOnlyList or ReadOnlyCount or ReadOnlyWrapper
+    Slot LocalSlot(string type, bool initializedFSharp) =>
+        initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
+        : OpenName(type) is ReadOnlyList or ReadOnlyCount or ReadOnlyWrapper
         ? new Slot(0, 0, false, 'R') { Type = type }
         : type == RuneEnumerator && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
         : TrySlotOf(type) ?? new Slot(-1, -1, false, 'x') { Why = type };
@@ -3545,6 +3564,7 @@ sealed partial class Proof
     Val Zero(Slot l) => l.Kind switch
     {
         's' => ZeroScalar(l),
+        'Y' => EmptyCollector(FunctionalTypes(l.RequireType())[0]),
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
@@ -8393,6 +8413,7 @@ sealed partial class Proof
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
     public bool HasSymbolicAssumption { get; private set; }
+    int _collectorChecksLeft = -1;
     bool PruneCalls { get; init; }
     public Proof RetryWithPruning() => new Proof(world, nativeWidth)
     {
@@ -9021,6 +9042,11 @@ sealed partial class Proof
 
     int MergeLocation(Val value)
     {
+        // A selector can read a struct field through either of two
+        // records. Keep interior addresses in distinct regions apart
+        // until the field values can be joined.
+        if (_collectorChecksLeft >= 0 && value is { Smt: "ref", Ref: { } field })
+            return field.Mem;
         if (value.Clo is not { } closure || world.Types.GetValueOrDefault(closure.Type)?.M.IsFSharp != true)
             return ArrayMemory(value);
         if (!_closurePaths.TryGetValue(closure, out int key))
@@ -10230,6 +10256,9 @@ sealed partial class Proof
             Slot slot = isArg ? argSlots[i] : locals[i];
             Val value = region < 0 ? (isArg ? st.Args[i] : Use(st.Locals[i]))
                 : LoadScalar(st.Mem, new(region, Smt.Const(0, 64)), slot);
+            // A copy of a live collector would share its mutable tail cell.
+            if (slot.Kind == 'Y' && value.List?.Length.K != 0)
+                throw new Unsupported("copying a live F# list collector");
             if (ReferenceEquals(value, ScratchToken)) throw new Unsupported("a scratch scope used as a value");
             if (value.CaughtType != null && st.Caught == null && !f.CatchResults)
                 throw new Unsupported("an exception object used outside its handler");
@@ -10260,7 +10289,7 @@ sealed partial class Proof
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
             if (!isArg && RegionLocal(f, st, i, slot)) return FrameAddress;
-            if (slot.Kind is 'S' or 'V' or 'k')
+            if (slot.Kind is 'S' or 'V' or 'k' or 'Y')
                 return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
@@ -11363,6 +11392,11 @@ sealed partial class Proof
                 }
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (code == ILOpCode.Call && CollectorCall(callee, typeArgs, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 if (!callee.HasThis && callee.Key == "System.Object::ReferenceEquals(Object,Object)Boolean")
                 {
                     RequireFrameworkMember(callee);
@@ -12147,6 +12181,8 @@ sealed partial class Proof
         if (slot.Kind == 'E' || v.Sequence != null)
             return v.Sequence != null && (v.Sequence.Text == null ? slot.Type == IntSequence : slot.Type is RuneEnumerator or RuneSequence)
                 ? v : throw new Unsupported("unsupported sequence storage");
+        if (slot.Kind == 'Y')
+            return v.List?.Length.K == 0 ? v : throw new Unsupported("storing a live F# list collector");
         if (slot.Kind == 'W')
             return v.Workflow != null && slot.Type == AsyncType + "<" + v.Workflow.Result + ">"
                 ? v : throw new Unsupported("unknown F# async workflow");

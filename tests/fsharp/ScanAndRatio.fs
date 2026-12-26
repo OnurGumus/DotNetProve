@@ -84,3 +84,61 @@ let scanMoving (entries: Entry list) x =
     Prove.Assume(entries.Length = 2 && x = 0L)
     Prove.Assume(List.forall (fun e -> e.Window.Low = 1L && e.Window.High = 2L) entries)
     moving x entries = List.exists (inWindow x) entries
+
+// A ratio in a tuple key can be followed by a tie-breaker.
+let private key (n: int64) (d: int64) (tag: int) = float n / float d, tag
+
+[<Prove>]
+let ratioKeys (a: int) (b: int) (d: int64) (e: int64) =
+    Prove.Assume((d = 1L || d = 2L) && (e = 4L || e = 2147483648L))
+    let x, y = int64 a, int64 b
+    (key x d 1 > key y e 0) = (x * e >= y * d)
+
+[<Prove>]
+let ratioKeyTie (n: int) (d: int) =
+    Prove.Assume(d = 1 || d = 2)
+    let a = float n / float d, 1
+    let b = float n / float d, 2
+    a < b && a <> b
+
+[<ProveFails("returns false")>]
+let ratioKeyWrong (n: int64) (d: int64) =
+    Prove.Assume(n = -2L && d = 2L)
+    key n d 0 >= key n (d + d) 1
+
+// The two fractions round to the same Double. An integer comparison
+// would give the first one a lead of one in the cross products.
+[<ProveFails("returns false")>]
+let ratioKeyRounded (n: int64) =
+    Prove.Assume((n = 1073741824L))
+    key (n - 1L) n 0 > key (n - 2L) (n - 1L) 1
+
+[<ProveFails("returns false")>]
+let ratioKeyConversion (n: int64) (d: int64) =
+    Prove.Assume(n = 9007199254740992L && d = 2L)
+    key (n + 1L) d 0 > key n d 1
+
+[<ProveFails("returns false")>]
+let ratioKeyZero (n: int64) =
+    Prove.Assume((n = 0L))
+    key n n 1 = key n n 1
+
+[<ProveFails("returns false")>]
+let ratioKeyNegative (n: int64) (d: int64) =
+    Prove.Assume(n = 3L && d = -2L)
+    key n d 0 > key n (-d) 1
+
+[<ProveFails("returns false")>]
+let ratioKeyWideProduct (n: int64) (d: int64) =
+    Prove.Assume(n = 1073741824L && d = 8589934592L)
+    key n (d / 2L) 0 < key n d 1
+
+[<Prove>]
+let ratioWinner (a: int) (b: int) (keep: bool) =
+    let rows = [ if keep then yield 1
+                 yield 2 ]
+    let score i =
+        let n = if i = 1 then a else b
+        key (int64 n) (int64 i) i
+    let winner = List.maxBy score rows
+    winner = (if keep && 2L * int64 a > int64 b then 1 else 2)

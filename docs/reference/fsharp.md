@@ -630,8 +630,26 @@ that the F# compiler generated, including for records inside records. For custom
 equality, compare the fields that matter in the spec.
 
 An ordinary F# tuple can have two to seven items too. `<`, `<=`, `>`, `>=` and `=`
-compare tuples item by item when every item is an integer, a Boolean, a `char` or an
-enum. A tuple with text or a floating-point item can't be compared this way.
+compare tuples item by item when every item is an integer, a Boolean, a `char`,
+an enum, a `float32` or a `float`. Text items remain unsupported.
+
+A tie on `0.0` and `-0.0` passes the decision to the next item. For example,
+`(-0.0, 1) < (0.0, 2)` holds. If a comparison reaches a NaN, all five
+operators return false, even for `(nan, 1) = (nan, 1)`. An earlier
+difference still decides `(0, nan) < (1, nan)`. F# `compare` uses a
+different ordering. See [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
+for examples with `List.maxBy` and `List.minBy`.
+
+When two tuple keys contain ratios of integers converted to `float`, the
+prover can compare them by multiplying across. It first proves on the
+current path that both numerators fit in `int32` and both denominators
+are positive powers of two up to 2³¹. The divisions are then exact and
+the products fit in `int64`. Otherwise it keeps floating-point semantics.
+
+Rounding can turn a strict ordering into a tie. At `n = 1073741824`,
+`(n - 1) / n` and `(n - 2) / (n - 1)` give the same double-precision
+value even though the first cross product exceeds the second by one.
+See [ScanAndRatio.fs](../../tests/fsharp/ScanAndRatio.fs) for the example.
 
 See [StructValues.fs](../../tests/fsharp/StructValues.fs) and
 [StructContents.fs](../../tests/fsharp/StructContents.fs) for larger examples and

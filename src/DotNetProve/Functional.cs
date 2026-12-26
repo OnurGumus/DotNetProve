@@ -471,7 +471,7 @@ sealed partial class Proof
             Val right = Pop(), left = Pop();
             // The generic comparison boxes each item.
             if (Allocates(st, "calls " + key, f, pc)) st.Path = Cond.False;
-            else PushBool(CompareTuples(order, left, right, FunctionalTypes(tuple)));
+            else PushBool(CompareTuples(order, left, right, FunctionalTypes(tuple), st.Path));
             return true;
         }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")

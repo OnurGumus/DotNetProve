@@ -50,6 +50,35 @@ Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
   check that a list isn't empty before you read its head.
 - When adding elements, ensure the resulting length fits in `Int32`.
 
+### Conditional yields
+
+The [optional and candidates specs](../../tests/fsharp/ListComprehensions.fs)
+check which values a list expression emits. In `candidates`, the first
+record appears only when its count is positive. The second always appears.
+The check uses `System.Object.ReferenceEquals` to verify the first and
+last records even when the inputs refer to the same object.
+
+When the F# compiler emits a local `ListCollector`, the prover follows
+`Add` and `Close` for integers, characters, Booleans and supported F#
+reference records. The result preserves order, duplicates and record
+identity. Each `Add` allocates a list node. `Close` returns the accumulated
+list and resets the collector.
+
+Copying a collector with pending elements can share its mutable tail.
+The prover skips such copies, bulk operations such as `AddMany` and
+updates inside loops checked by induction. A comprehension with a
+`for` loop also requires support for its source and iteration.
+
+For short loops, the prover checks whether another iteration or a
+particular record choice is possible before merging paths. It drops
+a path only if the solver proves it impossible. A timeout keeps the
+path. This can still lead to a skipped check if an operation on that
+path is unsupported. [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
+covers empty ranges, filtered singletons and `List.maxBy` on two records
+with [floating-point tuple keys](fsharp.md#struct-tuples-and-record-equality).
+If the first key contains a NaN in the deciding position, neither
+`List.maxBy` nor `List.minBy` replaces that first element.
+
 ### Empty inputs to min, max and average
 
 ```fsharp

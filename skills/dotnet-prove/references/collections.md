@@ -214,6 +214,25 @@ can alias. For a copy of a numeric array, write to the result of
 
 ## Lists and transformations
 
+For [conditional yields](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#conditional-yields),
+check length and order, including the path where every condition is false.
+Local F# `ListCollector.Add` and `Close` support integral values and
+supported reference records. Check record identity with
+`System.Object.ReferenceEquals`. Copies after an add and before closing,
+bulk operations and collector updates in inductive loops remain unsupported.
+
+For short comprehensions followed by a selector, check the empty,
+singleton and multiple-element cases separately. A singleton can avoid
+comparing keys. Include a reachable second element to exercise comparison.
+For [tuple keys](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#struct-tuples-and-record-equality)
+with `float` or `float32`, check a later item breaking a signed-zero tie
+and a NaN at the deciding position. F# relational operators treat NaN
+as unordered. Avoid replacing them with `compare` in the spec.
+
+Keep the original floating-point divisions in ratio keys. Rounding can
+create a tie that cross multiplication would miss. Check the tie-breaker
+too. The prover uses integer products only when it can prove exactness.
+
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
 `annotations/Prove.fs`. State the expected rule independently with a
