@@ -1892,6 +1892,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
     public ListV? List { get; init; }
+    public ListArray? Copy { get; init; }
     public CaseV? Case { get; init; }
     public ChoiceV? Choice { get; init; }
     // Unchecked IL arithmetic shares opcodes between signed and unsigned values.
@@ -2198,6 +2199,8 @@ sealed partial class Smt
         }
         if (a.StackPointer || b.StackPointer)
             throw new Unsupported("merging native stack addresses");
+        if (a.Copy != null || b.Copy != null)
+            throw new Unsupported("different array copies meet");
         if (a.Sequence != null || b.Sequence != null)
             throw new Unsupported("different sequence sources meet");
         if (a.Strings != null || b.Strings != null)
@@ -2321,7 +2324,7 @@ sealed partial class Smt
 
     public Cond NonZero(Val v)
         => v.IsNullLiteral ? Cond.False
-        : v.IsAsyncMarker || v.Workflow != null || v.Awaited != null || v.Sequence != null ? Cond.True
+        : v.IsAsyncMarker || v.Workflow != null || v.Awaited != null || v.Sequence != null || v.Copy != null ? Cond.True
         : v.Clo != null || v.Row != null || v.Strings != null || v.List != null || v.Table != null || v.Choice != null || v.Some != null || v.Items != null || v.Span is not null || v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? Not(NullOf(v))  // brtrue on a reference: not null
         : v.Bool ?? (v.K is ulong k ? (k != 0 ? Cond.True : Cond.False) : Name($"(not (= {v.Smt} (_ bv0 {v.Width})))"));
 
@@ -3798,6 +3801,11 @@ sealed partial class Proof
     // check it too, before substituting the full length for the loop bound.
     Val ReadArrayLength(State st, Val array, Frame f, int pc, Cond? isNull = null)
     {
+        if (array.Copy is { } copy)
+        {
+            UseCopies(st, copy.Regions, f, pc, copy.Selected);
+            return copy.Values.Length;
+        }
         Val length = array.Strings?.Length ?? array.Span?.Length ?? throw new Unsupported("ldlen of something not an array");
         UseArray(st, array.Strings?.Region ?? array.Span!.Mem, f.Method, pc, isNull is null ? null : _s.Not(isNull));
         if (nativeWidth != 16) return length;
@@ -10167,7 +10175,7 @@ sealed partial class Proof
                 throw new Unsupported("comparing F# async builders or activations by object identity");
             if (a.Workflow != null || b.Workflow != null || a.Awaited != null || b.Awaited != null)
                 throw new Unsupported("comparing tasks or F# async workflows by object identity");
-            bool Collection(Val v) => v.Sequence != null || ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
+            bool Collection(Val v) => v.Copy != null || v.Sequence != null || ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
                 v.Case != null || v.Choice != null, v.Table != null, v.Some != null, v.Items != null);
             if (Collection(a) || Collection(b))
                 throw new Unsupported("comparing collection or option references");
@@ -10672,6 +10680,7 @@ sealed partial class Proof
         {
             if (!NotNull(array, $"{does} an element"))
                 return null;
+            if (array.Copy != null) throw new Unsupported("writing or taking the address of a list copy");
             SpanV a = array.Span ?? throw new Unsupported($"an element of something not an array");
             UseArray(st, a.Mem, method, pc);
             if (_indices.Count == 1 && index.Width == 32)
@@ -10912,6 +10921,17 @@ sealed partial class Proof
             case ILOpCode.Ldelem_r4: case ILOpCode.Ldelem_r8:
             case ILOpCode.Ldelem: case ILOpCode.Ldelema: case ILOpCode.Ldelem_ref:
             {
+                if (stack[^2].Copy is { } copy)
+                {
+                    if (code == ILOpCode.Ldelema) throw new Unsupported("taking the address of a list copy element");
+                    string? item = code == ILOpCode.Ldelem
+                        ? Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs) : null;
+                    Val index = Pop();
+                    Pop();
+                    ReadCopy(copy, index, code, item, st, f, pc);
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 Slot? e = code switch
                 {
                     ILOpCode.Ldelem_ref => null,
@@ -11461,6 +11481,11 @@ sealed partial class Proof
                 if (ZeroRun(callee))
                 {
                     RunCatch(callee, methodArgs, f, st, pc, r.Offset, add);
+                    return;
+                }
+                if (ListCopyCall(callee, methodArgs, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
                     return;
                 }
                 if (m.IsFSharp && FSharpMember(callee) &&
@@ -12187,6 +12212,9 @@ sealed partial class Proof
 
     Val StoreTo(Val v, Slot slot, string? type = null)
     {
+        if (v.Copy is { } copy)
+            return slot.Kind == 'S' && slot.Type == "array" || slot.Why == copy.Item + "[]"
+                ? v : throw new Unsupported("storing an array copy outside a local");
         if (ReferenceEquals(v, InvariantProvider))
             throw new Unsupported("storing CultureInfo.InvariantCulture");
         if (slot.Kind == 'I')

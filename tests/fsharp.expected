@@ -831,6 +831,33 @@ ok   filterAfterMatch (nint 64): fails, as it must: overflows (checked conversio
 ok   filterAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@121-2::Invoke IL_0001
 ok   initializedIntegers (nint 64): proved
 ok   initializedBytes (nint 64): fails, as it must: returns false at ArrayPredicates::initializedBytes
+ok   indexed (nint 64): proved
+ok   rows (nint 64): proved
+ok   references (nint 64): proved
+ok   sizes (nint 64): proved
+ok   swapped (nint 64): fails, as it must: returns false at PoolCopies::swapped when a = 8388608 (0x800000), b = -8388609 (0xFF7FFFFF)
+ok   badIndex (nint 64): fails, as it must: reads an array out of range at PoolCopies::badIndex IL_0037 when x = 0 (0x0)
+ok   write (nint 64): skipped, as it must: writing or taking the address of a list copy
+ok   callback (nint 64): skipped, as it must: functional collection element of type Microsoft.FSharp.Collections.FSharpList`1<Int32>
+ok   empty (nint 64): proved
+ok   nine (nint 64): proved
+ok   valueWidths (nint 64): proved
+ok   captured (nint 64): proved
+ok   nullRow (nint 64): fails, as it must: copies a null row at PoolCopies::nullRow IL_0022 when x = 0 (0x0)
+ok   uncheckedRow (nint 64): fails, as it must: makes an array longer than Array.MaxLength at PoolCopies::uncheckedRow IL_0020 when xs.Length = 2147483616 (0x7FFFFFE0)
+ok   caught (nint 64): proved
+ok   jaggedWrite (nint 64): skipped, as it must: writing or taking the address of a list copy
+ok   identity (nint 64): skipped, as it must: comparing collection or option references
+ok   allocation (nint 64): fails, as it must: allocates: copies a list to an array at PoolCopies::allocation IL_0010 when xs = [0]
+ok   readRow (nint 64): proved
+ok   nullCaught (nint 64): proved
+ok   optionalRow (nint 64): proved
+ok   optionalEmpty (nint 64): fails, as it must: returns false at PoolCopies::optionalEmpty when xs = [0], extra = true
+ok   optionalHuge (nint 64): skipped, as it must: list copies need every row to be non-null and fit an array
+ok   twoCopies (nint 64): proved
+ok   unevenRows (nint 64): proved
+ok   twoLongRows (nint 64): proved
+ok   extraRow (nint 64): fails, as it must: returns false at PoolCopies::extraRow when xs = [], extra = true
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

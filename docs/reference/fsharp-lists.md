@@ -181,6 +181,32 @@ decides whether a callback is read-only, so you don't need to annotate it.
 - For integral F# lists, `List.tryFind` returns the earliest retained match or
   `None`. See also [record searches](#finding-the-first-record).
 
+### Copying lists to arrays
+
+Use `Array.ofList` or `List.toArray` to read an indexed list as an array.
+The prover tracks the length and values of integral, Boolean and character
+elements. For supported reference records, the copy keeps the original
+references in order. Writes, element addresses and comparisons of array
+identity are unsupported.
+
+For a list of lists, `groups |> List.map Array.ofList |> Array.ofList`
+builds a jagged array. This also works with `List.toArray`. The mapper
+must call the conversion directly. Every row is checked when the map
+runs, even if the caller only reads the first one. Each array must fit
+the runtime length limit and target address space.
+
+The prover checks a known structure of up to 64 rows or a proved bound
+of eight rows individually. For larger or symbolic lists, it checks
+an arbitrary row for null and length limits. On 32-bit targets it also
+bounds live storage using the largest possible row size times the row
+count. When the total number of elements is known, the prover can
+instead count the payload once and reserve a header for each row.
+`unevenRows` and `twoLongRows` exercise this calculation for rows of
+very different sizes. A loose bound can leave the proof unresolved.
+
+See [PoolCopies.fs](../../tests/fsharp/PoolCopies.fs) for indexed reads,
+a swapped element, a null row and a caught bounds exception.
+
 ### Maps
 
 A [filter, map and fold pipeline](../topics/list-pipelines.md#checking-a-list-pipeline)

@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 // Bytes is this array's size. Total also includes the distinct older
 // arrays known to have survived until this allocation. UpperBound
 // conservatively marks any total that may include unknown padding.
-sealed record ArrayAllocation(Val Bytes, Val Total, ImmutableDictionary<int, Cond> Older, bool UpperBound);
+sealed record ArrayAllocation(Val Bytes, Val Total, ImmutableDictionary<int, Cond> Older, bool UpperBound, bool RowBound = false);
 sealed record ArrayUse(int Region, MethodRef Method, int Pc, Cond Path);
 
 sealed partial class Proof
@@ -62,8 +62,15 @@ sealed partial class Proof
             if (bounded &&
                 (total.K is not ulong bound || bound > NativeLimit))
                 throw new Unsupported("the combined physical size of live struct arrays");
+            // A group of eager copies is charged at the size of an arbitrary
+            // row times the count. It is enough to prove that even the
+            // largest such total fits. A larger estimate cannot refute.
+            bool rows = used.RowBound || at.RowBound;
+            if (rows && CopyMayFail(_s.And(st.Path, _s.And(first,
+                _s.Compare("bvugt", total, Smt.Const(NativeLimit, 64))))))
+                throw new Unsupported("cannot bound live storage including copied rows");
             var older = at.Older.SetItem(region, _s.Or(seen, when));
-            st.FreshArrays = st.FreshArrays.SetItem(id, at with { Total = total, Older = older, UpperBound = bounded });
+            st.FreshArrays = st.FreshArrays.SetItem(id, at with { Total = total, Older = older, UpperBound = bounded, RowBound = rows });
             Oblige(st, _s.Or(_s.Not(first), _s.Compare("bvule", total, Smt.Const(NativeLimit, 64))),
                 "keeps arrays live beyond the target address space", method, pc);
         }

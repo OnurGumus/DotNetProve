@@ -308,6 +308,17 @@ the first error from a later one. These examples use already available
 results. Leave nested task suspension, external awaits, explicit cancellation,
 timeouts and reference identity unresolved.
 
+## Copying lists to arrays
+
+For length and indexed reads, use `Array.ofList` or `List.toArray` on
+indexed lists of integral values, Booleans, characters or supported
+reference records. For `groups |> List.map Array.ofList |> Array.ofList`,
+use a direct conversion. Check every row against array limits, including
+rows the caller ignores. For large or symbolic lists on 32-bit targets,
+check the total number of elements and the row count. If the total
+is unavailable, allow for the row count times the maximum row size. Writes and array identity are unsupported.
+See [copying lists to arrays](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#copying-lists-to-arrays).
+
 ## Numeric lists
 
 For [minimum, maximum, average and counts](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#empty-inputs),
