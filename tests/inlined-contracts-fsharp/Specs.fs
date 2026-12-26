@@ -335,3 +335,24 @@ let wrongLimit ([<Borrowed>] stock: int[]) =
     Contract.Requires(stock.Length = 1 && stock.[0] = 0)
     Contract.Ensures(Contract.Result<int>() = stock.[0])
     stock.[0] + 1
+
+let guardedCleanup n =
+    try if n > 0 then positiveCount n else 0
+    finally if n > 0 then positiveCount n |> ignore
+
+let uncheckedCleanup n =
+    try 1
+    finally positiveCount n |> ignore
+
+let caughtPrecondition n =
+    try positiveCount n
+    with _ -> 0
+
+[<NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+let throughCleanup n =
+    Contract.Requires(n > 0)
+    Contract.Ensures(Contract.Result<int>() = n)
+    try positiveCount n
+    finally positiveCount n |> ignore
+
+let chain n = if n > 0 then throughCleanup n else 0

@@ -1,6 +1,15 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
+// A normal leave resumes at its target. On an exceptional exit, continue
+// unwinding with the memory left by cleanup, unless cleanup itself throws.
+sealed record FinallyExit(int Start, int End, int Target, string? Exception, FinallyExit? Parent)
+{
+    // If cleanup throws, discard pending exits only for the handlers
+    // that the new exception escapes. A local catch resumes cleanup.
+    public FinallyExit? At(int pc) => Start <= pc && pc < End ? this : Parent?.At(pc);
+}
+
 // A bare rethrow refers to the exception that entered the enclosing handler,
 // even after a different exception has been handled inside it.
 sealed record Caught(string Type, int Start, int End, Caught? Parent)
@@ -67,16 +76,41 @@ sealed partial class Proof
         var m = f.Method.M;
         var regions = f.Regions;
         if (regions.IsEmpty) return [];
+        // Replaying a contract stops before the method body. Handlers
+        // entirely beyond this prefix cannot run in this pass.
+        if (f.Pass is { BlockOnly: true } && regions.All(r => r.TryOffset >= f.BlockEnd)) return [];
         if (UsesZeroCore()) throw new Unsupported("native Zero does not run catch handlers");
         if (_loopMethods.Contains(f.Method) || _constructing != 0 || _quiet != 0 || _indices.Count != 0 || _concurrent != null)
             throw new Unsupported("try blocks in " + f.Method.Key);
         // Stable ordering preserves clause order for the same protected range.
         return regions.OrderBy(r => r.TryLength).Select(r => new Handler(r, r.Kind switch
         {
+            ExceptionRegionKind.Finally => typeof(Exception),
             ExceptionRegionKind.Catch => CatchType(m, r.CatchType),
             ExceptionRegionKind.Filter when m.IsFSharp => FSharpExceptionFilter(f, r),
             _ => throw new Unsupported("try blocks in " + f.Method.Key)
         })).ToArray();
+    }
+
+    // Enter just the innermost cleanup being exited. Its endfinally is
+    // itself protected by any outer try, so repeat there for a nested exit.
+    static void ResumeLeave(Frame f, State st, int pc, int target)
+    {
+        var parent = st.Cleanup;
+        if (parent != null && parent.At(target) != parent)
+            throw new Unsupported("leave from a finally block");
+        int length = int.MaxValue;
+        st.Pc = target;
+        foreach (var r in f.Regions)
+        {
+            if (r.Kind != ExceptionRegionKind.Finally || r.TryLength >= length
+                || pc < r.TryOffset || pc >= r.TryOffset + r.TryLength
+                || target >= r.TryOffset && target < r.TryOffset + r.TryLength) continue;
+            length = r.TryLength;
+            st.Cleanup = new(r.HandlerOffset, r.HandlerOffset + r.HandlerLength, target, null, parent);
+            st.Pc = r.HandlerOffset;
+        }
+        st.Caught = st.Caught?.At(st.Pc);
     }
 
     // F# emits a filter for a single ':? T' pattern. Recognize just the
@@ -123,8 +157,18 @@ sealed partial class Proof
                 // Unwind the evaluation stack, retaining the handler's arguments
                 // and locals but the memory as it was at the throwing operation.
                 caught.Mem = st.Mem;
-                caught.Stack = [new Val("caught", 0, null, Bool: Cond.True) { CaughtType = exception }];
-                caught.Caught = new(exception, caught.Pc, caught.Pc + region.HandlerLength, caught.Caught?.At(caught.Pc));
+                caught.Caught = caught.Caught?.At(caught.Pc);
+                caught.Cleanup = caught.Cleanup?.At(caught.Pc);
+                if (region.Kind == ExceptionRegionKind.Finally)
+                {
+                    caught.Stack.Clear();
+                    caught.Cleanup = new(caught.Pc, caught.Pc + region.HandlerLength, -1, exception, caught.Cleanup);
+                }
+                else
+                {
+                    caught.Stack = [new Val("caught", 0, null, Bool: Cond.True) { CaughtType = exception }];
+                    caught.Caught = new(exception, caught.Pc, caught.Pc + region.HandlerLength, caught.Caught);
+                }
                 site.Resume(caught);
                 st.Path = _s.And(st.Path, valid);
                 return true;
@@ -170,6 +214,6 @@ sealed partial class Proof
 
     // Keep the concrete exception type available for type tests and rethrow.
     // A handler may also store it in a temporary before testing it (F#).
-    string HandlerMemories(State st) => MergeKey(st) + "|" + st.Caught + "|"
+    string HandlerMemories(State st) => MergeKey(st) + "|" + st.Caught + "|" + st.Cleanup + "|"
         + string.Join(",", st.Locals.Concat(st.Stack).Select(v => v.CaughtType ?? "-"));
 }

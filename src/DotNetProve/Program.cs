@@ -2406,6 +2406,7 @@ sealed partial class Smt
 sealed class State
 {
     public Caught? Caught;
+    public FinallyExit? Cleanup;
     public ZeroFrame? Zero;
     public int Pc;
     public ProofPath? Trace;
@@ -2429,7 +2430,7 @@ sealed class State
     public State Fork(int pc, Cond path) => new()
     {
         Pc = pc, Path = path, Args = (Val[])Args.Clone(), Locals = (Val[])Locals.Clone(), Stack = new(Stack), Mem = Mem,
-        FreshArrays = FreshArrays, Caught = Caught, Zero = Zero,
+        FreshArrays = FreshArrays, Caught = Caught, Cleanup = Cleanup, Zero = Zero,
         ResolvedIds = ResolvedIds, LoopReads = LoopReads,
         CctorStores = CctorStores, Trace = Trace,
     };
@@ -7280,9 +7281,17 @@ sealed partial class Proof
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         List<Return> rets;
+        // An invariant is a proof obligation. The protected caller cannot
+        // catch its failure, and must still catch exceptions after the check.
+        var previous = _catchSite;
+        _catchSite = null;
         _inInvariant++;
         try { rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass); }
-        finally { _inInvariant--; }
+        finally
+        {
+            _inInvariant--;
+            _catchSite = previous;
+        }
         Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
     }
@@ -10320,7 +10329,8 @@ sealed partial class Proof
                 && !(_catchSite != null && summary.GuardEnd > 0 && summary.GuardEnd == summary.BlockEnd
                     && PreservedInvariant(callee.Def) == null))
             {
-                if (_catchSite != null)
+                if (_catchSite != null && (!callee.Def.M.HasAttribute(callee.Def.H, "NoThrowAttribute")
+                    || summary.GuardEnd != 0 || _catchSite.Recover != null))
                     throw new Unsupported("a summarized call inside a try block");
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
@@ -10483,7 +10493,17 @@ sealed partial class Proof
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
                         $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
                         pass.CallSiteMethod, pass.CallSitePc);
-                var before = Run(callee.Def, cargs, methodArgs, entry, st.Mem, pass);
+                // The caller owes any precondition failure even when it has
+                // a catch block. Once the preconditions hold, the checked
+                // NoThrow dependency excludes any exceptional continuation.
+                List<Return> ContractBlock(Cond on, ImmutableDictionary<int, string> memory)
+                {
+                    var previous = _catchSite;
+                    _catchSite = null;
+                    try { return Run(callee.Def, cargs, methodArgs, on, memory, pass); }
+                    finally { _catchSite = previous; }
+                }
+                var before = ContractBlock(entry, st.Mem);
                 if (before.Count == 0)
                 {
                     result = null;
@@ -10518,7 +10538,7 @@ sealed partial class Proof
                 // this caller's, so it isn't asked here.
                 pass.After = true;
                 _quiet++;
-                try { crets = Run(callee.Def, cargs, methodArgs, path, changed, pass); }
+                try { crets = ContractBlock(path, changed); }
                 finally { _quiet--; }
                 if (invariant != null || changed != mem0 && argumentInvariants.Count != 0)
                     crets = crets.Select(r => r with { Path = PreservedOnExit(r.Path, r.Mem, exceptional: false) }).ToList();
@@ -11039,11 +11059,24 @@ sealed partial class Proof
                 var comparison = Cmp(edit?.Test ?? InstructionSemantics.ComparisonOperator(op));
                 Push(_s.FromCond(edit?.Negate == true ? _s.Not(comparison) : comparison)); Next(); return;
             }
+            case ILOpCode.Endfinally:
+            {
+                if (st.Cleanup is not { } exit || pc < exit.Start || pc >= exit.End || st.Stack.Count != 0)
+                    throw new Unsupported("a finally block without a pending exit");
+                st.Cleanup = exit.Parent;
+                if (exit.Exception is string exception)
+                    ExceptionCheck(st, Cond.False, exception, "throws " + exception, f, pc, createsException: false);
+                else
+                {
+                    ResumeLeave(f, st, pc, exit.Target);
+                    add(st);
+                }
+                return;
+            }
             case ILOpCode.Leave_s: case ILOpCode.Leave:
                 if (f.Regions.IsDefaultOrEmpty) throw new Unsupported("leave outside a try block");
-                st.Pc = Target(code == ILOpCode.Leave_s);
+                ResumeLeave(f, st, pc, Target(code == ILOpCode.Leave_s));
                 st.Stack.Clear();
-                st.Caught = st.Caught?.At(st.Pc);
                 add(st);
                 return;
             case ILOpCode.Br_s: case ILOpCode.Br:
