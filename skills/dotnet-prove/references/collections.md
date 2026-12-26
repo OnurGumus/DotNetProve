@@ -179,9 +179,15 @@ new scalar value when the caller needs it.
 For `List.groupBy`, check the key, first occurrence order and order inside
 each group. Include equal keys and repeated items. A tuple can combine
 integral values, flags and packed struct records with generated equality.
-The prover needs at most eight candidate elements. Keep a larger production
-domain intact and report a skipped proof if the bound cannot be established.
-A proof on two inputs covers pairs only.
+For an arbitrary-length input list, use identity or direct field
+projections on non-null records. Pick arbitrary valid group and member
+indices to check matching keys. Check count bounds and empty inputs
+separately. Expose the outer length of a list of lists to callers with
+`Contract.Ensures`. Reading a bucket through that contract is unsupported.
+
+Exact execution of the key function needs at most eight candidates.
+Keep larger input domains intact. A short retry can find a counterexample
+but cannot prove a general claim. Report an inconclusive grouping as open.
 
 For `int list[]` or arrays of lists of packed integer structs, distinguish
 an uninitialized null slot from `[]`. Check whether two incoming arrays

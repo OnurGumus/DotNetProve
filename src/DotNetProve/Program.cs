@@ -396,7 +396,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             try
             {
                 if (trial == Trial.None && !infer)
-                    proof.ArrayWitnessRun = Run;
+                    proof.ShortInputRun = Run;
                 result = RunWithPruning();
                 if (proof.OpaqueHistoryRetry() is { } replay)
                 {
@@ -414,7 +414,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                     if (safetyResult != "proved") result = safetyResult;
                 }
             }
-            catch (Proof.ArrayWitness witness)
+            catch (Proof.ShortInputWitness witness)
             {
                 (proof, result) = (witness.Proof, witness.Result);
             }
@@ -2698,9 +2698,12 @@ sealed partial class Proof
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
-        if (instance || !returnsBool || taskSpec || m.IsFSharp || contracted || _rules != null ||
-            _deterministic || _equivalentTo != null || !sig.ParameterTypes.All(t => t is "Int32[]" or "Int32"))
-            ArrayWitnessRun = null;
+        bool listSpec = m.IsFSharp && sig.ParameterTypes.Any(IsFSharpList) &&
+            sig.ParameterTypes.All(t => t == "Int32" || IsFSharpList(t));
+        bool arraySpec = !m.IsFSharp && sig.ParameterTypes.All(t => t is "Int32[]" or "Int32");
+        if (instance || !returnsBool || taskSpec || contracted || _rules != null ||
+            _deterministic || _equivalentTo != null || !listSpec && !arraySpec)
+            ShortInputRun = null;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
@@ -3079,7 +3082,13 @@ sealed partial class Proof
                 if (valid.K != true) _s.Defs.Append($"(assert {valid.Smt})\n");
             }
         ConstrainChoiceInputs();
-        if (_smallArrays)
+        // The separate witness run can only return an exact failure.
+        // Two positions suffice to expose a merged or split pair.
+        if (_shortInputs && listSpec)
+            foreach (var arg in args)
+                if (arg.List is { } input)
+                    _s.Defs.Append($"(assert (bvule {input.Length.Smt} (_ bv2 32)))\n");
+        if (_shortInputs)
             foreach (int region in _inputArrays)
                 _s.Defs.Append($"(assert (bvule {_regions[region].ArrayLen!.Smt} (_ bv3 32)))\n");
         if (_valueInputs) ConstrainDeterministicInputs(args, mem);
@@ -3377,11 +3386,11 @@ sealed partial class Proof
         }
 
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var watched = _smallArrays && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
+        var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;
-        if (_smallArrays && loops != null)
-            throw new Unsupported("explicit induction in a short array search");
-        if (!_smallArrays && loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
+        if (_shortInputs && loops != null)
+            throw new Unsupported("explicit induction in a short input search");
+        if (!_shortInputs && loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
         {
             using var measurement = _solver.Profile?.Measure(CheckProfile.Phase.LoopInference);
             loops = InferLoops(f, args);
@@ -3405,7 +3414,7 @@ sealed partial class Proof
                 return;
             // Prune infeasible back edges before expanding another body in
             // the short search, especially for nested loops.
-            if (_smallArrays && st.Pc <= sourcePc && visits.Count != 0 && !Feasible(st.Path))
+            if (_shortInputs && st.Pc <= sourcePc && visits.Count != 0 && !Feasible(st.Path))
                 return;
             if (root && _rules != null && visits.Count != 0 && st.Pc <= sourcePc &&
                 _rules.Keys.Any(site => st.Pc <= site && site <= sourcePc))
@@ -3467,8 +3476,8 @@ sealed partial class Proof
                 return;
             if (n == 16)
             {
-                if (_smallArrays) throw new Unsupported("short array search exceeded its visit limit");
-                SearchShortArrays();
+                if (_shortInputs) throw new Unsupported("short input search exceeded its visit limit");
+                SearchShortInputs();
             }
             if (f.Pass is { BlockOnly: true } && pc >= f.BlockEnd)
             {
@@ -13124,13 +13133,13 @@ sealed partial class Proof
 
     public string Check(Options options)
     {
-        if (_smallArrays && (Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
+        if (_shortInputs && (_groupCounts.Count != 0 || Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
             _loopValues.Count != 0 || _loopMemory.Count != 0))
-            throw new Unsupported("short array search requires execution from entry");
+            throw new Unsupported("short input search requires execution from entry");
         // An incorrect seed or inner sum can invalidate the invariant
         // even when the abstract exit satisfies the spec. Try a concrete
         // false return before solving the window induction obligations.
-        if (_windowWitnesses.Count != 0) SearchShortArrays();
+        if (_windowWitnesses.Count != 0) SearchShortInputs();
         ConstrainTableCounts();
         if (_machine == null) return CheckObligations(options);
         // Force a single interpretation across the whole trace, even
@@ -13284,7 +13293,7 @@ sealed partial class Proof
                 dependencies = null;
             }
         }
-        if (_smallArrays)
+        if (_shortInputs)
         {
             // Ask the actual quantified questions directly. A weakened
             // instance set cannot establish a counterexample. Keep safety
@@ -13294,7 +13303,7 @@ sealed partial class Proof
             if (error != null) return error;
             if (answers.Any(a => a.Value.Answer != "unsat" &&
                 (a.Value.Answer != "sat" || _obligations[a.Key].What is not ("returns false" or RepeatedScan))))
-                throw new Unsupported("inconclusive short array search");
+                throw new Unsupported("inconclusive short input search");
             dependencies = null;
         }
         else if (_pairIndices.Count > 0 && dependencies != null && !_s.MixedTheory)
@@ -13360,7 +13369,7 @@ sealed partial class Proof
                 // A failed local instance is only a hint. Try to reach a
                 // false return from entry before expanding the shared hints.
                 if (_inferredOrderState.Count != 0 && remaining.Any(i => _obligations[i].What == "returns false"))
-                    SearchShortArrays();
+                    SearchShortInputs();
                 // Share large sets of instances across push/pop. For nested
                 // induction, eliminate equalities before expanding products.
                 string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
@@ -13389,7 +13398,7 @@ sealed partial class Proof
                 // arbitrary scan head, try the complete spec from entry.
                 // Only a real counterexample can end the check here.
                 if (_inferredOrderState.Count != 0 && again.Any(i => _obligations[i].What == "returns false"))
-                    SearchShortArrays();
+                    SearchShortInputs();
                 string real = QuantifiedDefinitions(defs);
                 if (_quantifiedStringStore) hints = _s.QuantifierHints();
                 defs = real;
@@ -13460,6 +13469,8 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredIndexState) : null;
+        var reachesGroup = _groupCounts.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _groupCounts) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredOrderState) : null;
         Dictionary<int, string> exactFolds = new();
@@ -13535,7 +13546,7 @@ sealed partial class Proof
                 // Retry it from entry like any other dependent assertion.
                 bool scanMeasure = _inferredOrderMeasures.Contains((o.AtMethod, o.AtPc));
                 if (scanMeasure && o.What == "loop measure does not decrease")
-                    SearchShortArrays();
+                    SearchShortInputs();
                 // A guessed invariant can be too strong on entry or too weak
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
@@ -13548,6 +13559,12 @@ sealed partial class Proof
                 }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
+                if (reachesGroup?.Invoke(o) == true)
+                {
+                    SearchShortInputs();
+                    uncertain ??= "List.groupBy summary inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
                 if (usesOrderScan || reachesIndexScan?.Invoke(o) == true)
                 {
                     (_inferredFailureSites ??= []).Add((o.AtMethod, o.AtPc, o.What));

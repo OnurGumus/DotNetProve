@@ -182,19 +182,36 @@ length.
 
 ### Grouping
 
-Use `List.groupBy` when the prover can establish that the input has at
-most eight items. It runs the key function once per retained item in
-input order, including writes and exceptions. Groups appear in order of
-first occurrence. Each group keeps duplicates and the original order.
-For example, grouping `[3; 4; 3]` by parity and taking `List.map snd`
-gives `[[3; 3]; [4]]`.
+For up to eight candidates the prover executes the key function once
+per retained item in input order, including writes and exceptions.
+Groups appear in order of first occurrence. Each group keeps duplicates
+and the original order. For example, grouping `[3; 4; 3]` by parity and
+taking `List.map snd` gives `[[3; 3]; [4]]`.
 
 Keys can be integral values, Booleans, enums, packed F# struct records
 with same-width integer fields and generated equality, or supported
 reference tuples of those keys. Custom equality is unsupported.
-If the length bound is missing or the list has more than eight candidate
-positions after filtering, the check is skipped. The prover never drops
-the remaining elements to make a proof fit.
+
+For a list parameter of **arbitrary length**, use an identity key or
+read a field or tuple of fields directly from non-null F# records.
+The prover can check that the result is empty exactly when the input
+is empty, has at most as many groups as inputs, and retains the first
+input at the head of the first group. At arbitrary valid indices it
+can check that groups are nonempty, have distinct keys, and contain
+only members matching their key at grouping time. `List.map snd` keeps
+these group sizes and members available.
+
+These facts do not describe every position in every group. If they
+cannot establish a claim, the prover can retry a Boolean spec with
+short inputs to find a concrete counterexample. Only a failure can
+come from this retry. Otherwise the claim stays open. Larger literal
+lists and projections that may throw or write still require the exact
+model and can be skipped.
+
+For a helper returning a list of lists, use `Contract.Ensures` to
+describe the outer length and emptiness. A caller using that contract
+can rely on those facts. Reading an inner list through the contract is
+unsupported.
 
 ### Folds
 

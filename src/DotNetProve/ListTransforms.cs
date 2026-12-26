@@ -1,4 +1,5 @@
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 
 // The value is a reference or scalar captured at enumeration time.
 // Present records the predicate's result then, even if its inputs change.
@@ -25,6 +26,11 @@ sealed partial class Proof
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (body.ExceptionRegions.Length != 0) return null;
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: false);
+        // List.map snd over a symbolic grouping simply exposes its buckets.
+        if (list.Grouped && call.HasThis &&
+            code is [{ Code: ILOpCode.Ldarg_1 }, { Code: ILOpCode.Call or ILOpCode.Callvirt } get, { Code: ILOpCode.Ret }]
+            && TupleItem(world.Resolve(m, MetadataTokens.EntityHandle(get.Operand))) == 1)
+            return ListValue(new(list.Length, i => list.At(i).Items!.ElementAt(1)));
         if (types[0] == types[1] && code is [{ Code: ILOpCode.Ldarg_1 }, { Code: ILOpCode.Ret }])
             return ListValue(new(list.Length, list.At) { Records = list.Records });
         if (code is [{ Code: ILOpCode.Ldarg_0 }, { Code: ILOpCode.Ldfld } load, { Code: ILOpCode.Ret }]
@@ -53,7 +59,14 @@ sealed partial class Proof
             if (f.NoAlloc) throw new Unsupported("allocation in List.groupBy");
             // The limit is a proof obligation, never an input assumption.
             if (entries?.Count > ExactItems || entries == null && !ShortReduction(st, list.Length))
-                throw new Unsupported($"List.groupBy needs a proven length of at most {ExactItems}");
+            {
+                if (entries != null || list.Length.K != null)
+                    throw new Unsupported($"List.groupBy needs a proven length of at most {ExactItems}");
+                Val input = PopNumber(st), selector = PopNumber(st);
+                NumericGuard(st, _s.Not(Smt.NullOf(input)), "enumerates a null collection", f, pc);
+                if (st.Path.K != false) st.Stack.Add(SummarizeGrouping(selector, types, list, st));
+                return true;
+            }
             if (entries == null && list.Length.K == null)
             {
                 var bounded = new List<ListEntry>();

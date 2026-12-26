@@ -1,3 +1,20 @@
+ok   countBounds (nint 64): proved
+ok   firstKey (nint 64): proved
+ok   groupMember (nint 64): proved
+ok   keysDiffer (nint 64): proved
+ok   sameFields (nint 64): proved
+ok   wrongDistinctCount (nint 64): fails, as it must: returns false at LongGroups::wrongDistinctCount when xs = [0; 0]
+ok   unsafeKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   partition (nint 64): proved
+ok   partitionCount (nint 64): proved (with the contracts of LongGroups::partition)
+ok   partitionMember (nint 64): skipped, as it must: reading an inner list from a contracted result
+ok   effectfulKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   longInput (nint 64): proved
+ok   arbitraryKey (nint 64): proved
+ok   noInventedCounterexample (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at LongGroups::noInventedCounterexample
+ok   groupHead (nint 64): proved
+ok   keySnapshot (nint 64): proved
+ok   nullableInput (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
 ok   readRow (nint 64): proved
 ok   writeRow (nint 64): proved
 ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)
@@ -10,7 +27,7 @@ ok   tupleKey (nint 64): proved
 ok   groupOrder (nint 64): proved
 ok   copiedWrong (nint 64): fails, as it must: returns false at Grouping::copiedWrong
 ok   shortUnsafe (nint 64): fails, as it must: divides by zero at Grouping/gs@79-5::Invoke IL_0003
-ok   noTruncation (nint 64): skipped, as it must: List.groupBy needs a proven length of at most 8
+ok   noTruncation (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at Grouping::noTruncation
 ok   rowWrong (nint 64): fails, as it must: returns false at Grouping::rowWrong
 ok   sameIdentity (nint 64): skipped, as it must: comparing collection or option references
 ok   keepOther (nint 64): proved

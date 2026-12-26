@@ -11,6 +11,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
+    public bool Grouped { get; init; }
     public bool DirectRecords { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
@@ -120,6 +121,12 @@ sealed partial class Proof
             // the caller. Exclude only zero, preserving every other ID.
             return !input && nonNullElements ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
         }
+        // A contract may describe the outer length of a list of lists.
+        // A fresh result has no facts about the identities or contents of
+        // the inner lists, so never invent an element for the caller.
+        if (!input && IsFSharpList(item))
+            return ListValue(new(length, _ => throw new Unsupported("reading an inner list from a contracted result")))
+                with { Null = required ? null : _s.FreshBool(name + "_null") };
         if (!input && Primitive(item) == "String")
         {
             CheckElementName(item);

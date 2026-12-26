@@ -79,7 +79,7 @@ let shortUnsafe () =
     let gs = [4; 0] |> List.groupBy (fun n -> 20 / n)
     gs.Length > 0
 
-[<Prove; ProveFails("skipped: List.groupBy needs a proven length of at most 8")>]
+[<Prove; ProveFails("skipped: List.groupBy summary inconclusive")>]
 let noTruncation (xs: int list) =
     (xs |> List.groupBy (fun x -> x)).Length <= 8
 
