@@ -3857,19 +3857,27 @@ sealed partial class Proof
         _listStorage.Add((region, bytes, write));
     }
 
-    // Keep string builders out of the numeric list layout used for
-    // fields, arbitrary inputs and aliasing.
+    // Keep string and record builders out of the numeric list layout
+    // used for fields, arbitrary inputs and aliasing.
     string? BuilderElement(string element)
     {
+        if (RecordBuilderElement(element)) return element;
         if (element != "String") return ListElem(ListPrefix + element + ">");
         CheckElementName(element);
         return element;
     }
 
-    static int ListElementBytes(Slot element) => element.Kind == 't' ? StringIdBytes : element.Bits / 8;
+    static int ListElementBytes(Slot element) => element.Kind switch
+    {
+        't' => StringIdBytes,
+        'r' => sizeof(int),
+        _ => element.Bits / 8
+    };
 
     int ListStorageBytes(Slot element) =>
         StorageLayout.SequenceStride(nativeWidth, element.Kind, ScalarStorageBytes(element));
+
+    static Layout ListLayout(string type) => new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
 
     // A new empty list (new List<T>(), new List<T>(capacity)).
     Val NewList(State st, string elem, Val? capacity, Frame f, int pc)
@@ -3888,7 +3896,7 @@ sealed partial class Proof
         }
         if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
-        Layout l = LayoutOf(type);
+        Layout l = RecordBuilderElement(elem) ? ListLayout(type) : LayoutOf(type);
         if (_listCases == null && HasSymbolicAssumption && _s.LiteralTests.Count != 0 &&
             _machine == null && _concurrent == null && _indices.Count == 0 && IsStruct(SlotOf(elem)))
             _listCases = new(_regions.Count, ZeroMem(), _s.LiteralTests);
@@ -3957,8 +3965,9 @@ sealed partial class Proof
         if (strings && name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Clear" or "ToArray"))
             throw new Unsupported($"List<string>.{name}");
         Slot es = SlotOf(elemType);
+        bool records = es.Kind == 'r';
         // A search would need the element type's own equality.
-        if (IsStruct(es) && (view || name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Insert" or "RemoveAt" or "Clear")))
+        if ((records || IsStruct(es)) && (view || name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Insert" or "RemoveAt" or "Clear")))
             throw new Unsupported($"List<{TypeShort(elemType)}>.{name}");
         if (IsStruct(es) && _structReceiver is { } receiver && (elemType == receiver || Holds(LayoutOf(elemType), receiver)))
             throw new Unsupported("the struct receiver may be an element of a list");
@@ -3998,6 +4007,8 @@ sealed partial class Proof
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
+        if (records && !FreshRecordBuilder(k, elemType))
+            throw new Unsupported("an external list of records");
         UseArray(st, k, method, pc);
         if (key == "System.Collections.Generic.List`1::AsReadOnly()System.Collections.ObjectModel.ReadOnlyCollection`1<!0>")
         {
@@ -4007,7 +4018,8 @@ sealed partial class Proof
             stack.Add(new("read-only list", 0, null) { Items = ImmutableStack<Val>.Empty.Push(self) });
             return true;
         }
-        // String ids occupy four logical bytes, but the array stores references.
+        // String and object IDs use four logical bytes per reference.
+        // Allocation checks use the target pointer size.
         int storageBytes = ListStorageBytes(es);
         SpanV items = ListElements(st, k, e, name, storageBytes);
         Val count = items.Length;
@@ -4018,7 +4030,8 @@ sealed partial class Proof
             Allocates(st, "calls " + Short(key), f, pc);
         RefV ItemAt(Val i) => new(k, _s.Binary("bvadd", Smt.Const(4, 64), _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const((ulong)e, 64))));
         // StoreMem prepares numeric values for extraction, including narrow list elements.
-        Val Elem(Val v) => strings ? SequenceStringId(v, st, f) : v;
+        Val Elem(Val v) => strings ? SequenceStringId(v, st, f)
+            : records ? ObjectId(v) ?? throw new Unsupported("an unresolved record in a list") : v;
         void Check(Cond ok, string what)
         {
             Oblige(st, ok, what, method, pc);
@@ -4038,7 +4051,7 @@ sealed partial class Proof
             case "get_Item" when args.Length == 1:
                 Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
                 Val item = LoadMem(st.Mem, ItemAt(args[0]), e);
-                stack.Add(strings ? StringOf(item) : ReadScalar(item, es));
+                stack.Add(records ? BuilderRecord(item, elemType) : strings ? StringOf(item) : ReadScalar(item, es));
                 return true;
             case "set_Item" when args.Length == 2:
                 Check(_s.Compare("bvult", args[0], count), "indexes a list out of range");
@@ -9305,7 +9318,7 @@ sealed partial class Proof
         // A List<T> of numbers: its Count here, its elements after it in
         // its own memory (ListMember).
         if (ListElem(type) is not null)
-            return _layouts[type] = new(type, 4, false, [("Count", 0, new Slot(32, 32, true))]);
+            return _layouts[type] = ListLayout(type);
         if (type.StartsWith(NullableType + "<", StringComparison.Ordinal) && type.EndsWith('>'))
             return _layouts[type] = NullableLayout(type);
         if (StructTuple(type))
@@ -9692,6 +9705,11 @@ sealed partial class Proof
             CheckElementName("String");
             return new Slot(0, 0, false, 'Q') { Type = type };
         }
+        // A local can hold the exact builder created by newobj. No
+        // layout is provided for arbitrary incoming lists of records.
+        if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>') &&
+            ReferenceRecord(type[ListPrefix.Length..^1]))
+            return new Slot(0, 0, false, 'r') { Type = type };
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
         if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
@@ -11210,7 +11228,7 @@ sealed partial class Proof
                     Push(NewMonitorObject(callee, st));
                     Next(); return;
                 }
-                // A list of numbers or strings: empty.
+                // An empty list of numbers, strings or records.
                 if (key.StartsWith("System.Collections.Generic.List`1::.ctor(", StringComparison.Ordinal) && callee.TypeArgs.Length == 1
                     && BuilderElement(Subst(callee.TypeArgs[0], f.TypeArgs)) is string listElement && callee.Sig.ParameterTypes is [] or ["Int32"])
                 {
@@ -11308,7 +11326,7 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (SequenceCall(callee, methodArgs, st, f, pc))
+                if (RecordBuilderSnapshot(callee, methodArgs, st, f, pc) || SequenceCall(callee, methodArgs, st, f, pc))
                 {
                     if (st.Path.K != false) Next();
                     return;
@@ -11875,7 +11893,8 @@ sealed partial class Proof
                 {
                     // Different receivers give different interior addresses.
                     // Finish the nested read before merging their values.
-                    if (_s.RecordHead && IsStruct(slot) && ReadsFieldNext(m, r)) st.Resolved = true;
+                    if ((_s.RecordHead || _builderReads.Contains(l.Type)) && IsStruct(slot) && ReadsFieldNext(m, r))
+                        st.Resolved = true;
                     Push(new("ref", 0, null, Ref: field));
                 }
                 else if (v is null)
