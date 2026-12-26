@@ -2,6 +2,22 @@ ok   coverPoint (nint 64): proved
 ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
 ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)
 ok   missingPiece (nint 64): fails, as it must: indexes a list out of range at ListPartitions::missingPiece IL_0020 when steps = 1 (0x1)
+ok   optional (nint 64): proved
+ok   candidates (nint 64): proved
+ok   built (nint 64): proved
+ok   reuse (nint 64): proved
+ok   sharedTail (nint 64): skipped, as it must: copying a live F# list collector
+ok   reversed (nint 64): fails, as it must: returns false at ListComprehensions::reversed when x = 33554432 (0x2000000), y = -33554433 (0xFDFFFFFF)
+ok   wrongCandidate (nint 64): fails, as it must: returns false at ListComprehensions::wrongCandidate when a = { Size = { X = 0, Y = 0 }, Count = 1073741824 }, b = { Size = { X = 0, Y = 0 }, Count = 0 }
+ok   outputOrder (nint 64): proved
+ok   repeated (nint 64): proved
+ok   nullable (nint 64): proved
+ok   independent (nint 64): proved
+ok   narrow (nint 64): proved
+ok   wrongLength (nint 64): fails, as it must: returns false at ListComprehensions::wrongLength when p = false
+ok   allocation (nint 64): fails, as it must: allocates: yields an F# list element at ListComprehensions::allocation IL_0008 when n = 1073741824 (0x40000000)
+ok   loop (nint 64): skipped, as it must: an annotated loop changing an F# list collector
+ok   many (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.CompilerServices.ListCollector`1::AddMany(System.Collections.Generic.IEnumerable`1<!0>)Void, not in the assemblies given
 ok   scaleOrder (nint 64): proved
 ok   scaleAgreement (nint 64): proved
 ok   scaleRoundoff (nint 64): fails, as it must: returns false at ScanAndRatio::scaleRoundoff when n = 55 (0x37), d = 100 (0x64), t = 55 (0x37)

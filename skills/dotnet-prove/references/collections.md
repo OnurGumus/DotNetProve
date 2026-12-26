@@ -176,6 +176,13 @@ new scalar value when the caller needs it.
 
 ## Lists and transformations
 
+For [conditional yields](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#conditional-yields),
+check length and order, including the path where every condition is false.
+Local F# `ListCollector.Add` and `Close` support integral values and
+supported reference records. Check record identity with
+`System.Object.ReferenceEquals`. Copies after an add and before closing,
+bulk operations and collector updates in inductive loops remain unsupported.
+
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
 `annotations/Prove.fs`. State the expected rule independently with a
