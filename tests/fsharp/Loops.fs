@@ -154,3 +154,45 @@ let flipZero (n: int) =
         Prove.Decreases(int64 i)
         x <- -x
     x = 0.0
+
+// The algorithm-specific equality needs a proof. The unit counter
+// supplies its own range and termination measure.
+[<Prove; NoOverflow>]
+let implicitCounter (n: int) =
+    Prove.Assume(n >= 0)
+    let mutable i = 0
+    let mutable total = 0
+    while i < n do
+        Prove.Invariant((total = i))
+        total <- total + 1
+        i <- i + 1
+    total = n
+
+[<ProveFails("loop measure does not decrease")>]
+let implicitCountdownStuck (n: int) =
+    Prove.Assume((n = 1))
+    let mutable i = n
+    while i > 0 do
+        Prove.Invariant(i >= 0)
+        if i > 1 then i <- i - 1
+    true
+
+// A mismatch changes the flag and exits without advancing a valid
+// prefix. Check the result on that path as well as ordinary exhaustion.
+let private sameText (a: string) (b: string) =
+    let mutable same = true
+    let mutable i = 0
+    while same && i < a.Length do
+        if a[i] <> b[i] then same <- false
+        i <- i + 1
+    same
+
+[<Prove; NoThrow; NoOverflow>]
+let guardedComparison (a: string) (b: string) =
+    Prove.Assume(a.Length = b.Length)
+    sameText a b = Contract.ForAll(0, a.Length, fun i -> a[i] = b[i])
+
+[<ProveFails("returns false")>]
+let guardedMismatch (a: string) (b: string) =
+    Prove.Assume(a.Length = 1 && b.Length = 1 && a[0] <> b[0])
+    sameText a b

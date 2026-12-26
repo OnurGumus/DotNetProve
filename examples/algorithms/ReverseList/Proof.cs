@@ -1,6 +1,9 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Checks node identities and their exact order, even when values repeat.</summary>
+    /// <remarks>Take the snapshot before rewiring. Following the old head
+    /// afterwards would show only the new tail.</remarks>
     [Prove, NoThrow]
     static bool ReversesNodes(ListNode? head)
     {

@@ -41,6 +41,9 @@ sealed partial class Proof
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
         public Inference? Inferred { get; init; }
+        public int GuardSlot { get; init; } = -1;
+        public int CounterBranch { get; init; } = -1;
+        public int CountdownLocal { get; init; } = -1;
         public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
         public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
@@ -99,6 +102,20 @@ sealed partial class Proof
         return ins;
     }
 
+    // F# sequence points can leave nops and forward branches to
+    // the next operation. Ignore these only for candidate selection.
+    // Never skip a test or header, or redirect an edge into a loop.
+    static void TrimFallthrough(List<Instruction> body, int end)
+    {
+        for (int j = body.Count - 1; j >= 0; j--)
+        {
+            var x = body[j];
+            if (x.Code == ILOpCode.Nop || x.Code is ILOpCode.Br or ILOpCode.Br_s &&
+                (x.Target == x.End || x.Target == (j + 1 < body.Count ? body[j + 1].Pc : end)))
+                body.RemoveAt(j);
+        }
+    }
+
     Dictionary<int, Loop> ReadLoops(Frame f)
     {
         var m = f.Method.M;
@@ -132,9 +149,22 @@ sealed partial class Proof
             }
             else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc))
                 throw new Unsupported("Prove.Invariant needs a separate loop condition");
-            var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < test)
-                ?? throw new Unsupported("a loop invariant without Prove.Decreases");
-            var loop = new Loop(jump.End, measure, test, back.End, rangeGuard);
+            // A nested loop's measure cannot close the parent's annotations.
+            int limit = ins.Where(x => x.Pc < test && x.Target > mark.Pc && x.Target < x.Pc)
+                .Select(x => x.Target).DefaultIfEmpty(test).Min();
+            var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < limit);
+            int counterBranch = -1, countdown = -1;
+            if (measure == null)
+            {
+                if (rangeGuard >= 0 || !CountedLoop(f, ins, before, back, out countdown))
+                    throw new Unsupported("a loop invariant without Prove.Decreases");
+                int end = ins.Last(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies).End;
+                // Leave every body instruction in the induction step.
+                measure = new(end, end, ILOpCode.Nop, 0, null, -1);
+                counterBranch = back.Pc;
+            }
+            var loop = new Loop(jump.End, measure, test, back.End, rangeGuard)
+                { CounterBranch = counterBranch, CountdownLocal = countdown };
             int entry = rangeGuard >= 0 ? rangeGuard : jump.Pc;
             if (parent is not null && ControlFlow.OverlapsParent(entry, loop.Exit, parent.Measure.End, parent.Test, parent.Exit))
                 throw new Unsupported("overlapping loop invariants");
@@ -180,7 +210,7 @@ sealed partial class Proof
                         }
                         part = x.End;
                     }
-                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !PureAnnotation(m, x))
+                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !ReadOnlyLoopExpression(m, x))
                         throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
                     continue;
                 }
@@ -198,7 +228,7 @@ sealed partial class Proof
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
-                if (x.Pc >= loop.Test && !PureAnnotation(m, x) && !TestTemporary(f, ins, loop, x))
+                if (x.Pc >= loop.Test && !ReadOnlyLoopExpression(m, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
                 if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit))
                     throw new Unsupported("an additional back edge or jump into the loop test");
@@ -245,14 +275,16 @@ sealed partial class Proof
         }
     }
 
-    // A tuple swap can spill an element address to a ref local. Its value
-    // needn't cross a loop cut if every read, even after the loop, follows
-    // a store in the same basic block. Still execute the stores and loads
-    // normally, including all memory, bounds and frame checks.
+    // A tuple swap can spill an element address, and a span member call
+    // can spill its receiver. Neither slot carries state across a loop cut
+    // if every use in the method follows a store in the same basic block.
+    // Count ldloca as a use of the span. The interpreter consumes its
+    // address as a receiver, and ReadLoops still rejects initobj and
+    // in-place constructors. All bounds, memory and frame checks still run.
     static HashSet<int> TemporaryRefs(Frame f, List<Instruction> code)
     {
         var candidates = Enumerable.Range(0, f.LocalSlots.Length)
-            .Where(i => f.LocalSlots[i] is { Kind: 'r', Type: null }).ToHashSet();
+            .Where(i => f.LocalSlots[i] is { Kind: 'r' or 'S', Type: null }).ToHashSet();
         if (candidates.Count == 0) return candidates;
         var targets = code.Where(x => x.Target >= 0).Select(x => x.Target).ToHashSet();
         var assigned = new HashSet<int>();
@@ -261,7 +293,8 @@ sealed partial class Proof
             if (targets.Contains(x.Pc) || x.Code.IsBranch()) assigned.Clear();
             if (!candidates.Contains(x.Local)) continue;
             if (x.StoresLocal) assigned.Add(x.Local);
-            else if (!x.LoadsLocal || !assigned.Contains(x.Local)) candidates.Remove(x.Local);
+            else if (!assigned.Contains(x.Local) || (!x.LoadsLocal && f.LocalSlots[x.Local].Kind != 'S'))
+                candidates.Remove(x.Local);
         }
         return candidates;
     }
@@ -326,6 +359,23 @@ sealed partial class Proof
             && !code.Any(x => ControlFlow.ObservesTestLocal(x.Pc, x.Target, x.Local == store.Local, store.Pc, load.Pc, branch.Pc));
     }
 
+    // Explicit loops execute these expressions through Step, which checks
+    // overflow on every evaluation. Keep the scan recognizers' subset separate.
+    bool ReadOnlyLoopExpression(Module m, Instruction x)
+    {
+        // Abs is read-only but can throw. Step still checks MinValue each
+        // time it evaluates the annotation or the loop condition.
+        if (x.Code == ILOpCode.Call && x.Call?.StartsWith("System.Math::", StringComparison.Ordinal) == true && !UsesZeroCore())
+        {
+            var callee = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+            if (callee.HasThis || callee.Key is not (SignedBigMul or UnsignedBigMul) &&
+                !ScalarLayout.AbsoluteInteger(callee.Key, callee.ReferencedAssembly ?? "")) return false;
+            RequireFrameworkMember(callee);
+            return true;
+        }
+        return x.Code is >= ILOpCode.Add_ovf and <= ILOpCode.Sub_ovf_un || PureAnnotation(m, x);
+    }
+
     bool PureAnnotation(Module m, Instruction x)
     {
         if (x.Code is ILOpCode.Call or ILOpCode.Callvirt &&
@@ -355,7 +405,7 @@ sealed partial class Proof
         int? inferredDestination = loop.Inferred?.Destination;
         int? dictionary = loop.Inferred?.DictionaryDestination;
         WriteFrame? writes = null;
-        if (loop.Frames.Count != 0 || inferredDestination != null || dictionary != null)
+        if (loop.Frames.Count != 0 || inferredDestination != null || dictionary != null || loop.Inferred?.ReadOnly == true)
             writes = new WriteFrame(initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true)
             {
                 Receiver = dictionary is int map ? initial.Locals[map].Table!.Region : -1
@@ -363,7 +413,7 @@ sealed partial class Proof
         if (inferredDestination is int argument)
         {
             // Check every write against the candidate destination segment.
-            var destination = initial.Args[argument];
+            var destination = loop.Inferred!.LocalDestination ? initial.Locals[argument] : initial.Args[argument];
             initial.Stack.AddRange([destination, Smt.Const(0, 32), destination.Span!.Length]);
             DeclareSegment(writes!, initial, f, loop.Cut);
         }
@@ -376,7 +426,15 @@ sealed partial class Proof
         {
             // Keep entry locals and memory. The second step can use a
             // cursor or an element established by the first step.
-            Header(initial.Fork(loop.Header, initial.Path), true, null, 2);
+            // Allow two iterations and the final test for a window departure,
+            // a move across a gap, or two inward steps on three entries.
+            bool twoSteps = HasTextScan || _windowScan != null || _prefixCounts.Count != 0 ||
+                _fullCounts.Count != 0 || _sliceCounts.Count != 0 || _pairExtremum != null || _prefixMatches != null;
+            // Three steps can reuse an updated older value in a recurrence
+            // or extend a pair with a third item. Include the final test too.
+            // A three-element pair scan visits three rows, including the empty last row.
+            bool threeSteps = _rollingTrial || _pairExtremum != null && loop.Children.Count != 0;
+            Header(initial.Fork(loop.Header, initial.Path), true, null, threeSteps ? 4 : twoSteps ? 3 : 2);
             if (writes is not null) _frames.Pop();
             return;
         }
@@ -449,6 +507,28 @@ sealed partial class Proof
                 Continue(head, inferred.Generate(facts));
                 return;
             }
+            if (loop.CounterBranch >= 0)
+            {
+                // Evaluate the actual read-only test operands before the
+                // written invariants, including on entry and on the last test.
+                head.Pc = loop.Test;
+                Walk(head, loop.CounterBranch, null, test =>
+                {
+                    if (test.Pc != loop.CounterBranch || test.Stack is not
+                        [{ Width: 32, Number: NumberKind.Bits } index, { Width: 32, Number: NumberKind.Bits } bound])
+                        throw new Unsupported("an invalid counted loop test");
+                    test.Stack.Clear();
+                    var facts = new LoopFacts(this, f, initial, test, loop.Cut, check, beforeStep);
+                    Val remaining = CounterFacts(facts, index, bound, loop.CountdownLocal);
+                    test.Pc = loop.Header;
+                    Walk(test, loop.Measure.Pc, check, end =>
+                    {
+                        if (end.Stack.Count != 0) throw new Unsupported("an invalid counted loop header");
+                        Continue(end, remaining);
+                    });
+                });
+                return;
+            }
             Walk(head, loop.Measure.Pc, check, end =>
             {
                 if (end.Stack.Count != 1 || end.Stack[0].Width != 64)
@@ -474,7 +554,11 @@ sealed partial class Proof
                     Walk(end, loop.Exit, null, next =>
                     {
                         if (next.Pc == loop.Header) Iteration(next, measure, steps);
-                        else exit(next);
+                        else
+                        {
+                            if (next.Pc == loop.Exit && _loopPrefixSites == null) loop.Inferred?.OnExit?.Invoke(next);
+                            exit(next);
+                        }
                     });
                 }
             }
@@ -486,7 +570,23 @@ sealed partial class Proof
             next.Pc = loop.Measure.End;
             Walk(next, loop.Test, null, tail =>
             {
-                if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
+                // A changed search flag may end the scan without preserving
+                // the prefix invariant. Execute the actual read-only guard
+                // and require preservation on every edge back to the body.
+                if (tail.Pc == loop.Cut && loop.GuardSlot >= 0)
+                {
+                    int slot = loop.GuardSlot;
+                    Cond changed = _s.Not(_s.Compare("=", tail.Locals[slot], initial.Locals[slot]));
+                    if (changed.K != true)
+                        Header(tail.Fork(loop.Cut, _s.And(tail.Path, _s.Not(changed))), false, measure, steps - 1);
+                    if (changed.K != false)
+                        Walk(tail.Fork(loop.Test, _s.And(tail.Path, changed)), loop.Exit, null, tested =>
+                        {
+                            if (tested.Pc == loop.Exit) exit(tested);
+                            else Oblige(tested, Cond.False, "search continues after changing its flag", f.Method, loop.Test);
+                        });
+                }
+                else if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
                 else exit(tail); // break or the last iteration of an inclusive range
             });
         }

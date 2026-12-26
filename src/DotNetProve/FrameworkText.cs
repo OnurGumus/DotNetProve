@@ -4,6 +4,61 @@ using System.Reflection.Metadata;
 // or vector instructions. Each rule states exactly what .NET returns.
 sealed partial class Proof
 {
+    // A slice can begin in the middle of its source. Read each branch at
+    // its own offset and select length and bytes with the same condition.
+    Val JoinStringText(Cond chooseLeft, SpanV left, SpanV right)
+    {
+        if (!_stringMem.Contains(left.Mem) || !_stringMem.Contains(right.Mem))
+            throw new Unsupported("joining text outside immutable string storage");
+        string Read(SpanV text) => $"({_constantMem[text.Mem]} (bvadd {text.Start.Smt} a))";
+        string bytes = _s.MemFn($"(ite {chooseLeft.Smt} {Read(left)} {Read(right)})");
+        return StringFromBytes("a string chosen by a branch", _s.Ite(chooseLeft, left.Length, right.Length), bytes);
+    }
+
+    // Each memory version is an immutable SMT function. Capture the current
+    // version in a separate string region so later stores through any alias
+    // of the array cannot change the text.
+    Val StringFromChars(Val array, Val? start, Val? requested, State st, Frame f, int pc)
+    {
+        Cond isNull = Smt.NullOf(array);
+        // Only the single-argument constructor accepts a null array.
+        if (start != null)
+            StringThrows(st, _s.Not(isNull), "copies a string from a null character array", f, pc,
+                "System.ArgumentNullException");
+        if (isNull.K == true) return LiteralString("");
+        if (WholeArray(array) is not int region || _regions[region].ArrayOf != "Char")
+            throw new Unsupported("String(char[]) requires a character array");
+        if (_inInvariant > 0)
+            throw new Unsupported("reading array contents in an object invariant");
+        Val count = ReadArrayLength(st, array, f, pc, isNull);
+        Val length = requested ?? _s.Ite(isNull, Smt.Const(0, 32), count);
+        if (start != null)
+        {
+            // Check the remainder instead of adding two potentially large indices.
+            Cond fits = _s.And(_s.Compare("bvule", start, count),
+                _s.Compare("bvule", length, _s.Binary("bvsub", count, start)));
+            StringThrows(st, fits, "copies a string outside the character array", f, pc,
+                "System.ArgumentOutOfRangeException");
+        }
+        if (length.K == 0) return LiteralString("");
+        Allocates(st, "new System.String", f, pc, _s.Not(_s.NonZero(length)));
+        StringThrows(st, _s.Compare("bvule", length, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32)),
+            "makes a string longer than .NET allows", f, pc);
+        string bytes = MemoryVersion(st.Mem, region);
+        if (start != null && start.K != 0)
+            bytes = _s.MemFn($"({bytes} (bvadd {ScaledBytes(start, 2).Smt} a))");
+        return StringFromBytes("a string copied from a character array", length, bytes);
+    }
+
+    Val StringFromBytes(string description, Val length, string bytes, Val? id = null)
+    {
+        int region = _regions.Count;
+        _regions.Add(new(description, ScaledBytes(length, 2)));
+        _constantMem[region] = bytes;
+        _stringMem.Add(region);
+        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), length, 2, id));
+    }
+
     // Char.IsWhiteSpace, and the first of each ten digits Char.IsDigit
     // accepts. Neither set has changed since .NET Core 3.0.
     static readonly (int From, int To)[] WhiteSpace =
@@ -22,6 +77,7 @@ sealed partial class Proof
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
+        or "System.String::ToCharArray()Char[]"
         or "System.String::StartsWith(Char)Boolean" or "System.String::EndsWith(Char)Boolean" or "System.String::Contains(Char)Boolean"
         or "System.String::Contains(String)Boolean" or "System.String::Contains(String,System.StringComparison)Boolean"
         or "System.String::StartsWith(String,System.StringComparison)Boolean" or "System.String::EndsWith(String,System.StringComparison)Boolean"
@@ -75,6 +131,38 @@ sealed partial class Proof
     // The text of a whole literal, for an answer without any formula.
     string? LiteralText(Val v) => v.Span is { } s && _texts.TryGetValue(s.Mem, out string? text)
         && s.Start.K == 0 && s.Length.K == (ulong)text.Length ? text : null;
+
+    // Search a half-open interval. LastIndexOf includes its starting
+    // character and returns -1 on empty strings even for an invalid start.
+    Val CharacterIndex(SpanV text, Val needle, Val? start, bool backward, State st, Frame f, int pc)
+    {
+        Val lo = ZeroIndex, hi = text.Length;
+        if (start != null)
+        {
+            Cond empty = _s.Not(_s.NonZero(text.Length));
+            Cond valid = backward ? _s.Or(empty, _s.Compare("bvult", start, text.Length)) :
+                _s.Compare("bvule", start, text.Length);
+            StringThrows(st, valid, backward ? "starts LastIndexOf out of range" : "starts IndexOf out of range",
+                f, pc, "System.ArgumentOutOfRangeException");
+            if (backward) hi = _s.Ite(empty, ZeroIndex, _s.Binary("bvadd", start, OneIndex));
+            else lo = start;
+        }
+
+        Val result = _s.Fresh($"char_index{_sameSpans++}", 32);
+        Cond missing = _s.Compare("=", result, Smt.Const(uint.MaxValue, 32));
+        Cond Matches(Val i) => _s.Compare("=", ElementOf(st, text, i), needle);
+        Cond hit = _s.And(_s.Compare("bvule", lo, result),
+            _s.And(_s.Compare("bvult", result, hi), Matches(result)));
+        // On a miss both directions exclude a match in the entire interval.
+        if (backward) lo = _s.Binary("bvadd", result, OneIndex);
+        else hi = _s.Ite(missing, text.Length, result);
+        Cond nearest = Quantify(lo, hi, st, f, false, false, (i, _) => _s.Not(Matches(i)));
+        Cond search = _s.And(_s.Or(missing, hit), nearest);
+        st.Path = _s.And(st.Path, search);
+        if (start != null && f.Method == _self && _constructing == 0)
+            ObserveSearch(text, needle, start, backward, backward ? lo : hi, search, st);
+        return result;
+    }
 
     // Does every character from lo up to hi pass? One by one when the
     // range is known and short, otherwise with a quantifier.
@@ -167,6 +255,15 @@ sealed partial class Proof
             return true;
         }
         SpanV text = Text(self, name);
+        if (name == "ToCharArray")
+        {
+            // Strings fit within Array.MaxLength. Copy the selected UTF-16
+            // range into separate mutable storage, including a slice's offset.
+            Allocates(st, "calls System.String::ToCharArray", f, pc, _s.Not(_s.NonZero(text.Length)));
+            CheckPayload(st, text.Length, text.ElemBytes, f.Method, pc);
+            stack.Add(ArrayOfSpan(st, text, "Char"));
+            return true;
+        }
         if (name.StartsWith("Trim", StringComparison.Ordinal))
         {
             stack.Add(Trimmed(self, text, name, args is [var trim] ? _s.Resize(trim, 16, false) : null, st, f, pc));

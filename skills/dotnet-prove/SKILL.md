@@ -1,19 +1,19 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
-  Code Contracts, Requires, Ensures, object
-  and interface invariants, NoThrow, Throws, MustThrow, NoOverflow, purity,
-  determinism, allocation, ownership,
-  Owned, Borrowed, BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership, scoped spans, ScopedRef, NoEscape, Zero temporary
-  scopes, async loops, queue counts, async preconditions, awaited request helpers,
-  arena lifetimes, use after move, stale views, business rules, decision tables, workflow histories, C# 15 unions,
-  concurrency, async races, deadlocks, Zero exception handling, collections,
-  linked lists, trees, tries, grids, F# records, unions, active patterns, Choice, higher-order functions, callback purity,
-  composition, partial application, list pipelines, folds, closures,
-  computation expressions, FsToolkit.ErrorHandling taskResult and asyncResult,
-  contract discovery and inference, equivalence, workflow reachability,
-  opaque deterministic calls, mutation testing, MCP and failed, missing or skipped proofs.
+  Write, review or debug C# and F# with DotNetProve. Use for counterexamples, Code
+  Contracts, Requires, Ensures, object and interface invariants, NoThrow, Throws,
+  MustThrow, NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
+  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership, scoped
+  spans, ScopedRef, NoEscape, Zero scopes and exceptions, arena lifetimes, use after
+  move, stale views, business rules, decision tables, workflow histories,
+  concurrency, async loops, queue counts, awaits, races, deadlocks, collections,
+  algorithm proofs, loop inference, sliding windows, linked lists, trees, tries,
+  grids, C# unions, F# records, unions, active patterns, Choice, callback purity,
+  higher-order functions, composition, partial application, list pipelines, folds,
+  closures, computation expressions, FsToolkit.ErrorHandling taskResult and
+  asyncResult, contract discovery and inference, equivalence, reachability, opaque
+  calls, mutation testing, MCP and failed, missing or skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -131,7 +131,7 @@ Read the reference for the task before selecting a specialized check.
 | Verify a policy, decision table or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup, exception promotion failure or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
-| Verify bounds or induction over loops, recursion, linked structures, trees, tries or grids | [Prove.UpTo, invariants and data structures](references/algorithms.md) |
+| Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, trees, tries or grids | [Algorithm proofs and data structures](references/algorithms.md) |
 | Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, dictionaries or sets, or use text, dates and IDs | [Collections and F# patterns](references/collections.md) |
 | Investigate shared state, async races or deadlocks | [ConcurrentProve and ConcurrentAsync](references/concurrency.md) |
 

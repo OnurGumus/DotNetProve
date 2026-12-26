@@ -43,6 +43,109 @@ public static class Loops
     }
 }
 
+public static class CountedLoops
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool CountDownByTwo(int n)
+    {
+        Prove.Assume(n >= 0);
+        int remaining = n;
+        while (remaining > 0)
+        {
+            Prove.Invariant(remaining >= -1);
+            remaining -= 2;
+        }
+        return remaining <= n && (remaining == 0 || remaining == -1);
+    }
+
+    [ProveFails("loop measure does not decrease")]
+    static void StalledCountdown(int n, bool stall)
+    {
+        int remaining = n;
+        while (remaining > 0)
+        {
+            Prove.Invariant(remaining <= n);
+            if (!stall) remaining--;
+        }
+    }
+
+    [ProveFails("returns false")]
+    static bool CountdownCanPassZero()
+    {
+        int remaining = 1;
+        while (remaining > 0)
+        {
+            Prove.Invariant(remaining >= -1);
+            remaining -= 2;
+        }
+        return remaining == 0;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountIfPositive(int n)
+    {
+        int count = 0;
+        for (int i = 0; i < n; i++)
+        {
+            Prove.Invariant(count == i);
+            count++;
+        }
+        return count == (n < 0 ? 0 : n);
+    }
+
+    [ProveFails("loop measure does not decrease")]
+    static void StalledCounter()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            Prove.Invariant(i >= 0);
+            i--;
+        }
+    }
+
+    [ProveFails("loop invariant is not preserved")]
+    static void WrongPrefix()
+    {
+        int count = 0;
+        for (int i = 0; i < 5; i++)
+        {
+            Prove.Invariant(count == i);
+            count += 2;
+        }
+    }
+
+    static void Fill(int[] values, int x)
+    {
+        for (int i = 0; i < values.Length; i++) values[i] = x;
+    }
+
+    [Prove, NoThrow]
+    static bool FullPrefix(int[] a, int k, int x)
+    {
+        Prove.Assume(a != null && 0 <= k && k < a.Length);
+        Fill(a, x);
+        return a[k] == x;
+    }
+
+    [Prove, NoThrow]
+    static bool MappedFlags(int[] a, int k, int threshold)
+    {
+        Prove.Assume(a != null && 0 <= k && k < a.Length);
+        var flags = new bool[a.Length];
+        for (int i = 0; i < a.Length; i++) flags[i] = a[i] >= threshold;
+        return flags[k] == (a[k] >= threshold);
+    }
+
+    [ProveFails("returns false")]
+    static bool MissedTie(int[] a)
+    {
+        Prove.Assume(a != null && a.Length == 1 && a[0] == 0);
+        var flags = new bool[a.Length];
+        for (int i = 0; i < a.Length; i++) flags[i] = a[i] > 0;
+        return flags[0] == (a[0] >= 0);
+    }
+}
+
 public static class LoopChecks
 {
     [ProveFails("loop invariant fails on entry")]
@@ -391,5 +494,209 @@ public static class LoopReferences
             n--;
         }
         return true;
+    }
+}
+
+public static class CheckedLoopExpressions
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool PreviousPlot(int n)
+    {
+        Prove.Assume(1 <= n && n <= 20000);
+        int i = 0;
+        while (checked(i + 1) <= n)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Invariant(checked(i - 1) >= -1);
+            Prove.Decreases(checked(n - i));
+            i++;
+        }
+        return i == n;
+    }
+
+    [ProveFails("overflows (checked arithmetic)")]
+    static void UnsignedPreviousPlot()
+    {
+        uint i = 0;
+        while (i < 2)
+        {
+            Prove.Invariant(i <= 2);
+            Prove.Invariant(checked(i - 1u) < 2);
+            Prove.Decreases(2 - (int)i);
+            i++;
+        }
+    }
+
+    [ProveFails("overflows (checked arithmetic)")]
+    static void OverflowOnNextIteration()
+    {
+        int i = 0;
+        while (i < 2)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Invariant(checked(i + int.MaxValue) > 0);
+            Prove.Decreases(2 - i);
+            i++;
+        }
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool AbsoluteDistance(int x)
+    {
+        Prove.Assume(-10 <= x && x <= 10);
+        int i = 0;
+        while (i < System.Math.Abs(x))
+        {
+            Prove.Invariant(0 <= i && i <= System.Math.Abs((long)x));
+            Prove.Decreases(System.Math.Abs(x) - i);
+            i++;
+        }
+        return i == (x < 0 ? -x : x);
+    }
+
+    [NoThrow, ProveFails("Math.Abs of MinValue")]
+    static void AbsoluteMinimum(int x)
+    {
+        Prove.Assume(x == int.MinValue);
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Invariant(System.Math.Abs(x) >= 0);
+            Prove.Decreases(2 - i);
+        }
+    }
+
+    [ProveFails("overflows (checked arithmetic)")]
+    static void OverflowInTest(int n)
+    {
+        Prove.Assume(n == int.MaxValue);
+        int i = 0;
+        while (i < checked(2 * n))
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Decreases(n - i);
+            i++;
+        }
+    }
+}
+
+public static class DictionaryLoopCoverage
+{
+    // No array in the short reachability trial can enter the body.
+    // The full check must still find a legal input and check the loop.
+    [Prove, NoThrow]
+    static bool LongerThanSample(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 5);
+        Prove.Assume(Contract.ForAll(0, values.Length, i => values[i] >= 0));
+        var last = new System.Collections.Generic.Dictionary<int, int>();
+        for (int i = 0; i < values.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= values.Length);
+            Prove.Invariant(last.Count <= i);
+            Prove.Decreases(values.Length - i);
+            last[values[i]] = i;
+        }
+        return last.Count <= values.Length;
+    }
+}
+
+public static class ProductLoops
+{
+    // The two upper bounds need 17 and 14 bits. A product can therefore
+    // use all 31 non-sign bits, even when neither factor is a constant.
+    [Prove, NoThrow, NoOverflow]
+    static bool OrderedProducts(int x, int y, int u, int v)
+    {
+        Prove.Assume(0 <= x && x <= u && u < 131072 && 0 <= y && y <= v && v < 16384);
+        int result = 0;
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Invariant(i == 0 || result >= x * y);
+            Prove.Decreases(2 - i);
+            result = u * v;
+        }
+        return result >= x * y;
+    }
+
+    // Increasing the other factor reverses the comparison for a negative multiplier.
+    [ProveFails("returns false"), NoOverflow]
+    static bool NegativeMultiplier(int x, int y, int z)
+    {
+        Prove.Assume(x == -2 && y == 3 && z == 4);
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Decreases(2 - i);
+            if (x * y > x * z) return false;
+        }
+        return true;
+    }
+
+    // One bit beyond the signed range. Ordering the factors alone
+    // must never discharge either the overflow or the false comparison.
+    [ProveFails("overflows (unchecked mul|returns false"), NoOverflow]
+    static bool WrappedProductOrder(int x, int y, int z)
+    {
+        Prove.Assume(x == 65536 && y == 32767 && z == 32768);
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Decreases(2 - i);
+            if (x * y > x * z) return false;
+        }
+        return true;
+    }
+
+    // Both widths occur in one loop. Equal factors give equal products
+    // even if the previous results were stored in different locations.
+    [Prove, NoThrow]
+    static bool StoredProducts(int[] xs, int k, int factor)
+    {
+        Prove.Assume(xs != null && 0 <= k && k < xs.Length && xs.Length <= 100000);
+        var narrow = new int[xs.Length];
+        var wide = new long[xs.Length];
+        for (int i = 0; i < xs.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= xs.Length);
+            Prove.Invariant(i <= k || narrow[k] == unchecked(xs[k] * factor));
+            Prove.Invariant(i <= k || wide[k] == System.Math.BigMul(xs[k], factor));
+            Prove.Modifies(narrow, 0, narrow.Length);
+            Prove.Modifies(wide, 0, wide.Length);
+            Prove.Decreases(xs.Length - i);
+            narrow[i] = unchecked(xs[i] * factor);
+            wide[i] = System.Math.BigMul(xs[i], factor);
+        }
+        return narrow[k] == unchecked(xs[k] * factor) && wide[k] == System.Math.BigMul(xs[k], factor);
+    }
+
+    // An arbitrary function could take any value at (3, 5). These checks
+    // need actual multiplication, including for the reported counterexample.
+    [Prove]
+    static bool NeedsArithmetic(int x, int y, int n)
+    {
+        Prove.Assume(x == 3 && y == 5 && 1 <= n && n <= 10);
+        int result = 0;
+        for (int i = 0; i < n; i++)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Invariant(i == 0 || result == 15);
+            Prove.Decreases(n - i);
+            result = x * y;
+        }
+        return result == 15;
+    }
+
+    [ProveFails("overflows (checked arithmetic)")]
+    static void CheckedProductOverflow(int x, int y)
+    {
+        Prove.Assume(x == 65536 && y == 65536);
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Decreases(2 - i);
+            _ = checked(x * y);
+        }
     }
 }

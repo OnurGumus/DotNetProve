@@ -1,5 +1,29 @@
 # Loops and data structures
 
+## F# algorithm proofs
+
+From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.
+Drop the problem name to run all [F# walkthroughs](https://onurgumus.github.io/DotNetProve/leetcode/#run-the-f-collection).
+Omit `--fsharp` to run a named C# example. Both languages use the same
+runtime cases. Check each named claim at 32 and 64 bits independently.
+For another project, follow the [F# setup](fsharp.md) and use the prover
+and annotations from the same version.
+
+- **Counted loops.** Try an optimized `while i < values.Length do` with
+  `i` starting at zero and `i <- i + 1` at the end. For a supported scan
+  the prover can infer the prefix property. If you need a written invariant,
+  try just the algorithm-specific fact first. The prover can infer the
+  [range and decreasing measure](https://onurgumus.github.io/DotNetProve/topics/loops.html#f-loop-annotations).
+- **Early exits.** For a search like [Increasing Triplet](https://onurgumus.github.io/DotNetProve/leetcode/increasing-triplet-subsequence.html),
+  try `while not found && i < nums.Length do`. On a flag change the prover
+  checks that the compiled guard exits. Check the returned answer on that
+  path as well as exhaustion. Try a mismatch on the first or last item.
+- **Reference helpers.** When a proof builds a table before a rolling scan,
+  keep the helper separate with `[<MethodImpl(MethodImplOptions.NoInlining)>]`
+  from `System.Runtime.CompilerServices`. Prove the table recurrence and
+  compare the solution with the final entry. A failed inference or skipped
+  helper leaves the claim open.
+
 ## Bounds and induction
 
 For loops and recursion, distinguish an explicit input bound from induction.
@@ -12,6 +36,42 @@ snapshots or another measure. F# list parameters keep the list rules.
 
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
+
+For [counted C# loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#counted-loops),
+try optimized code without markers for a simple `int[]` fill or a
+same-index assignment from an `int[]` to a fresh `bool[]` or `int[]`.
+For a local `char[]` filled from strings, try a loop over `output.Length`
+with `output[i]` assigned on each branch. Check the character rule
+independently on the returned string. For `for (int i = 0; i < limit; i++)`,
+try just the algorithm-specific invariants and any necessary write ranges.
+The prover can check the counter range and remaining distance itself.
+For a local `int` tested with `i > 0`, try a written invariant without
+`Prove.Decreases`. The prover checks the entry upper bound and a strict
+decrease on every back edge, including branches with different strides.
+State the lower bound you need at exit. A step can cross zero.
+For compound tests or an unsupported loop shape, supply
+both the range invariant and `Prove.Decreases` explicitly.
+
+For [rolling prefix totals](https://onurgumus.github.io/DotNetProve/topics/loops.html#rolling-prefix-totals),
+build a fresh reference table in a separate checked helper taking one
+`int[]`. State its recurrence over completed slots. Call it before the
+ordinary zero-based scan over the same input, then compare the returned
+total with the final slot. Keep the table and input unchanged between
+calls. The prover tries to relate consecutive slots to the shifting
+integer locals. For a count that can increase by one per step, try two
+leading zeroes and a Boolean recording whether the last iteration
+increased the count. The prover checks the flag against the last two
+entries. Compare the final count or a threshold decision with the table.
+Verify any higher-level optimality claim separately.
+
+For [early returns in string searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#early-returns-in-string-searches),
+try a zero-based read-only comparison loop without annotations. Specify
+the character property independently. For a descending search with
+`i > 0` and `i--`, keep a known hit `d` in the spec. State its validity
+and return `Search(text) >= d` or `Search(text).Length >= d` directly.
+The prover tries `i >= d` and checks every decrement. Also prove that a
+reported hit is valid, including the case where no hit exists.
+
 For [counting matching elements](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-matching-elements),
 keep the optimized C# `foreach` or `for` over a non-null `int[]` unchanged.
 Compare a zero-based counter with one conditional increment to
@@ -49,12 +109,63 @@ returns early on a match. Describe the pairs independently with nested
 `Contract.Exists` or `Contract.ForAll`. Check empty arrays, ties, and
 shared inputs. Keep each inner witness within its own outer predicate.
 
+For [ordered subsequences](https://onurgumus.github.io/DotNetProve/topics/loops.html#ordered-subsequences)
+of length three, choose the middle index `j` with `Contract.Exists`.
+Use two more existence tests over `[0, j)` and `[j + 1, values.Length)`.
+Compare the Boolean result with the read-only C# scan. Try two running
+endpoints initialized to `int.MaxValue` for increasing order or
+`int.MinValue` for decreasing order. Use strict comparisons in the spec
+and allow ties when updating endpoints. Include duplicates and a new
+extreme that appears after the best pair.
+
 For [minimum and maximum window sums](https://onurgumus.github.io/DotNetProve/topics/loops.html#minimum-and-maximum-window-sums),
 try a read-only C# loop over an `int[]` with a fixed inner width of one
 through eight and a `long` sum. Check the seed when the array is too
 short. Otherwise use `Contract.ForAll` for the bound and `Contract.Exists`
 for a window that attains it. Widen the first summand before adding.
 Include ties, negative sums and a winner in the final window.
+
+When [choosing a score](https://onurgumus.github.io/DotNetProve/topics/loops.html#choosing-the-smallest-or-largest-score),
+keep the source and reduction separate. For symbolic input, use one
+`Prove.Min` or `Prove.Max` per source kind in the proof before the scan.
+Both reductions can share a source when the length is known and at most
+eight and any window width is known. Check the individual verdicts.
+
+For [minimum and maximum character counts](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-characters-in-a-window),
+use `var counts = Prove.Count(Prove.Windows(text, width), "aeiou");` in C#
+or `let counts = Prove.Count(Prove.Windows(text, width), "aeiou")` in F# and
+take `Prove.Max(counts)` or `Prove.Min(counts)` before the implementation
+call. Choose the actual literal set, independent of the
+implementation. Establish `1 <= width && width <= text.Length`. Try the
+ordinary zero-based loop with a rolling count and a conditional assignment
+to the best count. Start at zero for a maximum or the width for a minimum.
+Check repeated characters, a first departure, ties and
+a final winner. The two-character retry can only confirm a failure.
+
+For [rolling integer sums](https://onurgumus.github.io/DotNetProve/topics/loops.html#summing-integer-windows),
+choose `1 <= k && k <= values.Length`. In the C# spec use
+`var sums = Prove.Sum(Prove.Windows(values, k));` or in F# use
+`let sums = Prove.Sum(Prove.Windows(values, k))`. Reduce with
+`Prove.Max(sums)` or `Prove.Min(sums)` before calling the solution.
+The prover checks that each entry times the width fits in `int`. Include
+`[NoOverflow]` for the actual updates. Start the best sum at
+`int.MinValue` for a maximum or `int.MaxValue` for a minimum. Only
+compare complete windows. Test an all-negative maximum and a width of one.
+
+For [variable-width windows](https://onurgumus.github.io/DotNetProve/topics/loops.html#variable-width-windows)
+with an occurrence limit, choose any legal interval `[a, b)` in the spec.
+Use `values.AsSpan(a, b - a).Count(key)` before the read-only C# scan.
+Require the result to cover every affordable competitor. Check bounds
+and use `Contract.Exists(0, values.Length - width + 1, j =>
+values.AsSpan(j, width).Count(key) <= budget)` for attainment.
+A single slide can leave the final window over budget. For one mandatory
+deletion, restore the original width by adding one to the result.
+
+For other rolling totals, use explicit invariants. Check the running total at an arbitrary step,
+record a feasible winning interval and compare it with an arbitrary
+competitor. For an average, establish the winning integer sum first.
+Compare the public result to the `double` quotient with the same nonzero
+width. Include a negative winner and a quotient that requires rounding.
 
 For [backward merge and sorted array compaction](https://onurgumus.github.io/DotNetProve/topics/loops.html#merging-and-compacting-sorted-arrays),
 try optimized C# without loop markers. State prefix order in the spec with
@@ -70,6 +181,106 @@ an earlier iteration can enable a write, including through an alias.
 Specify facts about fields that can change in the invariant.
 See the [proof patterns](https://onurgumus.github.io/DotNetProve/concepts/proofs.html).
 
+For [explicit loop annotations and conditions](https://onurgumus.github.io/DotNetProve/topics/loops.html#compiler-settings-and-limits),
+use checked integer addition, subtraction or multiplication when the signed
+interpretation matters. Check the first and last evaluations. For example,
+`checked(i - 1)` gives `-1` for signed zero, while `checked(i - 1u)` overflows
+for unsigned zero.
+
+For [signed prefix sums](https://onurgumus.github.io/DotNetProve/topics/loops.html#signed-prefix-sums),
+build a fresh `int[input.Length + 1]` in a separate optimized C# helper.
+Fill `sums[i + 1] = sums[i] + input[i]` from zero and return the array.
+Call it before the solution. Keep both arrays unchanged. For a running
+record, compare with `sums.Max()` or `sums.Min()`, including slot zero.
+For a balance search, compare `sums[i]` with `(long)sums[n] - sums[i + 1]`
+and rule out earlier matches with `Contract.ForAll`. Give the actual length
+and element ranges for `[NoOverflow]`. Check each verdict.
+
+For explicit bounds in both directions, use `Math.Abs((long)total)` for an
+`int` accumulator.
+The .NET loop checker accepts `Math.Abs(int)` and `Math.Abs(long)` in explicit
+annotations and conditions. Each overload can throw on its own minimum
+value. Widen the argument before calling `Abs`, or prove the minimum
+unreachable before the call.
+
+For an inconclusive quantified loop check with one input array, the prover
+may [try length one](https://onurgumus.github.io/DotNetProve/leetcode/prover-gaps.html#finding-a-missed-first-pivot)
+to find a counterexample. This cannot establish a proof. For a failure
+marked `under invariant`, confirm the input by running the method from entry.
+
+For [reversing selected characters](https://onurgumus.github.io/DotNetProve/topics/loops.html#reversing-selected-characters),
+use a literal set and choose any valid `i` and `j`. Before the C# scan,
+compare `text.AsSpan(0, i).CountAny(set.AsSpan())` with
+`text.AsSpan(j + 1).CountAny(set.AsSpan())`. If both positions are selected
+and the counts agree, require `result[i] == text[j]`. Check length and
+unchanged unselected positions separately. Try two inward cursors writing
+to a local `char[]` copy. A short replay can only establish failure.
+
+For a [backwards word scan](https://onurgumus.github.io/DotNetProve/topics/loops.html#copying-words-in-reverse-order),
+choose one valid non-separator position in the C# spec. Use
+`text.LastIndexOf(separator, p) + 1` for the start, then
+`text.IndexOf(separator, p)` for the end, replacing −1 with the
+string length. Compute offsets with an ordinary forward loop counting
+non-separators plus run starts. Check the length, the observed character
+and the preceding separator. Cover empty and separator-only inputs
+separately when legal. Try a countdown with a forward span copy directly
+in the body.
+
+For [span temporaries in annotated loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#span-temporaries),
+try the slice and member call directly in the loop body. Each load of a
+changed span local, including taking its address, must follow a store in
+the same basic block. Check the destination size and write range. A span
+carried between iterations can still cause a skip.
+
+For [in-place run encoding](https://onurgumus.github.io/DotNetProve/topics/loops.html#in-place-run-encoding),
+choose any maximal run and any valid encoded position. Before writing,
+call a C# helper returning the expected character given the array, start,
+exclusive end and position. Count completed runs' output slots up to each
+boundary with a read-only loop and a width helper using constant thresholds.
+Check the total length and the character at the predicted offset. A length
+check alone misses incorrect digits.
+
+For a [full-width product](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html#full-width-products)
+of two 32-bit factors, use `Math.BigMul(int, int)` or `Math.BigMul(uint, uint)`.
+For [running products](https://onurgumus.github.io/DotNetProve/topics/loops.html#running-products),
+choose any valid slot k. Before calling the implementation, multiply from
+one in a C# helper stopping just before k. For the right side, count down
+from the array length through k + 1, decrementing before the read. Keep
+the input unchanged. Compare the slot to the expected product. Check
+exactness of one multiplication separately and report the bounds required
+for the prefixes, suffixes and output. Wrapped equality alone establishes
+only the low bits.
+
+For an [extremum over index pairs](https://onurgumus.github.io/DotNetProve/topics/loops.html#maximum-score-over-pairs),
+compare the scan with a C# helper taking one `int[]` and looping over
+`i = 0 .. Length - 1` and `j = i + 1 .. Length - 1`. Update a single best
+value with `Math.Max(best, Score(values, i, j))` or `Math.Min`. Choose an
+initial value that cannot beat a real candidate. Handle inputs with fewer
+than two entries according to the domain. Use a static, straight-line
+integer score. Compute the reference result first and leave the array
+unchanged. In a two-pointer scan, check why removing either endpoint of
+an optimal pair implies that the best has already reached the optimum.
+A short retry can refute a claim, never prove it.
+
+When [comparing areas](https://onurgumus.github.io/DotNetProve/leetcode/prover-gaps.html#comparing-areas)
+in a loop, check `NoOverflow` and establish nonnegative factor bounds.
+If the factors together need at most 31 bits, their product fits in a
+signed `int`. Comparing factors alone is unsafe for negative inputs or
+wrapped products. Try a negative factor and a product just above the limit.
+
+For [disjoint pairs](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-disjoint-pairs)
+with partners `target - value` or `mask ^ value`, use a dictionary of
+unmatched occurrences. Build an independent table of prefix optima
+in a helper taking the input array and target. Count earlier occurrences
+with `values.AsSpan(0, i).Count(key)` and handle equal partners separately.
+Compare the result with the final entry. Test a missing decrement on
+three arrivals to expose reuse of a partner.
+
+For quantified dictionary loops, separate simple index bounds from the
+array predicate. The [reachability check](https://onurgumus.github.io/DotNetProve/leetcode/prover-gaps.html#finding-an-input-for-a-dictionary-loop)
+can try short input arrays before the full search. Report the full proof
+domain and treat an unresolved entry check as a skip.
+
 ## Linked lists
 
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
@@ -83,6 +294,12 @@ the call. Always capture the input identities first. Test a two-node
 chain whose original head becomes the tail. The node markers throw at
 runtime. Treat a failed induction as unresolved and check any reported
 short chain by reference identity.
+
+For [F# reversal](https://onurgumus.github.io/DotNetProve/leetcode/reverse-linked-list.html),
+use mutable node fields, `nameof head.next` and `open System.Linq`.
+Save `let before = Prove.Nodes(head)` before rewiring links and check
+`Prove.SameNodes(result, before.Reverse())`. Use `obj.ReferenceEquals(node, null)`
+for reference null tests.
 
 For [reordered segments](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#reordering-chain-segments),
 compose `Take`, `Skip`, `TakeLast`, `SkipLast`, `Reverse` and `Concat` on the
@@ -244,15 +461,78 @@ roots with two children. A set alone hides duplicate replacements. When
 both children change, check that their results stay separate. Report the
 assumption of sufficient call stack.
 
+For [F# deletion](https://onurgumus.github.io/DotNetProve/leetcode/delete-node-in-a-bst.html),
+use `Prove.IsTree` and `Prove.StrictlyIncreasingInOrder` on the input.
+Apply `expected.Remove(key) |> ignore` to the saved key set. Check
+`Prove.StrictlyIncreasingInOrder` again on the result as well as `SetEquals`.
+
 ## Tries and grids
 
-For [array-backed C# tries](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#prefix-sets),
-use `Prove.PrefixSet<T>` alone in a parameterless static void spec. Name
-insertion, exact search and prefix search in that order. State the inclusive
-alphabet and maximum length. This checks nonempty keys over sequential
+For [array-backed tries](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#prefix-sets),
+use `Prove.PrefixSet<T>` alone in a parameterless static void spec. In F#
+use a module function such as `let PrefixTree () = ...` and an explicit
+string index in the [trie implementation](https://onurgumus.github.io/DotNetProve/leetcode/implement-trie.html).
+Name insertion, exact search and prefix search in that order. State the
+inclusive alphabet and maximum length. This checks nonempty keys over sequential
 histories from a fresh instance. Test a proper prefix before insertion
 and check that inserting it preserves a longer word. Inspect the history
 verdict separately from constructor initialization. The marker throws at runtime.
+
+For [read-only integer grids](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#read-only-square-grids),
+start an optimized static Boolean spec with `int[][] grid` in C# or
+`(grid: int[][])` in F#. Follow it only with `int` observers. State the
+outer length bounds. For a square use
+`Prove.Assume(Contract.ForAll(0, grid.Length, r => grid[r] != null && grid[r].Length == grid.Length));`.
+For jagged arrays check each row before accessing its length or cells.
+Both indices need proofs. Cells are arbitrary integers and rows can
+alias. Writes and row identity comparisons are unsupported.
+
+For [frequency tables](https://onurgumus.github.io/DotNetProve/topics/loops.html#frequency-tables),
+build a reference table before calling the solution. Use an ordinary
+zero-based loop filling a fresh constant-size `int[]` with
+`counts[i] = text.AsSpan().Count((char)('a' + i));` or
+`counts[i] = values.AsSpan().Count(-1000 + i);`. Import `System`.
+Choose the actual key range and state input constraints separately.
+Try a solution helper incrementing `counts[input[i] - first]` on a
+zeroed table. For a single value use `values.AsSpan().Count(value)`.
+Check the actual per-width verdicts. A short retry can confirm a bug but
+cannot prove the unbounded case.
+
+For [presence tables](https://onurgumus.github.io/DotNetProve/topics/loops.html#presence-tables),
+choose an arbitrary key in the spec and use `input.AsSpan().Count(key) > 0`
+before the call. Try a fresh local `bool[]` and `seen[input[i] + offset] = true`.
+A second helper can scan one or more flag arrays of the same constant length
+and append `i - offset` to a local buffer when the tests pass. Check
+membership with `Contract.Exists` and strict order with `Contract.ForAll`
+on the returned row. A known array viewed as `IList<int>` supports these
+reads. Unknown implementations and writes in predicates can cause skips.
+
+For [ordered matches](https://onurgumus.github.io/DotNetProve/topics/loops.html#ordered-matches),
+compute a reference table in a C# helper before calling the greedy scan.
+For strings, start with `possible[0] = true` in a `bool[s.Length + 1]`.
+For each text index `j`, count `i` down from `s.Length` to one and set
+`possible[i] = true` if `s[i - 1] == t[j] && possible[i - 1]`. Compare
+the final slot with the result. Descending order prevents reuse.
+For two integer arrays a direct comparison such as `jobs[i - 1] <= slots[j]`
+also works. The guide shows how to omit the empty slot for maximal arrays.
+Use one symbolic table per proof and a read-only greedy scan with one
+matched counter. Test empty inputs, repeated items and a missed requirement.
+
+For [stable in-place compaction](https://onurgumus.github.io/DotNetProve/topics/loops.html#stable-in-place-compaction),
+choose any valid input index `k` in the C# spec. Before the call save
+`values[k]`, `k - values.AsSpan(0, k).Count(skip)` and
+`values.Length - values.AsSpan().Count(skip)`. The prefix span
+starts at zero and has length `k`, excluding index `k`. Check each retained value at its saved rank and
+each output slot beyond the retained prefix against `skip`. Try a
+zero-based scan with one write cursor and no annotations first.
+
+For [counting ordered pairs](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#count-ordered-pairs),
+write a C# helper with two zero-based loops over `grid.Length` and
+`total += Predicate(grid, r, c) ? 1 : 0;`. Use a static read-only Boolean
+predicate and compute the expected sum before the implementation call.
+Inference checks both the reference addition and a conditional increment.
+The side must be provably at most 46,340. A small-square retry can find
+a bug but cannot establish the general claim.
 
 For [connected components](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-connected-components),
 start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`.

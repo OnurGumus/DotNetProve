@@ -734,6 +734,10 @@ ok   wrongBase (nint 64): fails, as it must: loop invariant fails on entry at Lo
 ok   wrongRangeStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::wrongRangeStep IL_0022 when n = 2 (0x2), loop IL_0014 local 0 = 0 (under invariant), loop IL_0014 local 2 = 1 (under invariant)
 ok   memoryOnly (nint 64): fails, as it must: returns false at Loops::memoryOnly when loop IL_0048 memory (under invariant), a = 2 items [01 00 00 00 00 00 00 00]
 ok   flipZero (nint 64): proved
+ok   implicitCounter (nint 64): proved
+ok   implicitCountdownStuck (nint 64): fails, as it must: loop measure does not decrease at Loops::implicitCountdownStuck IL_001a when n = 1 (0x1), loop IL_0027 local 0 = 1 (under invariant)
+ok   guardedComparison (nint 64): proved
+ok   guardedMismatch (nint 64): fails, as it must: returns false at Loops::guardedMismatch when a = "\u0204" (1 char), b = "\u0003" (1 char)
 ok   invoiceTotal (nint 64): proved
 ok   totalCents (nint 64): proved
 ok   lineCount (nint 64): proved

@@ -151,7 +151,9 @@ sealed partial class Proof
                     if (keys == KeyOperation.Contains) stack.Push(new PredicateInput());
                     else
                     {
-                        if (Take().Code != ILOpCode.Pop) throw BadNodeSpec();
+                        var discard = Take();
+                        if (discard.Code != ILOpCode.Pop && !(m.IsFSharp && discard.StoresLocal &&
+                            !code.Any(x => x.LoadsLocal && x.Local == discard.Local))) throw BadNodeSpec();
                         edited = before;
                     }
                     return;

@@ -15,6 +15,462 @@ For other loops, you can state those facts in the loop body. To start
 with a broken loop and fix it, follow
 [Prove a loop for every length](../how-to/prove-a-loop.md).
 
+## Counted loops
+
+Start with an optimized C# build. For a loop like this one, try the ordinary
+implementation first.
+
+```csharp
+for (int i = 0; i < candies.Length; i++)
+    result[i] = candies[i] + extraCandies >= most;
+```
+
+In [Kids With Candies](../leetcode/kids-with-the-greatest-number-of-candies.md),
+the prover infers that every earlier flag equals the comparison at that
+index. It checks the empty prefix, runs the actual assignment and proves
+the prefix grows by one. The caller still needs a specification to say
+which comparison is correct.
+
+This works for simple straight-line assignments from an `int[]` argument
+to an equal-length `bool[]` or `int[]`, including loads of the current input,
+integer addition, subtraction and comparisons. It also covers filling an
+`int[]` with a constant or an integer argument. A value depending on a
+previous result usually needs a written invariant.
+
+For a local `char[]`, a loop over `output.Length` can choose which string
+to read on each branch. Every path should assign `output[i]`. The prover
+follows the alternatives for an earlier index and checks the resulting
+prefix rule against the actual stores. See
+[Merge Strings Alternately](../leetcode/merge-strings-alternately.md#infer-the-completed-prefix)
+for an example that also checks the string built from the buffer.
+
+For a loop with a written invariant, the prover can still derive the
+routine facts. In a zero-based `int` loop with `i < limit` and `i++`, keep
+the property specific to the algorithm. For example, the reference
+table in [House Robber](../leetcode/house-robber.md#check-the-loop)
+checks that each entry equals a legal choice.
+
+- For a nonnegative bound the inferred range is `0 <= i && i <= limit`.
+  At exit the index can equal the bound. A negative bound gives an empty
+  loop with index zero.
+- The remaining distance is calculated in 64 bits. Every path back to
+  the test must decrease it. Adding `i--` inside the loop cancels the
+  increment and fails this check.
+- Simple limits include constants, scalar locals and arguments, array
+  lengths and string lengths. A compound guard, a different stride or a
+  counter lifted into a closure can require explicit annotations.
+  An explicit `Prove.Decreases` selects the manual form below.
+
+For a local `int` tested with `while (remaining > 0)`, the counter itself
+can serve as the measure. DotNetProve also checks that it stays at or
+below its value on entry. Each path back to the test must reduce it,
+even when different branches choose different steps.
+
+In [House Robber](../leetcode/house-robber.md#find-a-legal-winner), skipping
+a house moves back one position and taking it moves back two. From one
+remaining house the second choice reaches `-1`. The guard guarantees a
+positive counter when the body runs. Supply the lower bound needed at
+exit, in this case `Prove.Invariant(-1 <= left)`. A step of zero on any
+reachable path fails the progress check.
+
+## Rolling prefix totals
+
+Some algorithms only need the last one or two values of a longer
+calculation. You can check the constant-space implementation against a
+reference table built in the spec. For example, imagine two lanes that
+accumulate the bitwise XOR of alternating items.
+
+```csharp
+static int LastLane(int[] input)
+{
+    int older = 0, current = 0;
+    for (int i = 0; i < input.Length; i++)
+    {
+        int next = older ^ input[i];
+        older = current;
+        current = next;
+    }
+    return current;
+}
+```
+
+In the [complete example](../../tests/csharp/RollingPrefix.cs), a separate
+helper returns a fresh table with two initial zeroes. Its loop proves
+`lane[k + 2] == (lane[k] ^ input[k])` for every completed index. Build
+that table first and compare the implementation with its final entry.
+
+```csharp
+var lane = Lanes(input);
+return LastLane(input) == lane[input.Length + 1];
+```
+
+The assignments suggest `older == lane[i]` and `current == lane[i + 1]`.
+DotNetProve checks the initial values, every table index and the next
+pair of values after executing the real update. A one-variable sum uses
+just `total == prefix[i]` with one initial zero. The same reasoning
+works for the two payouts in [House Robber](../leetcode/house-robber.md#check-the-loop).
+
+Try this with an optimized C# helper taking one `int[]` and returning a
+fresh `int[]` from a checked loop. Keep both arrays unchanged between
+calls. The implementation should scan the same input from zero, shift
+the integer locals and return the last one. If the update breaks the
+proposed relation, DotNetProve can replay up to three iterations from
+entry to look for a failing return or assertion. This retry can only
+produce a counterexample. A proof still needs induction over the full
+input domain.
+
+A counter can also keep a Boolean recording whether the preceding
+iteration increased it. With two leading zeroes, the checker tries
+`count == table[i + 1]` and `previous == (table[i] < table[i + 1])`.
+It checks both relationships and the bound `0 <= count && count <= i`
+on entry and after every update. The method can return a comparison
+with the final count. See [Can Place Flowers](../leetcode/can-place-flowers.md#can-we-actually-place-that-many)
+and the [sample detector](../../tests/csharp/RollingPrefix.cs) that
+ignores one sample after a detection.
+
+## In-place run encoding
+
+When a scan overwrites its input, compute the expected values **before**
+calling it. For a `char[]`, choose the start and exclusive end of any
+maximal run of equal characters. Choose a position in that run's output.
+Call a C# helper of the form `char Expected(char[] text, int start, int end,
+int position)` to predict the character at that position.
+
+Count the output slots up to a boundary with a separate read-only loop.
+
+```csharp
+static int Size(char[] chars, int end)
+{
+    int used = 0, start = 0;
+    for (int i = 0; i < end; i++)
+    {
+        if (i + 1 < chars.Length && chars[i] == chars[i + 1]) continue;
+        used += Width(i - start + 1);
+        start = i + 1;
+    }
+    return used;
+}
+```
+
+The prover recognizes a width helper that selects constant sizes by
+comparing a run length with integer constants using `==` and `<`.
+For example, `n == 1 ? 1 : 2` allows a symbol followed by a repeat marker.
+At each input boundary, the scan remembers where the open run began and
+how many slots the completed runs use. The proof checks both updates
+against the C# loop.
+
+A forward writer using the same input must keep the unread suffix intact,
+agree with the count and preserve the selected character after writing it.
+This works for encodings that never expand a run. See
+[String Compression](../leetcode/string-compression.md) for decimal counts
+and [the repeat marker tests](../../tests/csharp/RunScans.cs) for a
+different encoding.
+
+## Running products
+
+To check a table where slot `k` holds the product **before** index `k`,
+compute one expected value with a separate C# loop.
+
+```csharp
+static int Before(int[] values, int stop)
+{
+    int total = 1;
+    for (int i = 0; i < stop; i++)
+        total = unchecked(total * values[i]);
+    return total;
+}
+```
+
+Choose any valid `k` in the proof. Call `Before(values, k)` first,
+then compare it with the table at `k`. In an optimized build, the prover
+can follow this slot through a forward scan that saves the running
+product before multiplying. It checks the initial one, the update,
+the write range and the distance to the end.
+
+For a product from `start` onward, begin at `values.Length` and decrement
+the cursor **before** reading each factor. The same slot can be checked
+through a backward pass that multiplies it by the product to its right.
+Changing the input between scans invalidates the connection.
+
+See the [prefix table tests](../../tests/csharp/ProductScans.cs) and
+[Product of Array Except Self](../leetcode/product-of-array-except-self.md).
+These comparisons use 32-bit arithmetic. To justify an exact integer
+answer, also check [when each product fits](integer-overflow.md#full-width-products).
+
+## Signed prefix sums
+
+A prefix table gives each boundary in a scan a name. In an optimized
+C# proof, build it in a separate helper before calling the solution.
+
+```csharp
+static int[] PrefixSums(int[] input)
+{
+    var sums = new int[input.Length + 1];
+    for (int i = 0; i < input.Length; i++)
+        sums[i + 1] = sums[i] + input[i];
+    return sums;
+}
+```
+
+Slot zero is the empty sum. Slot `i` is the total before reading
+`input[i]`, and the final slot holds the total of the whole input.
+Keep both arrays unchanged while comparing the solution to this table.
+
+For `[NoOverflow]`, give the real length and element bounds in the
+spec. Integer literals in a `Contract.ForAll` over the input suggest
+a bound on how fast the sum can grow. DotNetProve checks that bound
+in both directions, along with the initial zero and every addition.
+An unproved bound cannot establish safety. Without an overflow check,
+the recurrence also covers unchecked addition that wraps around.
+
+Two examples use the same helper in different ways.
+
+- [Find the Highest Altitude](../leetcode/find-the-highest-altitude.md)
+  compares a running record with `sums.Max()`. The guard
+  `if (sum > best) best = sum;` suggests that the record covers every
+  visited boundary and equals the sum at one of them. Reversing the
+  comparison gives the corresponding minimum.
+- [Find Pivot Index](../leetcode/find-pivot-index.md) starts with the
+  total on the right. Removing item `i` leaves `sums[n] - sums[i + 1]`
+  on the right and `sums[i]` on the left. Returning immediately on
+  equality means that every earlier comparison failed. The prover checks
+  this fact on the path that adds the item to the left and continues.
+
+## Early returns in string searches
+
+An early return tells you something about every iteration that reached
+the next one. In an optimized C# loop over `text.Length` starting at zero,
+try a read-only character comparison followed by an immediate return on
+failure. The operands can choose between string reads. In
+[Greatest Common Divisor of Strings](../leetcode/greatest-common-divisor-of-strings.md#recognize-a-repeating-block),
+the first block reads from a prefix and later blocks read from the same
+word. The prover follows the continuing branch for an arbitrary earlier
+index and checks that all processed characters passed.
+
+A descending search can use the caller's claim. Here `Find` returns
+the position just after the last marker, or zero if the text has none.
+
+```csharp
+static int Find(string text)
+{
+    for (int end = text.Length; end > 0; end--)
+        if (text[end - 1] == '#') return end;
+    return 0;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool IncludesKnownHit(string text, int d)
+{
+    Prove.Assume(0 < d && d <= text.Length && text[d - 1] == '#');
+    return Find(text) >= d;
+}
+```
+
+The comparison suggests `end >= d`. The length bound proves it on entry.
+At `end == d` the marker forces a return, so the loop can only decrement
+when `end > d`. If you drop the marker assumption, `text = "x"` and
+`d = 1` disprove the claim. To prove the full specification, also check
+that every nonzero result points just past a real marker.
+
+Try this for a read-only search with a single changing counter, a
+positive guard and a step of minus one. The proof can compare a direct
+integer result or the returned string's length with an integer input.
+More complex comparisons, updates or exits may need a written invariant.
+
+## Frequency tables
+
+In optimized C#, try an ordinary helper that fills a fresh `int[]`.
+For example, this loop gives each uppercase English letter its own slot.
+
+```csharp
+static void Tally(string text, int[] counts)
+{
+    for (int i = 0; i < text.Length; i++)
+        counts[text[i] - 'A']++;
+}
+```
+
+Describe what the table means in the caller's proof. The alphabet assumption
+justifies every index. Without it, a lowercase letter could take the write
+past the end of the array.
+
+```csharp
+static int[] ExpectedLetters(string input)
+{
+    var counts = new int[26];
+    for (int i = 0; i < counts.Length; i++)
+        counts[i] = input.AsSpan().Count((char)('A' + i));
+    return counts;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool CharacterSlots(string text)
+{
+    Prove.Assume(Contract.ForAll(0, text.Length, i => 'A' <= text[i] && text[i] <= 'Z'));
+    var expected = ExpectedLetters(text);
+    var counts = new int[26];
+    Tally(text, counts);
+    return Contract.ForAll(0, 26, k => counts[k] == expected[k]);
+}
+```
+
+The reference loop visits each key and counts it over the whole input.
+The solution visits each input element and increments one slot. Use a
+constant first key and table size. For an `int[]` covering −1,000 through
+1,000 allocate 2,001 slots and use `input.AsSpan().Count(-1000 + i)`.
+DotNetProve checks that each completed reference slot holds its key's
+count. The solution must also show that every input maps to a valid slot.
+
+The inferred rule starts with an empty prefix and a zeroed table. Take
+one arbitrary slot and process one more input. Its count must rise by
+exactly one if the input belongs there and stay unchanged otherwise.
+The prover checks the actual instructions against that rule, including
+the index, the write and the progress of the loop.
+
+- For a single value use `values.AsSpan().Count(value)` before calling a
+  helper that increments an integer total on equality. In
+  [Close Strings](../leetcode/determine-if-two-strings-are-close.md#check-both-answers)
+  this counts how many letters occur a given number of times.
+- [Unique Number of Occurrences](../leetcode/unique-number-of-occurrences.md#prove-both-possible-answers)
+  checks whether all nonzero counts differ. An owner table stores the first
+  slot plus one at each positive frequency. The prover checks that each
+  claim points to a real slot and each earlier positive slot still owns its
+  frequency.
+
+Import `System` to use [span operations](../reference/arrays-and-spans.md#span-operations).
+The automatic rules target zero-based unit steps, a separate zeroed table of constant
+size, and direct indexing with an optional constant offset. Arbitrary
+updates, prefilled tables and additional writes can need manual invariants.
+The [regression checks](../../tests/csharp/Frequencies.cs) include a
+double increment and an out-of-range write.
+
+## Presence tables
+
+When only membership matters, use a fresh Boolean array. In the proof,
+choose an arbitrary key and compute `input.AsSpan().Count(key) > 0`
+before the call. In the implementation, set the flag at the corresponding
+slot. For keys from −1,000 through 1,000 the loop can look like this.
+
+```csharp
+var seen = new bool[2001];
+for (int i = 0; i < input.Length; i++)
+    seen[input[i] + 1000] = true;
+```
+
+The prover checks that a flag is set exactly when the corresponding key
+has appeared in the processed prefix. Constrain the input values so every
+write is in bounds. A count of two and a count of one both set the flag.
+
+A second loop can filter positions through one or more flag arrays.
+[Find the Difference of Two Arrays](../leetcode/find-the-difference-of-two-arrays.md)
+uses two.
+
+```csharp
+var buffer = new int[2001];
+int count = 0;
+for (int i = 0; i < 2001; i++)
+    if (include[i] && !exclude[i]) buffer[count++] = i - 1000;
+```
+
+Before slot `i`, at most `i` entries have been emitted. A key occurs in
+the populated prefix exactly when its slot has been visited and passes
+every flag test. Each new key exceeds the previous one. Use
+`Contract.Exists` to check membership and `Contract.ForAll` to check
+neighboring entries in the returned row. These properties also hold when
+no slot qualifies.
+
+The [inference rules](../../src/DotNetProve/FlagScans.cs) recognize optimized
+C# helpers with a zero-based unit step, constant translations and a local
+destination array. For filtering, use a constant limit equal to the length
+of each flag array and a direct append of the translated index. See the
+[single-table tests](../../tests/array-limits/FlagScans.cs) for a scan without
+an offset. Extra side effects or different control flow may need explicit
+invariants.
+
+## Ordered matches
+
+When each available position may be used once, compare a greedy scan
+with a dynamic program that records every reachable prefix. The
+[Is Subsequence proof](../leetcode/is-subsequence.md#give-evidence-for-either-answer)
+uses a slot for each prefix length, including zero. The same reasoning
+applies to integer arrays. Suppose jobs must run in order and each slot
+can hold one job up to its capacity.
+
+```csharp
+static bool[] Feasible(int[] jobs, int[] slots)
+{
+    var possible = new bool[jobs.Length];
+    for (int j = 0; j < slots.Length; j++)
+        for (int i = jobs.Length; i > 0; i--)
+            if (jobs[i - 1] <= slots[j] && (i == 1 || possible[i - 2]))
+                possible[i - 1] = true;
+    return possible;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool LongestJobPrefix(int[] jobs, int[] slots)
+{
+    var possible = Feasible(jobs, slots);
+    int count = Schedule(jobs, slots);
+    return (count == 0 || possible[count - 1]) &&
+        (count == jobs.Length || !possible[count]);
+}
+```
+
+Here slot `k` represents **k + 1 jobs**. Leaving the empty prefix implicit
+avoids allocating an extra element even for a maximum-length input.
+The first job needs only a slot that fits. Each later job also needs
+the preceding jobs to fit in earlier slots. Counting down ensures that
+we read the previous row when we test that condition.
+
+With jobs `[4, 3, 1]` and slots `[2, 5, 1]`, the final table is
+`[true, false, false]`. The last slot can hold the third job, but
+skipping the second would break the prefix requirement. See the
+[complete example](../../tests/csharp/PrefixMatches.cs) for the greedy scan.
+
+For inference, compute the table first in a two-argument C# helper.
+Use a zero-based outer loop over the available items and a descending
+inner loop from the number of requirements to one. Compare the required
+item directly with the available item before checking the previous flag.
+Then scan the same inputs with a single matched counter, checking for
+completion before indexing. Use one symbolic table per proof.
+
+The [inference code](../../src/DotNetProve/PrefixMatches.cs) proposes a
+boundary between true and false entries. In the middle of an update,
+prefix lengths above the cursor already describe the new row. The rest
+still describe the previous row. DotNetProve checks initialization,
+preservation and progress against the compiled loops. A short retry
+executes the actual table and greedy scan from entry to confirm a
+counterexample.
+
+## Stable in-place compaction
+
+[Move Zeroes](../leetcode/move-zeroes.md#count-earlier-nonzero-values)
+packs the entries other than a chosen value at the front of an integer
+array and fills the rest with that value. Stability means a surviving
+entry has exactly as many predecessors as there were earlier survivors.
+
+Use `values.AsSpan(0, k).Count(skip)` in the spec to count entries
+equal to `skip` at indices strictly below `k`. Zero gives an empty
+prefix and `values.Length` gives the whole array. The prover checks
+that the end lies between those bounds. The span views the original array.
+Save the integer result before a write changes the data.
+
+For any valid position `k`, save the original element and calculate
+`rank = k - values.AsSpan(0, k).Count(skip)` before calling the
+method. Check each surviving element at its rank. A separate check
+must cover the suffix beginning at
+`values.Length - values.AsSpan().Count(skip)`, also calculated
+before the call.
+
+The [inference rule](../../src/DotNetProve/FrequencyLoops.cs) targets
+a zero-based, unit-step scan of an `int[]` argument with a second cursor
+that advances after each retained value. It checks the cursor bounds,
+the count of survivors, the gap, the selected destination and the
+unchanged unread suffix. The remaining distance to the array end supplies
+the termination measure. Extra cursors, calls inside the loop or more
+general filters can still require explicit invariants.
+
 ## Annotate a simple loop
 
 This loop sets every element of an array to zero:
@@ -60,8 +516,9 @@ Two kinds of line are new:
 - `Prove.Decreases` names a whole number that gets smaller with each iteration.
   It's called the **measure**, and it shows that the loop ends.
 
-Put them first in the body of a `while` or `for` loop, in C# or F#. Write one or
-more invariants, followed by the measure. Although they sit inside the body, the
+Put them first in the body of a `while` or `for` loop, in C# or F#. In the
+manual form, write one or more invariants followed by the measure.
+Although they sit inside the body, the
 invariants describe the state before the condition is tested, even for an empty
 array whose body never runs.
 
@@ -126,8 +583,9 @@ invariants hold. It knows nothing else about how the loop got there, apart from
 the [facts it works out itself](#what-the-prover-remembers-between-iterations).
 The checks apply to every path back to the condition, including `continue`.
 
-The measure is a signed 64-bit integer. If you leave it out, the check is skipped
-with `a loop invariant without Prove.Decreases`.
+The measure is a signed 64-bit integer. If you leave it out and the prover
+cannot [infer it](#counted-loops), the check is skipped with
+`a loop invariant without Prove.Decreases`.
 
 The code after the loop can use what is known at the exit it came from:
 
@@ -184,7 +642,32 @@ contents, as long as its invariants allow them.
 
 ## F# loop annotations
 
-The F# example above uses `while`. You can also annotate loops over inclusive
+An optimized F# `while` loop can use the same counted-loop inference as C#.
+For example, [Kids With Candies](../../examples/algorithms/KidsWithCandies/Solution.fs)
+fills one slot per iteration after computing the original maximum `most`.
+
+```fsharp
+let flags (candies: int[]) (extra: int) (most: int) =
+    let result = Array.zeroCreate<bool> candies.Length
+    let mutable i = 0
+    while i < candies.Length do
+        result[i] <- candies[i] + extra >= most
+        i <- i + 1
+    result
+```
+
+The [proof](../../examples/algorithms/KidsWithCandies/Proof.fs) describes the
+whole output. The prover proposes the property for the prefix already written
+and checks that each assignment preserves it. When a loop also has a search
+flag, as in [Increasing Triplet](../../examples/algorithms/IncreasingTriplet/Solution.fs),
+changing the flag must make the actual test exit. The result on that path
+still has to satisfy the caller's claim.
+
+For a zero-based unit increment or a countdown toward zero, try writing
+only the algorithm-specific invariants. If the compiler emits an unsupported
+test, supply `Prove.Decreases` explicitly and inspect the verdict.
+
+You can also annotate loops over inclusive
 integer ranges, with `to` and `downto`. This example counts the iterations,
 including the case where `n` is zero:
 
@@ -219,7 +702,7 @@ proof with a mutable index.
 
 ## Nested loops
 
-Give each loop its own invariant and measure. This example counts every cell in a
+Each loop needs its own progress argument. This example counts every cell in a
 rectangle, for any two `int` dimensions that aren't negative, including zero rows
 or columns. The counters are 64-bit so that they can hold the product.
 
@@ -321,6 +804,89 @@ swap. Each read of that reference must follow an assignment to it in the same ba
 block, which is a run of compiled instructions with no jumps into or out of the
 middle. Carrying a reference from one iteration to the next can still cause a
 skipped proof.
+
+### Span temporaries
+
+An annotated loop can copy a slice directly in its body.
+
+```csharp
+text.AsSpan(i, 1).CopyTo(copy.AsSpan(i));
+```
+
+The compiler can save a `Span<T>` or `ReadOnlySpan<T>` in a local and take
+its address to call a member. The prover treats the local as temporary
+when every load, including an address load, follows an assignment in the
+same basic block. It checks uses throughout the method, including after
+the loop. It still checks slice bounds, destination capacity and any
+`Prove.Modifies` limits on the underlying memory.
+
+If a span changes in the loop and a later read can see the previous
+iteration's span, the proof is skipped. Replacing a span by address with
+`initobj` or an in-place constructor is also unsupported. See
+[Reverse Words](../leetcode/reverse-words-in-a-string.md#scan-left-copy-forward)
+for a variable-length copy.
+
+### Reversing selected characters
+
+To reverse only punctuation such as `#` and `?`, choose two arbitrary
+valid positions in the spec. Count hits on opposite sides before calling
+the implementation.
+
+```csharp
+const string marks = "#?";
+int before = text.AsSpan(0, i).CountAny(marks.AsSpan());
+int after = text.AsSpan(j + 1).CountAny(marks.AsSpan());
+```
+
+Check the returned length and every unselected position. When both
+positions are selected and the counts agree, require `result[i] == text[j]`.
+Swapping the order of the characters in the set or repeating one of them
+leaves the count unchanged.
+
+For a C# `while (left < right)` scan over a local `char[]` copy, the
+[checker](../../src/DotNetProve/FilteredReversal.cs) proposes that the
+processed ends contain equally many hits. It checks the actual branches,
+the writes to the copy, and that the remaining interval shrinks. A matched
+pair must stay inside together or already have the right output. See
+[Reverse Vowels](../leetcode/reverse-vowels-of-a-string.md#what-the-loop-proves)
+for a complete example. A failed induction alone leaves the result open.
+
+### Copying words in reverse order
+
+Choose any non-separator character in the spec. Locate its surrounding
+boundaries with [ordinary string searches](../reference/text-and-numbers.md#searching-for-a-character)
+before calling the solution.
+
+```csharp
+Prove.Assume(0 <= p && p < text.Length && text[p] != ' ');
+int start = text.LastIndexOf(' ', p) + 1;
+int next = text.IndexOf(' ', p);
+int end = next < 0 ? text.Length : next;
+```
+
+Searching both ways from the same position gives the maximal run
+`[start, end)` containing `p`. The assumption requires at least one word.
+Cover empty or all-separator inputs separately when the algorithm accepts them.
+
+In [Reverse Words](../leetcode/reverse-words-in-a-string.md#what-the-loop-proves),
+a forward C# loop in the proof counts non-space characters plus word
+starts from `end` to the end of the text. Every word to the right needs
+that much room in the output, including its separator. Starting the count
+at zero gives the total size before dropping the final separator.
+
+The [loop analysis](../../src/DotNetProve/WordScans.cs) checks both
+directions against the same count. In the forward loop, the accumulator
+plus the remaining count must equal the initial count. In the backward
+loop, the length written plus the pending word length must match the
+count for the current suffix. The prover checks the character copied and
+the preceding separator even after later writes.
+
+For inference, use one pair of searches on the same string, separator
+and position, with `LastIndexOf` first. Use a forward counting helper
+with an integer starting index and a single integer accumulator. The
+backward scan uses a pending word end, a write cursor, a forward span
+copy and a separator after each word. Other shapes may need explicit
+invariants.
 
 ## What the prover remembers between iterations
 
@@ -545,7 +1111,7 @@ For the array above, that code would return `[1, 1]` instead of `[0, 1]`.
 
 ### Which dictionary loops are recognized
 
-The prover recognizes optimized C# loops that meet all of these conditions:
+For position lookups, the prover recognizes optimized C# loops that meet all of these conditions:
 
 - The loop scans an `int[]` parameter from zero to its length, one step at a time.
 - It records `seen[nums[j]] = j` in a local `Dictionary<int, int>` that starts empty.
@@ -576,6 +1142,33 @@ depends on the input:
 When a possible failure depends on a dictionary state the prover worked out itself,
 it tries a short execution from the start of the loop. If that doesn't confirm the
 failure, the check stays inconclusive.
+
+### Counting disjoint pairs
+
+For a partner rule such as `target - value` or `mask ^ value`, applying
+the rule twice gives the original value. Every group therefore contains
+either two distinct values or one value that pairs with itself.
+
+In the implementation, try a forward scan with a local, initially empty
+`Dictionary<int, int>`. Consume a waiting partner and increment the result
+when a match exists. Otherwise increment the number waiting for the current
+value. A saved count of zero behaves like an absent key.
+
+In the spec, build a fresh prefix table from the same `int[]` and target.
+A static helper can use `values.AsSpan(0, i).Count(key)` in a
+`Contract.ForAll` predicate to describe each table update. Check that the
+final entry equals the returned count. See
+[Max Number of K-Sum Pairs](../leetcode/max-number-of-k-sum-pairs.md#what-makes-the-count-optimal)
+for the full example.
+
+The [checker](../../src/DotNetProve/MatchingScan.cs) proposes two
+relationships. The running result matches the table at the current
+boundary. For any key with frequency `a` and partner frequency `b`,
+the waiting count is `Math.Max(a - b, 0)` for distinct partners or
+`a % 2` for equal ones. It checks the initial state and the actual stores
+for an arbitrary key. A short replay can confirm a failure such as
+[reusing a partner](../../tests/csharp/MatchingScan.cs). The proof still
+requires induction over the full input range.
 
 ## Merging and compacting sorted arrays
 
@@ -834,6 +1427,139 @@ can prove an obligation, but any proposed counterexample still needs
 confirmation with the original predicates. An unresolved obligation
 leaves the claim open.
 
+### Ordered subsequences
+
+For a strictly increasing subsequence of length three, look for one
+middle position with two neighbors in the right order. They can be
+arbitrarily far apart.
+
+```csharp
+bool expected = Contract.Exists(0, values.Length, j =>
+    Contract.Exists(0, j, i => values[i] < values[j]) &&
+    Contract.Exists(j + 1, values.Length, k => values[j] < values[k]));
+```
+
+A single forward pass can answer the same question. Keep the best
+ending value for a single element and the best ending value for a
+pair. Each threshold starts at `int.MaxValue`. Update the first one
+on `x <= low`, otherwise update the second on `x <= pair`, and return
+true if both tests fail. Equal values cannot extend a strictly
+increasing subsequence.
+
+DotNetProve checks that each threshold improves on or ties every
+eligible endpoint seen so far. It also checks that every threshold
+other than the initial extreme has real positions behind it. A pair
+ending at `int.MaxValue` can never accept a larger successor, so the
+initial value needs no special exclusion from the input.
+
+The two positions of the pair stay together even when a later item
+improves the first threshold. The successful return can then supply
+both neighbors of the same middle index. If the loop finishes, no
+middle position with a smaller predecessor had a larger successor.
+
+See [Increasing Triplet](../leetcode/increasing-triplet-subsequence.md)
+for a walkthrough. To search for a decreasing subsequence, reverse
+both comparisons in the spec, start the thresholds at `int.MinValue`
+and use `>=` for the updates. The [C# tests](../../tests/csharp/PairScans.cs)
+cover both directions, with the current element read directly or stored
+in a local. When a guessed invariant fails, the prover can retry up to
+three iterations from entry to look for a false return.
+
+### Choosing the smallest or largest score
+
+A window score source describes the candidates. Choose `Prove.Min` or `Prove.Max`
+separately. Both take a nonempty source and require an attainable score.
+The [shared comparison](../../src/DotNetProve/ScoreReductions.cs) uses
+signed order directly, so it works even for `int.MinValue`.
+
+| Candidate scores | Example | Minimum | Maximum |
+| --- | --- | --- | --- |
+| Sum of each width-two window of `[-7, 4, 5, -2]` | `-3, 9, 3` | −3 | 9 |
+| Number of `#` characters in each width-two window of `"##!#"` | `2, 1, 1` | 1 | 2 |
+
+Here is the character example as a proof. Both calls use the same counts.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool BothWindowBounds()
+{
+    var windows = Prove.Windows("##!#", 2);
+    var scores = Prove.Count(windows, "##");
+    return Prove.Min(scores) == 1 && Prove.Max(scores) == 2;
+}
+```
+
+These expressions belong in proof code. The prover evaluates both
+extremes directly for inputs with a known length of at most eight
+and a known width. For larger or symbolic inputs, use one
+window reduction before the implementation call. The prover
+checks the scan by induction. A branch can choose different literal
+character sets for the same windows. Merging unrelated sources is
+unsupported. Reduce window sums before modifying the array.
+
+The older `MaxWindowCount` call remains available as shorthand for
+the maximum character count.
+
+### Maximum score over pairs
+
+For a read-only scan that moves two endpoints inward, use ordinary
+nested loops to define the expected result. For example, the second
+largest entry including ties is the largest lower endpoint of any pair.
+
+```csharp
+static int Lower(int[] values, int i, int j) => Math.Min(values[i], values[j]);
+
+static int MaxLower(int[] values)
+{
+    int best = int.MinValue;
+    for (int i = 0; i < values.Length; i++)
+        for (int j = i + 1; j < values.Length; j++)
+            best = Math.Max(best, Lower(values, i, j));
+    return best;
+}
+```
+
+For `[4, 9, 7]` the three scores are 4, 4 and 7. For `[9, 9, 7]`,
+the two distinct positions holding 9 give a score of 9. Starting at
+`int.MinValue` also works when all the entries are negative.
+See the [complete example and negative tests](../../tests/csharp/PairMaximum.cs).
+
+```csharp
+Prove.Assume(values.Length >= 2);
+int expected = MaxLower(values);
+return Scan(values) == expected;
+```
+
+The [loop rule](../../src/DotNetProve/PairExtremum.cs) checks the
+reference calculation by induction. Before row `i`, the best score
+covers every earlier row. Inside the row it also covers pairs already
+visited with this left index. Once the loops pass an optimal pair,
+the best score must equal its score. With fewer than two entries,
+the loops keep the initial value.
+
+Use an optimized C# helper taking one `int[]`. Call a static, straight-line
+integer expression on the array and two indices. The expression can
+use array reads, integer constants, addition, subtraction, multiplication
+and `Math.Min` or `Math.Max`. Add `[NoOverflow]` to check the arithmetic.
+Compute the reference result before the two-pointer scan and keep the
+array unchanged between calls.
+
+In the `while (left < right)` scan, the best must never exceed the
+maximum. If either endpoint of a maximizing pair leaves the search
+interval, the best must already equal that maximum.
+[Container With Most Water](../leetcode/container-with-most-water.md#why-the-shorter-wall-can-go)
+uses both the width and the limiting height to justify this step.
+
+For the second smallest entry, score each pair by its higher endpoint.
+Use `Math.Min` to update a best value initialized to `int.MaxValue`.
+In the two-pointer scan discard the higher endpoint. The same rule
+checks that the running result never goes below the true minimum.
+
+A scan that can discard a maximizing pair before reaching the maximum
+may need a different invariant, even if another winning pair remains.
+A failure of induction alone leaves the result open. A retry can check
+all pairs on two or three entries and report a concrete false return.
+
 ### Minimum and maximum window sums
 
 The prover can infer facts for a read-only C# scan that computes the
@@ -862,6 +1588,118 @@ width. The prover executes the inner loop directly and checks the
 extremum over completed windows by induction. It checks the last
 window separately from the earlier ones. Either the previous winning
 window or the new one can supply the required equality, including ties.
+
+### Counting characters in a window
+
+For a non-null string and a width chosen by the caller, put the expected
+maximum in the proof before calling the implementation.
+
+```csharp
+Prove.Assume(1 <= k && k <= s.Length);
+var windows = Prove.Windows(s, k);
+var counts = Prove.Count(windows, "aeiou");
+int expected = Prove.Max(counts);
+return new Solution().MaxVowels(s, k) == expected;
+```
+
+Each length-`k` substring scores one point per position whose UTF-16
+code unit belongs to the literal set. `Max` returns the greatest
+score. Repetition in the set has no effect. For example, `"##"` and
+`"#"` select the same character. Repetition in the input does matter.
+
+For the fewest matches use `Prove.Min(counts)`. Initialize the best
+count to the width, the largest possible count, and update on a smaller
+score. See [both directions and a deliberate mismatch](../../tests/csharp/WindowScans.cs).
+
+The prover checks that the width is positive and fits the string. In optimized C#, try a
+zero-based scan of the string argument with two integer locals. Update
+the current count on arrival and departure, then conditionally assign
+it to the best count. The prover checks the empty prefix, the effect of
+one iteration and the loop's progress. The width can remain symbolic.
+
+[Max Vowels](../leetcode/maximum-number-of-vowels-in-a-substring-of-given-length.md#check-the-update-and-the-maximum-separately)
+shows why this checks both the upper bound and attainment. A failed
+induction can trigger a search on strings of up to two characters.
+Only a concrete failure carries over from that search.
+
+### Summing integer windows
+
+A caller can choose the width of a rolling sum. Put the range assumptions
+and the expected score in the proof before the implementation call.
+
+```csharp
+Prove.Assume(1 <= k && k <= nums.Length && nums.Length <= 100000);
+Prove.Assume(Contract.ForAll(0, nums.Length, i => -10000 <= nums[i] && nums[i] <= 10000));
+var windows = Prove.Windows(nums, k);
+var sums = Prove.Sum(windows);
+int best = Prove.Max(sums);
+```
+
+Every block of exactly `k` consecutive entries contributes one score.
+Use `int.MinValue` to start a maximum, or `int.MaxValue` for a minimum
+with `Prove.Min(sums)`. Update the best score only after a full window
+is available. With an all-negative input, a shorter prefix can beat every
+eligible sum.
+
+For optimized C# the [rolling scan](../../src/DotNetProve/RollingWindows.cs)
+recognizes a zero-based unit-step loop over an array argument. Keep the
+running sum and best score in integer locals. A temporary can hold the
+outgoing entry. The prover checks the recurrence, the best score so far
+and progress through the original instructions. See [Maximum Average
+Subarray I](../leetcode/maximum-average-subarray-i.md) for the full proof.
+
+`Prove.Sum` checks that every entry multiplied by the width fits in
+`int`. This sufficient bound also covers every shorter suffix. It can
+reject arrays whose extreme entries cancel. Use `[NoOverflow]` to check
+the implementation's intermediate operations separately. Even with
+width one, subtracting `int.MinValue` from zero can overflow before
+the running sum is updated. The [window tests](../../tests/csharp/WindowScans.cs)
+exercise both bounds and a wrong initial score.
+
+### Variable-width windows
+
+Suppose an interval can contain at most `budget` occurrences of a
+particular integer. Choose an arbitrary interval `[a, b)` in the spec.
+Count the occurrences before calling the solution, then ask for an
+interval that attains the reported width.
+
+```csharp
+int cost = values.AsSpan(a, b - a).Count(key);
+int width = Longest(values, key, budget);
+return 0 <= width && width <= values.Length &&
+    (cost > budget || width >= b - a) &&
+    Contract.Exists(0, values.Length - width + 1, j =>
+        values.AsSpan(j, width).Count(key) <= budget);
+```
+
+Require `0 <= a && a <= b && b <= values.Length` and the actual bounds
+on the budget and input length. Include empty intervals if a width of
+zero is possible. The [complete examples](../../tests/csharp/WindowScans.cs)
+use arbitrary integers, including a negative key.
+
+DotNetProve can infer the proof for two read-only, zero-based C# scans.
+
+- In [Max Consecutive Ones III](../leetcode/max-consecutive-ones-iii.md),
+  a counter tracks matching entries. When the budget is exceeded the
+  left edge advances once. The width stays the same. An earlier start
+  can still witness that width even if the current interval costs too much.
+- In [Longest Subarray After Deletion](../leetcode/longest-subarray-of-1s-after-deleting-one-element.md),
+  a saved index tracks the previous match. The next match moves the left
+  edge past it. The record can store the full width or the distance
+  between the two inclusive endpoints. Add one to the latter to recover
+  the original width before checking the slice.
+
+The prover represents a slice count as the difference between two
+prefix counts over the same array contents. It checks that passing
+the competitor's start rules out that competitor, and that every new
+record has an affordable interval. If induction fails, a retry can
+evaluate the counts exactly on inputs of up to two elements to find
+a counterexample. Only the full induction can prove the result.
+
+For other rolling totals, explicit invariants can describe the sum.
+Record the sum at each exclusive end in a proof-only array. Check
+the empty sum and the effect of adding one entry and removing the
+entry that just left.
 
 ### Short array counterexamples
 
@@ -908,6 +1746,19 @@ follows immediately, back to the body.
 Keep conditions and annotations read-only. A condition such as `i++ < n` changes
 program state, so the loop is skipped. The arguments you pass to `Prove.Invariant`
 and the other `Prove` markers can still be evaluated at run time.
+
+In explicit loop annotations and conditions, you can use `checked` integer
+addition, subtraction and multiplication. For example,
+[`checked(i - 1)`](../leetcode/prover-gaps.md#the-left-edge-of-a-row)
+expresses a signed subtraction even at index zero. DotNetProve checks
+for overflow when it evaluates these expressions, including the initial
+invariant and the condition that exits the loop.
+
+For .NET loops, `Math.Abs(int)` and `Math.Abs(long)` are also available in
+these expressions. Each overload throws on the minimum value of its input
+type. For an `int` accumulator, widen the argument first. For example,
+`Math.Abs((long)altitude) <= 100 * i` bounds gains and losses with one
+explicit invariant. Casting the result of `Math.Abs(altitude)` would be too late.
 
 These checks apply to loops in sequence and to nested loops.
 

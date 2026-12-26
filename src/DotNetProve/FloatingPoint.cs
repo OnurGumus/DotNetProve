@@ -62,6 +62,7 @@ sealed partial class Proof
 
     // The int a double was converted from, which it holds exactly.
     readonly Dictionary<string, Val> _convertedInts = new();
+    readonly Dictionary<string, (Val Numerator, Val Denominator)> _integerRatios = new();
 
     Val ToFloat(Val v, int width, bool unsigned = false)
     {
@@ -129,6 +130,9 @@ sealed partial class Proof
         if (kind.Length == 0) throw new Unsupported("floating-point " + op);
         Val result = FloatResult($"(fp.{kind} RNE {x} {y})", a.Width);
         RatioOperation(kind, a, b, result);
+        if (kind == "div" && _convertedInts.TryGetValue(a.Smt, out var numerator)
+            && _convertedInts.TryGetValue(b.Smt, out var denominator))
+            _integerRatios[result.Smt] = (numerator, denominator);
         return result;
     }
 
@@ -140,6 +144,29 @@ sealed partial class Proof
         string expression = $"(fp.{kind} {FP(a)} {FP(b)})";
         Cond c = _s.Name(expression);
         RatioComparison(kind, a, b, c.Smt, expression);
+        // Both operands of each division came from signed Int32 values
+        // converted exactly to binary64.
+        if (kind == "eq" && _integerRatios.TryGetValue(a.Smt, out var x)
+            && _integerRatios.TryGetValue(b.Smt, out var y))
+        {
+            Cond equal = _s.Compare("=", x.Numerator, y.Numerator);
+            if (x.Denominator.Smt == y.Denominator.Smt)
+            {
+                // For d != 0 distinct fractions differ by at least 1/|d|.
+                // Nonzero quotients are normal and at most 2^31/|d| in
+                // magnitude. Each rounding error is at most 2^-22/|d|,
+                // so two different numerators cannot round to one value.
+                // With d == 0 only like-signed infinities compare equal.
+                Cond Both(string op) => _s.And(_s.Compare(op, x.Numerator, ZeroIndex),
+                    _s.Compare(op, y.Numerator, ZeroIndex));
+                Cond nonzero = _s.NonZero(x.Denominator);
+                return _s.Or(_s.And(nonzero, equal),
+                    _s.And(_s.Not(nonzero), _s.Or(Both("bvsgt"), Both("bvslt"))));
+            }
+            // With different divisors, retain IEEE equality for e.g. 1/3 and 2/6.
+            Cond same = _s.And(equal, _s.Compare("=", x.Denominator, y.Denominator));
+            return _s.Or(_s.And(same, _s.NonZero(x.Denominator)), c);
+        }
         return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
     }
 

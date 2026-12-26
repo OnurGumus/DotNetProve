@@ -71,9 +71,16 @@ let fixtures (source: string) (output: string) =
 
     // Retarget one attribute in each copy. Keep the CustomAttribute table
     // ordered by its parent index, as required by the metadata reader.
-    let withAttribute name file =
+    let withAttribute sourceType name file =
+        // Other ref structs in the assembly also carry IsByRefLikeAttribute.
+        // Use only the attribute on the fixture declared in ConstantArrays.cs.
+        let donor =
+            md.TypeDefinitions
+            |> Seq.map md.GetTypeDefinition
+            |> Seq.filter (fun t -> t.Namespace.IsNil && md.GetString(t.Name) = sourceType)
+            |> Seq.exactlyOne
         let attr =
-            md.CustomAttributes
+            donor.GetCustomAttributes()
             |> Seq.filter (fun h ->
                 let ctor = md.GetCustomAttribute(h).Constructor
                 if ctor.Kind <> HandleKind.MemberReference then false else
@@ -92,8 +99,8 @@ let fixtures (source: string) (output: string) =
         rows |> Array.sortBy (fun row -> BitConverter.ToUInt16(row, 0))
              |> Array.iteri (fun i row -> row.CopyTo(copy, offset + i * size))
         File.WriteAllBytes(Path.Combine(output, file), copy)
-    withAttribute "InlineArrayAttribute" "inline-storage.dll"
-    withAttribute "IsByRefLikeAttribute" "byref-storage.dll"
+    withAttribute "InlineStorage" "InlineArrayAttribute" "inline-storage.dll"
+    withAttribute "ByRefStorage" "IsByRefLikeAttribute" "byref-storage.dll"
 
     let packing = rowFor pe md bytes TableIndex.ClassLayout 6 typeRow
     let badPacking = Array.copy bytes

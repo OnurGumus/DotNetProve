@@ -315,6 +315,10 @@ ok   InsertIntoSortedSegment (nint 64): proved
 ok   DescendingSegment (nint 64): fails, as it must: keys [1,0]: keys out of order at ChainSegmentChecks::BadOrder IL_0056
 ok   MissingSortedPrefix (nint 64): fails, as it must: keys [0,1]: missing, repeated or foreign node at ChainSegmentChecks::LostPrefix IL_0056
 ok   RareMissingMember (nint 64): skipped, as it must: node induction: missing, repeated or foreign node at ChainSegmentChecks::RareLoss IL_005a
+ok   CountAnyPositions (nint 64): proved
+ok   CountAnyBounds (nint 64): proved
+ok   OppositeOccurrences (nint 64): proved
+ok   LostMark (nint 64): fails, as it must: returns false at CharacterCounts::LostMark when i = 1 (0x1), j = 0 (0x0), text = "?#" (2 chars)
 ok   ArrayChildren (nint 64): proved
 ok   ListChildren (nint 64): proved
 ok   DescendingChildren (nint 64): proved
@@ -634,6 +638,41 @@ ok   UnsignedQuotients (nint 64): proved
 ok   SameMinute (nint 64): fails, as it must: returns false at FrameworkTime::SameMinute when a = 3060443281533769244 UTC ticks (offset 0 min), b = 3060443281567280407 UTC ticks (offset 0 min)
 ok   StrictQuotients (nint 64): fails, as it must: returns false at FrameworkTime::StrictQuotients when a = -2594073385562537984 (0xDBFFFFFFF4400000), b = -2594073385307734016 (0xDC00000003700000)
 ok   QuotientsInScan (nint 64): proved
+ok   CountSpanSlices (nint 64): proved
+ok   CountAfterWrite (nint 64): proved
+ok   WrongSliceCount (nint 64): fails, as it must: returns false at Frequencies::WrongSliceCount
+ok   SliceCountBounds (nint 64): proved
+ok   HistogramSlots (nint 64): proved
+ok   CharacterSlots (nint 64): proved
+ok   FrequencyOf (nint 64): proved
+ok   StableExcept (nint 64): proved
+ok   PrefixEnds (nint 64): proved
+ok   NegativePrefixEnd (nint 64): fails, as it must: makes a span out of range at Frequencies::NegativePrefixEnd IL_000d when input = 0 items []
+ok   PastPrefixEnd (nint 64): fails, as it must: makes a span out of range at Frequencies::PastPrefixEnd IL_000e when input = 1 items [00 00 00 00]
+ok   LostSurvivor (nint 64): fails, as it must: returns false at Frequencies::LostSurvivor when input = 1 items [07 00 00 00]
+ok   UnclearedSource (nint 64): fails, as it must: returns false at Frequencies::UnclearedSource when input = 2 items [00 00 00 00 07 00 00 00]
+ok   MissingHistogramSlot (nint 64): fails, as it must: reads an array out of range at Frequencies::Fill IL_0008 when input = 1 items [08 00 00 00]
+       reads outside its memory at Frequencies::Fill IL_000e when input = 1 items [08 00 00 00]
+       writes outside its memory at Frequencies::Fill IL_0011 when input = 1 items [08 00 00 00]
+       writes outside loop Prove.Modifies at Frequencies::Fill IL_0011 when input = 1 items [08 00 00 00]
+ok   DoubleIncrement (nint 64): fails, as it must: returns false at Frequencies::DoubleIncrement when input = 1 items [00 00 00 00]
+ok   Overcount (nint 64): fails, as it must: returns false at Frequencies::Overcount when value = 7 (0x7), input = 1 items [07 00 00 00]
+ok   CountsPositiveCells (nint 64): proved
+ok   CountsTwice (nint 64): fails, as it must: returns false at GridTraversal::CountsTwice when grid[0][0] = 2 (0x2)
+ok   RowsInsteadOfColumns (nint 64): fails, as it must: returns false at GridTraversal::RowsInsteadOfColumns when grid[0][0] = 0 (0x0), grid[0][1] = 16777216 (0x1000000), grid[1][0] = 0 (0x0), grid[1][1] = 0 (0x0)
+ok   UnsafePairPredicate (nint 64): fails, as it must: reads a grid out of range at GridTraversal::PastEnd IL_0006 when grid[0][0] = 0 (0x0)
+ok   MutatingPairPredicate (nint 64): skipped, as it must: a grid predicate that writes memory
+ok   SquareReads (nint 64): proved
+ok   SquareNeedNotBeSymmetric (nint 64): fails, as it must: returns false at GridTraversal::SquareNeedNotBeSymmetric
+ok   SquarePastColumn (nint 64): fails, as it must: reads a grid out of range at GridTraversal::SquarePastColumn IL_005d
+ok   SquareNegativeRow (nint 64): fails, as it must: reads a grid out of range at GridTraversal::SquareNegativeRow IL_0056
+ok   SquareWrite (nint 64): skipped, as it must: integer grids support only read-only row and cell access
+ok   SquareRowIdentity (nint 64): skipped, as it must: integer grid reference identity
+ok   SquareMissingShape (nint 64): fails, as it must: returns false at GridTraversal::SquareMissingShape
+ok   JaggedRows (nint 64): proved
+ok   JaggedMissingRow (nint 64): fails, as it must: reads the length of null at GridTraversal::JaggedMissingRow IL_0017
+ok   JaggedMissingCell (nint 64): fails, as it must: reads a grid cell of null at GridTraversal::JaggedMissingCell IL_0018
+ok   JaggedShortRow (nint 64): fails, as it must: reads a grid out of range at GridTraversal::JaggedShortRow IL_001f
 ok   CountsComponents (nint 64): proved
 ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
@@ -755,9 +794,29 @@ ok   GenericList (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   HasOne (nint 64): skipped, as it must: reading a list in an object invariant
 ok   ClearedAlias (nint 64): skipped, as it must: reading a list in an object invariant
+ok   ReturnedFlags (nint 64): proved
+ok   LiveListView (nint 64): proved
+ok   ViewIsSnapshot (nint 64): fails, as it must: returns false at ListViewSpecs::ViewIsSnapshot
+ok   InvalidListIndex (nint 64): proved
+ok   PastListEnd (nint 64): fails, as it must: indexes an array through IList out of range at ListViewSpecs::PastListEnd IL_0007
+ok   WriteThroughInterface (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::set_Item
+ok   LiveRows (nint 64): proved
+ok   ReplaceRow (nint 64): proved
+ok   ReversedRows (nint 64): fails, as it must: returns false at ListViewSpecs::ReversedRows
+ok   PastRows (nint 64): proved
+ok   UnknownRow (nint 64): skipped, as it must: a symbolic index into an array of lists
 ok   CountTo (nint 64): proved
 ok   ClearLoop (nint 64): proved
 ok   Down (nint 64): proved
+ok   CountDownByTwo (nint 64): proved
+ok   StalledCountdown (nint 64): fails, as it must: loop measure does not decrease at CountedLoops::StalledCountdown IL_0010 when n = 2147483646 (0x7FFFFFFE), stall = true, loop IL_0017 local 0 = 1073741824 (under invariant)
+ok   CountdownCanPassZero (nint 64): fails, as it must: returns false at CountedLoops::CountdownCanPassZero when loop IL_0014 local 0 = -1 (under invariant)
+ok   CountIfPositive (nint 64): proved
+ok   StalledCounter (nint 64): fails, as it must: loop measure does not decrease at CountedLoops::StalledCounter IL_0010 when loop IL_0018 local 0 = 0 (under invariant)
+ok   WrongPrefix (nint 64): fails, as it must: loop invariant is not preserved at CountedLoops::WrongPrefix IL_000a when loop IL_0017 local 0 = 0 (under invariant), loop IL_0017 local 1 = 0 (under invariant)
+ok   FullPrefix (nint 64): proved
+ok   MappedFlags (nint 64): proved
+ok   MissedTie (nint 64): fails, as it must: returns false at CountedLoops::MissedTie when loop IL_0031 local 1 = 1 (under invariant), loop IL_0031 memory (under invariant), a = 1 items [00 00 00 00]
 ok   BadInitial (nint 64): fails, as it must: loop invariant fails on entry at LoopChecks::BadInitial IL_0011 when n = 0 (0x0)
 ok   BadStep (nint 64): fails, as it must: loop invariant is not preserved at LoopChecks::BadStep IL_0011 when n = 1 (0x1), loop IL_0024 local 0 = 0 (under invariant)
 ok   Stuck (nint 64): fails, as it must: loop measure does not decrease at LoopChecks::Stuck IL_0019 when n = 1 (0x1), loop IL_0027 arg 0 = 1 (under invariant)
@@ -781,6 +840,26 @@ ok   AddressTaken (nint 64): fails, as it must: returns false at LoopState::Addr
 ok   FlipZero (nint 64): proved
 ok   CarriedRef (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument
 ok   SwapOutsideFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at LoopReferences::SwapOutsideFrame IL_004d when n = 1 (0x1), loop IL_0053 local 1 = 0 (under invariant), loop IL_0053 local 2 = 0 (under invariant), loop IL_0053 arg 1 = 1073741824 (under invariant), loop IL_0053 memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   PreviousPlot (nint 64): proved
+ok   UnsignedPreviousPlot (nint 64): fails, as it must: overflows (checked arithmetic) at CheckedLoopExpressions::UnsignedPreviousPlot IL_0012
+       overflows (checked arithmetic) at CheckedLoopExpressions::UnsignedPreviousPlot IL_0012 when loop IL_0028 local 0 = 0 (under invariant)
+ok   OverflowOnNextIteration (nint 64): fails, as it must: overflows (checked arithmetic) at CheckedLoopExpressions::OverflowOnNextIteration IL_001d when loop IL_0033 local 0 = 1 (under invariant)
+       overflows (checked arithmetic) at CheckedLoopExpressions::OverflowOnNextIteration IL_001d when loop IL_0033 local 0 = 0 (under invariant)
+ok   AbsoluteDistance (nint 64): proved
+ok   AbsoluteMinimum (nint 64): fails, as it must: overflows (Math.Abs of MinValue) at CheckedLoopExpressions::AbsoluteMinimum IL_0025 when x = -2147483648 (0x80000000)
+       overflows (Math.Abs of MinValue) at CheckedLoopExpressions::AbsoluteMinimum IL_0025 when x = -2147483648 (0x80000000), loop IL_0042 local 0 = 0 (under invariant)
+ok   OverflowInTest (nint 64): fails, as it must: overflows (checked arithmetic) at CheckedLoopExpressions::OverflowInTest IL_0034 when n = 2147483647 (0x7FFFFFFF), loop IL_0031 local 0 = 0 (under invariant)
+ok   LongerThanSample (nint 64): proved
+ok   OrderedProducts (nint 64): proved
+ok   NegativeMultiplier (nint 64): fails, as it must: returns false at ProductLoops::NegativeMultiplier when x = -2 (0xFFFFFFFE), y = 3 (0x3), z = 4 (0x4), loop IL_0043 local 0 = 0 (under invariant)
+ok   WrappedProductOrder (nint 64): fails, as it must: overflows (unchecked mul, Int32) at ProductLoops::WrappedProductOrder IL_0045 when x = 65536 (0x10000), y = 32767 (0x7FFF), z = 32768 (0x8000), loop IL_004e local 0 = 0 (under invariant)
+       returns false at ProductLoops::WrappedProductOrder when x = 65536 (0x10000), y = 32767 (0x7FFF), z = 32768 (0x8000), loop IL_004e local 0 = 0 (under invariant)
+ok   StoredProducts (nint 64): proved
+ok   NeedsArithmetic (nint 64): proved
+ok   CheckedProductOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ProductLoops::CheckedProductOverflow IL_003a when x = 65536 (0x10000), y = 65536 (0x10000), loop IL_0040 local 0 = 0 (under invariant)
+ok   DisjointXor (nint 64): proved
+ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
+ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
 ok   MergePreservesRanks (nint 64): proved
 ok   MergeSorted (nint 64): proved
 ok   ClearSegment (nint 64): proved
@@ -852,7 +931,7 @@ ok   OuterFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies
 ok   InnerReturn (nint 64): fails, as it must: returns false at NestedChecks::InnerReturn when n = 2 (0x2), loop IL_005b local 1 = 0 (under invariant), loop IL_005b local 0 = 0 (under invariant), loop IL_0053 local 1 = 1 (under invariant)
 ok   InnerBreak (nint 64): fails, as it must: returns false at NestedChecks::InnerBreak when n = 2 (0x2), loop IL_005f local 1 = 0 (under invariant), loop IL_005f local 0 = 0 (under invariant), loop IL_0051 local 1 = 1 (under invariant)
 ok   InnerContinue (nint 64): fails, as it must: loop measure does not decrease at NestedEdges::InnerContinue IL_0044 when n = 1 (0x1), loop IL_0058 local 1 = 0 (under invariant), loop IL_0058 local 0 = 0 (under invariant), loop IL_0050 local 1 = 0 (under invariant)
-ok   MissingInnerMeasure (nint 64): skipped, as it must: a loop invariant without Prove.Decreases
+ok   InferredInnerMeasure (nint 64): proved
 ok   UnannotatedChild (nint 64): skipped, as it must: an additional back edge or jump into the loop test
 ok   .ctor (nint 64): proved
 ok   IsSmall (nint 64): proved
@@ -967,6 +1046,11 @@ ok   NativeNext (nint 64): fails, as it must: overflows (unchecked add, Int64) a
 ok   LateAssume (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::LateAssume IL_0002 when n = 2147483647 (0x7FFFFFFF)
 ok   PredicateOverflow (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths/<>c__DisplayClass2_0::<PredicateOverflow>b__0 IL_0007 when n = 2147483647 (0x7FFFFFFF)
 ok   ConflictingViews (nint 64): fails, as it must: overflows (unchecked add, Int32) at OverflowPaths::ConflictingViews IL_000f when n = 2147483647 (0x7FFFFFFF)
+ok   SignedProduct (nint 64): proved
+ok   UnsignedProduct (nint 64): proved
+ok   WideExtremes (nint 64): proved
+ok   ProductInInvariant (nint 64): proved
+ok   NarrowFirst (nint 64): fails, as it must: returns false at FullWidthProducts::NarrowFirst
 ok   IsZero (nint 64): proved
 ok   AlsoCheckResult (nint 64): fails, as it must: returns false at ExceptionChecks::AlsoCheckResult when n = 0 (0x0)
 ok   RejectZero (nint 64): fails, as it must: throws at ExceptionChecks::RejectZero IL_000a when n = 0 (0x0)
@@ -1033,6 +1117,12 @@ ok   UnsignedDefault (nint 64): proved
 ok   RealUnderflow (nint 64): fails, as it must: overflows (unchecked sub, UInt32) at NullableOverflow::RealUnderflow IL_0008 when x = null
 ok   Ordered (nint 64): proved
 ok   DoubleEquality (nint 64): proved
+ok   MatchingRatios (nint 64): proved
+ok   CommonDivisor (nint 64): proved
+ok   InfiniteRatios (nint 64): proved
+ok   ZeroRatios (nint 64): fails, as it must: returns false at Numbers::ZeroRatios when x = 0 (0x0), d = 0 (0x0)
+ok   DifferentDivisors (nint 64): fails, as it must: returns false at Numbers::DifferentDivisors when n = 1 (0x1), a = 2 (0x2), b = 3 (0x3)
+ok   EquivalentRatios (nint 64): proved
 ok   SignedZero (nint 64): proved
 ok   FloatArray (nint 64): proved
 ok   FloatRounding (nint 64): fails, as it must: returns false at Numbers::FloatRounding when x = 16777216
@@ -1204,11 +1294,25 @@ ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::Unn
 ok   SparseStates (nint 64): proved
 ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   InlineCommands (nint 64): proved
+ok   SecondLargestEntry (nint 64): proved
+ok   SecondSmallestEntry (nint 64): proved
+ok   BothPairBounds (nint 64): proved
+ok   WrongPairDirection (nint 64): fails, as it must: returns false at PairMaximumChecks::WrongPairDirection when values = 3 items [FE FF FF FF 00 00 00 00 03 00 00 00]
+ok   TallerDiscard (nint 64): fails, as it must: returns false at PairMaximumChecks::TallerDiscard when values = 3 items [01 00 00 00 03 00 00 00 03 00 00 00]
+ok   OversizedArea (nint 64): fails, as it must: returns false at PairMaximumChecks::OversizedArea when values = 2 items [00 00 00 00 00 00 00 00]
+ok   NoPairsKeepSeed (nint 64): proved
+ok   MissingAdjacentPair (nint 64): fails, as it must: returns false at PairMaximumChecks::MissingAdjacentPair when values = 2 items [04 00 00 00 05 00 00 00]
+ok   UnsafePairScore (nint 64): fails, as it must: reads an array out of range at PairMaximumChecks::Outside IL_0004 when values = 2 items [00 00 00 00 00 00 00 00]
+       reads outside its memory at PairMaximumChecks::Outside IL_0004 when values = 2 items [00 00 00 00 00 00 00 00]
+ok   OverflowPairScore (nint 64): fails, as it must: overflows (unchecked mul, Int32) at PairMaximumChecks::Area IL_000e when values = 3 items [FF FF FF 7F 00 00 00 00 FF FF FF 7F]
 ok   EarlierLarger (nint 64): proved
 ok   Separated (nint 64): proved
 ok   SharedSource (nint 64): proved
 ok   DifferentColumns (nint 64): fails, as it must: returns false at PairScanChecks::DifferentColumns when a = 2 items [00 00 00 00 01 00 00 00]
 ok   LastPair (nint 64): fails, as it must: returns false at PairScanChecks::LastPair when a = 4 items [00 00 00 00 01 00 00 00 03 00 00 00 02 00 00 00]
+ok   FallingSequence (nint 64): proved
+ok   RisingSequence (nint 64): proved
+ok   DuplicatePartner (nint 64): fails, as it must: returns false at OrderedTailChecks::DuplicatePartner when values = 3 items [01 00 00 00 01 00 00 00 02 00 00 00]
 ok   SortedPermutation (nint 64): proved
 ok   UnevenParts (nint 64): proved
 ok   BrokenMiddle (nint 64): fails, as it must: keys [1,0]: repeats a recursive call without progress at PartitionChecks::OffByOne IL_0000
@@ -1236,10 +1340,22 @@ ok   NoLocalMinimum (nint 64): proved
 ok   BoundedValley (nint 64): fails, as it must: returns false at PredicateReads::BoundedValley when a = 4 items [00 00 00 00 05 00 00 00 00 00 00 00 01 00 00 00]
 ok   IndexPartition (nint 64): proved
 ok   NonemptyPartition (nint 64): proved
+ok   LongestJobPrefix (nint 64): proved
+ok   ExactFitMatters (nint 64): fails, as it must: returns false at PrefixMatchChecks::ExactFitMatters when jobs = 1 items [04 00 00 00] (when slots is jobs)
+ok   SlotTooSmall (nint 64): proved
+ok   PrefixExamples (nint 64): proved
+ok   AllReachablePrefixes (nint 64): proved
+ok   AcceptsIncomplete (nint 64): fails, as it must: returns false at PrefixMatchChecks::AcceptsIncomplete when pattern = "aa" (2 chars), text = "a" (1 char)
+ok   RejectsFull (nint 64): fails, as it must: returns false at PrefixMatchChecks::RejectsFull when pattern = "x" (1 char), text = "x" (1 char)
+ok   NoReuse (nint 64): fails, as it must: returns false at PrefixMatchChecks::NoReuse
+ok   ExtendsWithoutPrefix (nint 64): fails, as it must: returns false at PrefixMatchChecks::ExtendsWithoutPrefix when pattern = "ab" (2 chars), text = "b" (1 char)
 ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   GoldBeatsSilver (nint 64): fails, as it must: returns false at Pricing::GoldBeatsSilver when total = 2147483646 (0x7FFFFFFE)
+ok   ExclusiveProducts (nint 64): proved
+ok   ReusedFactor (nint 64): fails, as it must: returns false at ProductScanChecks::ReusedFactor when values = 2 items [02 00 00 00 03 00 00 00]
+ok   StaleProduct (nint 64): fails, as it must: returns false at ProductScanChecks::StaleProduct when values = 1 items [03 00 00 00]
 ok   Get (nint 64): proved
 ok   NewBox (nint 64): proved (with the contracts of Properties::Get)
 ok   InputBox (nint 64): proved (with the contracts of Properties::Get)
@@ -1379,6 +1495,20 @@ ok   DistinctPrefix (nint 64): proved
 ok   StrictCompaction (nint 64): proved
 ok   IncorrectCount (nint 64): fails, as it must: returns false at Compaction::IncorrectCount when loop IL_001e local 1 = 1 (under invariant), loop IL_001e local 0 = 1 (under invariant), loop IL_001e memory (under invariant)
 ok   CopiesDuplicates (nint 64): skipped, as it must: inferred loop invariant is not preserved at Compaction::CopyEqual IL_001e
+ok   AlternatingXor (nint 64): proved
+ok   WrongXorStep (nint 64): fails, as it must: returns false at RollingPrefixChecks::WrongXorStep when input = 2 items [01 00 00 00 02 00 00 00]
+ok   PreviousRise (nint 64): proved
+ok   LostCooldown (nint 64): fails, as it must: returns false at RollingPrefixChecks::LostCooldown when samples = 2 items [01 00 00 00 01 00 00 00]
+ok   StrictThreshold (nint 64): fails, as it must: returns false at RollingPrefixChecks::StrictThreshold when samples = 1 items [01 00 00 00]
+ok   ScalarPrefixSum (nint 64): proved
+ok   MinimumPrefix (nint 64): proved
+ok   MissingEmptyPrefix (nint 64): fails, as it must: returns false at RollingPrefixChecks::MissingEmptyPrefix when input = 1 items [01 00 00 00]
+ok   PrefixOverflow (nint 64): fails, as it must: overflows (unchecked add, Int32) at RollingPrefixChecks::Totals IL_0019 when input = 2 items [FF FF FF 7F 01 00 00 00]
+ok   FirstBalance (nint 64): proved
+ok   SkippedBalance (nint 64): fails, as it must: returns false at RollingPrefixChecks::SkippedBalance when input = 2 items [00 00 00 00 00 00 00 00]
+ok   ReadsKeepScratch (nint 64): proved
+ok   RepeatedSymbol (nint 64): proved
+ok   WrongRunMarker (nint 64): fails, as it must: returns false at RunScanChecks::WrongRunMarker when text = 2 items [61 00 61 00]
 ok   RepeatedGuard (nint 64): fails, as it must: repeats a loop state without progress at ScanCycles::EndOfSevens IL_0004 when a = 1 items [07 00 00 00]
 ok   CannotEnter (nint 64): proved
 ok   OutsideSearch (nint 64): skipped, as it must: loop measure does not decrease at ScanCycles::EndOfSevens IL_0002
@@ -1412,6 +1542,11 @@ ok   CtorPast (nint 64): fails, as it must: makes a span out of range at SpanMem
 ok   NullAsSpan (nint 64): proved
 ok   StringAsSpan (nint 64): proved
 ok   EmptyIsEmpty (nint 64): proved
+ok   CopySpanInLoop (nint 64): proved
+ok   SpanOutsideLoopFrame (nint 64): fails, as it must: writes outside loop Prove.Modifies at SpanMemberSpecs::SpanOutsideLoopFrame IL_0045 when loop IL_004e local 0 = 1 (under invariant), loop IL_004e memory (under invariant), a = 2 items [00 00 00 00 00 00 00 00]
+ok   ShortLoopDestination (nint 64): fails, as it must: copies a span to a shorter one at SpanMemberSpecs::ShortLoopDestination IL_0053 when loop IL_005c local 1 = 0 (under invariant), loop IL_005c memory (under invariant), text = "\u0000" (1 char)
+ok   SpanAfterLoop (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument
+ok   SpanStoreBypassed (nint 64): skipped, as it must: an annotated loop changing a non-numeric local or argument
 ok   FillOutsideFrame (nint 64): fails, as it must: writes outside Prove.Modifies at SpanMemberSpecs::FillOutsideFrame IL_001c when a = 1073741793 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   FillInsideFrame (nint 64): proved
 ok   FailedCopyPreservesFrame (nint 64): proved
@@ -1573,7 +1708,47 @@ ok   SearchBadInvariant (nint 64): fails, as it must: indexes a string out of ra
        indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 536870910 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870910 chars)
        indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 535822335 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (535822336 chars)
 ok   QuantifiedSearch (nint 64): skipped, as it must: String.IndexOf inside a quantified predicate
-ok   UnsupportedLastIndex (nint 64): skipped, as it must: unsupported instance call to System.String::LastIndexOf(Char)Int32
+ok   LastInPrefix (nint 64): proved
+ok   LastSearchEdges (nint 64): proved
+ok   LastIsFirst (nint 64): fails, as it must: returns false at StringSearchSpecs::LastIsFirst
+ok   LastBeforeStart (nint 64): fails, as it must: starts LastIndexOf out of range at StringSearchSpecs::LastBeforeStart IL_0008
+ok   LastAfterEnd (nint 64): fails, as it must: starts LastIndexOf out of range at StringSearchSpecs::LastAfterEnd IL_0008
+ok   QuantifiedLast (nint 64): skipped, as it must: String.LastIndexOf inside a quantified predicate
+ok   AlternatingCharacters (nint 64): proved
+ok   WrongCharacterSource (nint 64): fails, as it must: returns false at CharacterArrayStrings::WrongCharacterSource
+ok   CopiesCharacters (nint 64): proved
+ok   NullableCharacters (nint 64): proved
+ok   AllCharacterPositions (nint 64): proved
+ok   CopiesUtf16 (nint 64): proved
+ok   NullCharacters (nint 64): proved
+ok   EmptyCharacters (nint 64): proved
+ok   CharacterCopyAllocates (nint 64): fails, as it must: allocates: new System.String at CharacterArrayStrings::CharacterCopyAllocates IL_000c when buffer = 1 items [00 00]
+ok   CopyTracksWrites (nint 64): fails, as it must: returns false at CharacterArrayStrings::CopyTracksWrites
+ok   TooManyCharacters (nint 64): fails, as it must: makes a string longer than .NET allows at CharacterArrayStrings::TooManyCharacters IL_000a
+ok   PrefixOrEmpty (nint 64): proved
+ok   ChooseOffset (nint 64): proved
+ok   JoinedCopy (nint 64): proved
+ok   WrongBranch (nint 64): fails, as it must: returns false at ConditionalText::WrongBranch when choose = false
+ok   CopySubstring (nint 64): proved
+ok   IndependentCopies (nint 64): proved
+ok   CopyCodeUnits (nint 64): proved
+ok   EmptyCharacterCopy (nint 64): proved
+ok   NonemptyCharacterCopy (nint 64): fails, as it must: allocates: calls System.String::ToCharArray at StringCharacterCopies::NonemptyCharacterCopy IL_0005
+ok   NullCharacterCopy (nint 64): proved
+ok   WriteChangesText (nint 64): fails, as it must: returns false at StringCharacterCopies::WriteChangesText
+ok   CopiesSlice (nint 64): proved
+ok   EmptyCharacterTail (nint 64): proved
+ok   NullSlice (nint 64): proved
+ok   NegativeStart (nint 64): proved
+ok   NegativeLength (nint 64): proved
+ok   PastCharacterEnd (nint 64): proved
+ok   WrappedEnd (nint 64): fails, as it must: copies a string outside the character array at CharacterArraySlices::WrappedEnd IL_000c
+ok   CopyFromZero (nint 64): fails, as it must: returns false at CharacterArraySlices::CopyFromZero
+ok   WordInterior (nint 64): proved
+ok   WordBoundaries (nint 64): proved
+ok   MissingWordBoundary (nint 64): fails, as it must: returns false at WordScanChecks::MissingWordBoundary
+ok   MissingSeparatorCost (nint 64): fails, as it must: returns false at WordScanChecks::MissingSeparatorCost when text = "a" (1 char)
+ok   SuffixCost (nint 64): proved
 ok   StringArrayLength (nint 64): proved
 ok   StringArrayNullCheck (nint 64): proved
 ok   StringBuilderItems (nint 64): proved
@@ -1620,6 +1795,13 @@ ok   EqualStoredPieces (nint 64): proved
 ok   UnequalStoredPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::UnequalStoredPieces
 ok   MatchListSnapshot (nint 64): proved
 ok   WrongStoredSuffix (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongStoredSuffix when start = 1 (0x1)
+ok   MatchesPadding (nint 64): proved
+ok   RejectsPadding (nint 64): fails, as it must: returns false at TextSearchChecks::RejectsPadding when text = "a " (2 chars)
+ok   LastMarker (nint 64): proved
+ok   IncludesKnownHit (nint 64): proved
+ok   UnjustifiedSearchBound (nint 64): fails, as it must: returns false at TextSearchChecks::UnjustifiedSearchBound when d = 1 (0x1), text = "x" (1 char)
+ok   RemainderNeedsArithmetic (nint 64): proved
+ok   ThreeStringPaths (nint 64): proved
 ok   ValidateCount (nint 64): proved
 ok   AlwaysReturns (nint 64): proved
 ok   AlwaysRejects (nint 64): proved
@@ -1759,6 +1941,27 @@ ok   DirectAssumed (nint 64): fails, as it must: returns false at DirectInputs::
 ok   MinimumIsAttained (nint 64): proved
 ok   LastPairCanWin (nint 64): fails, as it must: returns false at WindowScanChecks::LastPairCanWin when a = 4 items [00 00 00 00 01 00 00 00 00 00 00 00 FF FF FF FF]
 ok   MustCoverFirstPair (nint 64): fails, as it must: returns false at WindowScanChecks::MustCoverFirstPair when a = 2 items [00 00 00 00 01 00 00 00]
+ok   MostMarks (nint 64): proved
+ok   FewestMarks (nint 64): proved
+ok   BothWindowBounds (nint 64): proved
+ok   ScoreBranch (nint 64): proved
+ok   WrongWindowDirection (nint 64): fails, as it must: returns false at TextWindowChecks::WrongWindowDirection
+ok   LateDeparture (nint 64): fails, as it must: returns false at TextWindowChecks::LateDeparture
+ok   WrongWindowSet (nint 64): fails, as it must: returns false at TextWindowChecks::WrongWindowSet
+ok   ZeroWindow (nint 64): fails, as it must: window width must be positive and fit the text at TextWindowChecks::ZeroWindow IL_000b
+ok   TooWideWindow (nint 64): fails, as it must: window width must be positive and fit the text at TextWindowChecks::TooWideWindow IL_000b
+ok   SmallestTotal (nint 64): proved
+ok   SignedWindowBounds (nint 64): proved
+ok   InventedMinimum (nint 64): fails, as it must: returns false at IntegerWindowChecks::InventedMinimum when width = 1 (0x1), values = 2 items [02 00 00 00 01 00 00 00]
+ok   EmptyIntegerWindow (nint 64): fails, as it must: window width must be positive and fit the array at IntegerWindowChecks::EmptyIntegerWindow IL_000b
+ok   OversizedSum (nint 64): fails, as it must: cannot bound every window sum against overflow at IntegerWindowChecks::OversizedSum IL_0018
+ok   UnsafeDeparture (nint 64): fails, as it must: overflows (unchecked sub, Int32) at IntegerWindowChecks::LeastTotal IL_001a when width = 1 (0x1), values = 2 items [00 00 00 80 00 00 00 00]
+       overflows (unchecked add, Int32) at IntegerWindowChecks::LeastTotal IL_001b when width = 1 (0x1), values = 2 items [00 00 00 80 00 00 00 00]
+ok   ChangedScores (nint 64): skipped, as it must: reduce window sums before modifying the input
+ok   BoundedOccurrences (nint 64): proved
+ok   SingleOccurrenceWindow (nint 64): proved
+ok   CountedWrongKey (nint 64): fails, as it must: returns false at VariableWindowChecks::CountedWrongKey when a = 0 (0x0), b = 1 (0x1), values = 1 items [F7 FF FF FF]
+ok   ForgotDeletion (nint 64): fails, as it must: returns false at VariableWindowChecks::ForgotDeletion when a = 0 (0x0), b = 1 (0x1), values = 1 items [01 00 00 00]
 ok   LocalZeroCreate (nint 64): fails, as it must: returns false at Microsoft.FSharp.Collections.ArrayModule::LocalZeroCreate
 ok   LocalSpanLength (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::AsSpan
 ok   <Points>b__9_0 (nint 64): proved

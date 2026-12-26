@@ -75,15 +75,31 @@ sealed partial class Proof
             var fields = Fields(type);
             if (fields.Count != 1) throw Bad("expected one root field");
             (node, root) = fields.Single();
-            if (Body(Constructor) is not [{ Argument: 0 }, { Code: Newobj } make,
+            var build = Body(Constructor);
+            if (m.IsFSharp && build is [{ Argument: 0 }, { Code: ILOpCode.Call }, { Argument: 0 }, { Code: Newobj }, { Code: Stfld }, { Code: Ret }])
+                build = [.. build.Skip(2).Take(3), .. build.Take(2), build[^1]];
+            if (build is not [{ Argument: 0 }, { Code: Newobj } make,
                     { Code: Stfld } store, { Argument: 0 }, { Code: ILOpCode.Call } init, { Code: Ret }] ||
                 store.Operand != root || (nodeCtor = Method(node + "::.ctor()Void")) != Resolve(make).Def)
                 throw Bad("root construction");
             Framework(init, "System.Object::.ctor()Void");
             var slots = Fields(node);
             if (slots.Count != 2 || !slots.TryGetValue(node + "[]", out children) ||
-                !slots.TryGetValue("Boolean", out terminal) ||
-                Body(nodeCtor) is not [{ Argument: 0 }, var size, { Code: Newarr } array,
+                !slots.TryGetValue("Boolean", out terminal)) throw Bad("node fields");
+            var create = Body(nodeCtor);
+            if (m.IsFSharp && create is [{ Argument: 0 }, { Code: ILOpCode.Call } parent,
+                { Argument: 0 }, var capacity, { Code: ILOpCode.Call } alloc, { Code: Stfld } edges,
+                { Argument: 0 }, { Code: Ldc_i4_0 }, { Code: Stfld } clear, { Code: Ret }] &&
+                edges.Operand == children && clear.Operand == terminal &&
+                Resolve(alloc) is { ReferencedAssembly: "FSharp.Core", HasThis: false, MethodArgs: [var elem],
+                    Key: "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1" } && elem == node &&
+                IntLiteral(capacity) is >= 0 and <= 65536 and int length)
+            {
+                Framework(parent, "System.Object::.ctor()Void");
+                Capacity = length;
+                return;
+            }
+            if (create is not [{ Argument: 0 }, var size, { Code: Newarr } array,
                     { Code: Stfld } set, { Argument: 0 }, { Code: ILOpCode.Call } start, { Code: Ret }] ||
                 set.Operand != children || m.TypeName(MetadataTokens.EntityHandle(array.Operand)) != node ||
                 IntLiteral(size) is not (>= 0 and <= 65536 and int count))
@@ -107,6 +123,7 @@ sealed partial class Proof
         public (int Offset, bool Marks, bool Replaces) Walk(MethodRef method, bool insert)
         {
             var code = Body(method);
+            if (m.IsFSharp) return IndexedWalk(method, code, insert);
             int end = code.Count - (insert ? 4 : 2);
             int step = end - 8;
             static bool Load(Instruction x, int local) => x.LoadsLocal && x.Local == local;
@@ -131,6 +148,51 @@ sealed partial class Proof
                 insert && (IntLiteral(code[end + 1]) is not (0 or 1) || code[end + 2].Code != Stfld || code[end + 2].Operand != terminal))
                 throw Bad("end of traversal in " + method.Key);
             return (update.Offset, insert && IntLiteral(code[end + 1]) == 1, update.Replaces);
+        }
+
+        // An explicit string index leaves the input in argument 1.
+        // Validate the loop bounds and the short-circuit null test before
+        // interpreting the insertion step for both occupied and empty slots.
+        (int Offset, bool Marks, bool Replaces) IndexedWalk(MethodRef method, List<Instruction> code, bool insert)
+        {
+            Unsupported BadWalk() => Bad("expected a forward string index in " + method.Key);
+            if (code is not [{ Argument: 0 }, { Code: Ldfld } field, { StoresLocal: true } current,
+                { Code: Ldc_i4_0 }, { StoresLocal: true } position, { Code: Br or Br_s } enter, ..] ||
+                field.Operand != root || current.Local == position.Local) throw BadWalk();
+            bool Cursor(Instruction x) => x.LoadsLocal && x.Local == current.Local;
+            bool Index(Instruction x) => x.LoadsLocal && x.Local == position.Local;
+            int test = code.FindIndex(x => x.Pc == enter.Target);
+            if (test <= 13 || !Index(code[test - 4]) || IntLiteral(code[test - 3]) != 1 ||
+                code[test - 2].Code != Add || !code[test - 1].StoresLocal || code[test - 1].Local != position.Local)
+                throw BadWalk();
+            var guard = code.Skip(test).ToArray();
+            if (insert)
+            {
+                if (guard is not [var i, { Argument: 1 }, var length, { Code: Blt or Blt_s } back,
+                    var result, var bit, { Code: Stfld } mark, { Code: Ret }] || !Index(i) ||
+                    back.Target != code[6].Pc || !Cursor(result) || IntLiteral(bit) is not (0 or 1) ||
+                    mark.Operand != terminal || code[6].Argument != 1 || !Index(code[7])) throw BadWalk();
+                Framework(length, "System.String::get_Length()Int32");
+                Framework(code[8], "System.String::get_Chars(Int32)Char");
+                var links = new LinkProgram(proof, method, code, children, true);
+                var step = links.IndexedStep(9, test - 4, current.Local, [current.Local, position.Local], true, nodeCtor);
+                return (step.Offset, IntLiteral(bit) == 1, step.Replaces);
+            }
+            // A missing edge yields null and prevents any further read.
+            if (guard is not [var nodeTest, { Code: Brtrue or Brtrue_s } present, { Code: Br or Br_s } missing,
+                var index, { Argument: 1 }, var size, { Code: Clt }, { Code: Br or Br_s } join,
+                { Code: Ldc_i4_0 } stop, { Code: Brtrue or Brtrue_s } repeat, var answer, { Code: Ret }] ||
+                !Cursor(nodeTest) || present.Target != index.Pc || missing.Target != stop.Pc ||
+                !Index(index) || join.Target != repeat.Pc || repeat.Target != code[6].Pc || !Cursor(answer) ||
+                code.GetRange(6, test - 10) is not [var from, { Code: Ldfld } edges, { Argument: 1 },
+                    var at, var read, { Code: Conv_i4 }, var first, { Code: Conv_i4 }, { Code: Sub },
+                    { Code: Ldelem } item, { StoresLocal: true } next] ||
+                !Cursor(from) || edges.Operand != children || !Index(at) || next.Local != current.Local ||
+                m.TypeName(MetadataTokens.EntityHandle(item.Operand)) != node ||
+                IntLiteral(first) is not (>= 0 and <= 65535 and int offset)) throw BadWalk();
+            Framework(size, "System.String::get_Length()Int32");
+            Framework(read, "System.String::get_Chars(Int32)Char");
+            return (offset, false, false);
         }
 
         public MethodRef Lookup(MethodRef query)

@@ -50,7 +50,10 @@ from `from` up to, and excluding, `to`. The loop has three annotations:
 | `Prove.Invariant(Contract.ForAll(0, i, ...))` | Every slot before `i` is already zero. These slots are the cleared prefix. |
 | `Prove.Decreases((long)buffer.Length - i)` | The number of slots remaining goes down on every pass, so the loop must end. This number is called the **measure**. |
 
-Keep all three calls before the write and increment.
+The example spells out all three calls to show what gets checked. In an
+optimized C# build, try keeping just the prefix invariant. DotNetProve can
+[infer the counter bounds and measure](../topics/loops.md#counted-loops).
+Keep any written annotations before the write and increment.
 
 The prover uses them in three steps. It checks that the invariants hold on entry.
 It checks that one pass, starting from any state the invariants allow, keeps them

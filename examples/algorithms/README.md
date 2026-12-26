@@ -1,6 +1,8 @@
-# Proving C# algorithms
+# Proving algorithms in C# and F#
 
-These 18 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. No solution contains a loop invariant or a proof marker.
+For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
+
+These 42 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. The proof build can add loop invariants and extra data for checking the result. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
@@ -22,6 +24,23 @@ dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/T
 
 The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
 
+## F# LeetCode examples
+
+All 27 walkthroughs include a standalone implementation in `Solution.fs` and
+a specification in `Proof.fs`. The [F# project](FSharp/LeetCode.fsproj) includes
+only implementations in Release. In Proof it also compiles the
+[F# annotations](../../annotations/Prove.fs) and the specifications.
+
+```sh
+python3 examples/algorithms/check.py --fsharp HouseRobber
+python3 examples/algorithms/check.py --fsharp
+```
+
+The [runtime project](FSharp/Runtime/Runtime.csproj) runs the original
+`Program.cs` against the F# type under `LeetCode.<project>`. The verifier
+checks the F# assembly independently for each named claim at both widths.
+The runner compares the method list with `Proof.cs` so a missing F# claim fails.
+
 ## Zero C#
 
 With the .NET 11 SDK and access to ZeroCSharp.Sdk 0.25.0 and its native compiler package, run the same sources in temporary Zero projects.
@@ -35,6 +54,144 @@ python3 examples/algorithms/check.py --zero-proof ReverseList MergeLinks Recursi
 
 `--zero-proof` excludes the runtime test program, so it also works for specs whose test harness uses .NET-only APIs. Two projects still need APIs missing in this SDK. `SharedChains` uses `ReferenceEqualityComparer.Instance` in its spec and `ChildCollections` calls `Array.Reverse` in the array implementation.
 
+## [Merge Strings Alternately](https://leetcode.com/problems/merge-strings-alternately/)
+
+[Implementation](MergeAlternately/Solution.cs) · [Spec](MergeAlternately/Proof.cs) · [Runtime checks](MergeAlternately/Program.cs) · [Walkthrough](../../docs/leetcode/merge-strings-alternately.md)
+
+For two strings of 1 through 100 UTF-16 code units, `Buffer` checks the combined length and the character at an arbitrary output position. `MergedString` checks the same rule after `new string(buffer)`. The prover infers the completed prefix from the branches inside the loop. The public check also catches a caller passing the words in reverse order.
+
+## [Greatest Common Divisor of Strings](https://leetcode.com/problems/greatest-common-divisor-of-strings/)
+
+[Implementation](GcdOfStrings/Solution.cs) · [Spec](GcdOfStrings/Proof.cs) · [Runtime checks](GcdOfStrings/Program.cs) · [Walkthrough](../../docs/leetcode/greatest-common-divisor-of-strings.md)
+
+For words of length 1 through 1,000, `DividesBoth` checks that a nonempty answer repeats to form each word. `Longest` compares the answer with every possible valid block. The competing length stays in the spec. DotNetProve infers the completed character comparisons and the lower bound on the descending search. Together the claims also cover words with no common block.
+
+## [Kids With the Greatest Number of Candies](https://leetcode.com/problems/kids-with-the-greatest-number-of-candies/)
+
+[Implementation](KidsWithCandies/Solution.cs) · [Spec](KidsWithCandies/Proof.cs) · [Runtime checks](KidsWithCandies/Program.cs) · [Walkthrough](../../docs/leetcode/kids-with-the-greatest-number-of-candies.md)
+
+`EveryChild` checks the length and every flag through the returned `IList<bool>`. It compares each child's new count with every original count. The proof covers 2 to 100 children with 1 to 100 candies and a bonus of 1 to 50.
+
+## [Can Place Flowers](https://leetcode.com/problems/can-place-flowers/)
+
+[Implementation](CanPlaceFlowers/Solution.cs) · [Spec](CanPlaceFlowers/Proof.cs) · [Runtime checks](CanPlaceFlowers/Program.cs) · [Walkthrough](../../docs/leetcode/can-place-flowers.md)
+
+`FitsExactly` compares the greedy answer with an independent capacity table and checks that its rises give a legal planting. `Unbeatable` proves no legal competitor can exceed that capacity. Together they cover every allowed request for rows of 1 through 20,000 plots.
+
+## [Reverse Vowels of a String](https://leetcode.com/problems/reverse-vowels-of-a-string/)
+
+[Implementation](ReverseVowels/Solution.cs) · [Spec](ReverseVowels/Proof.cs) · [Runtime checks](ReverseVowels/Program.cs) · [Walkthrough](../../docs/leetcode/reverse-vowels-of-a-string.md)
+
+`ReversesOnlyVowels` checks lengths 1 through 300,000. Each non-vowel stays in place. For a vowel at output position `i`, count the vowels before `i`. The source vowel has exactly that many vowels after it. This identifies one occurrence even if letters repeat.
+
+## [Reverse Words in a String](https://leetcode.com/problems/reverse-words-in-a-string/)
+
+[Implementation](ReverseWords/Solution.cs) · [Spec](ReverseWords/Proof.cs) · [Runtime checks](ReverseWords/Program.cs) · [Walkthrough](../../docs/leetcode/reverse-words-in-a-string.md)
+
+`WordPositions` follows any non-space character through the reversal. `LastIndexOf` and `IndexOf` locate its word. An ordinary forward loop counts letters and word starts to its right, which gives the word’s output offset. The prover checks that loop and the solution’s backward scan.
+
+## [Product of Array Except Self](https://leetcode.com/problems/product-of-array-except-self/)
+
+[Implementation](ProductExceptSelf/Solution.cs) · [Spec](ProductExceptSelf/Proof.cs) · [Runtime checks](ProductExceptSelf/Program.cs) · [Walkthrough](../../docs/leetcode/product-of-array-except-self.md)
+
+`EveryProduct` compares any output slot with two independent scans that skip exactly that index. The proof protects the input and covers lengths 2 through 100,000. `ExactWhenRepresentable` connects each 32-bit multiplication to its mathematical result under the problem's bounds.
+
+## [Increasing Triplet Subsequence](https://leetcode.com/problems/increasing-triplet-subsequence/)
+
+[Implementation](IncreasingTriplet/Solution.cs) · [Spec](IncreasingTriplet/Proof.cs) · [Runtime checks](IncreasingTriplet/Program.cs) · [Walkthrough](../../docs/leetcode/increasing-triplet-subsequence.md)
+
+`ExactlyWhenPresent` asks whether some middle position has a smaller value before it and a larger one after it. All signed 32-bit values are allowed in arrays of length 1 through 500,000.
+
+## [String Compression](https://leetcode.com/problems/string-compression/)
+
+[Implementation](StringCompression/Solution.cs) · [Spec](StringCompression/Proof.cs) · [Runtime checks](StringCompression/Program.cs) · [Walkthrough](../../docs/leetcode/string-compression.md)
+
+`EveryRun` checks every maximal run, each digit and the returned prefix length for arrays of 1 through 2,000 characters. A separate read-only scan computes each expected offset. The writer preserves the unread suffix.
+
+## [Move Zeroes](https://leetcode.com/problems/move-zeroes/)
+
+[Implementation](MoveZeroes/Solution.cs) · [Spec](MoveZeroes/Proof.cs) · [Runtime checks](MoveZeroes/Program.cs) · [Walkthrough](../../docs/leetcode/move-zeroes.md)
+
+`StableOrder` subtracts earlier zeroes from each input index with `nums.AsSpan(0, k).Count(0)`. It checks every nonzero entry at its destination and every trailing zero. The one-argument solution needs no annotations. The input can contain any signed 32-bit values and has 1 through 10,000 entries.
+
+## [Is Subsequence](https://leetcode.com/problems/is-subsequence/)
+
+[Implementation](IsSubsequence/Solution.cs) · [Spec](IsSubsequence/Proof.cs) · [Runtime checks](IsSubsequence/Program.cs) · [Walkthrough](../../docs/leetcode/is-subsequence.md)
+
+`ExactlyWhenEmbedded` checks both answers for patterns up to 100 characters and texts up to 10,000. A C# dynamic program tracks every prefix reachable by deleting text characters. It updates the table backwards so a position can be used only once. The greedy solution needs only two strings.
+
+## [Container With Most Water](https://leetcode.com/problems/container-with-most-water/)
+
+[Implementation](MaxArea/Solution.cs) · [Spec](MaxArea/Proof.cs) · [Runtime checks](MaxArea/Program.cs) · [Walkthrough](../../docs/leetcode/container-with-most-water.md)
+
+`BestContainer` compares the two-pointer scan with an ordinary nested loop over all distinct pairs of walls. The prover checks the reference loops and the linear scan by induction. Arrays have 2 through 100,000 heights ranging from zero through 10,000.
+
+## [Max Number of K-Sum Pairs](https://leetcode.com/problems/max-number-of-k-sum-pairs/)
+
+[Implementation](KSumPairs/Solution.cs) · [Spec](KSumPairs/Proof.cs) · [Runtime checks](KSumPairs/Program.cs) · [Walkthrough](../../docs/leetcode/max-number-of-k-sum-pairs.md)
+
+`MaximumPairs` checks the dictionary scan against a separate table of prefix optima computed from occurrence counts. It covers up to 100,000 entries and targets and values from one to one billion, including equal partners.
+
+## [Maximum Average Subarray I](https://leetcode.com/problems/maximum-average-subarray-i/)
+
+[Implementation](MaxAverage/Solution.cs) · [Spec](MaxAverage/Proof.cs) · [Runtime checks](MaxAverage/Program.cs) · [Walkthrough](../../docs/leetcode/maximum-average-subarray-i.md)
+
+`BestMean` composes `Windows`, `Sum` and `Max` in the proof, then compares the public result with the winning sum divided by the width as a `double`. The prover checks the rolling sum and the best full window for every legal width through 100,000.
+
+## [Maximum Number of Vowels in a Substring of Given Length](https://leetcode.com/problems/maximum-number-of-vowels-in-a-substring-of-given-length/)
+
+[Implementation](MaxVowels/Solution.cs) · [Spec](MaxVowels/Proof.cs) · [Runtime checks](MaxVowels/Program.cs) · [Walkthrough](../../docs/leetcode/maximum-number-of-vowels-in-a-substring-of-given-length.md)
+
+`MostVowels` compares the result with `Prove.Max(Prove.Count(Prove.Windows(s, k), "aeiou"))`. The prover infers how the two counters change, including the first departure and ties. Any UTF-16 input of length 1 through 100,000 is allowed. Only lowercase English vowels count.
+
+## [Max Consecutive Ones III](https://leetcode.com/problems/max-consecutive-ones-iii/)
+
+[Implementation](LongestOnes/Solution.cs) · [Spec](LongestOnes/Proof.cs) · [Runtime checks](LongestOnes/Program.cs) · [Walkthrough](../../docs/leetcode/max-consecutive-ones-iii.md)
+
+`LongestAffordable` counts zeroes in an arbitrary competing slice and requires some affordable slice of the reported length. It covers binary arrays of length 1 through 100,000 and every flip budget from zero through the length.
+
+## [Longest Subarray of 1's After Deleting One Element](https://leetcode.com/problems/longest-subarray-of-1s-after-deleting-one-element/)
+
+[Implementation](DeleteOne/Solution.cs) · [Spec](DeleteOne/Proof.cs) · [Runtime checks](DeleteOne/Program.cs) · [Walkthrough](../../docs/leetcode/longest-subarray-of-1s-after-deleting-one-element.md)
+
+`ExactlyOneDeletion` adds one to the reported run length and checks that this is the longest interval with at most one zero. It covers every binary array of length 1 through 100,000, including all ones.
+
+## [Find the Highest Altitude](https://leetcode.com/problems/find-the-highest-altitude/)
+
+[Implementation](LargestAltitude/Solution.cs) · [Spec](LargestAltitude/Proof.cs) · [Runtime checks](LargestAltitude/Program.cs) · [Walkthrough](../../docs/leetcode/find-the-highest-altitude.md)
+
+The spec takes the maximum of a separate prefix table. Its first slot includes the starting altitude of zero, which wins on a downhill ride.
+
+## [Find Pivot Index](https://leetcode.com/problems/find-pivot-index/)
+
+[Implementation](PivotIndex/Solution.cs) · [Spec](PivotIndex/Proof.cs) · [Runtime checks](PivotIndex/Program.cs) · [Walkthrough](../../docs/leetcode/find-pivot-index.md)
+
+A prefix table records the total before each index. The second pass checks balance with the current element excluded. The spec rules out every earlier tie and checks all positions when the result is −1.
+
+## [Find the Difference of Two Arrays](https://leetcode.com/problems/find-the-difference-of-two-arrays/)
+
+[Implementation](FindDifference/Solution.cs) · [Spec](FindDifference/Proof.cs) · [Runtime checks](FindDifference/Program.cs) · [Walkthrough](../../docs/leetcode/find-the-difference-of-two-arrays.md)
+
+The proof compares membership in each returned row with positive input counts. Strictly increasing neighbors exclude duplicates. The prover infers the loops that set the flags and scan them in order.
+
+## [Unique Number of Occurrences](https://leetcode.com/problems/unique-number-of-occurrences/)
+
+[Implementation](UniqueOccurrences/Solution.cs) · [Spec](UniqueOccurrences/Proof.cs) · [Runtime checks](UniqueOccurrences/Program.cs) · [Walkthrough](../../docs/leetcode/unique-number-of-occurrences.md)
+
+The spec counts each possible value with `input.AsSpan().Count(-1000 + i)` and compares every nonzero count with all earlier counts. The implementation assigns each positive frequency to its first owner. The inferred loop facts explain why a second claim identifies a real duplicate.
+
+## [Determine if Two Strings Are Close](https://leetcode.com/problems/determine-if-two-strings-are-close/)
+
+[Implementation](CloseStrings/Solution.cs) · [Spec](CloseStrings/Proof.cs) · [Runtime checks](CloseStrings/Program.cs) · [Walkthrough](../../docs/leetcode/determine-if-two-strings-are-close.md)
+
+The spec uses `AsSpan().Count` on the words to count letters, then on the resulting tables to count letters at each frequency. The prover checks all four loops without annotations in the solution. The walkthrough explains why these tests characterize the two swaps. Runtime checks explore swaps on short words directly.
+
+## [Equal Row and Column Pairs](https://leetcode.com/problems/equal-row-and-column-pairs/)
+
+[Implementation](EqualPairs/Solution.cs) · [Spec](EqualPairs/Proof.cs) · [Runtime checks](EqualPairs/Program.cs) · [Walkthrough](../../docs/leetcode/equal-row-and-column-pairs.md)
+
+The input is a nonempty square of side at most 200. Each cell can hold any integer. The spec uses `Contract.ForAll` to state the shape and to define equality, then sums one contribution per pair in C#. DotNetProve infers the running count and checks the early exit in the comparison helper. Both builds use the same unannotated solution with constant extra space. Its tests include every square of side one through three over two values and a maximum-size square with shared rows.
+
 ## [Two Sum](https://leetcode.com/problems/two-sum/)
 
 [Implementation](TwoSum/Solution.cs) · [Spec](TwoSum/Proof.cs) · [Runtime checks](TwoSum/Program.cs)
@@ -42,6 +199,19 @@ python3 examples/algorithms/check.py --zero-proof ReverseList MergeLinks Recursi
 `FindsPair` checks arrays of length 2 through 10,000 with at least one pair. Array values and the target range from -1,000,000,000 to 1,000,000,000. Any number of valid answers is allowed. The proof uses a pair of indices p and q to establish that the solution exists. The output can be any two distinct in-range indices whose values sum to the target in 64-bit arithmetic.
 
 The standard one-pass search stores an earlier index for each value in a dictionary. The lookup comes before the insertion to prevent pairing an element with itself. The checkout infers and checks loop invariants from the optimized C# code. The input constraints and required result are in `TwoSum/Proof.cs`. The solution never receives p and q.
+
+## [House Robber](https://leetcode.com/problems/house-robber/)
+
+[Implementation](HouseRobber/Solution.cs) · [Spec](HouseRobber/Proof.cs) · [Runtime checks](HouseRobber/Program.cs)
+
+For 1 through 100 houses worth 0 through 400 each, `Rob` takes one pass and uses constant extra space. Before house `i`, `best` is the optimum for the first `i` houses. Skipping the house keeps that amount. Taking it adds its value to `previous`, the optimum before its neighbor. Both start at zero.
+
+Both builds call the same one-argument method. The [proof walkthrough](../../docs/leetcode/house-robber.md#check-the-loop) shows how a separate helper constructs a table of prefix totals. Its invariant checks that each total equals one of the choices and is at least as large as both. DotNetProve infers the relationship between the two rolling variables and consecutive table entries. Two checks connect those totals to the original problem.
+
+- `UpperBound` sums an arbitrary selection with no adjacent houses and proves that its sum never exceeds the returned amount.
+- `Attainable` walks backwards through the totals and proves that the selected houses are nonadjacent and yield exactly the returned amount.
+
+The release tests include both published examples, the maximum payout of 20,000 and a comparison against every subset for every array of length 1 through 8 with values in {0, 1, 2}.
 
 ## [Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/)
 

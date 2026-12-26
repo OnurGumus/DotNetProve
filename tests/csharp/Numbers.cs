@@ -10,6 +10,50 @@ public static class Numbers
     [Prove]
     static bool DoubleEquality(double x) => x.Equals(x) && x != double.NaN;
 
+    // The operands may come from different locations and the quotient
+    // need not be exactly representable. Equal inputs round the same way.
+    [Prove, NoThrow]
+    static bool MatchingRatios(int x, int y, int a, int b)
+    {
+        Prove.Assume(x == y && a == b && a != 0);
+        return (double)x / a == (double)y / b;
+    }
+
+    [Prove]
+    static bool CommonDivisor(int x, int y, int d)
+    {
+        Prove.Assume(d != 0);
+        return ((double)x / d == (double)y / d) == (x == y);
+    }
+
+    [Prove]
+    static bool InfiniteRatios(int x, int y, int d)
+    {
+        Prove.Assume(d == 0);
+        return ((double)x / d == (double)y / d) == (x > 0 && y > 0 || x < 0 && y < 0);
+    }
+
+    [ProveFails("returns false")]
+    static bool ZeroRatios(int x, int d)
+    {
+        Prove.Assume(x == 0 && d == 0);
+        return (double)x / d == (double)x / d;
+    }
+
+    [ProveFails("returns false")]
+    static bool DifferentDivisors(int n, int a, int b)
+    {
+        Prove.Assume(n == 1 && a == 2 && b == 3);
+        return (double)n / a == (double)n / b;
+    }
+
+    [Prove]
+    static bool EquivalentRatios(int x, int y, int a, int b)
+    {
+        Prove.Assume(x == 1 && a == 3 && y == 2 && b == 6);
+        return (double)x / a == (double)y / b;
+    }
+
     [Prove]
     static bool SignedZero(double x)
     {

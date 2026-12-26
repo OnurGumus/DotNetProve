@@ -486,6 +486,45 @@ sealed partial class Proof
         var frame = new Frame { Method = method, Il = body.GetILReader() };
         if (!validateEnumerator && body.ExceptionRegions.Length != 0 || Instructions(frame, false) is not { Count: > 0 } code)
             throw new Unsupported("control flow in a node method");
+        if (m.IsFSharp) NormalizeNodeInstructions(m, code);
         return code;
+    }
+
+    // Only fold straight-line sequences with no alternate entry point.
+    // ReferenceEquals(x, null) tests the same link as a direct null branch.
+    void NormalizeNodeInstructions(Module m, List<Instruction> code)
+    {
+        var targets = code.Where(x => x.Code.IsBranch()).Select(x => x.Target).ToHashSet();
+        code.RemoveAll(x => !targets.Contains(x.Pc) && x.Code is Nop or Tail);
+        bool Interior(int start, int end) => code.Skip(start + 1).Take(end - start).Any(x => targets.Contains(x.Pc));
+        if (code is [{ Argument: 0 }, { Code: ILOpCode.Callvirt } init, { Argument: 0 }, { Code: ILOpCode.Pop }, ..]
+            && !Interior(0, 3) && world.Resolve(m, MetadataTokens.EntityHandle(init.Operand)).Key == "System.Object::.ctor()Void")
+        {
+            code[1] = init with { Code = ILOpCode.Call };
+            code.RemoveRange(2, 2);
+        }
+        for (int i = 0; i + 2 < code.Count; i++)
+        {
+            if (code[i].Code != Ldnull || code[i + 1].Code != ILOpCode.Call) continue;
+            var target = world.Resolve(m, MetadataTokens.EntityHandle(code[i + 1].Operand));
+            if (target.Key != "System.Object::ReferenceEquals(Object,Object)Boolean") continue;
+            RequireFrameworkMember(target);
+            int j = i + 2;
+            bool negate = j + 2 < code.Count && code[j].Code == Ldc_i4_0 && code[j + 1].Code == Ceq;
+            if (negate) j += 2;
+            if (Interior(i, j)) continue;
+            var branch = code[j];
+            if (branch.Code is Brtrue or Brtrue_s or Brfalse or Brfalse_s)
+            {
+                bool onNull = (branch.Code is Brtrue or Brtrue_s) != negate;
+                code[i] = branch with { Pc = code[i].Pc, Code = onNull ? Brfalse : Brtrue };
+                code.RemoveRange(i + 1, j - i);
+            }
+            else if (negate && branch.Code == Ret)
+            {
+                code[i + 1] = code[i + 1] with { Code = Cgt_un };
+                code.RemoveRange(i + 2, 2);
+            }
+        }
     }
 }

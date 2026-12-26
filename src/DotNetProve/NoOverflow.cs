@@ -50,6 +50,8 @@ sealed partial class Proof
         {
             Val exact = _s.Binary(op, _s.Resize(a, wide, signed), _s.Resize(b, wide, signed));
             Cond fits = _s.Compare("=", _s.Resize(result, wide, signed), exact);
+            if (signed && op == "bvmul" && width == 32 && _indices.Count == 0)
+                _s.TrackSignedProduct(a, b, result, fits);
             if (trace != null)
             {
                 st.Trace = trace;

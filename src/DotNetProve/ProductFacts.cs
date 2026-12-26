@@ -1,0 +1,65 @@
+using System.Text;
+
+sealed partial class Smt
+{
+    // Equal operands give equal results. A first pass can often prove
+    // a loop with just that fact, leaving address scaling exact.
+    readonly List<(int Offset, string Operation, int Width)> _variableOperations = [];
+
+    // Ground terms only. Bound the number of pairwise comparisons in the trial.
+    readonly List<(string X, string Y, string Product, string Fits)> _signedProducts = [];
+
+    public void TrackSignedProduct(Val x, Val y, Val product, Cond fits)
+    {
+        if (_signedProducts.Count < 8 && x.K == null && y.K == null && fits.K == null)
+            _signedProducts.Add((x.Smt, y.Smt, product.Smt, fits.Smt));
+    }
+
+    public string? AbstractArithmetic(string definitions)
+    {
+        if (_variableOperations.Count == 0 || Quantifiers.Count != 0 && _signedProducts.Count == 0 &&
+            _variableOperations.All(x => x.Operation == "bvmul")) return null;
+        var trial = new StringBuilder();
+        foreach (var (op, width) in _variableOperations.Select(x => (x.Operation, x.Width)).Distinct())
+        {
+            string sort = $"(_ BitVec {width})";
+            trial.Append($"(declare-fun trial_{op}{width} ({sort} {sort}) {sort})\n");
+        }
+        // Replace only operators recorded while emitting this exact batch.
+        // Never substitute by name inside an unrelated or nested expression.
+        int from = 0;
+        foreach (var (at, operation, width) in _variableOperations)
+        {
+            string op = $"({operation} ";
+            if (!definitions.AsSpan(at).StartsWith(op, StringComparison.Ordinal)) return null;
+            trial.Append(definitions, from, at - from).Append($"(trial_{operation}{width} ");
+            from = at + op.Length;
+        }
+        trial.Append(definitions, from, definitions.Length - from);
+        if (_signedProducts.Count != 0) AppendProductBounds(trial);
+        return trial.ToString();
+    }
+
+    void AppendProductBounds(StringBuilder trial)
+    {
+        // For nonnegative Int32 factors, a combined bit length of at most
+        // 31 guarantees a representable product. Unsigned bounds below
+        // 2^31 exclude negative inputs. Only order products that fit.
+        trial.Append("(define-fun smallProduct ((x (_ BitVec 32)) (y (_ BitVec 32))) Bool (or");
+        for (int bits = 1; bits <= 30; bits++)
+            trial.Append($" (and (bvult x (_ bv{1u << bits} 32)) (bvult y (_ bv{1u << (31 - bits)} 32)))");
+        trial.Append("))\n");
+        foreach (var a in _signedProducts)
+        {
+            trial.Append($"(assert (=> (smallProduct {a.X} {a.Y}) {a.Fits}))\n");
+            trial.Append($"(assert (=> (and {a.Fits} (bvsge {a.X} #x00000000) (bvsge {a.Y} #x00000000)) " +
+                $"(bvsge {a.Product} #x00000000)))\n");
+            foreach (var b in _signedProducts)
+            {
+                if (a == b) continue;
+                trial.Append($"(assert (=> (and {a.Fits} {b.Fits} (bvsge {a.X} #x00000000) (bvsge {a.Y} #x00000000) " +
+                    $"(bvsle {a.X} {b.X}) (bvsle {a.Y} {b.Y})) (bvsle {a.Product} {b.Product})))\n");
+            }
+        }
+    }
+}

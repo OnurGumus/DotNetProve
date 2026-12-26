@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Example Condition="'$(Example)' == ''">HouseRobber</Example>
+    <AssemblyName>$(Example)Tests</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LeetCode.fsproj" />
+    <Using Include="LeetCode.$(Example)" />
+    <Compile Include="../../$(Example)/Program.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>

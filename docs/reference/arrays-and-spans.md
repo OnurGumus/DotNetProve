@@ -14,7 +14,7 @@ write a rule about an array, start with
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
-| Code shapes for a trie or a flood fill | [Array-backed prefix sets](#array-backed-prefix-sets), [Binary grid traversals](#binary-grid-traversals) |
+| Code shapes for tries and grids | [Array-backed prefix sets](#array-backed-prefix-sets), [Read-only square grids](#read-only-square-grids), [Binary grid traversals](#binary-grid-traversals) |
 
 Three words appear throughout. A check is **skipped** when it uses something
 the prover doesn't support, so your question stays open. A **false failure** is a
@@ -32,6 +32,8 @@ is reported: a range past the end, a destination that is too short, or null.
 | Read | The indexer, `Length`, `Slice` and ranges such as `s[1..3]` |
 | Write | `Fill`, `Clear`, `Reverse` |
 | Copy | `CopyTo` and `TryCopyTo` (as memmove, so overlapping spans are safe), `ToArray` |
+| Count a value | `span.Count(value)` for `int` and `char` |
+| Count selected characters | `ReadOnlySpan<char>.CountAny("?#".AsSpan())` with a literal set |
 | Compare and search | `SequenceEqual`, `StartsWith`, and `IndexOf` and `Contains` for integers and chars |
 | Arrays | `Array.Copy` between arrays of one element type |
 
@@ -40,6 +42,17 @@ Limits:
 - `SequenceEqual` and `StartsWith` compare element by element when one length is
   known and at most 64. Otherwise the prover knows only that equal spans have
   equal lengths and that unequal spans differ somewhere.
+- `Count(value)` evaluates slices of known length up to eight directly.
+  For longer or symbolic spans, the count is bounded by the length and
+  tied to the contents at the time of the call. The
+  [counting rules](../topics/loops.md#frequency-tables) relate it to
+  updates of a table or counter. A failed induction alone leaves the
+  result open.
+- `CountAny` counts matching positions once, even for a repeated character
+  in the set. It evaluates slices of known length up to eight directly.
+  Longer or symbolic slices have counts between zero and their length.
+  Prefix and suffix counts on the same string can guide a proof of
+  [reversal](../topics/loops.md#reversing-selected-characters).
 - `IndexOf` is exact when the span's length is a known constant of at most 64.
   Otherwise the result is −1 or an index that holds the value. The prover doesn't
   know that it is the first such index, or that −1 means the value is absent. This
@@ -366,6 +379,75 @@ or dictionary-backed nodes. Other compiled forms can be skipped.
 
 A separate verdict for a constructor checks only the initialization. Look at the
 verdict of the history spec, the one that calls `Prove.PrefixSet`, for the rest.
+
+## Read-only square grids
+
+An `int[][]` is a jagged array. The outer length counts rows. Each row
+can be null, empty or a different length. When the input must be a
+nonempty square with side at most 200, state both requirements directly.
+
+```csharp
+Prove.Assume(1 <= grid.Length && grid.Length <= 200);
+Prove.Assume(Contract.ForAll(0, grid.Length, r => grid[r] != null && grid[r].Length == grid.Length));
+```
+
+Use a static Boolean C# spec with `int[][] grid` first. Additional
+parameters can be `int` values such as a row and column. Use optimized
+IL and a 32- or 64-bit target. Import `System.Diagnostics.Contracts` for
+`Contract.ForAll`.
+
+For `grid[r][c]`, DotNetProve checks `r` against the outer length,
+checks that the row exists and checks `c` against that row's length.
+For ragged input, use `grid[r].Length` as the inner bound once you know
+the row exists. Cells are arbitrary signed integers. Repeated reads of
+a coordinate agree, and rows may share storage. The model supports
+lengths, null checks and direct reads. Writes, address-taking and
+comparisons of row identity remain unsupported.
+
+### Count ordered pairs
+
+Write a reference sum in a static C# helper. For each position add one
+when a read-only predicate holds and zero otherwise. Compute the sum
+before calling the implementation.
+
+```csharp
+static bool Positive(int[][] grid, int row, int col) => grid[row][col] > 0;
+
+static int SumPositive(int[][] grid)
+{
+    int total = 0;
+    for (int r = 0; r < grid.Length; r++)
+        for (int c = 0; c < grid.Length; c++)
+            total += Positive(grid, r, c) ? 1 : 0;
+    return total;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool CountsPositiveCells(int[][] grid)
+{
+    Prove.Assume(1 <= grid.Length && grid.Length <= 200);
+    Prove.Assume(Contract.ForAll(0, grid.Length, r => grid[r] != null && grid[r].Length == grid.Length));
+    int expected = SumPositive(grid);
+    return CountPositive(grid, 1) == expected;
+}
+```
+
+The [positive-cell example](../../tests/csharp/GridComponents.cs) tests a
+single value. [Equal Row and Column Pairs](../leetcode/equal-row-and-column-pairs.md)
+uses the same pattern with a predicate over whole sequences.
+
+Inference recognizes two nested zero-based loops with unit increments
+and a static Boolean predicate taking the grid and two indices. It checks
+the reference addition and the implementation's conditional increment
+against the number of matches in the positions already visited. The
+current bound requires proving that the side is at most 46,340 so even
+the largest possible count fits in an `int`. A simple loop returning
+early on an unequal pair of cells can also use inference.
+
+When induction fails, the prover can run both methods from entry on
+squares of side one and two to confirm a false return or a bad index.
+Those small examples can only refute a claim. An inconclusive induction
+leaves the proof open.
 
 ## Binary grid traversals
 

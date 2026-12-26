@@ -52,3 +52,71 @@ static class PairScanChecks
         return !Inversion(a);
     }
 }
+
+// The two neighbors of the middle must occur on opposite sides.
+// A later improvement to the first endpoint leaves the old pair intact.
+static class OrderedTailChecks
+{
+    static bool Falling(int[] values)
+    {
+        int high = int.MinValue, pair = int.MinValue;
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (values[i] >= high) high = values[i];
+            else if (values[i] >= pair) pair = values[i];
+            else return true;
+        }
+        return false;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FallingSequence(int[] values)
+    {
+        Prove.Assume(values.Length <= 500000);
+        bool expected = Contract.Exists(0, values.Length, j =>
+            Contract.Exists(0, j, i => values[i] > values[j]) &&
+            Contract.Exists(j + 1, values.Length, k => values[j] > values[k]));
+        return Falling(values) == expected;
+    }
+
+    static bool Rising(int[] values)
+    {
+        int low = int.MaxValue, pair = int.MaxValue;
+        for (int i = 0; i < values.Length; i++)
+        {
+            int x = values[i];
+            if (x <= low) low = x;
+            else if (x <= pair) pair = x;
+            else return true;
+        }
+        return false;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RisingSequence(int[] values) =>
+        Rising(values) == Contract.Exists(0, values.Length, j =>
+            Contract.Exists(0, j, i => values[i] < values[j]) &&
+            Contract.Exists(j + 1, values.Length, k => values[j] < values[k]));
+
+    static bool ExtendsTie(int[] values)
+    {
+        int low = int.MaxValue, pair = int.MaxValue;
+        for (int i = 0; i < values.Length; i++)
+        {
+            int x = values[i];
+            if (x < low) low = x;
+            else if (x <= pair) pair = x;
+            else return true;
+        }
+        return false;
+    }
+
+    [ProveFails("returns false")]
+    static bool DuplicatePartner(int[] values)
+    {
+        Prove.Assume(values.Length == 3 && values[0] == 1 && values[1] == 1 && values[2] == 2);
+        return ExtendsTie(values) == Contract.Exists(0, values.Length, j =>
+            Contract.Exists(0, j, i => values[i] < values[j]) &&
+            Contract.Exists(j + 1, values.Length, k => values[j] < values[k]));
+    }
+}

@@ -314,7 +314,11 @@ sealed partial class Proof
                     or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
                     or >= ILOpCode.Add and <= ILOpCode.Conv_u8
                     or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
-                    or >= ILOpCode.Br_s and <= ILOpCode.Switch)) return null;
+                    or >= ILOpCode.Br_s and <= ILOpCode.Switch) &&
+                    // A length or primitive element load produces an unknown
+                    // scalar. Neither changes storage nor exposes an address.
+                    !(loop != null && i.Code is ILOpCode.Ldlen or >= ILOpCode.Ldelem_i1 and <= ILOpCode.Ldelem_r8))
+                    return null;
                 var (pops, pushes) = StackEffect(i.Code);
                 if (values.Count < locals + pops) return null;
                 branch = BranchGuard(i.Code, values);

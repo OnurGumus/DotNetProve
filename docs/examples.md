@@ -11,7 +11,7 @@ the result.
 | [Expense approval](#expense-approval) | Can anyone approve their own expense? | C# |
 | [F# bank](#f-bank) | Does a transfer account for every cent? | F# |
 | [C# quicksort](#c-quicksort) | Is the result sorted, with no value lost? | C# |
-| [C# algorithms](#c-algorithms) | Are 18 standalone algorithms correct? | C# |
+| [C# algorithms](#c-algorithms) | Are 42 standalone algorithms correct? | C# |
 
 New to DotNetProve? Do the [tutorial](tutorial/index.md) first, then start with
 benefit eligibility.
@@ -295,6 +295,8 @@ sorted array and a first-element pivot. The proof doesn't cover stack size.
 
 ## C# algorithms
 
+Follow the [LeetCode 75 study plan](leetcode/index.md) for problem-by-problem walkthroughs and proof results.
+
 The [algorithm examples](../examples/algorithms/README.md) keep the implementation,
 proof and runtime checks in separate files. Start with a dictionary search and a
 linked list reversal.
@@ -306,14 +308,38 @@ this from the repository root:
 python3 examples/algorithms/check.py TwoSum ReverseList
 ```
 
-Omit the project names to run all 18 examples. The runner builds the local
+Omit the project names to run all 42 examples. The runner builds the local
 prover, runs each implementation against its runtime checks and verifies the
 named specs at both native integer widths (32-bit and 64-bit). A missing or
 skipped spec fails the run.
 
 | Project | What the spec asks |
 | --- | --- |
+| [MergeAlternately](../examples/algorithms/MergeAlternately/Proof.cs) | Does every character reach its [correct position in the returned string](leetcode/merge-strings-alternately.md)? |
+| [GcdOfStrings](../examples/algorithms/GcdOfStrings/Proof.cs) | Is the answer the [longest block that builds both words](leetcode/greatest-common-divisor-of-strings.md)? |
+| [KidsWithCandies](../examples/algorithms/KidsWithCandies/Proof.cs) | Does [each returned flag](leetcode/kids-with-the-greatest-number-of-candies.md) correctly include ties? |
+| [CanPlaceFlowers](../examples/algorithms/CanPlaceFlowers/Proof.cs) | Does the [greedy planting](leetcode/can-place-flowers.md) fit as many flowers as any legal plan? |
+| [ReverseVowels](../examples/algorithms/ReverseVowels/Proof.cs) | Do [vowel sources run in reverse order](leetcode/reverse-vowels-of-a-string.md) while other characters stay fixed? |
+| [ReverseWords](../examples/algorithms/ReverseWords/Proof.cs) | Does [each word land at the correct offset](leetcode/reverse-words-in-a-string.md) with exactly one separating space? |
+| [ProductExceptSelf](../examples/algorithms/ProductExceptSelf/Proof.cs) | Does the [product at each index](leetcode/product-of-array-except-self.md) omit exactly that factor? |
+| [IncreasingTriplet](../examples/algorithms/IncreasingTriplet/Proof.cs) | Can the method [find any increasing triple](leetcode/increasing-triplet-subsequence.md) without accepting a tie? |
+| [StringCompression](../examples/algorithms/StringCompression/Proof.cs) | Does [each run](leetcode/string-compression.md) occupy the correct interval in the compressed prefix? |
+| [MoveZeroes](../examples/algorithms/MoveZeroes/Proof.cs) | Does [each nonzero value](leetcode/move-zeroes.md) keep its rank, with only zeroes left in the suffix? |
+| [IsSubsequence](../examples/algorithms/IsSubsequence/Proof.cs) | Can [a greedy scan](leetcode/is-subsequence.md) miss a valid match? |
+| [MaxArea](../examples/algorithms/MaxArea/Proof.cs) | Does [discarding the shorter wall](leetcode/container-with-most-water.md) preserve the maximum area? |
+| [KSumPairs](../examples/algorithms/KSumPairs/Proof.cs) | Does [each new number](leetcode/max-number-of-k-sum-pairs.md) increase the pair count by exactly the change in the optimum? |
+| [MaxAverage](../examples/algorithms/MaxAverage/Proof.cs) | Does [the returned average](leetcode/maximum-average-subarray-i.md) use the largest sum of a full window? |
+| [MaxVowels](../examples/algorithms/MaxVowels/Proof.cs) | Does [a maximizing substring](leetcode/maximum-number-of-vowels-in-a-substring-of-given-length.md) have the reported vowel count? |
+| [LongestOnes](../examples/algorithms/LongestOnes/Proof.cs) | Can [the best affordable length](leetcode/max-consecutive-ones-iii.md) survive an unaffordable final window? |
+| [DeleteOne](../examples/algorithms/DeleteOne/Proof.cs) | Does [one mandatory deletion](leetcode/longest-subarray-of-1s-after-deleting-one-element.md) leave the longest possible run? |
+| [LargestAltitude](../examples/algorithms/LargestAltitude/Proof.cs) | Does [the highest point](leetcode/find-the-highest-altitude.md) include the start when the whole ride stays below zero? |
+| [PivotIndex](../examples/algorithms/PivotIndex/Proof.cs) | Does [the first pivot](leetcode/find-pivot-index.md) balance both sums and exclude every earlier tie? |
+| [FindDifference](../examples/algorithms/FindDifference/Proof.cs) | Does [each returned row](leetcode/find-the-difference-of-two-arrays.md) contain each qualifying value exactly once? |
+| [UniqueOccurrences](../examples/algorithms/UniqueOccurrences/Proof.cs) | Does [a repeated frequency](leetcode/unique-number-of-occurrences.md) always belong to two distinct values that actually occur? |
+| [CloseStrings](../examples/algorithms/CloseStrings/Proof.cs) | Does the answer match equality of letter sets and frequency multisets? |
+| [EqualPairs](../examples/algorithms/EqualPairs/Proof.cs) | Does every matching row and column contribute exactly one to the count? |
 | [TwoSum](../examples/algorithms/TwoSum/Proof.cs) | Do two distinct indices [identify a valid pair](topics/loops.md#dictionary-lookups-in-a-loop) whenever one exists? |
+| [HouseRobber](../examples/algorithms/HouseRobber/Proof.cs) | Can a nonadjacent selection achieve the returned total, and can any legal selection earn more? |
 | [MergeSortedArray](../examples/algorithms/MergeSortedArray/Proof.cs) | Does the merge preserve [order and multiplicity](topics/loops.md#merging-and-compacting-sorted-arrays), that is, how often each value occurs? |
 | [NumberOfIslands](../examples/algorithms/NumberOfIslands/Proof.cs) | Does the traversal [count each component](topics/prefix-sets-and-grids.md#counting-connected-components) (each connected island) exactly once? |
 | [Trie](../examples/algorithms/Trie/Proof.cs) | Do [exact and prefix searches](topics/prefix-sets-and-grids.md#prefix-sets) agree with every prior insertion? |

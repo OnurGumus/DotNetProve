@@ -346,11 +346,5 @@ sealed partial class Proof
     }
 
     Val FormattedText(Val length, string bytes, Val? id = null)
-    {
-        int region = _regions.Count;
-        _regions.Add(new("formatted value", _s.Binary("bvmul", _s.Resize(length, 64, false), Smt.Const(2, 64))));
-        _constantMem[region] = bytes;
-        _stringMem.Add(region);
-        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), length, 2, id));
-    }
+        => StringFromBytes("formatted value", length, bytes, id);
 }

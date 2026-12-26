@@ -267,8 +267,8 @@ public static class NestedEdges
         return true;
     }
 
-    [ProveFails("skipped: a loop invariant without Prove.Decreases")]
-    static bool MissingInnerMeasure(int n)
+    [Prove]
+    static bool InferredInnerMeasure(int n)
     {
         for (int i = 0; i < n; i++)
         {

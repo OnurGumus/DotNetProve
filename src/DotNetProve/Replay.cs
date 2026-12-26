@@ -38,7 +38,8 @@ sealed partial class Proof
         {
             "returns false" => "returned false",
             "creates a delegate for an instance method of null" or "List.forall2 reaches different list lengths" => nameof(ArgumentException),
-            "calls System.Linq.Enumerable::All on null" or "calls System.Linq.Enumerable::Any on null"
+            "copies a string from a null character array"
+                or "calls System.Linq.Enumerable::All on null" or "calls System.Linq.Enumerable::Any on null"
                 or "calls System.Linq.Enumerable::All with a null predicate"
                 or "calls System.Linq.Enumerable::Any with a null predicate"
                 or "calls System.Linq.Enumerable::Aggregate on null"
@@ -53,6 +54,8 @@ sealed partial class Proof
             "adds a duplicate dictionary key" => nameof(ArgumentException),
             "uses a null dictionary key" or "passes null to a HashSet operation" => nameof(ArgumentNullException),
             "negative collection capacity" or "indexes an array through IReadOnlyList out of range"
+                or "copies a string outside the character array"
+                or "indexes an array through IList out of range"
                 => nameof(ArgumentOutOfRangeException),
             "divides MinValue by -1" or "overflows (Math.Abs of MinValue)"
                 or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"

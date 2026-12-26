@@ -2,7 +2,7 @@
 
 **Prove a property of your C# or F# code for every allowed input, or see an input that breaks it.**
 
-[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](https://onurgumus.github.io/DotNetProve/get-started/index.html) · [Tutorial](https://onurgumus.github.io/DotNetProve/tutorial/index.html) · [Concepts](https://onurgumus.github.io/DotNetProve/concepts/index.html) · [Task guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) · [Topics](https://onurgumus.github.io/DotNetProve/topics/index.html) · [AI agents](https://onurgumus.github.io/DotNetProve/agents/index.html) · [Reference](https://onurgumus.github.io/DotNetProve/reference/index.html)
+[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](https://onurgumus.github.io/DotNetProve/get-started/index.html) · [Tutorial](https://onurgumus.github.io/DotNetProve/tutorial/index.html) · [Concepts](https://onurgumus.github.io/DotNetProve/concepts/index.html) · [Task guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) · [Topics](https://onurgumus.github.io/DotNetProve/topics/index.html) · [LeetCode proofs](docs/leetcode/index.md) · [AI agents](https://onurgumus.github.io/DotNetProve/agents/index.html) · [Reference](https://onurgumus.github.io/DotNetProve/reference/index.html)
 
 Can `n + 1` be smaller than `n`? The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) finds the one `int` that makes it happen.
 
@@ -59,7 +59,7 @@ dotnet prove --help
 - **[CLI cookbook](https://onurgumus.github.io/DotNetProve/how-to/cli-cookbook.html)** — Choose switches for a task or [troubleshoot a result](https://onurgumus.github.io/DotNetProve/how-to/troubleshooting.html).
 - **[Run from source](https://onurgumus.github.io/DotNetProve/reference/cli.html#run-from-source)** — Prove [quicksort](https://onurgumus.github.io/DotNetProve/how-to/examples.html#c-quicksort) or [replay a counterexample](https://onurgumus.github.io/DotNetProve/topics/replay.html) in .NET.
 - **[Catch a self-approved expense](examples/expenses/README.md)** — Find the four commands that let someone approve their own expense, then prove the one-line fix.
-- **[Prove C# algorithms](examples/algorithms/README.md)** — Run 18 standalone examples, from dictionary lookups to recursive list sorting and subtree moves. Each pairs an ordinary implementation with a separate spec and runtime checks.
+- **[Prove C# algorithms](examples/algorithms/README.md)** — Run 42 standalone examples, from dictionary lookups to recursive list sorting and subtree moves. Each pairs an ordinary implementation with a separate spec and runtime checks.
 - **[Model a dependency](https://onurgumus.github.io/DotNetProve/topics/shims.html)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](https://onurgumus.github.io/DotNetProve/topics/review-branch.html)** — Keep your proofs locally and share the implementation and tests.
 - **[Suggest contracts](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.

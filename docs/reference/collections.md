@@ -69,18 +69,34 @@ could dispatch to user code can leave the check unresolved.
 
 The prover follows `Count` and indexed reads through these views:
 
-- Local `IReadOnlyCollection<T>` and `IReadOnlyList<T>` views of a whole numeric
-  array or an exact numeric list, including `char`.
+- Local or returned `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, `ICollection<T>`
+  and `IList<T>` views of a whole array or an exact list of supported scalar
+  values, including `char` and `bool`. This rule covers reads only. An arbitrary
+  interface input can implement these operations differently.
 - The `ReadOnlyCollection<T>` returned by `List<T>.AsReadOnly()`.
+- A fresh `IList<T>[]` returned as `IList<IList<T>>` for primitive numeric
+  elements such as `int`. Use a constant outer index to select a row. A
+  row can be a whole array or an exact list. A helper can take a known
+  row as an `IList<T>` parameter and read it at a symbolic inner index.
+  [Find the Difference of Two Arrays](../leetcode/find-the-difference-of-two-arrays.md)
+  uses `Contract.Exists` and `Contract.ForAll` to read both rows this way.
+  The prover checks the receiver of each interface getter. Writes in
+  these predicates remain unsupported. In assemblies with object
+  invariants, the separate check for callbacks that might write through
+  a capture can still reject an interface call. See the
+  [array view tests](../../tests/array-limits/FlagScans.cs).
+  A symbolic outer index or a memory update
+  that leaves the row identity unknown can cause a skip.
 
 "Exact" means that the object is a `List<T>` itself and not a subclass. Construct the
 list locally, or establish its type as shown under
 [aggregation and search](#aggregation-and-search).
 
 Reads use the current contents and bounds. For an array, an invalid index through
-`IReadOnlyList<T>` throws `ArgumentOutOfRangeException`, while direct array indexing
-throws `IndexOutOfRangeException`. See the
-[view examples](../../tests/immutability/Frames.cs).
+`IReadOnlyList<T>` or `IList<T>` throws `ArgumentOutOfRangeException`, while direct
+array indexing throws `IndexOutOfRangeException`. See the
+[view examples](../../tests/immutability/Frames.cs) and the
+[returned Boolean array](../leetcode/kids-with-the-greatest-number-of-candies.md).
 
 #### Capacity and growth
 

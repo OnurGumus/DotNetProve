@@ -149,9 +149,86 @@ type BorrowedMutFromAttribute([<ParamArray>] sources: string[]) =
 [<AttributeUsage(AttributeTargets.Method)>]
 type NoEscapeAttribute() = inherit Attribute()
 
+/// <summary>All complete overlapping windows of a fixed width in a string.</summary>
+[<Struct>]
+type ProveTextWindows = struct end
+
+/// <summary>All complete overlapping windows of a fixed width in an integer array.</summary>
+[<Struct>]
+type ProveIntWindows = struct end
+
+/// <summary>One symbolic integer per window, ready for a minimum or maximum.</summary>
+[<Struct>]
+type ProveScores = struct end
+
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
+    /// <summary>Choose each substring of the given positive width.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Windows(text: string, width: int) : ProveTextWindows =
+        raise (NotSupportedException("Proof marker for Windows"))
+
+    /// <summary>Choose each block of the given positive width before modifying the input.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Windows(values: int[], width: int) : ProveIntWindows =
+        raise (NotSupportedException("Proof marker for Windows"))
+
+    /// <summary>Count positions containing a member of the literal set in each window.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Count(windows: ProveTextWindows, letters: string) : ProveScores =
+        raise (NotSupportedException("Proof marker for Count"))
+
+    /// <summary>Sum the entries of each window. The verifier checks integer bounds.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Sum(windows: ProveIntWindows) : ProveScores =
+        raise (NotSupportedException("Proof marker for Sum"))
+
+    /// <summary>The greatest score attained by a complete window.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Max(scores: ProveScores) : int =
+        raise (NotSupportedException("Proof marker for Max"))
+
+    /// <summary>The least score attained by a complete window.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Min(scores: ProveScores) : int =
+        raise (NotSupportedException("Proof marker for Min"))
+
+    /// <summary>Require an acyclic chain along the named link.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Acyclic<'T when 'T : not struct>(head: 'T, link: string) : bool =
+        raise (NotSupportedException("Proof marker for Acyclic"))
+
+    /// <summary>Snapshot the node identities in traversal order.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Nodes<'T when 'T : not struct>(head: 'T) : seq<'T> =
+        raise (NotSupportedException("Proof marker for Nodes"))
+
+    /// <summary>Check both node identity and order.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SameNodes<'T when 'T : not struct>(head: 'T, expected: seq<'T>) : bool =
+        raise (NotSupportedException("Proof marker for SameNodes"))
+
+    /// <summary>Require a binary tree with no shared or cyclic subtrees.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsTree<'T when 'T : not struct>(root: 'T, left: string, right: string) : bool =
+        raise (NotSupportedException("Proof marker for IsTree"))
+
+    /// <summary>Require a strictly increasing in-order traversal.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
+        raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
+
+    /// <summary>Snapshot the integer keys of a tree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeKeys<'T when 'T : not struct>(root: 'T, key: string) : Collections.Generic.HashSet<int> =
+        raise (NotSupportedException("Proof marker for TreeKeys"))
+
+    /// <summary>Check insertion, membership and prefix queries against a set of words.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PrefixSet<'T when 'T : (new : unit -> 'T)>(insert: string, contains: string, startsWith: string, first: char, last: char, maxLength: int) : unit =
+        raise (NotSupportedException("Proof marker for PrefixSet"))
+
     /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Rule(name: string, matches: bool) = ()

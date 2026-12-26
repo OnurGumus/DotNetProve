@@ -288,6 +288,48 @@ static class Prove
     public static void PrefixSet<T>(string insert, string contains, string startsWith, char first, char last, int maxLength)
         where T : new() => throw new NotSupportedException("Proof marker for prefix sets");
 
+    /// <summary>A proof-only sequence of integer scores. No array of scores is allocated.</summary>
+    public readonly ref struct Scores { }
+
+    /// <summary>All complete, overlapping substrings of one width, in start order.</summary>
+    public readonly ref struct TextWindows { }
+
+    /// <summary>Choose every substring of the given positive width, which must fit the text.</summary>
+    public static TextWindows Windows(string text, int width) =>
+        throw new NotSupportedException("Proof marker for text windows");
+
+    /// <summary>Score each window by the number of positions matching the literal character set.
+    /// Repeated letters in the set still count each position only once.</summary>
+    public static Scores Count(TextWindows windows, string characters) =>
+        throw new NotSupportedException("Proof marker for counts per window");
+
+    /// <summary>All complete, overlapping blocks of integers of one width, in start order.</summary>
+    public readonly ref struct IntWindows { }
+
+    /// <summary>Choose every contiguous block of the given positive width, which must fit the array.
+    /// Keep the array unchanged until the scores have been reduced.</summary>
+    public static IntWindows Windows(int[] values, int width) =>
+        throw new NotSupportedException("Proof marker for integer windows");
+
+    /// <summary>Score each window by its integer sum. The prover checks that each
+    /// entry times the width fits in Int32, a sufficient bound for every partial sum.</summary>
+    public static Scores Sum(IntWindows windows) =>
+        throw new NotSupportedException("Proof marker for sums per window");
+
+    /// <summary>The largest score, attained by at least one candidate.</summary>
+    public static int Max(Scores scores) =>
+        throw new NotSupportedException("Proof marker for a maximum");
+
+    /// <summary>The smallest score, attained by at least one candidate.</summary>
+    public static int Min(Scores scores) =>
+        throw new NotSupportedException("Proof marker for a minimum");
+
+    /// <summary>Maximum number of positions matching any character in the literal
+    /// set across all substrings of the specified positive width. The width must
+    /// fit the text. Each matching position counts once, even for repeated letters.</summary>
+    public static int MaxWindowCount(string text, int width, string characters) =>
+        Max(Count(Windows(text, width), characters));
+
     /// <summary>Nonempty rectangular rows of '0' and '1' within the given positive dimension limits.</summary>
     public static bool BinaryGrid(char[][] grid, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for binary grids");
@@ -350,7 +392,9 @@ static class Prove
 
     /// <summary>States a condition that must hold before each loop test, including the final test.</summary>
     /// <remarks>
-    /// Put invariants first in the loop body, followed by <c>Prove.Decreases</c>.
+    /// Put invariants first in the loop body. For an optimized C# loop of the form
+    /// <c>for (int i = 0; i &lt; n; i++)</c>, the prover can infer the index bounds
+    /// and remaining distance. Otherwise follow the invariants with <c>Prove.Decreases</c>.
     /// </remarks>
     public static void Invariant(bool condition) { }
 

@@ -7,7 +7,7 @@ sealed partial class Proof
         var args = st.Stack;
         if (!f.Root || f.Method != _self || f.ArgSlots.Length != 0 || f.NoAlloc || f.TypedThrows ||
             f.Regions.Length != 0 || f.Pass != null || _quiet != 0 || args.Count != 6 ||
-            Instructions(f, false) is not [{ Code: Ldstr }, { Code: Ldstr }, { Code: Ldstr },
+            Instructions(f, false)?.Where(x => x.Code != Nop).ToArray() is not [{ Code: Ldstr }, { Code: Ldstr }, { Code: Ldstr },
                 var a, var b, var n, { Code: System.Reflection.Metadata.ILOpCode.Call }, { Code: Ret }] ||
             TextOf(args[0]) is not string add || TextOf(args[1]) is not string exact || TextOf(args[2]) is not string prefix ||
             IntLiteral(a) is not (>= 0 and int first) || IntLiteral(b) is not (<= 65535 and int last) ||

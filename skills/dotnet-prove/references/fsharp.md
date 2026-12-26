@@ -14,6 +14,11 @@ Append `CONTRACTS_FULL` only in the proof build, as shown in the
 </ItemGroup>
 ```
 
+For an algorithm, try a separate `[<Prove>]` function against the optimized
+implementation first. See [F# algorithm proofs](algorithms.md#f-algorithm-proofs)
+for counted loops, early exits, window scores and mutable nodes. Keep the
+matching portable PDB beside the assembly so the prover can locate assumptions.
+
 For fieldless unions use `=`, `<>` or pattern matching. To assume a helper
 is pure, total and deterministic without editing its project, put
 `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]` on the spec.

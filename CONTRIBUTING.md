@@ -39,7 +39,7 @@ The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
 Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/topics`, `docs/agents` or
+`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/topics`, `docs/leetcode`, `docs/agents` or
 `docs/reference`. Start each
 guide with a level-one heading and add its path to `SECTIONS` in
 [`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
@@ -58,6 +58,7 @@ The link checker fails if a forwarded heading doesn't exist.
 | `docs/tutorial` | A first proof, one step at a time |
 | `docs/how-to` | One bug to reproduce and fix, with commands to run |
 | `docs/topics` | One kind of check explained from the start, then its limits |
+| `docs/leetcode` | [LeetCode 75](docs/leetcode/study-plan.md) walkthroughs with runnable specs and [reproducible gaps](docs/leetcode/prover-gaps.md) |
 | `docs/reference` | What is supported, for looking up |
 
 ### Writing for readers

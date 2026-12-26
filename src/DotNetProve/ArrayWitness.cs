@@ -2,6 +2,9 @@ sealed partial class Proof
 {
     // Installed only on the main Boolean check. The runner uses the same
     // module, alias case, width and solver, with a fresh symbolic heap.
+    // Direct unrolling has stricter input requirements than replaying
+    // verified loop prefixes, which also supports masks and write frames.
+    bool _canUnrollArrays;
     public Func<Proof, string>? ShortInputRun { private get; set; }
     bool _shortInputs, _groupRetry;
     bool ExactFailure(string? what) =>
@@ -51,7 +54,7 @@ sealed partial class Proof
     // inconclusive. A miss makes no new assumptions in the main proof.
     void SearchShortInputs()
     {
-        if (ShortInputRun is not { } run || (_inputArrays.Count == 0 && _groupSymbols.Count == 0) || Bound != null ||
+        if (!_canUnrollArrays || ShortInputRun is not { } run || (_inputArrays.Count == 0 && _groupSymbols.Count == 0) || Bound != null ||
             _quiet != 0 || _constructing != 0 || _indices.Count != 0) return;
         ShortInputRun = null;
         var candidate = new Proof(world, nativeWidth)
