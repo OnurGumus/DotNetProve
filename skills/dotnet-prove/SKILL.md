@@ -87,7 +87,7 @@ caller, including saved aliases and any returned view.
 | Intended use | Signature |
 | --- | --- |
 | Verify that interface or virtual implementations borrow `this` for reading | `[BorrowedReceiver]` on the method or getter |
-| Trust one external overload in this caller | `[AssumeBorrowedReceiver]` on the caller. Report the conditional proof |
+| Trust one external overload in this caller | `[AssumeBorrowedReceiver]` on the caller. Report the conditional proof and [unchecked implementations](references/ownership.md#ownership-and-borrowing). An unsupported instruction can hide a later write |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
 | Replace an owned array or object and restore a live owner on normal return | `[BorrowedMut] ref` on a direct variable |

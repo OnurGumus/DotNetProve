@@ -1,8 +1,12 @@
+using System.Net.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.FileProviders;
 
 static class Program
 {
-    static void Main() { }
+    static void Main() => ReadRetries(Settings.Create());
+
+    static void BorrowServices([Borrowed] HttpClient client, [Borrowed] IFileProvider files) { }
 
     [AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]
     static string? ReadRetries([Borrowed] IConfiguration config) => config["Api:Retries"];

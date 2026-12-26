@@ -27,6 +27,27 @@ sealed partial class Module
         return false;
     }
 
+    // Generic collections and spans have their own ownership models. A
+    // non-generic reference parameter may need a shared library definition.
+    public HashSet<AssemblyReferenceHandle> OwnershipParameterAssemblies()
+    {
+        var types = new HashSet<string>();
+        foreach (var h in R.MethodDefinitions)
+        {
+            if (!HasOwnershipParameters(h)) continue;
+            var signature = R.GetMethodDefinition(h).DecodeSignature(new TypeText(this), null);
+            foreach (string type in signature.ParameterTypes)
+                types.Add(type.TrimEnd('&'));
+        }
+        var assemblies = new HashSet<AssemblyReferenceHandle>();
+        if (types.Count != 0)
+            foreach (var h in R.TypeReferences)
+                if (R.GetTypeReference(h).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope &&
+                    types.Contains(TypeName(h)))
+                    assemblies.Add((AssemblyReferenceHandle)scope);
+        return assemblies;
+    }
+
     public string AssemblyName => R.IsAssembly ? R.GetString(R.GetAssemblyDefinition().Name) : "";
 
     // F# inlines only from F# assemblies. The framework and FSharp.Core

@@ -70,6 +70,44 @@ FAIL AfterStore (nint 32): [Ownership] possible use after move at ArrayLoans::Af
 FAIL AfterStore (nint 64): [Ownership] possible use after move at ArrayLoans::AfterStore IL_0004
 FAIL AfterReplace (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::AfterReplace IL_000a
 FAIL AfterReplace (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at ArrayLoans::AfterReplace IL_000a
+ok   ArrayTo (nint 32): proved
+ok   ArrayTo (nint 64): proved
+ok   ArrayToLong (nint 32): proved
+ok   ArrayToLong (nint 64): proved
+FAIL ArrayToShared (nint 32): [Ownership] write through a shared borrow at BufferCopies::ArrayToShared IL_0003
+FAIL ArrayToShared (nint 64): [Ownership] write through a shared borrow at BufferCopies::ArrayToShared IL_0003
+FAIL ArrayToObjects (nint 32): skipped: [Ownership] Array.CopyTo requires primitive arrays at BufferCopies::ArrayToObjects IL_0003
+FAIL ArrayToObjects (nint 64): skipped: [Ownership] Array.CopyTo requires primitive arrays at BufferCopies::ArrayToObjects IL_0003
+ok   Block (nint 32): proved
+ok   Block (nint 64): proved
+FAIL BlockObjects (nint 32): skipped: [Ownership] Buffer.BlockCopy requires primitive arrays at BufferCopies::BlockObjects IL_0005
+FAIL BlockObjects (nint 64): skipped: [Ownership] Buffer.BlockCopy requires primitive arrays at BufferCopies::BlockObjects IL_0005
+FAIL BlockShared (nint 32): [Ownership] write through a shared borrow at BufferCopies::BlockShared IL_0005
+FAIL BlockShared (nint 64): [Ownership] write through a shared borrow at BufferCopies::BlockShared IL_0005
+FAIL BlockStale (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at BufferCopies::BlockStale IL_0011
+FAIL BlockStale (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at BufferCopies::BlockStale IL_0011
+ok   SpanTo (nint 32): proved
+ok   SpanTo (nint 64): proved
+ok   ReadOnlyTo (nint 32): proved
+ok   ReadOnlyTo (nint 64): proved
+ok   ArrayIntoSpan (nint 32): proved
+ok   ArrayIntoSpan (nint 64): proved
+ok   CopySlices (nint 32): proved
+ok   CopySlices (nint 64): proved
+ok   SharedSlice (nint 32): proved
+ok   SharedSlice (nint 64): proved
+FAIL SelfCopy (nint 32): [Ownership] possible alias in a mutable borrow at BufferCopies::SelfCopy IL_0003
+FAIL SelfCopy (nint 64): [Ownership] possible alias in a mutable borrow at BufferCopies::SelfCopy IL_0003
+FAIL SpanToShared (nint 32): [Ownership] write through a shared borrow at BufferCopies::SpanToShared IL_0003
+FAIL SpanToShared (nint 64): [Ownership] write through a shared borrow at BufferCopies::SpanToShared IL_0003
+ok   AdjacentCopy (nint 32): proved
+ok   AdjacentCopy (nint 64): proved
+FAIL OverlappingCopy (nint 32): [Ownership] possible use of an ended mutable loan at BufferCopies::OverlappingCopy IL_0013
+FAIL OverlappingCopy (nint 64): [Ownership] possible use of an ended mutable loan at BufferCopies::OverlappingCopy IL_0013
+FAIL SpanStale (nint 32): [Ownership] possible use of a borrow after a write or mutable borrow at BufferCopies::SpanStale IL_000f
+FAIL SpanStale (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at BufferCopies::SpanStale IL_000f
+FAIL ScopedCopyShared (nint 32): [Ownership] mutable borrow requires exclusive access at BufferCopies::ScopedCopyShared IL_0002
+FAIL ScopedCopyShared (nint 64): [Ownership] mutable borrow requires exclusive access at BufferCopies::ScopedCopyShared IL_0002
 ok   Lookup (nint 32): proved
 ok   Lookup (nint 64): proved
 ok   Delete (nint 32): proved
@@ -782,6 +820,14 @@ FAIL BadMove (nint 32): [Ownership] transfer requires an owned reference at Rece
 FAIL BadMove (nint 64): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001 called from ReceiverLoans::BadMove
 FAIL AssumedWriter (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c called from ReceiverLoans::AssumedWriter
 FAIL AssumedWriter (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c called from ReceiverLoans::AssumedWriter
+ok   PartialRead (nint 32): proved (receiver implementations checked: Specs!ReceiverLoans/ConstantReader::Read()Int32) (receiver implementations not checked: Specs!ReceiverLoans/LateWriter::Read()Int32, Specs!ReceiverLoans/OpaqueReader::Read()Int32) (conditional on the trusted receiver contract for ReceiverLoans/IRead::Read()Int32 in ReceiverLoans::PartialRead IL_0001)
+ok   PartialRead (nint 64): proved (receiver implementations checked: Specs!ReceiverLoans/ConstantReader::Read()Int32) (receiver implementations not checked: Specs!ReceiverLoans/LateWriter::Read()Int32, Specs!ReceiverLoans/OpaqueReader::Read()Int32) (conditional on the trusted receiver contract for ReceiverLoans/IRead::Read()Int32 in ReceiverLoans::PartialRead IL_0001)
+FAIL MixedRead (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/UpdatingReader::Read IL_000b called from ReceiverLoans::MixedRead
+FAIL MixedRead (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/UpdatingReader::Read IL_000b called from ReceiverLoans::MixedRead
+FAIL StrictRead (nint 32): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read called from ReceiverLoans::StrictRead
+FAIL StrictRead (nint 64): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read called from ReceiverLoans::StrictRead
+FAIL WriteAfterRead (nint 32): [Ownership] write through a shared borrow at ReceiverLoans::WriteAfterRead IL_000a
+FAIL WriteAfterRead (nint 64): [Ownership] write through a shared borrow at ReceiverLoans::WriteAfterRead IL_000a
 ok   Trusted (nint 32): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
 ok   Trusted (nint 64): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
 ok   TrustedCaller (nint 32): proved (conditional on the trusted receiver contract for ReceiverLoans/IExternal::Get(String)Int32 in ReceiverLoans::Trusted IL_0006)
@@ -1598,6 +1644,16 @@ FAIL HandOff (nint 32): [Ownership] transfer requires an owned reference at Rece
 FAIL HandOff (nint 64): [Ownership] transfer requires an owned reference at ReceiverLoans/Mover::HandOff IL_0001
 FAIL get_Value (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c
 FAIL get_Value (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/Caching::get_Value IL_000c
+FAIL Read (nint 32): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read
+FAIL Read (nint 64): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read
+FAIL Read (nint 32): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read
+FAIL Read (nint 64): skipped: [NoEscape] unsupported instruction Ldtoken at ReceiverLoans/OpaqueReader::Lookup IL_0000 called from ReceiverLoans/OpaqueReader::Read
+FAIL Read (nint 32): skipped: [Ownership] unsupported instruction Ldtoken at ReceiverLoans/LateWriter::Read IL_0001
+FAIL Read (nint 64): skipped: [Ownership] unsupported instruction Ldtoken at ReceiverLoans/LateWriter::Read IL_0001
+ok   Read (nint 32): proved
+ok   Read (nint 64): proved
+FAIL Read (nint 32): [Ownership] write through a shared borrow at ReceiverLoans/UpdatingReader::Read IL_000b
+FAIL Read (nint 64): [Ownership] write through a shared borrow at ReceiverLoans/UpdatingReader::Read IL_000b
 FAIL AdditionalPromise (nint 32): skipped: additional proof obligations on an abstract [BorrowedReceiver] method
 FAIL AdditionalPromise (nint 64): skipped: additional proof obligations on an abstract [BorrowedReceiver] method
 ok   AdditionalPromise (nint 32): proved
