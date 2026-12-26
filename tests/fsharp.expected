@@ -15,6 +15,8 @@ ok   snapshotDimension (nint 64): proved
 ok   nestedMember (nint 64): proved
 ok   distinctAllocations (nint 64): fails, as it must: returns false at RecordBuilders::distinctAllocations when n = 0 (0x0)
 ok   contains (nint 64): skipped, as it must: List<Part>.Contains
+ok   nestedOffset (nint 64): proved
+ok   wrongOffset (nint 64): fails, as it must: returns false at RecordBuilders::wrongOffset when i = 0 (0x0), a = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = 18014398509481984, Z = 0 } } }, b = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = -18014398509481985, Z = 0 } } }
 ok   coverPoint (nint 64): proved
 ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
 ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)

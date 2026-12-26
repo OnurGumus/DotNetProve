@@ -11894,7 +11894,11 @@ sealed partial class Proof
                     // Different receivers give different interior addresses.
                     // Finish the nested read before merging their values.
                     if ((_s.RecordHead || _builderReads.Contains(l.Type)) && IsStruct(slot) && ReadsFieldNext(m, r))
+                    {
+                        // Keep the receiver split through every intermediate struct.
+                        if (_builderReads.Contains(l.Type)) _builderReads.Add(slot.RequireType());
                         st.Resolved = true;
+                    }
                     Push(new("ref", 0, null, Ref: field));
                 }
                 else if (v is null)

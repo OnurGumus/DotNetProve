@@ -140,3 +140,24 @@ let contains (a: Part) =
     let chosen = ResizeArray<Part>()
     chosen.Add a
     chosen.Contains a
+
+[<Struct>]
+type Outer = { Prefix: int64; Inner: Size }
+type Nested = { Count: int; Outer: Outer }
+
+[<Prove>]
+let nestedOffset (a: Nested) (b: Nested) (i: int) =
+    Prove.Assume(i >= 0 && i < 2)
+    let xs = ResizeArray<Nested>()
+    xs.Add a
+    xs.Add b
+    let saved = List.ofSeq xs
+    saved[i].Outer.Inner.Y = (if i = 0 then a.Outer.Inner.Y else b.Outer.Inner.Y)
+
+[<Prove; ProveFails("returns false")>]
+let wrongOffset (a: Nested) (b: Nested) (i: int) =
+    Prove.Assume(i >= 0 && i < 2)
+    let xs = ResizeArray<Nested>()
+    xs.Add a
+    xs.Add b
+    xs[i].Outer.Inner.Y = b.Outer.Inner.Y
