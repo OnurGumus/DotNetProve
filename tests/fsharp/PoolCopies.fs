@@ -156,3 +156,27 @@ let twoCopies (xs: int list) (extra: bool) =
     let first = groups |> List.map Array.ofList |> Array.ofList
     let second = groups |> List.map List.toArray |> List.toArray
     first.Length = second.Length && first[1].Length = second[1].Length
+
+[<Prove>]
+let unevenRows (xs: int list) (extra: bool) =
+    Prove.Assume(xs.Length <= 200000000)
+    let rows = [xs; []; []; []; []; []; []; []; []]
+    let groups = if extra then [1] :: rows else rows
+    let arrays = groups |> List.map Array.ofList |> Array.ofList
+    if extra then arrays[1].Length = xs.Length else arrays[0].Length = xs.Length
+
+[<Prove>]
+let twoLongRows (xs: int list) (extra: bool) =
+    Prove.Assume(xs.Length <= 300000000)
+    let rows = [xs; []; []; []; []; []; []; []; xs]
+    let groups = if extra then [] :: rows else rows
+    let arrays = groups |> List.map List.toArray |> List.toArray
+    arrays[arrays.Length - 1].Length = xs.Length
+
+[<Prove; ProveFails("returns false")>]
+let extraRow (xs: int list) (extra: bool) =
+    Prove.Assume(xs.Length <= 200000000)
+    let rows = [xs; []; []; []; []; []; []; []; []]
+    let groups = if extra then [1] :: rows else rows
+    let arrays = groups |> List.map Array.ofList |> Array.ofList
+    arrays[0].Length = xs.Length

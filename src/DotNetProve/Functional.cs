@@ -7,6 +7,9 @@ using System.Reflection.Metadata.Ecma335;
 sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     DecimalList? Amounts = null, ListV? ConsTail = null, bool TestsIdentity = false, ListV? MappedFrom = null)
 {
+    // Number of elements across all rows on a normal traversal. Null
+    // checks are separate. Only valid on an unfiltered list of lists.
+    public Val? RowTotal { get; init; }
     public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
@@ -201,8 +204,12 @@ sealed partial class Proof
             var index = _s.Binary("bvsub", i, _s.FromCond(present));
             return _s.Ite(first, head, tail.At(index));
         }
+        Val? sum = null;
+        if (head.List is { Keep: null } row && tail.Keep == null &&
+            (tail.Length.K == 0 ? Smt.Const(0, 64) : tail.RowTotal) is { } rest)
+            sum = _s.Binary("bvadd", rest, _s.Resize(_s.Ite(present, row.Length, ZeroIndex), 64, false));
         return new(length, At, ConsTail: present.K == true && tail.Amounts != null ? tail : null)
-            { Prefix = (head, tail, present) };
+            { Prefix = (head, tail, present), RowTotal = sum };
     }
 
     ListV JoinListViews(Cond c, ListV a, ListV b)

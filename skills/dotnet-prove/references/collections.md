@@ -258,7 +258,8 @@ indexed lists of integral values, Booleans, characters or supported
 reference records. For `groups |> List.map Array.ofList |> Array.ofList`,
 use a direct conversion. Check every row against array limits, including
 rows the caller ignores. For large or symbolic lists on 32-bit targets,
-allow for the row count times the maximum row size in live storage. Writes and array identity are unsupported.
+check the total number of elements and the row count. If the total
+is unavailable, allow for the row count times the maximum row size. Writes and array identity are unsupported.
 See [copying lists to arrays](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#copying-lists-to-arrays).
 
 ## Numeric lists

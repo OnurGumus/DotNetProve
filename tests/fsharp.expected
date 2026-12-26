@@ -681,6 +681,9 @@ ok   optionalRow (nint 64): proved
 ok   optionalEmpty (nint 64): fails, as it must: returns false at PoolCopies::optionalEmpty when xs = [0], extra = true
 ok   optionalHuge (nint 64): skipped, as it must: list copies need every row to be non-null and fit an array
 ok   twoCopies (nint 64): proved
+ok   unevenRows (nint 64): proved
+ok   twoLongRows (nint 64): proved
+ok   extraRow (nint 64): fails, as it must: returns false at PoolCopies::extraRow when xs = [], extra = true
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]

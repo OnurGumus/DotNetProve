@@ -148,6 +148,17 @@ sealed partial class Proof
             var bytes = _s.Binary("bvadd", ScaledBytes(size, stride), Smt.Const(ArrayHeader, 64));
             var total = _s.Ite(_s.And(present, _s.NonZero(size)),
                 _s.Binary("bvmul", bytes, _s.Resize(source.Length, 64, false)), Smt.Const(0, 64));
+            // A checked total counts each element once, even when the
+            // rows are very uneven. Charge one header per row. Guard the
+            // multiplication first, since an unconstrained sum can be
+            // nearly 2^62. Keep the previous bound when it is tighter.
+            if (source.RowTotal is { } elements)
+            {
+                var small = _s.Compare("bvule", elements, Smt.Const(NativeLimit / (ulong)stride, 64));
+                var storage = _s.Binary("bvadd", ScaledBytes(elements, stride),
+                    ScaledBytes(source.Length, (int)ArrayHeader));
+                total = _s.Ite(_s.And(small, _s.Compare("bvult", storage, total)), storage, total);
+            }
             if (CopyMayFail(_s.And(st.Path, _s.Compare("bvugt", total, Smt.Const(NativeLimit, 64)))))
                 throw new Unsupported("cannot bound the combined storage of copied rows");
             int id = _regions.Count;
