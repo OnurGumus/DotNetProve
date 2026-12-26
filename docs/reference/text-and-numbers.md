@@ -285,6 +285,23 @@ room for the extra 1, so `x + 1` rounds back to `x`.
 - Arithmetic can produce a quiet NaN with any sign and payload (the spare bits inside a
   `NaN`). A rule that depends on those bits can fail.
 
+### Comparing scaled ratios
+
+For signed integer inputs converted to `double`, the prover can compare
+`(n / d) * k <= t` with `n / d <= t / k`, where every division is floating
+point and `k` is a positive integer constant up to 1024. With a positive
+denominator both tests are monotone in the numerator. Rounding can still
+make them disagree. At `n = 55`, `d = 100`, `k = 100` and `t = 55`, the first
+test fails because the product rounds to `55.00000000000001`.
+
+For each integer threshold from zero through `k`, the prover checks both
+rounded comparisons at the last integer numerator predicted by exact
+arithmetic and the next integer. It checks positive denominators through
+`floor(1048576 / k)`. It uses agreement only within these bounds and only
+for thresholds that pass every boundary check. Other cases still go to
+the ordinary floating-point solver. The [F# tests](../../tests/fsharp/ScanAndRatio.fs)
+cover disagreements, zero and negative divisors, and two different scales.
+
 ### Decimal
 
 `decimal` uses a 96-bit coefficient and a scale from 0 to 28. The prover checks `+`,

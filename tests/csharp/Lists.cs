@@ -261,7 +261,7 @@ static class ListSearchSpecs
 
 static class UnsupportedListSpecs
 {
-    [ProveFails("skipped: try blocks in UnsupportedListSpecs::ListIteration")]
+    [ProveFails("skipped: List.GetEnumerator")]
     static int ListIteration(List<int> xs)
     {
         int total = 0;

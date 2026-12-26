@@ -2,11 +2,13 @@ sealed partial class Proof
 {
     // Installed only on the main Boolean check. The runner uses the same
     // module, alias case, width and solver, with a fresh symbolic heap.
-    public Func<Proof, string>? ArrayWitnessRun { private get; set; }
     // Direct unrolling has stricter input requirements than replaying
     // verified loop prefixes, which also supports masks and write frames.
     bool _canUnrollArrays;
-    bool _smallArrays;
+    public Func<Proof, string>? ShortInputRun { private get; set; }
+    bool _shortInputs, _groupRetry;
+    bool ExactFailure(string? what) =>
+        what is "returns false" or RepeatedScan || _groupRetry && what == "divides by zero";
     const string RepeatedScan = "repeats a loop state without progress";
 
     // Only observe exact execution from the spec entry. ReadOnlyScan
@@ -42,37 +44,36 @@ sealed partial class Proof
         return current.Fork(current.Pc, current.Path);
     }
 
-    public sealed class ArrayWitness(Proof proof, string result) : Exception
+    public sealed class ShortInputWitness(Proof proof, string result) : Exception
     {
         public Proof Proof => proof;
         public string Result => result;
     }
 
-    // Try once during long unrolling, before checking window sums or
-    // retrying quantified predicates, or after a failed inferred decrease.
-    // A miss makes no new assumptions.
-    void SearchShortArrays()
+    // Try once on small inputs when a scan or grouping summary is
+    // inconclusive. A miss makes no new assumptions in the main proof.
+    void SearchShortInputs()
     {
-        if (!_canUnrollArrays || ArrayWitnessRun is not { } run || _inputArrays.Count == 0 || Bound != null ||
+        if (!_canUnrollArrays || ShortInputRun is not { } run || (_inputArrays.Count == 0 && _groupSymbols.Count == 0) || Bound != null ||
             _quiet != 0 || _constructing != 0 || _indices.Count != 0) return;
-        ArrayWitnessRun = null;
+        ShortInputRun = null;
         var candidate = new Proof(world, nativeWidth)
         {
-            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _smallArrays = true
+            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _shortInputs = true, _groupRetry = _groupSymbols.Count != 0
         };
         var parent = _solver.Budget;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(parent);
-        budget.CancelAfter(1000);
+        budget.CancelAfter(_groupSymbols.Count == 0 ? 1000 : 4000);
         try
         {
             _solver.Budget = budget.Token;
             string result = run(candidate);
             // No proof, failed induction step, exhausted model or partial
-            // answer can replace the ordinary run. Require a false return
-            // or a reachable repetition in this exact execution.
+            // answer can replace the ordinary run. A group-dependent
+            // division failure must also reproduce on the exact input.
             if (candidate.Refuted && candidate.Found.Count != 0 &&
-                candidate.Found.All(f => f is { Failure: "returns false" or RepeatedScan, Answer: "sat", UnderInvariant: false }))
-                throw new ArrayWitness(candidate, result);
+                candidate.Found.All(f => f is { Answer: "sat", UnderInvariant: false } && candidate.ExactFailure(f.Failure)))
+                throw new ShortInputWitness(candidate, result);
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape) { }
         catch (OperationCanceledException) when (!parent.IsCancellationRequested && budget.IsCancellationRequested) { }

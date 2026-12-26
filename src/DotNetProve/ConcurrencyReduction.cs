@@ -26,6 +26,9 @@ sealed partial class Proof
         if (x.Call?.StartsWith(InterlockedType, StringComparison.Ordinal) == true)
         {
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
+            // The byte-overlap proof only covers one- and four-byte accesses.
+            // Keep both orders for 64-bit operations.
+            if (call.Sig.ReturnType == "Int64") return null;
             int count = call.Sig.ParameterTypes.Length;
             string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
             int index = WorkerDispatch.AtomicField(operation, stack.Count, count);
@@ -53,7 +56,7 @@ sealed partial class Proof
         {
             while (!ReferenceEquals(a, b))
             {
-                if (a == null || b == null || !SameMachine(a.Machine, b.Machine) || !ReferenceEquals(a.Code, b.Code)) return false;
+                if (a == null || b == null || a.BackEdges != b.BackEdges || !SameMachine(a.Machine, b.Machine) || !ReferenceEquals(a.Code, b.Code)) return false;
                 var x = a.Local;
                 var y = b.Local;
                 if (x.Pc != y.Pc || !x.Args.SequenceEqual(y.Args) || !x.Locals.SequenceEqual(y.Locals) ||
@@ -88,7 +91,7 @@ sealed partial class Proof
             foreach (var pair in s.Shared.Mem) memory ^= HashCode.Combine(pair.Key, pair.Value);
             int hash = HashCode.Combine(RuntimeHelpers.GetHashCode(s.Spec), s.Sleeping, s.Shared.Path, memory);
             foreach (var worker in s.Workers)
-                hash = HashCode.Combine(hash, worker.Active?.Local.Pc, worker.Result);
+                hash = HashCode.Combine(hash, worker.Active?.Local.Pc, worker.Active?.BackEdges, worker.Result);
             return hash;
         }
     }

@@ -45,10 +45,10 @@ if [ -z "${Z3:-}" ]; then
     done
 fi
 status=0
-# broken and broken-fsharp hold what must be reported: their expected
-# reports have failures and exit 1.
+# broken, broken-fsharp and examples/expenses/failing hold what must be
+# reported: their expected reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort; do
+for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -120,8 +120,17 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?
-        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 12 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )(MoveNext|Invoke) ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
+        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 20 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )(MoveNext|Invoke) ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
         for width in 32 64; do
+            grep -Fq "ok   guardedCleanup (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "FAIL uncheckedCleanup (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
+            grep -Fq "FAIL caughtPrecondition (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
+            grep -Fq "ok   throughCleanup (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "ok   chain (nint $width): proved (with the contracts of Orders::throughCleanup)" "$work/plain.txt"
+            grep -Fq "FAIL missingGuard (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
+            grep -Fq "ok   guardedCount (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "ok   readLimit (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "FAIL badClause (nint $width): [Ownership] write through a shared borrow" "$work/plain.txt"
             grep -Fq "FAIL plain (nint $width): breaks the Requires of Orders::percent" "$work/plain.txt"
             grep -Fq "FAIL copiedPlain (nint $width): breaks a Requires inlined" "$work/plain.txt"
             grep -Fq "FAIL outside (nint $width): breaks the Requires of Orders::letter" "$work/plain.txt"

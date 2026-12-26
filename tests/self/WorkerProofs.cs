@@ -156,7 +156,7 @@ static partial class CallerProofs
     {
         string operation = WorkerRules.AtomicOperation(signature);
         bool updated = WorkerDispatch.Updated(signature);
-        return updated == (ScheduleSteps.AtomicArity(operation) == 1 || operation == "Add");
+        return updated == (ScheduleSteps.AtomicArity(operation) == 1 && operation != "Read" || operation == "Add");
     }
 
     [Prove]
@@ -193,7 +193,7 @@ static partial class CallerProofs
         if (type is "Void" or task) return !copy && !result;
         if (!copy) return false;
         if (type == "Microsoft.FSharp.Core.Unit") return result == async;
-        return result == (type is "Boolean" or "Int32");
+        return result == (type is "Boolean" or "Int32" || !async && type == "Int64");
     }
 
     // After suspension or completion neither builder action can run

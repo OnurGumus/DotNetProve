@@ -137,8 +137,12 @@ sealed partial class Proof
             or Linq + "Average" + WithProjection + "Double`1"
             or Linq + "Count" + WithTest + "Int32`1" or Linq + "LongCount" + WithTest + "Int64`1";
 
+    readonly List<(Val Length, Cond Path, Cond Hit, Val Count)> _matchCounts = new();
+    Val? _countIndex;
+
     // Every predicate has already run, even if the caller ignores the count.
-    // For a long sequence, only zero and the full count have exact tests.
+    // Different scans can share an abstract count if their predicates
+    // agree at every position. Snapshot the test in the scan's own memory.
     Val CountMatches(State st, Frame f, ListV matches)
     {
         Val n = matches.Length;
@@ -146,11 +150,24 @@ sealed partial class Proof
         if (ShortReduction(st, n))
             return ReduceInOrder(st, n, ZeroIndex, (count, i, _) =>
                 _s.Binary("bvadd", count, _s.FromCond(Hit(i))));
-        Cond any = Quantify(ZeroIndex, n, st, f, true, false, (i, _) => Hit(i));
+        Val index = _countIndex ??= _s.Fresh("countIndex", 32);
+        Cond hit = Cond.False;
+        Cond any = Quantify(ZeroIndex, n, st, f, true, false, (i, _) => hit = Hit(i),
+            lift: (q, lift) => hit = _s.Name($"(let (({q} {index})) {lift(hit.Smt)})"));
+        foreach (var prior in _matchCounts)
+        {
+            if (prior.Length.Smt != n.Smt) continue;
+            Cond differs = _s.Name($"(distinct {prior.Hit.Smt} {hit.Smt})");
+            Cond mismatch = _s.And(_s.Compare("bvult", index, n), differs);
+            if (Answer(_s.And(st.Path, _s.Or(_s.Not(prior.Path), mismatch)), limitMs: 150) == "unsat")
+                return prior.Count;
+        }
         Cond all = Quantify(ZeroIndex, n, st, f, false, false, (i, _) => Hit(i));
         Val count = AggregateValue(ScalarSlot("Int32"), n, masked: _s.Or(all, _s.Not(any)));
         Cond between = _s.And(_s.NonZero(count), _s.Compare("bvult", count, n));
-        return _s.Ite(all, n, _s.Ite(any, _s.Ite(between, count, OneIndex), ZeroIndex));
+        Val result = _s.Ite(all, n, _s.Ite(any, _s.Ite(between, count, OneIndex), ZeroIndex));
+        _matchCounts.Add((n, st.Path, hit, result));
+        return result;
     }
 
     static string? AggregateElement(Callee c, string[] types)

@@ -116,11 +116,39 @@ comparisons and separation checks when this could matter.
   a `readonly` field. If that constructor reads an array field, the prover treats
   the value as unknown. This can produce false failures.
 
+## F# list arrays and copies
+
+An array such as `int list[]` can contain both null slots and real empty
+lists. `Array.zeroCreate<int list> 2` starts with two null slots.
+Assigning `[]` to one slot leaves the other null. The prover tracks
+aliases of the array and preserves the immutable contents of each list.
+It also handles lists of packed structs with same-width integer fields.
+Taking a slot by address and comparing lists by reference are unsupported.
+
+For arrays of integral values and supported packed structs, `Array.copy`
+preserves the length and elements. Writing the copy leaves the original
+unchanged. A null source throws `ArgumentNullException`.
+
 ## Records in array slots
 
-One-dimensional arrays can contain flat structs, or sealed classes derived
-directly from `object`. C# and F# records count. "Flat" means that the fields are
-single values such as integers, enums, booleans or decimals.
+One-dimensional arrays can contain structs or sealed classes derived
+directly from `object`. C# and F# records count. Fields can hold numbers,
+Booleans, enums, options of those, or nested structs of scalar fields.
+A sealed class may also have an object reference that the check never reads.
+For example, a scan can read each parcel's coordinates even when the parcel
+also points to an owner. See `parcelHeight` and `parcelOwner` in the
+[F# tests](../../tests/fsharp/StructContents.fs).
+
+Two input slots can share the same F# `Some` object. If they do, both
+have the same payload. Equal payloads may also belong to distinct wrappers.
+A new `Some` stored into an array keeps its identity and cannot alias a
+wrapper that was already present on entry.
+
+The prover also recognizes a forward search that starts at index zero,
+stops at the first match and sets a Boolean flag only on a match.
+The `hasLower` example in the same file checks a nested coordinate.
+The index must advance by one on either branch. Other loops still use
+the usual loop checks.
 [Invoice lines as records](../topics/arrays.md#invoice-lines-as-records) has a
 worked example.
 
@@ -146,8 +174,9 @@ Skipped or unsupported:
   not by its identity. It therefore skips identity comparisons, writes that could
   change a stored object's fields through an alias, and calls or loops that
   could make the recorded values out of date.
-- Arrays of nested records, and arrays of classes with object invariants, are
-  unsupported. Arrays of strings are unsupported here too. See
+- Reading a nested object reference, even just to compare identities, is
+  skipped. Struct elements with object references, elements with string fields
+  and arrays of classes with object invariants are unsupported. See
   [strings](text-and-numbers.md#strings) for what works with them.
 - Record arrays have a logical layout, meaning that the prover tracks fields and
   not bytes. Raw byte access, span views and replay of record array inputs are
@@ -198,6 +227,9 @@ A null array converts to an empty span. A null LINQ source throws
 - `Count()` and `LongCount()` equal the length, including zero. With a
   read-only predicate, the prover checks each evaluation. For longer
   inputs it bounds the count and checks when none or all match.
+  It can also prove that a [C# counting loop](../topics/loops.md#counting-matching-elements)
+  and a LINQ count agree for every length by comparing their predicates
+  at an arbitrary index.
 - The prover evaluates averages and predicate counts exactly for a proven
   length of at most eight. For longer inputs an average has an unknown
   value. A result that depends on an abstract value can remain inconclusive.
@@ -311,9 +343,14 @@ This section applies only to code built for ZeroCore.
 
 - Reference arrays use the native pointer size, even when the prover represents
   each element by its fields.
-- On 16- and 32-bit targets, the prover skips new nonempty struct arrays when
-  padding or layout makes the real size of an element uncertain. For inputs of
-  that kind it keeps the element-count limit.
+- For a new fixed-length struct array on a 32-bit CLR target, the allocation
+  can fit even if padding makes the element size uncertain. The prover checks
+  whether the length would fit with the maximum CLR component size of 65,535
+  bytes. If this bound cannot establish that the allocation and other live
+  arrays fit, the check stays unresolved. See [SmallPaddedRows and LivePaddedRows](../../tests/array-limits/ArrayLimits.cs).
+- For inputs of uncertain size the prover keeps the element-count limit.
+  The 16-bit and ZeroCore targets still require a known element size for
+  new nonempty arrays.
 
 ## Array-backed prefix sets
 

@@ -143,12 +143,21 @@ assert missing["copiedSmall"] == missing["statedInput"] == {"unknown"} and missi
 bare = work / "inlined-contracts-bare"
 shutil.rmtree(bare, ignore_errors=True)
 shutil.copytree(work / "inlined-contracts-fsharp", bare, ignore=shutil.ignore_patterns("*.pdb"))
-known = checks("inlined-contracts-fsharp")
+known = checks("inlined-contracts-fsharp", code=1)
 unknown = checks("inlined-contracts-bare", "--require-unconditional", code=1, cwd=bare)
 # With source, copiedPlain has no contract of its own and only runs with
 # --check-callers. Without a PDB its Requires has an unknown origin, so the
 # ordinary run includes the method and must disclose the assumption.
 assert "copiedPlain" not in known and unknown.keys() == known.keys() | {"copiedPlain"}
+# The write in a Requires violates the borrow even without source locations.
+# Only this method should make the ordinary run fail.
+for report in (known, unknown):
+    for check in report.pop("badClause"):
+        assert check["status"] == "error" and not check["expectationMet"], check
+        assert "[Ownership] write through a shared borrow" in check["message"] and not check["assumptions"], check
+    for check in report.pop("wrongLimit"):
+        assert check["status"] == "refuted" and check["expectationMet"], check
+        assert "breaks its Ensures" in check["message"] and not check["assumptions"], check
 for check in unknown["copiedPlain"]:
     assert check["status"] == "conditional" and not check["expectationMet"], check
     assumption, = check["assumptions"]

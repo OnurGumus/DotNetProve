@@ -1,8 +1,9 @@
 using System.Collections.Immutable;
 
 // Bytes is this array's size. Total also includes the distinct older
-// arrays known to have survived until this allocation.
-sealed record ArrayAllocation(Val Bytes, Val Total, ImmutableDictionary<int, Cond> Older);
+// arrays known to have survived until this allocation. UpperBound
+// conservatively marks any total that may include unknown padding.
+sealed record ArrayAllocation(Val Bytes, Val Total, ImmutableDictionary<int, Cond> Older, bool UpperBound, bool RowBound = false);
 sealed record ArrayUse(int Region, MethodRef Method, int Pc, Cond Path);
 
 sealed partial class Proof
@@ -10,7 +11,7 @@ sealed partial class Proof
     // Record the physical storage of fresh arrays in this invocation. After
     // each allocation, an older array used again on this path must have
     // survived that allocation. A stale local alone tells us nothing.
-    void StartArray(State st, int region, Val length, int stride)
+    void StartArray(State st, int region, Val length, int stride, bool upperBound = false)
     {
         if (!StorageLayout.TrackAllocation(nativeWidth, length.K == 0)) return;
         Val bytes = ScaledBytes(length, stride);
@@ -21,7 +22,7 @@ sealed partial class Proof
             bytes = _s.Ite(_s.NonZero(length),
                 _s.Binary("bvadd", bytes, Smt.Const(ArrayHeader, 64)), Smt.Const(0, 64));
         }
-        st.FreshArrays = st.FreshArrays.Add(region, new(bytes, bytes, ImmutableDictionary<int, Cond>.Empty));
+        st.FreshArrays = st.FreshArrays.Add(region, new(bytes, bytes, ImmutableDictionary<int, Cond>.Empty, upperBound));
     }
 
     void UseSpan(State st, SpanV span, MethodRef method, int pc, Cond? when = null)
@@ -55,8 +56,21 @@ sealed partial class Proof
             Cond first = _s.And(when, _s.Not(seen));
             // Each array fits in 32 bits and there are at most Int32.MaxValue regions.
             Val total = _s.Binary("bvadd", at.Total, _s.Ite(first, used.Bytes, Smt.Const(0, 64)));
+            // An overestimate cannot demonstrate exhaustion. An earlier
+            // access may already have included a bounded allocation.
+            bool bounded = used.UpperBound || at.UpperBound;
+            if (bounded &&
+                (total.K is not ulong bound || bound > NativeLimit))
+                throw new Unsupported("the combined physical size of live struct arrays");
+            // A group of eager copies is charged at the size of an arbitrary
+            // row times the count. It is enough to prove that even the
+            // largest such total fits. A larger estimate cannot refute.
+            bool rows = used.RowBound || at.RowBound;
+            if (rows && CopyMayFail(_s.And(st.Path, _s.And(first,
+                _s.Compare("bvugt", total, Smt.Const(NativeLimit, 64))))))
+                throw new Unsupported("cannot bound live storage including copied rows");
             var older = at.Older.SetItem(region, _s.Or(seen, when));
-            st.FreshArrays = st.FreshArrays.SetItem(id, at with { Total = total, Older = older });
+            st.FreshArrays = st.FreshArrays.SetItem(id, at with { Total = total, Older = older, UpperBound = bounded, RowBound = rows });
             Oblige(st, _s.Or(_s.Not(first), _s.Compare("bvule", total, Smt.Const(NativeLimit, 64))),
                 "keeps arrays live beyond the target address space", method, pc);
         }
@@ -97,7 +111,7 @@ sealed partial class Proof
                 result.FreshArrays = result.FreshArrays.Remove(id);
                 continue;
             }
-            if (at.Older == right.Older) continue;
+            if (at.Older == right.Older && at.UpperBound == right.UpperBound) continue;
             var retained = ImmutableDictionary<int, Cond>.Empty;
             Val total = at.Bytes;
             foreach (int older in at.Older.Keys.Union(right.Older.Keys))
@@ -109,7 +123,7 @@ sealed partial class Proof
                 retained = retained.Add(older, seen);
                 total = _s.Binary("bvadd", total, _s.Ite(seen, array.Bytes, Smt.Const(0, 64)));
             }
-            result.FreshArrays = result.FreshArrays.SetItem(id, at with { Total = total, Older = retained });
+            result.FreshArrays = result.FreshArrays.SetItem(id, at with { Total = total, Older = retained, UpperBound = at.UpperBound || right.UpperBound });
         }
     }
 

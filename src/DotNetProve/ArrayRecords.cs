@@ -18,9 +18,18 @@ sealed partial class Proof
     readonly Dictionary<string, Layout> _rows = new();
     readonly HashSet<int> _storedObjects = new();
 
+    bool LogicalArray(string? elem) => IsFSharpList(elem) || ArrayLayout(elem) != null;
+
     Slot ArraySlot(string type)
     {
         CheckElementName(type);
+        if (IsFSharpList(type))
+        {
+            string item = FunctionalTypes(type)[0];
+            if (!PackedListElement(item))
+                throw new Unsupported("an array of lists of " + item);
+            return new Slot(0, 0, false, 'S', 8) { Type = "array", Elem = type };
+        }
         string elem = Primitive(type);
         if (type == NullableInt)
         {
@@ -37,10 +46,11 @@ sealed partial class Proof
             return new Slot(0, 0, false, 'S', SizeOf(type)) { Type = "array", Elem = elem };
 
         var layout = LayoutOf(type);
-        if (layout.Fields.Count == 0 || layout.Fields.Any(f => f.Slot.Kind != 's' || IsStruct(f.Slot))
+        if (layout.Fields.Count == 0 || layout.Fields.Any(f => !RowField(f.Slot) &&
+                (layout.IsValueType || f.Slot.Kind != 'o'))
             || !layout.IsValueType && (!IsSealed(type) || InvariantOf(type) is not null
                 || m.TypeName(m.R.GetTypeDefinition(h).BaseType) != "System.Object"))
-            throw new Unsupported("an array of " + type + " needs a flat struct or sealed class with scalar fields");
+            throw new Unsupported("an array of " + type + " needs a struct or sealed class with only scalar fields, structs of those or options of numbers");
         int stride = StorageLayout.RowBytes(layout.Size, layout.IsValueType);
         if (stride < 0)
             throw new Unsupported("a record array element too wide to represent");
@@ -48,6 +58,13 @@ sealed partial class Proof
         return new Slot(0, 0, false, 'S', stride)
             { Type = "array", Elem = type };
     }
+
+    // Only these fields may be read. A sealed class can also carry an
+    // opaque object reference. A row read must reject that field before
+    // interpreting its bytes as an object ID. Struct copies have no such guard.
+    bool RowField(Slot slot) => slot.Cases is { } cases
+        ? cases is { First: null, Other: { Kind: 's', Cases: null } payload } && !IsStruct(payload)
+        : slot.Kind == 's' && (!IsStruct(slot) || PlainStruct(slot.RequireType()));
 
     Layout? ArrayLayout(string? elem) => elem is null ? null : _rows.GetValueOrDefault(elem);
 
@@ -60,6 +77,44 @@ sealed partial class Proof
             return false;
         return !element.StartsWith("!!", StringComparison.Ordinal)
             || int.TryParse(element.AsSpan(2), out int index) && method.M.NonNullTypeParameter(method.H, index);
+    }
+
+    // Project the original bytes onto valid input options. An inconsistent
+    // wrapper becomes None. Every legal input is unchanged for a suitable
+    // option_data, shared with scalar arguments and all other arrays.
+    // Do this before stores and copies so a fresh Some keeps its actual ID.
+    string InputRowMemory(string raw, Slot array)
+    {
+        // Initial list descriptors cannot name a list created by a later
+        // store. Keep zero for null and the presence bit for a real [].
+        if (IsFSharpList(array.Elem))
+            return _s.MemFn($"(ite (= (bvand a (_ bv7 64)) (_ bv7 64)) (bvand ({raw} a) (_ bv{(NewIds - 1) >> 24} 8)) ({raw} a))");
+        if (ArrayLayout(array.Elem) is not { } row) return raw;
+        string Bytes(int start, int count)
+        {
+            var parts = Enumerable.Range(start, count).Reverse()
+                .Select(n => $"({raw} (bvadd base_addr (_ bv{n} 64)))");
+            return count == 1 ? parts.Single() : $"(concat {string.Join(" ", parts)})";
+        }
+
+        string original = $"({raw} a)", body = original;
+        foreach (var (_, offset, slot) in row.Fields)
+        {
+            if (slot.Cases is not { OptionElement: string type } cases) continue;
+            int width = cases.Other.Bits;
+            string id = Bytes(offset, 4);
+            string payload = Bytes(offset + cases.OtherAt / 8, width / 8);
+            string data = width == 64 ? payload : $"((_ zero_extend {64 - width}) {payload})";
+            string expected = $"(concat (_ bv{OptionTypeIndex(type)} 32) {data})";
+            string valid = $"(and (bvult tag (_ bv{NewIds} 32)) (= (option_data tag) {expected}))";
+            if (cases.Other.Type == "Boolean")
+                valid = $"(and {valid} (bvule {payload} #x01))";
+            string inTag = $"(bvult (bvsub pos (_ bv{offset} 64)) (_ bv4 64))";
+            body = $"(ite (and {inTag} (let ((tag {id})) (not {valid}))) #x00 {body})";
+        }
+        if (body == original) return raw;
+        return _s.MemFn($"(let ((pos (bvurem a (_ bv{array.ElemBytes} 64)))) " +
+            $"(let ((base_addr (bvsub a pos))) {body}))");
     }
 
     // Set only the presence byte of each input row. Keep it in memory
@@ -146,9 +201,12 @@ sealed partial class Proof
     // Unknown strides leave inputs with the count bound alone.
     int? ArrayStorageBytes(Slot array)
     {
+        if (IsFSharpList(array.Elem)) return nativeWidth / 8;
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         if (layout.Type == NullableInt) return 8; // CLR aligns the Int32 payload after the presence flag.
+        // The runtime's padding around a nested struct isn't modelled.
+        if (layout.Fields.Any(f => f.Slot.Kind != 's' || IsStruct(f.Slot))) return null;
         var (m, h) = world.Types[layout.Type] ?? throw new Unsupported("ambiguous array element type");
         var td = m.R.GetTypeDefinition(h);
         int bits = layout.Fields[0].Slot.Bits;
@@ -210,14 +268,15 @@ sealed partial class Proof
 
     void CheckFieldRows(Cond path, Val id, Layout row)
     {
-        if (row.IsValueType ? row.Type != _structReceiver : _fieldRows.Contains(row.Type))
+        bool holdsReceiver = _structReceiver is { } receiver && (row.IsValueType && row.Type == receiver || Holds(row, receiver));
+        if (!holdsReceiver && (row.IsValueType || _fieldRows.Contains(row.Type)))
             return;
         // The pool includes speculative inputs even for a freshly stored
         // array. Check the actual id on each path, including cache hits.
         Cond input = _s.And(_s.NonZero(id), _s.Compare("bvult", id, Smt.Const(NewIds, 32)));
         if (!Feasible(_s.And(path, input)))
             return;
-        if (row.IsValueType)
+        if (holdsReceiver)
             throw new Unsupported("the struct receiver may be an element of an array field");
         if (_writtenInputTypes.Contains(row.Type))
             throw new Unsupported("a write to an object that may appear in an array");
@@ -284,7 +343,23 @@ sealed partial class Proof
 
     static bool ReadsTemporary(List<Instruction> body, int j, List<int> temps) =>
         (body[j].Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s) && temps.Contains(body[j].Local)
-        && j + 1 < body.Count && body[j + 1].Code == ILOpCode.Ldfld;
+        && (j + 1 < body.Count && body[j + 1].Code == ILOpCode.Ldfld || ReadsField(body, j + 1));
+
+    bool ReadsFieldNext(Module m, BlobReader next)
+    {
+        if (next.RemainingBytes < 5) return false;
+        var code = (ILOpCode)next.ReadByte();
+        return code is ILOpCode.Ldfld or ILOpCode.Ldflda
+            || code == ILOpCode.Call && FieldGetter(world.Resolve(m, MetadataTokens.EntityHandle(next.ReadInt32())));
+    }
+
+    // The address of a struct field used at once to read a field in it.
+    static bool ReadsField(List<Instruction> body, int j)
+    {
+        int end = j;
+        while (end < body.Count && body[end].Code == ILOpCode.Ldflda) end++;
+        return end > j && end < body.Count && body[end].Code == ILOpCode.Ldfld;
+    }
 
     static Val DeadTemporary() => new("unsupported: reference temporary after an array loop", -1, null);
 }

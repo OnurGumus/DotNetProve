@@ -86,8 +86,20 @@ sealed partial class Proof
         if (p >= end || code[p].Code is not (>= Brfalse_s and <= Blt_un_s or >= Brfalse and <= Blt_un))
             return null;
         var branch = code[p];
-        if (inTest ? p != b : branch.Target <= branch.Pc ||
+        // In a counting scan, the taken branch skips count++ instead of
+        // skipping an early return. Both loops use the same element test.
+        int counter = -1;
+        if (!inTest && p + 9 == t && branch.Target == code[p + 5].Pc && second == null &&
+            code[p + 1].LoadsLocal && code[p + 1].Local != cursor &&
+            Increment(p + 1, code[p + 1].Local) && Increment(p + 5, cursor) &&
+            b - t == 4 && code[t + 1].Argument == first.Argument && code[t + 1].Local == first.Local)
+            counter = code[p + 1].Local;
+        else if (inTest ? p != b : branch.Target <= branch.Pc ||
             !code.Skip(p + 1).TakeWhile(x => x.Pc < branch.Target).Any(x => x.Code == Ret)) return null;
+
+        bool Increment(int at, int slot) =>
+            code[at].LoadsLocal && code[at].Local == slot && code[at + 1].Code == Ldc_i4_1 &&
+            code[at + 2].Code is Add or Add_ovf && code[at + 3].StoresLocal && code[at + 3].Local == slot;
 
         bool paired = i != j;
         bool backward = !inTest && !paired && b - t == 2 && code[t + 1].Code == Ldc_i4_0 &&
@@ -103,15 +115,18 @@ sealed partial class Proof
             else if (b - t != 4 || !IsArray(code[t + 1]) ||
                 code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4) return null;
         }
-        if (paired && inTest || loop.Modified.Count != (paired ? 2 : 1)) return null;
+        if (paired && inTest || loop.Modified.Count != (paired || counter >= 0 ? 2 : 1)) return null;
 
         bool Applicable(State st)
         {
             if (!ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) ||
                 !backward && st.Locals[i].K != 0 ||
+                counter >= 0 && st.Locals[counter].K != 0 ||
                 (backward || paired) && st.Locals[j].K != null) return false;
             bool Eligible(Val v) => v.Span is { ElemBytes: 4, Length.K: null } a &&
-                WholeArray(v) != null && Smt.NullOf(v).K == false && !BoundedScan(st, a.Length);
+                WholeArray(v) != null && (Smt.NullOf(v).K == false ||
+                    counter >= 0 && Answer(_s.And(st.Path, Smt.NullOf(v)), limitMs: 150) == "unsat") &&
+                !BoundedScan(st, a.Length);
             var source = Source(st, first);
             if (!Eligible(source)) return false;
             if (second == null) return true;
@@ -148,7 +163,26 @@ sealed partial class Proof
             Val boundary = backward ? AddOne(position) : position;
             facts.Add(_s.Compare("bvule", boundary, a.Length));
             if (other != null) facts.Add(_s.Compare("bvule", boundary, other.Length));
-            if (paired)
+            if (counter >= 0)
+            {
+                Val count = head.Locals[counter];
+                facts.Add(_s.Compare("bvule", count, position));
+                Val Hit(Val k) => _s.FromCond(_s.Not(Continue(k, k)));
+                if (facts.Assuming)
+                {
+                    // The two zero seeds and the verified step determine
+                    // the full count only when the cursor reaches Length.
+                    Val total = CountMatches(head, f, new(a.Length, Hit));
+                    facts.Add(_s.Or(_s.Compare("bvult", position, a.Length), _s.Compare("=", count, total)));
+                }
+                else if (facts.BeforeStep is { } before)
+                {
+                    // Check the actual IL against one prefix extension.
+                    facts.Add(_s.Compare("=", position, AddOne(before[i])));
+                    facts.Add(_s.Compare("=", count, _s.Binary("bvadd", before[counter], Hit(before[i]))));
+                }
+            }
+            else if (paired)
             {
                 // A witness in the suffix also supplies its mirrored
                 // index as an instance of the prefix predicate.

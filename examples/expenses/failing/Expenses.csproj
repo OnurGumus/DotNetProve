@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <!-- Types.cs declares C# 15 unions. -->
+    <LangVersion>preview</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Types.cs" />
+    <Compile Include="../../../annotations/Prove.cs" />
+    <Compile Include="../../../tests/csharp/Union.Support.cs" />
+  </ItemGroup>
+</Project>

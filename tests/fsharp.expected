@@ -1,3 +1,185 @@
+ok   fresh (nint 64): proved
+ok   snapshot (nint 64): proved
+ok   constructed (nint 64): proved
+ok   wrong (nint 64): fails, as it must: returns false at RecordBuilders::wrong when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   edits (nint 64): proved
+ok   indexed (nint 64): proved
+ok   emptySnapshot (nint 64): proved
+ok   nullable (nint 64): proved
+ok   afterClear (nint 64): fails, as it must: indexes a list out of range at RecordBuilders::afterClear IL_0015 when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   changedSnapshot (nint 64): fails, as it must: returns false at RecordBuilders::changedSnapshot when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }, b = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
+ok   separate (nint 64): proved
+ok   incoming (nint 64): skipped, as it must: a value of type System.Collections.Generic.List`1<RecordBuilders/Part>
+ok   mutableElement (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   snapshotDimension (nint 64): proved
+ok   nestedMember (nint 64): proved
+ok   distinctAllocations (nint 64): fails, as it must: returns false at RecordBuilders::distinctAllocations when n = 0 (0x0)
+ok   contains (nint 64): skipped, as it must: List<Part>.Contains
+ok   nestedOffset (nint 64): proved
+ok   wrongOffset (nint 64): fails, as it must: returns false at RecordBuilders::wrongOffset when i = 0 (0x0), a = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = 18014398509481984, Z = 0 } } }, b = { Count = 0, Outer = { Prefix = 0, Inner = { X = 0, Y = -18014398509481985, Z = 0 } } }
+ok   buckets (nint 64): proved
+ok   sameCell (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   wrongRow (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongRow
+ok   wrongColumn (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongColumn
+ok   wrongCall (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongCall
+ok   fields (nint 64): skipped, as it must: only reference identity is available for a contracted row element
+ok   sharedCell (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::sharedCell
+ok   selected (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   beyond (nint 64): fails, as it must: indexes a list out of range at RowIdentity::beyond IL_002c when a = { Key = 0, Serial = 0 }
+ok   singleton (nint 64): proved
+ok   returned (nint 64): proved (with the contracts of RowIdentity::singleton)
+ok   replaces (nint 64): fails, as it must: breaks its Ensures (IL_0015) at RowIdentity::replaces when a = { Key = 0, Serial = 0 }, b = { Key = 0, Serial = 0 }
+ok   invalidDependency (nint 64): fails, as it must: relies on the contract of RowIdentity::replaces, which is not proved
+ok   cannotStore (nint 64): skipped, as it must: only reference identity is available for a contracted row element
+ok   partition (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   direct (nint 64): proved
+ok   repeated (nint 64): proved
+ok   replaced (nint 64): fails, as it must: returns false at GroupReferences::replaced when a = { Key = 0, Id = 0 }, b = { Key = 0, Id = 0 }
+ok   equalFields (nint 64): fails, as it must: returns false at GroupReferences::equalFields when a = { Key = 0, Id = 0 }
+ok   sameKeys (nint 64): proved
+ok   large (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   alias (nint 64): proved
+ok   nulls (nint 64): proved
+ok   empty (nint 64): proved
+ok   extra (nint 64): fails, as it must: returns false at GroupReferences::extra when a = { Key = 0, Id = 0 } (when b is a)
+ok   missing (nint 64): fails, as it must: returns false at GroupReferences::missing when a = { Key = 0, Id = 0 }
+ok   weak (nint 64): proved
+ok   weakCaller (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::weakCaller
+ok   wrongSource (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongSource
+ok   wrongResult (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongResult
+ok   balanced (nint 64): fails, as it must: returns false at GroupReferences::balanced when xs.Length = 2 (0x2), xs[0] = Part reference 1, xs[1] = Part reference 2
+ok   unrelated (nint 64): skipped, as it must: comparing grouped references needs a partition or at most 8 entries per list
+ok   grouped (nint 64): proved
+ok   total (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   literal (nint 64): proved
+ok   many (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   ungrouped (nint 64): proved
+ok   wrong (nint 64): fails, as it must: returns false at RowTotals::wrong when xs = []
+ok   duplicate (nint 64): fails, as it must: returns false at RowTotals::duplicate when xs = [0]
+ok   omit (nint 64): fails, as it must: returns false at RowTotals::omit when xs = [0], ys = []
+ok   nullRow (nint 64): fails, as it must: reads a null list at RowTotals::rowTotal IL_0022
+ok   offset (nint 64): fails, as it must: returns false at RowTotals::offset when xs = []
+ok   weak (nint 64): proved
+ok   missingTotal (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at RowTotals::missingTotal
+ok   repeated (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   fixedCount (nint 64): proved
+ok   missingNullCheck (nint 64): fails, as it must: reads a null row while summing lengths at RowTotals::rowTotal IL_0010 when xs = []
+ok   twice (nint 64): fails, as it must: breaks its Ensures (IL_0013) at RowTotals::twice when xs = [0]
+ok   countBounds (nint 64): proved
+ok   firstKey (nint 64): proved
+ok   groupMember (nint 64): proved
+ok   keysDiffer (nint 64): proved
+ok   sameFields (nint 64): proved
+ok   wrongDistinctCount (nint 64): fails, as it must: returns false at LongGroups::wrongDistinctCount when xs = [0; 0]
+ok   unsafeKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   partition (nint 64): proved
+ok   partitionCount (nint 64): proved (with the contracts of LongGroups::partition)
+ok   partitionMember (nint 64): proved (with the contracts of LongGroups::partition)
+ok   effectfulKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   longInput (nint 64): proved
+ok   arbitraryKey (nint 64): proved
+ok   noInventedCounterexample (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at LongGroups::noInventedCounterexample
+ok   groupHead (nint 64): proved
+ok   keySnapshot (nint 64): proved
+ok   nullableInput (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   independentDivision (nint 64): fails, as it must: divides by zero at LongGroups::independentDivision IL_001f when xs.Length = 10 (0xA), d = 0 (0x0)
+ok   impossibleThirdGroup (nint 64): skipped, as it must: List.groupBy summary inconclusive: divides by zero at LongGroups::impossibleThirdGroup IL_001f
+ok   independentOfMember (nint 64): fails, as it must: divides by zero at LongGroups::independentOfMember IL_0033 when xs = [0], d = 0 (0x0)
+ok   manySizes (nint 64): proved (with the contracts of LongGroups::partition)
+ok   tooSmall (nint 64): fails, as it must: returns false at LongGroups::tooSmall when xs = [0; 0]
+ok   firstValue (nint 64): skipped, as it must: reading members of a contracted inner list
+ok   countOnly (nint 64): proved
+ok   noGuarantee (nint 64): fails, as it must: reads a null list at LongGroups::noGuarantee IL_000d when xs = []
+       returns false at LongGroups::noGuarantee when xs = []
+ok   twoRows (nint 64): proved
+ok   separate (nint 64): proved (with the contracts of LongGroups::twoRows)
+ok   invalidSizes (nint 64): fails, as it must: breaks its Ensures (IL_001c) at LongGroups::invalidSizes when x = 0 (0x0)
+ok   readRow (nint 64): proved
+ok   writeRow (nint 64): proved
+ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)
+ok   emptyListSlot (nint 64): proved
+ok   copyKeepsSource (nint 64): proved
+ok   repeatedKeys (nint 64): proved
+ok   wrongCount (nint 64): fails, as it must: returns false at Grouping::wrongCount when a = 0 (0x0), b = 0 (0x0)
+ok   boundedGroups (nint 64): proved
+ok   tupleKey (nint 64): proved
+ok   groupOrder (nint 64): proved
+ok   copiedWrong (nint 64): fails, as it must: returns false at Grouping::copiedWrong
+ok   shortUnsafe (nint 64): fails, as it must: divides by zero at Grouping/gs@79-5::Invoke IL_0003
+ok   noTruncation (nint 64): skipped, as it must: List.groupBy summary inconclusive: returns false at Grouping::noTruncation
+ok   rowWrong (nint 64): fails, as it must: returns false at Grouping::rowWrong
+ok   sameIdentity (nint 64): skipped, as it must: comparing collection or option references
+ok   keepOther (nint 64): proved
+ok   emptyGroups (nint 64): proved
+ok   singleEvaluation (nint 64): proved
+ok   copyNull (nint 64): proved
+ok   eightValues (nint 64): proved
+ok   ninthValue (nint 64): skipped, as it must: List.groupBy needs a proven length of at most 8
+ok   customKey (nint 64): skipped, as it must: List.groupBy key of type Grouping/ModKey
+ok   copiedStruct (nint 64): proved
+ok   filteredGroups (nint 64): proved
+ok   nullableArray (nint 64): fails, as it must: returns false at Grouping::nullableArray when rows = null
+ok   narrowKey (nint 64): proved
+ok   coverPoint (nint 64): proved
+ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
+ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)
+ok   missingPiece (nint 64): fails, as it must: indexes a list out of range at ListPartitions::missingPiece IL_0020 when steps = 1 (0x1)
+ok   single (nint 64): proved
+ok   two (nint 64): proved
+ok   emptyRange (nint 64): proved
+ok   laterMismatch (nint 64): fails, as it must: returns false at CollectorLoops::laterMismatch when n = 2 (0x2)
+ok   compareTwo (nint 64): proved
+ok   singletonValue (nint 64): fails, as it must: returns false at CollectorLoops::singletonValue when n = 1 (0x1), x = 7 (0x7)
+ok   filtered (nint 64): proved
+ok   doubleOrder (nint 64): proved
+ok   singleOrder (nint 64): proved
+ok   signedZero (nint 64): proved
+ok   nanKeys (nint 64): proved
+ok   nanIsOrdered (nint 64): fails, as it must: returns false at CollectorLoops::nanIsOrdered when i = 0 (0x0)
+ok   tiedKeysIgnoreTag (nint 64): fails, as it must: returns false at CollectorLoops::tiedKeysIgnoreTag when i = 1 (0x1)
+ok   nanKeepsFirst (nint 64): proved
+ok   bestOfTwo (nint 64): proved
+ok   alwaysSecond (nint 64): fails, as it must: returns false at CollectorLoops::alwaysSecond when keep = true
+ok   chooseRecords (nint 64): proved
+ok   optional (nint 64): proved
+ok   candidates (nint 64): proved
+ok   built (nint 64): proved
+ok   reuse (nint 64): proved
+ok   sharedTail (nint 64): skipped, as it must: copying a live F# list collector
+ok   reversed (nint 64): fails, as it must: returns false at ListComprehensions::reversed when x = 33554432 (0x2000000), y = -33554433 (0xFDFFFFFF)
+ok   wrongCandidate (nint 64): fails, as it must: returns false at ListComprehensions::wrongCandidate when a = { Size = { X = 0, Y = 0 }, Count = 1073741824 }, b = { Size = { X = 0, Y = 0 }, Count = 0 }
+ok   outputOrder (nint 64): proved
+ok   repeated (nint 64): proved
+ok   nullable (nint 64): proved
+ok   independent (nint 64): proved
+ok   narrow (nint 64): proved
+ok   wrongLength (nint 64): fails, as it must: returns false at ListComprehensions::wrongLength when p = false
+ok   allocation (nint 64): fails, as it must: allocates: yields an F# list element at ListComprehensions::allocation IL_0008 when n = 1073741824 (0x40000000)
+ok   loop (nint 64): skipped, as it must: an annotated loop changing an F# list collector
+ok   many (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.CompilerServices.ListCollector`1::AddMany(System.Collections.Generic.IEnumerable`1<!0>)Void, not in the assemblies given
+ok   wideFirst (nint 64): proved
+ok   wrongWideFirst (nint 64): fails, as it must: returns false at ListComprehensions::wrongWideFirst when x = 4194304 (0x400000), y = 18446744073705357311 (0xFFFFFFFFFFBFFFFF), keep = false
+ok   scaleOrder (nint 64): proved
+ok   scaleAgreement (nint 64): proved
+ok   scaleRoundoff (nint 64): fails, as it must: returns false at ScanAndRatio::scaleRoundoff when n = 55 (0x37), d = 100 (0x64), t = 55 (0x37)
+ok   scaleNegativeDivisor (nint 64): fails, as it must: returns false at ScanAndRatio::scaleNegativeDivisor when a = -1 (0xFFFFFFFFFFFFFFFF), b = 0 (0x0), d = -1 (0xFFFFFFFFFFFFFFFF), t = 50 (0x32)
+ok   scaleZeroDivisor (nint 64): fails, as it must: returns false at ScanAndRatio::scaleZeroDivisor when n = 0 (0x0), d = 0 (0x0), t = 75 (0x4B)
+ok   scaleMismatch (nint 64): fails, as it must: returns false at ScanAndRatio::scaleMismatch when n = 3 (0x3), d = 4 (0x4), t = 75 (0x4B)
+ok   scanAllEnabled (nint 64): proved
+ok   scanBound (nint 64): proved
+ok   scanMissingGuard (nint 64): fails, as it must: returns false at ScanAndRatio::scanMissingGuard when entries.Length = 1 (0x1), x = 1 (0x1), entries[0] = Entry#1, Entry#1 = { Window = { Low = 0, High = 2 }, Status = Status#1 }, Status#1 = { Enabled = false, Extra = None }
+ok   scanMoving (nint 64): fails, as it must: returns false at ScanAndRatio::scanMoving when entries.Length = 2 (0x2), x = 0 (0x0), entries[1] = Entry#1, entries[0] = Entry#2, Entry#1 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }, Entry#2 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }
+ok   ratioKeys (nint 64): proved
+ok   ratioKeyTie (nint 64): proved
+ok   ratioKeyWrong (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyWrong when n = -2 (0xFFFFFFFFFFFFFFFE), d = 2 (0x2)
+ok   ratioKeyRounded (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyRounded when n = 1073741824 (0x40000000)
+ok   ratioKeyConversion (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyConversion when n = 9007199254740992 (0x20000000000000), d = 2 (0x2)
+ok   ratioKeyZero (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyZero when n = 0 (0x0)
+ok   ratioKeyNegative (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyNegative when n = 3 (0x3), d = -2 (0xFFFFFFFFFFFFFFFE)
+ok   ratioKeyWideProduct (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyWideProduct when n = 1073741824 (0x40000000), d = 8589934592 (0x200000000)
+ok   ratioWinner (nint 64): proved
 ok   ordered (nint 64): proved
 ok   transitive (nint 64): proved
 ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (257 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (256 chars)
@@ -25,6 +207,9 @@ ok   any (nint 64): proved
 ok   rethrowExact (nint 64): proved
 ok   translate (nint 64): proved
 ok   wrongFallback (nint 64): fails, as it must: returns false at Catches::wrongFallback when y = 0 (0x0)
+ok   cleanupOnReturn (nint 64): proved
+ok   cleanupChangesResult (nint 64): fails, as it must: returns false at Catches::cleanupChangesResult
+ok   localCatchInCleanup (nint 64): proved
 ok   lowestPrice (nint 64): fails, as it must: throws at EmptyInputs::lowestPrice IL_0043 when prices = 0 items []
 ok   lowestListed (nint 64): proved
 ok   averageScore (nint 64): fails, as it must: throws at EmptyInputs::averageScore IL_0043 when scores = 0 items []
@@ -376,6 +561,28 @@ ok   replacedBatch (nint 64): fails, as it must: returns false at Functional::re
 ok   changedEntry (nint 64): fails, as it must: returns false at Functional::changedEntry when items = Error list of length 1073741824, batch = { Items = Ok list of length 0, Revision = 0 }
 ok   isSmall (nint 64): proved
 ok   makesArray (nint 64): fails, as it must: allocates: new array at AllocationChecks::makesArray IL_000b when n = 1073741824 (0x40000000)
+ok   first (nint 64): proved
+ok   next (nint 64): proved
+ok   alias (nint 64): proved
+ok   fresh (nint 64): proved
+ok   dispose (nint 64): proved
+ok   before (nint 64): fails, as it must: reads Current outside enumeration at SequenceIterators::before IL_0014 when n = 0 (0x0)
+ok   after (nint 64): fails, as it must: reads Current outside enumeration at SequenceIterators::after IL_0022 when n = 1 (0x1)
+ok   wrong (nint 64): fails, as it must: returns false at SequenceIterators::wrong when n = 1 (0x1)
+ok   externalIterator (nint 64): skipped, as it must: a value of type System.Collections.Generic.IEnumerator`1<Int32>
+ok   structList (nint 64): proved
+ok   firstItem (nint 64): proved
+ok   wrongOrder (nint 64): fails, as it must: returns false at SequenceIterators::wrongOrder when a = -8388609 (0xFF7FFFFF), b = 8388608 (0x800000)
+ok   ends (nint 64): proved
+ok   uneven (nint 64): proved
+ok   zeroStep (nint 64): fails, as it must: an integer range with zero step at SequenceIterators::zeroStep IL_0003 when n = 0 (0x0)
+ok   disposed (nint 64): skipped, as it must: using a disposed sequence enumerator
+ok   conditionalAdvance (nint 64): proved
+ok   noCurrent (nint 64): proved
+ok   allocation (nint 64): fails, as it must: allocates: creates a sequence enumerator at SequenceIterators::allocation IL_0001 when xs = []
+ok   savedList (nint 64): proved
+ok   genericFirst (nint 64): proved
+ok   genericWrong (nint 64): fails, as it must: returns false at SequenceIterators::genericWrong when a = -8388609 (0xFF7FFFFF), b = 8388608 (0x800000)
 ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved
@@ -643,6 +850,33 @@ ok   filterAfterMatch (nint 64): fails, as it must: overflows (checked conversio
 ok   filterAfterMiss (nint 64): fails, as it must: overflows (checked conversion) at ArrayPredicates/selected@121-2::Invoke IL_0001
 ok   initializedIntegers (nint 64): proved
 ok   initializedBytes (nint 64): fails, as it must: returns false at ArrayPredicates::initializedBytes
+ok   indexed (nint 64): proved
+ok   rows (nint 64): proved
+ok   references (nint 64): proved
+ok   sizes (nint 64): proved
+ok   swapped (nint 64): fails, as it must: returns false at PoolCopies::swapped when a = 8388608 (0x800000), b = -8388609 (0xFF7FFFFF)
+ok   badIndex (nint 64): fails, as it must: reads an array out of range at PoolCopies::badIndex IL_0037 when x = 0 (0x0)
+ok   write (nint 64): skipped, as it must: writing or taking the address of a list copy
+ok   callback (nint 64): skipped, as it must: functional collection element of type Microsoft.FSharp.Collections.FSharpList`1<Int32>
+ok   empty (nint 64): proved
+ok   nine (nint 64): proved
+ok   valueWidths (nint 64): proved
+ok   captured (nint 64): proved
+ok   nullRow (nint 64): fails, as it must: copies a null row at PoolCopies::nullRow IL_0022 when x = 0 (0x0)
+ok   uncheckedRow (nint 64): fails, as it must: makes an array longer than Array.MaxLength at PoolCopies::uncheckedRow IL_0020 when xs.Length = 2147483616 (0x7FFFFFE0)
+ok   caught (nint 64): proved
+ok   jaggedWrite (nint 64): skipped, as it must: writing or taking the address of a list copy
+ok   identity (nint 64): skipped, as it must: comparing collection or option references
+ok   allocation (nint 64): fails, as it must: allocates: copies a list to an array at PoolCopies::allocation IL_0010 when xs = [0]
+ok   readRow (nint 64): proved
+ok   nullCaught (nint 64): proved
+ok   optionalRow (nint 64): proved
+ok   optionalEmpty (nint 64): fails, as it must: returns false at PoolCopies::optionalEmpty when xs = [0], extra = true
+ok   optionalHuge (nint 64): skipped, as it must: list copies need every row to be non-null and fit an array
+ok   twoCopies (nint 64): proved
+ok   unevenRows (nint 64): proved
+ok   twoLongRows (nint 64): proved
+ok   extraRow (nint 64): fails, as it must: returns false at PoolCopies::extraRow when xs = [], extra = true
 ok   first (nint 64): proved
 ok   allNonNeg (nint 64): proved (with the contracts of ForAll::allNonNeg)
 ok   firstOfAny (nint 64): fails, as it must: breaks the Requires of ForAll::first at ForAll::firstOfAny IL_0019 when a = 3 items [00 00 00 80 00 00 00 00 00 00 00 00]
@@ -653,6 +887,10 @@ ok   overwrite (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at 
 ok   sum (nint 64): proved (with the contracts of Recursion::sum)
 ok   forever (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at Recursion::forever IL_0024 when n = 0 (0x0)
 ok   usesSum (nint 64): proved (with the contracts of Recursion::sum)
+ok   drain (nint 64): proved (with the contracts of Recursion::drain)
+ok   usesDrain (nint 64): proved (with the contracts of Recursion::drain)
+ok   stalled (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at Recursion::stalled IL_003e when a = 1 items [01 00 00 00]
+ok   miscount (nint 64): fails, as it must: breaks its Ensures (IL_003f) at Recursion::miscount when a = 1 items [01 00 00 00]
 ok   nullIsZero (nint 64): proved
 ok   checkedFirst (nint 64): proved
 ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null
@@ -665,6 +903,97 @@ ok   dateDefaults (nint 64): proved
 ok   makeOrder (nint 64): proved
 ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
 ok   emptyCount (nint 64): proved
+ok   limitInRange (nint 64): proved
+ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
+ok   limitAlwaysSet (nint 64): fails, as it must: returns false at StructContents::limitAlwaysSet when b = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }
+ok   limitNeverSet (nint 64): fails, as it must: returns false at StructContents::limitNeverSet when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   limitRoundTrip (nint 64): proved
+ok   copyKeepsLimit (nint 64): proved
+ok   copyDropsLimit (nint 64): fails, as it must: returns false at StructContents::copyDropsLimit when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   defaultHasNone (nint 64): proved
+ok   traySlots (nint 64): proved
+ok   traySlotsWrong (nint 64): fails, as it must: returns false at StructContents::traySlotsWrong when t = { Depth = 0, Slots = ValueSome -33554432 }
+ok   limitInsideRecord (nint 64): proved
+ok   limitInsideRecordWrong (nint 64): fails, as it must: returns false at StructContents::limitInsideRecordWrong when s = { Bin = { Size = 0, Limit = Some -366034444, Floor = { X = 0, Y = 0 } }, Row = 0 }, t = { Bin = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }, Row = 0 }
+ok   ownerStays (nint 64): proved
+ok   ownersDiffer (nint 64): fails, as it must: returns false at StructContents::ownersDiffer when t = { Code = 0, By = Some an object not modelled }, u = { Code = 0, By = Some an object not modelled }
+ok   resultInStruct (nint 64): skipped, as it must: Outcome.Last: field Last@ of StructContents/Outcome, of type Microsoft.FSharp.Core.FSharpResult`2<String,String>. Try a pure projection onto supported fields and check it against the original operation.
+ok   writeElement (nint 64): proved
+ok   elementsAlike (nint 64): fails, as it must: returns false at StructContents::elementsAlike when ps = 536870868 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   sameArray (nint 64): fails, as it must: returns false at StructContents::sameArray when ps = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when qs is ps)
+ok   allAboveFloor (nint 64): proved
+ok   allAboveFloorWrong (nint 64): fails, as it must: returns false at StructContents::allAboveFloorWrong when i = 1490909864 (0x58DD7AA8), cs = 2104631322 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   elementCorner (nint 64): proved
+ok   allPlacedAbove (nint 64): proved
+ok   binLimits (nint 64): proved
+ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 80 80 20 00 00 00 00 ...]
+ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
+ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   parcelHeight (nint 64): proved
+ok   parcelHeightWrong (nint 64): fails, as it must: returns false at StructContents::parcelHeightWrong when ps = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 ...]
+ok   parcelOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   noneBelow (nint 64): proved
+ok   unreachableOwner (nint 64): proved
+ok   reachableOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   oneBelow (nint 64): proved
+ok   ignoresLast (nint 64): fails, as it must: returns false at StructContents::ignoresLast when ps = 2 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   addTwo (nint 64): proved
+ok   addTwoWrong (nint 64): fails, as it must: returns false at StructContents::addTwoWrong when a = { X = 67108864, Y = 0 }, b = { X = -67108865, Y = 0 }
+ok   insertAndRemove (nint 64): proved
+ok   readPastEnd (nint 64): fails, as it must: indexes a list out of range at StructContents::readPastEnd IL_000f when a = { X = 0, Y = 0 }
+ok   sameList (nint 64): fails, as it must: returns false at StructContents::sameList when xs = { Count = 128 } (when ys is xs)
+ok   unevenList (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   findInList (nint 64): skipped, as it must: List<Spot>.Contains
+ok   tupleItems (nint 64): proved
+ok   tupleItemsWrong (nint 64): fails, as it must: returns false at StructContents::tupleItemsWrong when a = 1 (0x1), b = -1 (0xFFFFFFFF), c = 0 (0x0)
+ok   beforeByItem (nint 64): proved
+ok   beforeOneWay (nint 64): proved
+ok   beforeEitherWay (nint 64): fails, as it must: returns false at StructContents::beforeEitherWay when a = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }, b = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }
+ok   notAfterIsReflexive (nint 64): proved
+ok   unsignedItems (nint 64): proved
+ok   textItems (nint 64): skipped, as it must: tuple comparison of type String
+ok   tupleAllocates (nint 64): fails, as it must: allocates: new System.Tuple`3 at StructContents::order3 IL_0007 when a = -2147481600 (0x80000800), b = 2143291390 (0x7FC007FE), c = 0 (0x0)
+       allocates: new System.Tuple`3 at StructContents::order3 IL_0010 when a = 128 (0x80), b = 126 (0x7E), c = 0 (0x0)
+ok   sharedInputLimit (nint 64): proved
+ok   sharedClassLimit (nint 64): proved
+ok   freshInputLimit (nint 64): proved
+ok   storeFreshLimit (nint 64): proved
+ok   distinctInputLimits (nint 64): fails, as it must: returns false at StructContents::distinctInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 00 80 80 20 07 00 00 00 ...]
+ok   aliasedInputLimits (nint 64): fails, as it must: returns false at StructContents::aliasedInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 80 80 00 00 07 00 00 00 ...]
+ok   sharedAcrossArrays (nint 64): proved
+ok   differentLimitTypes (nint 64): proved
+ok   Untouched (nint 64): skipped, as it must: the struct receiver may be an element of an array argument
+ok   UntouchedByList (nint 64): skipped, as it must: the struct receiver may be an element of a list
+ok   sortsThree (nint 64): proved
+ok   sortsThreeWrong (nint 64): fails, as it must: returns false at StructValues::sortsThreeWrong when a = -9223372036854775808 (0x8000000000000000), b = 0 (0x0), c = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
+ok   sortedFit (nint 64): proved
+ok   mixedItems (nint 64): proved
+ok   mixedItemsWrong (nint 64): fails, as it must: returns false at StructValues::mixedItemsWrong when flag = false, small = 105 (0x69), p = { X = 0, Y = 0 }
+ok   tupleInput (nint 64): proved
+ok   tupleInputWrong (nint 64): fails, as it must: returns false at StructValues::tupleInputWrong when pair = { Item1 = -1, Item2 = 0 }
+ok   remainderInRange (nint 64): proved
+ok   tupleStaysOffTheHeap (nint 64): proved
+ok   tupleWithReference (nint 64): skipped, as it must: a struct tuple holding StructValues/Placed
+ok   pointEquality (nint 64): proved
+ok   boxEquality (nint 64): proved
+ok   loadEquality (nint 64): proved
+ok   loadEqualityWrong (nint 64): fails, as it must: returns false at StructValues::loadEqualityWrong when a = { First = Placed#1, Count = 0 }, b = { First = Placed#2, Count = 0 }, Placed#1 = { Box = { Corner = { X = 0, Y = 0 }, Width = 0, Sealed = true }, Layer = 357883937 }, Placed#2 = { Box = { Corner = { X = 0, Y = -9223372036854775808 }, Width = 0, Sealed = true }, Layer = 357883937 }
+ok   customEquality (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic(!!0,!!0)Boolean`1, not in the assemblies given
+ok   equalFingerprints (nint 64): proved
+ok   fixedSecondIsInjective (nint 64): proved
+ok   uniqueFingerprints (nint 64): fails, as it must: returns false at StructValues::uniqueFingerprints when h = 0 (0x0), v = -4 (0xFFFFFFFFFFFFFFFC), a = -4 (0xFFFFFFFFFFFFFFFC), b = 0 (0x0)
+ok   mixedProducts (nint 64): proved
+ok   areaEitherWay (nint 64): proved
+ok   areaWrongSide (nint 64): fails, as it must: returns false at StructValues::areaWrongSide when a = 6 (0x6), b = 1 (0x1), c = -2305843009213693952 (0xE000000000000000)
+ok   sharedAreaEitherWay (nint 64): proved
+ok   productWithZero (nint 64): proved
+ok   boundedProduct (nint 64): proved
+ok   productOrderWraps (nint 64): fails, as it must: returns false at StructValues::productOrderWraps when x = 1 (0x1), w = 65536 (0x10000), h = 65536 (0x10000)
+ok   productOrderNegative (nint 64): fails, as it must: returns false at StructValues::productOrderNegative when x = -1 (0xFFFFFFFFFFFFFFFF), w = 1 (0x1), h = 2 (0x2)
+ok   signedParts (nint 64): proved
+ok   unsignedParts (nint 64): proved
+ok   mixedParts (nint 64): fails, as it must: returns false at StructValues::mixedParts when n = -1 (0xFFFFFFFF)
+ok   productOfSpans (nint 64): proved
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   post (nint 64): proved
@@ -698,7 +1027,7 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 16416, _h = 131072 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 12288, _h = 196608 }
 ok   primedNames (nint 64): proved
 ok   primedFails (nint 64): fails, as it must: returns false at Specs::primedFails when x' = 5 (0x5)
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }

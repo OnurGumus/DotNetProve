@@ -3,7 +3,7 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps, bool Assumes, bool AddProjection, bool CallsFunction);
+    sealed record ListFoldLoop(int Cursor, int Tail, int Total, int Start, int Store, int Exit, bool ReadsHead, int[] Temps, bool Assumes, bool AddProjection, bool CallsFunction, bool RowSum = false);
 
     // fsc can inline List.fold. Match the initial tail read as well as the
     // back edge so an unrelated or stale tail cannot determine the length.
@@ -55,6 +55,22 @@ sealed partial class Proof
             if (head) start += 2;
             if (start >= loop.Count - 7) continue;
             var body = loop.GetRange(start, loop.Count - 7 - start);
+            // Optimized List.sumBy (fun row -> int64 row.Length). The
+            // row temporary must not escape this exact checked addition.
+            if (!top && head && slot is { Bits: 64, Signed: true, Number: NumberKind.Bits } &&
+                body is [{ StoresLocal: true } storeRow, { LoadsLocal: true } acc,
+                    { LoadsLocal: true } readRow, { Code: ILOpCode.Callvirt } length,
+                    { Code: ILOpCode.Conv_i8 }, { Code: ILOpCode.Add_ovf }] &&
+                acc.Local == total && storeRow.Local == readRow.Local &&
+                f.LocalSlots[storeRow.Local].Kind == 'l' && f.LocalRegion[storeRow.Local] < 0 &&
+                !code.Any(x => x.Local == storeRow.Local && x.Pc != storeRow.Pc && x.Pc != readRow.Pc) &&
+                world.Resolve(f.Method.M, MetadataTokens.EntityHandle(length.Operand)) is { } getter &&
+                getter.HasThis && FSharpMember(getter) && getter.Key == ListType + "::get_Length()Int32")
+            {
+                (loops ??= new())[loop[0].Pc] = new(cursor, tail, total, storeRow.Pc, loop[^7].Pc, back.End,
+                    true, [], false, false, false, RowSum: true);
+                continue;
+            }
             var temps = new List<int>();
             bool allowed = true, assumes = false;
             for (int j = 0; j < body.Count; j++)
@@ -111,7 +127,18 @@ sealed partial class Proof
         if (loop.Assumes) throw new Unsupported("fold requires a read-only accumulator function");
         ListV items = source.List ?? throw new Unsupported("fold on an unknown F# list");
         Slot slot = f.LocalSlots[loop.Total];
-        st.Locals[loop.Total] = FoldItems(st, items, slot, st.Locals[loop.Total], (acc, value, path) =>
+        if (loop.RowSum)
+        {
+            // With zero seed even Int32.MaxValue rows of that length
+            // cannot overflow Int64. Keep the ordinary loop for other seeds.
+            RequireExactWitness("a row length sum");
+            var valid = Quantify(ZeroIndex, items.Length, st, f, false, false,
+                (i, _) => _s.Not(Smt.NullOf(items.At(i))));
+            NumericGuard(st, valid, "reads a null row while summing lengths", f, st.Pc, "System.NullReferenceException");
+            if (st.Path.K == false) return;
+            st.Locals[loop.Total] = items.RowTotal!;
+        }
+        else st.Locals[loop.Total] = FoldItems(st, items, slot, st.Locals[loop.Total], (acc, value, path) =>
         {
             var body = st.Fork(loop.Start, path);
             body.Stack.Clear();

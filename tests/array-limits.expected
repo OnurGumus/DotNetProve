@@ -32,6 +32,12 @@ FAIL FourGiBValues (nint 32): makes an array too large for the target address sp
 ok   FourGiBValues (nint 64): proved
 FAIL PaddedRowAllocation (nint 32): skipped: the physical size of a struct array element ArrayAllocationLimits/PaddedRow
 ok   PaddedRowAllocation (nint 64): proved
+ok   SmallPaddedRows (nint 32): proved
+ok   SmallPaddedRows (nint 64): proved
+ok   MissingPaddedWrite (nint 32): fails, as it must: returns false at ArrayAllocationLimits::MissingPaddedWrite
+ok   MissingPaddedWrite (nint 64): fails, as it must: returns false at ArrayAllocationLimits::MissingPaddedWrite
+FAIL LivePaddedRows (nint 32): skipped: the combined physical size of live struct arrays
+ok   LivePaddedRows (nint 64): proved
 ok   EmptyPaddedRows (nint 32): proved
 ok   EmptyPaddedRows (nint 64): proved
 ok   CopyRowLength (nint 32): proved

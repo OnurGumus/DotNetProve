@@ -16,7 +16,7 @@ sealed partial class Proof
         {
             var example = new Proof(world, nativeWidth)
             {
-                AliasCase = AliasCase, RecursivePeers = RecursivePeers, _smallArrays = true, _gridSide = side
+                AliasCase = AliasCase, RecursivePeers = RecursivePeers, _shortInputs = true, _gridSide = side
             };
             try
             {

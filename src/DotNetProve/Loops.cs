@@ -225,6 +225,9 @@ sealed partial class Proof
                     || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
+                // Add and Close update a collector local without stloc.
+                if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && f.LocalSlots[x.Operand].Kind == 'Y')
+                    throw new Unsupported("an annotated loop changing an F# list collector");
                 if (x.Pc < loop.Test) loop.Body.Add(x);
                 if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
@@ -399,6 +402,7 @@ sealed partial class Proof
             initial.Stack.AddRange([destination, Smt.Const(0, 32), destination.Span!.Length]);
             DeclareSegment(writes!, initial, f, loop.Cut);
         }
+        Val[]? beforeStep = null;
         bool entering = true;
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         entering = false;
@@ -483,7 +487,8 @@ sealed partial class Proof
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
             if (loop.Inferred is { } inferred)
             {
-                var facts = new LoopFacts(this, f, initial, head, loop.Cut, check);
+                var facts = new LoopFacts(this, f, initial, head, loop.Cut, check, beforeStep);
+                if (assume) beforeStep = (Val[])head.Locals.Clone();
                 Continue(head, inferred.Generate(facts));
                 return;
             }
@@ -498,7 +503,7 @@ sealed partial class Proof
                         [{ Width: 32, Number: NumberKind.Bits } index, { Width: 32, Number: NumberKind.Bits } bound])
                         throw new Unsupported("an invalid counted loop test");
                     test.Stack.Clear();
-                    var facts = new LoopFacts(this, f, initial, test, loop.Cut, check);
+                    var facts = new LoopFacts(this, f, initial, test, loop.Cut, check, beforeStep);
                     Val remaining = CounterFacts(facts, index, bound, loop.CountdownLocal);
                     test.Pc = loop.Header;
                     Walk(test, loop.Measure.Pc, check, end =>

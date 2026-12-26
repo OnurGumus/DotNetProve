@@ -138,13 +138,13 @@ static class IlRules
         Contract.Ensures(Contract.Result<bool>() == (
             op == 0x00 || op == 0xfe14 || op == 0x14 || op == 0x7b || op == 0x25 || op == 0x26 ||
             op >= 0x02 && op <= 0x0d || op == 0xfe09 || op == 0x0e || op == 0xfe0b || op == 0x10 ||
-            op == 0xfe0c || op == 0x11 || op == 0xfe0e || op == 0x13 || op >= 0x15 && op <= 0x20 ||
+            op == 0xfe0c || op == 0x11 || op == 0xfe0e || op == 0x13 || op >= 0x15 && op <= 0x21 || op == 0x6a || op == 0x6e ||
             op >= 0x58 && op <= 0x66 || op >= 0xd6 && op <= 0xdb || op >= 0xfe01 && op <= 0xfe05));
         return op is
             (int)Nop or (int)Tail or (int)Ldnull or (int)Ldfld or (int)Dup or (int)Pop or
             >= (int)Ldarg_0 and <= (int)Stloc_3 or (int)Ldarg or (int)Ldarg_s or
             (int)Starg or (int)Starg_s or (int)Ldloc or (int)Ldloc_s or (int)Stloc or (int)Stloc_s or
-            >= (int)Ldc_i4_m1 and <= (int)Ldc_i4 or >= (int)Add and <= (int)Not or
+            >= (int)Ldc_i4_m1 and <= (int)Ldc_i8 or (int)Conv_i8 or (int)Conv_u8 or >= (int)Add and <= (int)Not or
             >= (int)Add_ovf and <= (int)Sub_ovf_un or >= (int)Ceq and <= (int)Clt_un;
     }
 

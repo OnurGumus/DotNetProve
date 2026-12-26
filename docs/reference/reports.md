@@ -245,7 +245,7 @@ All codes:
 | Code | Severity | Meaning |
 | --- | --- | --- |
 | `PROVE001` | Error | A check failed or was skipped. The message says which one and why. |
-| `PROVE002` | Error | Z3 is missing. |
+| `PROVE002` | Error | Z3 is missing or can't be started. |
 | `PROVE003` | Error | The prover found nothing to check. Check that `CONTRACTS_FULL` is defined. |
 | `PROVE004` | Error | Contradictory preconditions rule out every input. |
 | `PROVE005` | Warning | Earlier conditions already imply this one. |

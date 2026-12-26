@@ -10,6 +10,7 @@ with the common case and lists the limits after it.
 | A helper the prover can't read, such as a hash | [Opaque deterministic helpers](#opaque-deterministic-helpers) |
 | Active patterns or `Choice` | [Active patterns and Choice](#f-active-patterns-and-choice) |
 | `option`, `voption` or `Result` | [Options and results in fields](#options-and-results-in-fields) |
+| Tuples, `struct (a, b)`, or `=` on records | [Struct tuples and record equality](#struct-tuples-and-record-equality) |
 | `DateTimeOffset`, `DateTime` or `TimeSpan` | [Comparing time values](#comparing-time-values) |
 | `Seq.forall` and `Seq.exists` | [Integer ranges and runes](#integer-ranges-and-runes) |
 | Lists | [F# lists](fsharp-lists.md), a separate page |
@@ -36,6 +37,27 @@ scan reaches. For example, `stopsBeforeDivision` in the
 −1, so it never divides by zero at the next position. For text, use a range
 of UTF-16 indices or [scan runes](text-and-numbers.md#unicode-categories-and-runes)
 when a character can span two positions.
+
+### Enumerating an integer range or list
+
+For a range such as `seq { a .. step .. b }`, a successful first
+`MoveNext()` puts the enumerator on `a`. Each following move checks
+the next mathematical value against the inclusive end before converting
+it to `int`. For example, `Int32.MaxValue - 1 .. Int32.MaxValue` stops
+after two values. A negative step includes the lower endpoint when the
+range lands on it.
+
+The [sequence tests](../../tests/fsharp/SequenceIterators.fs) also check
+local enumerators over indexed F# lists of integers and plain numeric
+structs. Two references to the same enumerator advance together. Calling
+`GetEnumerator()` twice gives independent positions. Read `Current`
+only after a successful move. Reading it before the first move or after
+exhaustion throws `InvalidOperationException`.
+
+The prover tracks disposal and skips subsequent reads and moves.
+An arbitrary input enumerator can run custom code and remains unsupported.
+A loop over an enumerator still needs a separate argument for termination
+and for any property of the whole traversal.
 
 ## F# functions and computation expressions
 
@@ -514,7 +536,9 @@ Supported:
 - Fieldless unions with generated equality in either arm of a `Result`.
   For example, [`okEquality`](../../tests/determinism-fsharp/Specs.fs) compares
   `take n = Ok Accepted`. Another success case and every error compare unequal.
-- These cases in fields of reference records and classes.
+- These cases in fields of reference records and classes. A struct can have
+  `option` and `voption` fields, but not a `Result`: `default` would make it
+  an `Ok` that holds null.
 - A `Result<int option, string>` argument can be `Ok None`, `Ok (Some n)`
   or `Error e`. Local results can also carry lists and pairs, as in the
   [FsToolkit examples](#fstoolkit-examples).
@@ -602,6 +626,55 @@ Following a chain can exhaust the prover's
 [object pool](objects.md#following-object-references), the limited number of
 objects it tracks for each type. A report that more objects are needed leaves
 the claim open.
+
+## Struct tuples and record equality
+
+A struct tuple returns several values without an allocation. DotNetProve follows
+its items like the fields of a small struct:
+
+```fsharp
+let sort2 (a: int64) (b: int64) = if a <= b then struct (a, b) else struct (b, a)
+
+[<Prove>]
+let sorted (a: int64) (b: int64) =
+    let struct (x, y) = sort2 a b
+    x <= y
+```
+
+- A struct tuple can have two to seven items. Each item is a number, a Boolean, a
+  `char`, an enum or a struct made only of those.
+- A tuple holding a string, record, option or other reference is skipped. The report
+  says `a struct tuple holding` and names the type.
+
+You can also compare two records with `=` or `<>`. The prover runs the equality code
+that the F# compiler generated, including for records inside records. For custom
+equality, compare the fields that matter in the spec.
+
+An ordinary F# tuple can have two to seven items too. `<`, `<=`, `>`, `>=` and `=`
+compare tuples item by item when every item is an integer, a Boolean, a `char`,
+an enum, a `float32` or a `float`. Text items remain unsupported.
+
+A tie on `0.0` and `-0.0` passes the decision to the next item. For example,
+`(-0.0, 1) < (0.0, 2)` holds. If a comparison reaches a NaN, all five
+operators return false, even for `(nan, 1) = (nan, 1)`. An earlier
+difference still decides `(0, nan) < (1, nan)`. F# `compare` uses a
+different ordering. See [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
+for examples with `List.maxBy` and `List.minBy`.
+
+When two tuple keys contain ratios of integers converted to `float`, the
+prover can compare them by multiplying across. It first proves on the
+current path that both numerators fit in `int32` and both denominators
+are positive powers of two up to 2³¹. The divisions are then exact and
+the products fit in `int64`. Otherwise it keeps floating-point semantics.
+
+Rounding can turn a strict ordering into a tie. At `n = 1073741824`,
+`(n - 1) / n` and `(n - 2) / (n - 1)` give the same double-precision
+value even though the first cross product exceeds the second by one.
+See [ScanAndRatio.fs](../../tests/fsharp/ScanAndRatio.fs) for the example.
+
+See [StructValues.fs](../../tests/fsharp/StructValues.fs) and
+[StructContents.fs](../../tests/fsharp/StructContents.fs) for larger examples and
+for claims that must fail.
 
 ## Comparing time values
 

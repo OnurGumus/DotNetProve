@@ -169,7 +169,7 @@ sealed partial class Proof
     // for mutation checks. Only a failure can replace the original result.
     public (Proof Proof, string Result)? ConfirmInferredFailure(Func<Proof, string> run)
     {
-        if (_pairPredicate != null && _canUnrollArrays && ArrayWitnessRun != null && Found.Count == 0)
+        if (_pairPredicate != null && _canUnrollArrays && ShortInputRun != null && Found.Count == 0)
             return ConfirmPairFailure(run);
         if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec) return null;
         // A bad rolling update may fail only the proposed invariant.
@@ -319,12 +319,13 @@ sealed partial class Proof
         return true;
     }
 
-    sealed class LoopFacts(Proof proof, Frame frame, State entry, State head, int pc, string? check)
+    sealed class LoopFacts(Proof proof, Frame frame, State entry, State head, int pc, string? check, Val[]? beforeStep)
     {
         public MethodRef Method => frame.Method;
         public State Entry => entry;
         public State Head => head;
         public bool Assuming => check == null;
+        public Val[]? BeforeStep => beforeStep;
 
         public void Add(Cond fact)
         {

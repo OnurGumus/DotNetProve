@@ -231,6 +231,30 @@ type Prove =
             | x :: xs, y :: ys -> matches (if x = y then xs else remaining) ys
         matches required result
 
+    /// <summary>Checks that the groups contain each source reference as often as it occurs in the source.</summary>
+    /// <remarks>Ignores order. Null elements count as references. A null list or a null group returns false.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SameReferencesInGroups<'T when 'T : not struct>(source: 'T list, groups: 'T list list) : bool =
+        if obj.ReferenceEquals(source, null) || obj.ReferenceEquals(groups, null) then false else
+        let counts = System.Collections.Generic.Dictionary<obj, int>(HashIdentity.Reference)
+        let missing = obj()
+        let key (item: 'T) = if obj.ReferenceEquals(item, null) then missing else nonNull (box item)
+        for item in source do
+            let k = key item
+            match counts.TryGetValue(k) with
+            | true, n -> counts[k] <- n + 1
+            | _ -> counts[k] <- 1
+        let mutable valid = true
+        for row in groups do
+            if obj.ReferenceEquals(row, null) then valid <- false else
+            for item in row do
+                let k = key item
+                match counts.TryGetValue(k) with
+                | true, 1 -> counts.Remove(k) |> ignore
+                | true, n -> counts[k] <- n - 1
+                | _ -> valid <- false
+        valid && counts.Count = 0
+
     /// <summary>Gives a termination measure for recursion or a loop.</summary>
     /// <remarks>
     /// Use a nonnegative value that strictly decreases on each recursive call or return to the loop test.

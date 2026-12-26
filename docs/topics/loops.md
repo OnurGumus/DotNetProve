@@ -5,15 +5,15 @@ answers that for the lengths you try. This page shows how to prove it for any
 length, how to read a failure, and which loops the prover can handle without
 your help.
 
-To do this you add a few lines to the loop that say what is true each time
-around. If you'd rather start with a broken loop and fix it, follow
-[Prove a loop for every length](../how-to/prove-a-loop.md) first.
+For optimized C# loops that [count matching elements](#counting-matching-elements),
+[search a dictionary](#dictionary-lookups-in-a-loop) or
+[merge or compact sorted arrays](#merging-and-compacting-sorted-arrays),
+try a separate spec first. The prover can often work out what stays true
+on each iteration and check it against the loop.
 
-Some optimized C# loops need no extra lines, because the prover can work them out
-and check them itself. If you have a
-[dictionary search](#dictionary-lookups-in-a-loop), a
-[backward merge or a sorted array compaction](#merging-and-compacting-sorted-arrays),
-try the ordinary implementation first.
+For other loops, you can state those facts in the loop body. To start
+with a broken loop and fix it, follow
+[Prove a loop for every length](../how-to/prove-a-loop.md).
 
 ## Counted loops
 
@@ -1242,6 +1242,53 @@ These patterns need optimized C# with:
 The prover matches the compiled instructions of the loop and of the predicates (the
 true-or-false conditions). Equivalent code that branches in a different way can need
 explicit annotations.
+
+## Counting matching elements
+
+How many readings exceed a limit? Keep the loop in the implementation and
+write the rule separately with LINQ.
+
+```csharp
+#nullable enable
+using System.Linq;
+
+static class CountScans
+{
+    static int CountAbove(int[] a, int limit)
+    {
+        int count = 0;
+        foreach (var x in a)
+            if (x > limit) count++;
+        return count;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountsExactly(int[] a, int limit) =>
+        CountAbove(a, limit) == a.Count(x => x > limit);
+}
+```
+
+[Run the example](#run-the-examples) with `--only CountsExactly` in Release.
+The non-null `int[]` can have any length, including zero. The limit and
+every reading can be any `int`. For `[8, 5, 9]` and a limit of 5, the
+count goes from 0 to 1, stays at 1, then reaches 2.
+
+The prover checks that the cursor and count start at zero. For an
+arbitrary step it checks that the cursor advances by one and the count
+increases by one exactly when the element matches. The count stays
+between zero and the number of elements already visited, so the next
+increment fits in an `int`. At the end, the prover can equate the result
+with the LINQ count if both tests agree at every index.
+
+Change only the loop comparison to `>=`. A single reading equal to the
+limit now gives 1 where the spec expects 0. The
+[regression tests](../../tests/csharp/CountScans.cs) include this mistake
+in `IncludesTies` and a checked increment in `CountsEven`.
+
+This works for optimized, read-only forward scans of an `int[]` with
+one conditional increment, including simple `for` loops. Extra updates
+or different control flow can require explicit invariants. See also the
+[limits on numeric aggregates](../reference/arrays-and-spans.md#empty-inputs).
 
 ## Read-only array searches
 

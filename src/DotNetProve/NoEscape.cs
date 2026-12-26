@@ -184,6 +184,26 @@ sealed partial class Proof
     // same-named type from a different dependency cannot describe its effects.
     bool DirectHelper(Callee callee) => callee.MethodArgs.Length == 0 && DirectHelperBody(callee);
 
+    // Only scalar markers have no loans to propagate. The arguments still
+    // run through the ownership interpreter, including calls inside clauses.
+    bool OwnershipIntrinsic(Callee call)
+    {
+        if (call.HasThis || call.TypeArgs.Length != 0) return false;
+        bool marker = call.MethodArgs.Length == 0 && call.Key is
+            ContractType + "Requires(Boolean)Void" or ContractType + "Ensures(Boolean)Void" or
+            ContractType + "Assert(Boolean)Void" or ContractType + "EndContractBlock()Void"
+            || call.MethodArgs is [var type] && PrimitiveRules.Scalar(type) &&
+            call.Key is ContractType + "Result()!!0`1" or ContractType + "OldValue(!!0)!!0`1";
+        if (marker && call.ReferencedAssembly == "System.Diagnostics.Contracts")
+            return DefinedBy(call, "System.Private.CoreLib") || DefinedBy(call, "System.Diagnostics.Contracts");
+        if (!marker && !(call.MethodArgs.Length == 0 && call.Key is
+            "System.Math::Min(Int32,Int32)Int32" or "System.Math::Max(Int32,Int32)Int32" or
+            "System.Math::Min(Int64,Int64)Int64" or "System.Math::Max(Int64,Int64)Int64"))
+            return false;
+        RequireFrameworkMember(call);
+        return true;
+    }
+
     // Only the lifetime check follows by-reference arguments.
     bool DirectHelperBody(Callee callee, bool allowRefs = false)
     {
@@ -1954,6 +1974,12 @@ sealed partial class Proof
                             break;
                         default:
                             var callee = world.ResolveMethod(m, MetadataTokens.EntityHandle(i.Operand));
+                            if (general && i.Code == ILOpCode.Call && OwnershipIntrinsic(callee))
+                            {
+                                foreach (var _ in callee.Sig.ParameterTypes) Pop();
+                                if (callee.Sig.ReturnType != "Void") values.Add(Lifetime.Outer);
+                                break;
+                            }
                             if (i.Code == ILOpCode.Callvirt && callee.Def is { } receiverTarget && Overridable(receiverTarget))
                             {
                                 if (!ownership || !general || callee.TypeArgs.Length != 0 ||

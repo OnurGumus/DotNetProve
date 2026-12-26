@@ -7,10 +7,18 @@ using System.Reflection.Metadata.Ecma335;
 sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     DecimalList? Amounts = null, ListV? ConsTail = null, bool TestsIdentity = false, ListV? MappedFrom = null)
 {
+    // Number of elements across all rows on a normal traversal. Null
+    // checks are separate. Only valid on an unfiltered list of lists.
+    public Val? RowTotal { get; init; }
     public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
+    public bool ContractRows { get; init; }
+    public ListV? GroupSource { get; init; }
+    public (Func<Val, Val> Size, ListV Source)? GroupSizes { get; init; }
+    public bool DirectRecords { get; init; }
+    public int[]? CopiedRows { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
 sealed record DecimalList(string Field, Val Owner)
@@ -106,6 +114,9 @@ sealed partial class Proof
             : Case(second, Arm("Ok", types[0], slot.Cases?.First), Arm("Error", types[1], slot.Cases?.Other));
     }
 
+    const string RowIdentityOnly = "only reference identity is available for a contracted row element";
+    readonly HashSet<string> _rowIdentities = [];
+
     Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
     {
         string item = FunctionalTypes(slot.RequireType())[0];
@@ -118,6 +129,42 @@ sealed partial class Proof
             // Returned elements can also refer to objects allocated by
             // the caller. Exclude only zero, preserving every other ID.
             return !input && nonNullElements ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
+        }
+        // Give each row a stable length and null flag. Only the checked
+        // postconditions relate those functions to the caller's arguments.
+        if (!input && IsFSharpList(item))
+        {
+            _s.Defs.Append($"(declare-fun {name}_size ((_ BitVec 32)) (_ BitVec 31))\n" +
+                $"(declare-fun {name}_nil ((_ BitVec 32)) Bool)\n");
+            // One function per result. Equal positions give equal IDs,
+            // including zero for null. Different positions may alias.
+            var element = FunctionalTypes(item)[0];
+            string ids = name + "_member";
+            Val Row(Val i)
+            {
+                var size = _s.Name($"((_ zero_extend 1) ({name}_size {i.Smt}))", 32);
+                var nil = _s.Name($"({name}_nil {i.Smt})");
+                Val Member(Val j)
+                {
+                    if (!ReferenceListElement(element) || _indices.Count != 0 || _machine != null || _deterministic)
+                        throw new Unsupported("reading members of a contracted inner list");
+                    CheckElementName(element);
+                    if (_rowIdentities.Add(ids))
+                        _s.Defs.Append($"(declare-fun {ids} ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))\n");
+                    var id = _s.Name($"({ids} {i.Smt} {j.Smt})", 32);
+                    return new(id.Smt, 0, null, Null: _s.Compare("=", id, ZeroIndex),
+                        Obj: new([], RowIdentityOnly, element, IdentityOnly: true));
+                }
+                return ListValue(new(size, Member)) with { Null = nil };
+            }
+            // A row count and a row length are nonnegative Int32s. Keep
+            // their sum independent of the input until an Ensures relates
+            // them. A model of the abstract sum alone cannot refute.
+            var total = _s.Fresh(name + "_total", 62);
+            _sumTotals.Add(total.Smt);
+            var sum = _s.Ite(_s.NonZero(length), _s.Resize(total, 64, false), Smt.Const(0, 64));
+            return ListValue(new(length, Row) { RowTotal = sum, ContractRows = true })
+                with { Null = required ? null : _s.FreshBool(name + "_null") };
         }
         if (!input && Primitive(item) == "String")
         {
@@ -149,7 +196,7 @@ sealed partial class Proof
             reads?.Observe(i, record);
             return record;
         }
-        return ListValue(new(length, At) { Records = reads }) with
+        return ListValue(new(length, At) { Records = reads, DirectRecords = reads != null }) with
             { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
     }
 
@@ -199,8 +246,12 @@ sealed partial class Proof
             var index = _s.Binary("bvsub", i, _s.FromCond(present));
             return _s.Ite(first, head, tail.At(index));
         }
+        Val? sum = null;
+        if (head.List is { Keep: null } row && tail.Keep == null &&
+            (tail.Length.K == 0 ? Smt.Const(0, 64) : tail.RowTotal) is { } rest)
+            sum = _s.Binary("bvadd", rest, _s.Resize(_s.Ite(present, row.Length, ZeroIndex), 64, false));
         return new(length, At, ConsTail: present.K == true && tail.Amounts != null ? tail : null)
-            { Prefix = (head, tail, present) };
+            { Prefix = (head, tail, present), RowTotal = sum };
     }
 
     ListV JoinListViews(Cond c, ListV a, ListV b)
@@ -252,12 +303,12 @@ sealed partial class Proof
                 return _s.And(Smt.NullOf(x), Smt.NullOf(y));
             if (OpenName(type) is OptionType or ValueOptionType or ResultType or ListType)
                 return FunctionalEqual(x, y, FunctionalTypes(type), st, f);
-            if (OpenName(type) == "System.Tuple`2" && FunctionalTypes(type) is [var first, var second]
+            if (ReferenceTuple(type) && FunctionalTypes(type) is { } itemTypes
                 && x is { Smt: "pair", Items: { } left } && y is { Smt: "pair", Items: { } right })
             {
                 var nil = _s.And(Smt.NullOf(x), Smt.NullOf(y));
                 var live = _s.And(_s.NonZero(x), _s.NonZero(y));
-                var parts = _s.And(Same(left.Peek(), right.Peek(), first), Same(left.Pop().Peek(), right.Pop().Peek(), second));
+                var parts = left.Zip(right, itemTypes).Aggregate(Cond.True, (all, item) => _s.And(all, Same(item.First, item.Second, item.Third)));
                 return _s.Or(nil, _s.And(live, parts));
             }
             if (Primitive(type) == "String")
@@ -382,6 +433,17 @@ sealed partial class Proof
             else stack.Add(slot.Kind == 'o' ? FieldObject(st, at, cellItem, Where(f.Method, pc)) : Load(st, at, slot, f, pc));
             return true;
         }
+        if (!callee.HasThis && callee.Key == SameReferencesInGroups && methodArgs is [var elementType])
+        {
+            if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
+            if (f.NoAlloc) throw new Unsupported("allocation in SameReferencesInGroups");
+            CheckElementName(elementType);
+            if (!ReferenceListElement(elementType) || _valueInputs)
+                throw new Unsupported("SameReferencesInGroups needs reference record identities");
+            Val groups = Pop(), source = Pop();
+            PushBool(ReferencePartition(st, source, groups));
+            return true;
+        }
         if (!callee.HasThis && callee.Key == IsSubsequenceOf)
         {
             if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
@@ -403,6 +465,14 @@ sealed partial class Proof
             CheckElementName(methodArgs[0]);
             Val right = Pop(), left = Pop();
             PushBool(_s.Compare(comparison, left, right));
+            return true;
+        }
+        if (methodArgs is [var tuple] && ReferenceTuple(tuple) && GenericComparison(callee) is string order)
+        {
+            Val right = Pop(), left = Pop();
+            // The generic comparison boxes each item.
+            if (Allocates(st, "calls " + key, f, pc)) st.Path = Cond.False;
+            else PushBool(CompareTuples(order, left, right, FunctionalTypes(tuple), st.Path));
             return true;
         }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")
@@ -865,6 +935,8 @@ sealed partial class Proof
         string key = Short(c.Key);
         string? recordType = st.Stack.Count == 0 ? null : st.Stack[^1].List?.Records?.Type;
         bool loop = ListPredicateLoop(c, recordType, out bool exists, out var recordLoop);
+        bool scan = !loop && RecordScanLoop(c, recordType, out exists);
+        loop |= scan;
         bool linq = LinqPredicate(c) || c.ReferencedAssembly == "System.Linq" && c.Key == Linq + "Any(" + LinqSource + ")Boolean`1";
         if (linq)
         {
@@ -943,12 +1015,19 @@ sealed partial class Proof
                 RequireReadOnlyPredicate(d.Fn, "a collection predicate that writes memory");
         }
         if (find || list is { Records: not null, Keep: null } && !filter && !linq &&
-            (recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
+            (scan || recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
         {
             string type = find ? (loop ? c.Sig.ReturnType : c.MethodArgs[0]) : list.Records!.Type;
             var target = loop ? c : FunctionTarget(args[0], [type, "Boolean"]);
-            var test = RecordTest(target, type, st.Mem, args, recordLoop, out bool readsRecord)
-                ?? throw new Unsupported("an unsupported F# record list predicate");
+            bool readsRecord = true;
+            var test = scan ? null : RecordTest(target, type, st.Mem, args, recordLoop, out readsRecord);
+            if (test == null)
+            {
+                if (find || loop && !scan && !RecordScanLoop(c, type, out exists))
+                    throw new Unsupported("an unsupported F# record list predicate");
+                readsRecord = true;
+                test = RecordBody(c, loop, d, args, list, st, f, pc);
+            }
             var (found, item) = ScanRecords(Indexed(list), type, exists ? test : x => _s.Not(test(x)),
                 readsRecord, find, st, f, pc);
             if (!find) stack.Add(_s.FromCond(exists ? found : _s.Not(found)));

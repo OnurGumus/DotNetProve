@@ -12,9 +12,12 @@
     <Compile Include="Specs.fs" />
     <Compile Include="Account.fs" />
     <Compile Include="Records.fs" />
+    <Compile Include="StructValues.fs" />
+    <Compile Include="StructContents.fs" />
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
     <Compile Include="ForAll.fs" />
+    <Compile Include="PoolCopies.fs" />
     <Compile Include="ArrayPredicates.fs" />
     <Compile Include="ArrayFolds.fs" />
     <Compile Include="ListFolds.fs" />
@@ -33,6 +36,7 @@
     <Compile Include="ArrayFields.fs" />
     <Compile Include="Lists.fs" />
     <Compile Include="Collections.fs" />
+    <Compile Include="SequenceIterators.fs" />
     <Compile Include="NoAlloc.fs" />
     <Compile Include="Functional.fs" />
     <Compile Include="ActivePatterns.fs" />
@@ -48,5 +52,15 @@
     <Compile Include="Catches.fs" />
     <Compile Include="Purity.fs" />
     <Compile Include="Framework.fs" />
+    <Compile Include="ScanAndRatio.fs" />
+    <Compile Include="ListComprehensions.fs" />
+    <Compile Include="CollectorLoops.fs" />
+    <Compile Include="ListPartitions.fs" />
+    <Compile Include="Grouping.fs" />
+    <Compile Include="LongGroups.fs" />
+    <Compile Include="RowTotals.fs" />
+    <Compile Include="GroupReferences.fs" />
+    <Compile Include="RowIdentity.fs" />
+    <Compile Include="RecordBuilders.fs" />
   </ItemGroup>
 </Project>
