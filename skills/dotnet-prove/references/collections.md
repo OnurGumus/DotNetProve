@@ -174,6 +174,20 @@ check which child each write reaches before and after replacement.
 Test both shared and distinct children. Use a postcondition for the
 new scalar value when the caller needs it.
 
+## F# grouping and array copies
+
+For `List.groupBy`, check the key, first occurrence order and order inside
+each group. Include equal keys and repeated items. A tuple can combine
+integral values, flags and packed struct records with generated equality.
+The prover needs at most eight candidate elements. Keep a larger production
+domain intact and report a skipped proof if the bound cannot be established.
+A proof on two inputs covers pairs only.
+
+For `int list[]` or arrays of lists of packed integer structs, distinguish
+an uninitialized null slot from `[]`. Check whether two incoming arrays
+can alias. For a copy of a numeric array, write to the result of
+`Array.copy` and check the original element against its saved value.
+
 ## Lists and transformations
 
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),

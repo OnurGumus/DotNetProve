@@ -1,3 +1,29 @@
+ok   readRow (nint 64): proved
+ok   writeRow (nint 64): proved
+ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)
+ok   emptyListSlot (nint 64): proved
+ok   copyKeepsSource (nint 64): proved
+ok   repeatedKeys (nint 64): proved
+ok   wrongCount (nint 64): fails, as it must: returns false at Grouping::wrongCount when a = 0 (0x0), b = 0 (0x0)
+ok   boundedGroups (nint 64): proved
+ok   tupleKey (nint 64): proved
+ok   groupOrder (nint 64): proved
+ok   copiedWrong (nint 64): fails, as it must: returns false at Grouping::copiedWrong
+ok   shortUnsafe (nint 64): fails, as it must: divides by zero at Grouping/gs@79-5::Invoke IL_0003
+ok   noTruncation (nint 64): skipped, as it must: List.groupBy needs a proven length of at most 8
+ok   rowWrong (nint 64): fails, as it must: returns false at Grouping::rowWrong
+ok   sameIdentity (nint 64): skipped, as it must: comparing collection or option references
+ok   keepOther (nint 64): proved
+ok   emptyGroups (nint 64): proved
+ok   singleEvaluation (nint 64): proved
+ok   copyNull (nint 64): proved
+ok   eightValues (nint 64): proved
+ok   ninthValue (nint 64): skipped, as it must: List.groupBy needs a proven length of at most 8
+ok   customKey (nint 64): skipped, as it must: List.groupBy key of type Grouping/ModKey
+ok   copiedStruct (nint 64): proved
+ok   filteredGroups (nint 64): proved
+ok   nullableArray (nint 64): fails, as it must: returns false at Grouping::nullableArray when rows = null
+ok   narrowKey (nint 64): proved
 ok   coverPoint (nint 64): proved
 ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
 ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)

@@ -52,5 +52,6 @@
     <Compile Include="Framework.fs" />
     <Compile Include="ScanAndRatio.fs" />
     <Compile Include="ListPartitions.fs" />
+    <Compile Include="Grouping.fs" />
   </ItemGroup>
 </Project>

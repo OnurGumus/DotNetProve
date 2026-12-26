@@ -2870,14 +2870,14 @@ sealed partial class Proof
                     }
                     else
                         size = _s.Fresh(first + "_size", 64);
-                    if (nativeWidth < 64 && (ownerIndex < 0 || ArrayLayout(slots[ownerIndex].Elem) is null))
+                    if (nativeWidth < 64 && (ownerIndex < 0 || !LogicalArray(slots[ownerIndex].Elem)))
                         _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                     // Decimal storage has a logical encoding. Two aliases of
                     // one decimal array are fine, a byte view is not.
                     bool decimals = Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Elem == "Decimal");
                     if (decimals && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
                         throw new Unsupported("decimal storage shared with another span");
-                    bool rows = ownerIndex >= 0 && ArrayLayout(slots[ownerIndex].Elem) != null;
+                    bool rows = ownerIndex >= 0 && LogicalArray(slots[ownerIndex].Elem);
                     if (rows && Enumerable.Range(0, slots.Length).Any(k => block[k] == b && slots[k].Type != "array"))
                         throw new Unsupported("record array storage shared with a span");
                     // (An array's: one a field may hold too.)
@@ -2925,11 +2925,11 @@ sealed partial class Proof
                 // On a 32-bit target a span (over native memory too) fits in
                 // the address space: a bigger one would have two indexes at
                 // one address, which can't happen.
-                if (nativeWidth < 64 && ArrayLayout(slot.Elem) is null)
+                if (nativeWidth < 64 && !LogicalArray(slot.Elem))
                     _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
                 // (An array: one a field may hold too.)
                 bool ofDecimals = slot.Elem == "Decimal";
-                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || ArrayLayout(slot.Elem) != null, PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
+                _regions.Add(slot.Type == "array" ? new(name, size, Logical: ofDecimals || LogicalArray(slot.Elem), PreExisting: true, ArrayOf: ArrayElem(slot.Elem), ArrayLen: len, ElemBytes: slot.ElemBytes) : new(name, size, Logical: ofDecimals));
                 if (slot.Type == "array")
                     _inputArrays.Add(_regions.Count - 1);
                 string input = _s.FreshMem(name + "_mem");
@@ -3706,17 +3706,17 @@ sealed partial class Proof
     int MakeArray(string elem, Slot slot)
     {
         int elemBytes = slot.ElemBytes;
-        Layout? row = ArrayLayout(slot.Elem);
+        bool logical = LogicalArray(slot.Elem);
         string name = $"arr{_regions.Count}";
         Val len = _s.Fresh(name + "_len", 32);
         // Logical field bytes can differ from both padded structs and references.
         // Apply physical length limits just as for a direct array parameter.
         BoundArrayLength(len, ArrayStorageBytes(slot) ?? 1);
         Val size = ScaledBytes(len, elemBytes);
-        if (nativeWidth < 64 && row is null)
+        if (nativeWidth < 64 && !logical)
             _s.Defs.Append($"(assert (bvult {size.Smt} (_ bv{1UL << nativeWidth} 64)))\n");
         string shown = $"array #{++_poolArrays}";
-        _regions.Add(new(shown, size, Logical: row != null, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
+        _regions.Add(new(shown, size, Logical: logical, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
         int region = _regions.Count - 1;
         string fn = InputRowMemory(_s.FreshMem(name + "_mem"), slot);
         _poolMem[region] = fn;
@@ -3811,7 +3811,7 @@ sealed partial class Proof
             StartArray(st, _regions.Count, len, physical, upperBound: strideBytes == null);
         }
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
-            Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
+            Logical: array.Elem == "Decimal" || LogicalArray(array.Elem), ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
             SharedEmpty: StorageLayout.SharedEmpty(shareEmpty, len.K.HasValue, len.K.GetValueOrDefault())));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("array", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, stride));
@@ -9619,7 +9619,7 @@ sealed partial class Proof
     {
         byte nullness = MayCarryAnnotation(declared ?? type) ? method.M.Nullness(method.H, seq) : (byte)0;
         return nullness == 1 || nullness != 2 && (NeverNullInFSharp(method.M, type)
-            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal)
+            || method.M.IsFSharp && (IsTable(type) && !MutableTable(type) || IsFSharpList(type)
                 || IsChoiceType(type)));
     }
 
@@ -9694,7 +9694,7 @@ sealed partial class Proof
         }
         if (IsTable(type))
             return new(0, 0, false, 'D') { Type = type };
-        if (type.StartsWith(ListType + "<", StringComparison.Ordinal))
+        if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
         if (IsChoiceType(type))
         {
@@ -10848,7 +10848,14 @@ sealed partial class Proof
                 RefV? at = Element(Pop(), Pop(), "reads");
                 if (at is null)
                     return;
-                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
+                if (_regions[at.Mem].ArrayOf is string listType && IsFSharpList(listType))
+                {
+                    if (code == ILOpCode.Ldelema || e != null && e.Type != listType)
+                        throw new Unsupported("a list array accessed by address or as another type");
+                    var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry ?? throw new Unsupported("missing entry memory") : st.Mem;
+                    Push(ReadListField(LoadMem(memory, at, 8), SlotOf(listType), MemoryVersion(memory, at.Mem), at, "::item"));
+                }
+                else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
                 {
                     if (code == ILOpCode.Ldelema || e != null && e.Type != row.Type)
                         throw new Unsupported("a reference array accessed by address or as another type");
@@ -10871,7 +10878,13 @@ sealed partial class Proof
                 RefV? at = Element(Pop(), Pop(), "writes");
                 if (at is null)
                     return;
-                if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
+                if (_regions[at.Mem].ArrayOf is string listType && IsFSharpList(listType))
+                {
+                    if (code != ILOpCode.Stelem_ref && element?.Type != listType)
+                        throw new Unsupported("a list array written as another type");
+                    Store(st, at, PackListField(v, SlotOf(listType)), 8, f, pc);
+                }
+                else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
                     StoreRow(st, at, layout, v, f, pc);
                 else
                     Store(st, at, v, bytes, f, pc, element);
@@ -11360,7 +11373,7 @@ sealed partial class Proof
                 }
                 if (m.IsFSharp && FSharpMember(callee) &&
                     AsyncWorkflowCall(callee, methodArgs, st, f, pc, r, add)) return;
-                if (callee.Key is ListMapSignature or ListFilterCall && FSharpMember(callee) && !callee.HasThis &&
+                if (callee.Key is ListMapSignature or ListFilterCall or ListGroupCall && FSharpMember(callee) && !callee.HasThis &&
                     TransformList(callee, methodArgs, st, f, pc,
                         (target, args) => Invoke(target, args, [], out var value) ? value : null))
                 {
@@ -11522,7 +11535,7 @@ sealed partial class Proof
                     if (Allocates(st, "boxes " + type, f, pc)) return;
                     Next(); return;
                 }
-                if (BoxPreservesReference(type))
+                if (BoxPreservesReference(type) || IsFSharpList(type) && stack[^1].List != null)
                 {
                     Next(); return;
                 }
@@ -12128,6 +12141,7 @@ sealed partial class Proof
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
         {
+            if (slot.Type == "System.Object" && v.List != null) return v;
             if (slot.Type == "System.Object" && v.Smt is "array" or "string")
                 throw new Unsupported(v.Smt == "array" ? "an array passed as object" : "a string passed as object");
             return v.Ref is not null || v.Obj is not null || v.Smt == "mixed" ? v : throw new Unsupported("a ref from something else");
@@ -12473,6 +12487,19 @@ sealed partial class Proof
         if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
             && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
             return true;
+        if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
+            && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
+        {
+            Val source = Pop();
+            NumericGuard(st, _s.Not(Smt.NullOf(source)), "calls Array.copy on null", f, pc, "System.ArgumentNullException");
+            if (st.Path.K == false) return dies = true;
+            var from = source.Span ?? throw new Unsupported("Array.copy on an unresolved array");
+            Allocates(st, "calls Array.copy", f, pc, _s.Not(_s.NonZero(from.Length)));
+            var copy = NewArray(st, copyType, from.Length, method, pc, shareEmpty: true);
+            CopySpan(st, from, copy.Span!, Cond.True, method, pc);
+            stack.Add(copy);
+            return true;
+        }
         if (callee.Key == ArrayModule + "IsEmpty(!!0[])Boolean`1" && !callee.HasThis && FSharpMember(callee))
         {
             Val source = Pop();

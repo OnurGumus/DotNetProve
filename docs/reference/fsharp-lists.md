@@ -180,6 +180,22 @@ length.
 - Unrecognized compiler loops, callbacks with writes and nested pair predicates
   can be skipped.
 
+### Grouping
+
+Use `List.groupBy` when the prover can establish that the input has at
+most eight items. It runs the key function once per retained item in
+input order, including writes and exceptions. Groups appear in order of
+first occurrence. Each group keeps duplicates and the original order.
+For example, grouping `[3; 4; 3]` by parity and taking `List.map snd`
+gives `[[3; 3]; [4]]`.
+
+Keys can be integral values, Booleans, enums, packed F# struct records
+with same-width integer fields and generated equality, or supported
+reference tuples of those keys. Custom equality is unsupported.
+If the length bound is missing or the list has more than eight candidate
+positions after filtering, the check is skipped. The prover never drops
+the remaining elements to make a proof fit.
+
 ### Folds
 
 [List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit

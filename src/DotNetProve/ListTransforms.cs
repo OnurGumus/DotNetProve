@@ -8,6 +8,8 @@ sealed partial class Proof
 {
     const int MaxListEntries = 64;
     const string ListMapSignature = ListModule + "::Map(" + FunctionType + "<!!0,!!1>," + ListType + "<!!0>)" + ListType + "<!!1>`2";
+    const string ListGroupCall = ListModule + "::GroupBy(" + FunctionType + "<!!0,!!1>," + ListType + "<!!0>)"
+        + ListType + "<System.Tuple`2<!!1," + ListType + "<!!0>>>`2";
     const string ListFilterCall = ListModule + "::Filter(" + FunctionType + "<!!0,Boolean>," + ListType + "<!!0>)" + ListType + "<!!0>`1";
 
     // The only unbounded maps summarized here are total, effect-free
@@ -38,6 +40,7 @@ sealed partial class Proof
     bool TransformList(Callee call, string[] types, State st, Frame f, int pc, Func<Callee, Val[], Val?> invoke)
     {
         bool filter = call.Key == ListFilterCall;
+        bool group = call.Key == ListGroupCall;
         if (types.Length != (filter ? 1 : 2) || _indices.Count != 0 ||
             st.Stack[^1].List is not { Keep: null } list) return false;
         // Nested rows and decimal unions use the value model, including
@@ -45,6 +48,25 @@ sealed partial class Proof
         if (types.Any(t => RecordState(t) && UsesListRows(t) || FSharpUnion(t) == t))
             return false;
         var entries = list.Entries;
+        if (group)
+        {
+            if (f.NoAlloc) throw new Unsupported("allocation in List.groupBy");
+            // The limit is a proof obligation, never an input assumption.
+            if (entries?.Count > ExactItems || entries == null && !ShortReduction(st, list.Length))
+                throw new Unsupported($"List.groupBy needs a proven length of at most {ExactItems}");
+            if (entries == null && list.Length.K == null)
+            {
+                var bounded = new List<ListEntry>();
+                for (ulong n = 0; n < ExactItems; n++)
+                {
+                    var index = Smt.Const(n, 32);
+                    var present = _s.Compare("bvult", index, list.Length);
+                    if (Answer(_s.And(st.Path, present), limitMs: 150) == "unsat") break;
+                    bounded.Add(new(list.At(index), present));
+                }
+                entries = bounded;
+            }
+        }
         Val? forwarded = null;
         if (entries == null && list.Length.K is not (<= MaxListEntries))
         {
@@ -65,11 +87,13 @@ sealed partial class Proof
         string output = filter ? "Boolean" : types[1];
         // Avoid callbacks returning arrays or spans, which may require
         // separate continuation states at the caller's next instruction.
-        CasePayload(types[0]);
-        CasePayload(output);
+        if (!ReferenceTuple(types[0]) && !(group && PackedListElement(types[0]))) CasePayload(types[0]);
+        if (group) CheckGroupKey(output);
+        else if (!IsFSharpList(output)) CasePayload(output);
         Slot inputSlot = SlotOf(types[0]), outputSlot = SlotOf(output);
         string element = filter ? types[0] : output;
         var result = new List<ListEntry>();
+        var values = group ? new List<Val>() : null;
         int count = entries?.Count ?? (int)list.Length.K!.Value;
         Callee? target = null;
         for (int i = 0; i < count; i++)
@@ -87,6 +111,7 @@ sealed partial class Proof
                 else
                 {
                     var returned = StoreTo(value, outputSlot);
+                    values?.Add(entry.Item);
                     result.Add(filter
                         ? new(entry.Item, _s.And(entry.Present, _s.NonZero(returned)))
                         : new(returned, entry.Present));
@@ -101,8 +126,60 @@ sealed partial class Proof
             }
             if (st.Path.K == false) return true;
         }
-        st.Stack.Add(SelectedList(result, element));
+        st.Stack.Add(values != null ? GroupedList(result, values, types[0], output) : SelectedList(result, element));
         return true;
+    }
+
+    void CheckGroupKey(string type)
+    {
+        if (ReferenceTuple(type))
+        {
+            foreach (var field in FunctionalTypes(type)) CheckGroupKey(field);
+            return;
+        }
+        if (PackedListElement(type) && !FrameworkTime(type) && !FrameworkRune(type))
+        {
+            if (!IsStruct(SlotOf(type))) return;
+            if (RecordState(type) && world.Types[type] is { } def)
+            {
+                var attrs = def.M.R.GetTypeDefinition(def.H).GetCustomAttributes();
+                if (!def.M.Has(attrs, "CustomEqualityAttribute") && !def.M.Has(attrs, "NoEqualityAttribute")) return;
+            }
+        }
+        throw new Unsupported("List.groupBy key of type " + type);
+    }
+
+    Cond SameGroup(Val left, Val right)
+    {
+        if (left.Smt == "pair" && right.Smt == "pair" && left.Items != null && right.Items != null
+            && left.Items.Count() == right.Items.Count() && Smt.NullOf(left).K == false && Smt.NullOf(right).K == false)
+            return left.Items.Zip(right.Items, SameGroup).Aggregate(Cond.True, (a, b) => _s.And(a, b));
+        if (left.Width <= 0 || left.Width != right.Width)
+            throw new Unsupported("an unresolved List.groupBy key");
+        return _s.Compare("=", left, right);
+    }
+
+    // Emit a bucket at the first present occurrence of each key. The inner
+    // selection keeps input order and duplicates. The key callback has
+    // already run exactly once for every present element.
+    Val GroupedList(List<ListEntry> keys, List<Val> values, string itemType, string keyType)
+    {
+        var groups = new List<ListEntry>();
+        for (int i = 0; i < keys.Count; i++)
+        {
+            Cond first = keys[i].Present;
+            var members = new List<ListEntry>();
+            for (int j = 0; j < keys.Count; j++)
+            {
+                Cond match = _s.And(keys[j].Present, SameGroup(keys[i].Item, keys[j].Item));
+                if (j < i) first = _s.And(first, _s.Not(match));
+                else members.Add(new(values[j], match));
+            }
+            if (first.K == false) continue;
+            var bucket = SelectedList(members, itemType);
+            groups.Add(new(new Val("pair", 0, null) { Items = TupleItems([keys[i].Item, bucket]) }, first));
+        }
+        return SelectedList(groups, $"System.Tuple`2<{keyType},{ListType}<{itemType}>>");
     }
 
     Val SelectedList(List<ListEntry> entries, string element)
