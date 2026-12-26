@@ -331,6 +331,12 @@ range or [runes](https://onurgumus.github.io/DotNetProve/reference/text-and-numb
 Check an empty range and the last index. Distinguish a UTF-16 `char` category
 from a scalar's `Rune.Value`. Include paired and unpaired surrogates.
 
+For [local enumerators](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#enumerating-an-integer-range-or-list)
+over F# integer ranges or indexed numeric lists, check `MoveNext()`
+before each `Current`. Include empty inputs, descending steps, integer
+limits and repeated moves after exhaustion. Copies of the reference
+share a position. External enumerators and use after disposal are unsupported.
+
 For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
 the UTC ticks and the offset in minutes. For `Deterministic`, equal instants
 can have different offsets. Use `UtcTicks` for an instant. Module-level

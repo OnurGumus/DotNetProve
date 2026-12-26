@@ -38,6 +38,27 @@ scan reaches. For example, `stopsBeforeDivision` in the
 of UTF-16 indices or [scan runes](text-and-numbers.md#unicode-categories-and-runes)
 when a character can span two positions.
 
+### Enumerating an integer range or list
+
+For a range such as `seq { a .. step .. b }`, a successful first
+`MoveNext()` puts the enumerator on `a`. Each following move checks
+the next mathematical value against the inclusive end before converting
+it to `int`. For example, `Int32.MaxValue - 1 .. Int32.MaxValue` stops
+after two values. A negative step includes the lower endpoint when the
+range lands on it.
+
+The [sequence tests](../../tests/fsharp/SequenceIterators.fs) also check
+local enumerators over indexed F# lists of integers and plain numeric
+structs. Two references to the same enumerator advance together. Calling
+`GetEnumerator()` twice gives independent positions. Read `Current`
+only after a successful move. Reading it before the first move or after
+exhaustion throws `InvalidOperationException`.
+
+The prover tracks disposal and skips subsequent reads and moves.
+An arbitrary input enumerator can run custom code and remains unsupported.
+A loop over an enumerator still needs a separate argument for termination
+and for any property of the whole traversal.
+
 ## F# functions and computation expressions
 
 A closure is a function value that remembers variables from the code around it.

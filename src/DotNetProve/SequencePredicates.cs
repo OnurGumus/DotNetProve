@@ -1,7 +1,7 @@
 using System.Text;
 
 // A source carries the bounds of an F# range or the UTF-16 text of a
-// StringRuneEnumerator. Only the modeled predicates can consume it.
+// StringRuneEnumerator. Integer ranges can also produce fresh enumerators.
 sealed record PredicateSource(Val First, Val Last, Val Step, SpanV? Text = null);
 
 sealed partial class Proof
@@ -34,7 +34,8 @@ sealed partial class Proof
             stack.Add(DecodeRune(Load(st, PopNumber(st).Ref ?? throw new Unsupported("unknown Rune receiver"), slot, f, pc)));
             return true;
         }
-        if (c.HasThis || !FSharpMember(c)) return false;
+        if (c.HasThis) return IteratorCall(c, st, f, pc);
+        if (!FSharpMember(c)) return false;
         if (c.Key == "Microsoft.FSharp.Core.Operators/OperatorIntrinsics::RangeInt32(Int32,Int32,Int32)" + IntSequence)
         {
             Val last = PopNumber(st), step = PopNumber(st), first = PopNumber(st);
