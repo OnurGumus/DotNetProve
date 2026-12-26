@@ -41,7 +41,22 @@ sealed partial class Proof
         int i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 'l');
         if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
             || args[i].List is not { Keep: null } list) return;
-        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass ?? throw new Unsupported("missing induction context"), f.Method);
+        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass ?? throw new Unsupported("missing induction context"), f.Method, "list length");
+    }
+
+    // A framed operation often states its balance using a single snapshot.
+    // Use that same expression on entry and at every recursive call. Select
+    // by IL site, never by the path or by which value happens to decrease.
+    void OldValueMeasure(Frame f, int pc, string[] types, Val value, Cond path, Pass pass)
+    {
+        if (!Recursive(f.Method) || !_framedMethods.Contains(f.Method) || _explicitMeasures.Contains(f.Method)
+            || pass.Interface != null || f.ArgSlots.Any(slot => slot.Kind == 'l')
+            || types is not ["Int32" or "Int64"] || value.Number != NumberKind.Bits
+            || pc >= Contracts(f.Method).BlockEnd)
+            return;
+        var sites = ContractParts(f.Method).After.Where(site => site.OldAt >= 0);
+        if (sites.Select(site => site.OldAt).SequenceEqual([pc]))
+            Measure(_s.Resize(value, 64, true), path, pass, f.Method, "Contract.OldValue measure");
     }
 
     // Optimized F# updates its parameters and branches to the start.
