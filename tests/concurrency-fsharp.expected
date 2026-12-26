@@ -17,4 +17,11 @@ FAIL threeCycle (nint 64): deadlock: A waits for lock #2 held by B, B waits for 
 FAIL asyncLostUpdate (nint 64): returns false at Races::asyncLostUpdate when schedule = [A reads count = 0, A awaits Task.Yield, A resumes, B reads count = 0, B awaits Task.Yield, B resumes, A writes count = 1, B writes count = 1]
 ok   asyncAtomic (nint 64): proved (all interleavings, 2 workers, sequential consistency)
 ok   asyncSymbolic (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
+ok   longCharges (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   longClaim (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   longWrap (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   longReset (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL longLostUpdate (nint 64): returns false at Races::longLostUpdate when schedule = [A Interlocked.Read(spent) returns 4294967296, B Interlocked.Read(spent) returns 4294967296, A Interlocked.Exchange(spent) returns 4294967296, B Interlocked.Exchange(spent) returns 4294967297]
+ok   longMasks (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   longDecrements (nint 64): proved (all interleavings, 2 workers, sequential consistency)
 exit 1

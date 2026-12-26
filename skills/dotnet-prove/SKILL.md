@@ -107,8 +107,9 @@ Check the marked signatures and add `[CheckOwnership]` to callers without
 ownership markers. For F#, use `[<CheckOwnership>]` and keep ownership
 signatures visible with `MethodImplOptions.NoInlining`. Include helpers taking
 numbers by `byref`, `outref` or `inref`. Try using an old
-alias after a move and a saved view after an edit. Verify bounds,
-exceptions and the values written separately.
+alias after a move and a saved view after an edit. Use scalar `Contract.Result` or `Contract.OldValue` in the
+same build to verify bounds and values. Run `--check-callers` to check
+preconditions in callers marked only for ownership.
 
 For a static helper taking `scoped` spans or F# `[<ScopedRef>]` spans,
 [check the caller](references/ownership.md#arrays-and-slices) to infer which

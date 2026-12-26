@@ -14,8 +14,8 @@ static class WorkerDispatch
 
     public static bool WorkerResult(string type, bool async, bool unit)
     {
-        Contract.Ensures(!Contract.Result<bool>() == (type != "Boolean" && type != "Int32" && (!async || !unit)));
-        return type is "Boolean" or "Int32" || async && unit;
+        Contract.Ensures(!Contract.Result<bool>() == (type != "Boolean" && type != "Int32" && (type != "Int64" || async) && (!async || !unit)));
+        return type is "Boolean" or "Int32" || !async && type == "Int64" || async && unit;
     }
 
     public static int AtomicField(string operation, int stack, int count)
@@ -32,7 +32,9 @@ static class WorkerDispatch
     public static bool Updated(string signature)
     {
         Contract.Ensures(Contract.Result<bool>() == (signature == "Add(Int32&,Int32)Int32" || signature ==
-            "Increment(Int32&)Int32" || signature == "Decrement(Int32&)Int32"));
+            "Increment(Int32&)Int32" || signature == "Decrement(Int32&)Int32" ||
+            signature == "Add(Int64&,Int64)Int64" || signature == "Increment(Int64&)Int64" ||
+            signature == "Decrement(Int64&)Int64"));
         return WorkerRules.ReturnsUpdated(WorkerRules.AtomicOperation(signature));
     }
 

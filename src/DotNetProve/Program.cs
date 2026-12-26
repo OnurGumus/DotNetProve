@@ -363,7 +363,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
-                        r < 0 ? null : receivers![r], skipDeterminism, checkTaskCaller: callers?.GetValueOrDefault(id)?.Task == true);
+                        r < 0 ? null : receivers![r], skipDeterminism, caller: callers?.GetValueOrDefault(id));
                 if (candidate == proof) interpreted = candidate;
                 return candidate.Check(options);
             }
@@ -2573,7 +2573,7 @@ sealed partial class Proof
     public bool CheckingDeterministicContract { get; private set; }
 
     public void RunSpec(Module m, MethodDefinitionHandle h, Solver solver, bool infer = false, Trial trial = Trial.None,
-        string? derived = null, bool skipDeterminism = false, bool checkTaskCaller = false)
+        string? derived = null, bool skipDeterminism = false, CallerCheck? caller = null)
     {
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
@@ -2665,7 +2665,7 @@ sealed partial class Proof
         // A subclass's interface does not constrain arbitrary base instances.
         // As for a lifetime check, retain all independent proof obligations.
         bool subclassOnly = implementations != null && interfaces == null && derived == null;
-        if ((lifetime || ownership || subclassOnly) && !noThrow && !TypedThrows && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
+        if (caller == null && (lifetime || ownership || subclassOnly) && !noThrow && !TypedThrows && _rules == null && !infer && !m.HasAttribute(h, "EquivalentToAttribute")
             && !m.HasAttribute(h, "DeterministicAttribute") && !m.HasAttribute(h, "NoOverflowAttribute")
             && !contracted && !makes && captures.Count == 0 && !ChecksInitialization(self)
             && interfaces == null && !ChecksArguments(self) && !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute")
@@ -2694,7 +2694,7 @@ sealed partial class Proof
         if (marked && OpenName(sig.ReturnType) == AsyncType)
             throw new Unsupported("returning F# Async does not run it. Use Async.RunSynchronously in a Boolean spec");
         // A spec of another type is checked only for what fails on the way.
-        bool managedTask = (marked || checkTaskCaller) && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
+        bool managedTask = (marked || caller?.Task == true) && AnyTaskResult(sig.ReturnType) != null && !UsesZeroCore() && world.ZeroDotnetDirectory == null;
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
@@ -3155,7 +3155,7 @@ sealed partial class Proof
             // Preserve the independent domain of an existing proof. A method
             // selected only as an implementation owes each interface its own
             // inputs, including when the domains are disjoint.
-            if (!contracted && !m.HasAttribute(h, "ProveAttribute") && _purity == null
+            if (caller == null && !contracted && !m.HasAttribute(h, "ProveAttribute") && _purity == null
                 && checks == BodyChecks.None && !makes && captures.Count == 0 && !ChecksArguments(self))
                 entry = _interfaceDomain;
         }

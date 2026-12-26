@@ -208,3 +208,61 @@ let asyncSymbolic (x: int) (y: int) =
     let c = AsyncCounter()
     let struct (a, b) = Prove.ConcurrentAsync(Func<Task<int>>(fun () -> c.Add(x)), Func<Task<int>>(fun () -> c.Add(y)))
     c.Count = x + y && (a = c.Count || b = c.Count)
+
+// The parent meter is shared across workers. Both the updated value and
+// the previous value returned by an exchange must keep their high bits.
+type LongMeter(start: int64) =
+    let mutable spent = start
+    member _.Spent = spent
+    member _.Charge(n: int) = Interlocked.Add(&spent, int64 n)
+    member _.Reset() = Interlocked.Exchange(&spent, 0L)
+    member _.Read() = Interlocked.Read(&spent)
+    member _.Claim() = Interlocked.CompareExchange(&spent, 1L, 4294967296L)
+    member _.Increment() = Interlocked.Increment(&spent)
+    member _.Decrement() = Interlocked.Decrement(&spent)
+    member _.ClearLowBit() = Interlocked.And(&spent, -2L)
+    member _.SetHighBit() = Interlocked.Or(&spent, 4294967296L)
+    member this.LoseUpdate() = Interlocked.Exchange(&spent, this.Read() + 1L) |> ignore
+
+[<ConcurrentProve>]
+let longCharges () =
+    let m = LongMeter(4294967296L)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(fun () -> m.Charge 2), Func<int64>(fun () -> m.Charge 3))
+    m.Spent = 4294967301L &&
+        ((a = 4294967298L && b = m.Spent) || (b = 4294967299L && a = m.Spent))
+
+[<ConcurrentProve>]
+let longClaim () =
+    let m = LongMeter(4294967296L)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(m.Claim), Func<int64>(m.Claim))
+    m.Spent = 1L && ((a = 4294967296L && b = 1L) || (a = 1L && b = 4294967296L))
+
+[<ConcurrentProve>]
+let longWrap () =
+    let m = LongMeter(Int64.MaxValue)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(m.Increment), Func<int64>(m.Read))
+    m.Spent = Int64.MinValue && a = Int64.MinValue && (b = Int64.MaxValue || b = a)
+
+[<ConcurrentProve>]
+let longReset () =
+    let m = LongMeter(4294967296L)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(m.Reset), Func<int64>(m.Increment))
+    (a = 4294967296L && b = 1L && m.Spent = 1L) || (a = 4294967297L && b = a && m.Spent = 0L)
+
+[<ConcurrentProve>]
+let longLostUpdate () =
+    let m = LongMeter(4294967296L)
+    Prove.Concurrent(Action(m.LoseUpdate), Action(m.LoseUpdate))
+    m.Spent = 4294967298L
+
+[<ConcurrentProve>]
+let longMasks () =
+    let m = LongMeter(1L)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(m.ClearLowBit), Func<int64>(m.SetHighBit))
+    m.Spent = 4294967296L && ((a = 1L && b = 0L) || (b = 1L && a = 4294967297L))
+
+[<ConcurrentProve>]
+let longDecrements () =
+    let m = LongMeter(Int64.MinValue)
+    let struct (a,b) = Prove.Concurrent(Func<int64>(m.Decrement), Func<int64>(m.Decrement))
+    m.Spent = Int64.MaxValue - 1L && max a b = Int64.MaxValue && min a b = m.Spent

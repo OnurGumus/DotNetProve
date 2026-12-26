@@ -1088,7 +1088,7 @@ static partial class CallerProofs
     public static bool KnownOperation(string signature)
     {
         var op = WorkerRules.AtomicOperation(signature);
-        return op is "" or "Increment" or "Decrement" or "Add" or "Exchange" or "CompareExchange" or "And" or "Or";
+        return op is "" or "Increment" or "Decrement" or "Add" or "Exchange" or "CompareExchange" or "And" or "Or" or "Read";
     }
 
     [Prove]

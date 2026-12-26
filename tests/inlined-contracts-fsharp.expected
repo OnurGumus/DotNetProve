@@ -96,4 +96,18 @@ ok   letter (nint 32): proved
 ok   letter (nint 64): proved
 ok   markedTask (nint 32): proved (with the contracts of Orders::percent)
 ok   markedTask (nint 64): proved (with the contracts of Orders::percent)
-exit 0
+ok   positiveCount (nint 32): proved
+ok   positiveCount (nint 64): proved
+ok   missingGuard (nint 32): proved
+ok   missingGuard (nint 64): proved
+ok   guardedCount (nint 32): proved
+ok   guardedCount (nint 64): proved
+ok   readLimit (nint 32): proved (with the contracts of Orders::positiveCount)
+ok   readLimit (nint 64): proved (with the contracts of Orders::positiveCount)
+FAIL badClause (nint 32): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+tests/inlined-contracts-fsharp/Specs.fs(329,5): error PROVE001: badClause (nint 32): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+FAIL badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+tests/inlined-contracts-fsharp/Specs.fs(329,5): error PROVE001: badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+ok   wrongLimit (nint 32): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
+ok   wrongLimit (nint 64): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
+exit 1

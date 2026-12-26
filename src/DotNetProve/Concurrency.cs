@@ -29,17 +29,18 @@ sealed partial class Proof
             marker.Sig.ReturnType != $"System.ValueTuple`{n}<{string.Join(",", args)}>" ||
             marker.MethodArgs.Any(t => !WorkerDispatch.WorkerResult(t, async, t == FSharpUnit)))
             throw new Unsupported(async ? "[ConcurrentProve] expected Task, Task<bool> or Task<int> workers"
-                : "[ConcurrentProve] workers must return bool, int or void");
+                : "[ConcurrentProve] workers must return bool, int, long or void");
         return marker.MethodArgs.Select(ResultType).ToArray();
     }
 
+    const int MaxWorkerBackEdges = 32;
     const int MaxConcurrentSteps = 20_000;
     const int MaxConcurrentPaths = 512;
 
     sealed record WorkerCode(Frame Frame, Dictionary<int, Instruction> Instructions, string Result,
         ImmutableArray<ExceptionRegion> Handlers, AsyncBody? Async);
     sealed record Activation(WorkerCode Code, State Local, Activation? Parent = null,
-        ImmutableStack<int>? Finally = null, AsyncState? Machine = null)
+        ImmutableStack<int>? Finally = null, AsyncState? Machine = null, int BackEdges = 0)
     {
         public Instruction Next => Code.Instructions[Local.Pc];
 
@@ -118,7 +119,8 @@ sealed partial class Proof
                 // Validate before the scheduler consults a potentially blocking Enter.
                 foreach (var sync in instructions.Where(SynchronizationCall))
                     CheckSynchronizationCall(world.Resolve(m, MetadataTokens.EntityHandle(sync.Operand)));
-                if (instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
+                if ((method == _self || task || m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.Length != 0)
+                    && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
                     throw new Unsupported("[ConcurrentProve] does not support loops in " + Short(method.Key));
                 body = new(f, instructions.ToDictionary(x => x.Pc), signature.ReturnType,
                     m.Pe.GetMethodBody(m.R.GetMethodDefinition(f.Method.H).RelativeVirtualAddress).ExceptionRegions, asyncBody);
@@ -430,7 +432,7 @@ sealed partial class Proof
                 {
                     string type = callee.Sig.ParameterTypes[i];
                     int index = i + (callee.HasThis ? 1 : 0);
-                    if (type is "Boolean" or "Int32") args[index] = StoreTo(args[index], SlotOf(type));
+                    if (type is "Boolean" or "Int32" or "Int64") args[index] = StoreTo(args[index], SlotOf(type));
                     else if (type.EndsWith('&') || !KnownReceiver(args[index]))
                         throw new Unsupported("[ConcurrentProve] worker argument " + type);
                 }
@@ -460,12 +462,18 @@ sealed partial class Proof
                 Next();
                 return;
             }
+            // F# isNull emits box even when the operand is a reference.
+            if (x.Code == ILOpCode.Box && BoxPreservesReference(m.TypeName(MetadataTokens.EntityHandle(x.Operand))))
+            {
+                Next();
+                return;
+            }
             if (x.Code == ILOpCode.Ldflda)
             {
                 var receiver = st.Stack[^1];
                 var (_, offset, slot) = Field(m, x.Operand);
-                if (slot != ScalarSlot("Int32") || !KnownReceiver(receiver) || receiver.Ref is not { } obj)
-                    throw new Unsupported("[ConcurrentProve] needs an int instance field for Interlocked");
+                if ((slot != ScalarSlot("Int32") && slot != ScalarSlot("Int64")) || !KnownReceiver(receiver) || receiver.Ref is not { } obj)
+                    throw new Unsupported("[ConcurrentProve] needs an int or long instance field for Interlocked");
                 st.Stack[^1] = new Val("atomic field", 0, null, Ref: new(obj.Mem, Smt.Const((ulong)offset, 64)));
                 Next();
                 return;
@@ -510,7 +518,13 @@ sealed partial class Proof
                     string name = FieldLabel(field);
                     trace = trace.Add(new($"{id} {(write ? "writes" : "reads")} {name} =", stored ?? next.Stack[^1], boolean));
                 }
-                Save(worker with { Local = next }, next);
+                // Every taken back edge consumes budget. Never silently
+                // discard an unfinished path, even if its state repeats.
+                int edges = worker.BackEdges;
+                if (next.Pc <= x.Pc && !Feasible(next.Path)) return;
+                if (next.Pc <= x.Pc && ++edges > MaxWorkerBackEdges)
+                    throw new Unsupported($"[ConcurrentProve] exceeded {MaxWorkerBackEdges} backward branches in {Short(method.Key)}");
+                Save(worker with { Local = next, BackEdges = edges }, next);
             }, []);
         }
     }
@@ -597,14 +611,14 @@ sealed partial class Proof
         var values = new Dictionary<string, ulong>();
         foreach (Match match in Regex.Matches(model, @"\(([\w$]+)\s+(#x[0-9a-fA-F]+|#b[01]+|\(_ bv\d+ \d+\))\)"))
             if (Literal(match.Groups[2].Value) is { } n) values[match.Groups[1].Value] = (ulong)n;
-        static string Format(ulong k, bool boolean) =>
-            boolean ? (k == 0 ? "false" : "true") : ConstantBits.SignExtend(k, 32).ToString();
+        static string Format(ulong k, bool boolean, int width) =>
+            boolean ? (k == 0 ? "false" : "true") : ConstantBits.SignExtend(k, width).ToString();
         string Show(Access e)
         {
             if (e.Value == null) return e.Label;
             ulong k = e.Value.K ?? (values.TryGetValue(e.Value.Smt, out var v) ? v :
                 throw new Unsupported("missing value in concurrent schedule"));
-            return e.Label + " " + Format(k, e.Boolean);
+            return e.Label + " " + Format(k, e.Boolean, e.Value.Width);
         }
         var parts = new List<string>();
         var inputs = new Dictionary<string, object>();
@@ -615,7 +629,7 @@ sealed partial class Proof
             string parameter = InputName(name);
             bool boolean = slot.Type == "Boolean";
             inputs[parameter] = boolean ? value != 0 : ConstantBits.SignExtend(value, 32);
-            parts.Add($"{parameter} = {Format(value, boolean)}");
+            parts.Add($"{parameter} = {Format(value, boolean, slot.Bits)}");
         }
         schedule = new(inputs, history.Select(Show).ToArray());
         if (schedule.Steps.Length > 0)

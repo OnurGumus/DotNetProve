@@ -71,12 +71,15 @@ sealed partial class Proof
             throw new Unsupported("[ConcurrentProve] unsupported Interlocked overload " + call.Key);
         int count = call.Sig.ParameterTypes.Length, index = WorkerDispatch.AtomicField(operation, st.Stack.Count, count);
         if (index < 0 || st.Stack[index] is not { Smt: "atomic field", Ref: { } at } || at.Offset.K is not ulong offset)
-            throw new Unsupported("[ConcurrentProve] Interlocked requires an int instance field");
+            throw new Unsupported("[ConcurrentProve] Interlocked requires an int or long instance field");
         var field = _regions[at.Mem].RequireLayout().Fields.Single(x => (ulong)x.Offset == offset);
+        if (field.Slot != ScalarSlot(call.Sig.ReturnType))
+            throw new Unsupported("[ConcurrentProve] Interlocked field width mismatch");
         Val old = Load(st, at, field.Slot, f, st.Pc);
-        Val operand = count > 1 ? st.Stack[index + 1] : Smt.Const(1, 32);
+        Val operand = count > 1 ? st.Stack[index + 1] : Smt.Const(1, field.Slot.Bits);
         Val next = operation switch
         {
+            "Read" => old,
             "Increment" or "Add" => _s.Binary("bvadd", old, operand),
             "Decrement" => _s.Binary("bvsub", old, operand),
             "And" => _s.Binary("bvand", old, operand),
@@ -85,7 +88,7 @@ sealed partial class Proof
             "CompareExchange" => _s.Ite(_s.Compare("=", old, st.Stack[index + 2]), operand, old),
             _ => throw new Unsupported("unknown Interlocked operation")
         };
-        Store(st, at, next, 4, f, st.Pc, field.Slot);
+        if (operation != "Read") Store(st, at, next, field.Slot.Bits / 8, f, st.Pc, field.Slot);
         st.Stack.RemoveRange(index, count);
         Val result = WorkerDispatch.Updated(signature) ? next : old;
         st.Stack.Add(result);

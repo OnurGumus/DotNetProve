@@ -297,3 +297,41 @@ let plainClosure (n: int) = applyTo 1 (fun part -> percent part n)
 
 // Nothing here runs the closure, so its guard cannot be checked.
 let returnedClosure (n: int) = Some (fun part -> percent part n)
+
+// The ownership pass must inspect both the contract arguments and the body.
+// The scalar proof must still run for callers selected by --check-callers.
+[<NoThrow; Pure; MethodImpl(MethodImplOptions.NoInlining)>]
+let private positiveCount n =
+    Contract.Requires(n > 0)
+    Contract.Ensures(Contract.Result<int>() = n)
+    n
+
+[<CheckOwnership; MethodImpl(MethodImplOptions.NoInlining)>]
+let missingGuard n = positiveCount n
+
+[<CheckOwnership; MethodImpl(MethodImplOptions.NoInlining)>]
+let guardedCount n = if n > 0 then positiveCount n else 0
+
+[<Pure; NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+let readLimit ([<Borrowed>] stock: int[]) =
+    Contract.Requires(not (isNull stock) && stock.Length > 0)
+    Contract.Ensures(Contract.Result<int>() = Math.Max(0, Contract.OldValue(stock.[0])))
+    if stock.[0] > 0 then positiveCount stock.[0] else 0
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private writeAndTest (stock: int[]) =
+    stock.[0] <- 0
+    true
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let badClause ([<Borrowed>] stock: int[]) =
+    Contract.Requires(not (isNull stock) && stock.Length > 0)
+    Contract.Requires(writeAndTest stock)
+    stock.[0]
+
+[<ProveFails("breaks its Ensures"); NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+let wrongLimit ([<Borrowed>] stock: int[]) =
+    Contract.Requires(not (isNull stock) && stock.Length > 0)
+    Contract.Requires(stock.Length = 1 && stock.[0] = 0)
+    Contract.Ensures(Contract.Result<int>() = stock.[0])
+    stock.[0] + 1
