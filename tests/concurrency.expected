@@ -28,7 +28,8 @@ ok   PublicationOrder (nint 64): proved (all interleavings, 2 workers, sequentia
 FAIL EarlyPublication (nint 64): returns false at Races::EarlyPublication when schedule = [A writes Claimed = true, B reads Claimed = true, B reads Stock = 1, B returns false, A writes Stock = 2, A returns true]
 FAIL SecondCanWin (nint 64): returns false at Races::SecondCanWin when schedule = [B reads Claimed = false, B writes Claimed = true, B returns true, A reads Claimed = true, A returns false]
 FAIL DivisionIsSafe (nint 64): divides by zero at Inventory::Divide IL_0008 when schedule = [B writes Stock = 0, B returns 0, A reads Stock = 0]
-FAIL Loop (nint 64): skipped: [ConcurrentProve] does not support loops in Inventory::Loop
+ok   Loop (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL RepeatedState (nint 64): skipped: [ConcurrentProve] exceeded 32 backward branches in Inventory::Spin
 ok   RepeatedIncrements (nint 64): proved (all interleavings, 2 workers, sequential consistency)
 FAIL NoAssumptions (nint 64): skipped: [ConcurrentProve] cannot restrict schedules with Assume
 FAIL WrongMarker (nint 64): skipped: call Prove.Concurrent directly in a [ConcurrentProve] spec

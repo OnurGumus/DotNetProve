@@ -12,6 +12,21 @@ handing over a whole buffer, a field, part of an array and a span.
 
 This feature is **experimental**.
 
+## Check values and ownership together
+
+You can put `Contract.Requires`, `Contract.Ensures` and ownership annotations
+on the same method. Enable `CONTRACTS_FULL` in the proof build. The ownership
+pass follows calls inside the clauses, so a helper that writes through a
+shared borrow fails even when used in a precondition. Scalar `Contract.Result`
+and `Contract.OldValue` are supported, as are signed `int` and `long` overloads
+of `Math.Min` and `Math.Max`. Reference-valued results still need a separate
+ownership analysis that can track their origins.
+
+Use `--check-callers` for a caller marked only with `CheckOwnership` to
+check the callee's preconditions as well. Without the flag, that marker
+alone checks ownership. A guard that establishes a positive argument can
+make the difference even when both callers satisfy the borrowing rules.
+
 ## The ideas in plain words
 
 The .NET garbage collector keeps an object alive while something can still reach

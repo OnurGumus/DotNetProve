@@ -8,6 +8,9 @@
    spec. Construct the shared receiver once. Pass two to four delegates
    to one `Prove.Concurrent` or `Prove.ConcurrentAsync` call. Use real worker
    methods. Put justified assumptions on `int` and `bool` inputs at entry.
+   Synchronous workers can return `long`. Use `Interlocked` for shared signed
+   64-bit instance fields. A synchronous worker without handlers must finish
+   within 32 backward branches per invocation.
    Check [supported synchronization](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#supported-synchronization)
    and [async coverage](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#async-coverage). A delay,
    external I/O or overlapping child tasks cannot be modeled by silently

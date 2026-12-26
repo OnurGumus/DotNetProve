@@ -72,11 +72,11 @@ static class ScheduleSteps
     public static int AtomicArity(string operation)
     {
         Contract.Ensures(Contract.Result<int>() == (operation == "CompareExchange" ? 3 :
-            operation == "Increment" || operation == "Decrement" ? 1 :
+            operation == "Increment" || operation == "Decrement" || operation == "Read" ? 1 :
             operation == "And" || operation == "Or" || operation == "Add" || operation == "Exchange" ? 2 : 0));
         return operation switch
         {
-            "Increment" or "Decrement" => 1,
+            "Increment" or "Decrement" or "Read" => 1,
             "Add" or "And" or "Or" or "Exchange" => 2,
             "CompareExchange" => 3,
             _ => 0

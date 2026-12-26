@@ -783,13 +783,20 @@ only B and C, even though D can still increment its counter.
 
 This is a reference list. Skip it until you need it.
 
-These methods of `Interlocked` are supported on a signed 32-bit instance field.
+These methods of `Interlocked` accept signed 32-bit and 64-bit instance fields.
 Each runs in one step. Its arguments are evaluated before that step.
 
 | Methods | Return value |
 | --- | --- |
 | `Increment`, `Decrement`, `Add` | The new value |
 | `Exchange`, `CompareExchange`, `And`, `Or` | The previous value |
+| `Read` (64-bit only) | The value at that step |
+
+For a shared `long` field, use these atomic operations inside the workers.
+Ordinary concurrent `long` field reads and writes are unsupported. You can
+read the value directly after the workers join. Arithmetic wraps at the
+field width. A separate `Read` and `Exchange` can lose an update if two
+workers read the same starting value before either writes.
 
 These locking operations are supported:
 
@@ -947,7 +954,7 @@ It does **not** show that:
 - Create the objects before the call to `Prove.Concurrent` or
   `Prove.ConcurrentAsync`. Make exactly one such call, directly in the spec.
 - Pass two to four delegates without parameters. Synchronous workers must either
-  all return `void`, or each return `bool` or `int`. For workers that return
+  all return `void`, or each return `bool`, `int` or `long`. For workers that return
   tasks, see [async coverage](#async-coverage).
 - Put other checks, such as `[Prove]` or `[NoAlloc]`, on a separate method.
 - Put `Prove.Assume` calls at the start. They define which inputs are allowed. If
@@ -964,16 +971,20 @@ It does **not** show that:
 - Each worker's events stay in program order. A read sees the most recent write
   to that field by any worker.
 - Each worker has its own stack and local variables. Local arithmetic,
-  comparisons, forward branches and supported helper calls use those, so they
+  comparisons, branches and supported helper calls use those, so they
   don't mix with another worker's values.
 
 ### Limits on worker code
 
-Keep worker code small. These are outside the model:
+A synchronous worker or helper without exception handlers may take up to 32
+backward branches per invocation. The check must finish every feasible path
+within this limit. A path that still needs another iteration causes a skip.
+
+These are outside the model:
 
 - Shared static fields
 - Writes to captured local variables
-- Loops and recursion
+- Recursion and loops in the spec, task workers or methods with exception handlers
 - Contract summaries, meaning the use of a method's contract in place of its body
 
 A field that holds a lock object must refer to the same object during the whole
@@ -987,7 +998,7 @@ A skipped check prints `FAIL`, the word `skipped` and the reason. This one comes
 from a worker with a `while` loop:
 
 ```text
-FAIL Loop (nint 64): skipped: [ConcurrentProve] does not support loops in Inventory::Loop
+FAIL RepeatedState (nint 64): skipped: [ConcurrentProve] exceeded 32 backward branches in Inventory::Spin
 ```
 
 A skip, a timeout or an unknown answer means that you don't know whether the code

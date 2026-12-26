@@ -36,6 +36,7 @@ sealed class Inventory
     public int Read() => Stock;
     public void Twice() { Increment(); Increment(); }
     public void ThreeTimes() { Twice(); Increment(); }
+    public void Spin() { while (Stock > 0) Interlocked.Exchange(ref Stock, 1); }
     public void Loop() { while (Stock > 0) Stock--; }
     public void Clear() => Stock = 0;
     public int Divide() => 10 / Stock;
@@ -129,6 +130,16 @@ static class Races
     {
         var inventory = new Inventory();
         Prove.Concurrent(inventory.Loop, inventory.Mark);
+        return inventory.Stock == 0;
+    }
+
+    // An identical state can repeat forever. State merging must not turn
+    // this unfinished path into a proof when the other worker can clear it.
+    [ConcurrentProve]
+    static bool RepeatedState()
+    {
+        var inventory = new Inventory();
+        Prove.Concurrent(inventory.Spin, inventory.Clear);
         return inventory.Stock == 0;
     }
 
