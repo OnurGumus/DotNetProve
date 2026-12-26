@@ -3,6 +3,13 @@
 ## Bounds and induction
 
 For loops and recursion, distinguish an explicit input bound from induction.
+For [recursive array updates](https://onurgumus.github.io/DotNetProve/topics/recursion.html#a-saved-counter),
+a method-level `Prove.Modifies` and a single signed 32-bit or 64-bit
+`Contract.OldValue` in the postconditions can supply a termination
+measure. Check that every recursive call decreases it without going
+negative. Try omitting the update. Use `Prove.Decreases` for multiple
+snapshots or another measure. F# list parameters keep the list rules.
+
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 For [counting matching elements](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-matching-elements),

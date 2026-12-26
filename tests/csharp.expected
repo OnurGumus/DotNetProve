@@ -1334,6 +1334,10 @@ ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Seco
 ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
 ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
 ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
+ok   DrainLong (nint 64): proved (with the contracts of SnapshotRecursion::DrainLong)
+ok   BelowZero (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at SnapshotRecursion::BelowZero IL_0052 when a = 1 items [00 00 00 00]
+ok   ExplicitWins (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at SnapshotRecursion::ExplicitWins IL_0058 when a = 1 items [01 00 00 00]
+ok   TwoSnapshots (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at SnapshotRecursion::TwoSnapshots IL_004a when a = 2 items [01 00 00 00 00 00 00 00]
 ok   RecursiveOrderedNodes (nint 64): proved
 ok   KeepsDetachedHead (nint 64): proved
 ok   WrongRecursiveOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at RecursiveChains::Descending IL_002e

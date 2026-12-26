@@ -86,9 +86,10 @@ must end. In `Forever` the measure stays at `n`, and the check fails:
 calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0
 ```
 
-If a recursive function has a contract but no `Prove.Decreases`, the check fails
-too, even if the function does stop. ([F# list functions](#f-list-induction) are
-an exception.)
+When a recursive function has a contract, the prover needs a measure.
+It can infer one for [a saved counter](#a-saved-counter) or
+[an F# list](#f-list-induction). Otherwise, omitting `Prove.Decreases`
+produces this failure even if the function stops.
 
 ```text
 calls itself, with no Prove.Decreases to show the recursion ends
@@ -113,6 +114,36 @@ Look for the number that brings the function closer to its base case.
 
 Each measure is a single signed 64-bit integer. The last row combines two
 arguments into one number by adding them.
+
+### A saved counter
+
+```csharp no-check reason="Excerpt from tests/csharp/Recursion.cs"
+public static long DrainLong(long[] a, int i)
+{
+    Contract.Requires(a != null && i >= 0 && i < a.Length && a[i] >= 0);
+    Prove.Modifies(a, i, i + 1);
+    Contract.Ensures(Contract.Result<long>() == Contract.OldValue(a[i]));
+    if (a[i] == 0) return 0;
+    a[i]--;
+    return 1 + DrainLong(a, i);
+}
+```
+
+`DrainLong` promises to return the original counter. With an initial
+value of 2, the first recursive call sees 1 and the next sees 0.
+Removing `a[i]--` leaves the counter at 2. The check fails because
+the measure stays the same.
+
+A method with a method-level `Prove.Modifies` can use a single
+`Contract.OldValue` in its postconditions as its measure. The saved
+value must be a signed 32-bit or 64-bit integer. Each recursive call
+must see a smaller, nonnegative value. The prover checks the
+postconditions separately. For example, [miscount](../../tests/fsharp/Recursion.fs)
+decrements the counter but returns the wrong count.
+
+Use `Prove.Decreases` to choose another measure, or when the contract
+saves multiple values. An explicit measure takes priority. Functions
+with F# list parameters retain the list rules below.
 
 ## Run the examples
 

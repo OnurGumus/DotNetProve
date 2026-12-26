@@ -8770,10 +8770,10 @@ sealed partial class Proof
             return;
         if (pass.After || !Recursive(f.Method))
             return;
-        Measure(m, st.Path, pass, f.Method);
+        Measure(m, st.Path, pass, f.Method, "Prove.Decreases measure");
     }
 
-    void Measure(Val m, Cond path, Pass pass, MethodRef method)
+    void Measure(Val m, Cond path, Pass pass, MethodRef method, string kind)
     {
         pass.MeasuredWhen = _s.Or(pass.MeasuredWhen, path);
         if (pass.CallSite is null)
@@ -8786,7 +8786,6 @@ sealed partial class Proof
             return;
         Cond down = _s.And(_s.Compare("bvsge", m, Smt.Const(0, 64)), _s.Compare("bvslt", m, _measure));
         if (down.K == true) return;
-        string kind = _explicitMeasures.Contains(method) ? "Prove.Decreases measure" : "list length";
         _obligations.Add(new(path, down, $"{StepName(method)} with a {kind} that doesn't go down to a value >= 0",
             pass.CallSite, pass.Caller, pass.CallSitePc));
     }
@@ -8829,7 +8828,7 @@ sealed partial class Proof
         if (pass.CallSite is null && st.Trace != null) Record(st, new(pc, "Requires"));
     }
 
-    bool ContractMember(string name, int count, State st, Frame f, int pc)
+    bool ContractMember(string name, int count, string[] methodArgs, State st, Frame f, int pc)
     {
         if (name is not ("ForAll" or "Exists"))
             _requiresRewriter = true;
@@ -8888,10 +8887,13 @@ sealed partial class Proof
                     return true;
                 Pass pass = f.Pass ?? throw new Unsupported("Contract.OldValue outside a contract block");
                 if (!pass.After)
+                {
+                    OldValueMeasure(f, pc, methodArgs, stack[^1], st.Path, pass);
                     // A split reference can reach the same OldValue on
                     // several paths. Keep each value under its own path.
                     pass.Old[pc] = pass.Old.TryGetValue(pc, out Val? prior)
                         ? MergeVal(st.Path, stack[^1], prior) : stack[^1];
+                }
                 else if (pass.Old.TryGetValue(pc, out Val? old))
                 {
                     stack.RemoveAt(stack.Count - 1);
@@ -12357,7 +12359,7 @@ sealed partial class Proof
             return true;
         }
         if (key.StartsWith(ContractType, StringComparison.Ordinal))
-            return ContractMember(Short(key)[ContractType.Length..], ArgCount(key), st, f, pc);
+            return ContractMember(Short(key)[ContractType.Length..], ArgCount(key), methodArgs, st, f, pc);
         if (key == RuleMarker)
         {
             Cond matches = _s.NonZero(Pop());
