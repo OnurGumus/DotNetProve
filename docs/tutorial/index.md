@@ -16,8 +16,7 @@ It takes about 15 minutes, in C# or F#.
 
 ## Set up a scratch project
 
-Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-or newer. In an empty directory, run **one** of these commands.
+With the [tools installed](../get-started/index.md#install), run **one** of these commands in an empty directory.
 
 | Language | Command | File to replace |
 | --- | --- | --- |
@@ -47,20 +46,10 @@ just one.
 
 <a id="follow-along-in-a-terminal"></a>
 
-Pick one.
-
-- **VS Code.** Install the
-  [DotNetProve extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove)
-  and open the `Counter` folder. The extension includes the prover. It checks
-  as you edit, and marks the failing contract line.
-- **Terminal.** Install the [.NET tool](../cli.md#install-as-a-net-tool) once.
-
-  ```sh
-  dotnet tool install -g DotNetProve
-  ```
-
-  After each edit, run both commands in the `Counter` directory. DotNetProve
-  reads the compiled DLL, not your source, so build first.
+- **VS Code.** Open the `Counter` folder. The extension checks as you edit
+  and marks the contract line that fails.
+- **Terminal.** Run these commands in the `Counter` directory after each edit.
+  Build first so the DLL contains your latest change.
 
   ```sh
   dotnet build -c Release

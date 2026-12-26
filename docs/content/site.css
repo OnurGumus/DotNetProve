@@ -168,3 +168,39 @@ main.prose img[src$="quote-ownership.svg"] { width: 100%; max-width: 33rem; marg
     font-weight: 650;
   }
 }
+
+/* Keep the current section and its neighbours in view on shorter screens. */
+#sidebar-root { gap: 1.25rem; }
+#sidebar-root > .sticky { padding-block: .75rem; background: oklch(var(--b1)); }
+#sidebar-root > .sticky > div:first-child { display: none; }
+#sidebar-root label[for="sidebar-filter"] { margin-bottom: .4rem; }
+#sidebar-root [data-sidebar-section] h3 { margin-block: 0 .4rem; }
+#sidebar-root [data-docs-group] li > :is(a, summary) { padding-block: .4rem; }
+#sidebar-root [data-docs-group] summary { line-height: 1.4; }
+#sidebar-root details:has([aria-current]) > summary { color: oklch(var(--p)); }
+.navbar a[aria-current="location"] {
+  color: oklch(var(--p));
+  box-shadow: inset 0 -2px currentColor;
+}
+main.prose .doc-trail {
+  margin-bottom: .85rem;
+  font-size: .875rem;
+  line-height: 1.55;
+  color: oklch(var(--p));
+}
+main.prose .doc-trail a { color: inherit; text-decoration: none; font-weight: 600; }
+main.prose .doc-trail a:hover { text-decoration: underline; }
+main.prose a[id]:empty { scroll-margin-top: 8rem; }
+
+/* When the right-hand contents list is absent, keep the guide index at hand. */
+#guides ~ ul:first-of-type {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: .4rem 1.1rem;
+  padding: 0;
+  list-style: none;
+}
+#guides ~ ul:first-of-type li { padding: 0; margin: 0; }
+@media (min-width: 1280px) {
+  #guides ~ ul:first-of-type { display: none; }
+}
