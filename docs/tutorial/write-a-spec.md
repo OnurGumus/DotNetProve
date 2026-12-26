@@ -128,10 +128,13 @@ too. Put `0 <= a` back.
 Most projects use both: contracts on the methods, and specs for the rules that
 connect them.
 
-## Where next
+<a id="where-next"></a>
 
-- [Read a proof result](../concepts/proof-results.md): what each status means and
+## Then check your own code
+
+- [Read a proof result](../concepts/proof-results.md) to understand each status and
   what a proof does and doesn't cover.
-- [Pick a task guide](../how-to/index.md): each one reproduces a real bug
-  (a rounding error, an overdraft, a race) and fixes it with a spec.
-- [Write a spec](../specs.md): every kind of check, with C# and F# examples.
+- [Browse the guides](../how-to/index.md) to fix a rounding error, an overdraft or a race.
+- [Write a spec for an existing project](../how-to/index.md#use-your-own-code)
+  and [choose a check](../specs.md#choose-a-check) for your rule.
+- [Ask an agent](../agents/prompts.md) to check a rule and show you the evidence.

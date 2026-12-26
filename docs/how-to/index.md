@@ -1,92 +1,109 @@
-# Task guides
+# Guides
 
-Pick a bug to reproduce. Each guide shows a failing check, a fix and
-the result to expect when you run it again. To learn about one kind of check in
-depth, such as loops or exceptions, go to [Topics](../topics/index.md). Many checks are
-[specs](../tutorial/write-a-spec.md), `[Prove]` methods that call the code;
-others put a contract or an attribute such as `[CheckOwnership]` on the method
-itself, or `[Owned]` on a parameter.
-Start with the [tutorial](../tutorial/index.md) if you haven't written one yet,
-then [set up a proof project](#set-up-a-proof-project) once for all the guides.
+<a id="task-guides"></a>
+<a id="topics"></a>
 
-[Set up a proof project](#set-up-a-proof-project) · [CLI cookbook](cli-cookbook.md) · [Ask an agent](../agents/prompts.md) · [Troubleshooting](troubleshooting.md)
+Choose a question about your code. Use a worked example to reproduce a bug
+or go straight to the explanation of the check. New to DotNetProve?
+[Run your first proof](../get-started/index.md).
 
-## Ownership and shared state
+[Set up a proof project](#set-up-a-proof-project) · [Use your own code](#use-your-own-code) · [Ask an agent](../agents/prompts.md)
 
-- [Check ownership of a copy](check-ownership.md) · C# and F#<br>
-  Editing a draft changes the original quote through a shared line.
-- [Catch use after a move](../topics/ownership-transfers.md) · C# and F# · experimental<br>
-  A caller keeps using a view after handing the buffer to an `[Owned]` parameter.
-- [Lend a buffer for editing](../topics/ownership-transfers.md#lend-a-buffer-for-editing) · C# and F# · experimental<br>
-  Use `[BorrowedMut]` for a temporary edit and `[return: Owned]` for a handoff.
-- [Move a buffer into a field](../topics/ownership-transfers.md#move-a-buffer-into-a-field) · C# and F# · experimental<br>
-  A view returned with `[BorrowedMutFrom]` outlives the buffer it edits.
-- [Move one field out](../topics/ownership-transfers.md#move-one-field-out) · C# and F# · experimental<br>
-  Send one buffer, keep editing its sibling and refill the empty field.
-- [Borrow array elements and slices](../topics/ownership-transfers.md#borrow-array-elements-and-slices) · C# and F# · experimental<br>
-  Edit a packet header and payload through separate spans. Catch a one-word overlap.
-- [Return a span tied to an array](../topics/ownership-transfers.md#return-a-span-tied-to-an-array) · C# and F# · experimental<br>
-  Catch a parser that reads a header after handing off the packet.
-- [Pass a span to a helper](borrow-spans.md) · C# and F# · experimental<br>
-  Return a narrower slice and check when the parent can resume editing.
-- [Keep a borrow within one iteration](iteration-borrows.md) · C# and F# · experimental<br>
-  Copy a word before the cursor advances and reuse the buffer on the next pass.
-- [Borrow a list across edits](borrow-lists.md) · C# and F# · experimental<br>
-  Catch a stale span after adding an item and choose when to take a copy.
-- [Borrow a dictionary value](borrow-dictionary-values.md) · C# and F# · experimental<br>
-  Keep a number after removing a key and reuse an item when insertion fails.
-- [Keep a HashSet cursor after a duplicate](borrow-sets.md) · C# and F# · experimental<br>
-  See which branch can keep iterating and when a merge consumes its source.
-- [Take a buffer out of a queue or stack](own-queue-items.md) · C# and F# · experimental<br>
-  Use `[OwnedElements]` to recover ownership and catch a stale peek.
-- [Borrow from F# lists, maps and sets](borrow-fsharp-collections.md) · F# · experimental<br>
-  Trace a buffer back to either half of a two-list queue.
-- [Keep the original HashSet](check-hashset.md) · C#<br>
-  A calculation removes rejected applications from the audit register.
-- [Reproduce a reservation race](check-reservations.md) · C#<br>
-  Two callers both get the last item.
+- [Contracts and methods](#contracts-and-methods)
+- [Calculations and lists](#calculations-and-lists)
+- [Loops and data structures](#loops-and-data-structures)
+- [Business rules and workflows](#business-rules-and-workflows)
+- [Ownership and shared state](#ownership-and-shared-state)
+- [Results and dependencies](#results-and-dependencies)
+
+## Contracts and methods
+
+<a id="properties-of-one-method"></a>
+<a id="better-specs-with-less-writing"></a>
+
+| What do you need to check? | Try it | Learn the technique |
+| --- | --- | --- |
+| A method has no stated guarantees | [Write a spec](../specs.md) | [Discover contracts](../topics/discover-contracts.md) |
+| A correct-looking result breaks a rule | [A discount rounds to the wrong cent](check-rounding.md) · C# | [Test spec strength with mutations](../topics/spec-strength.md) |
+| A replacement rejects valid inputs | [A stricter stock limit](check-substitution.md) · C# | [Interface contracts and object invariants](../topics/type-contracts.md) |
+| An edit changes a calculation | [A raise leaves salaries unchanged](check-raise.md) · F# | [Compare implementations](../topics/compare-implementations.md) |
+| A guard must reject invalid input | [A negative count passes through `let!`](check-computation-expressions.md) · F# | [Exceptions and guards](../topics/exceptions.md) |
 
 ## Calculations and lists
 
-- [Check a rounding rule](check-rounding.md) · C#<br>
-  A discount stays within budget but rounds to the wrong cent.
-- [Check a withdrawal limit](check-withdrawals.md) · F#<br>
-  A fee takes a transfer over the daily limit.
-- [Check an income filter](check-income.md) · F#<br>
-  Someone earning exactly 10,000 is left out.
-- [Check a salary update](check-raise.md) · F#<br>
-  Payroll runs without giving anyone a raise.
-- [Select beneficiary IDs](check-beneficiaries.md) · F#<br>
-  Ineligible applicants get paid.
+<a id="follow-a-complete-example"></a>
 
-## Business rules and contracts
+Follow [one benefits application](../examples.md#benefit-eligibility) from
+income records to payment IDs, or try any example on its own.
 
-- [Check a spec with mutation testing](cli-cookbook.md#check-a-spec-with-mutation-testing) · C#<br>
-  Test whether a spec catches a wrong discount and [find which guarantees callers need](cli-cookbook.md#find-which-guarantees-callers-need).
-- [Check a manager assignment](check-managers.md) · F#<br>
-  A second record for the same employee allows self-management.
-- [Check a computation expression](check-computation-expressions.md) · F#<br>
-  A negative count gets past `let!`.
-- [Check an implementation against its interface](check-substitution.md) · C#<br>
-  A replacement rejects a valid stock count.
-- [Check an order history](check-order-history.md) · F#<br>
-  A retry lets an unpaid order ship.
+| What do you need to check? | Try it | Learn the technique |
+| --- | --- | --- |
+| A fee counts toward a limit | [A withdrawal exceeds the allowance](check-withdrawals.md) · F# | [Integer overflow](../topics/integer-overflow.md) and [running totals](../topics/totals.md) |
+| A filter drops an eligible applicant | [An income at the cutoff](check-income.md) · F# | [F# list pipelines](../topics/list-pipelines.md) |
+| A payment goes to the wrong person | [Selecting beneficiary IDs](check-beneficiaries.md) · F# | [F# set algebra](../reference/collections.md#f-set-algebra) |
+| A query edits its input | [Applications disappear from a HashSet](check-hashset.md) · C# | [Purity, determinism and allocations](../topics/side-effects.md) |
 
-## Loops and sorting
+## Loops and data structures
 
-- [Prove a loop for every length](prove-a-loop.md) · C#<br>
-  A loop misses the last element.
-- [Preserve duplicates in a sort](preserve-duplicates.md) · C#<br>
-  A sorted result silently loses a duplicate.
+<a id="loops-and-sorting"></a>
+<a id="code-that-repeats"></a>
+<a id="algorithms-on-linked-data"></a>
 
-## Follow a complete example
+| What do you need to check? | Try it | Learn the technique |
+| --- | --- | --- |
+| Every iteration preserves the result | [A loop misses the last element](prove-a-loop.md) · C# | [Loop invariants and termination](../topics/loops.md) |
+| Sorting keeps every occurrence | [A duplicate goes missing](preserve-duplicates.md) · C# | [Array predicates](../topics/arrays.md) |
+| A traversal keeps every node | [Reverse Linked List](../leetcode/reverse-linked-list.md) | [Recursive proofs](../topics/recursion.md) and [linked lists](../topics/linked-lists.md) |
+| A tree edit keeps the remaining keys | [Delete a node in a BST](../leetcode/delete-node-in-a-bst.md) | [Binary trees](../topics/binary-trees.md) |
+| A lookup distinguishes words and prefixes | [Implement Trie](../leetcode/implement-trie.md) | [Prefix sets and grid traversal](../topics/prefix-sets-and-grids.md) |
 
-For a connected example, follow [one benefits application](../examples.md#benefit-eligibility)
-from income records to payment IDs. Each guide also works on its own.
+## Business rules and workflows
 
-To turn a failing proof into a test, follow the withdrawal guide through
-[the symbolic path](check-withdrawals.md#read-the-failing-path-in-vs-code)
-and [the generated F# regression test](check-withdrawals.md#keep-the-counterexample-as-a-regression-test).
+<a id="business-rules-and-contracts"></a>
+<a id="several-callers-at-once"></a>
+
+Start with [business rules](../business-rules.md) if a rule involves more
+than one call. A workflow checks histories of commands. A concurrency
+check also considers how the steps of different callers can interleave.
+
+| What do you need to check? | Try it | Learn the technique |
+| --- | --- | --- |
+| A policy covers every case once | [Approving your own request](../topics/decision-tables.md#write-the-table) · C# | [Decision tables](../topics/decision-tables.md) |
+| A retry must preserve payment status | [An unpaid order ships](check-order-history.md) · F# | [State machines](../topics/state-machines.md) and [workflow invariants](../topics/workflow-invariants.md) |
+| Two records can refer to one person | [Self-management](check-managers.md) · F# and [expense approval](../business-rules.md#try-the-expense-workflow) | [Track identities](../topics/workflow-identities.md) |
+| Two callers compete for the last item | [A reservation race](check-reservations.md) · C# | [Concurrent calls and deadlocks](../concurrency.md) |
+
+## Ownership and shared state
+
+<a id="buffers-and-lifetimes-experimental"></a>
+
+[Editing a draft](check-ownership.md) can change the original through a
+shared line. Start there to check isolation in C# or F#. For buffers and
+views, the following ownership checks are experimental.
+
+| What could go wrong? | Where to start |
+| --- | --- |
+| A caller uses a buffer after handing it off | [Ownership transfers](../topics/ownership-transfers.md), [temporary edits](../topics/ownership-transfers.md#lend-a-buffer-for-editing), [storing a buffer](../topics/ownership-transfers.md#move-a-buffer-into-a-field) and [moving a field](../topics/ownership-transfers.md#move-one-field-out) |
+| Two edits overlap | [Borrowing array slices](../topics/ownership-transfers.md#borrow-array-elements-and-slices) and [passing a span](borrow-spans.md) |
+| A view outlives its storage | [Returning a span](../topics/ownership-transfers.md#return-a-span-tied-to-an-array) and [arena lifetimes](../topics/arena-lifetimes.md) |
+| An edit invalidates a borrow | [Lists](borrow-lists.md), [dictionary values](borrow-dictionary-values.md) and [sets](borrow-sets.md) |
+| A cursor moves while a view is live | [Iteration](iteration-borrows.md) and [queue or stack items](own-queue-items.md) |
+| A buffer comes from one of several collections | [F# lists, maps and sets](borrow-fsharp-collections.md) |
+
+## Results and dependencies
+
+<a id="working-with-results-and-libraries"></a>
+<a id="more-tasks"></a>
+
+- **A check is missing or skipped.** [Read the verdict](../concepts/proof-results.md),
+  [troubleshoot the run](troubleshooting.md) and check the [CLI commands](cli-cookbook.md).
+- **A check fails.** [Replay the counterexample](../topics/replay.md)
+  or [save the withdrawal failure as an F# test](check-withdrawals.md#keep-the-counterexample-as-a-regression-test).
+- **A check passes unexpectedly.** [Inspect its assumptions](../topics/assumptions.md)
+  and [try a mutation](cli-cookbook.md#check-a-spec-with-mutation-testing).
+- **A dependency is missing.** [Trust an explicit contract](../topics/trusted-contracts.md)
+  or [model the library with a shim](../topics/shims.md).
+- **A reviewer needs the implementation alone.** [Export a review branch](../topics/review-branch.md).
 
 ## Set up a proof project
 
@@ -154,22 +171,3 @@ width. A missing check, a skip or an unknown result leaves the question
 open. Review any warnings even when the command exits successfully.
 An expected failure can make `expectationsMet` true while the individual
 check still says `refuted`.
-
-## More tasks
-
-- **Start with unannotated code.** [Discover candidate contracts](../topics/discover-contracts.md#discovering-contracts)
-  or [infer preconditions and postconditions](../topics/discover-contracts.md#inferring-contracts).
-  Compare each proposed restriction with real callers before adopting it.
-- **Review a change.** [Compare two implementations](../topics/compare-implementations.md)
-  on the original inputs. Check [overflow](../topics/integer-overflow.md),
-  [writes](../topics/side-effects.md#checking-purity) and [allocations](../topics/side-effects.md#checking-allocations) separately.
-- **Check an approval policy.** Use a [decision table](../topics/decision-tables.md)
-  for gaps and overlaps or [track identities across commands](../business-rules.md)
-  when the original requester matters.
-- **Investigate a schedule.** Follow [updates across awaits](../concurrency.md#async-workers)
-  or [identify a cycle of lock owners](../concurrency.md#detecting-deadlocks).
-- **Process a collection.** [Validate invoice lines](../topics/arrays.md#invoice-lines-as-records),
-  [calculate a total](../topics/totals.md#invoice-totals) or [use induction on an F# list](../topics/recursion.md#f-list-induction).
-- **Investigate a project.** [Run a temporary spec through MCP](../mcp.md#check-a-temporary-spec),
-  [replay a counterexample](../topics/replay.md),
-  [model a dependency](../topics/shims.md) or [export a review branch](../topics/review-branch.md).

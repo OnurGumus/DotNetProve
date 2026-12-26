@@ -6,10 +6,7 @@
   "themes": ["light", "dark"],
   "navigation": [
     { "label": "Get started", "href": "get-started/index.html" },
-    { "label": "Tutorial", "href": "tutorial/index.html" },
-    { "label": "Concepts", "href": "concepts/index.html" },
-    { "label": "Task guides", "href": "how-to/index.html" },
-    { "label": "Topics", "href": "topics/index.html" },
+    { "label": "Guides", "href": "how-to/index.html" },
     { "label": "LeetCode", "href": "leetcode/index.html" },
     { "label": "AI agents", "href": "agents/index.html" },
     { "label": "Reference", "href": "reference/index.html" },

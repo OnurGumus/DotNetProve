@@ -1,4 +1,6 @@
-# Concepts
+# Proof basics and glossary
+
+<a id="concepts"></a>
 
 A test of a discount calculation might cover a few totals and customer
 tiers. A proof asks whether **any** allowed combination can produce a
