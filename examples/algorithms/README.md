@@ -2,7 +2,7 @@
 
 For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
-These 69 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. The proof build can add loop invariants and extra data for checking the result. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
+These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. The proof build can add loop invariants and extra data for checking the result. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
@@ -27,7 +27,8 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 ## LeetCode examples
 
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
-linked lists, trees, graphs, grids and selection. A **Partial** result proves
+linked lists, trees, graphs, grids, selection, binary search, backtracking,
+dynamic programming, bits, prefixes, intervals and monotonic stacks. A **Partial** result proves
 the named step. The accompanying argument explains where the remaining work
 lies. Each runtime harness exercises the public solution in both languages.
 
@@ -36,7 +37,7 @@ Omit the flag for all C# projects, including examples outside the study plan.
 
 ## F# LeetCode examples
 
-All 54 LeetCode examples include a standalone implementation in `Solution.fs` and
+All 75 LeetCode examples include a standalone implementation in `Solution.fs` and
 a specification in `Proof.fs`. The [F# project](FSharp/LeetCode.fsproj) includes
 only implementations in Release. In Proof it also compiles the
 [F# annotations](../../annotations/Prove.fs) and the specifications.
