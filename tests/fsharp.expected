@@ -1,3 +1,17 @@
+ok   coverPoint (nint 64): proved
+ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
+ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)
+ok   missingPiece (nint 64): fails, as it must: indexes a list out of range at ListPartitions::missingPiece IL_0020 when steps = 1 (0x1)
+ok   scaleOrder (nint 64): proved
+ok   scaleAgreement (nint 64): proved
+ok   scaleRoundoff (nint 64): fails, as it must: returns false at ScanAndRatio::scaleRoundoff when n = 55 (0x37), d = 100 (0x64), t = 55 (0x37)
+ok   scaleNegativeDivisor (nint 64): fails, as it must: returns false at ScanAndRatio::scaleNegativeDivisor when a = -1 (0xFFFFFFFFFFFFFFFF), b = 0 (0x0), d = -1 (0xFFFFFFFFFFFFFFFF), t = 50 (0x32)
+ok   scaleZeroDivisor (nint 64): fails, as it must: returns false at ScanAndRatio::scaleZeroDivisor when n = 0 (0x0), d = 0 (0x0), t = 75 (0x4B)
+ok   scaleMismatch (nint 64): fails, as it must: returns false at ScanAndRatio::scaleMismatch when n = 3 (0x3), d = 4 (0x4), t = 75 (0x4B)
+ok   scanAllEnabled (nint 64): proved
+ok   scanBound (nint 64): proved
+ok   scanMissingGuard (nint 64): fails, as it must: returns false at ScanAndRatio::scanMissingGuard when entries.Length = 1 (0x1), x = 1 (0x1), entries[0] = Entry#1, Entry#1 = { Window = { Low = 0, High = 2 }, Status = Status#1 }, Status#1 = { Enabled = false, Extra = None }
+ok   scanMoving (nint 64): fails, as it must: returns false at ScanAndRatio::scanMoving when entries.Length = 2 (0x2), x = 0 (0x0), entries[1] = Entry#1, entries[0] = Entry#2, Entry#1 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }, Entry#2 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }
 ok   ordered (nint 64): proved
 ok   transitive (nint 64): proved
 ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (257 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (256 chars)
@@ -665,6 +679,97 @@ ok   dateDefaults (nint 64): proved
 ok   makeOrder (nint 64): proved
 ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
 ok   emptyCount (nint 64): proved
+ok   limitInRange (nint 64): proved
+ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
+ok   limitAlwaysSet (nint 64): fails, as it must: returns false at StructContents::limitAlwaysSet when b = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }
+ok   limitNeverSet (nint 64): fails, as it must: returns false at StructContents::limitNeverSet when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   limitRoundTrip (nint 64): proved
+ok   copyKeepsLimit (nint 64): proved
+ok   copyDropsLimit (nint 64): fails, as it must: returns false at StructContents::copyDropsLimit when b = { Size = 0, Limit = Some 0, Floor = { X = 0, Y = 0 } }
+ok   defaultHasNone (nint 64): proved
+ok   traySlots (nint 64): proved
+ok   traySlotsWrong (nint 64): fails, as it must: returns false at StructContents::traySlotsWrong when t = { Depth = 0, Slots = ValueSome -33554432 }
+ok   limitInsideRecord (nint 64): proved
+ok   limitInsideRecordWrong (nint 64): fails, as it must: returns false at StructContents::limitInsideRecordWrong when s = { Bin = { Size = 0, Limit = Some -366034444, Floor = { X = 0, Y = 0 } }, Row = 0 }, t = { Bin = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }, Row = 0 }
+ok   ownerStays (nint 64): proved
+ok   ownersDiffer (nint 64): fails, as it must: returns false at StructContents::ownersDiffer when t = { Code = 0, By = Some an object not modelled }, u = { Code = 0, By = Some an object not modelled }
+ok   resultInStruct (nint 64): skipped, as it must: Outcome.Last: field Last@ of StructContents/Outcome, of type Microsoft.FSharp.Core.FSharpResult`2<String,String>. Try a pure projection onto supported fields and check it against the original operation.
+ok   writeElement (nint 64): proved
+ok   elementsAlike (nint 64): fails, as it must: returns false at StructContents::elementsAlike when ps = 536870868 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   sameArray (nint 64): fails, as it must: returns false at StructContents::sameArray when ps = 1073741824 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...] (when qs is ps)
+ok   allAboveFloor (nint 64): proved
+ok   allAboveFloorWrong (nint 64): fails, as it must: returns false at StructContents::allAboveFloorWrong when i = 1490909864 (0x58DD7AA8), cs = 2104631322 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   elementCorner (nint 64): proved
+ok   allPlacedAbove (nint 64): proved
+ok   binLimits (nint 64): proved
+ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 80 80 20 00 00 00 00 ...]
+ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
+ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   parcelHeight (nint 64): proved
+ok   parcelHeightWrong (nint 64): fails, as it must: returns false at StructContents::parcelHeightWrong when ps = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 ...]
+ok   parcelOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   noneBelow (nint 64): proved
+ok   unreachableOwner (nint 64): proved
+ok   reachableOwner (nint 64): skipped, as it must: reading an object reference from a record array element
+ok   oneBelow (nint 64): proved
+ok   ignoresLast (nint 64): fails, as it must: returns false at StructContents::ignoresLast when ps = 2 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   addTwo (nint 64): proved
+ok   addTwoWrong (nint 64): fails, as it must: returns false at StructContents::addTwoWrong when a = { X = 67108864, Y = 0 }, b = { X = -67108865, Y = 0 }
+ok   insertAndRemove (nint 64): proved
+ok   readPastEnd (nint 64): fails, as it must: indexes a list out of range at StructContents::readPastEnd IL_000f when a = { X = 0, Y = 0 }
+ok   sameList (nint 64): fails, as it must: returns false at StructContents::sameList when xs = { Count = 128 } (when ys is xs)
+ok   unevenList (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   findInList (nint 64): skipped, as it must: List<Spot>.Contains
+ok   tupleItems (nint 64): proved
+ok   tupleItemsWrong (nint 64): fails, as it must: returns false at StructContents::tupleItemsWrong when a = 1 (0x1), b = -1 (0xFFFFFFFF), c = 0 (0x0)
+ok   beforeByItem (nint 64): proved
+ok   beforeOneWay (nint 64): proved
+ok   beforeEitherWay (nint 64): fails, as it must: returns false at StructContents::beforeEitherWay when a = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }, b = { Size = 6899187431303989857, Limit = None, Floor = { X = -3144366828575324152, Y = 2046 } }
+ok   notAfterIsReflexive (nint 64): proved
+ok   unsignedItems (nint 64): proved
+ok   textItems (nint 64): skipped, as it must: tuple comparison of type String
+ok   tupleAllocates (nint 64): fails, as it must: allocates: new System.Tuple`3 at StructContents::order3 IL_0007 when a = -2147481600 (0x80000800), b = 2143291390 (0x7FC007FE), c = 0 (0x0)
+       allocates: new System.Tuple`3 at StructContents::order3 IL_0010 when a = 128 (0x80), b = 126 (0x7E), c = 0 (0x0)
+ok   sharedInputLimit (nint 64): proved
+ok   sharedClassLimit (nint 64): proved
+ok   freshInputLimit (nint 64): proved
+ok   storeFreshLimit (nint 64): proved
+ok   distinctInputLimits (nint 64): fails, as it must: returns false at StructContents::distinctInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 00 80 80 20 07 00 00 00 ...]
+ok   aliasedInputLimits (nint 64): fails, as it must: returns false at StructContents::aliasedInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 80 80 00 00 07 00 00 00 ...]
+ok   sharedAcrossArrays (nint 64): proved
+ok   differentLimitTypes (nint 64): proved
+ok   Untouched (nint 64): skipped, as it must: the struct receiver may be an element of an array argument
+ok   UntouchedByList (nint 64): skipped, as it must: the struct receiver may be an element of a list
+ok   sortsThree (nint 64): proved
+ok   sortsThreeWrong (nint 64): fails, as it must: returns false at StructValues::sortsThreeWrong when a = -9223372036854775808 (0x8000000000000000), b = 0 (0x0), c = 9223372036854775807 (0x7FFFFFFFFFFFFFFF)
+ok   sortedFit (nint 64): proved
+ok   mixedItems (nint 64): proved
+ok   mixedItemsWrong (nint 64): fails, as it must: returns false at StructValues::mixedItemsWrong when flag = false, small = 105 (0x69), p = { X = 0, Y = 0 }
+ok   tupleInput (nint 64): proved
+ok   tupleInputWrong (nint 64): fails, as it must: returns false at StructValues::tupleInputWrong when pair = { Item1 = -1, Item2 = 0 }
+ok   remainderInRange (nint 64): proved
+ok   tupleStaysOffTheHeap (nint 64): proved
+ok   tupleWithReference (nint 64): skipped, as it must: a struct tuple holding StructValues/Placed
+ok   pointEquality (nint 64): proved
+ok   boxEquality (nint 64): proved
+ok   loadEquality (nint 64): proved
+ok   loadEqualityWrong (nint 64): fails, as it must: returns false at StructValues::loadEqualityWrong when a = { First = Placed#1, Count = 0 }, b = { First = Placed#2, Count = 0 }, Placed#1 = { Box = { Corner = { X = 0, Y = 0 }, Width = 0, Sealed = true }, Layer = 357883937 }, Placed#2 = { Box = { Corner = { X = 0, Y = -9223372036854775808 }, Width = 0, Sealed = true }, Layer = 357883937 }
+ok   customEquality (nint 64): skipped, as it must: a call to Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityIntrinsic(!!0,!!0)Boolean`1, not in the assemblies given
+ok   equalFingerprints (nint 64): proved
+ok   fixedSecondIsInjective (nint 64): proved
+ok   uniqueFingerprints (nint 64): fails, as it must: returns false at StructValues::uniqueFingerprints when h = 0 (0x0), v = -4 (0xFFFFFFFFFFFFFFFC), a = -4 (0xFFFFFFFFFFFFFFFC), b = 0 (0x0)
+ok   mixedProducts (nint 64): proved
+ok   areaEitherWay (nint 64): proved
+ok   areaWrongSide (nint 64): fails, as it must: returns false at StructValues::areaWrongSide when a = 6 (0x6), b = 1 (0x1), c = -2305843009213693952 (0xE000000000000000)
+ok   sharedAreaEitherWay (nint 64): proved
+ok   productWithZero (nint 64): proved
+ok   boundedProduct (nint 64): proved
+ok   productOrderWraps (nint 64): fails, as it must: returns false at StructValues::productOrderWraps when x = 1 (0x1), w = 65536 (0x10000), h = 65536 (0x10000)
+ok   productOrderNegative (nint 64): fails, as it must: returns false at StructValues::productOrderNegative when x = -1 (0xFFFFFFFFFFFFFFFF), w = 1 (0x1), h = 2 (0x2)
+ok   signedParts (nint 64): proved
+ok   unsignedParts (nint 64): proved
+ok   mixedParts (nint 64): fails, as it must: returns false at StructValues::mixedParts when n = -1 (0xFFFFFFFF)
+ok   productOfSpans (nint 64): proved
 ok   rangeOk (nint 64): proved
 ok   made (nint 64): proved (with the contracts of Records/Range::Create)
 ok   post (nint 64): proved
@@ -698,7 +803,7 @@ ok   discountNeverExceedsTotal (nint 64): proved (with the contracts of Specs::d
 ok   negativeTotal (nint 64): fails, as it must: breaks the Requires of Specs::discount at Specs::negativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   clampInRange (nint 64): proved
 ok   squareAreaNonNegative (nint 64): proved
-ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 16416, _h = 131072 }
+ok   anyAreaNonNegative (nint 64): fails, as it must: returns false at Specs::anyAreaNonNegative when s = Rect { _w = 12288, _h = 196608 }
 ok   primedNames (nint 64): proved
 ok   primedFails (nint 64): fails, as it must: returns false at Specs::primedFails when x' = 5 (0x5)
 ok   .ctor (nint 64): fails, as it must: divides by zero at Specs/Ledger::.ctor IL_0013 when d = 0 (0x0), this = { Buyer = null, Total = 0 }, c = { Id = 0 }

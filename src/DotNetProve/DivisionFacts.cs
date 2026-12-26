@@ -11,7 +11,7 @@ sealed partial class Smt
     {
         public readonly List<(string Of, string Result)> Quotients = [];
         public readonly List<(string Of, string Result)> Multiples = [];
-        public int Remainders;
+        public readonly List<(string Of, string Result)> Remainders = [];
     }
 
     readonly Dictionary<(bool Signed, int Width, ulong By), DivisionsBy> _divisions = new();
@@ -51,8 +51,11 @@ sealed partial class Smt
         var values = known.Quotients;
         if (op is "bvsrem" or "bvurem")
         {
-            if (known.Remainders == MaxDivisionPartners || !_remainders.TryAdd(result.Smt, (x.Smt, kind, known))) return;
-            if (++known.Remainders == 1)
+            if (known.Remainders.Count == MaxDivisionPartners || !_remainders.TryAdd(result.Smt, (x.Smt, kind, known))) return;
+            known.Remainders.Add((x.Smt, result.Smt));
+            foreach (var (dividend, quotient) in values)
+                if (dividend == x.Smt) Reconstruct(quotient, result.Smt);
+            if (known.Remainders.Count == 1)
             {
                 RelatePairs(values, kind, kind, 1);
                 if (other != null) RelatePairs(other.Quotients, otherKind, kind, 1);
@@ -60,8 +63,15 @@ sealed partial class Smt
             return;
         }
         if (!RelateOrder(kind, values, x.Smt, result.Smt)) return;
-        if (known.Remainders > 0) RelatePairs(values, kind, kind, values.Count - 1);
-        if (other?.Remainders > 0) RelatePairs(values, kind, otherKind, values.Count - 1);
+        foreach (var (dividend, remainder) in known.Remainders)
+            if (dividend == x.Smt) Reconstruct(result.Smt, remainder);
+        if (known.Remainders.Count > 0) RelatePairs(values, kind, kind, values.Count - 1);
+        if (other?.Remainders.Count > 0) RelatePairs(values, kind, otherKind, values.Count - 1);
+
+        // Only match the same dividend, divisor, width and signedness.
+        // The quotient truncates toward zero, even at the signed minimum.
+        void Reconstruct(string quotient, string rem) =>
+            Defs.Append($"(assert (= (bvadd (bvmul {quotient} {by.Smt}) {rem}) {x.Smt}))\n");
 
         // On the first remainder, visit all existing pairs. On each new
         // division, visit just the pairs containing the new quotient.

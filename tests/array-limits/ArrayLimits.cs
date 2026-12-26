@@ -43,6 +43,18 @@ public static class ArrayAllocationLimits
     [Prove] static int FourGiBRows() => new SmallRow[0x40000000].Length;
     [Prove] static int FourGiBValues() => new TwoInts[0x20000000].Length;
     [Prove] static int PaddedRowAllocation() => new PaddedRow[0x10000000].Length;
+    [Prove] static bool SmallPaddedRows() => (new PaddedRow[3])[2].Flag == 0;
+    [ProveFails("returns false")]
+    static bool MissingPaddedWrite() => (new PaddedRow[3])[0].Flag != 0;
+
+    // Both actual arrays fit. Their combined upper bound does not.
+    [Prove] static int LivePaddedRows()
+    {
+        var a = new PaddedRow[40000];
+        var b = new PaddedRow[40000];
+        return a[0].Flag + b[0].Flag;
+    }
+
     [Prove] static int EmptyPaddedRows() => new PaddedRow[0].Length;
     [Prove] static bool CopyRowLength(LargeRow[] rows) => new SmallRow[rows.Length].Length == rows.Length;
     // With a 12-byte header the last 32-bit reference count is 0x3ffffffc.

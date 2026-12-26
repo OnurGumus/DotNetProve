@@ -35,6 +35,24 @@ supports:
 - `Add`, `Insert`, `RemoveAt` and `Clear`
 - `ToArray`
 
+A list of small structs, such as `ResizeArray<Region>`, supports the same
+operations except `ToArray`, read-only views and searches like `Contains`. Every
+number in the struct must have the same size, for example all `int64`, because
+padding would change how many elements fit in memory.
+
+For a fresh list of structs, the prover can keep conditional writes separate
+until the caller reads the elements. For example,
+[coverPoint](../../tests/fsharp/ListPartitions.fs) checks whether an arbitrary
+point belongs to exactly one output interval when it belongs to the input.
+The helper may emit zero, one or two intervals.
+
+This optimization tracks up to 32 memory versions of one list. A write whose
+count is unknown uses the ordinary memory model. The limit does not restrict
+the inputs or list length. When arithmetic contains products, the prover
+can split the goal on comparisons with constants seen before allocation.
+It must prove the goal both when all the comparisons hold and when at least
+one fails. The example `otherFactor` returns false in the second case.
+
 Two references can point to the same list. A write through either one changes what
 both observe. It must also respect `Prove.Modifies`, which declares
 [which memory a method may write](../topics/arrays.md#array-frame-conditions).

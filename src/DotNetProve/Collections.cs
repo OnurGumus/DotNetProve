@@ -61,9 +61,8 @@ sealed partial class Proof
             return (a.IsNullLiteral ? b : a) with { Null = nil };
         if (a is { Smt: "pair", Items: { } left } && b is { Smt: "pair", Items: { } right })
         {
-            var items = ImmutableStack<Val>.Empty
-                .Push(_s.Ite(c, left.Pop().Peek(), right.Pop().Peek()))
-                .Push(_s.Ite(c, left.Peek(), right.Peek()));
+            if (left.Count() != right.Count()) throw new Unsupported("tuples of different sizes meet");
+            var items = TupleItems(left.Zip(right, (x, y) => _s.Ite(c, x, y)));
             return a with { Items = items, Null = nil };
         }
         if (a.List != null && b.List != null)
@@ -225,12 +224,13 @@ sealed partial class Proof
     bool TableConstructor(Callee callee, State st, Frame f, int pc)
     {
         string member = Short(callee.Key);
-        if (member == "System.Tuple`2::.ctor" && callee.Sig.ParameterTypes.Length == 2)
+        if (TupleConstructor(callee))
         {
             RequireFrameworkMember(callee);
-            var pair = ImmutableStack<Val>.Empty.Push(st.Stack[^1]).Push(st.Stack[^2]);
-            st.Stack.RemoveRange(st.Stack.Count - 2, 2);
-            st.Stack.Add(new Val("pair", 0, null) { Items = pair });
+            int count = callee.Sig.ParameterTypes.Length;
+            var items = TupleItems(st.Stack.TakeLast(count));
+            st.Stack.RemoveRange(st.Stack.Count - count, count);
+            st.Stack.Add(new Val("pair", 0, null) { Items = items });
             return true;
         }
         if (member is SetType + "::.ctor" or MapType + "::.ctor" && callee.Sig.ParameterTypes.Length == 1)

@@ -465,8 +465,15 @@ predicate saw.
 
 - Use non-null record elements and a direct Boolean field or simple comparisons
   of 32-bit integer fields, constants and captured values.
-- The prover recognizes both direct F# calls and the compiler's optimized loop
-  over the head and tail.
+- A direct list parameter with non-null records also supports read-only
+  comparisons of nested fields, including 64-bit bounds in struct fields.
+  See [scanAllEnabled and scanBound](../../tests/fsharp/ScanAndRatio.fs).
+- The prover recognizes direct F# calls and some optimized tail-recursive loops.
+  For an existential search, the empty case must return false. Each step must
+  return true or advance to exactly the tail with every captured value unchanged.
+  A universal search reverses the two Boolean results. This rule applies to
+  every list length. Changing a threshold between steps invalidates the rule,
+  as the two-element counterexample in `scanMoving` demonstrates.
 - Predicates that write or can throw are outside this model.
 - The prover checks a matching position for a true `List.exists` and a violating
   position for a false `List.forall`.

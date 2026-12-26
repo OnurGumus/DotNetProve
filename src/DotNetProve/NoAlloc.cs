@@ -35,8 +35,7 @@ sealed partial class Proof
             return !IsValueType(def.M, r.GetTypeDefinition(r.GetMethodDefinition(def.H).GetDeclaringType()));
         }
         // Constructors modelled even when their assembly wasn't supplied.
-        return IsDelegateCtor(ctor.Key) || Short(ctor.Key) is "System.Tuple`2::.ctor"
-            or CellType + "::.ctor" or "System.Collections.Generic.List`1::.ctor"
+        return IsDelegateCtor(ctor.Key) || TupleConstructor(ctor) || Short(ctor.Key) is CellType + "::.ctor" or "System.Collections.Generic.List`1::.ctor"
             or MapType + "::.ctor" or SetType + "::.ctor" or DictionaryType + "::.ctor" or HashSetType + "::.ctor";
     }
 

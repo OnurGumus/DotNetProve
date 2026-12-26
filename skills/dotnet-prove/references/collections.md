@@ -9,6 +9,22 @@ writes through aliases. A new reference array starts with null slots.
 For [record arrays held in fields](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#records-in-array-slots),
 check for null elements on input objects even when the field declares `Line[]`.
 Two fields can share an array with each other or with a parameter.
+A sealed record in an array can carry a reference to another object when the
+check only reads other fields, such as coordinates. Reading that reference
+or comparing its identity remains unsupported. Test the branch that can
+reach the reference as well as the one that cannot.
+
+For a small fixed-length array of structs, check both native widths. On the
+32-bit CLR the prover can bound [allocation size even with unknown padding](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#reference-and-struct-arrays).
+An unresolved size check does not establish an allocation failure.
+
+## Conditional writes to a list of structs
+
+For a fresh [`ResizeArray` or `List<T>` of structs](https://onurgumus.github.io/DotNetProve/reference/collections.html#numeric-lists),
+keep the original conditional writes and check both the count and the values
+read by the caller. The prover can split the cases automatically. Include
+empty output, a single element and multiple elements whenever reachable.
+Keep legal alternatives to a constant factor in the proof domain.
 
 ## F# active patterns and Choice
 
@@ -96,8 +112,10 @@ Replay counterexamples that depend on how many unread
 elements passed the predicate.
 
 For [`List.forall` and `List.exists` on records](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#checking-record-list-predicates),
-use simple field tests over non-null elements. Include the empty list and
-a decisive element at an arbitrary valid index. If an alias can write,
+use read-only field tests over non-null elements. A list parameter can
+also use nested struct fields. For a tail-recursive scan, keep captures
+unchanged and recurse on exactly the tail. Check the empty case and a
+decisive element at an arbitrary valid index. If an alias can write,
 compare the saved Boolean with a fresh scan. A field value marked
 `at scan` describes what the predicate saw at that point in the method.
 

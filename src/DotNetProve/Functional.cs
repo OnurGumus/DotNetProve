@@ -11,6 +11,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
+    public bool DirectRecords { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
 sealed record DecimalList(string Field, Val Owner)
@@ -149,7 +150,7 @@ sealed partial class Proof
             reads?.Observe(i, record);
             return record;
         }
-        return ListValue(new(length, At) { Records = reads }) with
+        return ListValue(new(length, At) { Records = reads, DirectRecords = reads != null }) with
             { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
     }
 
@@ -252,12 +253,12 @@ sealed partial class Proof
                 return _s.And(Smt.NullOf(x), Smt.NullOf(y));
             if (OpenName(type) is OptionType or ValueOptionType or ResultType or ListType)
                 return FunctionalEqual(x, y, FunctionalTypes(type), st, f);
-            if (OpenName(type) == "System.Tuple`2" && FunctionalTypes(type) is [var first, var second]
+            if (ReferenceTuple(type) && FunctionalTypes(type) is { } itemTypes
                 && x is { Smt: "pair", Items: { } left } && y is { Smt: "pair", Items: { } right })
             {
                 var nil = _s.And(Smt.NullOf(x), Smt.NullOf(y));
                 var live = _s.And(_s.NonZero(x), _s.NonZero(y));
-                var parts = _s.And(Same(left.Peek(), right.Peek(), first), Same(left.Pop().Peek(), right.Pop().Peek(), second));
+                var parts = left.Zip(right, itemTypes).Aggregate(Cond.True, (all, item) => _s.And(all, Same(item.First, item.Second, item.Third)));
                 return _s.Or(nil, _s.And(live, parts));
             }
             if (Primitive(type) == "String")
@@ -403,6 +404,14 @@ sealed partial class Proof
             CheckElementName(methodArgs[0]);
             Val right = Pop(), left = Pop();
             PushBool(_s.Compare(comparison, left, right));
+            return true;
+        }
+        if (methodArgs is [var tuple] && ReferenceTuple(tuple) && GenericComparison(callee) is string order)
+        {
+            Val right = Pop(), left = Pop();
+            // The generic comparison boxes each item.
+            if (Allocates(st, "calls " + key, f, pc)) st.Path = Cond.False;
+            else PushBool(CompareTuples(order, left, right, FunctionalTypes(tuple)));
             return true;
         }
         if (key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer" && callee.ReferencedAssembly == "FSharp.Core")
@@ -865,6 +874,8 @@ sealed partial class Proof
         string key = Short(c.Key);
         string? recordType = st.Stack.Count == 0 ? null : st.Stack[^1].List?.Records?.Type;
         bool loop = ListPredicateLoop(c, recordType, out bool exists, out var recordLoop);
+        bool scan = !loop && RecordScanLoop(c, recordType, out exists);
+        loop |= scan;
         bool linq = LinqPredicate(c) || c.ReferencedAssembly == "System.Linq" && c.Key == Linq + "Any(" + LinqSource + ")Boolean`1";
         if (linq)
         {
@@ -943,12 +954,19 @@ sealed partial class Proof
                 RequireReadOnlyPredicate(d.Fn, "a collection predicate that writes memory");
         }
         if (find || list is { Records: not null, Keep: null } && !filter && !linq &&
-            (recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
+            (scan || recordLoop != null || RecordPredicateCall(c, list.Records.Type)))
         {
             string type = find ? (loop ? c.Sig.ReturnType : c.MethodArgs[0]) : list.Records!.Type;
             var target = loop ? c : FunctionTarget(args[0], [type, "Boolean"]);
-            var test = RecordTest(target, type, st.Mem, args, recordLoop, out bool readsRecord)
-                ?? throw new Unsupported("an unsupported F# record list predicate");
+            bool readsRecord = true;
+            var test = scan ? null : RecordTest(target, type, st.Mem, args, recordLoop, out readsRecord);
+            if (test == null)
+            {
+                if (find || loop && !scan && !RecordScanLoop(c, type, out exists))
+                    throw new Unsupported("an unsupported F# record list predicate");
+                readsRecord = true;
+                test = RecordBody(c, loop, d, args, list, st, f, pc);
+            }
             var (found, item) = ScanRecords(Indexed(list), type, exists ? test : x => _s.Not(test(x)),
                 readsRecord, find, st, f, pc);
             if (!find) stack.Add(_s.FromCond(exists ? found : _s.Not(found)));
