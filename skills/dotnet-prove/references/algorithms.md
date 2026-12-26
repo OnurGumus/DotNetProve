@@ -5,6 +5,13 @@
 For loops and recursion, distinguish an explicit input bound from induction.
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
+For [counting matching elements](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-matching-elements),
+keep the optimized C# `foreach` or `for` over a non-null `int[]` unchanged.
+Compare a zero-based counter with one conditional increment to
+`a.Count(x => x > limit)` in a separate spec using `System.Linq`.
+Choose the predicate from the requirement. Check ties by changing only
+the loop comparison. Include empty arrays and keep the length unrestricted.
+
 For [read-only array searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#read-only-array-searches),
 try optimized C# without annotations for forward or backward element
 tests, paired arrays scanned from either end, mirrored indices, adjacent

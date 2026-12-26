@@ -384,6 +384,15 @@ ok   ChooseSnapshot (nint 64): proved
 ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
 ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
 ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
+ok   CountsExactly (nint 64): proved
+ok   IncludesTies (nint 64): fails, as it must: returns false at CountScans::IncludesTies when limit = 536977696 (0x2001A120), a = 1 items [20 A1 01 20]
+ok   MatchesInEitherOrder (nint 64): proved
+ok   CountsEven (nint 64): proved
+ok   CountInRange (nint 64): proved
+ok   DifferentLimit (nint 64): fails, as it must: returns false at CountScans::DifferentLimit when limit = -2147483648 (0x80000000), a = 1 items [01 00 00 80]
+ok   AfterWrite (nint 64): fails, as it must: returns false at CountScans::AfterWrite when a = 3 items [02 00 00 80 04 00 00 00 01 00 00 80]
+ok   SameLengthOnly (nint 64): fails, as it must: returns false at CountScans::SameLengthOnly when a = 1 items [01 00 00 00], b = 1 items [00 00 00 00]
+ok   NullGuard (nint 64): proved
 ok   SignedDivision32 (nint 64): proved
 ok   SignedDivision64 (nint 64): proved
 ok   UnsignedDivision32 (nint 64): proved
