@@ -20,15 +20,21 @@ sealed partial class Proof
     Val NewOption(Val payload, Cond? nil = null) =>
         new Val("option", 0, null, Null: nil) { Option = new(Smt.Const(NewIds + _madeOptions++, 32), payload) };
 
-    // Input fields and parameters may share a wrapper. A shared ID fixes
-    // both its closed type and payload (including any child reference ID).
-    // The converse would collapse separately allocated Some values.
-    void AssumeOptionInput(Val id, string type, Val payload, bool result = false)
+    int OptionTypeIndex(string type)
     {
         if (_optionTypes.Count == 0)
             _s.Defs.Append("(declare-fun option_data ((_ BitVec 32)) (_ BitVec 96))\n");
         if (!_optionTypes.TryGetValue(type, out int index))
             _optionTypes[type] = index = _optionTypes.Count;
+        return index;
+    }
+
+    // Input fields and parameters may share a wrapper. A shared ID fixes
+    // both its closed type and payload (including any child reference ID).
+    // The converse would collapse separately allocated Some values.
+    void AssumeOptionInput(Val id, string type, Val payload, bool result = false)
+    {
+        int index = OptionTypeIndex(type);
         var data = _s.Resize(payload, 64, false);
         var present = _s.NonZero(id);
         // A contract result may alias a Some constructed by its caller.

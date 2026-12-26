@@ -113,6 +113,11 @@ For example, a scan can read each parcel's coordinates even when the parcel
 also points to an owner. See `parcelHeight` and `parcelOwner` in the
 [F# tests](../../tests/fsharp/StructContents.fs).
 
+Two input slots can share the same F# `Some` object. If they do, both
+have the same payload. Equal payloads may also belong to distinct wrappers.
+A new `Some` stored into an array keeps its identity and cannot alias a
+wrapper that was already present on entry.
+
 The prover also recognizes a forward search that starts at index zero,
 stops at the first match and sets a Boolean flag only on a match.
 The `hasLower` example in the same file checks a nested coordinate.
