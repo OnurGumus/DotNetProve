@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
@@ -90,10 +91,13 @@ sealed partial class Proof
         // reads the first one. Never assume a bound on a symbolic input.
         int count = source.Entries?.Count ?? (source.Length.K is ulong n && n <= MaxListEntries
             ? (int)n : ShortReduction(st, source.Length) ? ExactItems : -1);
-        if (count is < 0 or > MaxListEntries)
-            throw new Unsupported($"List.map Array.ofList needs a known spine of at most {MaxListEntries} rows or a proven bound of {ExactItems}");
         Allocates(st, "maps lists to arrays", f, pc, _s.Not(_s.NonZero(source.Length)));
         int width = CopyStride(item);
+        if (count is < 0 or > MaxListEntries)
+        {
+            st.Stack.Add(CopyManyRows(source, item, width, st));
+            return true;
+        }
         var memory = new List<int>();
         for (int rowIndex = 0; rowIndex < count; rowIndex++)
         {
@@ -111,6 +115,48 @@ sealed partial class Proof
         Val At(Val i) => Copied(item, Indexed(source.At(i).List), regions, i);
         st.Stack.Add(ListValue(new(source.Length, At) { CopiedRows = regions }));
         return true;
+    }
+
+    // Feasibility queries otherwise see each quantified postcondition as
+    // a Boolean. Include its instances at the arbitrary copy indices.
+    bool CopyMayFail(Cond path) =>
+        !_s.Nested && _s.Quantifiers.Count != 0
+            ? Answer(path, hints: _s.QuantifierHints()) != "unsat"
+            : Feasible(path);
+
+    // Check one arbitrary row, including the ones the caller never reads.
+    // If we cannot prove the conversion is safe, its first failing row and
+    // the exception order are unknown. Leave those cases unresolved.
+    Val CopyManyRows(ListV source, string item, int stride, State st)
+    {
+        var index = _s.Fresh($"copyIndex{_results++}", 32);
+        _s.ArrayIndices.Add(index.Smt);
+        var present = _s.Compare("bvult", index, source.Length);
+        var row = source.At(index);
+        var size = Indexed(row.List).Length;
+        var limit = Smt.Const(MaxElements(MaxArrayLength, stride), 32);
+        var valid = _s.And(_s.Not(Smt.NullOf(row)), _s.Compare("bvule", size, limit));
+        if (CopyMayFail(_s.And(st.Path, _s.And(present, _s.Not(valid)))))
+            throw new Unsupported("list copies need every row to be non-null and fit an array");
+
+        int[] regions = [];
+        if (nativeWidth == 32)
+        {
+            // A largest row is among the possible choices of index. Its
+            // size times the row count bounds all simultaneously live
+            // rows. This cannot wrap after the individual size check.
+            var bytes = _s.Binary("bvadd", ScaledBytes(size, stride), Smt.Const(ArrayHeader, 64));
+            var total = _s.Ite(_s.And(present, _s.NonZero(size)),
+                _s.Binary("bvmul", bytes, _s.Resize(source.Length, 64, false)), Smt.Const(0, 64));
+            if (CopyMayFail(_s.And(st.Path, _s.Compare("bvugt", total, Smt.Const(NativeLimit, 64)))))
+                throw new Unsupported("cannot bound the combined storage of copied rows");
+            int id = _regions.Count;
+            _regions.Add(new("copied rows", total, Logical: true));
+            st.FreshArrays = st.FreshArrays.Add(id, new(total, total, ImmutableDictionary<int, Cond>.Empty, false, RowBound: true));
+            regions = [id];
+        }
+        Val At(Val i) => Copied(item, Indexed(source.At(i).List), regions);
+        return ListValue(new(source.Length, At) { CopiedRows = regions });
     }
 
     void ReadCopy(ListArray copy, Val index, ILOpCode code, string? item, State st, Frame f, int pc)

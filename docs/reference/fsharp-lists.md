@@ -191,9 +191,15 @@ identity are unsupported.
 For a list of lists, `groups |> List.map Array.ofList |> Array.ofList`
 builds a jagged array. This also works with `List.toArray`. The mapper
 must call the conversion directly. Every row is checked when the map
-runs, even if the caller only reads the first one. The outer list needs
-a known structure of up to 64 rows or a proved bound of eight rows.
-Each array must fit the runtime length limit and target address space.
+runs, even if the caller only reads the first one. Each array must fit
+the runtime length limit and target address space.
+
+The prover checks a known structure of up to 64 rows or a proved bound
+of eight rows individually. For larger or symbolic lists, it checks
+an arbitrary row for null and length limits. On 32-bit targets it also
+bounds live storage using the largest possible row size times the row
+count. A loose bound can leave the proof unresolved even when the actual
+rows would fit. See `optionalRow` and `twoCopies` in the tests below.
 
 See [PoolCopies.fs](../../tests/fsharp/PoolCopies.fs) for indexed reads,
 a swapped element, a null row and a caught bounds exception.

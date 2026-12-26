@@ -123,3 +123,36 @@ let nullCaught () =
         Array.ofList (Unchecked.defaultof<int list>) |> ignore
         false
     with :? NullReferenceException -> true
+
+[<Prove>]
+let optionalRow (xs: int list) (extra: bool) (i: int) =
+    Prove.Assume(xs.Length <= 100000)
+    let rows = [xs;xs;xs;xs;xs;xs;xs;xs;xs]
+    let groups = if extra then [] :: rows else rows
+    let pools = groups |> List.map Array.ofList |> Array.ofList
+    pools.Length = (if extra then 10 else 9) &&
+        (i < 0 || i >= pools.Length || pools[i].Length = (if extra && i = 0 then 0 else xs.Length))
+
+[<Prove; ProveFails("returns false")>]
+let optionalEmpty (xs: int list) (extra: bool) =
+    Prove.Assume(xs.Length <= 100000)
+    let rows = [xs;xs;xs;xs;xs;xs;xs;xs;xs]
+    let groups = if extra then [] :: rows else rows
+    let pools = groups |> List.map Array.ofList |> Array.ofList
+    pools[0].Length = xs.Length
+
+[<Prove; ProveFails("skipped: list copies need every row to be non-null and fit an array")>]
+let optionalHuge (xs: int list) (extra: bool) =
+    let rows = [xs;xs;xs;xs;xs;xs;xs;xs;xs]
+    let groups = if extra then [] :: rows else rows
+    let pools = groups |> List.map Array.ofList |> Array.ofList
+    pools.Length > 0
+
+[<Prove>]
+let twoCopies (xs: int list) (extra: bool) =
+    Prove.Assume(xs.Length <= 100000)
+    let rows = [xs;xs;xs;xs;xs;xs;xs;xs;xs]
+    let groups = if extra then [] :: rows else rows
+    let first = groups |> List.map Array.ofList |> Array.ofList
+    let second = groups |> List.map List.toArray |> List.toArray
+    first.Length = second.Length && first[1].Length = second[1].Length

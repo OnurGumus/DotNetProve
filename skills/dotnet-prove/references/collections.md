@@ -256,9 +256,9 @@ timeouts and reference identity unresolved.
 For length and indexed reads, use `Array.ofList` or `List.toArray` on
 indexed lists of integral values, Booleans, characters or supported
 reference records. For `groups |> List.map Array.ofList |> Array.ofList`,
-use a direct conversion with a known outer structure of up to 64 rows or
-prove an upper bound of eight rows. Check every row against array limits,
-including rows the caller ignores. Writes and array identity are unsupported.
+use a direct conversion. Check every row against array limits, including
+rows the caller ignores. For large or symbolic lists on 32-bit targets,
+allow for the row count times the maximum row size in live storage. Writes and array identity are unsupported.
 See [copying lists to arrays](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#copying-lists-to-arrays).
 
 ## Numeric lists
