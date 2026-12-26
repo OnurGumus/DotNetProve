@@ -3,6 +3,9 @@ sealed partial class Proof
     // Installed only on the main Boolean check. The runner uses the same
     // module, alias case, width and solver, with a fresh symbolic heap.
     public Func<Proof, string>? ArrayWitnessRun { private get; set; }
+    // Direct unrolling has stricter input requirements than replaying
+    // verified loop prefixes, which also supports masks and write frames.
+    bool _canUnrollArrays;
     bool _smallArrays;
     const string RepeatedScan = "repeats a loop state without progress";
 
@@ -50,7 +53,7 @@ sealed partial class Proof
     // A miss makes no new assumptions.
     void SearchShortArrays()
     {
-        if (ArrayWitnessRun is not { } run || _inputArrays.Count == 0 || Bound != null ||
+        if (!_canUnrollArrays || ArrayWitnessRun is not { } run || _inputArrays.Count == 0 || Bound != null ||
             _quiet != 0 || _constructing != 0 || _indices.Count != 0) return;
         ArrayWitnessRun = null;
         var candidate = new Proof(world, nativeWidth)

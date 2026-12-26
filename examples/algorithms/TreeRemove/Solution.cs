@@ -14,6 +14,9 @@ public class TreeNode
 
 public class Solution
 {
+    /// <summary>Removes a key from a binary search tree with distinct keys.</summary>
+    /// <returns>The new subtree root. A parent must keep this return value
+    /// because deleting a node can promote one of its children.</returns>
     public TreeNode? DeleteNode(TreeNode? root, int key)
     {
         if (root == null) return null;
@@ -27,6 +30,8 @@ public class Solution
             if (root.left == null) return root.right;
             if (root.right == null) return root.left;
 
+            // The smallest key on the right exceeds every key on the left.
+            // Remove its old occurrence after copying it to preserve strict order.
             var successor = root.right;
             while (successor.left != null)
                 successor = successor.left;

@@ -24,6 +24,81 @@ public static class SpanMemberSpecs
     [Prove] static bool StringAsSpan(string t) => t.AsSpan().Length == t.Length;
     [Prove] static bool EmptyIsEmpty() => Span<int>.Empty.Length == 0 && ReadOnlySpan<byte>.Empty.IsEmpty;
 
+    // Roslyn stores the source slice in a local and takes its address
+    // to call CopyTo. Check the character written at any chosen index.
+    [Prove, NoThrow, NoOverflow]
+    static bool CopySpanInLoop(string text, int k)
+    {
+        Prove.Assume(0 <= k && k < text.Length && text.Length <= 10000);
+        var copy = new char[text.Length];
+        for (int i = 0; i < text.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= text.Length);
+            Prove.Invariant(i <= k || copy[k] == text[k]);
+            Prove.Modifies(copy, 0, copy.Length);
+            Prove.Decreases(text.Length - i);
+            text.AsSpan(i, 1).CopyTo(copy.AsSpan(i));
+        }
+        return copy[k] == text[k];
+    }
+
+    [ProveFails("writes outside loop Prove.Modifies")]
+    static void SpanOutsideLoopFrame(int[] a)
+    {
+        Prove.Assume(a != null && a.Length == 2);
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Modifies(a, 0, 1);
+            Prove.Decreases(2 - i);
+            a.AsSpan(i, 1).Fill(7);
+        }
+    }
+
+    [ProveFails("copies a span to a shorter one")]
+    static void ShortLoopDestination(string text)
+    {
+        Prove.Assume(text.Length == 1);
+        var copy = new char[1];
+        for (int i = 0; i < text.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= text.Length);
+            Prove.Decreases(text.Length - i);
+            text.AsSpan(i, 1).CopyTo(copy.AsSpan(i + 1));
+        }
+    }
+
+    // Reading Length takes the address, too. Neither read below is
+    // dominated by a fresh assignment in the same block.
+    [ProveFails("skipped: an annotated loop changing a non-numeric local or argument")]
+    static bool SpanAfterLoop(int[] a)
+    {
+        Prove.Assume(a != null && a.Length == 2);
+        var current = a.AsSpan();
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Decreases(2 - i);
+            current = a.AsSpan(i);
+        }
+        return current.Length == 2;
+    }
+
+    [ProveFails("skipped: an annotated loop changing a non-numeric local or argument")]
+    static bool SpanStoreBypassed(string text)
+    {
+        Prove.Assume(text.Length == 2);
+        var current = text.AsSpan();
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(0 <= i && i <= 2);
+            Prove.Decreases(2 - i);
+            if (i == 0) current = text.AsSpan(1);
+            if (i == 1 && current.Length == 1) return false;
+        }
+        return true;
+    }
+
     [ProveFails("writes outside Prove.Modifies")] static void FillOutsideFrame(int[] a)
     {
         Contract.Requires(a.Length > 0);

@@ -14,9 +14,9 @@ sealed partial class Proof
 
     static bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c) || AggregateSelector(c);
 
-    void RequireReadOnlyPredicate(MethodRef method, string writeDiagnostic)
+    void RequireReadOnlyPredicate(MethodRef method, string writeDiagnostic, bool rangePredicate = false)
     {
-        if (!WritesMemory(method)) return;
+        if (!WritesMemory(method, predicate: rangePredicate)) return;
 
         // The effect check can stop at a compiler-generated delegate cache
         // before it reaches the nested call. Inspect the whole callback for
@@ -107,7 +107,8 @@ sealed partial class Proof
         if (consumer.RemainingBytes < 5 || consumer.ReadByte() != (byte)ILOpCode.Call) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
         if (!(ZeroRun(call) && address == (call.Key == CatchFunc) ||
-            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer || CleanupCallback(call)))
+            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer ||
+                CleanupCallback(call)))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))
             return false;

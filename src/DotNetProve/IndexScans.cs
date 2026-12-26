@@ -10,6 +10,22 @@ sealed partial class Proof
     const string IndexMap = DictionaryType + "<Int32,Int32>";
     readonly HashSet<string> _inferredIndexState = new();
 
+    static string? PartnerOperation(ILOpCode code) => code switch
+    {
+        ILOpCode.Sub or ILOpCode.Sub_ovf => "bvsub",
+        ILOpCode.Xor => "bvxor",
+        _ => null
+    };
+
+    // Both position maps and frequency maps use the same lookup. Keep
+    // presence separate from the value so a stored zero remains visible.
+    (Cond Found, Val Value) IntegerEntry(State head, string version, Val key)
+    {
+        string entry = $"({version} {TableKey(key, "Int32", head).Smt})";
+        Cond found = _s.And(_s.NonZero(TableCount(version)), ContainsEntry(entry));
+        return (found, ReadTableValue(entry, ScalarSlot("Int32")));
+    }
+
     Dictionary<int, Loop>? IndexScans(Frame f)
     {
         if (!f.LocalSlots.Any(s => s.Type == IndexMap) || Instructions(f, annotated: false) is not { } code)
@@ -55,12 +71,7 @@ sealed partial class Proof
                 {
                     if (store < 10 || !Element(2)) continue;
                     operand = body[1].Argument;
-                    operation = body[5].Code switch
-                    {
-                        ILOpCode.Sub or ILOpCode.Sub_ovf => "bvsub",
-                        ILOpCode.Xor => "bvxor",
-                        _ => null
-                    };
+                    operation = PartnerOperation(body[5].Code);
                     if (operation == null || (uint)operand >= f.ArgSlots.Length ||
                         f.ArgRegion[operand] >= 0 || f.ArgSlots[operand] != ScalarSlot("Int32")) continue;
                     address = 6;
@@ -116,11 +127,7 @@ sealed partial class Proof
         }
         Val At(Val k) => ElementOf(head, array, k);
         Val Probe(Val key) => scan.Operation == null ? key : _s.Binary(scan.Operation, head.Args[scan.Operand], key);
-        (Cond Found, Val Index) Lookup(Val key)
-        {
-            string entry = $"({version} {TableKey(key, "Int32", head).Smt})";
-            return (_s.And(_s.NonZero(count), ContainsEntry(entry)), _s.Name($"((_ extract 31 0) {entry})", 32));
-        }
+        (Cond Found, Val Index) Lookup(Val key) => IntegerEntry(head, version, key);
 
         facts.Add(_s.Compare("bvule", i, array.Length));
         facts.Add(_s.Compare("bvule", count, i));

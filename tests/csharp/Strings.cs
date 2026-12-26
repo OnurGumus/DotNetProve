@@ -415,6 +415,298 @@ public static class StringSearchSpecs
 
     [ProveFails("skipped: String.IndexOf inside a quantified predicate")]
     static bool QuantifiedSearch(string text) => Contract.ForAll(0, text.Length, i => text.IndexOf(text[i]) <= i);
-    [ProveFails("skipped: System.String::LastIndexOf(Char)Int32")]
-    static int UnsupportedLastIndex(string text, char c) => text.LastIndexOf(c);
+
+    [Prove, NoThrow, NoOverflow]
+    static bool LastInPrefix(string text, char value, int start)
+    {
+        Prove.Assume(0 <= start && start < text.Length);
+        int p = text.LastIndexOf(value, start);
+        return (p == -1 || (0 <= p && p <= start && text[p] == value)) &&
+            Contract.ForAll(p + 1, start + 1, j => text[j] != value);
+    }
+
+    [Prove, NoThrow]
+    static bool LastSearchEdges(int start) => "".LastIndexOf('a', start) == -1 &&
+        "a\0b\0".LastIndexOf('\0') == 3 && "aba".LastIndexOf('a', 0) == 0 &&
+        "aba".LastIndexOf('a', 1) == 0 && "aba".LastIndexOf('b', 0) == -1;
+
+    [ProveFails("returns false")]
+    static bool LastIsFirst() => "aba".LastIndexOf('a') == 0;
+    [ProveFails("starts LastIndexOf out of range")]
+    static int LastBeforeStart() => "abc".LastIndexOf('a', -1);
+    [ProveFails("starts LastIndexOf out of range")]
+    static int LastAfterEnd() => "abc".LastIndexOf('a', 3);
+    [ProveFails("skipped: String.LastIndexOf inside a quantified predicate")]
+    static bool QuantifiedLast(string text) =>
+        Contract.ForAll(0, text.Length, i => text.LastIndexOf(text[i]) >= i);
+}
+
+public static class CharacterArrayStrings
+{
+    // Different branches choose the character source. Check the public
+    // string after construction at an independently selected position.
+    static string Alternate(string left, string right)
+    {
+        var output = new char[left.Length];
+        for (int i = 0; i < output.Length; i++)
+            output[i] = i % 2 == 0 ? left[i] : right[i];
+        return new string(output);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool AlternatingCharacters(string left, string right, int k)
+    {
+        Prove.Assume(left.Length == right.Length && left.Length <= 100000);
+        Prove.Assume(0 <= k && k < left.Length);
+        var text = Alternate(left, right);
+        return text.Length == left.Length && text[k] == ((k & 1) == 0 ? left[k] : right[k]);
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongCharacterSource()
+    {
+        return Alternate("ab", "xy")[1] == 'b';
+    }
+
+    // Check the contents at construction time, even if a later write changes
+    // the exact position being read. A second conversion sees the new value.
+    [Prove, NoThrow, NoOverflow]
+    static bool CopiesCharacters(char[] buffer, int index, char replacement)
+    {
+        Prove.Assume(buffer.Length <= 0x3FFFFFDF);
+        Prove.Assume(0 <= index && index < buffer.Length);
+        char original = buffer[index];
+        string first = new string(buffer);
+        char[] alias = buffer;
+        alias[index] = replacement;
+        string second = new string(buffer);
+        return first.Length == buffer.Length && first[index] == original && second[index] == replacement;
+    }
+
+    [Prove, NoThrow]
+    static bool NullableCharacters(char[]? buffer)
+    {
+        Prove.Assume(buffer == null || buffer.Length <= 0x3FFFFFDF);
+        string text = new string(buffer);
+        return buffer == null ? text == string.Empty : text.Length == buffer.Length;
+    }
+
+    [Prove, NoThrow]
+    static bool AllCharacterPositions(char[] buffer)
+    {
+        Prove.Assume(buffer.Length <= 0x3FFFFFDF);
+        string text = new string(buffer);
+        return Contract.ForAll(0, buffer.Length, i => text[i] == buffer[i]);
+    }
+
+    [Prove]
+    static bool CopiesUtf16()
+    {
+        var buffer = new char[3];
+        buffer[0] = 'a';
+        buffer[2] = '\ud800';
+        return new string(buffer) == "a\0\ud800";
+    }
+
+    [Prove, NoAlloc]
+    static bool NullCharacters() => new string((char[]?)null) == string.Empty;
+
+    [Prove, NoAlloc]
+    static bool EmptyCharacters(char[] buffer)
+    {
+        Prove.Assume(buffer.Length == 0);
+        return new string(buffer) == string.Empty;
+    }
+
+    [NoAlloc, ProveFails("allocates: new System.String")]
+    static int CharacterCopyAllocates(char[] buffer)
+    {
+        Prove.Assume(buffer.Length == 1);
+        return new string(buffer).Length;
+    }
+
+    [ProveFails("returns false")]
+    static bool CopyTracksWrites()
+    {
+        var buffer = new char[1];
+        string text = new string(buffer);
+        buffer[0] = 'x';
+        return text[0] == buffer[0];
+    }
+
+    [ProveFails("makes a string longer than .NET allows")]
+    static int TooManyCharacters() => new string(new char[0x3FFFFFE0]).Length;
+}
+
+public static class ConditionalText
+{
+    // A prefix and a literal occupy different regions. Both the length and
+    // the bytes at a symbolic position must follow the selected branch.
+    [Prove, NoThrow]
+    static bool PrefixOrEmpty(string word, int n, bool take)
+    {
+        Prove.Assume(0 <= n && n <= word.Length);
+        string result = take ? word.Substring(0, n) : "";
+        return result.Length == (take ? n : 0) &&
+            Contract.ForAll(0, result.Length, i => result[i] == word[i]);
+    }
+
+    [Prove, NoThrow]
+    static bool ChooseOffset(string a, string b, int k, bool left)
+    {
+        Prove.Assume(a.Length >= 3 && b.Length >= 4);
+        Prove.Assume(0 <= k && k < 2);
+        string result = left ? a.Substring(1, 2) : b.Substring(2, 2);
+        return result[k] == (left ? a[k + 1] : b[k + 2]);
+    }
+
+    [Prove, NoThrow]
+    static bool JoinedCopy(char c, bool copy)
+    {
+        var buffer = new char[1];
+        buffer[0] = c;
+        string result = copy ? new string(buffer) : "xy";
+        buffer[0] = '!';
+        return copy ? result.Length == 1 && result[0] == c : result == "xy";
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongBranch(bool choose)
+    {
+        string result = choose ? "ab".Substring(1) : "x";
+        return result[0] == 'b';
+    }
+}
+
+public static class StringCharacterCopies
+{
+    // A substring may start in the middle of the input's backing storage.
+    [Prove, NoThrow, NoOverflow]
+    static bool CopySubstring(string text, int start, int count)
+    {
+        Prove.Assume(0 <= start && start <= text.Length);
+        Prove.Assume(0 <= count && count <= text.Length - start);
+        char[] copy = text.Substring(start, count).ToCharArray();
+        return copy.Length == count && Contract.ForAll(0, count, i => copy[i] == text[start + i]);
+    }
+
+    [Prove, NoThrow]
+    static bool IndependentCopies(string text, int i, char replacement)
+    {
+        Prove.Assume(0 <= i && i < text.Length);
+        char original = text[i];
+        char[] a = text.ToCharArray(), b = text.ToCharArray();
+        a[i] = replacement;
+        return a[i] == replacement && text[i] == original && b[i] == original;
+    }
+
+    [Prove]
+    static bool CopyCodeUnits() => new string("A\0\ud800Z".ToCharArray()) == "A\0\ud800Z";
+
+    [Prove, NoAlloc]
+    static bool EmptyCharacterCopy() => "".ToCharArray().Length == 0;
+
+    [NoAlloc, ProveFails("allocates: calls System.String::ToCharArray")]
+    static int NonemptyCharacterCopy() => "a".ToCharArray().Length;
+
+    [MustThrow(typeof(NullReferenceException))]
+    static int NullCharacterCopy() => ((string)null!).ToCharArray().Length;
+
+    [ProveFails("returns false")]
+    static bool WriteChangesText()
+    {
+        string s = "hello";
+        char[] copy = s.ToCharArray();
+        copy[0] = 'j';
+        return s[0] == 'j';
+    }
+}
+
+public static class CharacterArraySlices
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool CopiesSlice(char[] input, int start, int length, int i)
+    {
+        Prove.Assume(0 <= start && start <= input.Length);
+        Prove.Assume(0 <= length && length <= input.Length - start && length <= 0x3FFFFFDF);
+        Prove.Assume(0 <= i && i < length);
+        char expected = input[start + i];
+        string text = new string(input, start, length);
+        input[start + i] = '!';
+        return text.Length == length && text[i] == expected;
+    }
+
+    [Prove, NoAlloc, NoThrow]
+    static bool EmptyCharacterTail(char[] input) => new string(input, input.Length, 0) == "";
+
+    [MustThrow(typeof(ArgumentNullException))]
+    static string NullSlice() => new string((char[])null!, 0, 0);
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string NegativeStart(char[] input) => new string(input, -1, 0);
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string NegativeLength(char[] input) => new string(input, 0, -1);
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string PastCharacterEnd(char[] input) => new string(input, input.Length, 1);
+
+    [ProveFails("copies a string outside the character array")]
+    static bool WrappedEnd() => new string(new char[2], 1, int.MaxValue).Length == 1;
+
+    [ProveFails("returns false")]
+    static bool CopyFromZero() => new string("ab".ToCharArray(), 1, 1) == "a";
+}
+
+public static class WordScanChecks
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool WordInterior(string text, int p, char separator)
+    {
+        Prove.Assume(0 <= p && p < text.Length && text[p] != separator);
+        int start = text.LastIndexOf(separator, p) + 1;
+        int next = text.IndexOf(separator, p);
+        int end = next < 0 ? text.Length : next;
+        return start <= p && p < end &&
+            Contract.ForAll(start, end, i => text[i] != separator);
+    }
+
+    [Prove, NoThrow]
+    static bool WordBoundaries() => "::ab:c".LastIndexOf(':', 3) + 1 == 2 && "::ab:c".IndexOf(':', 3) == 4;
+
+    [ProveFails("returns false")]
+    static bool MissingWordBoundary() => "::ab:c".LastIndexOf(':', 3) + 1 == 3;
+
+    static int CountSuffix(string text, int from, int first = 2)
+    {
+        int size = 0;
+        for (int i = from; i < text.Length; i++)
+        {
+            if (text[i] == ':') continue;
+            size += i == 0 || text[i - 1] == ':' ? first : 1;
+        }
+        return size;
+    }
+
+    // Counting only letters misses the extra slot at the beginning of a run.
+    // The loop must establish its own result even when used inside a spec.
+    [ProveFails("returns false")]
+    static bool MissingSeparatorCost(string text)
+    {
+        Prove.Assume(text.Length == 1 && text[0] == 'a');
+        int start = text.LastIndexOf(':', 0) + 1;
+        int next = text.IndexOf(':', 0);
+        return next == -1 && CountSuffix(text, start, 1) == 2;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SuffixCost()
+    {
+        const string text = "::ab:c";
+        int start = text.LastIndexOf(':', 3) + 1;
+        int end = text.IndexOf(':', 3);
+        // Starting inside ab skips its start. Only b, c and the start of c contribute.
+        return CountSuffix(text, 0) == 5 && CountSuffix(text, start + 1) == 3 &&
+            CountSuffix(text, end) == 2 && CountSuffix(text, text.Length) == 0;
+    }
 }

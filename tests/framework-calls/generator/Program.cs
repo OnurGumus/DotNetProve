@@ -72,7 +72,7 @@ void TextCase()
         int at = random.Next(a.Length);
         b = a.Substring(at, random.Next(Math.Min(3, a.Length - at) + 1));
     }
-    switch (random.Next(14))
+    switch (random.Next(17))
     {
         case 0: Expect("string.IsNullOrWhiteSpace(s0)", Bool(string.IsNullOrWhiteSpace(a)), a); break;
         case 1: Expect("s0.Trim()", Text(a.Trim()), a); break;
@@ -87,6 +87,19 @@ void TextCase()
         case 10: Expect($"s0.Contains({Char(c)})", Bool(a.Contains(c)), a); break;
         case 11: Expect($"s0.StartsWith({Char(c)})", Bool(a.StartsWith(c)), a); break;
         case 12: Expect($"s0.EndsWith({Char(c)})", Bool(a.EndsWith(c)), a); break;
+        case 13:
+            // Build the buffer from input characters so the prover must read
+            // the array stores. The runtime supplies the expected UTF-16 text.
+            string chars = string.Join(", ", Enumerable.Range(0, a.Length).Select(i => $"s0[{i}]"));
+            Expect($"new string(new char[] {{ {chars} }})", Text(new string(a.ToCharArray())), a);
+            break;
+        case 14: Expect("new string(s0.ToCharArray())", Text(a), a); break;
+        case 15:
+            int start = random.Next(a.Length + 1);
+            int length = random.Next(a.Length - start + 1);
+            Expect($"new string(s0.ToCharArray(), {start}, {length})",
+                Text(new string(a.ToCharArray(), start, length)), a);
+            break;
         default:
             int order = string.CompareOrdinal(a, b);
             // Only the sign is the same in every .NET version for a prefix.

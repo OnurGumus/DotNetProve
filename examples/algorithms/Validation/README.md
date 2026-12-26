@@ -1,6 +1,6 @@
 # Checking the verifier against faulty implementations
 
-The [18 worked projects](../README.md) exercise supported features. This separate
+The [worked projects](../README.md) exercise supported features. This separate
 evaluation asks how the prover handles 14 additional tasks and four familiar
 controls. Each [implementation](Algorithms.cs) has one [independent spec](Proof.cs).
 The [mutation script](mutate.py) makes [one edit per method](mutations.json)

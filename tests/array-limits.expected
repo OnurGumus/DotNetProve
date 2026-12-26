@@ -54,6 +54,18 @@ ok   DisguisedRowAlias (nint 32): skipped, as it must: ambiguous element type UI
 ok   DisguisedRowAlias (nint 64): skipped, as it must: ambiguous element type UInt64
 FAIL WiderCopy (nint 32): makes an array too large for the target address space at ArrayAllocationLimits::WiderCopy IL_0003 when a = 1073741831 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   WiderCopy (nint 64): proved
+ok   SortedKeys (nint 32): proved
+ok   SortedKeys (nint 64): proved
+ok   BothBoundaryFlags (nint 32): proved
+ok   BothBoundaryFlags (nint 64): proved
+ok   RejectPresentKey (nint 32): fails, as it must: returns false at FlagScans::RejectPresentKey when input = 1 items [01 00 00 00]
+ok   RejectPresentKey (nint 64): fails, as it must: returns false at FlagScans::RejectPresentKey when input = 1 items [01 00 00 00]
+ok   RejectPastView (nint 32): fails, as it must: indexes an array through IList out of range at FlagScans/<>c__DisplayClass5_0::<RejectPastView>b__0 IL_0009
+ok   RejectPastView (nint 64): fails, as it must: indexes an array through IList out of range at FlagScans/<>c__DisplayClass5_0::<RejectPastView>b__0 IL_0009
+ok   RejectUnknownGetter (nint 32): skipped, as it must: a predicate reading an unknown list implementation
+ok   RejectUnknownGetter (nint 64): skipped, as it must: a predicate reading an unknown list implementation
+ok   RejectPredicateWrite (nint 32): skipped, as it must: a Contract.ForAll whose lambda writes memory
+ok   RejectPredicateWrite (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
 ok   PrimitiveScalar (nint 32): skipped, as it must: ambiguous element type UInt16
 ok   PrimitiveScalar (nint 64): skipped, as it must: ambiguous element type UInt16
 ok   ExternalScalar (nint 32): skipped, as it must: ambiguous element type System.Int16

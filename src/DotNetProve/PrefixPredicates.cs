@@ -8,15 +8,21 @@ sealed partial class Proof
     readonly List<(Val End, DelegateV Predicate)> _prefixPredicates = new();
     sealed record Prefix(int Region, Val End, Val? Cutoff = null, Val? Count = null, Val? Key = null);
 
+    List<Instruction>? PredicateCode(DelegateV d)
+    {
+        var m = d.Fn.M;
+        int rva = m.R.GetMethodDefinition(d.Fn.H).RelativeVirtualAddress;
+        if (rva == 0) return null;
+        var frame = new Frame { Method = d.Fn, Il = m.Pe.GetMethodBody(rva).GetILReader() };
+        return Instructions(frame, annotated: false);
+    }
+
     IEnumerable<Prefix> Prefixes()
     {
         foreach (var (end, d) in _prefixPredicates)
         {
+            if (PredicateCode(d) is not { } code) continue;
             var m = d.Fn.M;
-            var md = m.R.GetMethodDefinition(d.Fn.H);
-            if (md.RelativeVirtualAddress == 0) continue;
-            var frame = new Frame { Method = d.Fn, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };
-            if (Instructions(frame, annotated: false) is not { } code) continue;
             Val? Capture(int p) => code[p].Code == ILOpCode.Ldfld
                 ? d.Target!.Clo!.Fields.GetValueOrDefault(FieldName(m, code[p].Operand)) : null;
             // a[k] != key

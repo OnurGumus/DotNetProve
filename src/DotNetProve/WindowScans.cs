@@ -94,7 +94,8 @@ sealed partial class Proof
             facts.Add(_s.Compare("bvule", i, array.Length));
             facts.Add(_s.Or(empty, _s.Compare("bvule", end, array.Length)));
             facts.Add(_s.Or(_s.NonZero(i), _s.Compare("=", value, facts.Entry.Locals[best.Local])));
-            Cond InBound(Val k) => _s.Compare(maximum ? "bvsle" : "bvsge", Sum(k), value);
+            var order = new ScoreOrder(_s, Minimum: !maximum);
+            Cond InBound(Val k) => order.Covers(value, Sum(k));
             if (facts.Assuming)
                 facts.Add(facts.All(shift, end, InBound));
             else

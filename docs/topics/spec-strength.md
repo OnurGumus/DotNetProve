@@ -98,6 +98,11 @@ The prover checks each native width (32-bit and 64-bit `nint`) separately. One
 allowed input is enough to show that something can be reached. That includes an
 input where two arguments refer to the same array.
 
+For a loop with a numeric dictionary and quantified predicates, the prover
+may first look for a witness using arrays of up to four elements. If that
+search finds none, the prover retries with the full input domain. This
+shortcut only establishes reachability. See [Max Number of K-Sum Pairs](../leetcode/prover-gaps.md#finding-an-input-for-a-dictionary-loop).
+
 If the solver can't establish whether any input is allowed, the proof is
 [skipped](../reference/reports.md#build-diagnostics). If a counterexample exists,
 you see that instead: it takes priority over these checks.

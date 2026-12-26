@@ -178,20 +178,29 @@ sealed partial class Proof
         // stalls, ask only that question in a clean default solver with the
         // remaining budget. Never interpret unknown as a witness or proof.
         var indices = Enumerable.Range(0, batch.Length).ToList();
-        // Try empty arrays for quantified scans and small two-place
-        // amounts for decimal loads. Only sat with the actual predicates
-        // establishes reachability. Retry every miss on the full domain.
-        bool emptyArrays = quantified && _inferredOrderState.Count != 0 &&
-            _inputArrays.Count != 0 && (budget == 0 || budget > 250);
-        int trialBudget = emptyArrays ? SolverProtocol.TrialMilliseconds :
+        // Try empty arrays for inferred scans. A dictionary loop may
+        // require an index into the input, so allow short nonempty arrays
+        // too. Only sat with the actual predicates establishes reachability.
+        // Retry every miss on the full domain, including an unsat sample.
+        bool fixedArrays = _inferredOrderState.Count != 0;
+        bool tryArrays = quantified && _inputArrays.Count != 0 && (budget == 0 || budget > 250) &&
+            (fixedArrays || _loopValues.Count != 0 && _numericDictionaries.Count != 0);
+        int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         if (trialBudget != 0)
         {
-            string sample = emptyArrays
-                ? string.Concat(_inputArrays.Select(r => $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv0 32)))\n"))
+            // One item exercises the first recurrence step. Substitute
+            // that length before asking about the quantified table.
+            int length = _hasRollingPrefix ? 1 : 0;
+            string sample = tryArrays
+                ? string.Concat(_inputArrays.Select(r => fixedArrays
+                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{length} 32)))\n"
+                    : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
-            string trial = Script(indices, trialBudget, "(check-sat)", sample);
+            string tactic = tryArrays && _hasRollingPrefix
+                ? "(check-sat-using (then simplify propagate-values solve-eqs smt))" : "(check-sat)";
+            string trial = Script(indices, trialBudget, tactic, sample);
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
@@ -202,7 +211,7 @@ sealed partial class Proof
             }
         }
         // Quantified probes split the remaining time across two attempts.
-        int available = emptyArrays ? SolverProtocol.AfterTrial(budget) : budget;
+        int available = tryArrays ? SolverProtocol.AfterTrial(budget) : budget;
         int firstPass = QueryPlan.CoverageBudget(available, quantified, sampled: trialBudget != 0);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);

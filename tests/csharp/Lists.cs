@@ -328,3 +328,84 @@ static class ListInvariantCalls
         return HasOne(h);
     }
 }
+
+static class ListViewSpecs
+{
+    static IList<bool> AsFlags(bool[] flags) => flags;
+
+    [Prove]
+    static bool ReturnedFlags(bool flag)
+    {
+        var flags = new bool[1];
+        var view = AsFlags(flags);
+        flags[0] = flag;
+        return view.Count == 1 && view[0] == flag;
+    }
+
+    [Prove]
+    static bool LiveListView(int x)
+    {
+        var owner = new List<int>();
+        IList<int> view = owner;
+        owner.Add(x);
+        return view.Count == 1 && view[0] == x;
+    }
+
+    [ProveFails("returns false")]
+    static bool ViewIsSnapshot()
+    {
+        var owner = new int[1];
+        IList<int> view = owner;
+        owner[0] = 1;
+        return view[0] == 0;
+    }
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static int InvalidListIndex() => ((IList<int>)new int[1])[-1];
+
+    [ProveFails("indexes an array through IList out of range")]
+    static bool PastListEnd() => ((IList<int>)new int[1])[1] == 0;
+
+    [ProveFails("skipped: IList")]
+    static void WriteThroughInterface() => ((IList<int>)new int[1])[0] = 5;
+
+    static IList<IList<int>> Rows(int[] first, List<int> second) =>
+        new IList<int>[] { first, second };
+
+    static bool Single(IList<int> row, int x) => row.Count == 1 && row[0] == x;
+
+    [Prove, NoThrow]
+    static bool LiveRows(int x, int y)
+    {
+        var first = new int[1];
+        var second = new List<int>();
+        var rows = Rows(first, second);
+        first[0] = x;
+        second.Add(y);
+        return rows.Count == 2 && Single(rows[0], x) && Single(rows[1], y);
+    }
+
+    [Prove, NoThrow]
+    static bool ReplaceRow()
+    {
+        var rows = new IList<int>[2];
+        rows[0] = new int[] { 7 };
+        IList<IList<int>> view = rows;
+        var saved = view[0];
+        rows[0] = new int[] { 9 };
+        return rows[1] == null && saved[0] == 7 && view[0][0] == 9;
+    }
+
+    [ProveFails("returns false")]
+    static bool ReversedRows() => Rows(new int[] { 1 }, new List<int> { 2 })[0][0] == 2;
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static IList<int> PastRows() => Rows(new int[1], new List<int>())[2];
+
+    [ProveFails("skipped: a symbolic index into an array of lists")]
+    static bool UnknownRow(int i)
+    {
+        Prove.Assume(0 <= i && i < 2);
+        return Rows(new int[1], new List<int>())[i] != null;
+    }
+}

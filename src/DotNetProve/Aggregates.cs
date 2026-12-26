@@ -6,14 +6,14 @@ sealed partial class Proof
     (Val Value, Val Key) Extremum(State st, Frame f, ListV items, Val lo, Val seed, bool minimum,
         Val? initialKey = null, Func<Val, Val>? keyAt = null)
     {
-        Cond Better(Val x, Val y) => _s.Compare(minimum ? "bvsle" : "bvsge", x, y);
+        var order = new ScoreOrder(_s, minimum);
         Val seedKey = initialKey ?? seed;
         if (items.Length.K is ulong n && n <= ExactItems)
         {
             for (ulong k = lo.K!.Value; k < n; k++)
             {
                 Val i = Smt.Const(k, 32), value = items.At(i), key = keyAt?.Invoke(i) ?? value;
-                Cond keep = Better(seedKey, key);
+                Cond keep = order.Covers(seedKey, key);
                 seed = _s.Ite(keep, seed, value);
                 seedKey = _s.Ite(keep, seedKey, key);
             }
@@ -26,16 +26,16 @@ sealed partial class Proof
         Cond valid = _s.And(_s.Compare("bvule", lo, index), _s.Compare("bvult", index, items.Length));
         Val candidate = items.At(index);
         Val candidateKey = keyAt?.Invoke(index) ?? candidate;
-        Cond keepSeed = Better(seedKey, candidateKey);
+        Cond keepSeed = order.Covers(seedKey, candidateKey);
         Val result = _s.Ite(more, _s.Ite(keepSeed, seed, candidate), seed);
         Val best = keyAt == null ? result : _s.Ite(more, _s.Ite(keepSeed, seedKey, candidateKey), seedKey);
         Cond bound = Quantify(lo, items.Length, st, f, false, false, (i, _) =>
         {
-            if (keyAt == null) return Better(result, items.At(i));
+            if (keyAt == null) return order.Covers(result, items.At(i));
             Val key = keyAt(i);
             // MinBy and MaxBy retain the first item with the winning key.
             Cond earlier = _s.And(_s.Not(keepSeed), _s.Compare("bvult", i, index));
-            return _s.And(Better(best, key), _s.Not(_s.And(earlier, _s.Compare("=", best, key))));
+            return _s.And(order.Covers(best, key), _s.Not(_s.And(earlier, _s.Compare("=", best, key))));
         });
         st.Path = _s.And(st.Path, _s.And(_s.Or(_s.Not(more), valid), bound));
         return (result, best);

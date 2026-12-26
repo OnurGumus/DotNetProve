@@ -1,6 +1,9 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Checks both search order and the exact set of surviving keys.</summary>
+    /// <remarks>Order alone would allow losing a whole subtree. Set equality
+    /// alone would allow a duplicate successor. Together they permit any valid shape.</remarks>
     [Prove, NoThrow]
     static bool PreservesOtherKeys(TreeNode? root, int key)
     {

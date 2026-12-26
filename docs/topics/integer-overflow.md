@@ -101,6 +101,37 @@ division (such as `int.MinValue / -1`) overflows, the check fails even when you:
 An explicit `throw new OverflowException()` alone doesn't count as numeric
 overflow.
 
+### Full-width products
+
+On managed .NET the prover recognizes the two 32-bit overloads of
+[`Math.BigMul`](https://learn.microsoft.com/en-us/dotnet/api/system.math.bigmul).
+Two `int` factors give a `long`. Two `uint` factors give a `ulong`.
+The rule extends both operands before multiplying, including when the
+call appears in an explicit loop invariant.
+
+```csharp
+long exact = Math.BigMul(x, y);
+Prove.Assume(int.MinValue <= exact && exact <= int.MaxValue);
+return unchecked(x * y) == exact;
+```
+
+In [Product of Array Except Self](../leetcode/product-of-array-except-self.md),
+the problem supplies that bound for each multiplication. Without such a
+guarantee, check the range in the code or prove it from the actual inputs.
+Converting an already wrapped product to `long` cannot recover lost bits.
+For example, multiplying 65,536 by itself gives 4,294,967,296, but the
+unchecked 32-bit product is zero.
+
+### Comparing products in a loop
+
+For nonnegative factors, increasing either one cannot decrease the
+mathematical product. Check that both products fit before relying on this
+rule for `int`. In [Container With Most Water](../leetcode/container-with-most-water.md),
+the greatest width needs 17 bits and the greatest depth needs 14. Even
+together they fit in the 31 non-sign bits. With `[NoOverflow]` the prover
+can use [these bounds](../leetcode/prover-gaps.md#comparing-areas) to
+compare the areas without expanding every multiplication.
+
 ### Native integers
 
 `nint` and `nuint` are 32 or 64 bits wide depending on the process. Use

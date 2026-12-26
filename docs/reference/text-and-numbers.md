@@ -19,12 +19,12 @@ A string is a value that never changes. These work:
 | Reading | `Length`, the indexer, F#'s `String.length`, `string.IsNullOrEmpty` |
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
-| Searching | `IndexOf(char)`, `IndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
+| Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
 | Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
-| Building | `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
+| Building | `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
-Other members of `String` are skipped. That includes other overloads of `IndexOf`,
+Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
 `Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
 see [validation messages](#f-interpolated-validation-messages).
 
@@ -85,10 +85,14 @@ With a limit of 128, `intHole` proves that an error means there are at least
 
 ### Searching for a character
 
-- The result is the index of the first matching UTF-16 code unit at or after the
-  start, or −1 if there is none.
-- A start equal to the length is valid. A negative start, or one beyond the end,
-  throws.
+- `IndexOf` searches forward from the start index, including that index.
+  The default start is zero. A start equal to the length is valid.
+- `LastIndexOf` searches backward from the start index, including that
+  index. The default start is the last character. On an empty string
+  it returns −1 for any starting index.
+- Both searches compare UTF-16 code units and return −1 on a miss.
+  On nonempty strings an invalid start throws `ArgumentOutOfRangeException`.
+  For `IndexOf` on an empty string only zero is valid.
 - A search inside a quantified predicate is skipped. A quantified predicate is the
   condition you pass to `Contract.ForAll` or `Contract.Exists`.
 
@@ -186,9 +190,32 @@ See the [string sequence tests](../../tests/csharp/StringSequences.cs), and
   - Equality works in both directions, and carries over: if `a == b` and `b == c`,
     then `a == c`.
   - Unequal strings differ somewhere.
-- **Built strings that were never stored.** Two strings made by `+` or `Substring`
+- **Built strings that were never stored.** Two strings made by `+`, `Substring` or `new string(char[])`
   are compared only by length. A spec that needs to know more about them fails and
   isn't proved.
+
+### Copying a character array
+
+The managed [character array constructor](https://learn.microsoft.com/en-us/dotnet/api/system.string.-ctor?view=net-10.0)
+copies the current UTF-16 code units, including embedded zeroes. Later writes
+through an alias of the array leave the string unchanged. A nonempty copy
+allocates and its length must fit the [string length limit](#literals-and-length-limits).
+
+- `new string(chars)` treats a null or empty array as empty text.
+  [Merge Strings Alternately](../leetcode/merge-strings-alternately.md)
+  checks each character after construction.
+- `new string(chars, start, length)` requires a non-null array even when
+  `length` is zero. A null array throws `ArgumentNullException`. A negative
+  index, negative length or range outside the array throws
+  `ArgumentOutOfRangeException`. An empty slice at the end is valid.
+- `text.ToCharArray()` copies the text into writable storage. For example,
+  `"abcd".Substring(1, 2).ToCharArray()` contains `b` and `c`. Writing to
+  the array leaves the original text unchanged. An empty result can be
+  shared. The overload taking a start index and length is outside this rule.
+
+See [Reverse Vowels](../leetcode/reverse-vowels-of-a-string.md) for a
+round trip through a writable copy and the
+[regression tests](../../tests/csharp/Strings.cs) for boundary cases.
 
 ### Substrings and concatenation
 
@@ -196,18 +223,19 @@ See the [string sequence tests](../../tests/csharp/StringSequences.cs), and
 When the code shows that the result is the whole string, as in `s.Substring(0)`, it
 is `s` itself. When the code shows that the result is empty, it is `""`.
 
-Limits for strings built by `+` or `Substring`:
+The following limits also apply to strings built from character arrays, where relevant.
 
 - `s.Substring(k)`, where `k` happens to be 0 at run time, is a new string here,
   though .NET returns `s` (false failures only).
 - Stored in a field, a built string keeps its length. It keeps its text only when its
   length is a known constant of at most 64. A string made of literals qualifies, and
   `s + "!"` does not.
-- When two branches join, a built string can meet a string that lives in other
-  memory, as in `c ? a + b : "x"`. The result can't be used after that point, so the
-  check is skipped.
-- When it meets another built string of the same memory, the result counts as a new
-  string once it is stored. It is neither of the two.
+- A branch can choose between strings in different immutable regions, as in
+  `c ? s.Substring(0, n) : ""`. Length and character reads follow the selected
+  branch, including the start offset of each substring. See
+  [Greatest Common Divisor of Strings](../leetcode/greatest-common-divisor-of-strings.md).
+- When two computed strings meet without a shared identity, the result counts
+  as a new string once stored. Use the length and characters to specify the text.
 - Inside a quantified predicate, a branch that picks one of two strings, as in
   `i == 0 ? s : t`, is skipped.
 
@@ -250,6 +278,9 @@ room for the extra 1, so `x + 1` rounds back to `x`.
 
 - `Half` arithmetic runs in `float` and rounds back to `Half`.
 - Division by zero can produce infinity or `NaN`.
+- When comparing two `double` quotients of converted `int` values,
+  a shared nonzero divisor makes equality equivalent to equality of
+  the numerators. The prover also handles zero divisors and unequal divisors. See [comparing averages](../leetcode/prover-gaps.md#comparing-averages).
 - You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
 - Arithmetic can produce a quiet NaN with any sign and payload (the spare bits inside a
   `NaN`). A rule that depends on those bits can fail.

@@ -110,8 +110,15 @@ If a miss is intended, check the `KeyNotFoundException` path.
 
 For an F# `let` binding or a read-only view, check whether an alias can still change the data. A string
 has stable UTF-16 contents. A read-only span over a character array can
-observe writes to that array. An invalid array index through
-`IReadOnlyList<T>` throws `ArgumentOutOfRangeException`. Direct indexing
+observe writes to that array. For local or returned `IList<T>` and
+`IReadOnlyList<T>` views of whole scalar arrays or exact lists, check the
+current `Count` and elements after an alias writes. Arbitrary interface
+inputs and writes through `IList<T>` remain unsupported. For a returned
+[`IList<IList<int>>`](https://onurgumus.github.io/DotNetProve/leetcode/find-the-difference-of-two-arrays.html)
+backed by a fresh `IList<int>[]`, use constant outer indices and check the
+row counts and contents separately. Known views can pass through helpers.
+An invalid array
+index through either interface throws `ArgumentOutOfRangeException`. Direct indexing
 throws `IndexOutOfRangeException`. When testing a selected reference, include
 the case where both choices name the same object. For a captured F#
 `let mutable`, check what the closure sees after reassignment.
@@ -294,6 +301,18 @@ reported input count leaves the keys unknown.
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
 so a proof that uses them stays unconditional:
 
+- When a branch chooses a substring or a literal, check the selected length
+  and each character. Include a nonzero starting offset. Choose the text
+  outside a quantified predicate and quantify over its positions.
+- On managed .NET, `text.ToCharArray()` copies the current UTF-16 contents
+  into a writable array. Check a substring with a nonzero start and verify
+  that a write leaves the original text unchanged.
+- `new string(chars)` accepts null as empty text. The range constructor
+  `new string(chars, start, length)` requires a non-null array. Check
+  `0 <= start && start <= chars.Length` and then
+  `0 <= length && length <= chars.Length - start` to avoid a wrapping sum.
+  Include an empty tail and test later array writes. Check the string
+  length limit on large arrays.
 - `IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit`. `IsDigit` accepts
   digits of every script. Write `c >= '0' && c <= '9'` when only ASCII is meant.
 - `Trim`, `TrimStart` and `TrimEnd` without an argument or with one `char`.

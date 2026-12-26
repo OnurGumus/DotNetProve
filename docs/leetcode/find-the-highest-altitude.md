@@ -1,0 +1,76 @@
+# 1732. Find the Highest Altitude
+
+**Proved at 32 and 64 bits** · Prefix sum · [Problem](https://leetcode.com/problems/find-the-highest-altitude/)
+
+For a ride with changes `[-3, 2]`, the highest altitude is **0**.
+There are two legs and three points. Counting only the arrivals would give −1.
+
+[Solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [Proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
+
+## Give the start its own slot
+
+| Point | Change on arrival | Altitude | Highest so far |
+| --- | --- | --- | --- |
+| 0 | — | 0 | 0 |
+| 1 | −3 | −3 | 0 |
+| 2 | +2 | −1 | 0 |
+
+The submission keeps two integers, `altitude` and `highest`. The spec
+builds the whole ride independently. After `i` legs the current point
+is `i`, so leg `i` takes us to point `i + 1`.
+
+```csharp
+var height = new int[gain.Length + 1];
+for (int i = 0; i < gain.Length; i++)
+    height[i + 1] = height[i] + gain[i];
+```
+
+A new array starts full of zeroes. Leaving slot zero alone makes the
+starting point a candidate even on a ride that only goes downhill.
+
+## Prove both halves of a maximum
+
+```csharp
+int expected = Heights(gain).Max();
+return new Solution().LargestAltitude(gain) == expected;
+```
+
+An answer of 50,000 beats every legal altitude. How do we reject it?
+DotNetProve checks that some visited point actually reached `highest`.
+It also checks that no visited point was higher. A new record satisfies
+both conditions because the current altitude comes from the next point
+in the table. Otherwise the previous record still qualifies.
+
+## Bound the running total
+
+Each leg changes altitude by at most 100 in either direction. Even after
+100 legs the magnitude is at most 10,000. The prover can use a looser
+bound such as `128 * i` for each prefix. It checks this bound from the
+input assumptions and the addition in the loop. See
+[signed prefix sums](../topics/loops.md#signed-prefix-sums).
+
+## Reproduce the result
+
+Use the [repository setup](index.md#run-a-proof).
+
+```sh
+python3 examples/algorithms/check.py LargestAltitude
+```
+
+```text
+97659 tests passed.
+LargestAltitude proved at 32, 64 bits — HighestPoint
+```
+
+The proof covers 1 to 100 legs, each from −100 through 100. It checks
+termination, arithmetic and array accesses. The release tests recompute
+every prefix from scratch on all arrays of lengths 1 through 7 over
+`{-2, -1, 0, 1, 2}`, then check two examples and two maximum-length rides.
+
+## Try a mistake
+
+Initialize `highest` to `int.MinValue`. The prover finds a ride where
+the method returns the wrong answer. Try `[-3]` by hand. The only arrival
+is at −3, but the starting point at zero is higher.
+
+[Study plan](study-plan.md)

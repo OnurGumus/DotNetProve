@@ -1,0 +1,192 @@
+# LeetCode 75 study plan
+
+**27 proved · 48 without a walkthrough**
+
+Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
+Each problem number opens LeetCode. Each linked verdict opens the C# proof.
+A dash means this collection has no recorded attempt yet. [How to read a verdict](index.md#read-the-results).
+
+## Array / String
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [1768](https://leetcode.com/problems/merge-strings-alternately/) | Alternate letters, then keep the remaining suffix | [Proved](merge-strings-alternately.md) |
+| [1071](https://leetcode.com/problems/greatest-common-divisor-of-strings/) | Find the longest block that repeats to form both strings | [Proved](greatest-common-divisor-of-strings.md) |
+| [1431](https://leetcode.com/problems/kids-with-the-greatest-number-of-candies/) | Mark every child who could tie or beat the current maximum | [Proved](kids-with-the-greatest-number-of-candies.md) |
+| [605](https://leetcode.com/problems/can-place-flowers/) | Fit the requested planting without adjacent flowers | [Proved](can-place-flowers.md) |
+| [345](https://leetcode.com/problems/reverse-vowels-of-a-string/) | Keep every non-vowel fixed while reversing the vowels | [Proved](reverse-vowels-of-a-string.md) |
+| [151](https://leetcode.com/problems/reverse-words-in-a-string/) | Reverse word order and normalize spaces | [Proved](reverse-words-in-a-string.md) |
+| [238](https://leetcode.com/problems/product-of-array-except-self/) | Multiply all entries except the current one | [Proved](product-of-array-except-self.md) |
+| [334](https://leetcode.com/problems/increasing-triplet-subsequence/) | Detect three increasing values at increasing indices | [Proved](increasing-triplet-subsequence.md) |
+| [443](https://leetcode.com/problems/string-compression/) | Encode runs in place and return the used length | [Proved](string-compression.md) |
+
+## Two Pointers
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [283](https://leetcode.com/problems/move-zeroes/) | Keep the order of nonzero values and move all zeros to the end | [Proved](move-zeroes.md) |
+| [392](https://leetcode.com/problems/is-subsequence/) | Match characters in order with gaps allowed | [Proved](is-subsequence.md) |
+| [11](https://leetcode.com/problems/container-with-most-water/) | Maximize the area between two vertical lines | [Proved](container-with-most-water.md) |
+| [1679](https://leetcode.com/problems/max-number-of-k-sum-pairs/) | Maximize disjoint pairs with the target sum | [Proved](max-number-of-k-sum-pairs.md) |
+
+## Sliding Window
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [643](https://leetcode.com/problems/maximum-average-subarray-i/) | Find the largest mean over windows of length k | [Proved](maximum-average-subarray-i.md) |
+| [1456](https://leetcode.com/problems/maximum-number-of-vowels-in-a-substring-of-given-length/) | Count the most vowels in any full window | [Proved](maximum-number-of-vowels-in-a-substring-of-given-length.md) |
+| [1004](https://leetcode.com/problems/max-consecutive-ones-iii/) | Find the longest run after at most k zero flips | [Proved](max-consecutive-ones-iii.md) |
+| [1493](https://leetcode.com/problems/longest-subarray-of-1s-after-deleting-one-element/) | Maximize the run of ones after exactly one deletion | [Proved](longest-subarray-of-1s-after-deleting-one-element.md) |
+
+## Prefix Sum
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [1732](https://leetcode.com/problems/find-the-highest-altitude/) | Include the starting elevation when finding the peak | [Proved](find-the-highest-altitude.md) |
+| [724](https://leetcode.com/problems/find-pivot-index/) | Find the first position with equal sums on either side | [Proved](find-pivot-index.md) |
+
+## Hash Map / Set
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [2215](https://leetcode.com/problems/find-the-difference-of-two-arrays/) | Keep distinct values unique to each input | [Proved](find-the-difference-of-two-arrays.md) |
+| [1207](https://leetcode.com/problems/unique-number-of-occurrences/) | Check that no two values have the same frequency | [Proved](unique-number-of-occurrences.md) |
+| [1657](https://leetcode.com/problems/determine-if-two-strings-are-close/) | Compare letter sets and frequency multisets | [Proved](determine-if-two-strings-are-close.md) |
+| [2352](https://leetcode.com/problems/equal-row-and-column-pairs/) | Count matching row and column sequences | [Proved](equal-row-and-column-pairs.md) |
+
+## Stack
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | — |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | — |
+| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | — |
+
+## Queue
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | — |
+| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | — |
+
+## Linked List
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | — |
+| [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | — |
+| [206](https://leetcode.com/problems/reverse-linked-list/) | Reverse the chain using exactly the original nodes | [Proved](reverse-linked-list.md) |
+| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | — |
+
+## Binary Tree - DFS
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | — |
+| [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | — |
+| [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | — |
+| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | — |
+| [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | — |
+| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | — |
+
+## Binary Tree - BFS
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | — |
+| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | — |
+
+## Binary Search Tree
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [700](https://leetcode.com/problems/search-in-a-binary-search-tree/) | Return the subtree rooted at the requested key | — |
+| [450](https://leetcode.com/problems/delete-node-in-a-bst/) | Delete one key and keep the remaining keys in search order | [Proved](delete-node-in-a-bst.md) |
+
+## Graphs - DFS
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | — |
+| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | — |
+| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | — |
+| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | — |
+
+## Graphs - BFS
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | — |
+| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | — |
+
+## Heap / Priority Queue
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | — |
+| [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | — |
+| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | — |
+| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | — |
+
+## Binary Search
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | — |
+| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | — |
+| [162](https://leetcode.com/problems/find-peak-element/) | Find an index strictly above its neighbors | — |
+| [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | — |
+
+## Backtracking
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | — |
+| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | — |
+
+## One-dimensional dynamic programming
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [1137](https://leetcode.com/problems/n-th-tribonacci-number/) | Sum three preceding terms with the correct base cases | — |
+| [746](https://leetcode.com/problems/min-cost-climbing-stairs/) | Minimize the cost of reaching the top step | — |
+| [198](https://leetcode.com/problems/house-robber/) | Maximize the sum over nonadjacent houses | [Proved](house-robber.md) |
+| [790](https://leetcode.com/problems/domino-and-tromino-tiling/) | Count tilings of a two-row board | — |
+
+## Multidimensional dynamic programming
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [62](https://leetcode.com/problems/unique-paths/) | Count paths using only down and right moves | — |
+| [1143](https://leetcode.com/problems/longest-common-subsequence/) | Maximize the length of a shared subsequence | — |
+| [714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) | Maximize trading profit after fees | — |
+| [72](https://leetcode.com/problems/edit-distance/) | Minimize insertions, deletions and substitutions | — |
+
+## Bit Manipulation
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [338](https://leetcode.com/problems/counting-bits/) | Count set bits for every integer through n | — |
+| [136](https://leetcode.com/problems/single-number/) | Recover the sole unpaired value | — |
+| [1318](https://leetcode.com/problems/minimum-flips-to-make-a-or-b-equal-to-c/) | Minimize bit changes needed for the target OR | — |
+
+## Trie
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [208](https://leetcode.com/problems/implement-trie-prefix-tree/) | Distinguish complete words from their prefixes | [Proved](implement-trie.md) |
+| [1268](https://leetcode.com/problems/search-suggestions-system/) | Return the first three matching products per prefix | — |
+
+## Intervals
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | — |
+| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | — |
+
+## Monotonic Stack
+
+| Problem | Goal | Proof |
+| --- | --- | --- |
+| [739](https://leetcode.com/problems/daily-temperatures/) | Count days until the next warmer temperature | — |
+| [901](https://leetcode.com/problems/online-stock-span/) | Measure the trailing span ending at each price | — |

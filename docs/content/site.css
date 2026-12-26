@@ -89,15 +89,18 @@ a.group > span.font-black { white-space: nowrap; }
 .navbar ul.menu-horizontal > li > a { padding-inline: .65rem; white-space: nowrap; }
 .navbar .divider { margin-inline: .8rem; }
 .navbar #search-ui { min-width: 10rem; }
-@media (min-width: 1024px) and (max-width: 1279px) {
+@media (min-width: 1024px) and (max-width: 1379px) {
+  .navbar { padding-inline: 1rem; }
   .navbar ul.menu-horizontal { gap: 0; }
   .navbar ul.menu-horizontal > li > a { padding-inline: .42rem; }
   .navbar #search-ui { margin-inline: .75rem; }
-  .navbar .divider { margin-inline: .35rem; }
+  .navbar .divider { display: none; }
 }
-@media (min-width: 1024px) and (max-width: 1119px) {
+@media (min-width: 1024px) and (max-width: 1159px) {
+  .navbar ul.menu-horizontal { font-size: .8125rem; }
   .navbar ul.menu-horizontal > li > a { padding-inline: .3rem; }
-  .navbar #search-ui { min-width: 6rem; width: 6rem; }
+  .navbar #search-ui { min-width: 7rem; width: 7rem; }
+  .navbar #search-ui .pagefind-ui__search-input { padding-right: .5rem !important; }
 }
 @media (max-width: 767px) {
   .navbar #search-ui { display: block; width: 40vw; min-width: 0; margin: 0; }
@@ -133,6 +136,10 @@ main.prose :where(h2, h3, h4):target {
 }
 main.prose :where(p, td, li) a { text-underline-offset: .22em; text-decoration-thickness: 1px; }
 main.prose table { font-size: .93rem; line-height: 1.5; }
+/* Let the goal wrap while keeping problem numbers and verdicts together. */
+main.prose table:has(a[href^="https://leetcode.com/problems/"]) :is(th, td):is(:first-child, :last-child) {
+  white-space: nowrap;
+}
 main.prose :where(th, td) { padding: .7rem .75rem; }
 main.prose thead { background-color: color-mix(in srgb, currentColor 5%, transparent); }
 main.prose tbody tr:nth-child(even) { background-color: color-mix(in srgb, currentColor 2.5%, transparent); }

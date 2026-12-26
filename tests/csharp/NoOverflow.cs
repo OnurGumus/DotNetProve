@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.Contracts;
 
 static class OverflowChecks
@@ -137,4 +138,38 @@ static class OverflowPaths
         Prove.Assume(n == int.MaxValue);
         return (uint)(n + 1);
     }
+}
+
+static class FullWidthProducts
+{
+    [Prove, NoThrow, NoAlloc]
+    static bool SignedProduct(int x, int y) => Math.BigMul(x, y) == (long)x * y;
+
+    [Prove, NoThrow, NoAlloc]
+    static bool UnsignedProduct(uint x, uint y) => Math.BigMul(x, y) == (ulong)x * y;
+
+    [Prove, NoThrow, NoOverflow]
+    static bool WideExtremes() =>
+        Math.BigMul(int.MinValue, -1) == 2147483648L &&
+        Math.BigMul(int.MinValue, int.MaxValue) == -4611686016279904256L &&
+        Math.BigMul(uint.MaxValue, uint.MaxValue) == 18446744065119617025UL;
+
+    [Prove, NoThrow, NoOverflow]
+    static bool ProductInInvariant(int n)
+    {
+        Prove.Assume(0 <= n && n <= 100000);
+        int i = 0;
+        while (i < n)
+        {
+            Prove.Invariant(0 <= i && i <= n);
+            Prove.Invariant(Math.BigMul(i, -1) == -(long)i);
+            Prove.Invariant(Math.BigMul((uint)i, 1u) == (uint)i);
+            Prove.Decreases(n - i);
+            i++;
+        }
+        return i == n;
+    }
+
+    [ProveFails("returns false")]
+    static bool NarrowFirst() => Math.BigMul(65536, 65536) == unchecked(65536 * 65536);
 }
