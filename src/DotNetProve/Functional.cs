@@ -12,6 +12,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
     public bool DirectRecords { get; init; }
+    public int[]? CopiedRows { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
 sealed record DecimalList(string Field, Val Owner)

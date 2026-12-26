@@ -17,6 +17,7 @@
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
     <Compile Include="ForAll.fs" />
+    <Compile Include="PoolCopies.fs" />
     <Compile Include="ArrayPredicates.fs" />
     <Compile Include="ArrayFolds.fs" />
     <Compile Include="ListFolds.fs" />

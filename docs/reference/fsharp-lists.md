@@ -180,6 +180,24 @@ length.
 - Unrecognized compiler loops, callbacks with writes and nested pair predicates
   can be skipped.
 
+### Copying lists to arrays
+
+Use `Array.ofList` or `List.toArray` to read an indexed list as an array.
+The prover tracks the length and values of integral, Boolean and character
+elements. For supported reference records, the copy keeps the original
+references in order. Writes, element addresses and comparisons of array
+identity are unsupported.
+
+For a list of lists, `groups |> List.map Array.ofList |> Array.ofList`
+builds a jagged array. This also works with `List.toArray`. The mapper
+must call the conversion directly. Every row is checked when the map
+runs, even if the caller only reads the first one. The outer list needs
+a known structure of up to 64 rows or a proved bound of eight rows.
+Each array must fit the runtime length limit and target address space.
+
+See [PoolCopies.fs](../../tests/fsharp/PoolCopies.fs) for indexed reads,
+a swapped element, a null row and a caught bounds exception.
+
 ### Folds
 
 [List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit
