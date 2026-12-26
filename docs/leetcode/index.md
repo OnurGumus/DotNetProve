@@ -25,7 +25,9 @@ resulting integer counts.
 ## Explore the proofs
 
 The table below introduces 27 examples. [Proving a solution in steps](proof-steps.md)
-covers the next 27, from stacks through priority queues. Try the [binary search
+covers the other 48, including [binary search](proof-steps.md#binary-search),
+[dynamic programming](proof-steps.md#one-dimensional-dynamic-programming)
+and [monotonic stacks](proof-steps.md#monotonic-stacks). Try the [binary search
 tree lookup](proof-steps.md#search-in-a-binary-search-tree) to see how checking
 the returned reference catches a bug that a membership test would miss.
 The [study plan](study-plan.md) separates complete proofs from verified steps.
@@ -98,7 +100,7 @@ proved verdict for every method at each width. A missing or skipped check fails 
 
 ## Run the C# collection
 
-Run the same 54 problems with the C# implementations.
+Run the same 75 problems with the C# implementations.
 
 ```sh
 python3 examples/algorithms/check.py --leetcode
@@ -117,7 +119,6 @@ walkthrough for the part of the problem they cover.
   See [how a partial proof became complete](prover-gaps.md#string-construction).
 - **Open** means a required check is missing, skipped, unsupported or timed out.
   A concrete counterexample instead refutes a claim. Keep the input so you can replay it.
-- **—** means there is no attempt recorded here.
 
 The [study plan](https://leetcode.com/studyplan/leetcode-75/) supplies the problems.
 These verdicts describe local DotNetProve checks. They make no claim about online judge submissions.

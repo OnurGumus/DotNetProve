@@ -1,11 +1,44 @@
 # Release notes
 
-## Unreleased
+## 0.1.40
 
+- Bundle [DotNetProve 0.1.24](https://github.com/OnurGumus/DotNetProve/tree/v0.1.24), its MCP server and the updated agent skill.
+- Explore all [75 LeetCode problems](https://github.com/OnurGumus/DotNetProve/blob/v0.1.24/docs/leetcode/study-plan.md) in C# and F#. The study plan distinguishes 44 complete proofs from 31 partial checks.
+- Check which node a binary search tree lookup returns. Specify how a linked list removes its middle node or groups odd and even positions while preserving their order.
+- Use a read-only array scan in a loop invariant to check ranks when values repeat.
+
+## 0.1.39
+
+- Bundle [DotNetProve 0.1.23](https://github.com/OnurGumus/DotNetProve/tree/v0.1.23), its MCP server and the updated agent skill.
+- Follow [27 LeetCode proofs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.23/docs/leetcode/index.md) in C# and F#. See where the prover infers loop bounds and progress, and when to supply an invariant.
+- Specify how a tree rearranges its children. Count selected grid cells in connected groups using either shared sides or shared sides and corners.
+- Check more F# list and array operations, including group sizes, copies, record updates and which references a result retains.
+- Check caller preconditions alongside ownership checks and follow calls through supported nested `finally` blocks.
+
+## 0.1.38
+
+- Bundle [DotNetProve 0.1.22](https://github.com/OnurGumus/DotNetProve/tree/v0.1.22), its MCP server and the updated agent skill.
+- Catch empty inputs to minimum, maximum and average operations in C# and F#. Check that a guard prevents the exception.
+- Check more F# validation rules involving record fields in `Result`, map counts, Unicode runes and `DateTimeOffset`.
+- Follow Zero exception handlers and see which native cleanup assumptions a proof depends on. Check direct delay awaits inside temporary scopes with `NoEscape`.
 - Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
 - Check direct `[BorrowedMut] ref` and `[Borrowed] in` calls on arrays and objects. Detect stale views and missing replacements, including when a helper copies a primitive array and returns it to the pool. `Array.Copy` recognizes primitive arrays returned by helpers and skips uncertain replacements through `ref object`.
 - Name the missing assembly and suggest `--ref` when the checker cannot load an ownership parameter type.
 - Check `[BorrowedReceiver]` on interface and virtual methods, including getters. Reports list the implementations checked. A missing base assembly that could hide an override leaves the check open. A caller using `[AssumeBorrowedReceiver]` gets a conditional proof, and unmatched overloads produce `PROVE012`.
+
+## 0.1.37
+
+- Bundle [DotNetProve 0.1.21](https://github.com/OnurGumus/DotNetProve/tree/v0.1.21), its MCP server and the updated agent skill.
+- Compare dates and rounded minutes using tick counts divided by a shared constant.
+- Check more F# validation code that combines null checks, pattern matching and interpolated strings.
+- Follow async record checks across awaits and warn when a trusted contract names a method that cannot be matched.
+
+## 0.1.36
+
+- Bundle [DotNetProve 0.1.20](https://github.com/OnurGumus/DotNetProve/tree/v0.1.20), its MCP server and the updated agent skill.
+- Track queue counts and loop state across supported awaits in C# and F#.
+- Check nullable values and nested F# Result payloads, including strings that must stay non-null.
+- Distinguish a concrete counterexample from a check that ran out of steps.
 
 ## 0.1.35
 
