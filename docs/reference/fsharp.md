@@ -640,6 +640,17 @@ difference still decides `(0, nan) < (1, nan)`. F# `compare` uses a
 different ordering. See [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
 for examples with `List.maxBy` and `List.minBy`.
 
+When two tuple keys contain ratios of integers converted to `float`, the
+prover can compare them by multiplying across. It first proves on the
+current path that both numerators fit in `int32` and both denominators
+are positive powers of two up to 2³¹. The divisions are then exact and
+the products fit in `int64`. Otherwise it keeps floating-point semantics.
+
+Rounding can turn a strict ordering into a tie. At `n = 1073741824`,
+`(n - 1) / n` and `(n - 2) / (n - 1)` give the same double-precision
+value even though the first cross product exceeds the second by one.
+See [ScanAndRatio.fs](../../tests/fsharp/ScanAndRatio.fs) for the example.
+
 See [StructValues.fs](../../tests/fsharp/StructValues.fs) and
 [StructContents.fs](../../tests/fsharp/StructContents.fs) for larger examples and
 for claims that must fail.

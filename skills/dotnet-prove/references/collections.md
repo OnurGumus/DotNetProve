@@ -191,6 +191,10 @@ with `float` or `float32`, check a later item breaking a signed-zero tie
 and a NaN at the deciding position. F# relational operators treat NaN
 as unordered. Avoid replacing them with `compare` in the spec.
 
+Keep the original floating-point divisions in ratio keys. Rounding can
+create a tie that cross multiplication would miss. Check the tie-breaker
+too. The prover uses integer products only when it can prove exactness.
+
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
 `annotations/Prove.fs`. State the expected rule independently with a

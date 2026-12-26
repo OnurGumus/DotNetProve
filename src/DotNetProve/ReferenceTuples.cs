@@ -32,7 +32,7 @@ sealed partial class Proof
     // F# compares tuples item by item, and the first difference decides.
     // Relational operators use IEEE comparison for a floating-point
     // item. NaN is unordered, so it cannot tie and pass to the next item.
-    Cond CompareTuples(string op, Val a, Val b, string[] types)
+    Cond CompareTuples(string op, Val a, Val b, string[] types, Cond path)
     {
         if (a is not { Smt: "pair", Items: { } left } || b is not { Smt: "pair", Items: { } right }
             || left.Count() != types.Length || right.Count() != types.Length
@@ -47,6 +47,8 @@ sealed partial class Proof
                 int width = type == "Single" ? 32 : 64;
                 if (x.Number != NumberKind.Float || y.Number != NumberKind.Float || x.Width != width || y.Width != width)
                     throw new Unsupported("comparing a tuple item of type " + type);
+                if (width == 64 && ExactRatioKeys(x, y, path) is { } keys)
+                    return (X: keys.Left, Y: keys.Right, Signed: true);
                 return (X: x, Y: y, Signed: true);
             }
             Slot slot = FunctionalScalar(type, "tuple comparison");

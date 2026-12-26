@@ -3423,8 +3423,11 @@ sealed partial class Proof
             if (_collectorChecksLeft > 0 && st.Path.K == null && visits.Count != 0 &&
                 (st.Pc < sourcePc || st.Pc == sourcePc && st.Resolved))
             {
-                _collectorChecksLeft--;
-                if (Answer(st.Path, limitMs: 150) == "unsat") return;
+                // Re-entering a selector loop can replicate every division.
+                // Spend more of the same budget on those back edges.
+                int units = _ratios.Count > 0 && st.Pc < sourcePc ? Math.Min(4, _collectorChecksLeft) : 1;
+                _collectorChecksLeft -= units;
+                if (Answer(st.Path, limitMs: 150 * units) == "unsat") return;
             }
             if (!pending.TryGetValue(st.Pc, out var list))
                 pending[st.Pc] = list = new();

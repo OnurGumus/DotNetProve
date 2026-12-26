@@ -47,6 +47,15 @@ ok   scanAllEnabled (nint 64): proved
 ok   scanBound (nint 64): proved
 ok   scanMissingGuard (nint 64): fails, as it must: returns false at ScanAndRatio::scanMissingGuard when entries.Length = 1 (0x1), x = 1 (0x1), entries[0] = Entry#1, Entry#1 = { Window = { Low = 0, High = 2 }, Status = Status#1 }, Status#1 = { Enabled = false, Extra = None }
 ok   scanMoving (nint 64): fails, as it must: returns false at ScanAndRatio::scanMoving when entries.Length = 2 (0x2), x = 0 (0x0), entries[1] = Entry#1, entries[0] = Entry#2, Entry#1 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }, Entry#2 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }
+ok   ratioKeys (nint 64): proved
+ok   ratioKeyTie (nint 64): proved
+ok   ratioKeyWrong (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyWrong when n = -2 (0xFFFFFFFFFFFFFFFE), d = 2 (0x2)
+ok   ratioKeyRounded (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyRounded when n = 1073741824 (0x40000000)
+ok   ratioKeyConversion (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyConversion when n = 9007199254740992 (0x20000000000000), d = 2 (0x2)
+ok   ratioKeyZero (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyZero when n = 0 (0x0)
+ok   ratioKeyNegative (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyNegative when n = 3 (0x3), d = -2 (0xFFFFFFFFFFFFFFFE)
+ok   ratioKeyWideProduct (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyWideProduct when n = 1073741824 (0x40000000), d = 8589934592 (0x200000000)
+ok   ratioWinner (nint 64): proved
 ok   ordered (nint 64): proved
 ok   transitive (nint 64): proved
 ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (257 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (256 chars)
