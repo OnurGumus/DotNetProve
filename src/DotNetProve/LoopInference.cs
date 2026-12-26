@@ -138,12 +138,13 @@ sealed partial class Proof
         return true;
     }
 
-    sealed class LoopFacts(Proof proof, Frame frame, State entry, State head, int pc, string? check)
+    sealed class LoopFacts(Proof proof, Frame frame, State entry, State head, int pc, string? check, Val[]? beforeStep)
     {
         public MethodRef Method => frame.Method;
         public State Entry => entry;
         public State Head => head;
         public bool Assuming => check == null;
+        public Val[]? BeforeStep => beforeStep;
 
         public void Add(Cond fact)
         {

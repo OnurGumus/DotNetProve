@@ -201,6 +201,9 @@ A null array converts to an empty span. A null LINQ source throws
 - `Count()` and `LongCount()` equal the length, including zero. With a
   read-only predicate, the prover checks each evaluation. For longer
   inputs it bounds the count and checks when none or all match.
+  It can also prove that a [C# counting loop](../topics/loops.md#counting-matching-elements)
+  and a LINQ count agree for every length by comparing their predicates
+  at an arbitrary index.
 - The prover evaluates averages and predicate counts exactly for a proven
   length of at most eight. For longer inputs an average has an unknown
   value. A result that depends on an abstract value can remain inconclusive.

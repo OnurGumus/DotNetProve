@@ -364,6 +364,7 @@ sealed partial class Proof
             initial.Stack.AddRange([destination, Smt.Const(0, 32), destination.Span!.Length]);
             DeclareSegment(writes!, initial, f, loop.Cut);
         }
+        Val[]? beforeStep = null;
         bool entering = true;
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         entering = false;
@@ -440,7 +441,8 @@ sealed partial class Proof
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
             if (loop.Inferred is { } inferred)
             {
-                var facts = new LoopFacts(this, f, initial, head, loop.Cut, check);
+                var facts = new LoopFacts(this, f, initial, head, loop.Cut, check, beforeStep);
+                if (assume) beforeStep = (Val[])head.Locals.Clone();
                 Continue(head, inferred.Generate(facts));
                 return;
             }
