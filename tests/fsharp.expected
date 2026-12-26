@@ -542,6 +542,28 @@ ok   replacedBatch (nint 64): fails, as it must: returns false at Functional::re
 ok   changedEntry (nint 64): fails, as it must: returns false at Functional::changedEntry when items = Error list of length 1073741824, batch = { Items = Ok list of length 0, Revision = 0 }
 ok   isSmall (nint 64): proved
 ok   makesArray (nint 64): fails, as it must: allocates: new array at AllocationChecks::makesArray IL_000b when n = 1073741824 (0x40000000)
+ok   first (nint 64): proved
+ok   next (nint 64): proved
+ok   alias (nint 64): proved
+ok   fresh (nint 64): proved
+ok   dispose (nint 64): proved
+ok   before (nint 64): fails, as it must: reads Current outside enumeration at SequenceIterators::before IL_0014 when n = 0 (0x0)
+ok   after (nint 64): fails, as it must: reads Current outside enumeration at SequenceIterators::after IL_0022 when n = 1 (0x1)
+ok   wrong (nint 64): fails, as it must: returns false at SequenceIterators::wrong when n = 1 (0x1)
+ok   externalIterator (nint 64): skipped, as it must: a value of type System.Collections.Generic.IEnumerator`1<Int32>
+ok   structList (nint 64): proved
+ok   firstItem (nint 64): proved
+ok   wrongOrder (nint 64): fails, as it must: returns false at SequenceIterators::wrongOrder when a = -8388609 (0xFF7FFFFF), b = 8388608 (0x800000)
+ok   ends (nint 64): proved
+ok   uneven (nint 64): proved
+ok   zeroStep (nint 64): fails, as it must: an integer range with zero step at SequenceIterators::zeroStep IL_0003 when n = 0 (0x0)
+ok   disposed (nint 64): skipped, as it must: using a disposed sequence enumerator
+ok   conditionalAdvance (nint 64): proved
+ok   noCurrent (nint 64): proved
+ok   allocation (nint 64): fails, as it must: allocates: creates a sequence enumerator at SequenceIterators::allocation IL_0001 when xs = []
+ok   savedList (nint 64): proved
+ok   genericFirst (nint 64): proved
+ok   genericWrong (nint 64): fails, as it must: returns false at SequenceIterators::genericWrong when a = -8388609 (0xFF7FFFFF), b = 8388608 (0x800000)
 ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved

@@ -35,6 +35,7 @@
     <Compile Include="ArrayFields.fs" />
     <Compile Include="Lists.fs" />
     <Compile Include="Collections.fs" />
+    <Compile Include="SequenceIterators.fs" />
     <Compile Include="NoAlloc.fs" />
     <Compile Include="Functional.fs" />
     <Compile Include="ActivePatterns.fs" />

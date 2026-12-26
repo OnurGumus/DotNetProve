@@ -1960,6 +1960,7 @@ sealed record HeldV(bool IsArg, int Index);
 sealed record Region(string Name, Val Size, bool IsObject = false, bool Logical = false, Layout? Fields = null, bool Exact = false, bool PreExisting = false,
     string? ArrayOf = null, Val? ArrayLen = null, int ElemBytes = 0, bool SharedEmpty = false)
 {
+    public IteratorSource? Iterator { get; init; }
     public Layout RequireLayout() => Fields ?? throw new Unsupported("missing layout for " + Name);
 }
 
@@ -3558,8 +3559,10 @@ sealed partial class Proof
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
         : OpenName(type) is ReadOnlyList or ReadOnlyCount or ReadOnlyWrapper
         ? new Slot(0, 0, false, 'R') { Type = type }
-        : type == RuneEnumerator && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
-        : TrySlotOf(type) ?? new Slot(-1, -1, false, 'x') { Why = type };
+        : (type == RuneEnumerator || OpenName(type) == EnumerableType) && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
+        : TrySlotOf(type) ?? (OpenName(type) is IteratorType or "System.IDisposable"
+            ? new Slot(0, 0, false, 'I') { Type = type }
+            : new Slot(-1, -1, false, 'x') { Why = type });
 
     Val Zero(Slot l) => l.Kind switch
     {
@@ -3568,7 +3571,7 @@ sealed partial class Proof
         'k' => FixedToken(Cond.False),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
-        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'P' or 'R' or 'C' or 'J' or 'W' => NullLiteral,
+        't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'P' or 'R' or 'C' or 'J' or 'W' or 'I' => NullLiteral,
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -4959,6 +4962,8 @@ sealed partial class Proof
             return unsure is null ? false : throw unsure;
         }
         Region r = _regions[region];
+        // An iterator is never one of the records yielded by its loop.
+        if (r.Iterator != null && RecordState(type)) return false;
         string own = r.RequireLayout().Type;
         if (CellApart(own, type))
             return false;
@@ -11644,7 +11649,13 @@ sealed partial class Proof
             }
             case ILOpCode.Isinst or ILOpCode.Castclass or ILOpCode.Unbox_any:
             {
-                string target = Subst(m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())), f.TypeArgs);
+                var targetHandle = MetadataTokens.EntityHandle(r.ReadInt32());
+                string target = Subst(m.TypeName(targetHandle), f.TypeArgs);
+                if (code == ILOpCode.Isinst && KnownIterator(stack[^1]) != null &&
+                    FrameworkType(m, targetHandle, "System.IDisposable"))
+                {
+                    Next(); return;
+                }
                 if (target == RuneSequence && stack[^1].Sequence?.Text != null)
                 {
                     Next(); return;
@@ -12178,6 +12189,15 @@ sealed partial class Proof
     {
         if (ReferenceEquals(v, InvariantProvider))
             throw new Unsupported("storing CultureInfo.InvariantCulture");
+        if (slot.Kind == 'I')
+            return v.IsNullLiteral || KnownIterator(v) is { } iterator &&
+                (slot.Type == "System.IDisposable" || slot.Type == IteratorType + "<" + iterator.Item + ">")
+                ? v : throw new Unsupported("a local of type " + slot.Type);
+        // F# can spill a null IEnumerable across the finally that disposes
+        // a comprehension's enumerator, then discard it after the leave.
+        if (slot.Kind == 'E' && OpenName(slot.RequireType()) == EnumerableType &&
+            (v.IsNullLiteral || v.List is { Keep: null }))
+            return v;
         if (slot.Kind == 'E' || v.Sequence != null)
             return v.Sequence != null && (v.Sequence.Text == null ? slot.Type == IntSequence : slot.Type is RuneEnumerator or RuneSequence)
                 ? v : throw new Unsupported("unsupported sequence storage");
