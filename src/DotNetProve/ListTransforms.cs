@@ -27,11 +27,14 @@ sealed partial class Proof
         if (body.ExceptionRegions.Length != 0) return null;
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, annotated: false);
         // List.map snd over a symbolic grouping simply exposes its buckets.
-        if (list.GroupSize is { } size && call.HasThis &&
+        if (list.GroupSizes is { } groups && call.HasThis &&
             code is [{ Code: ILOpCode.Ldarg_1 }, { Code: ILOpCode.Call or ILOpCode.Callvirt } get, { Code: ILOpCode.Ret }]
             && TupleItem(world.Resolve(m, MetadataTokens.EntityHandle(get.Operand))) == 1)
             return ListValue(new(list.Length, i => _indices.Count == 0 ? list.At(i).Items!.ElementAt(1)
-                : ListValue(new(size(i), _ => throw new Unsupported("quantifying over List.groupBy members")))));
+                : ListValue(new(groups.Size(i), _ => throw new Unsupported("quantifying over List.groupBy members"))))
+                // Every input position belongs to exactly one bucket. Only
+                // the verified snd projection preserves the partition.
+                { RowTotal = _s.Resize(groups.Length, 64, false) });
         if (types[0] == types[1] && code is [{ Code: ILOpCode.Ldarg_1 }, { Code: ILOpCode.Ret }])
             return ListValue(new(list.Length, list.At) { Records = list.Records });
         if (code is [{ Code: ILOpCode.Ldarg_0 }, { Code: ILOpCode.Ldfld } load, { Code: ILOpCode.Ret }]

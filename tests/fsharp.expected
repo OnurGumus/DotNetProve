@@ -1,3 +1,20 @@
+ok   grouped (nint 64): proved
+ok   total (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   literal (nint 64): proved
+ok   many (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   ungrouped (nint 64): proved
+ok   wrong (nint 64): fails, as it must: returns false at RowTotals::wrong when xs = []
+ok   duplicate (nint 64): fails, as it must: returns false at RowTotals::duplicate when xs = [0]
+ok   omit (nint 64): fails, as it must: returns false at RowTotals::omit when xs = [0], ys = []
+ok   nullRow (nint 64): fails, as it must: reads a null list at RowTotals::rowTotal IL_0022
+ok   offset (nint 64): fails, as it must: returns false at RowTotals::offset when xs = []
+ok   weak (nint 64): proved
+ok   missingTotal (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at RowTotals::missingTotal
+ok   repeated (nint 64): proved (with the contracts of RowTotals::grouped)
+ok   fixedCount (nint 64): proved
+ok   missingNullCheck (nint 64): fails, as it must: reads a null row while summing lengths at RowTotals::rowTotal IL_0010 when xs = []
+ok   twice (nint 64): fails, as it must: breaks its Ensures (IL_0013) at RowTotals::twice when xs = [0]
 ok   countBounds (nint 64): proved
 ok   firstKey (nint 64): proved
 ok   groupMember (nint 64): proved

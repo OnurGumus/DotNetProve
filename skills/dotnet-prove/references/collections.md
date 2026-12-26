@@ -187,6 +187,11 @@ separately. For list-of-list returns, use `Contract.ForAll` in
 at an arbitrary valid index. The outer count alone permits null or
 empty rows. Reading members through that contract is unsupported.
 
+For the total after `List.groupBy` and `List.map snd`, use a separate
+non-inlined helper with `List.sumBy (fun (row: int list) -> int64 row.Length) rows`.
+Check it in `Ensures` against the input length converted to Int64.
+Keep the row bounds too. The total alone cannot establish membership.
+
 Exact execution of the key function needs at most eight candidates.
 Keep larger input domains intact. A short retry can find a counterexample
 but cannot prove a general claim. Report an inconclusive grouping as open.

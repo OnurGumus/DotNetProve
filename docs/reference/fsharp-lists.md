@@ -223,6 +223,32 @@ An outer count alone leaves a row potentially null or empty. The
 prover tracks each returned row's null status and length independently.
 Reading members of a row through the contract remains unsupported.
 
+### Total number of grouped elements
+
+In [RowTotals.fs](../../tests/fsharp/RowTotals.fs), the helper `rowTotal`
+sums row lengths using a 64-bit accumulator. Keep the loop in a separate
+helper so it stays outside the contract block.
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let rowTotal (rows: int list list) =
+    List.sumBy (fun (row: int list) -> int64 row.Length) rows
+```
+
+The producer `grouped` calls `List.groupBy` followed by `List.map snd`.
+Each input position contributes once, even for duplicate values. Its
+postcondition `Contract.Ensures(rowTotal (Contract.Result<int list list>()) = int64 xs.Length)`
+lets `caller` prove the total without inspecting the grouping key.
+This says nothing about which individual values occur in each row.
+
+The prover recognizes the optimized checked addition starting at zero.
+It checks that each row is non-null. On a normal return, even the
+product of two maximum nonnegative Int32 lengths fits in Int64.
+In `missingTotal` the producer only guarantees row and group bounds.
+An inconclusive sum remains unresolved.
+
 ### Folds
 
 [List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit

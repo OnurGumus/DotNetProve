@@ -3511,6 +3511,8 @@ sealed partial class Proof
             if (reductions is not null && reductions.TryGetValue(pc, out var reduction) && RunReduction(reduction, f, st, Add))
                 return;
             if (listFolds is not null && listFolds.TryGetValue(pc, out var fold)
+                && (!fold.RowSum || _indices.Count == 0 && st.Locals[fold.Total].K == 0 &&
+                    st.Locals[fold.Cursor].List is { Keep: null, RowTotal: not null })
                 && !(fold.CallsFunction && st.Locals[fold.Cursor].List is { Keep: null, Length.K: <= ExactItems }))
             {
                 RunListFold(fold, f, st, Add);
