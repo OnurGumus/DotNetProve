@@ -38,14 +38,19 @@ languages and the [task guides](docs/how-to/index.md) before and after each fix.
 The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
-Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/topics`, `docs/leetcode`, `docs/agents` or
-`docs/reference`. Start each
-guide with a level-one heading and add its path to `SECTIONS` in
-[`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
-Markdown links so the guides also work on GitHub. Keep the existing top-level
-guides in place. The build stages them alongside the new pages and the VS Code
-README in `.livedocs/content/`, then regenerates `output/`.
+Edit the landing page in `docs/index.html`. Start each guide with a level-one
+heading. Add its path to `SECTIONS` in [the site builder](scripts/build-docs.py)
+to set its published URL. Use relative Markdown links so the guides also work
+on GitHub. The builder stages the guides and the VS Code README in
+`.livedocs/content/`, then regenerates `output/`.
+
+The website combines the tutorial chapters with [Get started](docs/get-started/index.md).
+Keep the chapters separate for snippet checks and GitHub readers. For a new
+walkthrough or explanation, link it under the relevant heading in
+[Guides](docs/how-to/index.md). For LeetCode, link it from the
+[study plan](docs/leetcode/study-plan.md). The first section linking to the
+article determines its sidebar group. The build checks that each article
+appears exactly once in the sidebar.
 
 When you move or rename a heading that has been published, add its old address
 to `docs/content/moved.json`. The site then forwards old links to the new place.
