@@ -185,7 +185,11 @@ indices to check matching keys. Check count bounds and empty inputs
 separately. For list-of-list returns, use `Contract.ForAll` in
 `Contract.Ensures` to give bounds on every row length. Check the caller
 at an arbitrary valid index. The outer count alone permits null or
-empty rows. Reading members through that contract is unsupported.
+empty rows. For reference records, compare valid positions using
+`obj.ReferenceEquals`. The same returned row and column preserve identity.
+Different positions can alias. Check that a producer returning a particular
+input object promises its identity. Field reads through this model remain
+unsupported. See [Comparing references in a returned row](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#comparing-references-in-a-returned-row).
 
 For the total after `List.groupBy` and `List.map snd`, use a separate
 non-inlined helper with `List.sumBy (fun (row: int list) -> int64 row.Length) rows`.

@@ -113,6 +113,9 @@ sealed partial class Proof
             : Case(second, Arm("Ok", types[0], slot.Cases?.First), Arm("Error", types[1], slot.Cases?.Other));
     }
 
+    const string RowIdentityOnly = "only reference identity is available for a contracted row element";
+    readonly HashSet<string> _rowIdentities = [];
+
     Val SymbolicList(Slot slot, string name, bool input, bool required, bool nonNullElements = false)
     {
         string item = FunctionalTypes(slot.RequireType())[0];
@@ -132,12 +135,26 @@ sealed partial class Proof
         {
             _s.Defs.Append($"(declare-fun {name}_size ((_ BitVec 32)) (_ BitVec 31))\n" +
                 $"(declare-fun {name}_nil ((_ BitVec 32)) Bool)\n");
+            // One function per result. Equal positions give equal IDs,
+            // including zero for null. Different positions may alias.
+            var element = FunctionalTypes(item)[0];
+            string ids = name + "_member";
             Val Row(Val i)
             {
                 var size = _s.Name($"((_ zero_extend 1) ({name}_size {i.Smt}))", 32);
                 var nil = _s.Name($"({name}_nil {i.Smt})");
-                return ListValue(new(size, _ => throw new Unsupported("reading members of a contracted inner list")))
-                    with { Null = nil };
+                Val Member(Val j)
+                {
+                    if (!ReferenceListElement(element) || _indices.Count != 0 || _machine != null || _deterministic)
+                        throw new Unsupported("reading members of a contracted inner list");
+                    CheckElementName(element);
+                    if (_rowIdentities.Add(ids))
+                        _s.Defs.Append($"(declare-fun {ids} ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))\n");
+                    var id = _s.Name($"({ids} {i.Smt} {j.Smt})", 32);
+                    return new(id.Smt, 0, null, Null: _s.Compare("=", id, ZeroIndex),
+                        Obj: new([], RowIdentityOnly, element, IdentityOnly: true));
+                }
+                return ListValue(new(size, Member)) with { Null = nil };
             }
             // A row count and a row length are nonnegative Int32s. Keep
             // their sum independent of the input until an Ensures relates

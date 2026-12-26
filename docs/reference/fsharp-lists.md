@@ -221,7 +221,33 @@ Contract.Ensures(Contract.ForAll(0, Contract.Result<int list list>().Length, fun
 The caller `partitionMember` can use this fact at any valid index.
 An outer count alone leaves a row potentially null or empty. The
 prover tracks each returned row's null status and length independently.
-Reading members of a row through the contract remains unsupported.
+
+### Comparing references in a returned row
+
+For lists of supported reference records, use `obj.ReferenceEquals`
+to check identity at a valid row and column. In
+[RowIdentity.fs](../../tests/fsharp/RowIdentity.fs), `sameCell` saves
+one row and compares an element with a second read through the result.
+The comparison can be written as a helper for reference records.
+
+```fsharp
+let samePosition<'T when 'T : not struct> (rows: 'T list list) (i: int) (j: int) =
+    if i < 0 || i >= rows.Length || j < 0 || j >= rows[i].Length then true else
+    let row = rows[i]
+    obj.ReferenceEquals(row[j], rows[i][j])
+```
+
+The identity belongs to one return value and both indices. Different
+positions may hold the same object. Two results with equal row lengths
+may contain different objects. When the producer must return a specific
+object, include that comparison in its postcondition, as in `singleton`.
+The prover checks the producer before accepting the caller's proof.
+
+A row length guarantee alone leaves the elements' identities unknown.
+A comparison that depends on which objects the producer selected can
+remain inconclusive. This model supports identity checks only. Reading
+record fields, storing a reference into an object field and reading
+scalar elements through these row contracts remain unsupported.
 
 ### Total number of grouped elements
 

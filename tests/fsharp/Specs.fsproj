@@ -56,5 +56,6 @@
     <Compile Include="LongGroups.fs" />
     <Compile Include="RowTotals.fs" />
     <Compile Include="GroupReferences.fs" />
+    <Compile Include="RowIdentity.fs" />
   </ItemGroup>
 </Project>

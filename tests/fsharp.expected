@@ -1,3 +1,17 @@
+ok   buckets (nint 64): proved
+ok   sameCell (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   wrongRow (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongRow
+ok   wrongColumn (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongColumn
+ok   wrongCall (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::wrongCall
+ok   fields (nint 64): skipped, as it must: only reference identity is available for a contracted row element
+ok   sharedCell (nint 64): skipped, as it must: contracted row identity inconclusive: returns false at RowIdentity::sharedCell
+ok   selected (nint 64): proved (with the contracts of RowIdentity::buckets)
+ok   beyond (nint 64): fails, as it must: indexes a list out of range at RowIdentity::beyond IL_002c when a = { Key = 0, Serial = 0 }
+ok   singleton (nint 64): proved
+ok   returned (nint 64): proved (with the contracts of RowIdentity::singleton)
+ok   replaces (nint 64): fails, as it must: breaks its Ensures (IL_0015) at RowIdentity::replaces when a = { Key = 0, Serial = 0 }, b = { Key = 0, Serial = 0 }
+ok   invalidDependency (nint 64): fails, as it must: relies on the contract of RowIdentity::replaces, which is not proved
+ok   cannotStore (nint 64): skipped, as it must: only reference identity is available for a contracted row element
 ok   partition (nint 64): proved
 ok   caller (nint 64): proved (with the contracts of GroupReferences::partition)
 ok   direct (nint 64): proved

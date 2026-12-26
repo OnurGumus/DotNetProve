@@ -1941,7 +1941,8 @@ sealed record RefV(int Mem, Val Offset);
 // id it was told apart by.
 // Type: the declared type it was read as (a class derived from it, or one
 // that implements it, at run time).
-sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false);
+sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false,
+    bool IdentityOnly = false);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -3574,8 +3575,14 @@ sealed partial class Proof
     Val IdOf(int region) => Smt.Const(_regions[region].PreExisting ? (ulong)region + 1 : NewIds + (ulong)region, 32);
 
     // An object reference's id (null as 0), or null for what isn't one.
+    // A contracted row exposes identity without supplying an object
+    // layout. Never export its ID to a field, a store or an object join.
+    Val? ComparisonId(Val v) => v.Obj?.IdentityOnly == true
+        ? new(v.Smt, 32, v.K) : ObjectId(v);
+
     Val? ObjectId(Val v)
     {
+        if (v.Obj?.IdentityOnly == true) throw new Unsupported(RowIdentityOnly);
         if (v.IsNullLiteral)
             return Smt.Const(0, 32);
         if (v.Obj is not null && v.Ref is null)
@@ -10142,8 +10149,8 @@ sealed partial class Proof
                 // A reference that is one of several objects: by id. Of two
                 // types no object can be both (classes neither derived from
                 // the other, say), only when both are null.
-                Val ia = ObjectId(a) ?? throw new Unsupported("comparing an object reference with something else");
-                Val ib = ObjectId(b) ?? throw new Unsupported("comparing an object reference with something else");
+                Val ia = ComparisonId(a) ?? throw new Unsupported("comparing an object reference with something else");
+                Val ib = ComparisonId(b) ?? throw new Unsupported("comparing an object reference with something else");
                 // An array and a reference typed otherwise (object, Array,
                 // an interface; one of either, met at a join): the other's
                 // id isn't one of arrays (an input's region, a field's value
@@ -11918,6 +11925,7 @@ sealed partial class Proof
     // a failure where it can be one not modelled.
     void Split(State st, Val o, Action<State> add, MethodRef method, int pc)
     {
+        if (o.Obj?.IdentityOnly == true) throw new Unsupported(RowIdentityOnly);
         Val id = new(o.Smt, 32, o.K);
         Cond any = Cond.False;
         void Fork(Cond c, int? region)
@@ -13471,6 +13479,8 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredIndexState) : null;
+        var reachesRowIdentity = _rowIdentities.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _rowIdentities) : null;
         var reachesPartition = _partitions.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _partitions.Select(p => p.Same.Smt)) : null;
         var reachesGroup = _groupSymbols.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -13563,6 +13573,11 @@ sealed partial class Proof
                 }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
+                if (reachesRowIdentity?.Invoke(o) == true)
+                {
+                    uncertain ??= "contracted row identity inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
                 if (reachesPartition?.Invoke(o) == true)
                 {
                     uncertain ??= "grouped reference counts inconclusive: " + o.What + " at " + o.Where;
