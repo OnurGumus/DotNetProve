@@ -628,7 +628,7 @@ if len(sys.argv) == 3:
         ('StorageLimits::GrowthCount', 'StorageLayout::InputGrowthLimit', 3),
         ('StorageLayout::GrowthCheck', 'StorageLayout::InputGrowthLimit', 1),
         ('StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
-        ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 8),
+        ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 9),
         ('ResultPolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
         ('ResultPolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
         ('ResultPolicy::Expected', 'CallerProofs::FailureExpectation', 1),
