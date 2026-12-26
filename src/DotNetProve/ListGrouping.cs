@@ -104,6 +104,15 @@ sealed partial class Proof
             }
             return new Val("pair", 0, null) { Items = TupleItems([key, ListValue(new(size, Member))]) };
         }
-        return ListValue(new(count, Group) { Grouped = true });
+        // Under a quantifier, emitting facts about one free index would
+        // not constrain the other rows. Clamp the same size function to
+        // its valid range instead. This preserves every real group.
+        Val Size(Val i)
+        {
+            var raw = _s.Name($"({name}_size {i.Smt})", 32);
+            var positive = _s.Ite(_s.NonZero(raw), raw, OneIndex);
+            return _s.Ite(_s.Compare("bvule", positive, source.Length), positive, source.Length);
+        }
+        return ListValue(new(count, Group) { GroupSize = Size });
     }
 }

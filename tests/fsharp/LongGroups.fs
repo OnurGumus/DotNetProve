@@ -52,6 +52,9 @@ let unsafeKey (xs: int list) =
 let partition (xs: int list) =
     Contract.Ensures(Contract.Result<int list list>().Length <= xs.Length)
     Contract.Ensures(Contract.Result<int list list>().IsEmpty = xs.IsEmpty)
+    Contract.Ensures(Contract.ForAll(0, Contract.Result<int list list>().Length, fun i ->
+        let row = Contract.Result<int list list>().[i]
+        row.Length > 0 && row.Length <= xs.Length))
     xs |> List.groupBy (fun x -> x) |> List.map snd
 
 [<Prove>]
@@ -59,10 +62,10 @@ let partitionCount (xs: int list) =
     let result = partition xs
     result.Length <= xs.Length && result.IsEmpty = xs.IsEmpty
 
-[<Prove; ProveFails("skipped: reading an inner list from a contracted result")>]
-let partitionMember (xs: int list) =
+[<Prove>]
+let partitionMember (xs: int list) (i: int) =
     let result = partition xs
-    result.IsEmpty || result.Head.Length > 0
+    i < 0 || i >= result.Length || (not result[i].IsEmpty && result[i].Length <= xs.Length)
 
 [<Prove; ProveFails("skipped: List.groupBy needs a total key projection")>]
 let effectfulKey (xs: int list) =
@@ -130,3 +133,48 @@ let independentOfMember (xs: int list) (d: int) =
     let groups = List.groupBy (fun n -> n) xs
     let key, values = groups.Head
     10 / d = 0 || values.Head = key
+
+[<Prove>]
+let manySizes (xs: int list) =
+    Prove.Assume(xs.Length > 1000)
+    let rows = partition xs
+    not rows.IsEmpty && rows.Head.Length > 0 && rows.Head.Length <= xs.Length
+
+[<Prove; ProveFails("returns false")>]
+let tooSmall (xs: int list) =
+    let rows = partition xs
+    rows.IsEmpty || rows.Head.Length < xs.Length
+
+[<Prove; ProveFails("skipped: reading members of a contracted inner list")>]
+let firstValue (xs: int list) =
+    let rows = partition xs
+    rows.IsEmpty || rows.Head.Head = xs.Head
+
+[<Pure; NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+let countOnly (xs: int list) =
+    Contract.Ensures(Contract.Result<int list list>().Length = 1)
+    [xs]
+
+[<Prove; ProveFails("reads a null list|returns false")>]
+let noGuarantee (xs: int list) =
+    let rows = countOnly xs
+    rows.Head.Length > 0
+
+[<Pure; NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+let twoRows (xs: int list) =
+    Contract.Ensures(Contract.Result<int list list>().Length = 2)
+    Contract.Ensures(Contract.Result<int list list>().[0].Length = xs.Length)
+    Contract.Ensures(Contract.Result<int list list>().[1].IsEmpty)
+    [xs; []]
+
+[<Prove>]
+let separate (xs: int list) =
+    let rows = twoRows xs
+    rows.Head.Length = xs.Length && rows[1].Length = 0
+
+[<Pure; NoThrow; MethodImpl(MethodImplOptions.NoInlining)>]
+[<ProveFails("breaks its Ensures")>]
+let invalidSizes (x: int) =
+    Contract.Ensures(Contract.ForAll(0, Contract.Result<int list list>().Length, fun i ->
+        Contract.Result<int list list>().[i].Length > 1))
+    [[x; x]; [x]]

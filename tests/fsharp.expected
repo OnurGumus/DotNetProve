@@ -7,7 +7,7 @@ ok   wrongDistinctCount (nint 64): fails, as it must: returns false at LongGroup
 ok   unsafeKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
 ok   partition (nint 64): proved
 ok   partitionCount (nint 64): proved (with the contracts of LongGroups::partition)
-ok   partitionMember (nint 64): skipped, as it must: reading an inner list from a contracted result
+ok   partitionMember (nint 64): proved (with the contracts of LongGroups::partition)
 ok   effectfulKey (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
 ok   longInput (nint 64): proved
 ok   arbitraryKey (nint 64): proved
@@ -18,6 +18,15 @@ ok   nullableInput (nint 64): skipped, as it must: List.groupBy needs a total ke
 ok   independentDivision (nint 64): fails, as it must: divides by zero at LongGroups::independentDivision IL_001f when xs.Length = 10 (0xA), d = 0 (0x0)
 ok   impossibleThirdGroup (nint 64): skipped, as it must: List.groupBy summary inconclusive: divides by zero at LongGroups::impossibleThirdGroup IL_001f
 ok   independentOfMember (nint 64): fails, as it must: divides by zero at LongGroups::independentOfMember IL_0033 when xs = [0], d = 0 (0x0)
+ok   manySizes (nint 64): proved (with the contracts of LongGroups::partition)
+ok   tooSmall (nint 64): fails, as it must: returns false at LongGroups::tooSmall when xs = [0; 0]
+ok   firstValue (nint 64): skipped, as it must: reading members of a contracted inner list
+ok   countOnly (nint 64): proved
+ok   noGuarantee (nint 64): fails, as it must: reads a null list at LongGroups::noGuarantee IL_000d when xs = []
+       returns false at LongGroups::noGuarantee when xs = []
+ok   twoRows (nint 64): proved
+ok   separate (nint 64): proved (with the contracts of LongGroups::twoRows)
+ok   invalidSizes (nint 64): fails, as it must: breaks its Ensures (IL_001c) at LongGroups::invalidSizes when x = 0 (0x0)
 ok   readRow (nint 64): proved
 ok   writeRow (nint 64): proved
 ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)

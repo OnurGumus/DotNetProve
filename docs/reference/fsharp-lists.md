@@ -208,10 +208,20 @@ come from this retry. Otherwise the claim stays open. Larger literal
 lists and projections that may throw or write still require the exact
 model and can be skipped.
 
-For a helper returning a list of lists, use `Contract.Ensures` to
-describe the outer length and emptiness. A caller using that contract
-can rely on those facts. Reading an inner list through the contract is
-unsupported.
+For a helper returning a list of lists, state the outer length and
+emptiness separately from the bounds on individual rows. In
+[LongGroups.fs](../../tests/fsharp/LongGroups.fs), `partition` promises
+
+```fsharp
+Contract.Ensures(Contract.ForAll(0, Contract.Result<int list list>().Length, fun i ->
+    let row = Contract.Result<int list list>().[i]
+    row.Length > 0 && row.Length <= xs.Length))
+```
+
+The caller `partitionMember` can use this fact at any valid index.
+An outer count alone leaves a row potentially null or empty. The
+prover tracks each returned row's null status and length independently.
+Reading members of a row through the contract remains unsupported.
 
 ### Folds
 

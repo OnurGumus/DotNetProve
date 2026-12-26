@@ -182,8 +182,10 @@ integral values, flags and packed struct records with generated equality.
 For an arbitrary-length input list, use identity or direct field
 projections on non-null records. Pick arbitrary valid group and member
 indices to check matching keys. Check count bounds and empty inputs
-separately. Expose the outer length of a list of lists to callers with
-`Contract.Ensures`. Reading a bucket through that contract is unsupported.
+separately. For list-of-list returns, use `Contract.ForAll` in
+`Contract.Ensures` to give bounds on every row length. Check the caller
+at an arbitrary valid index. The outer count alone permits null or
+empty rows. Reading members through that contract is unsupported.
 
 Exact execution of the key function needs at most eight candidates.
 Keep larger input domains intact. A short retry can find a counterexample

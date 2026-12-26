@@ -11,7 +11,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
-    public bool Grouped { get; init; }
+    public Func<Val, Val>? GroupSize { get; init; }
     public bool DirectRecords { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
@@ -121,12 +121,21 @@ sealed partial class Proof
             // the caller. Exclude only zero, preserving every other ID.
             return !input && nonNullElements ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
         }
-        // A contract may describe the outer length of a list of lists.
-        // A fresh result has no facts about the identities or contents of
-        // the inner lists, so never invent an element for the caller.
+        // Give each row a stable length and null flag. Only the checked
+        // postconditions relate those functions to the caller's arguments.
         if (!input && IsFSharpList(item))
-            return ListValue(new(length, _ => throw new Unsupported("reading an inner list from a contracted result")))
-                with { Null = required ? null : _s.FreshBool(name + "_null") };
+        {
+            _s.Defs.Append($"(declare-fun {name}_size ((_ BitVec 32)) (_ BitVec 31))\n" +
+                $"(declare-fun {name}_nil ((_ BitVec 32)) Bool)\n");
+            Val Row(Val i)
+            {
+                var size = _s.Name($"((_ zero_extend 1) ({name}_size {i.Smt}))", 32);
+                var nil = _s.Name($"({name}_nil {i.Smt})");
+                return ListValue(new(size, _ => throw new Unsupported("reading members of a contracted inner list")))
+                    with { Null = nil };
+            }
+            return ListValue(new(length, Row)) with { Null = required ? null : _s.FreshBool(name + "_null") };
+        }
         if (!input && Primitive(item) == "String")
         {
             CheckElementName(item);
