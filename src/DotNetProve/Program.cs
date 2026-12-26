@@ -13133,7 +13133,7 @@ sealed partial class Proof
 
     public string Check(Options options)
     {
-        if (_shortInputs && (_groupCounts.Count != 0 || Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
+        if (_shortInputs && (_groupSymbols.Count != 0 || Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
             _loopValues.Count != 0 || _loopMemory.Count != 0))
             throw new Unsupported("short input search requires execution from entry");
         // An incorrect seed or inner sum can invalidate the invariant
@@ -13302,7 +13302,7 @@ sealed partial class Proof
             answers = Ask(defs, all, "(check-sat)", 1, inputs, out var error);
             if (error != null) return error;
             if (answers.Any(a => a.Value.Answer != "unsat" &&
-                (a.Value.Answer != "sat" || _obligations[a.Key].What is not ("returns false" or RepeatedScan))))
+                (a.Value.Answer != "sat" || !ExactFailure(_obligations[a.Key].What))))
                 throw new Unsupported("inconclusive short input search");
             dependencies = null;
         }
@@ -13469,8 +13469,8 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredIndexState) : null;
-        var reachesGroup = _groupCounts.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
-            ? QuestionReach(defs, _groupCounts) : null;
+        var reachesGroup = _groupSymbols.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _groupSymbols, _groupFacts) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredOrderState) : null;
         Dictionary<int, string> exactFolds = new();
@@ -13654,7 +13654,7 @@ sealed partial class Proof
 
     // Whether an obligation's question (its path, its property, and every
     // assertion made for all questions) depends on any of the given names.
-    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names)
+    static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names, ISet<string>? localFacts = null)
     {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
@@ -13674,7 +13674,7 @@ sealed partial class Proof
                 if (Uses(line[(12 + name.Length)..]))
                     reaches.Add(name.Value);
             }
-            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global)
+            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global && localFacts?.Contains(line) != true)
                 global = Uses(line);
         return o => global || Uses(o.Path.Smt) || Uses(o.Prop.Smt);
     }

@@ -110,3 +110,23 @@ let keySnapshot (xs: MutablePart list) =
 let nullableInput (xs: (Part | null) list) =
     let groups = xs |> List.groupBy (fun p -> (Unchecked.nonNull p).Weight)
     groups.Length <= xs.Length
+
+// A bound in the grouping model must not hide a failure in unrelated
+// code. Ten items keep this out of the short counterexample search.
+[<Prove; ProveFails("divides by zero")>]
+let independentDivision (xs: int list) (d: int) =
+    Prove.Assume(xs.Length = 10)
+    let groups = List.groupBy (fun n -> n) xs
+    10 / d = 0 || groups.Length <= xs.Length
+
+[<Prove; ProveFails("skipped: List.groupBy summary inconclusive")>]
+let impossibleThirdGroup (xs: bool list) =
+    let groups = List.groupBy (fun n -> n) xs
+    if groups.Length > 2 then 10 / (groups.Length - 3) = 0 else true
+
+[<Prove; ProveFails("divides by zero")>]
+let independentOfMember (xs: int list) (d: int) =
+    Prove.Assume(xs.Length > 0)
+    let groups = List.groupBy (fun n -> n) xs
+    let key, values = groups.Head
+    10 / d = 0 || values.Head = key

@@ -3,7 +3,8 @@ using System.Reflection.Metadata.Ecma335;
 
 sealed partial class Proof
 {
-    readonly List<string> _groupCounts = new();
+    readonly HashSet<string> _groupSymbols = new();
+    readonly HashSet<string> _groupFacts = new();
 
     // Grouping is eager. Only summarize selectors whose complete body is a
     // total projection. Read the fields from the memory at the call, even
@@ -55,14 +56,21 @@ sealed partial class Proof
         RequireExactWitness("List.groupBy");
         var project = GroupProjection(fn, types, source, st);
         var path = st.Path;
-        string name = $"groupBy{_groupCounts.Count}";
+        string name = $"groupBy{_groupSymbols.Count}";
         var count = _s.Fresh(name + "_count", 32);
-        _groupCounts.Add(count.Smt);
+        _groupSymbols.UnionWith([count.Smt, name + "_first", name + "_size", name + "_at"]);
         string n = source.Length.Smt;
         _s.Defs.Append($"(declare-fun {name}_first ((_ BitVec 32)) (_ BitVec 32))\n" +
             $"(declare-fun {name}_size ((_ BitVec 32)) (_ BitVec 32))\n" +
             $"(declare-fun {name}_at ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))\n");
-        void Fact(string fact) => _s.Defs.Append($"(assert (=> {path.Smt} {fact}))\n");
+        // These laws admit an actual grouping for every input. They
+        // constrain the result without restricting independent inputs.
+        void Fact(string fact)
+        {
+            string line = $"(assert (=> {path.Smt} {fact}))";
+            _groupFacts.Add(line);
+            _s.Defs.Append(line).Append('\n');
+        }
         Fact($"(and (bvule {count.Smt} {n}) (= (= {count.Smt} (_ bv0 32)) (= {n} (_ bv0 32))))");
         var seen = new List<(Val Index, Val First, Val Key)>();
         Val Group(Val g)

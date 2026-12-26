@@ -15,6 +15,9 @@ ok   noInventedCounterexample (nint 64): skipped, as it must: List.groupBy summa
 ok   groupHead (nint 64): proved
 ok   keySnapshot (nint 64): proved
 ok   nullableInput (nint 64): skipped, as it must: List.groupBy needs a total key projection or a proven length of at most 8
+ok   independentDivision (nint 64): fails, as it must: divides by zero at LongGroups::independentDivision IL_001f when xs.Length = 10 (0xA), d = 0 (0x0)
+ok   impossibleThirdGroup (nint 64): skipped, as it must: List.groupBy summary inconclusive: divides by zero at LongGroups::impossibleThirdGroup IL_001f
+ok   independentOfMember (nint 64): fails, as it must: divides by zero at LongGroups::independentOfMember IL_0033 when xs = [0], d = 0 (0x0)
 ok   readRow (nint 64): proved
 ok   writeRow (nint 64): proved
 ok   aliasedListArrays (nint 64): fails, as it must: returns false at Grouping::aliasedListArrays when a = 1 items [00 00 00 00 00 00 00 00] (when b is a)

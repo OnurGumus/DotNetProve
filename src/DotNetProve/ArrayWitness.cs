@@ -3,7 +3,9 @@ sealed partial class Proof
     // Installed only on the main Boolean check. The runner uses the same
     // module, alias case, width and solver, with a fresh symbolic heap.
     public Func<Proof, string>? ShortInputRun { private get; set; }
-    bool _shortInputs;
+    bool _shortInputs, _groupRetry;
+    bool ExactFailure(string? what) =>
+        what is "returns false" or RepeatedScan || _groupRetry && what == "divides by zero";
     const string RepeatedScan = "repeats a loop state without progress";
 
     // Only observe exact execution from the spec entry. ReadOnlyScan
@@ -49,25 +51,25 @@ sealed partial class Proof
     // inconclusive. A miss makes no new assumptions in the main proof.
     void SearchShortInputs()
     {
-        if (ShortInputRun is not { } run || (_inputArrays.Count == 0 && _groupCounts.Count == 0) || Bound != null ||
+        if (ShortInputRun is not { } run || (_inputArrays.Count == 0 && _groupSymbols.Count == 0) || Bound != null ||
             _quiet != 0 || _constructing != 0 || _indices.Count != 0) return;
         ShortInputRun = null;
         var candidate = new Proof(world, nativeWidth)
         {
-            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _shortInputs = true
+            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _shortInputs = true, _groupRetry = _groupSymbols.Count != 0
         };
         var parent = _solver.Budget;
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(parent);
-        budget.CancelAfter(_groupCounts.Count == 0 ? 1000 : 4000);
+        budget.CancelAfter(_groupSymbols.Count == 0 ? 1000 : 4000);
         try
         {
             _solver.Budget = budget.Token;
             string result = run(candidate);
             // No proof, failed induction step, exhausted model or partial
-            // answer can replace the ordinary run. Require a false return
-            // or a reachable repetition in this exact execution.
+            // answer can replace the ordinary run. A group-dependent
+            // division failure must also reproduce on the exact input.
             if (candidate.Refuted && candidate.Found.Count != 0 &&
-                candidate.Found.All(f => f is { Failure: "returns false" or RepeatedScan, Answer: "sat", UnderInvariant: false }))
+                candidate.Found.All(f => f is { Answer: "sat", UnderInvariant: false } && candidate.ExactFailure(f.Failure)))
                 throw new ShortInputWitness(candidate, result);
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape) { }
