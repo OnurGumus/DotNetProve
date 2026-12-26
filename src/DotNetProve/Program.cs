@@ -7281,9 +7281,17 @@ sealed partial class Proof
         Cond isNull = obj.Null ?? Cond.False;
         var pass = new Pass { Invariant = check ?? "", Where = where, CallSiteMethod = atMethod, CallSitePc = atPc };
         List<Return> rets;
+        // An invariant is a proof obligation. The protected caller cannot
+        // catch its failure, and must still catch exceptions after the check.
+        var previous = _catchSite;
+        _catchSite = null;
         _inInvariant++;
         try { rets = Run(invariant, [obj], [], _s.And(path, _s.Not(isNull)), mem, pass); }
-        finally { _inInvariant--; }
+        finally
+        {
+            _inInvariant--;
+            _catchSite = previous;
+        }
         Cond held = rets.Aggregate(Cond.False, (c, r) => _s.Or(c, r.Path));
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
     }

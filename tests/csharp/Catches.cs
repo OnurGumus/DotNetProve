@@ -298,3 +298,86 @@ static class Catches
         return n == 2;
     }
 }
+
+#nullable enable
+
+public sealed class ProtectedBalance
+{
+    public int Value;
+
+    [ContractInvariantMethod]
+    void Valid() => Contract.Invariant(Value >= 0);
+
+    [NoThrow]
+    public int ResetBalance()
+    {
+        Contract.Ensures(Contract.Result<int>() == Value);
+        Value = 0;
+        return Value;
+    }
+
+    [NoThrow]
+    public static int ReadArgument(ProtectedBalance balance)
+    {
+        Contract.Ensures(Contract.Result<int>() == balance.Value);
+        return balance.Value;
+    }
+
+    [Prove]
+    public static bool ProtectedReceiver(ProtectedBalance balance)
+    {
+        try { return balance.ResetBalance() >= 0; }
+        catch (Exception) { return false; }
+    }
+
+    [Prove]
+    public static bool ProtectedArgument(ProtectedBalance balance)
+    {
+        try { return ReadArgument(balance) >= 0; }
+        catch (Exception) { return false; }
+    }
+
+    [Prove, ProveFails("breaks the invariant of ProtectedBalance before calling")]
+    public static bool InvalidReceiver(ProtectedBalance balance)
+    {
+        balance.Value = -1;
+        try { _ = balance.ResetBalance(); }
+        catch (Exception) { }
+        balance.Value = 0;
+        return true;
+    }
+
+    [Prove, ProveFails("breaks the invariant of ProtectedBalance before passing")]
+    public static bool InvalidArgument(ProtectedBalance balance)
+    {
+        balance.Value = -1;
+        try { _ = ReadArgument(balance); }
+        catch (Exception) { }
+        balance.Value = 0;
+        return true;
+    }
+
+    // Only the invariant is outside the catch. A later division still
+    // transfers control to the caller's handler when the divisor is zero.
+    [Prove]
+    public static bool CatchAfterInvariant(ProtectedBalance balance, int n)
+    {
+        try
+        {
+            int value = balance.ResetBalance();
+            return value / n >= 0 || n < 0;
+        }
+        catch (DivideByZeroException) { return n == 0; }
+    }
+
+    [Prove, ProveFails("returns false")]
+    public static bool WrongCatchAfterInvariant(ProtectedBalance balance)
+    {
+        try
+        {
+            _ = balance.ResetBalance();
+            throw new DivideByZeroException();
+        }
+        catch (DivideByZeroException) { return false; }
+    }
+}

@@ -165,8 +165,9 @@ The prover follows these rules:
   return or exception continue. If the new exception escapes cleanup, it
   replaces the pending return or exception.
 - A call inside a protected block can use a checked `NoThrow` contract with
-  explicit preconditions. The caller must still meet every `Requires`, even
-  when a surrounding handler catches all exceptions.
+  explicit preconditions. Even a catch-all handler leaves the caller
+  responsible for every `Requires` and any [object invariants](type-contracts.md#object-invariants)
+  that the helper relies on for its receiver and arguments.
 - If a handler returns normally for some input, `MustThrow` fails for that input.
 
 The `--suggest` option can [propose a `Throws` list](discover-contracts.md#discovering-contracts)

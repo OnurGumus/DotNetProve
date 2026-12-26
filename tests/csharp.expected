@@ -277,6 +277,15 @@ ok   CleanupKeepsOrReplacesExit (nint 64): proved
 ok   CleanupCanReplaceReturn (nint 64): fails, as it must: returns false at Catches::CleanupCanReplaceReturn
 ok   ResumeExceptionAfterInnerFinally (nint 64): proved
 ok   CatchOutsideCleanup (nint 64): proved
+ok   ResetBalance (nint 64): proved
+ok   ReadArgument (nint 64): proved
+ok   ProtectedReceiver (nint 64): proved (with the contracts of ProtectedBalance::ResetBalance)
+ok   ProtectedArgument (nint 64): proved (with the contracts of ProtectedBalance::ReadArgument)
+ok   InvalidReceiver (nint 64): fails, as it must: breaks the invariant of ProtectedBalance before calling ProtectedBalance::ResetBalance (IL_000c) at ProtectedBalance::InvalidReceiver IL_0008 when balance = { Value = 0 }
+ok   InvalidArgument (nint 64): fails, as it must: breaks the invariant of ProtectedBalance before passing it to ProtectedBalance::ReadArgument (IL_000c) at ProtectedBalance::InvalidArgument IL_0008 when balance = { Value = 0 }
+ok   CatchAfterInvariant (nint 64): proved (with the contracts of ProtectedBalance::ResetBalance)
+ok   WrongCatchAfterInvariant (nint 64): fails, as it must: returns false at ProtectedBalance::WrongCatchAfterInvariant when balance = { Value = 0 }
+ok   .ctor (nint 64): proved
 ok   Namesake (nint 64): proved
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved
