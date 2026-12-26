@@ -45,7 +45,7 @@ public static class ChildCollectionChecks
     {
         Prove.Assume(Prove.IsTree(p, nameof(ChildList.Links)));
         var before = Prove.TreeNodes(p);
-        return Prove.Mirrored(Invert(p), before);
+        return Prove.PermutedChildren(Invert(p), before, ChildOrder.Reverse);
     }
 
     public static ChildArray? Backward(ChildArray? p)
@@ -98,7 +98,23 @@ public static class ChildCollectionChecks
     {
         Prove.Assume(Prove.IsTree(p, nameof(ChildArray.Links)));
         var before = Prove.TreeNodes(p);
-        return Prove.SameTree(Visit(p), before);
+        return Prove.PermutedChildren(Visit(p), before, ChildOrder.Original);
+    }
+
+    [ProveFails("wrong order of grandchildren")]
+    static bool ReversalChangesOrder(ChildArray? p)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(ChildArray.Links)));
+        var before = Prove.TreeNodes(p);
+        return Prove.PermutedChildren(Reflect(p), before, ChildOrder.Original);
+    }
+
+    [ProveFails("skipped: expected ChildOrder")]
+    static bool UnknownChildOrder(ChildArray? p)
+    {
+        Prove.Assume(Prove.IsTree(p, nameof(ChildArray.Links)));
+        var before = Prove.TreeNodes(p);
+        return Prove.PermutedChildren(Reflect(p), before, (ChildOrder)2);
     }
 
     public static ChildList? Skip(ChildList? p)
@@ -115,7 +131,7 @@ public static class ChildCollectionChecks
     {
         Prove.Assume(Prove.IsTree(p, nameof(ChildList.Links)));
         var before = Prove.TreeNodes(p);
-        return Prove.Mirrored(Skip(p), before);
+        return Prove.PermutedChildren(Skip(p), before, ChildOrder.Reverse);
     }
 
     public static ChildArray? Repeat(ChildArray? p)

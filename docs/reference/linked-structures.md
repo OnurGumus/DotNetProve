@@ -365,7 +365,8 @@ depth is unrestricted.
 - Take the snapshot with `TreeNodes`.
 - Use `PermutedChildren` with one source for each slot. Each source must appear
   exactly once.
-- `Mirrored` reverses the order, and `SameTree` preserves it.
+- You can also pass `ChildOrder.Reverse` or `ChildOrder.Original` as the third
+  argument. These have the same meaning as `Mirrored` and `SameTree`, respectively.
 
 The same recursion and ownership restrictions apply. The
 [in-order predicate](#tree-order-predicates) and
@@ -377,7 +378,8 @@ This is for [children stored in an array or list](../topics/binary-trees.md#tree
 
 **The spec** uses `IsTree(root, nameof(Node.Children))` with one `Node[]` or
 `List<Node>` instance field that isn't null. Take `TreeNodes` before the call, then
-check `Mirrored` or `SameTree`. Each node keeps its identity.
+check `PermutedChildren(result, before, ChildOrder.Reverse)` or use
+`ChildOrder.Original` for unchanged slots. Each node keeps its identity.
 
 - Null slots are allowed.
 - Cycles, shared nodes and shared nonempty collections are excluded.

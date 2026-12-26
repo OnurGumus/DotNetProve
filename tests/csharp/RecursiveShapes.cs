@@ -40,7 +40,7 @@ public static class RecursiveShapeChecks
     {
         Prove.Assume(Prove.IsTree(p, nameof(Fork.A), nameof(Fork.B), nameof(Fork.C)));
         var before = Prove.TreeNodes(p);
-        return Prove.Mirrored(Reflect(p), before);
+        return Prove.PermutedChildren(Reflect(p), before, ChildOrder.Reverse);
     }
 
     // Three additional rotations restore the order in this subtree.

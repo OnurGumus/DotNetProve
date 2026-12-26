@@ -462,8 +462,10 @@ The spec:
 - It is a static Boolean C# method with one `char[][]` parameter.
 - It starts with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`, using
   positive integer literals.
-- It queries `Prove.Components4` once, with `'0'` or `'1'`, and then calls an inline
-  integer traversal.
+- Select cells once with `Prove.Cells(grid, '0')` or `Prove.Cells(grid, '1')`.
+  Query `Prove.ComponentCount(cells, adjacency)` once before calling the inline
+  integer traversal. `Prove.Components4(grid, value)` remains shorthand for
+  selecting that value and counting with `Adjacency.Orthogonal`.
 - The dimension limits must leave room for the worklist (the queue or stack of
   cells still to visit) to double its capacity, with two 32-bit coordinates per
   entry. As for other allocations, the model assumes enough memory.
@@ -477,15 +479,17 @@ The traversal:
   dimension limits keep the product in range, and the coordinate checks ensure that
   each cell has a unique in-bounds index.
 - The worklist is a `Queue<(int, int)>` or `Stack<(int, int)>`.
-- A local array holds the four offsets for up, down, left and right.
+- A local array must cover exactly the selected directions. For
+  `Adjacency.Orthogonal`, use up, down, left and right. For `Adjacency.EightWay`,
+  include all four diagonal offsets too.
 - The code marks a cell and adds it to the worklist, then drains the worklist with a
   `foreach` over the offsets.
 
 The checker makes sure that bounds are tested before each read, and that a cell is
 marked and inserted with the same coordinates. The input grid stays read-only.
 
-These can be skipped: other jagged-array operations, recursive fills, diagonal
-connections and different compiled control flow.
+The prover can skip other jagged-array operations, recursive fills, different
+offset sets and unsupported compiled control flow.
 
 The prover first checks the traversal itself, by induction. That means showing that
 each step keeps the bookkeeping correct, whatever the grid. Only then does it use

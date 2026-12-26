@@ -9859,7 +9859,8 @@ sealed partial class Proof
         // Only a field or a constructor's parameter holds an opaque object.
         if (_opaqueTypes.Contains(type))
             return _keptParameters.Contains(type) ? new(0, 0, false, 'r') { Type = type } : throw new Unsupported("a value of type " + type);
-        if (type == "Char[][]" && _grid != null || type == "Int32[][]" && _integerGrid != null)
+        if (_grid != null && type is "Char[][]" or "Prove/CellSet" ||
+            _integerGrid != null && type == "Int32[][]")
             return new(0, 0, false, 'G') { Type = type };
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
@@ -12429,7 +12430,12 @@ sealed partial class Proof
             return v.Workflow != null && slot.Type == AsyncType + "<" + v.Workflow.Result + ">"
                 ? v : throw new Unsupported("unknown F# async workflow");
         if (slot.Kind == 'G')
-            return ReferenceEquals(v, _grid?.Input) || ReferenceEquals(v, _integerGrid?.Input)
+            return ReferenceEquals(v, slot.Type switch
+            {
+                "Prove/CellSet" => _grid?.Selection,
+                "Int32[][]" => _integerGrid?.Input,
+                _ => _grid?.Input
+            })
                 ? v : throw new Unsupported("different grid inputs");
         if (slot.Kind == 'k')
             return ReferenceEquals(v, UnknownToken) || v.Cancellation != null ? v : throw new Unsupported("unknown cancellation token");
@@ -12732,7 +12738,8 @@ sealed partial class Proof
         if (key is AcyclicMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
             or ForestMarker or MoveSlotMarker or ForestNodesMarker or ChildMovedMarker
             or DisjointTreesMarker or ChildSlotMarker or InsertSlotMarker or ChildInsertedMarker or ChildRemovedMarker
-            or ChildReplacedMarker or RecursiveRemovalMarker or ChildCollectionMarker or TreeMarker or ManyTreeMarker or PermutationMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker)
+            or ChildReplacedMarker or RecursiveRemovalMarker or ChildCollectionMarker or TreeMarker or ManyTreeMarker
+            or PermutationMarker or OrderMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker)
         {
             var start = f.Il;
             start.Offset = 0;

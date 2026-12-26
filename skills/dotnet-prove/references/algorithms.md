@@ -373,8 +373,10 @@ caller unresolved. Report stack and allocation assumptions.
 
 For [binary tree transformations](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#binary-tree-identity-and-mirroring),
 use `Prove.IsTree` only when cycles and shared children are excluded.
-Snapshot with `Prove.TreeNodes` before mutation. Use `Prove.Mirrored` to
-check inversion at every node or `Prove.SameTree` for preservation. Include
+Snapshot with `Prove.TreeNodes` before mutation. For inversion, name left
+then right in `IsTree` and use
+`Prove.PermutedChildren(result, before, nameof(Node.Right), nameof(Node.Left))`.
+The sources apply at every node, including nodes with a missing child. Include
 a tree of depth three to expose a swap that only changes the root.
 
 For [child permutations](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#rearranging-children-at-every-node),
@@ -387,7 +389,10 @@ sufficient call stack.
 For [array or list children](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#trees-with-array-or-list-children),
 use `Prove.IsTree(root, nameof(Node.Children))` only when every node has
 a non-null collection and non-null children have unique paths. Snapshot
-`Prove.TreeNodes` before the call and check `Mirrored` or `SameTree`.
+`Prove.TreeNodes` before the call. Use
+`Prove.PermutedChildren(result, before, ChildOrder.Reverse)` or
+`ChildOrder.Original` to preserve slots. Existing `Mirrored` and `SameTree`
+checks mean the same thing.
 Include null slots, a child with two distinct leaves and an empty root.
 Report the stack assumption and any unresolved traversal step.
 
@@ -536,9 +541,12 @@ a bug but cannot establish the general claim.
 
 For [connected components](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-connected-components),
 start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`.
-Use justified dimension limits and compare the optimized traversal with
-`Prove.Components4(grid, '1')` or `'0'` as appropriate. Query the expected
-count before the traversal. Check diagonal contact and duplicate visits.
+Use justified dimension limits. Select the intended value with
+`Prove.Cells(grid, '1')` or `Prove.Cells(grid, '0')`. Before the optimized traversal,
+query `Prove.ComponentCount(cells, Adjacency.Orthogonal)` for shared sides
+or use `Adjacency.EightWay` if corners also connect. Derive this choice from
+the requirement. A diagonal pair distinguishes the rules. A mismatch between
+the offsets and the spec leaves the proof unresolved. Check duplicate visits.
 For flat visited storage use `new bool[rows * cols]` with the same
 `row * cols + column` indexing for every read and write.
 Grid markers throw at runtime. A skipped traversal or failed induction

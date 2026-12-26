@@ -324,6 +324,8 @@ ok   ListChildren (nint 64): proved
 ok   DescendingChildren (nint 64): proved
 ok   IndexedChildren (nint 64): proved
 ok   RestoredChildren (nint 64): proved
+ok   ReversalChangesOrder (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Reflect IL_002f
+ok   UnknownChildOrder (nint 64): skipped, as it must: expected ChildOrder.Original or ChildOrder.Reverse
 ok   SkipsFirstChild (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Skip IL_0039
 ok   VisitsChildTwice (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Repeat IL_0036
 ok   MissingReversal (nint 64): fails, as it must: root with one child slot, child 0 has two leaves: wrong order of grandchildren at ChildCollectionChecks::Walk IL_003a

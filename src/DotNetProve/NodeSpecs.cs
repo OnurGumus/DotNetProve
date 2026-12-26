@@ -16,6 +16,7 @@ sealed partial class Proof
     const string TreeMarker = "Prove::IsTree(!!0,String,String)Boolean`1";
     const int MaxTreeLinks = 8;
     const string ManyTreeMarker = "Prove::IsTree(!!0,String,String,String[])Boolean`1";
+    const string OrderMarker = "Prove::PermutedChildren(!!0," + TreeImage + ",ChildOrder)Boolean`1";
     const string PermutationMarker = "Prove::PermutedChildren(!!0," + TreeImage + ",String[])Boolean`1";
     const string InOrderMarker = "Prove::StrictlyIncreasingInOrder(!!0,String)Boolean`1";
     const string TreeKeysMarker = "Prove::TreeKeys(!!0,String)" + HashSetType + "<Int32>`1";
@@ -374,16 +375,22 @@ sealed partial class Proof
         {
             if (claim is NodeCheck(PermutationMarker, [NodeResult, TreeSnapshot, NodeNames(var sources)]))
             {
-                if (collection) throw new Unsupported("child collections require Mirrored or SameTree");
+                if (collection) throw new Unsupported("use ChildOrder for child collections");
                 order = sources.Select(name => Array.IndexOf(links, name)).ToArray();
                 if (order.Length != links.Length || order.Contains(-1) || order.Distinct().Count() != links.Length)
                     throw new Unsupported("expected each original child field exactly once");
             }
             else
             {
-                if (claim is not NodeCheck(MirrorMarker or SameTreeMarker, [NodeResult, TreeSnapshot]) comparison)
-                    throw BadNodeSpec();
-                reverse = comparison.Marker == MirrorMarker;
+                reverse = claim switch
+                {
+                    NodeCheck(OrderMarker, [NodeResult, TreeSnapshot, NodeNumber(0)]) => false,
+                    NodeCheck(OrderMarker, [NodeResult, TreeSnapshot, NodeNumber(1)]) => true,
+                    NodeCheck(OrderMarker, _) => throw new Unsupported("expected ChildOrder.Original or ChildOrder.Reverse"),
+                    NodeCheck(SameTreeMarker, [NodeResult, TreeSnapshot]) => false,
+                    NodeCheck(MirrorMarker, [NodeResult, TreeSnapshot]) => true,
+                    _ => throw BadNodeSpec()
+                };
                 order = Enumerable.Range(0, links.Length).ToArray();
                 if (reverse) Array.Reverse(order);
             }

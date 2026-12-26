@@ -5,11 +5,15 @@ using static System.Reflection.Metadata.ILOpCode;
 sealed partial class Proof
 {
     const string BinaryGrid = "Prove::BinaryGrid(Char[][],Int32,Int32)Boolean";
+    const string GridCells = "Prove::Cells(Char[][],Char)Prove/CellSet";
+    const string ComponentCount = "Prove::ComponentCount(Prove/CellSet,Adjacency)Int32";
     const string Components4 = "Prove::Components4(Char[][],Char)Int32";
     sealed record GridDomain(int Rows, int Cols, Cond Valid, Val Components)
     {
         public readonly Val Input = new("binary grid", 0, null);
+        public readonly Val Selection = new("selected cells", 0, null);
         public int? Land;
+        public bool? Diagonals;
         public (int From, int End)? Induction;
     }
     GridDomain? _grid;
@@ -38,22 +42,23 @@ sealed partial class Proof
         for (int i = 5; i < code.Count; i++)
         {
             if (code[i].Argument != 0) continue;
-            if (i + 2 < code.Count && IntLiteral(code[i + 1]) != null && Call(code[i + 2]) == Components4) continue;
+            if (i + 2 < code.Count && IntLiteral(code[i + 1]) != null && Call(code[i + 2]) is GridCells or Components4) continue;
             if (i + 1 < code.Count && code[i + 1].Code is ILOpCode.Call or Callvirt &&
                 world.Resolve(m, MetadataTokens.EntityHandle(code[i + 1].Operand)).Sig is
                     { ParameterTypes: ["Char[][]"], ReturnType: "Int32" }) continue;
-            throw new Unsupported("a grid can only be passed to Components4 and the traversal");
+            throw new Unsupported("a grid can only be passed to Cells, Components4 and the traversal");
         }
         _grid = new(rows, cols, _s.NonZero(_s.Fresh("valid_grid", 1)), _s.Fresh("components", 32));
     }
 
     bool GridMarker(string key, State st, Frame f, int pc)
     {
-        if (key is not (BinaryGrid or Components4)) return false;
+        if (key is not (BinaryGrid or GridCells or ComponentCount or Components4)) return false;
         var grid = _grid!;
         var stack = st.Stack;
         int start = stack.Count - (key == BinaryGrid ? 3 : 2);
-        if (f.Method != _self || start < 0 || !ReferenceEquals(stack[start], grid.Input))
+        var input = key == ComponentCount ? grid.Selection : grid.Input;
+        if (f.Method != _self || start < 0 || !ReferenceEquals(stack[start], input))
             throw new Unsupported("a grid marker outside its input spec");
         if (key == BinaryGrid)
         {
@@ -61,21 +66,42 @@ sealed partial class Proof
                 throw new Unsupported("different grid dimensions");
             stack.RemoveRange(start, 3);
             stack.Add(_s.FromCond(grid.Valid));
+            return true;
         }
-        else
+
+        if (key is GridCells or Components4)
         {
             if (stack[^1].K is not (48 or 49) || grid.Land != null)
-                throw new Unsupported("use one Components4 query with '0' or '1' before the traversal");
+                throw new Unsupported("select cells once with '0' or '1' before the traversal");
             Oblige(st, grid.Valid, "requires a binary grid", f.Method, pc);
             grid.Land = (int)stack[^1].K!.Value;
-            // A snake through the rectangle is a path covering every
-            // cell. It has at most ceil(area/2) separate runs of land.
-            // Every smaller component count is attainable on a checkerboard.
-            int maximum = (grid.Rows * grid.Cols + 1) / 2;
-            st.Path = _s.And(st.Path, _s.Compare("bvule", grid.Components, Smt.Const((uint)maximum, 32)));
-            stack.RemoveRange(start, 2);
-            stack.Add(grid.Components);
+            if (key == GridCells)
+            {
+                stack.RemoveRange(start, 2);
+                stack.Add(grid.Selection);
+                return true;
+            }
         }
+
+        if (grid.Diagonals != null)
+            throw new Unsupported("query the component count only once before the traversal");
+        bool diagonals = key != Components4 && stack[^1].K switch
+        {
+            0 => false,
+            1 => true,
+            _ => throw new Unsupported("expected Adjacency.Orthogonal or Adjacency.EightWay")
+        };
+        grid.Diagonals = diagonals;
+        // With diagonals, each 2x2 tile (including partial tiles) is a clique.
+        // Otherwise a snake through all cells has at most ceil(area/2) land runs.
+        // Taking alternate rows and columns, or a checkerboard respectively,
+        // realizes the bound. Any subset realizes a smaller component count.
+        int maximum = diagonals
+            ? ((grid.Rows + 1) / 2) * ((grid.Cols + 1) / 2)
+            : (grid.Rows * grid.Cols + 1) / 2;
+        st.Path = _s.And(st.Path, _s.Compare("bvule", grid.Components, Smt.Const((uint)maximum, 32)));
+        stack.RemoveRange(start, 2);
+        stack.Add(grid.Components);
         return true;
     }
 

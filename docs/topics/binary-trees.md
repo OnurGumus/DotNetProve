@@ -70,7 +70,7 @@ and 3 on the right:
 | `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
 | `Prove.TreeNodes(root)` | A snapshot of all the nodes and their child links at the moment of this call. Later changes don't affect it. | Three nodes: 2 with children 1 and 3, and two nodes without children. |
 | `Prove.SameTree(result, before)` | The same root, the same nodes and the same child links as in the snapshot. | True for a method that only reads the tree. |
-| `Prove.Mirrored(result, before)` | The same root and nodes, with the order of the children reversed at every node. | True if 3 is now on the left and 1 on the right. |
+| `Prove.PermutedChildren(result, before, ChildOrder.Reverse)` | The same root and nodes, with the order of the children reversed at every node. | True if 3 is now on the left and 1 on the right. |
 | `Prove.PermutedChildren(result, before, …)` | The same root and nodes. You name which original child belongs in each position. | See [several child fields](#rearranging-children-at-every-node). |
 | `Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val))` | Visit the left subtree, then the node, then the right subtree. Each `int` key must be larger than the one before. | True: the keys are 1, 2, 3. |
 | `Prove.TreeKeys(root, nameof(TreeNode.val))` | A snapshot of the set of keys in the tree. | The set {1, 2, 3}. |
@@ -101,14 +101,16 @@ static bool MirrorsEveryNode(TreeNode? root)
 {
     Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
     var before = Prove.TreeNodes(root);
-    return Prove.Mirrored(new Solution().InvertTree(root), before);
+    return Prove.PermutedChildren(new Solution().InvertTree(root), before,
+        nameof(TreeNode.right), nameof(TreeNode.left));
 }
 ```
 
 `IsTree` allows null, or a finite tree with a unique path to each node. This
-excludes cycles and shared children. `Mirrored` requires the same root object,
-with its two original children exchanged, and the same **at every node** below.
-For a method that should leave the tree as it was, use `Prove.SameTree` instead.
+excludes cycles and shared children. Read the two field lists together.
+`IsTree` names the destinations, left then right. `PermutedChildren` names
+the sources, right then left. The root keeps its identity and the exchange
+must hold **at every node**, including nodes with only one child.
 
 `[NoThrow]` on the spec also checks that no
 [exception can escape](exceptions.md#checking-for-exceptions).
@@ -215,7 +217,8 @@ Read the two lists side by side:
 This must hold at every level of the tree. All nodes keep their identities,
 including the root.
 
-For the reverse field order, use `Mirrored`. With three children, the middle
+For reverse field order, you can pass `ChildOrder.Reverse` in place of the names.
+With three children, the middle
 child then stays in its position, and its own children must still be mirrored.
 
 The prover checks the empty tree and every combination of present and absent
@@ -265,9 +268,13 @@ static bool MirrorsChildren(Node? root)
 {
     Prove.Assume(Prove.IsTree(root, nameof(Node.Children)));
     var before = Prove.TreeNodes(root);
-    return Prove.Mirrored(Mirror(root), before);
+    return Prove.PermutedChildren(Mirror(root), before, ChildOrder.Reverse);
 }
 ```
+
+For a node with `n` slots, `ChildOrder.Reverse` puts the old child from
+`n - 1 - i` into slot `i`. Use `ChildOrder.Original` to keep every slot in place.
+The earlier `Mirrored` and `SameTree` markers express these same orders.
 
 What the proof covers and assumes:
 
