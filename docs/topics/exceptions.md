@@ -161,7 +161,9 @@ The prover follows these rules:
 - Handlers can catch exceptions from helpers whose bodies the prover follows.
 - A `finally` block runs on normal and exceptional exits. Nested blocks run
   from the inside out. A return expression keeps its value while cleanup runs.
-  If cleanup throws, the new exception replaces the pending return or exception.
+  A `try` inside cleanup can catch its own exception and let the original
+  return or exception continue. If the new exception escapes cleanup, it
+  replaces the pending return or exception.
 - A call inside a protected block can use a checked `NoThrow` contract with
   explicit preconditions. The caller must still meet every `Requires`, even
   when a surrounding handler catches all exceptions.
@@ -177,7 +179,6 @@ These are not supported:
 - custom filters, such as C#'s `catch ... when (...)`. The type test that the F#
   compiler generates for a simple pattern such as `:? DivideByZeroException`
   is supported.
-- another `try` inside a `finally` block in the same method
 - reading a property of the caught exception, such as its message
 - handlers in concurrent code
 

@@ -54,3 +54,17 @@ let cleanupChangesResult () =
         try raise (ArgumentException())
         finally x <- 2
     with :? ArgumentException -> x = 1
+
+[<Prove>]
+let localCatchInCleanup (fail: bool) =
+    let mutable x = 0
+    let value =
+        try
+            try
+                if fail then raise (ArgumentException())
+                17
+            finally
+                try raise (DivideByZeroException())
+                with :? DivideByZeroException -> x <- x + 1
+        with :? ArgumentException -> -1
+    x = 1 && value = (if fail then -1 else 17)

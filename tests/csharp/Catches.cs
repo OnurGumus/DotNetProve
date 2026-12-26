@@ -217,7 +217,7 @@ static class Catches
         catch (DivideByZeroException) { return divisor == 0 && a[0] == 35; }
     }
 
-    [NoThrow, ProveFails("skipped: a try inside a finally block")]
+    [NoThrow, ProveFails("throws System.DivideByZeroException")]
     static void TryDuringCleanup(int n)
     {
         try { _ = 1 / n; }
@@ -226,5 +226,75 @@ static class Catches
             try { _ = 2 / n; }
             catch (DivideByZeroException) { }
         }
+    }
+
+    static int CleanupStack(int[] a, bool fail, bool replace)
+    {
+        try
+        {
+            if (fail) throw new ArgumentException();
+            return 17;
+        }
+        finally
+        {
+            try
+            {
+                try { a[0] = 1; }
+                finally
+                {
+                    a[0] += 2;
+                    if (replace) throw new InvalidOperationException();
+                    throw new DivideByZeroException();
+                }
+            }
+            catch (DivideByZeroException) { a[0] *= 5; }
+            a[0]++;
+        }
+    }
+
+    [Prove]
+    static bool CleanupKeepsOrReplacesExit(bool fail, bool replace)
+    {
+        int[] a = new int[1];
+        try { return CleanupStack(a, fail, replace) == 17 && !fail && !replace && a[0] == 16; }
+        catch (ArgumentException) { return fail && !replace && a[0] == 16; }
+        catch (InvalidOperationException) { return replace && a[0] == 3; }
+    }
+
+    [Prove, ProveFails("returns false")]
+    static bool CleanupCanReplaceReturn()
+    {
+        try { return CleanupStack(new int[1], false, true) == 17; }
+        catch (InvalidOperationException) { return false; }
+    }
+
+    [MustThrow(typeof(ArgumentException))]
+    static void ResumeExceptionAfterInnerFinally()
+    {
+        int n = 0;
+        try { throw new ArgumentException(); }
+        finally
+        {
+            try { n++; }
+            finally { n += 2; }
+            if (n != 3) throw new InvalidOperationException();
+        }
+    }
+
+    [Prove]
+    static bool CatchOutsideCleanup()
+    {
+        int n = 0;
+        try
+        {
+            try { return false; }
+            finally
+            {
+                try { n++; }
+                finally { throw new InvalidOperationException(); }
+            }
+        }
+        catch (InvalidOperationException) { n++; }
+        return n == 2;
     }
 }

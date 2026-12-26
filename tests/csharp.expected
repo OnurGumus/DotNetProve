@@ -272,7 +272,11 @@ ok   CannotSkipCleanup (nint 64): fails, as it must: returns false at Catches::C
 ok   ReplacementException (nint 64): proved
 ok   LeaveOneRegion (nint 64): proved
 ok   DifferentExits (nint 64): proved
-ok   TryDuringCleanup (nint 64): skipped, as it must: a try inside a finally block
+ok   TryDuringCleanup (nint 64): fails, as it must: throws System.DivideByZeroException at Catches::TryDuringCleanup IL_0010 when n = 0 (0x0)
+ok   CleanupKeepsOrReplacesExit (nint 64): proved
+ok   CleanupCanReplaceReturn (nint 64): fails, as it must: returns false at Catches::CleanupCanReplaceReturn
+ok   ResumeExceptionAfterInnerFinally (nint 64): proved
+ok   CatchOutsideCleanup (nint 64): proved
 ok   Namesake (nint 64): proved
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved

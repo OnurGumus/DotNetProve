@@ -11053,9 +11053,9 @@ sealed partial class Proof
             }
             case ILOpCode.Endfinally:
             {
-                if (st.Cleanup is not { } exit || st.Stack.Count != 0)
+                if (st.Cleanup is not { } exit || pc < exit.Start || pc >= exit.End || st.Stack.Count != 0)
                     throw new Unsupported("a finally block without a pending exit");
-                st.Cleanup = null;
+                st.Cleanup = exit.Parent;
                 if (exit.Exception is string exception)
                     ExceptionCheck(st, Cond.False, exception, "throws " + exception, f, pc, createsException: false);
                 else

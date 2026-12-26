@@ -3,7 +3,12 @@ using System.Reflection.Metadata.Ecma335;
 
 // A normal leave resumes at its target. On an exceptional exit, continue
 // unwinding with the memory left by cleanup, unless cleanup itself throws.
-sealed record FinallyExit(int Target, string? Exception = null);
+sealed record FinallyExit(int Start, int End, int Target, string? Exception, FinallyExit? Parent)
+{
+    // If cleanup throws, discard pending exits only for the handlers
+    // that the new exception escapes. A local catch resumes cleanup.
+    public FinallyExit? At(int pc) => Start <= pc && pc < End ? this : Parent?.At(pc);
+}
 
 // A bare rethrow refers to the exception that entered the enclosing handler,
 // even after a different exception has been handled inside it.
@@ -77,12 +82,6 @@ sealed partial class Proof
         if (UsesZeroCore()) throw new Unsupported("native Zero does not run catch handlers");
         if (_loopMethods.Contains(f.Method) || _constructing != 0 || _quiet != 0 || _indices.Count != 0 || _concurrent != null)
             throw new Unsupported("try blocks in " + f.Method.Key);
-        // A try inside cleanup could suspend a pending leave or exception.
-        // Keep a single pending exit per frame until that stack is modeled.
-        foreach (var r in regions)
-            if (r.Kind == ExceptionRegionKind.Finally && regions.Any(child =>
-                child.TryOffset >= r.HandlerOffset && child.TryOffset < r.HandlerOffset + r.HandlerLength))
-                throw new Unsupported("a try inside a finally block");
         // Stable ordering preserves clause order for the same protected range.
         return regions.OrderBy(r => r.TryLength).Select(r => new Handler(r, r.Kind switch
         {
@@ -97,7 +96,9 @@ sealed partial class Proof
     // itself protected by any outer try, so repeat there for a nested exit.
     static void ResumeLeave(Frame f, State st, int pc, int target)
     {
-        if (st.Cleanup != null) throw new Unsupported("leave from a finally block");
+        var parent = st.Cleanup;
+        if (parent != null && parent.At(target) != parent)
+            throw new Unsupported("leave from a finally block");
         int length = int.MaxValue;
         st.Pc = target;
         foreach (var r in f.Regions)
@@ -106,7 +107,7 @@ sealed partial class Proof
                 || pc < r.TryOffset || pc >= r.TryOffset + r.TryLength
                 || target >= r.TryOffset && target < r.TryOffset + r.TryLength) continue;
             length = r.TryLength;
-            st.Cleanup = new(target);
+            st.Cleanup = new(r.HandlerOffset, r.HandlerOffset + r.HandlerLength, target, null, parent);
             st.Pc = r.HandlerOffset;
         }
         st.Caught = st.Caught?.At(st.Pc);
@@ -156,15 +157,17 @@ sealed partial class Proof
                 // Unwind the evaluation stack, retaining the handler's arguments
                 // and locals but the memory as it was at the throwing operation.
                 caught.Mem = st.Mem;
+                caught.Caught = caught.Caught?.At(caught.Pc);
+                caught.Cleanup = caught.Cleanup?.At(caught.Pc);
                 if (region.Kind == ExceptionRegionKind.Finally)
                 {
                     caught.Stack.Clear();
-                    caught.Cleanup = new(-1, exception);
+                    caught.Cleanup = new(caught.Pc, caught.Pc + region.HandlerLength, -1, exception, caught.Cleanup);
                 }
                 else
                 {
                     caught.Stack = [new Val("caught", 0, null, Bool: Cond.True) { CaughtType = exception }];
-                    caught.Caught = new(exception, caught.Pc, caught.Pc + region.HandlerLength, caught.Caught?.At(caught.Pc));
+                    caught.Caught = new(exception, caught.Pc, caught.Pc + region.HandlerLength, caught.Caught);
                 }
                 site.Resume(caught);
                 st.Path = _s.And(st.Path, valid);
