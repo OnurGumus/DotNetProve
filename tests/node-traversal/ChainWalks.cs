@@ -136,3 +136,61 @@ public static class ChainWalks
         return Prove.SameNodes(Thirds(head), old.Where((p, i) => p.Next != null && i % 3 == 0));
     }
 }
+
+public static class ChainPartitions
+{
+    static Item? Unchanged(Item? head) => head;
+
+    [Prove, NoThrow]
+    static bool SplitAtThird(Item? head)
+    {
+        Prove.Assume(Prove.Acyclic(head, nameof(Item.Next)));
+        var old = Prove.Nodes(head);
+        int cut = old.Count() / 3;
+        return Prove.SameNodes(Unchanged(head), old.Take(cut).Concat(old.Skip(cut)));
+    }
+
+    // All sampled lengths pass. At length 12 the two cuts no longer agree.
+    [ProveFails("wrong successor or non-null tail")]
+    static bool MismatchedCuts(Item? head)
+    {
+        Prove.Assume(Prove.Acyclic(head, nameof(Item.Next)));
+        var old = Prove.Nodes(head);
+        return Prove.SameNodes(Unchanged(head), old.Take(1).Concat(old.Skip(1).Skip(old.Count() / 12)));
+    }
+
+    static Item? Group(Item? head)
+    {
+        if (head == null) return null;
+        var left = head;
+        var second = head.Next;
+        var right = second;
+        while (right?.Next != null)
+        {
+            left.Next = right.Next;
+            left = left.Next;
+            right.Next = left.Next;
+            right = right.Next;
+        }
+        left.Next = second;
+        return head;
+    }
+
+    [Prove, NoThrow]
+    static bool BothGroups(Item? head)
+    {
+        Prove.Assume(Prove.Acyclic(head, nameof(Item.Next)));
+        var old = Prove.Nodes(head);
+        var first = old.Where((_, i) => i % 2 == 0);
+        return Prove.SameNodes(Group(head), first.Concat(old.Where((_, i) => i % 2 == 1)));
+    }
+
+    [ProveFails("chain of length 2")]
+    static bool WrongGroupOrder(Item? head)
+    {
+        Prove.Assume(Prove.Acyclic(head, nameof(Item.Next)));
+        var old = Prove.Nodes(head);
+        var first = old.Where((_, i) => i % 2 == 1);
+        return Prove.SameNodes(Group(head), first.Concat(old.Where((_, i) => i % 2 == 0)));
+    }
+}

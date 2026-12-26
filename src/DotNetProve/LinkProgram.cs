@@ -165,6 +165,7 @@ sealed partial class Proof
                     else switch (x.Code)
                     {
                         case Ldarg_0 when instance && (extend == null || treeQuery): st.Stack.Add(Receiver); break;
+                        case Nop: break; // F# can branch to a nop at the loop test.
                         case Ldnull: st.Stack.Add(nullId); break;
                         case Ldc_i4_0 or Ldc_i4_1 when booleanQuery:
                             st.Stack.Add(Smt.Const(x.Code == Ldc_i4_0 ? 0UL : 1UL, 32));

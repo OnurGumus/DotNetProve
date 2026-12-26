@@ -4,6 +4,32 @@ What should change in DotNetProve when a correct solution passes its tests
 but the proof stops? Keep the smallest example that separates the working
 part from the missing operation.
 
+## From membership to a returned node
+
+**Resolved in the checkout** · [700. Search in a Binary Search Tree](proof-steps.md#search-in-a-binary-search-tree)
+
+A method that always returns the original root on a successful search
+gets every yes-or-no question right. Search for 0 in a tree with root
+−1 and right child 0. The caller needs the child. The
+[regression test](../../tests/csharp/TreeLookups.cs) catches the wrong
+object. A [read-only descent](../topics/binary-trees.md#searching-and-inserting-keys)
+can now check both the returned key and absence on a null result.
+
+## F# searches and conditional counts
+
+**Resolved in the checkout** · [2095. Delete the Middle Node](proof-steps.md#delete-the-middle-node-of-a-linked-list)
+and [215. Kth Largest Element](proof-steps.md#kth-largest-element-in-an-array)
+
+For read-only list walks, compare the cursor with an element of the node
+snapshot using `obj.ReferenceEquals`. The prover follows branch targets
+even when the compiler put a `nop` there. For a conditional increment,
+the two branches may rejoin just before the cursor advances. The prover
+checks both paths against the count recurrence.
+
+[Two failing variants](../../tests/fsharp/ScanIdentity.fs) illustrate why
+the details matter. Picking the earlier middle fails on a two-node list.
+Changing a strict threshold to an inclusive one fails on a single tie.
+
 ## String construction
 
 **Resolved in the checkout** · [1768. Merge Strings Alternately](merge-strings-alternately.md#reproduce-the-result)

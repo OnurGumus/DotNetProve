@@ -329,6 +329,10 @@ sealed partial class Proof
             };
             if (!correctSet) throw BadNodeSpec();
         }
+        else if (claim is KeyLookup)
+        {
+            if (!orderedKeys || !keyed || formula.Keys != KeyOperation.Lookup || method.M != m) throw BadNodeSpec();
+        }
         else if (keyed && !predicate || pair && !shared) throw BadNodeSpec();
         else if (predicate || shared)
         {
@@ -444,6 +448,7 @@ sealed partial class Proof
             if (keys is not [var key] || nm.R.GetFieldDefinition(key).Attributes.HasFlag(FieldAttributes.Static) ||
                 nm.R.GetFieldDefinition(key).DecodeSignature(new TypeText(nm), null) != "Int32")
                 throw new Unsupported("ordering requires an Int32 instance field");
+            if (claim is KeyLookup found && found.Field != MetadataTokens.GetToken(key)) throw BadNodeSpec();
             if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
             else if (groups != null) program.VerifyStableGroups(node, MetadataTokens.GetToken(key), groups);
             else if (formula.Keys == KeyOperation.Preserve) program.VerifyKeyPreservation(FieldToken(right!));

@@ -9,6 +9,8 @@ sealed partial class Proof
     abstract record ChainOrder : NodeValue;
     sealed record ChainImage(int Input, int Skip = 0, bool Reverse = false) : ChainOrder;
     sealed record ChainJoin(ChainOrder Left, ChainOrder Right) : ChainOrder;
+    // Counted from the original snapshot, even when applied to a shorter projection.
+    sealed record ChainFraction(ChainOrder Source, int Divisor, bool Keep) : ChainOrder;
     sealed record ChainSlice(ChainOrder Source, int Count, bool Keep, bool End) : ChainOrder;
     sealed record ChainReverse(ChainOrder Source) : ChainOrder;
     // Count on a proof snapshot denotes its mathematical length. Keep
@@ -45,6 +47,9 @@ sealed partial class Proof
                 return image with { Reverse = !image.Reverse };
             case (Linq + "Reverse" + unary, [ChainOrder source]):
                 return new ChainReverse(source);
+            case (Linq + "Skip" + count or Linq + "Take" + count,
+                [ChainOrder source, ChainIndex(ChainImage(0, 0, false), 0, var divisor)]) when domain == NodeDomain.Chain:
+                return new ChainFraction(source, divisor, key == Linq + "Take" + count);
             case (Linq + "Skip" + count,
                 [ChainImage { Reverse: false } image, NodeNumber { Value: >= 0 } n])
                 when n.Value <= int.MaxValue - image.Skip:

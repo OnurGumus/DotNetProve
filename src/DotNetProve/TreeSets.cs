@@ -245,6 +245,27 @@ sealed partial class Proof
             Check(st.Guard, Eq(S.FromCond(actual), S.FromCond(expected)), st.ReturnedAt, "wrong tree key set");
         }
 
+        void CheckQueryResult(Path path, Cond expected, Val requested)
+        {
+            if (keyOperation != KeyOperation.Lookup)
+            {
+                CheckOrder([path], expected);
+                return;
+            }
+            // The method cannot allocate or modify nodes. On a strictly
+            // ordered tree the matching key identifies a unique input object.
+            var id = path.Result!;
+            if (id == Nil)
+                Check(path.Guard, S.Not(expected), path.ReturnedAt, "missing tree key");
+            else
+            {
+                if (example == null && id != root)
+                    throw new Unsupported("return the current tree cursor on a hit");
+                Check(path.Guard, S.And(expected, Eq(path.Keys!.Read(id), requested)),
+                    path.ReturnedAt, "wrong tree node");
+            }
+        }
+
         // The loop may stop early or move to either child. Its compiled
         // branches must preserve membership of the same requested key.
         // Check the step on an arbitrary subtree, without entry-only facts.
@@ -253,7 +274,7 @@ sealed partial class Proof
             Cond expected = negate ? S.Not(contains) : contains;
             foreach (var start in WalkEntry(entry.Copy(entry.Guard), TreeSetOp))
             {
-                if (start.Result != null) CheckOrder([start], expected);
+                if (start.Result != null) CheckQueryResult(start, expected, treeProbe);
                 else Check(start.Guard, S.And(Eq(start.Get(cursor), root), Eq(start.Get(Second), treeProbe)),
                     test, "tree query must start at the root with the requested key");
             }
@@ -263,7 +284,7 @@ sealed partial class Proof
             {
                 if (step.Result != null)
                 {
-                    CheckOrder([step], expected);
+                    CheckQueryResult(step, expected, treeProbe);
                     continue;
                 }
                 var next = step.Get(cursor);
@@ -286,7 +307,9 @@ sealed partial class Proof
             keyOperation = operation;
             rightLink = other;
             keyField = key;
-            booleanQuery = operation == KeyOperation.Contains;
+            booleanQuery = operation is KeyOperation.Contains or KeyOperation.Lookup;
+            if (operation == KeyOperation.Lookup && code.Any(SelfCall))
+                throw new Unsupported("node-returning tree queries require an iterative descent");
             recursive = !booleanQuery || code.Any(SelfCall);
             if (booleanQuery)
             {

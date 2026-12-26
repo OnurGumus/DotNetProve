@@ -765,6 +765,14 @@ smaller subtree that contains the requested key exactly when the current
 tree does. A branch can discard the right subtree when the key is smaller
 than the root because all keys on the right are greater than the root.
 
+If search returns a node, keep the membership check before the call.
+The [C# proof](../../examples/algorithms/SearchBST/Proof.cs) ends with
+`result == null ? !present : present && result.val == key`.
+The [F# proof](../../examples/algorithms/SearchBST/Proof.fs) uses
+`obj.ReferenceEquals(result, null)` for the same case split. A successful
+search returns the current cursor. The tree has strictly increasing keys,
+so no other input node can match.
+
 For insertion, the prover checks the empty tree first. A fresh leaf starts
 with null children and a zero key. The prover follows the assignments in
 the object initializer. For a nonempty tree, induction lets each recursive

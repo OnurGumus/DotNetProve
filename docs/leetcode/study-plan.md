@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**27 proved · 48 without a walkthrough**
+**34 proved · 20 partial · 21 without a walkthrough**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -58,75 +58,75 @@ A dash means this collection has no recorded attempt yet. [How to read a verdict
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | — |
-| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | — |
-| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | — |
+| [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Partial](proof-steps.md#asteroid-collision) |
+| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Partial](proof-steps.md#decode-string) |
 
 ## Queue
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | — |
-| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | — |
+| [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Proved](proof-steps.md#number-of-recent-calls) |
+| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Partial](proof-steps.md#dota2-senate) |
 
 ## Linked List
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | — |
-| [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | — |
+| [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | [Proved](proof-steps.md#delete-the-middle-node-of-a-linked-list) |
+| [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | [Proved](proof-steps.md#odd-even-linked-list) |
 | [206](https://leetcode.com/problems/reverse-linked-list/) | Reverse the chain using exactly the original nodes | [Proved](reverse-linked-list.md) |
-| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | — |
+| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Partial](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
 
 ## Binary Tree - DFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | — |
-| [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | — |
-| [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | — |
-| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | — |
-| [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | — |
-| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | — |
+| [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | [Partial](proof-steps.md#maximum-depth-of-binary-tree) |
+| [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | [Partial](proof-steps.md#leaf-similar-trees) |
+| [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | [Partial](proof-steps.md#count-good-nodes-in-binary-tree) |
+| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | [Partial](proof-steps.md#path-sum-iii) |
+| [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | [Partial](proof-steps.md#longest-zigzag-path-in-a-binary-tree) |
+| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | [Partial](proof-steps.md#lowest-common-ancestor-of-a-binary-tree) |
 
 ## Binary Tree - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | — |
-| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | — |
+| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Partial](proof-steps.md#binary-tree-right-side-view) |
+| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Partial](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
 
 ## Binary Search Tree
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [700](https://leetcode.com/problems/search-in-a-binary-search-tree/) | Return the subtree rooted at the requested key | — |
+| [700](https://leetcode.com/problems/search-in-a-binary-search-tree/) | Return the subtree rooted at the requested key | [Proved](proof-steps.md#search-in-a-binary-search-tree) |
 | [450](https://leetcode.com/problems/delete-node-in-a-bst/) | Delete one key and keep the remaining keys in search order | [Proved](delete-node-in-a-bst.md) |
 
 ## Graphs - DFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | — |
-| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | — |
-| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | — |
-| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | — |
+| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Partial](proof-steps.md#keys-and-rooms) |
+| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Partial](proof-steps.md#number-of-provinces) |
+| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Partial](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
+| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Partial](proof-steps.md#evaluate-division) |
 
 ## Graphs - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | — |
-| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | — |
+| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | [Partial](proof-steps.md#nearest-exit-from-entrance-in-maze) |
+| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | [Partial](proof-steps.md#rotting-oranges) |
 
 ## Heap / Priority Queue
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | — |
-| [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | — |
-| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | — |
-| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | — |
+| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
+| [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
+| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Partial](proof-steps.md#maximum-subsequence-score) |
+| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Partial](proof-steps.md#total-cost-to-hire-k-workers) |
 
 ## Binary Search
 

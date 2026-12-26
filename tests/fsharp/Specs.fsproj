@@ -62,5 +62,6 @@
     <Compile Include="GroupReferences.fs" />
     <Compile Include="RowIdentity.fs" />
     <Compile Include="RecordBuilders.fs" />
+    <Compile Include="ScanIdentity.fs" />
   </ItemGroup>
 </Project>

@@ -60,7 +60,9 @@ The expected sequence can combine these LINQ operations on the same input
 snapshot: `Take`, `Skip`, `TakeLast`, `SkipLast`, `Reverse` and `Concat`. For
 example, `old.TakeLast(1).Concat(old.SkipLast(1))`.
 
-- Counts must be nonnegative `int` constants.
+- Counts can be nonnegative `int` constants. For `Take` and `Skip`, you
+  can also use the original snapshot's `Count()` or divide that length
+  by a positive integer constant, as in `old.Take(old.Count() / 2)`.
 - Each node may occur at most once in the result.
 - The [segment checker](../topics/linked-lists.md#reordering-chain-segments)
   limits the expanded expression to 128 nodes after simplification. This limit
@@ -70,7 +72,9 @@ A separate [indexed filter](../topics/linked-lists.md#short-prefixes-and-regular
 can use `old.Where((_, i) => i % step == offset)` directly on the input
 snapshot. Use a noncapturing lambda, a positive integer constant for
 `step`, and a constant from zero through `step - 1` for `offset`.
-Indices start at zero and are mathematical integers in the proof.
+You can join two such filters with `Concat` when the step is the same
+and the offsets differ. Indices and lengths are mathematical integers
+in the proof. Indices start at zero.
 This describes a sequence of identities. It gives no overflow guarantee
 for an executable LINQ iterator.
 
@@ -118,6 +122,7 @@ the selected field. The method must have one of these forms:
 | One loop | The loop is guarded by a cursor that isn't null. |
 | Counted prefix | The prover executes a short loop with a concrete signed integer counter and an arbitrary chain length. It supports integer literals, addition within range and signed comparisons. If any path remains open after 32 loop blocks across all paths, the check skips. |
 | Indexed filter | The cursor starts at the first selected node, advances by the specified step and maintains the final links of earlier selected nodes. Links outside that processed selection stay unchanged. |
+| Two joined indexed filters | Moving cursors advance by the common step. Earlier selected nodes have their final links. The exit must also establish the link between groups. |
 | Reverse a suffix and rejoin a prefix | Start with unchanged links and a null previous node. Each iteration reverses one link and advances the cursor to its original successor. The exit must establish the requested node order. |
 | One read-only loop, then link edits | For expected sequences that combine segments. The prover must establish each cursor's stride and that each dereference is safe. |
 | Recursion | One direct self-call per path, on a strict suffix, before any link writes. The result must be a permutation of the whole input. Sufficient stack space is assumed. |
@@ -578,6 +583,7 @@ calling the method on the original root and key.
 | Operation | Spec | Supported implementation |
 | --- | --- | --- |
 | Search | Compare the Boolean result with the snapshot's `Contains(key)` computed before the call. | A read-only loop can return early or move its cursor to a child. It must preserve the requested key and membership. |
+| Node lookup | Compute `present` with the snapshot's `Contains(key)`. Check [the null and non-null cases](../../examples/algorithms/SearchBST/Proof.cs). | An iterative read-only descent returns the matching cursor or null. Use the same key field for ordering, snapshot and result. |
 | Insert | Call `Add(key)` on the snapshot before insertion. | Recurse on original children. Allocate leaves using an empty parameterless constructor and assign the key. |
 | Remove | Call `Remove(key)` on the snapshot before deletion. | Recurse on children or earlier results. A loop may follow one child field to a minimum or maximum. |
 

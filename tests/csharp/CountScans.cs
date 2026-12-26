@@ -72,4 +72,31 @@ static class CountScans
         if (a == null) return true;
         return CountAbove(a, limit) == a.Count(x => x > limit);
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool ScanInInvariant(int[] a, int limit)
+    {
+        int n = a.Count(x => x > limit);
+        for (int i = 0; i < a.Length; i++)
+        {
+            Prove.Invariant(CountAbove(a, limit) == n);
+        }
+        return CountAbove(a, limit) == n;
+    }
+
+    static int ClearFirst(int[] a)
+    {
+        if (a.Length != 0) a[0] = 0;
+        return 0;
+    }
+
+    [ProveFails("skipped: loop annotations must come first and be read-only")]
+    static bool RejectWritingScan(int[] a)
+    {
+        for (int i = 0; i < a.Length; i++)
+        {
+            Prove.Invariant(ClearFirst(a) == 0);
+        }
+        return true;
+    }
 }

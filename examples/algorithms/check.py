@@ -32,11 +32,16 @@ def verify(project, assembly, widths, *options, method=None):
     checks = report['checks']
     methods = [method] if method else proof_methods(project)
     expected = {(m, w) for m in methods for w in widths}
-    actual = {(c['method'], c['width']) for c in checks}
+    # A stateful spec can also trigger a verification of its input type's
+    # constructor. Require both widths of the named method exactly once.
+    # Every extra constructor still has to prove without diagnostics.
+    named = [c for c in checks if not (method and c['method'] == '.ctor' and
+             c['signature'].startswith(f'LeetCode.{project.name}.'))]
+    actual = {(c['method'], c['width']) for c in named}
     missing = expected - actual
     failures = [c for c in checks if c['status'] != 'proved' or c['diagnostics'] or c['expectedFailure']]
     if result.returncode or report.get('error') or not methods or missing or failures or (
-            method and (actual != expected or len(checks) != len(expected))):
+            method and (actual != expected or len(named) != len(expected))):
         raise SystemExit(f'{project.name} failed, missing {missing}\n{result.stdout}')
     print(f'{project.name} proved at {", ".join(map(str, widths))} bits — {", ".join(methods)}', flush=True)
 
@@ -104,6 +109,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('examples', nargs='*', help='Project names, defaulting to all .NET or the five Zero examples')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--leetcode', action='store_true', help='Run and prove the C# LeetCode examples')
     mode.add_argument('--fsharp', action='store_true', help='Run and prove the F# LeetCode examples')
     mode.add_argument('--zero', action='store_true', help='Run natively and prove with Zero C#')
     mode.add_argument('--zero-proof', action='store_true', help='Only check the Zero C# proofs')
@@ -111,11 +117,11 @@ if __name__ == '__main__':
     zero = args.zero or args.zero_proof
     names = args.examples or (['TwoSum', 'MergeSortedArray', 'RemoveDuplicates', 'NumberOfIslands', 'Trie']
                               if zero else sorted(projects))
-    if args.fsharp:
+    if args.fsharp or args.leetcode:
         available = {n for n, p in projects.items() if (p / 'Solution.fs').exists() or (p / 'Proof.fs').exists()}
         names = args.examples or sorted(available)
         if not names or set(names) - available:
-            parser.error('Available F# examples — ' + ', '.join(sorted(available)))
+            parser.error('Available LeetCode examples — ' + ', '.join(sorted(available)))
     if not projects or set(names) - projects.keys():
         parser.error('Available projects — ' + ', '.join(sorted(projects)))
     build(root / 'src/DotNetProve', 'Release')

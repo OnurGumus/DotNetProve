@@ -279,7 +279,13 @@ static bool JoinTailAndPrefix(CellNode? head)
 For A, B, C, `TakeLast(1)` is C and `SkipLast(1)` is A, B. Joined, they give
 C, A, B. The spec also covers an empty list and a list with one node.
 
-Would this spec notice a method that moves the **first** node to the **back**?
+A cut can also depend on the length of the original snapshot. For
+[deleting the middle node](../leetcode/proof-steps.md#delete-the-middle-node-of-a-linked-list),
+set `m = old.Count() / 2`. The sequence
+`old.Take(m).Concat(old.Skip(m).Skip(1))` removes just the node at index
+`m`. On A, B, C, D this gives A, B, D.
+
+Would the rotation spec notice a method that moves the **first** node to the **back**?
 On two nodes, both methods turn A, B into B, A, so a two-node example can't tell
 them apart. On three nodes, moving the first node to the back gives B, C, A
 instead of C, A, B, and the check fails:
@@ -356,6 +362,12 @@ these facts. At the end the last retained node must point to null.
 See the [implementations](../../examples/algorithms/Transfer/Algorithms.cs),
 [tests with other counts and offsets](../../tests/node-traversal/ChainWalks.cs)
 and [supported loop forms](../reference/linked-structures.md#supported-implementations).
+
+To [group odd positions before even ones](../leetcode/proof-steps.md#odd-even-linked-list),
+take both filters from the original snapshot. If the input is A, B, C, D,
+then `odd.Concat(even)` describes A, C, B, D. Following links from the
+returned head checks the join from C to B as well as the order within
+each group.
 
 ### Selecting a node by position
 

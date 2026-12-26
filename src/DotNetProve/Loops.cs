@@ -210,7 +210,8 @@ sealed partial class Proof
                         }
                         part = x.End;
                     }
-                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !ReadOnlyLoopExpression(m, x))
+                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !ReadOnlyLoopExpression(m, x) &&
+                        !(x.Code == ILOpCode.Call && ReadOnlyArrayScan(m, x)))
                         throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
                     continue;
                 }
@@ -357,6 +358,24 @@ sealed partial class Proof
         return load.LoadsLocal && load.Local == store.Local
             && BlockRules.TestEdge((int)branch.Code, branch.Target, branch.End, loop.Header, loop.Exit)
             && !code.Any(x => ControlFlow.ObservesTestLocal(x.Pc, x.Target, x.Local == store.Local, store.Pc, load.Pc, branch.Pc));
+    }
+
+    // A direct call to a leaf scan is safe to re-evaluate inside a
+    // loop annotation. Execution still proves its bounds and termination.
+    bool ReadOnlyArrayScan(Module m, Instruction ins)
+    {
+        var call = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
+        if (call.HasThis || call.Sig.ReturnType != "Int32" || call.Def is not { } fn ||
+            fn.M != m || !call.Sig.ParameterTypes.Contains("Int32[]") || !DirectHelper(call)) return false;
+        var method = m.R.GetMethodDefinition(fn.H);
+        if (m.R.GetTypeDefinition(method.GetDeclaringType()).GetMethods().Any(h =>
+            m.R.GetString(m.R.GetMethodDefinition(h).Name) == ".cctor")) return false;
+        var body = m.Pe.GetMethodBody(method.RelativeVirtualAddress);
+        return body.ExceptionRegions.IsEmpty &&
+            Instructions(new Frame { Method = fn, Il = body.GetILReader() }, false) is { } code &&
+            code.All(x => x.Argument >= 0 || x.LoadsLocal || x.StoresLocal || x.Code.IsBranch() ||
+                IntLiteral(x) != null || x.Code is ILOpCode.Ret or ILOpCode.Nop or ILOpCode.Ldelem_i4
+                    or ILOpCode.Ldlen or ILOpCode.Conv_i4 or ILOpCode.Add or ILOpCode.Add_ovf);
     }
 
     // Explicit loops execute these expressions through Step, which checks

@@ -23,9 +23,34 @@ sealed partial class Proof
     sealed record NodeNegation(NodeValue Operand) : NodeValue;
 
     enum NodeDomain { Chain, SharedChains, DisjointChains, Tree, TreeKeys, Forest }
-    enum KeyOperation { None, Contains, Add, Remove, Preserve }
+    sealed record KeyLookup(int Field) : NodeValue;
+    enum KeyOperation { None, Contains, Add, Remove, Preserve, Lookup }
     sealed record NodeFormula(Callee Target, MethodRef? Constructor, NodeValue Claim, string? OrderedBy,
         KeyOperation Keys);
+
+    // result == null ? !present : present && result.key == requested
+    // C# places the non-null case first. F# places it after the null case.
+    static KeyLookup ReadKeyLookup(List<Instruction> tail, Dictionary<int, NodeValue> locals)
+    {
+        if (tail.Count != 16 || !tail[0].StoresLocal || !tail[1].LoadsLocal ||
+            tail[0].Local != tail[1].Local) throw BadNodeSpec();
+        int result = tail[0].Local;
+        bool nullFirst = tail[2].Code is Brtrue or Brtrue_s;
+        if (!nullFirst && tail[2].Code is not (Brfalse or Brfalse_s)) throw BadNodeSpec();
+        int miss = nullFirst ? 3 : 12, hit = nullFirst ? 7 : 3;
+        bool Present(Instruction x) => x.LoadsLocal && x.Local != result &&
+            locals.GetValueOrDefault(x.Local) is PredicateInput;
+        if (tail[2].Target != tail[nullFirst ? hit : miss].Pc ||
+            !Present(tail[miss]) || tail[miss + 1].Code != Ldc_i4_0 ||
+            tail[miss + 2].Code != Ceq || tail[miss + 3].Code != Ret ||
+            !Present(tail[hit]) || tail[hit + 1].Code is not (Brfalse or Brfalse_s) ||
+            tail[hit + 1].Target != tail[hit + 7].Pc ||
+            !tail[hit + 2].LoadsLocal || tail[hit + 2].Local != result ||
+            tail[hit + 3].Code != Ldfld || tail[hit + 4].Argument != 1 ||
+            tail[hit + 5].Code != Ceq || tail[hit + 6].Code != Ret ||
+            tail[hit + 7].Code != Ldc_i4_0 || tail[hit + 8].Code != Ret) throw BadNodeSpec();
+        return new(tail[hit + 3].Operand);
+    }
 
     static Unsupported BadNodeSpec() =>
         new("expected a node snapshot, one transformation and a comparison in a standalone spec");
@@ -108,6 +133,15 @@ sealed partial class Proof
             var args = new NodeValue[op.Sig.ParameterTypes.Length + (op.HasThis ? 1 : 0)];
             for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
 
+            // F# emits a call for reference identity where C# emits ceq.
+            // Restrict this to a node result and a node snapshot lookup.
+            if (chain && !op.HasThis && op.Key == "System.Object::ReferenceEquals(Object,Object)Boolean" &&
+                args is [NodeResult, ChainLookup] or [ChainLookup, NodeResult])
+            {
+                RequireFrameworkMember(op);
+                stack.Push(new NodeEquality(args[0], args[1]));
+                return;
+            }
             if (capture != null && !op.HasThis && op.ReferencedAssembly == "System.Linq")
             {
                 if (op.Key == ArraySnapshot && op.MethodArgs is [var item] && item == node &&
@@ -180,6 +214,14 @@ sealed partial class Proof
 
         while (pos < code.Count)
         {
+            if (keyed && keys == KeyOperation.Contains && transform?.Sig.ReturnType == node &&
+                stack.Count == 1 && stack.Peek() is NodeResult && order == null)
+            {
+                // Read the whole postcondition, including both arms and all branch
+                // targets. The input set must have been captured before the call.
+                var lookup = ReadKeyLookup(code.GetRange(pos, code.Count - pos), locals);
+                return new(transform, ctor, lookup, null, KeyOperation.Lookup);
+            }
             var x = Take();
             if (x.Argument >= 0) stack.Push(new NodeInput(x.Argument));
             else if (x.StoresLocal) locals[x.Local] = Pop();
@@ -197,9 +239,10 @@ sealed partial class Proof
                 case Ldftn when capture != null && ReferenceEquals(Pop(), capture):
                     stack.Push(ReadSelector(m, node, capture, x, Take()));
                     break;
+                case Ldnull when m.IsFSharp && domain == NodeDomain.Chain:
                 case Ldsfld when domain == NodeDomain.Chain:
                     if (Pop() is not ChainImage(0, 0, false)) throw BadNodeSpec();
-                    pos--; // Read the entire initializer, including this cache load.
+                    pos--; // Read the entire initializer, including the target load.
                     stack.Push(ReadStride(ReadNodePredicate(spec, node, code, ref pos, indexed: true)));
                     break;
                 case Ldstr: stack.Push(new NodeName(Name(x))); break;

@@ -16,6 +16,14 @@ ok   WrongResidue (nint 32): fails, as it must: chain of length 1: wrong node id
 ok   WrongResidue (nint 64): fails, as it must: chain of length 1: wrong node identity or order at ChainWalks::Seconds IL_0038
 ok   PredicateReadsNode (nint 32): skipped, as it must: expected a snapshot index modulo a positive constant compared with a residue
 ok   PredicateReadsNode (nint 64): skipped, as it must: expected a snapshot index modulo a positive constant compared with a residue
+ok   SplitAtThird (nint 32): proved
+ok   SplitAtThird (nint 64): proved
+ok   MismatchedCuts (nint 32): fails, as it must: wrong successor or non-null tail at ChainPartitions::Unchanged IL_0001
+ok   MismatchedCuts (nint 64): fails, as it must: wrong successor or non-null tail at ChainPartitions::Unchanged IL_0001
+ok   BothGroups (nint 32): proved
+ok   BothGroups (nint 64): proved
+ok   WrongGroupOrder (nint 32): fails, as it must: chain of length 2: wrong node identity or order at ChainPartitions::Group IL_004e
+ok   WrongGroupOrder (nint 64): fails, as it must: chain of length 2: wrong node identity or order at ChainPartitions::Group IL_004e
 ok   PreservesTraversal (nint 32): proved
 ok   PreservesTraversal (nint 64): proved
 ok   MissingSibling (nint 32): fails, as it must: preorder [x,x,_,_,x,_,_]: wrong node identity or preorder at TraversalChecks::LoseSibling IL_0044
