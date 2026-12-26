@@ -70,6 +70,40 @@ sealed partial class Proof
             || int.TryParse(element.AsSpan(2), out int index) && method.M.NonNullTypeParameter(method.H, index);
     }
 
+    // Project the original bytes onto valid input options. An inconsistent
+    // wrapper becomes None. Every legal input is unchanged for a suitable
+    // option_data, shared with scalar arguments and all other arrays.
+    // Do this before stores and copies so a fresh Some keeps its actual ID.
+    string InputRowMemory(string raw, Slot array)
+    {
+        if (ArrayLayout(array.Elem) is not { } row) return raw;
+        string Bytes(int start, int count)
+        {
+            var parts = Enumerable.Range(start, count).Reverse()
+                .Select(n => $"({raw} (bvadd base_addr (_ bv{n} 64)))");
+            return count == 1 ? parts.Single() : $"(concat {string.Join(" ", parts)})";
+        }
+
+        string original = $"({raw} a)", body = original;
+        foreach (var (_, offset, slot) in row.Fields)
+        {
+            if (slot.Cases is not { OptionElement: string type } cases) continue;
+            int width = cases.Other.Bits;
+            string id = Bytes(offset, 4);
+            string payload = Bytes(offset + cases.OtherAt / 8, width / 8);
+            string data = width == 64 ? payload : $"((_ zero_extend {64 - width}) {payload})";
+            string expected = $"(concat (_ bv{OptionTypeIndex(type)} 32) {data})";
+            string valid = $"(and (bvult tag (_ bv{NewIds} 32)) (= (option_data tag) {expected}))";
+            if (cases.Other.Type == "Boolean")
+                valid = $"(and {valid} (bvule {payload} #x01))";
+            string inTag = $"(bvult (bvsub pos (_ bv{offset} 64)) (_ bv4 64))";
+            body = $"(ite (and {inTag} (let ((tag {id})) (not {valid}))) #x00 {body})";
+        }
+        if (body == original) return raw;
+        return _s.MemFn($"(let ((pos (bvurem a (_ bv{array.ElemBytes} 64)))) " +
+            $"(let ((base_addr (bvsub a pos))) {body}))");
+    }
+
     // Set only the presence byte of each input row. Keep it in memory
     // so stores, copies and joins through any alias still see real bytes.
     // Fresh arrays start in ZeroMem just as they do without annotations.

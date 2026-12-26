@@ -326,3 +326,56 @@ let tupleAllocates (a: int) (b: int) (c: int) =
     let t = order3 a b c
     let (x, _, _) = t
     x <= a
+
+// Wrapper identity is stable across input rows, but equal values can
+// live in distinct wrappers. A later write may store a fresh wrapper.
+type BinRow = { Limit: int option }
+
+[<Prove>]
+let sharedInputLimit (bs: Bin array) =
+    Prove.Assume(bs.Length = 2)
+    not (Object.ReferenceEquals(bs.[0].Limit, bs.[1].Limit)) || bs.[0].Limit = bs.[1].Limit
+
+[<Prove>]
+let sharedClassLimit (rows: BinRow array) (b: Bin) =
+    Prove.Assume(rows.Length = 1)
+    not (Object.ReferenceEquals(rows.[0].Limit, b.Limit)) || rows.[0].Limit = b.Limit
+
+[<Prove>]
+let freshInputLimit (bs: Bin array) (n: int) =
+    Prove.Assume(bs.Length = 1)
+    not (Object.ReferenceEquals(bs.[0].Limit, Some n))
+
+[<Prove>]
+let storeFreshLimit (bs: Bin array) (n: int) =
+    Prove.Assume(bs.Length = 2)
+    let old = bs.[1].Limit
+    let fresh = Some n
+    bs.[0] <- { bs.[0] with Limit = fresh }
+    Object.ReferenceEquals(bs.[0].Limit, fresh) && bs.[0].Limit = Some n &&
+        Object.ReferenceEquals(bs.[1].Limit, old) && not (Object.ReferenceEquals(old, fresh))
+
+[<ProveFails("returns false")>]
+let distinctInputLimits (bs: Bin array) =
+    Prove.Assume(bs.Length = 2 && bs.[0].Limit = Some 7 && bs.[1].Limit = Some 7)
+    Object.ReferenceEquals(bs.[0].Limit, bs.[1].Limit)
+
+[<ProveFails("returns false")>]
+let aliasedInputLimits (bs: Bin array) =
+    Prove.Assume(bs.Length = 2 && bs.[0].Limit = Some 7 && bs.[1].Limit = Some 7)
+    not (Object.ReferenceEquals(bs.[0].Limit, bs.[1].Limit))
+
+[<Prove>]
+let sharedAcrossArrays (left: Bin array) (right: Bin array) (i: int) (j: int) =
+    Prove.Assume(i >= 0 && i < left.Length && j >= 0 && j < right.Length)
+    let a, b = left.[i].Limit, right.[j].Limit
+    not (Object.ReferenceEquals(a, b)) || a = b
+
+[<Struct>]
+type MixedLimits = { First: bool option; Second: int64 option }
+
+[<Prove>]
+let differentLimitTypes (bs: MixedLimits array) =
+    Prove.Assume(bs.Length = 1)
+    let a, b = bs.[0].First, bs.[0].Second
+    a.IsNone || b.IsNone || not (Object.ReferenceEquals(a, b))

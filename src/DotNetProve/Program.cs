@@ -2886,6 +2886,7 @@ sealed partial class Proof
                         : new(first, size, Logical: decimals));
                     // One non-null element contract constrains the common input.
                     string input = _s.FreshMem(first + "_mem");
+                    if (rows) input = InputRowMemory(input, slots[ownerIndex]);
                     if (rows && Enumerable.Range(0, args.Length).Any(k => block[k] == b && RequiresRows(k)))
                         input = NonNullRowMemory(input, slots[ownerIndex].ElemBytes);
                     mem = mem.SetItem(_regions.Count - 1, input);
@@ -2932,6 +2933,7 @@ sealed partial class Proof
                 if (slot.Type == "array")
                     _inputArrays.Add(_regions.Count - 1);
                 string input = _s.FreshMem(name + "_mem");
+                if (slot.Type == "array") input = InputRowMemory(input, slot);
                 if (slot.Type == "array" && RequiresRows(i))
                     input = NonNullRowMemory(input, slot.ElemBytes);
                 mem = mem.SetItem(_regions.Count - 1, input);
@@ -3716,7 +3718,7 @@ sealed partial class Proof
         string shown = $"array #{++_poolArrays}";
         _regions.Add(new(shown, size, Logical: row != null, PreExisting: true, ArrayOf: elem, ArrayLen: len, ElemBytes: elemBytes));
         int region = _regions.Count - 1;
-        string fn = _s.FreshMem(name + "_mem");
+        string fn = InputRowMemory(_s.FreshMem(name + "_mem"), slot);
         _poolMem[region] = fn;
         _spanInputs.Add(new(name, elemBytes, fn, null, elem));
         if (FrameworkRune(slot.Elem)) _runeInputs.Add(name);

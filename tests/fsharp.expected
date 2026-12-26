@@ -702,7 +702,7 @@ ok   allAboveFloorWrong (nint 64): fails, as it must: returns false at StructCon
 ok   elementCorner (nint 64): proved
 ok   allPlacedAbove (nint 64): proved
 ok   binLimits (nint 64): proved
-ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 00 80 80 00 00 00 00 ...]
+ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 80 80 20 00 00 00 00 ...]
 ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
 ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
 ok   parcelHeight (nint 64): proved
@@ -730,6 +730,14 @@ ok   unsignedItems (nint 64): proved
 ok   textItems (nint 64): skipped, as it must: tuple comparison of type String
 ok   tupleAllocates (nint 64): fails, as it must: allocates: new System.Tuple`3 at StructContents::order3 IL_0007 when a = -2147481600 (0x80000800), b = 2143291390 (0x7FC007FE), c = 0 (0x0)
        allocates: new System.Tuple`3 at StructContents::order3 IL_0010 when a = 128 (0x80), b = 126 (0x7E), c = 0 (0x0)
+ok   sharedInputLimit (nint 64): proved
+ok   sharedClassLimit (nint 64): proved
+ok   freshInputLimit (nint 64): proved
+ok   storeFreshLimit (nint 64): proved
+ok   distinctInputLimits (nint 64): fails, as it must: returns false at StructContents::distinctInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 00 80 80 20 07 00 00 00 ...]
+ok   aliasedInputLimits (nint 64): fails, as it must: returns false at StructContents::aliasedInputLimits when bs = 2 items [00 00 00 00 00 00 00 00 80 80 00 00 07 00 00 00 ...]
+ok   sharedAcrossArrays (nint 64): proved
+ok   differentLimitTypes (nint 64): proved
 ok   Untouched (nint 64): skipped, as it must: the struct receiver may be an element of an array argument
 ok   UntouchedByList (nint 64): skipped, as it must: the struct receiver may be an element of a list
 ok   sortsThree (nint 64): proved
