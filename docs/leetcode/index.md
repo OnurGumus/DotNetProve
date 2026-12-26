@@ -1,11 +1,14 @@
 # LeetCode proofs
 
 How do you prove a solution works for every allowed input? Pick a problem from
-[LeetCode 75](study-plan.md), read the C# solution, then run the same check on your machine.
+[LeetCode 75](study-plan.md) and choose C# or F#. Each walkthrough links
+both implementations and their independent proof files.
 
-Each `Solution.cs` uses the same method signatures in the proof and
-the ordinary build. Open `Proof.cs` to see the input assumptions and
-the claim the solution must satisfy.
+For example, compare the [F# House Robber solution](../../examples/algorithms/HouseRobber/Solution.fs)
+with its [F# proof](../../examples/algorithms/HouseRobber/Proof.fs).
+The solution keeps two totals. The proof builds a table so it can check
+any legal selection and reconstruct one that earns the reported payout.
+The [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) checks the same two claims.
 
 Start with [Reverse Linked List](reverse-linked-list.md) for a first proof.
 For a more involved example, [House Robber](house-robber.md) shows how to prove
@@ -61,9 +64,10 @@ on your PATH or in the `Z3` environment variable.
 
 ```sh
 python3 examples/algorithms/check.py ReverseList
+python3 examples/algorithms/check.py --fsharp ReverseList
 ```
 
-Look for both lines among the build messages.
+Look for both lines in each run.
 
 ```text
 Checked identity, order, payloads and null termination on 518 reversals.
@@ -71,10 +75,24 @@ ReverseList proved at 32, 64 bits — ReversesNodes
 ```
 
 The first line comes from `Program.cs` running concrete examples. The second
-comes from DotNetProve checking `Proof.cs` against the compiled solution.
-The two widths refer to the native integer size. C# `int` remains 32 bits in both.
+comes from DotNetProve checking `Proof.cs` or `Proof.fs` against the corresponding
+compiled solution. The widths refer to the native integer size. An `int`
+remains 32 bits in both languages.
 
-To repeat the 27 completed proofs together, pass their project names.
+## Run the F# collection
+
+```sh
+python3 examples/algorithms/check.py --fsharp
+```
+
+The [F# project](../../examples/algorithms/FSharp/LeetCode.fsproj) puts each
+solution in its own namespace. The runner compiles the same `Program.cs`
+against each language, checks that the proof names match, and requires a
+proved verdict for every method at each width. A missing or skipped check fails the run.
+
+## Run the C# collection
+
+To repeat the same 27 problems in C#, pass their project names.
 
 ```sh
 python3 examples/algorithms/check.py MergeAlternately GcdOfStrings KidsWithCandies CanPlaceFlowers \

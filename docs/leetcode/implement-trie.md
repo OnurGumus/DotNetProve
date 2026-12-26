@@ -5,7 +5,7 @@
 After inserting `"carpet"`, what should `Search("car")` return? A trie stores
 a shared path for every prefix, but only some paths end at a complete word.
 
-[Solution](../../examples/algorithms/Trie/Trie.cs) · [Proof](../../examples/algorithms/Trie/Proof.cs) · [Runtime tests](../../examples/algorithms/Trie/Program.cs)
+[C# solution](../../examples/algorithms/Trie/Trie.cs) · [C# proof](../../examples/algorithms/Trie/Proof.cs) · [F# solution](../../examples/algorithms/Trie/Solution.fs) · [F# proof](../../examples/algorithms/Trie/Proof.fs) · [Runtime tests](../../examples/algorithms/Trie/Program.cs)
 
 ## Distinguish a word from a path
 
@@ -47,6 +47,7 @@ fixed call limit. The proof assumes successful allocation.
 
 ```sh
 python3 examples/algorithms/check.py Trie
+python3 examples/algorithms/check.py --fsharp Trie
 ```
 
 ```text

@@ -10,7 +10,7 @@ sealed partial class Proof
         int? DictionaryDestination = null, bool LocalDestination = false, bool ReadOnly = false,
         Action<State>? OnExit = null, Action<LoopFacts>? Replay = null);
 
-    // Optimized C# counted loops. The shape selects
+    // Optimized counted loops. The shape selects
     // candidates only. A write to the bound or counter still has to
     // preserve the range and strictly decrease the remaining distance.
     bool CountedLoop(Frame f, List<Instruction> code, int jump, Instruction back, out int countdown)
@@ -28,8 +28,14 @@ sealed partial class Proof
             countdown = i;
             return true;
         }
-        if (jump < 2 || t < jump + 5 || back.Code is not (Blt or Blt_s) ||
-            IntLiteral(code[jump - 2]) != 0 || !code[jump - 1].StoresLocal || code[jump - 1].Local != i ||
+        // F# often initializes several local counters together. Each
+        // still has to establish its own inferred bounds on entry.
+        int init = jump - 1;
+        if (f.Method.M.IsFSharp)
+            while (init >= 1 && code[init].StoresLocal && code[init].Local != i &&
+                IntLiteral(code[init - 1]) != null) init -= 2;
+        if (init < 1 || t < jump + 5 || back.Code is not (Blt or Blt_s) ||
+            IntLiteral(code[init - 1]) != 0 || !code[init].StoresLocal || code[init].Local != i ||
             !code[t - 4].LoadsLocal || code[t - 4].Local != i || IntLiteral(code[t - 3]) != 1 ||
             code[t - 2].Code is not (Add or Add_ovf) || !code[t - 1].StoresLocal || code[t - 1].Local != i)
             return false;
@@ -61,7 +67,7 @@ sealed partial class Proof
         if (!ProofRules.LoopContext(0, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil)) return null;
         if (f.Root && f.ArgSlots.Any(x => x.Kind == 't') && f.ArgSlots.Contains(ScalarSlot("Int32")))
             _searchBound = SearchBound(f, args);
-        return PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
+        return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
             ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args);
@@ -104,6 +110,7 @@ sealed partial class Proof
             int i = code[t].Local;
             if (t >= code.IndexOf(back)) continue;
             var body = code.GetRange(h, t - h - 4);
+            if (f.Method.M.IsFSharp) TrimFallthrough(body, code[t - 4].Pc);
             var test = code.GetRange(t + 1, code.IndexOf(back) - t - 1);
             var loop = new Loop(back.Target, enter, enter.Target, back.End, -1);
             loop.Body.AddRange(code.GetRange(h, t - h));
@@ -115,7 +122,7 @@ sealed partial class Proof
                 ?? VariableWindow(f, loop, i, body, test)
                 ?? HistogramScan(f, loop, i, body, test) ?? PresenceScan(f, i, body, test)
                 ?? FlagFilter(f, loop, i, body, test) ?? CountScan(loop, i, body, test)
-                ?? FrequencyComparison(i, body, test) ?? FrequencyOwners(loop, i, body, test)
+                ?? FrequencyComparison(loop, i, body, test) ?? FrequencyOwners(loop, i, body, test)
                 ?? RollingScore(f, loop, i, body, test) ?? StableCompaction(loop, i, body, test);
             if (candidate != null && WritesOnlyInt32Locals(f, loop))
                 (loops ??= new())[loop.Cut] = InferReadOnly(loop, candidate);
@@ -242,7 +249,7 @@ sealed partial class Proof
                     x.Target > loop.Test || !code.Any(j => j.Pc == x.Target)) return null;
             }
             else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
-                x.Code is not (Ldelem_i4 or Add or Sub or Add_ovf or Sub_ovf or Div or Shr or Ret
+                x.Code is not (Nop or Ldelem_i4 or Add or Sub or Add_ovf or Sub_ovf or Div or Shr or Ret
                     or Ldlen or Conv_i4 or Dup or And or Or or Xor) &&
                 !((i < t || x.Call == "System.String::get_Length()Int32") && extraBody?.Invoke(x) == true)) return null;
         }
@@ -296,6 +303,8 @@ sealed partial class Proof
                 foreach (var (_, slot) in loop.Modified)
                     _inferredOrderState.Add(facts.Head.Locals[slot].Smt);
             }
+            int flag = loop.GuardSlot;
+            if (flag >= 0) facts.Add(_s.Compare("=", facts.Head.Locals[flag], facts.Entry.Locals[flag]));
             return candidate.Generate(facts);
         }
         return loop with { Inferred = candidate with { Generate = Generate } };

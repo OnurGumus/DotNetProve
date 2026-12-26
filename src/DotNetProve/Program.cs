@@ -3436,7 +3436,7 @@ sealed partial class Proof
         State? previousVisit = null;
         if (_shortInputs && loops != null)
             throw new Unsupported("explicit induction in a short input search");
-        if (!_shortInputs && loops is null && handlers.Length == 0 && !m.IsFSharp && pass is not { BlockOnly: true })
+        if (!_shortInputs && loops is null && handlers.Length == 0 && pass is not { BlockOnly: true })
         {
             using var measurement = _solver.Profile?.Measure(CheckProfile.Phase.LoopInference);
             loops = InferLoops(f, args);
@@ -3613,7 +3613,7 @@ sealed partial class Proof
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
         : CollectionView(type)
         ? new Slot(0, 0, false, 'R') { Type = type }
-        : type is "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
+        : type is "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" or "ProveScores" or "ProveTextWindows" or "ProveIntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
         : (type == RuneEnumerator || OpenName(type) == EnumerableType) && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
         : TrySlotOf(type) ?? (OpenName(type) is IteratorType or "System.IDisposable"
             ? new Slot(0, 0, false, 'I') { Type = type }
@@ -8683,7 +8683,7 @@ sealed partial class Proof
         // Its body runs once for every index: one that writes memory would
         // write it for all of them, which a single run can't stand for.
         RequireReadOnlyPredicate(d.Fn, "a Contract.ForAll whose lambda writes memory", rangePredicate: true);
-        if (!exists && lo.K == 0 && _indices.Count == 0 && d.Target?.Clo != null && !d.Fn.M.IsFSharp)
+        if (!exists && lo.K == 0 && _indices.Count == 0 && d.Target?.Clo != null)
             _prefixPredicates.Add((hi, d));
         return Quantify(lo, hi, st, outer, exists, false, (i, range) => Predicate(d, i, range, st, outer));
     }
@@ -11022,9 +11022,12 @@ sealed partial class Proof
                 Push(_s.Resize(GridLength(array), nativeWidth, false));
                 Next(); return;
             }
+            case ILOpCode.Ldelem when ReferenceEquals(stack[^2], _integerGrid?.Input):
             case ILOpCode.Ldelem_ref when ReferenceEquals(stack[^2], _integerGrid?.Input):
             case ILOpCode.Ldelem_i4 when stack[^2].GridRow != null:
             {
+                if (code == ILOpCode.Ldelem && m.TypeName(MetadataTokens.EntityHandle(r.ReadInt32())) != "Int32[]")
+                    throw new Unsupported("an unexpected grid row type");
                 Val index = Pop(), array = Pop();
                 if (!NotNull(array, "reads a grid cell")) return;
                 Push(ReadGrid(st, f, pc, array, index));
@@ -11119,7 +11122,14 @@ sealed partial class Proof
             case ILOpCode.Stelem_r4: case ILOpCode.Stelem_r8:
             case ILOpCode.Stelem_i: case ILOpCode.Stelem: case ILOpCode.Stelem_ref:
             {
-                Slot? element = code == ILOpCode.Stelem ? TypeSlot(r.ReadInt32()) : null;
+                // F# uses typed stelem for interface arrays. Require the
+                // exact framework element before using the reference store.
+                int token = code == ILOpCode.Stelem ? r.ReadInt32() : 0;
+                if (code == ILOpCode.Stelem && stack[^3].Span is { } rows && IsListArray(rows.Mem) &&
+                    ListArrayElement(m, MetadataTokens.EntityHandle(token)) &&
+                    m.TypeName(MetadataTokens.EntityHandle(token)) == _regions[rows.Mem].ArrayOf)
+                    code = ILOpCode.Stelem_ref;
+                Slot? element = code == ILOpCode.Stelem ? TypeSlot(token) : null;
                 int bytes = IlRules.StoreBytes(op, nativeWidth, element?.Bits ?? 0);
                 Val v = Pop();
                 RefV? at = Element(Pop(), Pop(), "writes");
@@ -12399,7 +12409,7 @@ sealed partial class Proof
                 WindowRange => "Prove/IntWindows",
                 _ => "Prove/Scores"
             };
-            return expected != null && slot.Type == expected ? v : throw new Unsupported("incompatible score source");
+            return expected != null && (slot.Type == expected || slot.Type == expected.Replace("/", "")) ? v : throw new Unsupported("incompatible score source");
         }
         if (slot.Kind == 'I')
             return v.IsNullLiteral || KnownIterator(v) is { } iterator &&
@@ -12737,6 +12747,10 @@ sealed partial class Proof
             return true;
         }
         if (_grid != null && GridMarker(key, st, f, pc)) return true;
+        // F# declares its score marker types at namespace scope.
+        if (method.M.IsFSharp && key.StartsWith("Prove::", StringComparison.Ordinal))
+            key = key.Replace("ProveIntWindows", "Prove/IntWindows").Replace("ProveTextWindows", "Prove/TextWindows")
+                .Replace("ProveScores", "Prove/Scores");
         if (key is WindowsMarker or CountWindowsMarker or IntWindowsMarker or SumWindowsMarker
             or MinScores or MaxScores or MaxWindowCount)
         {

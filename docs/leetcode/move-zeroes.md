@@ -6,7 +6,7 @@ For `[0, 4, 0, -2, 4]`, both copies of `4` must survive. Checking which
 values occur would also accept `[4, 4, -2, 0, 0]`. How can we express the
 order of individual occurrences?
 
-[Solution](../../examples/algorithms/MoveZeroes/Solution.cs) · [Proof](../../examples/algorithms/MoveZeroes/Proof.cs) · [Runtime tests](../../examples/algorithms/MoveZeroes/Program.cs)
+[C# solution](../../examples/algorithms/MoveZeroes/Solution.cs) · [C# proof](../../examples/algorithms/MoveZeroes/Proof.cs) · [F# solution](../../examples/algorithms/MoveZeroes/Solution.fs) · [F# proof](../../examples/algorithms/MoveZeroes/Proof.fs) · [Runtime tests](../../examples/algorithms/MoveZeroes/Program.cs)
 
 ## Keep a gap of zeroes
 
@@ -75,6 +75,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py MoveZeroes
+python3 examples/algorithms/check.py --fsharp MoveZeroes
 ```
 
 ```text

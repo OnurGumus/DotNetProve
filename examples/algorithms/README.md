@@ -1,4 +1,4 @@
-# Proving C# algorithms
+# Proving algorithms in C# and F#
 
 For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
@@ -23,6 +23,23 @@ dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/T
 ```
 
 The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
+
+## F# LeetCode examples
+
+All 27 walkthroughs include a standalone implementation in `Solution.fs` and
+a specification in `Proof.fs`. The [F# project](FSharp/LeetCode.fsproj) includes
+only implementations in Release. In Proof it also compiles the
+[F# annotations](../../annotations/Prove.fs) and the specifications.
+
+```sh
+python3 examples/algorithms/check.py --fsharp HouseRobber
+python3 examples/algorithms/check.py --fsharp
+```
+
+The [runtime project](FSharp/Runtime/Runtime.csproj) runs the original
+`Program.cs` against the F# type under `LeetCode.<project>`. The verifier
+checks the F# assembly independently for each named claim at both widths.
+The runner compares the method list with `Proof.cs` so a missing F# claim fails.
 
 ## Zero C#
 

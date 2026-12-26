@@ -13,6 +13,11 @@ sealed partial class Proof
             down >= 0 || loop.Body is not [var input, { LoadsLocal: true } cursor, { Code: Ldelem_i4 }, ..] ||
             input.Argument != code[t + 1].Argument || f.ArgSlots[input.Argument].Elem != "Int32" ||
             cursor.Local != code[t].Local) return null;
+        return TailThresholds(loop, input, cursor);
+    }
+
+    Inference? TailThresholds(Loop loop, Instruction input, Instruction cursor)
+    {
 
         // The compiler can keep the current element in a local or
         // load it again for each comparison and assignment.
@@ -47,8 +52,10 @@ sealed partial class Proof
             return (slot, up.Value);
         }
         if (Threshold() is not (int single, bool up) || Threshold() is not (int pair, bool same) ||
-            up != same || p + 6 != body.Count || body[p + 1].Code != Ret ||
-            loop.Modified.Count != (item >= 0 ? 4 : 3)) return null;
+            up != same || p + 6 != body.Count ||
+            (loop.GuardSlot < 0 ? body[p + 1].Code != Ret :
+                !body[p + 1].StoresLocal || body[p + 1].Local != loop.GuardSlot) ||
+            loop.Modified.Count != (item >= 0 ? 4 : 3) + (loop.GuardSlot >= 0 ? 1 : 0)) return null;
 
         bool Applicable(State st) => WholeArray(st.Args[input.Argument]) != null &&
             Smt.NullOf(st.Args[input.Argument]).K == false && st.Locals[cursor.Local].K == 0;

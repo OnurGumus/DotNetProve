@@ -6,7 +6,7 @@ For `[1, 1, 0, 0]` with one flip, the best length is 3. The final
 three entries cost two flips. How can an algorithm return the length
 of its final window and still be right?
 
-[Solution](../../examples/algorithms/LongestOnes/Solution.cs) · [Proof](../../examples/algorithms/LongestOnes/Proof.cs) · [Runtime tests](../../examples/algorithms/LongestOnes/Program.cs)
+[C# solution](../../examples/algorithms/LongestOnes/Solution.cs) · [C# proof](../../examples/algorithms/LongestOnes/Proof.cs) · [F# solution](../../examples/algorithms/LongestOnes/Solution.fs) · [F# proof](../../examples/algorithms/LongestOnes/Proof.fs) · [Runtime tests](../../examples/algorithms/LongestOnes/Program.cs)
 
 ## Keep the record length
 
@@ -72,6 +72,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py LongestOnes
+python3 examples/algorithms/check.py --fsharp LongestOnes
 ```
 
 ```text

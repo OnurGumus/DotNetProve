@@ -642,7 +642,32 @@ contents, as long as its invariants allow them.
 
 ## F# loop annotations
 
-The F# example above uses `while`. You can also annotate loops over inclusive
+An optimized F# `while` loop can use the same counted-loop inference as C#.
+For example, [Kids With Candies](../../examples/algorithms/KidsWithCandies/Solution.fs)
+fills one slot per iteration after computing the original maximum `most`.
+
+```fsharp
+let flags (candies: int[]) (extra: int) (most: int) =
+    let result = Array.zeroCreate<bool> candies.Length
+    let mutable i = 0
+    while i < candies.Length do
+        result[i] <- candies[i] + extra >= most
+        i <- i + 1
+    result
+```
+
+The [proof](../../examples/algorithms/KidsWithCandies/Proof.fs) describes the
+whole output. The prover proposes the property for the prefix already written
+and checks that each assignment preserves it. When a loop also has a search
+flag, as in [Increasing Triplet](../../examples/algorithms/IncreasingTriplet/Solution.fs),
+changing the flag must make the actual test exit. The result on that path
+still has to satisfy the caller's claim.
+
+For a zero-based unit increment or a countdown toward zero, try writing
+only the algorithm-specific invariants. If the compiler emits an unsupported
+test, supply `Prove.Decreases` explicitly and inspect the verdict.
+
+You can also annotate loops over inclusive
 integer ranges, with `to` and `downto`. This example counts the iterations,
 including the case where `n` is zero:
 

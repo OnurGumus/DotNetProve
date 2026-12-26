@@ -6,7 +6,7 @@ In `"aB!EA"` the vowels are `a`, `E` and `A`. The result is `"AB!Ea"`.
 How can a proof tell whether the two ends traded places, even when two
 vowels happen to be the same letter?
 
-[Solution](../../examples/algorithms/ReverseVowels/Solution.cs) · [Proof](../../examples/algorithms/ReverseVowels/Proof.cs) · [Runtime tests](../../examples/algorithms/ReverseVowels/Program.cs)
+[C# solution](../../examples/algorithms/ReverseVowels/Solution.cs) · [C# proof](../../examples/algorithms/ReverseVowels/Proof.cs) · [F# solution](../../examples/algorithms/ReverseVowels/Solution.fs) · [F# proof](../../examples/algorithms/ReverseVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseVowels/Program.cs)
 
 ## Narrow the search from both ends
 
@@ -78,6 +78,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py ReverseVowels
+python3 examples/algorithms/check.py --fsharp ReverseVowels
 ```
 
 ```text

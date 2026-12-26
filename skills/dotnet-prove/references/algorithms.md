@@ -12,6 +12,12 @@ snapshots or another measure. F# list parameters keep the list rules.
 
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
+For the [LeetCode examples](https://onurgumus.github.io/DotNetProve/leetcode/),
+use `python3 examples/algorithms/check.py --fsharp HouseRobber` from the
+checkout to run the shared harness and check the F# proof at both widths.
+Omit `--fsharp` for C#. For optimized F# integer `while` loops, try the
+[implicit counter and measure](https://onurgumus.github.io/DotNetProve/topics/loops.html#f-loop-annotations)
+before adding a written `Prove.Decreases`. Check the individual verdicts.
 For [counted C# loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#counted-loops),
 try optimized code without markers for a simple `int[]` fill or a
 same-index assignment from an `int[]` to a fresh `bool[]` or `int[]`.

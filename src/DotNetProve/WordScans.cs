@@ -156,7 +156,7 @@ sealed partial class Proof
                     return null;
             }
             else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
-                x.Code is not (Add or Sub or Add_ovf or Sub_ovf or Dup or Stelem_i2))
+                x.Code is not (Add or Sub or Add_ovf or Sub_ovf or Dup or Stelem_i2 or Nop))
                 return null;
         }
         if (buffer < 0 || !WritesOnlyInt32Locals(f, loop) || !loop.Modified.Contains((false, i)) ||

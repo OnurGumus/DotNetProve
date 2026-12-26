@@ -5,7 +5,7 @@
 If a root with key 8 has children 3 and 12, either child can become the root
 when we remove 8. How can one check accept both valid shapes?
 
-[Solution](../../examples/algorithms/TreeRemove/Solution.cs) · [Proof](../../examples/algorithms/TreeRemove/Proof.cs) · [Runtime tests](../../examples/algorithms/TreeRemove/Program.cs)
+[C# solution](../../examples/algorithms/TreeRemove/Solution.cs) · [C# proof](../../examples/algorithms/TreeRemove/Proof.cs) · [F# solution](../../examples/algorithms/TreeRemove/Solution.fs) · [F# proof](../../examples/algorithms/TreeRemove/Proof.fs) · [Runtime tests](../../examples/algorithms/TreeRemove/Program.cs)
 
 ## Keep the keys and their order
 
@@ -54,6 +54,7 @@ shapes and makes no promise about which objects survive.
 
 ```sh
 python3 examples/algorithms/check.py TreeRemove
+python3 examples/algorithms/check.py --fsharp TreeRemove
 ```
 
 ```text

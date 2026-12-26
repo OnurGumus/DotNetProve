@@ -6,7 +6,7 @@ With a target of 6, the values `2` and `4` can pair only with each other.
 The value `3` is its own partner. How can we count both kinds of pairs
 without reusing an index?
 
-[Solution](../../examples/algorithms/KSumPairs/Solution.cs) · [Proof](../../examples/algorithms/KSumPairs/Proof.cs) · [Runtime tests](../../examples/algorithms/KSumPairs/Program.cs)
+[C# solution](../../examples/algorithms/KSumPairs/Solution.cs) · [C# proof](../../examples/algorithms/KSumPairs/Proof.cs) · [F# solution](../../examples/algorithms/KSumPairs/Solution.fs) · [F# proof](../../examples/algorithms/KSumPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/KSumPairs/Program.cs)
 
 ## Save only unmatched occurrences
 
@@ -92,6 +92,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py KSumPairs
+python3 examples/algorithms/check.py --fsharp KSumPairs
 ```
 
 ```text

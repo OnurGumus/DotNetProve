@@ -6,7 +6,7 @@ With `s = "abciiidef"` and `k = 3`, the window `"iii"` scores three.
 The three copies of the same letter each contribute one. How can the
 proof track every occurrence without enumerating substrings?
 
-[Solution](../../examples/algorithms/MaxVowels/Solution.cs) · [Proof](../../examples/algorithms/MaxVowels/Proof.cs) · [Runtime tests](../../examples/algorithms/MaxVowels/Program.cs)
+[C# solution](../../examples/algorithms/MaxVowels/Solution.cs) · [C# proof](../../examples/algorithms/MaxVowels/Proof.cs) · [F# solution](../../examples/algorithms/MaxVowels/Solution.fs) · [F# proof](../../examples/algorithms/MaxVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxVowels/Program.cs)
 
 ## Charge one point per vowel
 
@@ -72,6 +72,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py MaxVowels
+python3 examples/algorithms/check.py --fsharp MaxVowels
 ```
 
 ```text

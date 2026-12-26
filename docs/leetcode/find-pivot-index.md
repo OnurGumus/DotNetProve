@@ -6,7 +6,7 @@ In `[1, -1, 0]`, the final index balances because both sides sum to
 zero. In `[0, 0]`, **both** positions balance. A check that only compares
 the two sums would accept the wrong answer of 1.
 
-[Solution](../../examples/algorithms/PivotIndex/Solution.cs) · [Proof](../../examples/algorithms/PivotIndex/Proof.cs) · [Runtime tests](../../examples/algorithms/PivotIndex/Program.cs)
+[C# solution](../../examples/algorithms/PivotIndex/Solution.cs) · [C# proof](../../examples/algorithms/PivotIndex/Proof.cs) · [F# solution](../../examples/algorithms/PivotIndex/Solution.fs) · [F# proof](../../examples/algorithms/PivotIndex/Proof.fs) · [Runtime tests](../../examples/algorithms/PivotIndex/Program.cs)
 
 ## Take the pivot out before comparing
 
@@ -60,6 +60,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py PivotIndex
+python3 examples/algorithms/check.py --fsharp PivotIndex
 ```
 
 ```text

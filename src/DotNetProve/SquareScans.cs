@@ -48,6 +48,7 @@ sealed partial class Proof
         if (_integerGrid is not { } grid || !args.Any(v => ReferenceEquals(v, grid.Input)) ||
             f.LocalSlots.Length == 0 || f.LocalRegion.Any(r => r >= 0) || f.ArgRegion.Any(r => r >= 0) ||
             Instructions(f, false) is not { } code) return null;
+        if (f.Method.M.IsFSharp) TrimFallthrough(code, code[^1].End);
         var branches = code.Where(x => x.Code.IsBranch()).ToArray();
 
         // Only infer the headers. ProveLoop still executes the original
@@ -90,11 +91,12 @@ sealed partial class Proof
         // that addition and the implementation's conditional update must
         // preserve the same count, including across row boundaries.
         bool reference = _pairPredicate == null;
-        if (branches.Length != (reference ? 4 : 5) ||
+        bool conditional = branches.Length == 5;
+        if ((!conditional && (!reference || branches.Length != 4)) ||
             Scan(branches[0], branches[^1]) is not { } outer || Scan(branches[1], branches[^2]) is not { } inner ||
             branches[1].Pc < outer.Header || inner.Exit >= outer.Test ||
             inner.Modified.Count != 2 || outer.Modified.Count != 3) return null;
-        if (!reference)
+        if (conditional)
         {
             var skip = branches[2];
             if (skip.Pc < inner.Header || skip.Pc >= inner.Test || skip.Target <= skip.Pc || skip.Target >= inner.Test)
@@ -107,11 +109,18 @@ sealed partial class Proof
         Func<State, bool>? beginCount = null;
         if (reference)
         {
-            if (inner.Body is not [{ LoadsLocal: true } prior, { Argument: 0 }, { LoadsLocal: true } a,
-                    { LoadsLocal: true } b, { Code: ILOpCode.Call } call, { Code: Ldc_i4_0 }, { Code: Cgt_un },
-                    { Code: Add or Add_ovf }, { StoresLocal: true } update, _, _, _, _] ||
+            var terms = inner.Body;
+            // F# can emit "if predicate then count <- count + 1".
+            // In both forms the predicate receives the two loop indices.
+            if (terms is not [.., { Code: Add or Add_ovf }, { StoresLocal: true } update, _, _, _, _] ||
+                (conditional ? terms is not [_, _, _, _, { Code: Brfalse or Brfalse_s }, { LoadsLocal: true }, { Code: Ldc_i4_1 }, _, _, _, _, _, _]
+                    : terms is not [{ LoadsLocal: true }, _, _, _, _, { Code: Ldc_i4_0 }, { Code: Cgt_un }, _, _, _, _, _, _]))
+                return null;
+            int argStart = conditional ? 0 : 1;
+            if (terms.GetRange(argStart, 4) is not [{ Argument: 0 }, { LoadsLocal: true } a,
+                    { LoadsLocal: true } b, { Code: ILOpCode.Call } call] ||
                 args is not [var input] || !ReferenceEquals(input, grid.Input) ||
-                prior.Local != total || update.Local != total || a.Local != left || b.Local != right ||
+                terms[conditional ? 5 : 0].Local != total || update.Local != total || a.Local != left || b.Local != right ||
                 world.Resolve(f.Method.M, MetadataTokens.EntityHandle(call.Operand)).Def is not { } fn ||
                 fn.M.R.GetMethodDefinition(fn.H).DecodeSignature(new TypeText(fn.M), null) is not
                     { Header.IsInstance: false, ParameterTypes: ["Int32[][]", "Int32", "Int32"], ReturnType: "Boolean" })

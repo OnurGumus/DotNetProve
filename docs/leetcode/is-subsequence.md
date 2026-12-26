@@ -6,7 +6,7 @@ Does `"aba"` occur in `"aabba"` if we allow gaps? We can use positions
 `[0, 2, 4]` or `[1, 3, 4]`. A proof has to accept either witness and
 explain why a failed search rules out *every* witness.
 
-[Solution](../../examples/algorithms/IsSubsequence/Solution.cs) · [Proof](../../examples/algorithms/IsSubsequence/Proof.cs) · [Runtime tests](../../examples/algorithms/IsSubsequence/Program.cs)
+[C# solution](../../examples/algorithms/IsSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/IsSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/IsSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/IsSubsequence/Proof.fs) · [Runtime tests](../../examples/algorithms/IsSubsequence/Program.cs)
 
 ## Take the first available match
 
@@ -102,6 +102,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py IsSubsequence
+python3 examples/algorithms/check.py --fsharp IsSubsequence
 ```
 
 ```text

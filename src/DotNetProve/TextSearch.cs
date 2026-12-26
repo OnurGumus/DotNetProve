@@ -114,16 +114,22 @@ sealed partial class Proof
             if (!loop.Body.Any(x => x.Code == Ret) ||
                 loop.Body is not [.., { LoadsLocal: true } load, var one, { Code: Sub or Sub_ovf }, { StoresLocal: true }] ||
                 load.Local != i || IntLiteral(one) != 1) return null;
-            Val bound = _searchBound is { } hint && hint.Method == f.Method ? hint.Bound : ZeroIndex;
-            candidate = new(facts =>
-            {
-                Val size = facts.Head.Locals[i];
-                Val remaining = CounterFacts(facts, size, ZeroIndex, i);
-                facts.Add(_s.Compare("bvsge", size, bound));
-                return remaining;
-            }, ReadOnly: true);
+            candidate = DescendingSearch(f, i);
         }
         _hasTextSearch = true;
         return new() { [loop.Cut] = InferReadOnly(loop, candidate) };
+    }
+
+    Inference DescendingSearch(Frame f, int i)
+    {
+        _hasTextSearch = true;
+        Val bound = _searchBound is { } hint && hint.Method == f.Method ? hint.Bound : ZeroIndex;
+        return new(facts =>
+        {
+            Val size = facts.Head.Locals[i];
+            Val remaining = CounterFacts(facts, size, ZeroIndex, i);
+            facts.Add(_s.Compare("bvsge", size, bound));
+            return remaining;
+        }, ReadOnly: true);
     }
 }

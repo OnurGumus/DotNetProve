@@ -7,7 +7,7 @@ For `[1, 1, 1]`, one of those ones must go. Both cases follow the same
 rule. Find an interval with at most one zero, then subtract one from
 its length.
 
-[Solution](../../examples/algorithms/DeleteOne/Solution.cs) · [Proof](../../examples/algorithms/DeleteOne/Proof.cs) · [Runtime tests](../../examples/algorithms/DeleteOne/Program.cs)
+[C# solution](../../examples/algorithms/DeleteOne/Solution.cs) · [C# proof](../../examples/algorithms/DeleteOne/Proof.cs) · [F# solution](../../examples/algorithms/DeleteOne/Solution.fs) · [F# proof](../../examples/algorithms/DeleteOne/Proof.fs) · [Runtime tests](../../examples/algorithms/DeleteOne/Program.cs)
 
 ## Why the interval model covers every deletion
 
@@ -72,6 +72,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py DeleteOne
+python3 examples/algorithms/check.py --fsharp DeleteOne
 ```
 
 ```text

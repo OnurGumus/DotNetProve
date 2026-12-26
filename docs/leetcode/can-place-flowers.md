@@ -6,7 +6,7 @@ Consider `[0, 0, 0]`. Planting in the middle leaves no space for another
 flower. Starting at the left end lets us use both ends. Why does planting
 at the first opportunity always work?
 
-[Solution](../../examples/algorithms/CanPlaceFlowers/Solution.cs) · [Proof](../../examples/algorithms/CanPlaceFlowers/Proof.cs) · [Runtime tests](../../examples/algorithms/CanPlaceFlowers/Program.cs)
+[C# solution](../../examples/algorithms/CanPlaceFlowers/Solution.cs) · [C# proof](../../examples/algorithms/CanPlaceFlowers/Proof.cs) · [F# solution](../../examples/algorithms/CanPlaceFlowers/Solution.fs) · [F# proof](../../examples/algorithms/CanPlaceFlowers/Proof.fs) · [Runtime tests](../../examples/algorithms/CanPlaceFlowers/Program.cs)
 
 ## Remember just one decision
 
@@ -91,6 +91,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py CanPlaceFlowers
+python3 examples/algorithms/check.py --fsharp CanPlaceFlowers
 ```
 
 ```text

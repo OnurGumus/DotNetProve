@@ -5,7 +5,7 @@
 For a ride with changes `[-3, 2]`, the highest altitude is **0**.
 There are two legs and three points. Counting only the arrivals would give −1.
 
-[Solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [Proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
+[C# solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [C# proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [F# solution](../../examples/algorithms/LargestAltitude/Solution.fs) · [F# proof](../../examples/algorithms/LargestAltitude/Proof.fs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
 
 ## Give the start its own slot
 
@@ -55,6 +55,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py LargestAltitude
+python3 examples/algorithms/check.py --fsharp LargestAltitude
 ```
 
 ```text

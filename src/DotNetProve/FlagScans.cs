@@ -59,24 +59,33 @@ sealed partial class Proof
     Inference? FlagFilter(Frame f, Loop loop, int i, List<Instruction> body, List<Instruction> test)
     {
         if (_fullCounts.Count == 0 || test is not [var limit] || IntLiteral(limit) is not int size || size < 0 ||
-            body is not [.., { Code: Stelem_i4 } store]) return null;
+            body.Count < 4) return null;
+        bool separate = body is [.., { Code: Stelem_i4 }, { LoadsLocal: true }, { Code: Ldc_i4_1 },
+            { Code: Add or Add_ovf }, { StoresLocal: true }];
+        if (!separate && body[^1].Code != Stelem_i4) return null;
         int pos = 0;
         var tests = new List<(int Argument, bool Required)>();
         while (pos + 3 < body.Count && body[pos].Argument >= 0 && body[pos + 1].LoadsLocal &&
-            body[pos + 1].Local == i && body[pos + 2].Code == Ldelem_u1 &&
-            body[pos + 3] is { Code: Brtrue or Brtrue_s or Brfalse or Brfalse_s } skip && skip.Target == store.End)
+            body[pos + 1].Local == i && body[pos + 2].Code == Ldelem_u1)
         {
+            bool negate = pos + 5 < body.Count && body[pos + 3].Code == Ldc_i4_0 && body[pos + 4].Code == Ceq;
+            var skip = body[pos + (negate ? 5 : 3)];
+            if (skip.Code is not (Brtrue or Brtrue_s or Brfalse or Brfalse_s) ||
+                skip.Target < body[^1].End || skip.Target > loop.Test) return null;
             int arg = body[pos].Argument;
             if (f.ArgSlots[arg].Elem != "Boolean") return null;
-            tests.Add((arg, skip.Code is Brfalse or Brfalse_s));
-            pos += 4;
+            tests.Add((arg, negate != (skip.Code is Brfalse or Brfalse_s)));
+            pos += negate ? 6 : 4;
         }
-        if (pos == 0 || body.GetRange(pos, body.Count - pos) is not [{ LoadsLocal: true } dest,
-            { LoadsLocal: true } count, { Code: Dup }, { Code: Ldc_i4_1 }, { Code: Add or Add_ovf },
-            { StoresLocal: true } update, { LoadsLocal: true } cursor, .., _] ||
-            count.Local == i || update.Local != count.Local || cursor.Local != i ||
+        int at = pos + (separate ? 2 : 6);
+        if (pos == 0 || body.Count - pos < 8 ||
+            body[pos] is not { LoadsLocal: true } dest || body[pos + 1] is not { LoadsLocal: true } count ||
+            (separate ? body[^4].Local != count.Local || body[^1].Local != count.Local :
+                body[pos + 2].Code != Dup || body[pos + 3].Code != Ldc_i4_1 ||
+                body[pos + 4].Code is not (Add or Add_ovf) || !body[pos + 5].StoresLocal || body[pos + 5].Local != count.Local) ||
+            count.Local == i || !body[at].LoadsLocal || body[at].Local != i ||
             f.LocalSlots[dest.Local].Elem != "Int32" ||
-            SlotOffset(body, pos + 7, body.Count - pos - 8) is not int first ||
+            SlotOffset(body, at + 1, body.Count - pos - 8) is not int first ||
             (long)first + size > int.MaxValue) return null;
 
         loop.Modified.Add((false, count.Local));

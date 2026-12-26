@@ -6,7 +6,7 @@ Can you prove that a payout is the largest legal one? For houses worth
 `[4, 7, 4]`, taking the largest house gives 7. The two end houses together give 8.
 A proof has to rule out both a missed opportunity and an impossible payout.
 
-[Solution](../../examples/algorithms/HouseRobber/Solution.cs) · [Proof](../../examples/algorithms/HouseRobber/Proof.cs) · [Runtime tests](../../examples/algorithms/HouseRobber/Program.cs)
+[C# solution](../../examples/algorithms/HouseRobber/Solution.cs) · [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) · [F# solution](../../examples/algorithms/HouseRobber/Solution.fs) · [F# proof](../../examples/algorithms/HouseRobber/Proof.fs) · [Runtime tests](../../examples/algorithms/HouseRobber/Program.cs)
 
 ## Keep two totals
 
@@ -105,6 +105,7 @@ memory for the reference table.
 
 ```sh
 python3 examples/algorithms/check.py HouseRobber
+python3 examples/algorithms/check.py --fsharp HouseRobber
 ```
 
 ```text

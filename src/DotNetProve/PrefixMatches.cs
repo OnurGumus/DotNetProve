@@ -29,7 +29,7 @@ sealed partial class Proof
             !CountedLoop(f, code, code.IndexOf(enter), outerBack, out int down) || down >= 0 ||
             !CountedLoop(f, code, code.IndexOf(row), innerBack, out int i) || i < 0) return null;
         int j = code.First(x => x.Pc == enter.Target).Local;
-        int alloc = code.FindIndex(x => x.Code == Newarr);
+        int alloc = code.FindIndex(x => x.Code == Newarr || x.Call == "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1");
         if (alloc < 1 || alloc + 1 >= code.IndexOf(enter) ||
             code[alloc + 1] is not { StoresLocal: true } table || !BlockRules.LocalSlot(table.Local, f.LocalSlots.Length) ||
             f.LocalSlots[table.Local].Elem != "Boolean" || i == j) return null;
@@ -54,7 +54,7 @@ sealed partial class Proof
                     !PureAnnotation(f.Method.M, x)) return null;
             }
             else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
-                x.Code is not (Ldlen or Conv_i4 or Ldelem_i4 or Ldelem_u1 or Stelem_i1 or Add or Add_ovf or Sub or Sub_ovf))
+                x.Code is not (Nop or Ldlen or Conv_i4 or Ldelem_i4 or Ldelem_u1 or Stelem_i1 or Add or Add_ovf or Sub or Sub_ovf))
                 return null;
         }
         if (!WritesOnlyInt32Locals(f, outer) || !outer.Modified.SetEquals([(false, i), (false, j)]) ||

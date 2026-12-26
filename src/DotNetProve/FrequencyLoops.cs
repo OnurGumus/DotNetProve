@@ -156,6 +156,7 @@ sealed partial class Proof
             input.Argument < 0 || table.Local != bound.Local || index.Local != i ||
             f.LocalSlots[table.Local].Elem != "Int32") return null;
         bool text = span.Call == StringAsSpan;
+        if (text && f.Method.M.IsFSharp) body = body.Where(x => x.Code != Conv_i4).ToList();
         int end = body.Count - 2;
         if (text && body[--end].Code is not (Conv_u2 or Conv_ovf_u2)) return null;
         int keyStart = body[4] is { Code: ILOpCode.Call, Call: AsReadOnlySpan } ? 5 : 4;
@@ -216,12 +217,25 @@ sealed partial class Proof
 
     Inference? HistogramScan(Frame f, Loop loop, int i, List<Instruction> body, List<Instruction> test)
     {
-        if (body is not [var dest, var input, { LoadsLocal: true } cursor, var load, ..,
-                { Code: Ldelema }, { Code: Dup }, { Code: Ldind_i4 }, var amount,
-                { Code: Add or Add_ovf }, { Code: Stind_i4 }] ||
-            input.Argument < 0 || dest.Argument < 0 || cursor.Local != i || IntLiteral(amount) == null)
-            return null;
-        if (SlotOffset(body, 4, body.Count - 10) is not int offset || offset == int.MinValue) return null;
+        // A slot can be held in a local and read twice, or addressed once.
+        if (f.Method.M.IsFSharp) body = body.Where(x => x.Code != Conv_i4).ToList();
+        int start = 1, end = body.Count - 6;
+        if (body is [_, _, _, .., { StoresLocal: true } slot, _, { LoadsLocal: true } a,
+                _, { LoadsLocal: true } b, { Code: Ldelem_i4 }, _, { Code: Add or Add_ovf }, { Code: Stelem_i4 }] &&
+            slot.Local == a.Local && a.Local == b.Local && body[^8].Argument == body[^6].Argument)
+        {
+            start = 0;
+            end = body.Count - 9;
+            loop.Modified.Add((false, slot.Local));
+        }
+        else if (body is not [_, _, _, _, .., { Code: Ldelema }, { Code: Dup }, { Code: Ldind_i4 },
+                _, { Code: Add or Add_ovf }, { Code: Stind_i4 }]) return null;
+        var dest = start == 0 ? body[^8] : body[0];
+        var input = body[start];
+        var load = body[start + 2];
+        if (input.Argument < 0 || dest.Argument < 0 || !body[start + 1].LoadsLocal ||
+            body[start + 1].Local != i || IntLiteral(body[^3]) == null ||
+            SlotOffset(body, start + 3, end - start - 3) is not int offset || offset == int.MinValue) return null;
         int first = -offset;
         bool text = load.Call == "System.String::get_Chars(Int32)Char";
         if (text ? test is not [_, { Call: "System.String::get_Length()Int32" }] :
@@ -296,7 +310,7 @@ sealed partial class Proof
                 var amount, { Code: Add or Add_ovf }, { StoresLocal: true } store] ||
             test is not [var source, { Code: Ldlen }, { Code: Conv_i4 }] || source.Argument != input.Argument ||
             cursor.Local != i || input.Argument < 0 || value.Argument < 0 || total.Local != store.Local ||
-            total.Local == i || IntLiteral(amount) == null || skip.Target != store.End) return null;
+            total.Local == i || IntLiteral(amount) == null || skip.Target < store.End || skip.Target > loop.Test) return null;
         loop.Modified.Add((false, total.Local));
         bool Applicable(State st) => WholeArray(st.Args[input.Argument]) is int id &&
             _regions[id].ArrayOf == "UInt32" && Smt.NullOf(st.Args[input.Argument]).K == false;
@@ -360,10 +374,12 @@ sealed partial class Proof
         return new(Generate, input.Argument, Applicable);
     }
 
-    Inference? FrequencyComparison(int i, List<Instruction> body, List<Instruction> test)
+    Inference? FrequencyComparison(Loop loop, int i, List<Instruction> body, List<Instruction> test)
     {
-        if (body is not [.., { Code: Beq or Beq_s } branch, var literal, { Code: Ret } ret] ||
-            branch.Target != ret.End || IntLiteral(literal) == null) return null;
+        if (body is not [.., { Code: Beq or Beq_s } branch, var literal, var ret] ||
+            (loop.GuardSlot < 0 ? ret.Code != Ret || branch.Target != ret.End :
+                !ret.StoresLocal || ret.Local != loop.GuardSlot || branch.Target < ret.End || branch.Target > loop.Test) ||
+            IntLiteral(literal) == null) return null;
         bool support = body.Count == 13 && body is [{ LoadsLocal: true }, { LoadsLocal: true }, { Code: Ldelem_i4 }, { Code: Ldc_i4_0 }, { Code: Ceq },
             { LoadsLocal: true }, { LoadsLocal: true }, { Code: Ldelem_i4 }, { Code: Ldc_i4_0 }, { Code: Ceq }, ..];
         if (!support && body is not [{ LoadsLocal: true }, { LoadsLocal: true }, { Code: ILOpCode.Call },
@@ -399,13 +415,17 @@ sealed partial class Proof
     // claim can be overwritten without losing its inverse.
     Inference? FrequencyOwners(Loop loop, int i, List<Instruction> body, List<Instruction> test)
     {
+        if (loop.GuardSlot >= 0 && body is [.., { Code: Ldc_i4_0 }, { StoresLocal: true } set,
+                { Code: Br or Br_s } jump, _, _, _, _, _, _] && set.Local == loop.GuardSlot && jump.Target <= loop.Test)
+            body.RemoveAt(body.Count - 7);
         if (test is not [{ LoadsLocal: true } source, { Code: Ldlen }, { Code: Conv_i4 }] ||
             body is not [{ LoadsLocal: true } counts, { LoadsLocal: true }, { Code: Ldelem_i4 }, { StoresLocal: true } value,
                 { LoadsLocal: true }, { Code: Brfalse or Brfalse_s } absent,
                 { LoadsLocal: true } owner, { LoadsLocal: true }, { Code: Ldelem_i4 }, { Code: Brfalse or Brfalse_s } free,
-                { Code: Ldc_i4_0 }, { Code: Ret }, { LoadsLocal: true } dest, { LoadsLocal: true }, { LoadsLocal: true },
+                { Code: Ldc_i4_0 }, var stop, { LoadsLocal: true } dest, { LoadsLocal: true }, { LoadsLocal: true },
                 { Code: Ldc_i4_1 }, { Code: Add or Add_ovf }, { Code: Stelem_i4 } write] ||
-            counts.Local != source.Local || owner.Local != dest.Local || absent.Target != write.End ||
+            counts.Local != source.Local || owner.Local != dest.Local || (loop.GuardSlot < 0 ? stop.Code != Ret || absent.Target != write.End :
+                !stop.StoresLocal || stop.Local != loop.GuardSlot || absent.Target < write.End || absent.Target > loop.Test) ||
             free.Target != dest.Pc || value.Local == i) return null;
         loop.Modified.Add((false, value.Local));
         bool Applicable(State st) =>

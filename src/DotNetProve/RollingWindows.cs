@@ -124,7 +124,7 @@ sealed partial class Proof
                 if (x.Target <= x.Pc || x.Target > loop.Test) return null;
             }
             else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
-                !(numeric ? x.Code == Ldelem_i4 : x.Code is ILOpCode.Call or Callvirt) &&
+                !(numeric ? x.Code == Ldelem_i4 : x.Code is ILOpCode.Call or Callvirt or Ldstr) &&
                 x.Code is not (Add or Add_ovf or Sub or Sub_ovf or Ceq or Clt or Cgt))
                 return null;
         }

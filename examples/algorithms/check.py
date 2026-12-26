@@ -1,4 +1,4 @@
-"""Run ordinary C# examples and require actual proofs at both widths."""
+"""Run C# or F# examples and require actual proofs at both widths."""
 import argparse
 import json
 import os
@@ -14,20 +14,29 @@ tool = root / 'src/DotNetProve/bin/Release/net10.0/DotNetProve.dll'
 projects = {p.parent.name: p.parent for p in here.glob('*/Program.cs')}
 
 
-def build(project, config):
-    subprocess.run(['dotnet', 'build', project, '-c', config, '-v', 'quiet', '--nologo'], check=True)
+def build(project, config, *options):
+    subprocess.run(['dotnet', 'build', project, '-c', config, '-v', 'quiet', '--nologo', *options], check=True)
 
 
-def verify(project, assembly, widths, *options):
+def proof_methods(project):
+    return re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', (project / 'Proof.cs').read_text())
+
+
+def verify(project, assembly, widths, *options, method=None):
+    if method:
+        options = (*options, '--only', method)
     result = subprocess.run(['dotnet', tool, assembly, '--widths', ','.join(map(str, widths)),
                              *options, '--z3', os.getenv('Z3', 'z3'), '--report', 'json'],
                             stdout=subprocess.PIPE, text=True)
     report = json.loads(result.stdout)
     checks = report['checks']
-    methods = re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', (project / 'Proof.cs').read_text())
-    missing = {(m, w) for m in methods for w in widths} - {(c['method'], c['width']) for c in checks}
+    methods = [method] if method else proof_methods(project)
+    expected = {(m, w) for m in methods for w in widths}
+    actual = {(c['method'], c['width']) for c in checks}
+    missing = expected - actual
     failures = [c for c in checks if c['status'] != 'proved' or c['diagnostics'] or c['expectedFailure']]
-    if result.returncode or report.get('error') or not methods or missing or failures:
+    if result.returncode or report.get('error') or not methods or missing or failures or (
+            method and (actual != expected or len(checks) != len(expected))):
         raise SystemExit(f'{project.name} failed, missing {missing}\n{result.stdout}')
     print(f'{project.name} proved at {", ".join(map(str, widths))} bits — {", ".join(methods)}', flush=True)
 
@@ -38,6 +47,21 @@ def check(project):
     subprocess.run(['dotnet', project / f'bin/Release/net10.0/{name}.dll'], check=True)
     build(project, 'Proof')
     verify(project, project / f'bin/Proof/net10.0/{name}.dll', (32, 64))
+
+
+def check_fsharp(project):
+    # Compile the same runtime harness against the F# namespace. Each
+    # executable has a distinct name to prevent reusing a stale harness.
+    folder = here / 'FSharp'
+    name = project.name
+    build(folder / 'Runtime', 'Release', f'-p:Example={name}')
+    subprocess.run(['dotnet', folder / f'Runtime/bin/Release/net10.0/{name}Tests.dll'], check=True)
+    methods = proof_methods(project)
+    twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (\w+)\b', (project / 'Proof.fs').read_text())
+    if not methods or sorted(twins) != sorted(methods):
+        raise SystemExit(f'{name} proof names differ. C# {methods}, F# {twins}')
+    for method in methods:
+        verify(project, folder / 'bin/Proof/net10.0/LeetCode.dll', (32, 64), method=method)
 
 
 def check_zero(project, run):
@@ -77,18 +101,28 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('examples', nargs='*', help='Project names, defaulting to all .NET or the five Zero examples')
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--fsharp', action='store_true', help='Run and prove the F# LeetCode examples')
     mode.add_argument('--zero', action='store_true', help='Run natively and prove with Zero C#')
     mode.add_argument('--zero-proof', action='store_true', help='Only check the Zero C# proofs')
     args = parser.parse_args()
     zero = args.zero or args.zero_proof
     names = args.examples or (['TwoSum', 'MergeSortedArray', 'RemoveDuplicates', 'NumberOfIslands', 'Trie']
                               if zero else sorted(projects))
+    if args.fsharp:
+        available = {n for n, p in projects.items() if (p / 'Solution.fs').exists() or (p / 'Proof.fs').exists()}
+        names = args.examples or sorted(available)
+        if not names or set(names) - available:
+            parser.error('Available F# examples — ' + ', '.join(sorted(available)))
     if not projects or set(names) - projects.keys():
         parser.error('Available projects — ' + ', '.join(sorted(projects)))
     build(root / 'src/DotNetProve', 'Release')
+    if args.fsharp:
+        build(here / 'FSharp/LeetCode.fsproj', 'Proof')
     for name in names:
         print(f'Checking {name}', flush=True)
-        if zero:
+        if args.fsharp:
+            check_fsharp(projects[name])
+        elif zero:
             check_zero(projects[name], args.zero)
         else:
             check(projects[name])

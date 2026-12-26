@@ -6,7 +6,7 @@ In `[1, 2, 2, 1, 1, 3]`, the counts are 3, 2 and 1. The answer is
 `true`. In `[1, 2]`, both counts are 1, so the answer is `false`.
 Numbers missing from the array do not compete for frequency zero.
 
-[Solution](../../examples/algorithms/UniqueOccurrences/Solution.cs) · [Proof](../../examples/algorithms/UniqueOccurrences/Proof.cs) · [Runtime tests](../../examples/algorithms/UniqueOccurrences/Program.cs)
+[C# solution](../../examples/algorithms/UniqueOccurrences/Solution.cs) · [C# proof](../../examples/algorithms/UniqueOccurrences/Proof.cs) · [F# solution](../../examples/algorithms/UniqueOccurrences/Solution.fs) · [F# proof](../../examples/algorithms/UniqueOccurrences/Proof.fs) · [Runtime tests](../../examples/algorithms/UniqueOccurrences/Program.cs)
 
 ## Give each frequency an owner
 
@@ -71,6 +71,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py UniqueOccurrences
+python3 examples/algorithms/check.py --fsharp UniqueOccurrences
 ```
 
 ```text

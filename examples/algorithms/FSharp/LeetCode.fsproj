@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../../annotations/Prove.fs" Condition="'$(Configuration)' == 'Proof'" />
+    <Compile Include="../*/Solution.fs" />
+    <Compile Include="../*/Proof.fs" Condition="'$(Configuration)' == 'Proof'" />
+  </ItemGroup>
+</Project>

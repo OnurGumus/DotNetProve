@@ -6,7 +6,7 @@ Give three extra candies to one child at a time. With starting counts
 `[2, 5]`, the first child reaches five and ties the leader. The second
 child reaches eight. The answer is `[true, true]`.
 
-[Solution](../../examples/algorithms/KidsWithCandies/Solution.cs) · [Proof](../../examples/algorithms/KidsWithCandies/Proof.cs) · [Runtime tests](../../examples/algorithms/KidsWithCandies/Program.cs)
+[C# solution](../../examples/algorithms/KidsWithCandies/Solution.cs) · [C# proof](../../examples/algorithms/KidsWithCandies/Proof.cs) · [F# solution](../../examples/algorithms/KidsWithCandies/Solution.fs) · [F# proof](../../examples/algorithms/KidsWithCandies/Proof.fs) · [Runtime tests](../../examples/algorithms/KidsWithCandies/Program.cs)
 
 ## Compare the optimization with the rule
 
@@ -56,6 +56,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py KidsWithCandies
+python3 examples/algorithms/check.py --fsharp KidsWithCandies
 ```
 
 ```text

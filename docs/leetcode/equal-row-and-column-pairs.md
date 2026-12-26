@@ -5,7 +5,7 @@
 In a two-by-two grid filled with sevens, each row matches both columns.
 The answer is four. Counting distinct sequences would give only one.
 
-[Solution](../../examples/algorithms/EqualPairs/Solution.cs) · [Proof](../../examples/algorithms/EqualPairs/Proof.cs) · [Runtime tests](../../examples/algorithms/EqualPairs/Program.cs)
+[C# solution](../../examples/algorithms/EqualPairs/Solution.cs) · [C# proof](../../examples/algorithms/EqualPairs/Proof.cs) · [F# solution](../../examples/algorithms/EqualPairs/Solution.fs) · [F# proof](../../examples/algorithms/EqualPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/EqualPairs/Program.cs)
 
 ## State what counts
 
@@ -92,6 +92,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py EqualPairs
+python3 examples/algorithms/check.py --fsharp EqualPairs
 ```
 
 ```text

@@ -9,7 +9,7 @@ sealed partial class Proof
     // index. ProveLoop still runs the store and checks the whole prefix.
     Dictionary<int, Loop>? ArrayMap(Frame f, Val[] args)
     {
-        if (Bound != null || f.Method.M.IsFSharp ||
+        if (Bound != null ||
             ScanInstructions(f, args, allowText: true) is not { } code) return null;
         int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
         if (b < 4) return null;
@@ -105,7 +105,7 @@ sealed partial class Proof
                 x.LoadsLocal && (x.Local == dst || f.LocalSlots[x.Local] == ScalarSlot("Int32")) ||
                 x.Argument >= 0 && (f.ArgSlots[x.Argument].Kind == 't' || f.ArgSlots[x.Argument] == ScalarSlot("Int32")) ||
                 IntLiteral(x) != null || x.Code is Add or Sub or Mul or Div or Rem or And or Or or Xor or Shr or
-                    Clt or Cgt or Ceq or Stelem_i2) continue;
+                    Clt or Cgt or Ceq or Stelem_i2 or Nop) continue;
             if (x.Code is ILOpCode.Call or Callvirt)
             {
                 var callee = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand));

@@ -6,7 +6,7 @@ If the two outside lines have heights 1 and 3, which one can we discard?
 In `[1, 3, 3]` the outer pair holds 2 units of water, but the last two lines
 hold 3. Discarding the taller line would lose the best answer.
 
-[Solution](../../examples/algorithms/MaxArea/Solution.cs) · [Proof](../../examples/algorithms/MaxArea/Proof.cs) · [Runtime tests](../../examples/algorithms/MaxArea/Program.cs)
+[C# solution](../../examples/algorithms/MaxArea/Solution.cs) · [C# proof](../../examples/algorithms/MaxArea/Proof.cs) · [F# solution](../../examples/algorithms/MaxArea/Solution.fs) · [F# proof](../../examples/algorithms/MaxArea/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxArea/Program.cs)
 
 ## Define the score of one pair
 
@@ -104,6 +104,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py MaxArea
+python3 examples/algorithms/check.py --fsharp MaxArea
 ```
 
 ```text

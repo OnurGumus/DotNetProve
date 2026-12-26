@@ -12,6 +12,6 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);Program.cs</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup Condition="'$(Configuration)' == 'Proof' or '$(MSBuildProjectName)' == 'Validation'">
-    <Compile Include="$(MSBuildThisFileDirectory)../../annotations/Prove.cs" Link="Prove.cs" />
+    <Compile Condition="'$(MSBuildProjectExtension)' == '.csproj'" Include="$(MSBuildThisFileDirectory)../../annotations/Prove.cs" Link="Prove.cs" />
   </ItemGroup>
 </Project>

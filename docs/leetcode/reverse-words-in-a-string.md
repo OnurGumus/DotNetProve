@@ -5,7 +5,7 @@
 For `"  red   fox 7 "` we want `"7 fox red"`. How can we specify where
 the `o` in `fox` belongs without writing a second word-reversal algorithm?
 
-[Solution](../../examples/algorithms/ReverseWords/Solution.cs) · [Proof](../../examples/algorithms/ReverseWords/Proof.cs) · [Runtime tests](../../examples/algorithms/ReverseWords/Program.cs)
+[C# solution](../../examples/algorithms/ReverseWords/Solution.cs) · [C# proof](../../examples/algorithms/ReverseWords/Proof.cs) · [F# solution](../../examples/algorithms/ReverseWords/Solution.fs) · [F# proof](../../examples/algorithms/ReverseWords/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseWords/Program.cs)
 
 ## Scan left, copy forward
 
@@ -124,6 +124,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py ReverseWords
+python3 examples/algorithms/check.py --fsharp ReverseWords
 ```
 
 ```text

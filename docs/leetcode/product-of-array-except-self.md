@@ -6,7 +6,7 @@ For `[2, 0, -3]` the middle answer is `-6`. Multiplying everything first
 loses that information. Instead, ask which factors belong to the left
 of a position and which belong to the right.
 
-[Solution](../../examples/algorithms/ProductExceptSelf/Solution.cs) · [Proof](../../examples/algorithms/ProductExceptSelf/Proof.cs) · [Runtime tests](../../examples/algorithms/ProductExceptSelf/Program.cs)
+[C# solution](../../examples/algorithms/ProductExceptSelf/Solution.cs) · [C# proof](../../examples/algorithms/ProductExceptSelf/Proof.cs) · [F# solution](../../examples/algorithms/ProductExceptSelf/Solution.fs) · [F# proof](../../examples/algorithms/ProductExceptSelf/Proof.fs) · [Runtime tests](../../examples/algorithms/ProductExceptSelf/Program.cs)
 
 ## Save the product before taking the next factor
 
@@ -93,6 +93,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py ProductExceptSelf
+python3 examples/algorithms/check.py --fsharp ProductExceptSelf
 ```
 
 ```text

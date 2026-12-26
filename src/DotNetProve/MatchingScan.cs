@@ -30,10 +30,14 @@ sealed partial class Proof
         if (!CountedLoop(f, code, code.IndexOf(loop.Measure), code[b], out int down) || down >= 0 ||
             b != t + 4 || code[t + 1].Argument < 0 || code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4 ||
             code.Skip(b + 1).ToArray() is not [{ LoadsLocal: true } result, { Code: Ret }] ||
-            !WritesOnlyInt32Locals(f, loop) || !loop.Modified.Contains((false, result.Local)) ||
-            loop.Body is not [var input, { LoadsLocal: true } index, { Code: Ldelem_i4 },
+            loop.Modified.Any(x => x.Arg || (uint)x.Slot >= f.LocalSlots.Length ||
+                f.LocalSlots[x.Slot] != ScalarSlot("Int32") && f.LocalSlots[x.Slot] != SlotOf("Boolean")) ||
+            !loop.Modified.Contains((false, result.Local)) ||
+            loop.Body.Where(x => x.Code != Nop).ToArray() is not [var input, { LoadsLocal: true } index, { Code: Ldelem_i4 },
                 { StoresLocal: true } value, var target, { LoadsLocal: true } item, var op,
-                { StoresLocal: true }, { LoadsLocal: true } map, ..] ||
+                { StoresLocal: true }, ..] ||
+            loop.Body.FirstOrDefault(x => x.LoadsLocal && (uint)x.Local < f.LocalSlots.Length &&
+                f.LocalSlots[x.Local].Type == IndexMap) is not { } map ||
             input.Argument != code[t + 1].Argument || index.Local != code[t].Local ||
             f.ArgSlots[input.Argument].Elem != "Int32" || args[input.Argument].Span is not { } src ||
             value.Local != item.Local ||

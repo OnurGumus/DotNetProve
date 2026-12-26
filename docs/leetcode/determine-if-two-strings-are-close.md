@@ -7,7 +7,7 @@ The words `"aab"` and `"abb"` are close. Swap the names of `a` and
 frequency pattern occurs in `"ccd"`, but neither operation can introduce
 a letter that was absent.
 
-[Solution](../../examples/algorithms/CloseStrings/Solution.cs) · [Proof](../../examples/algorithms/CloseStrings/Proof.cs) · [Runtime tests](../../examples/algorithms/CloseStrings/Program.cs)
+[C# solution](../../examples/algorithms/CloseStrings/Solution.cs) · [C# proof](../../examples/algorithms/CloseStrings/Proof.cs) · [F# solution](../../examples/algorithms/CloseStrings/Solution.fs) · [F# proof](../../examples/algorithms/CloseStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/CloseStrings/Program.cs)
 
 ## Why these two checks settle the question
 
@@ -87,6 +87,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py CloseStrings
+python3 examples/algorithms/check.py --fsharp CloseStrings
 ```
 
 ```text

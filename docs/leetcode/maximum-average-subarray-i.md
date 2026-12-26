@@ -6,7 +6,7 @@ For `[1, 12, -5, -6, 50, 3]` and `k = 4`, the three window sums are 2,
 51 and 42. They all have the same denominator. We can pick 51 using
 integer comparisons and divide just once to get 12.75.
 
-[Solution](../../examples/algorithms/MaxAverage/Solution.cs) · [Proof](../../examples/algorithms/MaxAverage/Proof.cs) · [Runtime tests](../../examples/algorithms/MaxAverage/Program.cs)
+[C# solution](../../examples/algorithms/MaxAverage/Solution.cs) · [C# proof](../../examples/algorithms/MaxAverage/Proof.cs) · [F# solution](../../examples/algorithms/MaxAverage/Solution.fs) · [F# proof](../../examples/algorithms/MaxAverage/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxAverage/Program.cs)
 
 ## Describe the answer independently
 
@@ -70,6 +70,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py MaxAverage
+python3 examples/algorithms/check.py --fsharp MaxAverage
 ```
 
 ```text

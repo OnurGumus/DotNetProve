@@ -6,7 +6,7 @@ Look at `[2, 4, 1, 5]`. After we read `1`, the smallest value is `1`
 and the best pair ends at `4`. But `1` comes **after** `4`. How can the
 next value `5` complete a triplet?
 
-[Solution](../../examples/algorithms/IncreasingTriplet/Solution.cs) · [Proof](../../examples/algorithms/IncreasingTriplet/Proof.cs) · [Runtime tests](../../examples/algorithms/IncreasingTriplet/Program.cs)
+[C# solution](../../examples/algorithms/IncreasingTriplet/Solution.cs) · [C# proof](../../examples/algorithms/IncreasingTriplet/Proof.cs) · [F# solution](../../examples/algorithms/IncreasingTriplet/Solution.fs) · [F# proof](../../examples/algorithms/IncreasingTriplet/Proof.fs) · [Runtime tests](../../examples/algorithms/IncreasingTriplet/Program.cs)
 
 ## Remember what each number means
 
@@ -80,6 +80,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py IncreasingTriplet
+python3 examples/algorithms/check.py --fsharp IncreasingTriplet
 ```
 
 ```text

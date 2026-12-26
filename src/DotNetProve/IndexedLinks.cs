@@ -31,6 +31,9 @@ sealed partial class Proof
                 }
                 switch (x.Code)
                 {
+                    case Nop:
+                    case Conv_i4 when st.Stack.Count > 0 && (st.Stack[^1] == character || st.Stack[^1].Width == 32):
+                        break;
                     case Sub or Sub_ovf:
                         if (st.Pop() is not { Width: 32, K: ulong lower } || st.Pop() != character ||
                             (offset ??= (int)lower) != (int)lower) throw Invalid();
@@ -40,6 +43,7 @@ sealed partial class Proof
                         st.Stack.Add(array);
                         break;
                     case Ldelema when m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == DeclaringType(constructor):
+                    case Ldelem when m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == DeclaringType(constructor):
                     case Ldelem_ref:
                         if (st.Pop() != index || st.Pop() != array) throw Invalid();
                         st.Stack.Add(x.Code == Ldelema ? address : st.Heap.Read(parent));
@@ -52,6 +56,7 @@ sealed partial class Proof
                         allocated = true;
                         st.Stack.Add(fresh);
                         break;
+                    case Stelem when insert && m.TypeName(MetadataTokens.EntityHandle(x.Operand)) == DeclaringType(constructor):
                     case Stelem_ref or Stind_ref when insert:
                         var child = st.Pop();
                         if (child.Width != 64 ||

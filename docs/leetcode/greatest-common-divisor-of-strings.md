@@ -6,7 +6,7 @@ Both `"AB"` and `"ABAB"` repeat to form `"ABABABAB"` and `"ABAB"`.
 How do you prove that the solution returns the longer answer? Start by
 separating two questions. Does the returned block work? Can any longer block work?
 
-[Solution](../../examples/algorithms/GcdOfStrings/Solution.cs) · [Proof](../../examples/algorithms/GcdOfStrings/Proof.cs) · [Runtime tests](../../examples/algorithms/GcdOfStrings/Program.cs)
+[C# solution](../../examples/algorithms/GcdOfStrings/Solution.cs) · [C# proof](../../examples/algorithms/GcdOfStrings/Proof.cs) · [F# solution](../../examples/algorithms/GcdOfStrings/Solution.fs) · [F# proof](../../examples/algorithms/GcdOfStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/GcdOfStrings/Program.cs)
 
 ## Recognize a repeating block
 
@@ -68,6 +68,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py GcdOfStrings
+python3 examples/algorithms/check.py --fsharp GcdOfStrings
 ```
 
 ```text

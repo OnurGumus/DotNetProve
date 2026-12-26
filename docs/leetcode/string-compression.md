@@ -6,7 +6,7 @@ Compressing `"aabbbbbbbbbbbbc"` produces `"a2b12c"` in the first six
 slots. The input and output share storage. How do we know that writing
 the digits of one count cannot corrupt the next run?
 
-[Solution](../../examples/algorithms/StringCompression/Solution.cs) · [Proof](../../examples/algorithms/StringCompression/Proof.cs) · [Runtime tests](../../examples/algorithms/StringCompression/Program.cs)
+[C# solution](../../examples/algorithms/StringCompression/Solution.cs) · [C# proof](../../examples/algorithms/StringCompression/Proof.cs) · [F# solution](../../examples/algorithms/StringCompression/Solution.fs) · [F# proof](../../examples/algorithms/StringCompression/Proof.fs) · [Runtime tests](../../examples/algorithms/StringCompression/Program.cs)
 
 ## Leave the unread suffix alone
 
@@ -85,6 +85,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py StringCompression
+python3 examples/algorithms/check.py --fsharp StringCompression
 ```
 
 ```text

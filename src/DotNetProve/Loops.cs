@@ -41,6 +41,7 @@ sealed partial class Proof
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
         public Inference? Inferred { get; init; }
+        public int GuardSlot { get; init; } = -1;
         public int CounterBranch { get; init; } = -1;
         public int CountdownLocal { get; init; } = -1;
         public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
@@ -101,6 +102,20 @@ sealed partial class Proof
         return ins;
     }
 
+    // F# sequence points can leave nops and forward branches to
+    // the next operation. Ignore these only for candidate selection.
+    // Never skip a test or header, or redirect an edge into a loop.
+    static void TrimFallthrough(List<Instruction> body, int end)
+    {
+        for (int j = body.Count - 1; j >= 0; j--)
+        {
+            var x = body[j];
+            if (x.Code == ILOpCode.Nop || x.Code is ILOpCode.Br or ILOpCode.Br_s &&
+                (x.Target == x.End || x.Target == (j + 1 < body.Count ? body[j + 1].Pc : end)))
+                body.RemoveAt(j);
+        }
+    }
+
     Dictionary<int, Loop> ReadLoops(Frame f)
     {
         var m = f.Method.M;
@@ -141,7 +156,7 @@ sealed partial class Proof
             int counterBranch = -1, countdown = -1;
             if (measure == null)
             {
-                if (m.IsFSharp || !CountedLoop(f, ins, before, back, out countdown))
+                if (rangeGuard >= 0 || !CountedLoop(f, ins, before, back, out countdown))
                     throw new Unsupported("a loop invariant without Prove.Decreases");
                 int end = ins.Last(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies).End;
                 // Leave every body instruction in the induction step.
@@ -555,7 +570,23 @@ sealed partial class Proof
             next.Pc = loop.Measure.End;
             Walk(next, loop.Test, null, tail =>
             {
-                if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
+                // A changed search flag may end the scan without preserving
+                // the prefix invariant. Execute the actual read-only guard
+                // and require preservation on every edge back to the body.
+                if (tail.Pc == loop.Cut && loop.GuardSlot >= 0)
+                {
+                    int slot = loop.GuardSlot;
+                    Cond changed = _s.Not(_s.Compare("=", tail.Locals[slot], initial.Locals[slot]));
+                    if (changed.K != true)
+                        Header(tail.Fork(loop.Cut, _s.And(tail.Path, _s.Not(changed))), false, measure, steps - 1);
+                    if (changed.K != false)
+                        Walk(tail.Fork(loop.Test, _s.And(tail.Path, changed)), loop.Exit, null, tested =>
+                        {
+                            if (tested.Pc == loop.Exit) exit(tested);
+                            else Oblige(tested, Cond.False, "search continues after changing its flag", f.Method, loop.Test);
+                        });
+                }
+                else if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
                 else exit(tail); // break or the last iteration of an inclusive range
             });
         }

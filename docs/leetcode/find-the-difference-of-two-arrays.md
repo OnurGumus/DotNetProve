@@ -6,7 +6,7 @@ For `[1, 2, 3, 3]` and `[1, 1, 2, 2]`, the answer is `[[3], []]`.
 The two copies of 3 earn one entry. The two copies of 1 in the second
 input earn none because 1 also appears in the first.
 
-[Solution](../../examples/algorithms/FindDifference/Solution.cs) · [Proof](../../examples/algorithms/FindDifference/Proof.cs) · [Runtime tests](../../examples/algorithms/FindDifference/Program.cs)
+[C# solution](../../examples/algorithms/FindDifference/Solution.cs) · [C# proof](../../examples/algorithms/FindDifference/Proof.cs) · [F# solution](../../examples/algorithms/FindDifference/Solution.fs) · [F# proof](../../examples/algorithms/FindDifference/Proof.fs) · [Runtime tests](../../examples/algorithms/FindDifference/Program.cs)
 
 ## Turn a value into a slot
 
@@ -67,6 +67,7 @@ Use the [repository setup](index.md#run-a-proof).
 
 ```sh
 python3 examples/algorithms/check.py FindDifference
+python3 examples/algorithms/check.py --fsharp FindDifference
 ```
 
 ```text

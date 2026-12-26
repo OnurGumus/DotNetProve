@@ -3,7 +3,7 @@
 **27 proved · 48 without a walkthrough**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
-Each problem number opens LeetCode. Each linked verdict opens the C# proof.
+Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
 A dash means this collection has no recorded attempt yet. [How to read a verdict](index.md#read-the-results).
 
 ## Array / String

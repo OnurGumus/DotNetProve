@@ -78,35 +78,49 @@ sealed partial class Proof
         bool subtract = operation.Code is Sub or Sub_ovf;
         int total = initial.Local, second = -1;
         bool minimum = false;
+        Instruction? recordCall = null;
         if (subtract)
         {
             if (body is not [.., { LoadsLocal: true } lhs, var array, { LoadsLocal: true } at,
                     { Code: Ldelem_i4 }, { Code: Add or Add_ovf }, { StoresLocal: true } store] ||
                 lhs.Local != store.Local || array.Argument != source.Argument || at.Local != i ||
-                !body.Any(x => x.Code == Ret)) return null;
+                loop.GuardSlot < 0 && !body.Any(x => x.Code == Ret)) return null;
             second = store.Local;
         }
         else if (body.Count != 6)
         {
-            if (body is not [_, _, _, _, _, _, { LoadsLocal: true } a, { LoadsLocal: true } b, var branch,
+            if (body is [_, _, _, _, _, _, { LoadsLocal: true } value1, { LoadsLocal: true } value2,
+                { Code: ILOpCode.Call } call, { StoresLocal: true } record] &&
+                call.Call is "System.Math::Max(Int32,Int32)Int32" or "System.Math::Min(Int32,Int32)Int32" &&
+                value1.Local == total && value2.Local == record.Local)
+            {
+                RequireFrameworkMember(world.Resolve(f.Method.M, System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(call.Operand)));
+                recordCall = call;
+                second = record.Local;
+                minimum = call.Call.Contains("::Min(");
+            }
+            else
+            {
+                if (body is not [_, _, _, _, _, _, { LoadsLocal: true } a, { LoadsLocal: true } b, var branch,
                     { LoadsLocal: true } value, { StoresLocal: true } best] ||
-                branch.Code is not (Ble or Ble_s or Blt or Blt_s or Bge or Bge_s or Bgt or Bgt_s) ||
-                a.Local != total || b.Local != best.Local || value.Local != total) return null;
-            second = best.Local;
-            minimum = branch.Code is Bge or Bge_s or Bgt or Bgt_s;
+                    branch.Code is not (Ble or Ble_s or Blt or Blt_s or Bge or Bge_s or Bgt or Bgt_s) ||
+                    a.Local != total || b.Local != best.Local || value.Local != total) return null;
+                second = best.Local;
+                minimum = branch.Code is Bge or Bge_s or Bgt or Bgt_s;
+            }
         }
         if (second == total || second == i) return null;
         foreach (var x in body)
         {
             if (x.StoresLocal)
             {
-                if (x.Local != total && x.Local != second) return null;
+                if (x.Local != total && x.Local != second && x.Local != loop.GuardSlot) return null;
             }
             else if (x.Code.IsBranch())
             {
                 if (x.Target <= x.Pc || x.Target > loop.Test) return null;
             }
-            else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
+            else if (x != recordCall && !x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
                 x.Code is not (Ldelem_i4 or Add or Add_ovf or Sub or Sub_ovf or Ret or Ceq)) return null;
         }
 

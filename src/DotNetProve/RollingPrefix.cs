@@ -35,7 +35,10 @@ sealed partial class Proof
         if (!CountedLoop(f, code, code.IndexOf(loop.Measure), code[b], out int down) || down >= 0 ||
             b != t + 4 || code[t + 1].Argument < 0 || code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4 ||
             args[code[t + 1].Argument].Span is not { } src ||
-            loop.Body is not [.., var update, _, _, _, _]) return null;
+            loop.Body.Count < 5) return null;
+        var body = loop.Body.GetRange(0, loop.Body.Count - 4);
+        TrimFallthrough(body, loop.Body[^4].Pc);
+        if (body is not [.., var update]) return null;
         foreach (var call in loop.Body.Where(x => x.Code == ILOpCode.Call))
             RequireFrameworkMember(world.Resolve(f.Method.M, MetadataTokens.EntityHandle(call.Operand)));
 
@@ -45,8 +48,9 @@ sealed partial class Proof
         if (update.Code == ILOpCode.Pop)
             return PrefixRise(f, loop, src, i, null);
         if (!update.StoresLocal || (uint)update.Local >= f.LocalSlots.Length) return null;
-        if (f.LocalSlots[update.Local].Type == "Boolean")
-            return PrefixRise(f, loop, src, i, update.Local);
+        foreach (var (arg, slot) in loop.Modified)
+            if (!arg && (uint)slot < f.LocalSlots.Length && f.LocalSlots[slot] == SlotOf("Boolean"))
+                return PrefixRise(f, loop, src, i, slot);
         if (!WritesOnlyInt32Locals(f, loop) ||
             code.Skip(b + 1).ToArray() is not [{ LoadsLocal: true } result, { Code: Ret }] ||
             update.Local != result.Local) return null;
@@ -54,10 +58,16 @@ sealed partial class Proof
         // Walk the copies backwards from the returned local. For example,
         // prior = current, current = next maps to slots i and i + 1.
         var slots = new List<int> { result.Local };
-        for (int j = loop.Body.Count - 6; j > 0 && loop.Body[j].StoresLocal &&
-            loop.Body[j - 1].LoadsLocal && loop.Body[j - 1].Local == slots[^1]; j -= 2)
-            slots.Add(loop.Body[j].Local);
-        if (slots.Contains(i) || slots.Distinct().Count() != slots.Count || loop.Modified.Count != slots.Count + 1)
+        // F# keeps the next total in a temporary until the older
+        // values have shifted. Still forget and execute its store.
+        int extra = 0;
+        if (body.Count >= 2 && body[^2] is { LoadsLocal: true } temp && loop.Body.Any(x =>
+            x.StoresLocal && x.Local == temp.Local) && temp.Local != result.Local && temp.Local != i)
+            extra = 1;
+        for (int j = body.Count - 2 - extra; j > 0 && body[j].StoresLocal &&
+            body[j - 1].LoadsLocal && body[j - 1].Local == slots[^1]; j -= 2)
+            slots.Add(body[j].Local);
+        if (slots.Contains(i) || slots.Distinct().Count() != slots.Count || loop.Modified.Count != slots.Count + 1 + extra)
             return null;
         slots.Reverse();
 

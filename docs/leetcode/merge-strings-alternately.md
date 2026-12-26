@@ -5,7 +5,7 @@
 Merging `"xy"` with `"abcd"` should give `"xaybcd"`. How do we check the
 transition from alternating letters to copying the longer word's suffix?
 
-[Solution](../../examples/algorithms/MergeAlternately/Solution.cs) · [Proof](../../examples/algorithms/MergeAlternately/Proof.cs) · [Runtime tests](../../examples/algorithms/MergeAlternately/Program.cs)
+[C# solution](../../examples/algorithms/MergeAlternately/Solution.cs) · [C# proof](../../examples/algorithms/MergeAlternately/Proof.cs) · [F# solution](../../examples/algorithms/MergeAlternately/Solution.fs) · [F# proof](../../examples/algorithms/MergeAlternately/Proof.fs) · [Runtime tests](../../examples/algorithms/MergeAlternately/Program.cs)
 
 ## Work out the source of one character
 
@@ -56,6 +56,7 @@ from this checkout, including the character array constructor rule.
 
 ```sh
 python3 examples/algorithms/check.py MergeAlternately
+python3 examples/algorithms/check.py --fsharp MergeAlternately
 ```
 
 ```text

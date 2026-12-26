@@ -27,6 +27,15 @@ sealed partial class Proof
         while (i + 2 < code.Count && code[i].Argument == 0 && IntLiteral(code[i + 1]) is int limit)
         {
             var branch = code[i + 2];
+            // F# branches past an immediate return on the complementary test.
+            if (branch.Code is Bne_un or Bne_un_s or Bge or Bge_s)
+            {
+                if (i + 5 >= code.Count || branch.Target != code[i + 5].Pc ||
+                    IntLiteral(code[i + 3]) is not int value || code[i + 4].Code != Ret) return null;
+                cases.Add((branch.Code is Bne_un or Bne_un_s ? "=" : "bvslt", Literal(limit), Literal(value)));
+                i += 5;
+                continue;
+            }
             if (branch.Code is not (Beq or Beq_s or Blt or Blt_s)) return null;
             int target = code.FindIndex(x => x.Pc == branch.Target);
             if (target <= i || target + 1 >= code.Count || IntLiteral(code[target]) is not int score ||
@@ -51,8 +60,11 @@ sealed partial class Proof
             !WritesOnlyInt32Locals(f, loop) || code.Skip(b + 1).ToArray() is not [{ LoadsLocal: true } total, { Code: Ret }] ||
             !loop.Modified.Contains((false, total.Local))) return null;
         int cursor = code[t].Local;
-        if (loop.Body is not [.., { LoadsLocal: true } prev, { Code: Ldc_i4_1 }, { Code: Add or Add_ovf },
-            { StoresLocal: true } start, _, _, _, _] || prev.Local != cursor ||
+        if (loop.Body.Count < 4) return null;
+        var body = loop.Body.GetRange(0, loop.Body.Count - 4);
+        TrimFallthrough(body, loop.Body[^4].Pc);
+        if (body is not [.., { LoadsLocal: true } prev, { Code: Ldc_i4_1 }, { Code: Add or Add_ovf },
+            { StoresLocal: true } start] || prev.Local != cursor ||
             start.Local == total.Local || start.Local == cursor || total.Local == cursor) return null;
 
         int input = Array.FindIndex(args, x => x.Span == obs.Text);

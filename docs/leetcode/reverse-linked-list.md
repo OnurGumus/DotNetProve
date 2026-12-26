@@ -5,7 +5,7 @@
 Suppose three nodes hold `4 → 4 → 4`. Printing the values gives the same
 line before and after reversal. How can we tell whether any links changed?
 
-[Solution](../../examples/algorithms/ReverseList/Solution.cs) · [Proof](../../examples/algorithms/ReverseList/Proof.cs) · [Runtime tests](../../examples/algorithms/ReverseList/Program.cs)
+[C# solution](../../examples/algorithms/ReverseList/Solution.cs) · [C# proof](../../examples/algorithms/ReverseList/Proof.cs) · [F# solution](../../examples/algorithms/ReverseList/Solution.fs) · [F# proof](../../examples/algorithms/ReverseList/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseList/Program.cs)
 
 ## Save the suffix first
 
@@ -54,6 +54,7 @@ The runtime tests additionally check the payload of each node.
 
 ```sh
 python3 examples/algorithms/check.py ReverseList
+python3 examples/algorithms/check.py --fsharp ReverseList
 ```
 
 ```text
