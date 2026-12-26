@@ -13,21 +13,7 @@ is on. A saved reference is easy to mistake for a saved value, and this guide
 shows how DotNetProve tells them apart. It then does the same for slices taken
 inside a loop.
 
-## Before you start
-
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
-matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations, meaning the annotation file from the same version. To run the
-examples you also need a clone of the repository.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Borrow, or loan | Temporary access to data that belongs to someone else. `[Borrowed]` lends it for reading. `[BorrowedMut]` lends it for writing too. |
-| View | A value that points into data stored elsewhere, such as a span, a slice or a `ref` local. |
-| Lifetime | How long a borrow or view may be used. |
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
 ## See where the reference expires
 

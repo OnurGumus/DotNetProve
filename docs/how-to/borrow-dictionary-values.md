@@ -7,25 +7,10 @@ that ends when the dictionary changes.
 This guide shows both versions, then covers what happens to an object when you
 insert it, fail to insert it or remove it.
 
-## Before you start
-
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
-matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations, meaning the annotation file from the same version. To run the
-examples you also need a clone of the repository.
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
 In these examples, `Item` is a mutable class with an integer field named
 `Value`.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Owner | The code or container responsible for an object. An owner may edit the object or hand it to someone else. |
-| Move | Hand an object to a new owner. The old names for it can't be used afterwards. |
-| Borrow | Temporary access to something that stays with its owner. A shared borrow only reads. |
-| Stale | Describes a borrow that has ended. Using it is the bug the checker looks for. |
 
 ## What changes when you save a number?
 
@@ -164,10 +149,6 @@ dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadAfterRemov
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ReadThenRemove --widths 32,64
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only KeepOnFailure --widths 32,64
 ```
-
-`--only` picks one method by name. `--widths 32,64` repeats the check for
-32-bit and 64-bit processes, so each method prints two lines. These are the
-64-bit ones. Times will vary.
 
 ```text
 FAIL ReadAfterRemove (nint 64): [Ownership] possible use of a borrow after a write or mutable borrow at DictionaryLoans::ReadAfterRemove IL_000f [40 ms]

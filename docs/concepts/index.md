@@ -6,6 +6,10 @@ A test of a discount calculation might cover a few totals and customer
 tiers. A proof asks whether **any** allowed combination can produce a
 discount larger than the total. Both depend on choosing the right question.
 
+Start here for what the checker looks at and the [words these docs
+use](#words-used-in-these-docs). Then see [how to read a proof result](proof-results.md)
+and [how a proof covers every case](../proofs.md).
+
 ## What does the checker know?
 
 DotNetProve reads compiled .NET instructions. It represents inputs with

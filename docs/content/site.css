@@ -191,6 +191,8 @@ main.prose .doc-trail {
 main.prose .doc-trail a { color: inherit; text-decoration: none; font-weight: 600; }
 main.prose .doc-trail a:hover { text-decoration: underline; }
 main.prose a[id]:empty { scroll-margin-top: 8rem; }
+/* Marks where an old page's section went. Takes no space above its heading. */
+main.prose p:has(> a.chapter) { margin: 0; line-height: 0; }
 
 /* When the right-hand contents list is absent, keep the guide index at hand. */
 #guides ~ ul:first-of-type {

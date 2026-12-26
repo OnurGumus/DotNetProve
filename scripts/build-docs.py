@@ -25,6 +25,8 @@ SECTIONS = {
     'concepts': ['concepts/index', 'concepts/proof-results', 'proofs', 'self-verification'],
     'how-to': [
         'how-to/index', 'how-to/cli-cookbook', 'how-to/troubleshooting',
+        'how-to/amounts-and-limits', 'how-to/filters-and-updates', 'how-to/protect-the-original',
+        'how-to/rules-and-races', 'how-to/loops-and-sorting', 'how-to/borrowing',
         'how-to/check-rounding', 'how-to/check-withdrawals',
         'how-to/check-income', 'how-to/check-raise', 'how-to/check-beneficiaries',
         'how-to/check-hashset', 'how-to/check-ownership', 'how-to/borrow-spans',
@@ -36,6 +38,7 @@ SECTIONS = {
         'specs', 'business-rules', 'concurrency', 'examples',
     ],
     'topics': [
+        'topics/outside-code',
         'topics/recursion', 'topics/loops', 'topics/arrays', 'topics/totals', 'topics/list-pipelines',
         'topics/state-machines', 'topics/workflow-invariants', 'topics/workflow-identities',
         'topics/decision-tables', 'topics/exceptions', 'topics/integer-overflow', 'topics/side-effects',
@@ -45,7 +48,9 @@ SECTIONS = {
         'topics/replay', 'topics/trusted-contracts', 'topics/shims', 'topics/review-branch',
     ],
     'leetcode': [
-        'leetcode/index', 'leetcode/study-plan', 'leetcode/merge-strings-alternately',
+        'leetcode/index', 'leetcode/arrays-and-strings', 'leetcode/two-pointers',
+        'leetcode/windows-and-prefix-sums', 'leetcode/hash-maps-and-sets', 'leetcode/nodes-tries-and-choices',
+        'leetcode/study-plan', 'leetcode/merge-strings-alternately',
         'leetcode/greatest-common-divisor-of-strings', 'leetcode/kids-with-the-greatest-number-of-candies',
         'leetcode/can-place-flowers', 'leetcode/reverse-vowels-of-a-string',
         'leetcode/reverse-words-in-a-string', 'leetcode/product-of-array-except-self',
@@ -75,48 +80,161 @@ SECTIONS = {
 }
 
 
-# The chapters remain independently runnable by check-doc-snippets.py.
-# These destinations also handle published bookmarks and external deep links.
+# Short guides published together on one page. The first file supplies the
+# introduction and the rest follow as chapters. Each source stays a separate
+# file for GitHub readers and check-doc-snippets.py. Its old URL and headings
+# forward to the combined page.
 CHAPTERS = {
-    'tutorial/index': 'set-up-a-scratch-project',
-    'tutorial/find-the-overflow': 'find-the-overflow',
-    'tutorial/fix-the-counter': 'fix-the-counter',
-    'tutorial/write-a-spec': 'check-it-with-a-spec',
+    'get-started/index': ['tutorial/index', 'tutorial/find-the-overflow', 'tutorial/fix-the-counter',
+                          'tutorial/write-a-spec'],
+    'concepts/index': ['concepts/proof-results', 'proofs'],
+    'agents/index': ['agents/codex', 'agents/claude-code', 'agents/prompts'],
+    'how-to/amounts-and-limits': ['how-to/check-rounding', 'how-to/check-withdrawals'],
+    'how-to/filters-and-updates': ['how-to/check-income', 'how-to/check-raise', 'how-to/check-beneficiaries'],
+    'how-to/protect-the-original': ['how-to/check-ownership', 'how-to/check-hashset'],
+    'how-to/rules-and-races': ['how-to/check-computation-expressions', 'how-to/check-managers',
+                               'how-to/check-order-history', 'how-to/check-reservations'],
+    'how-to/loops-and-sorting': ['how-to/prove-a-loop', 'how-to/preserve-duplicates'],
+    'how-to/borrowing': ['how-to/borrow-spans', 'how-to/borrow-lists', 'how-to/borrow-dictionary-values',
+                         'how-to/borrow-sets', 'how-to/iteration-borrows', 'how-to/own-queue-items',
+                         'how-to/borrow-fsharp-collections'],
+    'topics/type-contracts': ['how-to/check-substitution'],
+    'topics/outside-code': ['topics/assumptions', 'topics/trusted-contracts', 'topics/shims'],
+    'leetcode/index': ['leetcode/study-plan'],
+    'leetcode/arrays-and-strings': [
+        'leetcode/merge-strings-alternately', 'leetcode/greatest-common-divisor-of-strings',
+        'leetcode/kids-with-the-greatest-number-of-candies', 'leetcode/can-place-flowers',
+        'leetcode/reverse-vowels-of-a-string', 'leetcode/reverse-words-in-a-string',
+        'leetcode/product-of-array-except-self', 'leetcode/increasing-triplet-subsequence',
+        'leetcode/string-compression'],
+    'leetcode/two-pointers': [
+        'leetcode/move-zeroes', 'leetcode/is-subsequence', 'leetcode/container-with-most-water',
+        'leetcode/max-number-of-k-sum-pairs'],
+    'leetcode/windows-and-prefix-sums': [
+        'leetcode/maximum-average-subarray-i',
+        'leetcode/maximum-number-of-vowels-in-a-substring-of-given-length',
+        'leetcode/max-consecutive-ones-iii', 'leetcode/longest-subarray-of-1s-after-deleting-one-element',
+        'leetcode/find-the-highest-altitude', 'leetcode/find-pivot-index'],
+    'leetcode/hash-maps-and-sets': [
+        'leetcode/find-the-difference-of-two-arrays', 'leetcode/unique-number-of-occurrences',
+        'leetcode/determine-if-two-strings-are-close', 'leetcode/equal-row-and-column-pairs'],
+    'leetcode/nodes-tries-and-choices': [
+        'leetcode/reverse-linked-list', 'leetcode/delete-node-in-a-bst', 'leetcode/implement-trie',
+        'leetcode/house-robber'],
 }
-REDIRECTS = {name: 'get-started/index#' + anchor for name, anchor in CHAPTERS.items()}
-REDIRECTS['topics/index'] = 'how-to/index'
+PARENT = {chapter: page for page, chapters in CHAPTERS.items() for chapter in chapters}
 
 
-def first_proof(intro):
+def source_path(name):
+    return (DOCS / (name + '.md')).resolve()
+
+
+def slug_of(heading):
+    text = re.sub(r'\[([^]]*)\]\([^)]*\)', r'\1', heading).lower()
+    # FsLiveDocs starts an ID at the first letter, so "643. Maximum" has no number.
+    return re.sub(r'^[^a-z]+', '', re.sub(r'[^\w -]', '', text).strip().replace(' ', '-'))
+
+
+def headings(body, change):
+    """Apply change to each Markdown heading and leave fenced code alone."""
+    fence = None
+    lines = body.split('\n')
+    for i, line in enumerate(lines):
+        mark = re.match(r'\s*(`{3,})', line)
+        if mark and fence is None:
+            fence = mark[1]
+        elif mark and line.strip() == fence:
+            fence = None
+        elif fence is None and (match := re.match(r'(#+) (.*)', line)):
+            lines[i] = change(match[1], match[2])
+    return '\n'.join(lines)
+
+
+def read_chapter(name):
+    body = source_path(name).read_text(encoding='utf-8')
+    parent = Path(PARENT[name]).name
+    if name == 'tutorial/index':
+        body = body[body.index('## Set up a scratch project'):]
+    else:
+        body = headings(body, lambda level, text: f'#{level} {text}')
     # Only the repository reader needs the links between separate files.
-    intro, _ = intro.split('## Try a first proof')
-    parts = [intro, '<a id="try-a-first-proof"></a>\n<a id="tutorial"></a>']
-    for name in CHAPTERS:
-        body = (DOCS / (name + '.md')).read_text(encoding='utf-8')
-        if name == 'tutorial/index':
-            body = body[body.index('## Set up a scratch project'):]
-        else:
-            body = re.sub(r'^(#+) ', r'#\1 ', body, flags=re.M)
-        body = re.sub(r'\n\[[^\n]+ →\]\([^)]+\)\s*$', '', body)
-        # The chapter's relative links start in tutorial/, one directory
-        # beside get-started/. Resolve local links from there as well.
-        parts.append(re.sub(r'\]\(([^/()]+\.md(?:#[^)]*)?)\)', r'](../tutorial/\1)', body))
-    return '\n\n'.join(part.strip() for part in parts) + '\n'
+    body = re.sub(r'\n\[[^\n]+ →\]\([^)]+\)\s*$', '', body)
+    body = re.sub(r'( · )?\[Study plan\]\(study-plan\.md\)\s*$', '', body)
+    body = body.replace(f'Before you start, read the [setup and terms]({parent}.md#before-you-start).\n\n', '')
+    return body.strip()
 
 
-def write_redirects():
-    for old, target in REDIRECTS.items():
-        path = OUTPUT / (old + '.html')
+def read_page(name):
+    """Return each source file of a page with its text, and the new ID of each repeated heading."""
+    body = source_path(name).read_text(encoding='utf-8')
+    if name == 'get-started/index':
+        body = body.split('## Try a first proof')[0] + '<a id="try-a-first-proof"></a>\n<a id="tutorial"></a>\n'
+    parts = {name: body, **{chapter: read_chapter(chapter) for chapter in CHAPTERS.get(name, [])}}
+    seen = []
+    for text in parts.values():
+        headings(text, lambda level, title: seen.append(slug_of(title)) or '')
+    anchors = {}
+    for chapter in CHAPTERS.get(name, []):
+        stem = 'set-up-a-scratch-project' if chapter == 'tutorial/index' else Path(chapter).name
+        anchors[chapter] = {'': stem}
+        first = True
+
+        def anchor(level, title):
+            nonlocal first
+            slug, ids = slug_of(title), []
+            if first and slug != stem:
+                ids.append(stem)
+            first = False
+            if seen.count(slug) > 1:
+                anchors[chapter][slug] = f'{stem}-{slug}'
+                ids.append(f'{stem}-{slug}')
+            marks = ''.join(f'<a class="chapter" id="{i}"></a>' for i in ids)
+            return (marks + '\n\n' if marks else '') + f'{level} {title}'
+
+        parts[chapter] = headings(parts[chapter], anchor)
+    return parts, anchors
+
+
+def old_url(name):
+    section = next((s for s, names in SECTIONS.items() if name in names), None)
+    return f'{section}/{Path(name).name}.html' if section else name + '.html'
+
+
+def redirects(anchors):
+    """Where each retired page and its headings went, as URLs from the site root."""
+    result = {'topics/index.html': {'': 'how-to/index.html'}}
+    for name, ids in anchors.items():
+        result[old_url(name)] = {old: f'{old_url(PARENT[name])}#{new}' for old, new in ids.items()}
+    for page, targets in MOVED.items():
+        entry = result.setdefault(page, {})
+        for heading, target in targets.items():
+            url, _, fragment = target.removeprefix('../').partition('#')
+            moved = result.get(url, {}) if url != page else {}
+            if '' in moved:
+                target = moved.get(fragment) or moved[''].partition('#')[0] + '#' + fragment
+                entry[heading] = target
+            else:
+                entry[heading] = target.removeprefix('../')
+    return result
+
+
+def write_redirects(forward):
+    for old, targets in forward.items():
+        if '' not in targets:
+            continue
+        path = OUTPUT / old
         path.parent.mkdir(parents=True, exist_ok=True)
-        page, _, fragment = target.partition('#')
-        href = '../' + page + '.html' + (('#' + fragment) if fragment else '')
+        href = '../' + targets['']
+        known = {heading: '../' + target for heading, target in targets.items() if heading}
         # Keep ?lang=fsharp and any more specific section in an old bookmark.
         path.write_text(f'''<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>DotNetProve</title>
 <script>
-const to = new URL("{href}", location.href);
+const heading = decodeURIComponent(location.hash.slice(1));
+const known = {json.dumps(known)};
+const to = new URL(known[heading] ?? "{href}", location.href);
 to.search = location.search;
-if (location.hash) to.hash = location.hash;
+if (heading && !known[heading]) to.hash = heading;
 location.replace(to.href);
 </script>
 <meta http-equiv="refresh" content="0;url={href}">
@@ -129,20 +247,23 @@ def navigation(pages):
     titles = {name: (DOCS / (name + '.md')).read_text(encoding='utf-8').splitlines()[0][2:]
               for names in SECTIONS.values() for name in names}
     titles.update({'get-started/index': 'Your first proof', '../vscode/README': 'VS Code',
-                   'how-to/prove-a-loop': 'Fix a loop that skips the last slot',
                    'topics/loops': 'Loop invariants and termination',
-                   'how-to/index': 'Find a guide', 'leetcode/index': 'Explore the proofs',
-                   'agents/index': 'Set up an agent', 'reference/index': 'Reference overview'})
+                   'how-to/index': 'Find a guide', 'leetcode/index': 'Problems and study plan',
+                   'concepts/index': 'Concepts and results',
+                   'agents/index': 'Set up an agent and prompts', 'reference/index': 'Reference overview'})
+
+    chapters = {source_path(name): source_path(page) for name, page in PARENT.items()}
 
     def groups(index, sections, exclude):
         source = DOCS / (index + '.md')
-        remaining = {name for section in sections for name in SECTIONS[section]} - exclude
+        remaining = {name for section in sections for name in SECTIONS[section]} - exclude - PARENT.keys()
         sources = {(DOCS / (name + '.md')).resolve(): name for name in remaining}
         result = {}
         for part in source.read_text(encoding='utf-8').split('\n## ')[1:]:
             heading, _, content = part.partition('\n')
             for link in re.findall(r'\]\(([^)#]+\.md)(?:#[^)]*)?\)', content):
-                name = sources.pop((source.parent / link).resolve(), None)
+                path = (source.parent / link).resolve()
+                name = sources.pop(chapters.get(path, path), None)
                 if name:
                     result.setdefault(heading, []).append(name)
         if sources:
@@ -150,14 +271,10 @@ def navigation(pages):
         return result
 
     sections = {
-        'get-started': ['get-started/index', '../vscode/README', 'concepts/proof-results',
-                        'concepts/index', 'proofs'],
+        'get-started': ['get-started/index', '../vscode/README', 'concepts/index'],
         'how-to': ['how-to/index', *groups('how-to/index', ['how-to', 'topics'], {'how-to/index'}).items()],
-        'leetcode': ['leetcode/index', 'leetcode/study-plan',
-                     *groups('leetcode/study-plan', ['leetcode'],
-                             {'leetcode/index', 'leetcode/study-plan', 'leetcode/prover-gaps'}).items(),
-                     'leetcode/prover-gaps'],
-        'agents': SECTIONS['agents'],
+        'leetcode': [name for name in SECTIONS['leetcode'] if name not in PARENT],
+        'agents': ['agents/index'],
         'reference': [*SECTIONS['reference'], 'self-verification'],
     }
     labels = {item['href'].split('/')[0]: item['label'] for item in CONFIG['navigation']}
@@ -200,35 +317,38 @@ def prepare():
     pages = {}
     for number, (section, names) in enumerate(SECTIONS.items(), 1):
         for order, name in enumerate(names):
-            source = (DOCS / (name + '.md')).resolve()
+            if name in PARENT:
+                continue
+            source = source_path(name)
             slug = 'vscode' if name == '../vscode/README' else source.stem
             pages[source] = (section, slug, number, order)
-    aliases = {DOCS / (name + '.md'): dest for name, dest in REDIRECTS.items()}
-    missing = {p.resolve() for p in DOCS.rglob('*.md')} - pages.keys() - aliases.keys()
+    chapters = {source_path(name): name for name in PARENT}
+    topics = source_path('topics/index')
+    missing = {p.resolve() for p in DOCS.rglob('*.md')} - pages.keys() - chapters.keys() - {topics}
     if missing:
         names = ', '.join(sorted(str(p.relative_to(DOCS)) for p in missing))
         raise SystemExit(f'Add these guides to SECTIONS before publishing: {names}')
     if CONTENT.exists():
         shutil.rmtree(CONTENT)
-    expected = []
-    for source, (section, slug, number, order) in pages.items():
-        body = source.read_text(encoding='utf-8')
-        title = body.splitlines()[0].removeprefix('# ')
-        if source == DOCS / 'get-started/index.md':
-            body = first_proof(body)
+    contents = {source: read_page(next(name for names in SECTIONS.values() for name in names
+                                       if source_path(name) == source)) for source in pages}
+    anchors = {name: ids for _, found in contents.values() for name, ids in found.items()}
 
+    def relink(body, source, page):
         def link(match):
             url = urlsplit(match[1])
-            if url.scheme or url.netloc or not url.path:
+            if url.scheme or url.netloc:
                 return match[0]
-            target = (source.parent / url.path).resolve()
-            if target in aliases:
-                page, _, anchor = aliases[target].partition('#')
-                target = DOCS / (page + '.md')
-                url = url._replace(fragment=url.fragment or anchor)
+            target = (source.parent / url.path).resolve() if url.path else source
+            if target in chapters:
+                ids = anchors[chapters[target]]
+                url = url._replace(fragment=ids.get(url.fragment, url.fragment))
+                target = source_path(PARENT[chapters[target]])
+            elif target == topics:
+                target = source_path('how-to/index')
             if target in pages:
-                group, page, *_ = pages[target]
-                href = '' if target == source and url.fragment else f'../{group}/{page}.html'
+                group, slug, *_ = pages[target]
+                href = '' if target == page and url.fragment else f'../{group}/{slug}.html'
             elif target.parent == DOCS / 'images':
                 href = '../images/' + target.name
             else:
@@ -237,7 +357,13 @@ def prepare():
                 href = f"{CONFIG['repoUrl']}/blob/main/{target.relative_to(ROOT).as_posix()}"
             return '](' + url._replace(path=href).geturl() + ')'
 
-        body = re.sub(r'\]\(([^)\s]+)\)', link, body)
+        return re.sub(r'\]\(([^)\s]+)\)', link, body)
+
+    expected = []
+    for source, (section, slug, number, order) in pages.items():
+        parts, _ = contents[source]
+        title = next(iter(parts.values())).splitlines()[0].removeprefix('# ')
+        body = '\n\n'.join(relink(text.strip(), source_path(name), source) for name, text in parts.items()) + '\n'
         # FsLiveDocs keeps the dot in .NET heading IDs. GitHub drops it.
         body = body.replace('#install-as-a-net-tool', '#install-as-a.net-tool')
         # Single-line replacement contracts in the editor guide and tutorial
@@ -254,7 +380,7 @@ def prepare():
     sidebar, routes = navigation(pages)
     if set(expected) != routes.keys():
         raise SystemExit(f'Check the sidebar entries for {set(expected) ^ routes.keys()}')
-    return sidebar, routes
+    return sidebar, routes, redirects(anchors)
 
 
 # FsLiveDocs 0.7.3 drops <see> references from framework XML in F# tooltips
@@ -353,10 +479,14 @@ def format_tooltip(match):
     return result + f'<p>{html.escape(description)}</p>'
 
 
-def finish(sidebar, routes):
-    write_redirects()
+def finish(sidebar, routes, forward):
+    write_redirects(forward)
     for name in ['content', 'fonts', 'images']:
         shutil.copytree(DOCS / name, OUTPUT / name, dirs_exist_ok=True)
+    # The link checker reads the forwarded headings from here.
+    (OUTPUT / 'content/moved.json').write_text(json.dumps(
+        {page: {old: '../' + new for old, new in targets.items() if old} for page, targets in forward.items()},
+        indent=1), encoding='utf-8')
     shutil.copyfile(ROOT / 'vscode/icon.png', OUTPUT / 'images/icon.png')
     shutil.copyfile(DOCS / 'index.html', OUTPUT / 'index.html')
     for path in OUTPUT.rglob('*.html'):
@@ -381,9 +511,8 @@ def finish(sidebar, routes):
             if url != home:
                 trail = f'<a href="{up}{home}">{html.escape(label)}</a>'
                 if heading:
-                    directory = home if section == 'how-to' else 'leetcode/study-plan.html'
                     anchor = re.sub('[^a-z0-9]+', '-', heading.lower()).strip('-')
-                    trail += f' / <a href="{up}{directory}#{anchor}">{html.escape(heading)}</a>'
+                    trail += f' / <a href="{up}{home}#{anchor}">{html.escape(heading)}</a>'
                 crumb = f'<nav aria-label="Breadcrumb" data-pagefind-ignore class="doc-trail">{trail}</nav>'
                 text = text.replace('<h1 ', crumb + '<h1 ', 1)
         text = text.replace('</head>', f'<link rel="icon" href="{up}images/icon.png"></head>')
@@ -391,7 +520,7 @@ def finish(sidebar, routes):
                                        f'<script src="{up}content/csharp.js" defer></script>'
                                        f'<script src="{up}content/navigation.js" defer></script>'
                                        f'<script src="{up}content/tables.js" defer></script></body>')
-        moved = MOVED.get(path.relative_to(OUTPUT).as_posix())
+        moved = {old: '../' + new for old, new in forward.get(url, {}).items()}
         if moved:
             text = text.replace('<head>', '<head><script>(m => { const go = () => {'
                                 'const to = m[decodeURIComponent(location.hash.slice(1))];'
@@ -407,7 +536,7 @@ def finish(sidebar, routes):
 
 
 def main():
-    sidebar, routes = prepare()
+    sidebar, routes, forward = prepare()
     projects = [str(ROOT / name) for name in CONFIG['projects']]
     for project in projects:
         run('dotnet', 'build', project, '-v:q', '-nologo')
@@ -415,7 +544,7 @@ def main():
         shutil.rmtree(OUTPUT)
     run('dotnet', 'livedocs', 'build', *projects, '--version', 'latest',
         '--interactive', 'false', '--banner', 'false')
-    finish(sidebar, routes)
+    finish(sidebar, routes, forward)
     run('npx', '--yes', 'pagefind@1.5.2', '--site', 'output')
     run(sys.executable, 'scripts/check-doc-links.py')
 

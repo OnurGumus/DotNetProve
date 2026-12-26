@@ -13,23 +13,7 @@ allocates a bigger one and copies the items across. The span still points at
 the first array, and .NET reports no error when you use it. This guide shows
 how DotNetProve catches that.
 
-## Before you start
-
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
-matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations, meaning the annotation file from the same version. To run the
-examples you also need a clone of the repository.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Owner | The code responsible for an object. It may edit the object or hand it to someone else. |
-| Move | Hand an object to a new owner. The old names for it can't be used afterwards. |
-| Borrow, or loan | Temporary access to something that stays with its owner. A shared borrow only reads. A mutable borrow can also write. |
-| View | A value that points into data stored elsewhere, such as a span over a list. |
-| Stale | Describes a view whose borrow has ended. Using it is the bug the checker looks for. |
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
 ## See the stale view
 
@@ -80,10 +64,6 @@ dotnet build tests/no-escape -c Release
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ViewAfterAdd --widths 32,64
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only Reacquire --widths 32,64
 ```
-
-`--only` picks one method by name. `--widths 32,64` repeats the check for
-32-bit and 64-bit processes, so each method prints two lines. These are the
-64-bit ones. Times will vary.
 
 ```text
 FAIL ViewAfterAdd (nint 64): [Ownership] possible use of an ended mutable loan at ListLoans::ViewAfterAdd IL_000e [39 ms]
