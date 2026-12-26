@@ -33,3 +33,20 @@ for flag in [false; true] do
     let choice : Choice<ActivePatterns.FlagCell,unit> = Choice1Of2 { Flag = flag }
     check "record Boolean domain" (ActivePatterns.choiceRecordFlag choice)
     check "true record field counterexample" (ActivePatterns.missesTrueRecordFlag choice = not flag)
+
+// Compare identity counts independently of the marker implementation.
+let first : GroupReferences.Part = { Key = 1; Id = 2 }
+let clone : GroupReferences.Part = { Key = 1; Id = 2 }
+let refs = [first; clone; Unchecked.defaultof<GroupReferences.Part>]
+let rec lists n =
+    if n = 0 then [[]]
+    else [ for x in refs do for xs in lists (n - 1) do yield x :: xs ]
+let samples = [0..3] |> List.collect lists
+let occurrences xs x = xs |> List.sumBy (fun y -> if obj.ReferenceEquals(x, y) then 1 else 0)
+for xs in samples do
+    for ys in samples do
+        let same = List.forall (fun x -> occurrences xs x = occurrences ys x) refs
+        for i in 0..ys.Length do
+            let left, right = List.splitAt i ys
+            check "reference counts" (Prove.SameReferencesInGroups(xs, [right; []; left]) = same)
+check "null groups" (GroupReferences.nulls first)

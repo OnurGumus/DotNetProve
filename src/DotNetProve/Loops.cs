@@ -210,6 +210,9 @@ sealed partial class Proof
                     || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
+                // Add and Close update a collector local without stloc.
+                if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && f.LocalSlots[x.Operand].Kind == 'Y')
+                    throw new Unsupported("an annotated loop changing an F# list collector");
                 if (x.Pc < loop.Test) loop.Body.Add(x);
                 if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));

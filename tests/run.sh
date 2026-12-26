@@ -120,8 +120,13 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?
-        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 16 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )(MoveNext|Invoke) ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
+        [ "$code" = 1 ] && [ "$(grep -c '^FAIL ' "$work/plain.txt")" = 20 ] && ! grep -Eq 'unrelated|^(ok   |FAIL )(MoveNext|Invoke) ' "$work/plain.txt" || { cat "$work/plain.txt"; exit 1; }
         for width in 32 64; do
+            grep -Fq "ok   guardedCleanup (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "FAIL uncheckedCleanup (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
+            grep -Fq "FAIL caughtPrecondition (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
+            grep -Fq "ok   throughCleanup (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
+            grep -Fq "ok   chain (nint $width): proved (with the contracts of Orders::throughCleanup)" "$work/plain.txt"
             grep -Fq "FAIL missingGuard (nint $width): breaks the Requires of Orders::positiveCount" "$work/plain.txt"
             grep -Fq "ok   guardedCount (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"
             grep -Fq "ok   readLimit (nint $width): proved (with the contracts of Orders::positiveCount)" "$work/plain.txt"

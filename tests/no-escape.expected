@@ -1064,8 +1064,8 @@ FAIL Nested (nint 32): skipped: [NoEscape] nested object scopes are unsupported 
 FAIL Nested (nint 64): skipped: [NoEscape] nested object scopes are unsupported at Rows::Nested IL_0008
 FAIL EarlyDispose (nint 32): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
 FAIL EarlyDispose (nint 64): skipped: [NoEscape] unmodelled call to Arena/ObjectScope::Dispose at Rows::EarlyDispose IL_000a
-FAIL Combined (nint 32): skipped: try blocks in Rows::Combined(Arena)Void
-FAIL Combined (nint 64): skipped: try blocks in Rows::Combined(Arena)Void
+FAIL Combined (nint 32): allocates: new System.String at Rows::Combined IL_000b when arena = { }
+FAIL Combined (nint 64): allocates: new System.String at Rows::Combined IL_000b when arena = { }
 ok   MeasureRows (nint 32): proved
 ok   MeasureRows (nint 64): proved
 FAIL ForwardedReturn (nint 32): [NoEscape] possible arena escape through the return value at RowHelpers::ForwardedReturn IL_001e

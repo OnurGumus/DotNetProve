@@ -265,7 +265,27 @@ ok   Mutated (nint 64): proved
 ok   WrongFallback (nint 64): fails, as it must: returns false at Catches::WrongFallback when y = 0 (0x0)
 ok   BadPostcondition (nint 64): fails, as it must: breaks its Ensures (IL_000b) at Catches::BadPostcondition when y = 0 (0x0)
 ok   Filtered (nint 64): skipped, as it must: try blocks in Catches::Filtered(Int32,Int32)Int32
-ok   Finally (nint 64): skipped, as it must: try blocks in Catches::Finally(Int32)Void
+ok   Finally (nint 64): fails, as it must: divides by zero at Catches::Finally IL_0008 when n = 0 (0x0)
+ok   CleanupBeforeReturn (nint 64): proved
+ok   CleanupBeforeCatch (nint 64): proved
+ok   CannotSkipCleanup (nint 64): fails, as it must: returns false at Catches::CannotSkipCleanup
+ok   ReplacementException (nint 64): proved
+ok   LeaveOneRegion (nint 64): proved
+ok   DifferentExits (nint 64): proved
+ok   TryDuringCleanup (nint 64): fails, as it must: throws System.DivideByZeroException at Catches::TryDuringCleanup IL_0010 when n = 0 (0x0)
+ok   CleanupKeepsOrReplacesExit (nint 64): proved
+ok   CleanupCanReplaceReturn (nint 64): fails, as it must: returns false at Catches::CleanupCanReplaceReturn
+ok   ResumeExceptionAfterInnerFinally (nint 64): proved
+ok   CatchOutsideCleanup (nint 64): proved
+ok   ResetBalance (nint 64): proved
+ok   ReadArgument (nint 64): proved
+ok   ProtectedReceiver (nint 64): proved (with the contracts of ProtectedBalance::ResetBalance)
+ok   ProtectedArgument (nint 64): proved (with the contracts of ProtectedBalance::ReadArgument)
+ok   InvalidReceiver (nint 64): fails, as it must: breaks the invariant of ProtectedBalance before calling ProtectedBalance::ResetBalance (IL_000c) at ProtectedBalance::InvalidReceiver IL_0008 when balance = { Value = 0 }
+ok   InvalidArgument (nint 64): fails, as it must: breaks the invariant of ProtectedBalance before passing it to ProtectedBalance::ReadArgument (IL_000c) at ProtectedBalance::InvalidArgument IL_0008 when balance = { Value = 0 }
+ok   CatchAfterInvariant (nint 64): proved (with the contracts of ProtectedBalance::ResetBalance)
+ok   WrongCatchAfterInvariant (nint 64): fails, as it must: returns false at ProtectedBalance::WrongCatchAfterInvariant when balance = { Value = 0 }
+ok   .ctor (nint 64): proved
 ok   Namesake (nint 64): proved
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved
@@ -722,7 +742,7 @@ ok   ListContainsMayMatch (nint 64): fails, as it must: returns false at ListSea
 ok   ListContainsWitness (nint 64): proved
 ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
 ok   FloatListContains (nint 64): skipped, as it must: List.Contains
-ok   ListIteration (nint 64): skipped, as it must: try blocks in UnsupportedListSpecs::ListIteration(System.Collections.Generic.List`1<Int32>)Int32
+ok   ListIteration (nint 64): skipped, as it must: List.GetEnumerator
 ok   ListLinq (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
 ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
 ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item
@@ -1334,6 +1354,10 @@ ok   First (nint 64): fails, as it must: recursively calls MutualRecursion::Seco
 ok   Second (nint 64): fails, as it must: recursively calls MutualRecursion::Third, with no Prove.Decreases to show the recursion ends at MutualRecursion::Second IL_000f when n = 0 (0x0)
 ok   Third (nint 64): fails, as it must: recursively calls MutualRecursion::First, with no Prove.Decreases to show the recursion ends at MutualRecursion::Inline IL_0001 when n = 0 (0x0)
 ok   CannotAssumeCircularProof (nint 64): fails, as it must: relies on the contract of MutualRecursion::First, which is not proved
+ok   DrainLong (nint 64): proved (with the contracts of SnapshotRecursion::DrainLong)
+ok   BelowZero (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at SnapshotRecursion::BelowZero IL_0052 when a = 1 items [00 00 00 00]
+ok   ExplicitWins (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at SnapshotRecursion::ExplicitWins IL_0058 when a = 1 items [01 00 00 00]
+ok   TwoSnapshots (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at SnapshotRecursion::TwoSnapshots IL_004a when a = 2 items [01 00 00 00 00 00 00 00]
 ok   RecursiveOrderedNodes (nint 64): proved
 ok   KeepsDetachedHead (nint 64): proved
 ok   WrongRecursiveOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at RecursiveChains::Descending IL_002e

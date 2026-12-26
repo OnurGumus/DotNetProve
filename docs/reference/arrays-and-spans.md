@@ -103,6 +103,19 @@ comparisons and separation checks when this could matter.
   a `readonly` field. If that constructor reads an array field, the prover treats
   the value as unknown. This can produce false failures.
 
+## F# list arrays and copies
+
+An array such as `int list[]` can contain both null slots and real empty
+lists. `Array.zeroCreate<int list> 2` starts with two null slots.
+Assigning `[]` to one slot leaves the other null. The prover tracks
+aliases of the array and preserves the immutable contents of each list.
+It also handles lists of packed structs with same-width integer fields.
+Taking a slot by address and comparing lists by reference are unsupported.
+
+For arrays of integral values and supported packed structs, `Array.copy`
+preserves the length and elements. Writing the copy leaves the original
+unchanged. A null source throws `ArgumentNullException`.
+
 ## Records in array slots
 
 One-dimensional arrays can contain structs or sealed classes derived

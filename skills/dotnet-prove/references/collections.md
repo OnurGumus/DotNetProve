@@ -184,7 +184,64 @@ check which child each write reaches before and after replacement.
 Test both shared and distinct children. Use a postcondition for the
 new scalar value when the caller needs it.
 
+## F# grouping and array copies
+
+For `List.groupBy`, check the key, first occurrence order and order inside
+each group. Include equal keys and repeated items. A tuple can combine
+integral values, flags and packed struct records with generated equality.
+For an arbitrary-length input list, use identity or direct field
+projections on non-null records. Pick arbitrary valid group and member
+indices to check matching keys. Check count bounds and empty inputs
+separately. For list-of-list returns, use `Contract.ForAll` in
+`Contract.Ensures` to give bounds on every row length. Check the caller
+at an arbitrary valid index. The outer count alone permits null or
+empty rows. For reference records, compare valid positions using
+`obj.ReferenceEquals`. The same returned row and column preserve identity.
+Different positions can alias. Check that a producer returning a particular
+input object promises its identity. Field reads through this model remain
+unsupported. See [Comparing references in a returned row](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#comparing-references-in-a-returned-row).
+
+For the total after `List.groupBy` and `List.map snd`, use a separate
+non-inlined helper with `List.sumBy (fun (row: int list) -> int64 row.Length) rows`.
+Check it in `Ensures` against the input length converted to Int64.
+Keep the row bounds too. The total alone cannot establish membership.
+
+For reference records, use `Prove.SameReferencesInGroups(xs, rows)`
+to check that every object occurs as often as in the input. Use it in
+the producer's `Ensures` and check it again on the same input and result
+in a caller. Try replacing one item with a different object with equal
+fields. Check keys, order and nonempty rows separately. See
+[Preserving object references](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#preserving-object-references-when-grouping).
+
+Exact execution of the key function needs at most eight candidates.
+Keep larger input domains intact. A short retry can find a counterexample
+but cannot prove a general claim. Report an inconclusive grouping as open.
+
+For `int list[]` or arrays of lists of packed integer structs, distinguish
+an uninitialized null slot from `[]`. Check whether two incoming arrays
+can alias. For a copy of a numeric array, write to the result of
+`Array.copy` and check the original element against its saved value.
+
 ## Lists and transformations
+
+For [conditional yields](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#conditional-yields),
+check length and order, including the path where every condition is false.
+Local F# `ListCollector.Add` and `Close` support integral values and
+supported reference records. Check record identity with
+`System.Object.ReferenceEquals`. Copies after an add and before closing,
+bulk operations and collector updates in inductive loops remain unsupported.
+
+For short comprehensions followed by a selector, check the empty,
+singleton and multiple-element cases separately. A singleton can avoid
+comparing keys. Include a reachable second element to exercise comparison.
+For [tuple keys](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#struct-tuples-and-record-equality)
+with `float` or `float32`, check a later item breaking a signed-zero tie
+and a NaN at the deciding position. F# relational operators treat NaN
+as unordered. Avoid replacing them with `compare` in the spec.
+
+Keep the original floating-point divisions in ratio keys. Rounding can
+create a tie that cross multiplication would miss. Check the tie-breaker
+too. The prover uses integer products only when it can prove exactness.
 
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
@@ -260,6 +317,17 @@ Check `ofResult`, `map` and `bind` on both cases and distinguish
 the first error from a later one. These examples use already available
 results. Leave nested task suspension, external awaits, explicit cancellation,
 timeouts and reference identity unresolved.
+
+## Copying lists to arrays
+
+For length and indexed reads, use `Array.ofList` or `List.toArray` on
+indexed lists of integral values, Booleans, characters or supported
+reference records. For `groups |> List.map Array.ofList |> Array.ofList`,
+use a direct conversion. Check every row against array limits, including
+rows the caller ignores. For large or symbolic lists on 32-bit targets,
+check the total number of elements and the row count. If the total
+is unavailable, allow for the row count times the maximum row size. Writes and array identity are unsupported.
+See [copying lists to arrays](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#copying-lists-to-arrays).
 
 ## Numeric lists
 
@@ -340,6 +408,12 @@ Use `Seq.forall` or `Seq.exists` directly over an inclusive F# integer
 range or [runes](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#unicode-categories-and-runes).
 Check an empty range and the last index. Distinguish a UTF-16 `char` category
 from a scalar's `Rune.Value`. Include paired and unpaired surrogates.
+
+For [local enumerators](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#enumerating-an-integer-range-or-list)
+over F# integer ranges or indexed numeric lists, check `MoveNext()`
+before each `Current`. Include empty inputs, descending steps, integer
+limits and repeated moves after exhaustion. Copies of the reference
+share a position. External enumerators and use after disposal are unsupported.
 
 For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
 the UTC ticks and the offset in minutes. For `Deterministic`, equal instants

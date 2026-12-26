@@ -114,3 +114,49 @@ public static class MutualRecursion
     [ProveFails("relies on the contract")]
     public static bool CannotAssumeCircularProof(int n) => First(n) == 42;
 }
+
+public static class SnapshotRecursion
+{
+    public static long DrainLong(long[] a, int i)
+    {
+        Contract.Requires(a != null && i >= 0 && i < a.Length && a[i] >= 0);
+        Prove.Modifies(a, i, i + 1);
+        Contract.Ensures(Contract.Result<long>() == Contract.OldValue(a[i]));
+        if (a[i] == 0) return 0;
+        a[i]--;
+        return 1 + DrainLong(a, i);
+    }
+
+    [ProveFails("Contract.OldValue measure")]
+    public static int BelowZero(int[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1 && a[0] >= -1 && a[0] <= 0);
+        Prove.Modifies(a, 0, 1);
+        Contract.Ensures(Contract.Result<int>() == Contract.OldValue(a[0]));
+        if (a[0] == -1) return -1;
+        a[0]--;
+        return 1 + BelowZero(a);
+    }
+
+    [ProveFails("Prove.Decreases measure")]
+    public static int ExplicitWins(int[] a)
+    {
+        Contract.Requires(a != null && a.Length == 1 && a[0] >= 0 && a[0] <= 1);
+        Prove.Decreases(1);
+        Prove.Modifies(a, 0, 1);
+        Contract.Ensures(Contract.Result<int>() == Contract.OldValue(a[0]));
+        if (a[0] == 0) return 0;
+        a[0]--;
+        return 1 + ExplicitWins(a);
+    }
+
+    [ProveFails("no Prove.Decreases")]
+    public static void TwoSnapshots(int[] a)
+    {
+        Contract.Requires(a != null && a.Length == 2 && a[0] == 1 && a[1] == 0);
+        Prove.Modifies(a, 0, 2);
+        Contract.Ensures(a[0] == Contract.OldValue(a[0]));
+        Contract.Ensures(a[1] == Contract.OldValue(a[1]));
+        TwoSnapshots(a);
+    }
+}

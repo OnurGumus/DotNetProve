@@ -30,9 +30,9 @@ sealed partial class Proof
         items.Reverse().Aggregate(ImmutableStack<Val>.Empty, (stack, item) => stack.Push(item));
 
     // F# compares tuples item by item, and the first difference decides.
-    // Follow it for integers, Booleans, characters and enums. Text and
-    // floating-point items have an ordering of their own.
-    Cond CompareTuples(string op, Val a, Val b, string[] types)
+    // Relational operators use IEEE comparison for a floating-point
+    // item. NaN is unordered, so it cannot tie and pass to the next item.
+    Cond CompareTuples(string op, Val a, Val b, string[] types, Cond path)
     {
         if (a is not { Smt: "pair", Items: { } left } || b is not { Smt: "pair", Items: { } right }
             || left.Count() != types.Length || right.Count() != types.Length
@@ -42,20 +42,32 @@ sealed partial class Proof
         {
             var (x, y, type) = item;
             CheckElementName(type);
+            if (type is "Single" or "Double")
+            {
+                int width = type == "Single" ? 32 : 64;
+                if (x.Number != NumberKind.Float || y.Number != NumberKind.Float || x.Width != width || y.Width != width)
+                    throw new Unsupported("comparing a tuple item of type " + type);
+                if (width == 64 && ExactRatioKeys(x, y, path) is { } keys)
+                    return (X: keys.Left, Y: keys.Right, Signed: true);
+                return (X: x, Y: y, Signed: true);
+            }
             Slot slot = FunctionalScalar(type, "tuple comparison");
             if (FrameworkTime(slot.Type) || FrameworkRune(slot.Type) || x.Number != NumberKind.Bits || y.Number != NumberKind.Bits
                 || x.Width <= 0 || x.Width != y.Width)
                 throw new Unsupported("comparing a tuple item of type " + type);
             return (X: x, Y: y, slot.Signed);
         }).ToArray();
+        Cond Compare(string relation, (Val X, Val Y, bool Signed) item) =>
+            item.X.Number == NumberKind.Float
+                ? FloatCompare(relation, item.X, item.Y)
+                : _s.Compare(item.Signed ? relation : relation.Replace("bvs", "bvu"), item.X, item.Y);
+
         if (op == "=")
-            return items.Aggregate(Cond.True, (all, item) => _s.And(all, _s.Compare("=", item.X, item.Y)));
-        string Ordered(string signed, bool isSigned) => isSigned ? signed : signed.Replace("bvs", "bvu");
+            return items.Aggregate(Cond.True, (all, item) => _s.And(all, Compare("=", item)));
         string strict = op is "bvslt" or "bvsle" ? "bvslt" : "bvsgt";
-        Cond result = _s.Compare(Ordered(op, items[^1].Signed), items[^1].X, items[^1].Y);
+        Cond result = Compare(op, items[^1]);
         for (int i = items.Length - 2; i >= 0; i--)
-            result = _s.Or(_s.Compare(Ordered(strict, items[i].Signed), items[i].X, items[i].Y),
-                _s.And(_s.Compare("=", items[i].X, items[i].Y), result));
+            result = _s.Or(Compare(strict, items[i]), _s.And(Compare("=", items[i]), result));
         return result;
     }
 }

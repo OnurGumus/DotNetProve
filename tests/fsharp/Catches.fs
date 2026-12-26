@@ -38,3 +38,33 @@ let translate () : int =
 let wrongFallback (y: int) =
     try 1 / y = 1 / y
     with :? DivideByZeroException -> false
+
+[<Prove>]
+let cleanupOnReturn (n: int) =
+    let mutable x = n
+    let before =
+        try x
+        finally x <- 0
+    before = n && x = 0
+
+[<Prove; ProveFails("returns false")>]
+let cleanupChangesResult () =
+    let mutable x = 1
+    try
+        try raise (ArgumentException())
+        finally x <- 2
+    with :? ArgumentException -> x = 1
+
+[<Prove>]
+let localCatchInCleanup (fail: bool) =
+    let mutable x = 0
+    let value =
+        try
+            try
+                if fail then raise (ArgumentException())
+                17
+            finally
+                try raise (DivideByZeroException())
+                with :? DivideByZeroException -> x <- x + 1
+        with :? ArgumentException -> -1
+    x = 1 && value = (if fail then -1 else 17)

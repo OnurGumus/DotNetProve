@@ -110,4 +110,6 @@ FAIL badClause (nint 64): [Ownership] write through a shared borrow by Orders::w
 tests/inlined-contracts-fsharp/Specs.fs(329,5): error PROVE001: badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
 ok   wrongLimit (nint 32): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
 ok   wrongLimit (nint 64): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
+ok   throughCleanup (nint 32): proved (with the contracts of Orders::positiveCount)
+ok   throughCleanup (nint 64): proved (with the contracts of Orders::positiveCount)
 exit 1
