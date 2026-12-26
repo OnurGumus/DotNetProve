@@ -28,14 +28,15 @@ sealed partial class Module
     }
 
     // Generic collections and spans have their own ownership models. A
-    // non-generic reference parameter may need a shared library definition.
-    public HashSet<AssemblyReferenceHandle> OwnershipParameterAssemblies()
+    // reference parameter or result may need a shared library definition.
+    public HashSet<AssemblyReferenceHandle> OwnershipSignatureAssemblies()
     {
         var types = new HashSet<string>();
         foreach (var h in R.MethodDefinitions)
         {
             if (!HasOwnershipParameters(h)) continue;
             var signature = R.GetMethodDefinition(h).DecodeSignature(new TypeText(this), null);
+            types.Add(signature.ReturnType.TrimEnd('&'));
             foreach (string type in signature.ParameterTypes)
                 types.Add(type.TrimEnd('&'));
         }

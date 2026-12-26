@@ -92,7 +92,14 @@ sealed partial class Proof
         while (SimpleLoad(next) || next.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
             next = code[next.End];
         if (next is { Code: ILOpCode.Call, Call: ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull or ArrayToSpan or SpanSlice or SpanTail })
+        {
             next = code[next.End];
+            // Each further Slice on the destination needs its own addressable
+            // temporary. Only follow the immediate store/address pair.
+            while (next.StoresLocal && code[next.End] is { Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } temp &&
+                temp.Local == next.Local && SpanOperation(code, temp.End) is { Call: SpanSlice or SpanTail } slice)
+                next = code[slice.End];
+        }
         return next is { Code: ILOpCode.Call, Call: SpanCopyTo };
     }
 

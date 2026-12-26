@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-tool, assembly, reference = sys.argv[1:]
+tool, assembly, reference, corelib = sys.argv[1:]
 
 
 def check(name, status, reason, *options, code=1):
@@ -20,6 +20,7 @@ def check(name, status, reason, *options, code=1):
 
 check("ReadRetries", "skipped", "Microsoft.Extensions.Configuration.Abstractions.dll, which was not found. Pass it with --ref", "--no-neighbours")
 check("BorrowServices", "proved", "proved", code=0)
+check("TakeDocument", "proved", "proved", code=0)
 # The app needs its own version of IConfiguration. The library's older
 # reference assembly must not supply the app's parameter type.
 older = Path(assembly).parent / "older" / Path(reference).name
@@ -29,7 +30,7 @@ check("ReadRetries", "skipped", "unsupported ownership parameter of type Microso
 # Only the .NET 8 library references Microsoft.Extensions.Configuration.dll.
 # Finding ConfigurationRoot requires discovery to accept a newer version too.
 refs = ["--ref", reference]
-for options in [[], refs]:
+for options in [[], refs, ["--corelib", corelib]]:
     for c in check("ReadRetries", "conditional", "IConfiguration::get_Item(String)String", *options, code=0):
         assert [a["kind"] for a in c["assumptions"]] == ["borrowedReceiver"], c
         assert not c["problems"] and not c["diagnostics"], c

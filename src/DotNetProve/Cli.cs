@@ -223,8 +223,7 @@ static class Cli
 
         // A self-contained build has its CoreLib beside it: that one runs.
         string besideCoreLib = Path.Combine(Path.GetDirectoryName(specs)!, "System.Private.CoreLib.dll");
-        bool sharedRuntime = corelib == null && !File.Exists(besideCoreLib);
-        corelib ??= sharedRuntime ? TargetCoreLib(specs) : besideCoreLib;
+        corelib ??= File.Exists(besideCoreLib) ? besideCoreLib : TargetCoreLib(specs);
         if (corelib is null)
             return Fail("this tool runs without a CoreLib file to read (a single-file build?): pass --corelib");
         var list = new List<string> { Path.GetFullPath(corelib) };
@@ -250,7 +249,7 @@ static class Cli
                 return Fail("each --shim needs its own model assembly");
             list.Remove(shim.Path); // A model beside the specs is not also a dependency.
         }
-        if (neighbours && sharedRuntime)
+        if (neighbours)
         {
             try { AddFrameworkReferences(list, specs, corelib); }
             catch (BadImageFormatException e) { return Fail("Invalid IL: " + e.Message); }
@@ -326,11 +325,11 @@ static class Cli
             // Keep the built-in System.* models. Importing all their internals
             // can shadow a model or make unrelated receiver types ambiguous.
             // Load a System library when an ownership signature needs its type.
-            var parameters = module.OwnershipParameterAssemblies();
+            var signatures = module.OwnershipSignatureAssemblies();
             foreach (var h in r.AssemblyReferences)
             {
                 var reference = r.GetAssemblyReference(h);
-                if (!r.StringComparer.StartsWith(reference.Name, "System.") || parameters.Contains(h))
+                if (!r.StringComparer.StartsWith(reference.Name, "System.") || signatures.Contains(h))
                     pending.Enqueue(reference.GetAssemblyName());
             }
         }

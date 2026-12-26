@@ -377,7 +377,8 @@ The prover starts with the following assemblies.
 - The `System.Private.CoreLib` of the target .NET version. This is the core
   library, which defines types such as `int` and `string`.
 
-When using an installed runtime, the prover also follows references to
+When using an installed runtime, even one selected with `--corelib`,
+the prover also follows references to
 libraries such as `Microsoft.Extensions.Configuration` in the shared
 frameworks. It checks the selected runtime directory and matching versions
 of `Microsoft.AspNetCore.App` and `Microsoft.WindowsDesktop.App`.
@@ -386,7 +387,7 @@ Its name, public key token and culture must match. Assemblies beside the
 input and explicit `--ref` files take precedence.
 Use `-v` to see the paths. Use `--no-neighbours` to select dependencies
 yourself with `--ref`. For `System.*`, the prover loads libraries needed
-for ownership parameter types and otherwise uses its built-in models.
+for ownership parameter and return types and otherwise uses its built-in models.
 
 The core library depends on the target framework and installed runtimes.
 

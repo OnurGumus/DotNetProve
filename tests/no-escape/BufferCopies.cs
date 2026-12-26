@@ -23,6 +23,10 @@ static class BufferCopies
     static void ArrayIntoSpan([Borrowed] byte[] source, [BorrowedMut] Span<byte> target) => source.CopyTo(target);
     static void CopySlices([Borrowed] byte[] source, [BorrowedMut] byte[] target) =>
         source.AsSpan(1, 2).CopyTo(target.AsSpan(2, 2));
+    static void CopyIntoSlice([Borrowed] byte[] source, [BorrowedMut] byte[] target) =>
+        source.AsSpan(0, 2).CopyTo(target.AsSpan().Slice(0, 2));
+    static void CopyIntoSharedSlice([Borrowed] byte[] source, [Borrowed] byte[] target) =>
+        source.AsSpan(0, 2).CopyTo(target.AsSpan().Slice(0, 2));
     static void SharedSlice([Borrowed] Span<byte> source, [BorrowedMut] Span<byte> target) =>
         source.Slice(0, 2).CopyTo(target);
     static void SelfCopy([BorrowedMut] Span<byte> data) => data.CopyTo(data);

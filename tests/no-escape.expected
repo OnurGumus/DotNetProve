@@ -94,6 +94,10 @@ ok   ArrayIntoSpan (nint 32): proved
 ok   ArrayIntoSpan (nint 64): proved
 ok   CopySlices (nint 32): proved
 ok   CopySlices (nint 64): proved
+ok   CopyIntoSlice (nint 32): proved
+ok   CopyIntoSlice (nint 64): proved
+FAIL CopyIntoSharedSlice (nint 32): [Ownership] mutable array borrow requires exclusive access at BufferCopies::CopyIntoSharedSlice IL_0012
+FAIL CopyIntoSharedSlice (nint 64): [Ownership] mutable array borrow requires exclusive access at BufferCopies::CopyIntoSharedSlice IL_0012
 ok   SharedSlice (nint 32): proved
 ok   SharedSlice (nint 64): proved
 FAIL SelfCopy (nint 32): [Ownership] possible alias in a mutable borrow at BufferCopies::SelfCopy IL_0003

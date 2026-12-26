@@ -348,17 +348,22 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
         python3 "$root/tests/receiver-hierarchy/check.py" "$work/tool/DotNetProve.dll" "$work/receiver-hierarchy"
         # The app uses the shared IConfiguration from ASP.NET Core on .NET 10
         # and from the base runtime on .NET 11. Its library targets .NET 8.
+        installed_runtime_dir() {
+            dotnet --list-runtimes | sed -n \
+                "s/^$1 \\($2\\.[^ ]*\\) \\[\\(.*\\)\\]$/\\2\\/\\1/p" | tail -1
+        }
         for major in 10 11; do
             [[ $(dotnet --version | cut -d. -f1) -ge "$major" ]] || continue
             framework=Microsoft.AspNetCore.App
             if [ "$major" = 11 ]; then framework=Microsoft.NETCore.App; fi
-            runtimeDir=$(dotnet --list-runtimes | sed -n \
-                "s/^$framework \\($major\\.[^ ]*\\) \\[\\(.*\\)\\]$/\\2\\/\\1/p" | tail -1)
+            runtimeDir=$(installed_runtime_dir "$framework" "$major")
+            coreDir=$(installed_runtime_dir Microsoft.NETCore.App "$major")
             [[ -n "$runtimeDir" ]] || continue
             dotnet build "$root/tests/ownership-configuration" "${build[@]}" -o "$work/configuration$major" \
                 -p:AppFramework="net$major.0" > "$work/configuration.log" 2>&1 || { cat "$work/configuration.log"; exit 2; }
             python3 "$root/tests/ownership-configuration/check.py" "$work/tool/DotNetProve.dll" \
-                "$work/configuration$major/Specs.dll" "$runtimeDir/Microsoft.Extensions.Configuration.Abstractions.dll"
+                "$work/configuration$major/Specs.dll" "$runtimeDir/Microsoft.Extensions.Configuration.Abstractions.dll" \
+                "$coreDir/System.Private.CoreLib.dll"
         done
         # Unoptimized code stores a null test in a local before it branches.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loans" -v quiet -nologo \
