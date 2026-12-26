@@ -409,6 +409,9 @@ ok   disposed (nint 64): skipped, as it must: using a disposed sequence enumerat
 ok   conditionalAdvance (nint 64): proved
 ok   noCurrent (nint 64): proved
 ok   allocation (nint 64): fails, as it must: allocates: creates a sequence enumerator at SequenceIterators::allocation IL_0001 when xs = []
+ok   savedList (nint 64): proved
+ok   genericFirst (nint 64): proved
+ok   genericWrong (nint 64): fails, as it must: returns false at SequenceIterators::genericWrong when a = -8388609 (0xFF7FFFFF), b = 8388608 (0x800000)
 ok   mapRoundTrip (nint 64): proved
 ok   persistent (nint 64): proved
 ok   tryFind (nint 64): proved

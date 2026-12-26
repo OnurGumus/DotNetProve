@@ -19,7 +19,8 @@ sealed partial class Proof
         var receiver = st.Stack[^1];
         if (call.Key == GetIterator)
         {
-            if (call.TypeArgs is not [var item]) return false;
+            if (call.TypeArgs is not [var argument]) return false;
+            var item = Subst(argument, f.TypeArgs);
             IteratorSource input;
             if (item == "Int32" && receiver.Sequence is { Text: null } range)
                 input = new(item, range.First, range.Last, range.Step);
@@ -51,7 +52,7 @@ sealed partial class Proof
             return true;
         }
         if (KnownIterator(receiver) is not { } source ||
-            call.Key == IteratorCurrent && (call.TypeArgs is not [var element] || element != source.Item)) return false;
+            call.Key == IteratorCurrent && (call.TypeArgs is not [var element] || Subst(element, f.TypeArgs) != source.Item)) return false;
         RequireFrameworkMember(call);
         PopNumber(st);
         NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "calls a null sequence enumerator", f, pc, "System.NullReferenceException");

@@ -12094,7 +12094,8 @@ sealed partial class Proof
                 ? v : throw new Unsupported("a local of type " + slot.Type);
         // F# can spill a null IEnumerable across the finally that disposes
         // a comprehension's enumerator, then discard it after the leave.
-        if (slot.Kind == 'E' && v.IsNullLiteral && OpenName(slot.RequireType()) == EnumerableType)
+        if (slot.Kind == 'E' && OpenName(slot.RequireType()) == EnumerableType &&
+            (v.IsNullLiteral || v.List is { Keep: null }))
             return v;
         if (slot.Kind == 'E' || v.Sequence != null)
             return v.Sequence != null && (v.Sequence.Text == null ? slot.Type == IntSequence : slot.Type is RuneEnumerator or RuneSequence)

@@ -125,3 +125,21 @@ let noCurrent (n: int) =
 let allocation (xs: int list) =
     let e = (xs :> seq<int>).GetEnumerator()
     e.MoveNext()
+
+[<Prove>]
+let savedList (a: int) (b: int) =
+    let source = [a; b] :> seq<int>
+    let x = source.GetEnumerator()
+    let y = source.GetEnumerator()
+    x.MoveNext() && x.MoveNext() && y.MoveNext() && x.Current = b && y.Current = a
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private takeFirst (xs: 'a list) =
+    let e = (xs :> seq<'a>).GetEnumerator()
+    if e.MoveNext() then e.Current else failwith "empty"
+
+[<Prove>]
+let genericFirst (a: int) (b: int) = takeFirst [a; b] = a
+
+[<Prove; ProveFails("returns false")>]
+let genericWrong (a: int) (b: int) = takeFirst [a; b] = b
