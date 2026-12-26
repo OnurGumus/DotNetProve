@@ -2077,6 +2077,7 @@ sealed partial class Smt
     public bool SharesDefinitions => _definitions != null;
     public void ShareDefinitions() => _definitions = new();
 
+    public bool RecordHead;
     public ProductQuery? Products { get; private set; }
 
     string Define(string prefix, string sort, string args, string body, ProductQuery.Binary? binary = null)
@@ -2388,6 +2389,9 @@ sealed partial class Smt
             if (WordOperations.ComparisonKind(op) == 0) throw new UnreachableException();
             return WordOperations.Compare(op, x, y, w) ? Cond.True : Cond.False;
         }
+        if (RecordHead && a.K == null && b.K == null && op is "bvslt" or "bvsle" or "bvsgt" or "bvsge")
+            return new(Define("c", "Bool", "()", $"({op} {a.Smt} {b.Smt})",
+                new ProductQuery.Binary(op, w, a.Smt, b.Smt, false)), null);
         return Name($"({op} {a.Smt} {b.Smt})");
     }
 }
@@ -3788,10 +3792,16 @@ sealed partial class Proof
         int stride = array.ElemBytes;
         if (StorageLayout.TrackAllocation(nativeWidth, len.K == 0))
         {
-            int physical = ArrayStorageBytes(array) ??
+            int? strideBytes = ArrayStorageBytes(array);
+            // A CLR array's component size fits in an unsigned 16-bit field.
+            // Use its maximum only when even that payload fits. Never use
+            // the bound for an input length, a byte offset or a failure.
+            if (strideBytes == null && (nativeWidth != 32 || UsesZeroCore() ||
+                len.K is not ulong count || count > MaxPayload() / ushort.MaxValue))
                 throw new Unsupported("the physical size of a struct array element " + elemType);
+            int physical = strideBytes ?? ushort.MaxValue;
             CheckPayload(st, len, physical, method, pc);
-            StartArray(st, _regions.Count, len, physical);
+            StartArray(st, _regions.Count, len, physical, upperBound: strideBytes == null);
         }
         _regions.Add(new($"new {stride}-byte array at {Where(method, pc)}", ScaledBytes(len, stride),
             Logical: array.Elem == "Decimal" || ArrayLayout(array.Elem) != null, ArrayOf: ArrayElem(array.Elem), ArrayLen: len, ElemBytes: stride,
@@ -11835,7 +11845,12 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (code == ILOpCode.Ldflda)
+                {
+                    // Different receivers give different interior addresses.
+                    // Finish the nested read before merging their values.
+                    if (_s.RecordHead && IsStruct(slot) && ReadsFieldNext(m, r)) st.Resolved = true;
                     Push(new("ref", 0, null, Ref: field));
+                }
                 else if (v is null)
                     Push(Load(st, field, slot, f, pc));
                 else
@@ -11889,6 +11904,14 @@ sealed partial class Proof
         }
         Cond isNull = Smt.NullOf(o);
         if (isNull.K != false) Fork(isNull, null);
+        // A record test becomes a Boolean outside this frame. An ID with
+        // no return path cannot stand for a false predicate. Keep every
+        // alias and the fresh representative supplied by ObjectFrom.
+        if (_s.RecordHead)
+        {
+            if (o.Obj.Beyond is string limit) throw new Unsupported(limit);
+            _s.Defs.Append($"(assert (=> {st.Path.Smt} (or {any.Smt} {isNull.Smt})))\n");
+        }
         // Past what is modelled: a failure even where the callee's own
         // checks are quiet (its contract run at a call), or that object's
         // paths would just be gone.
@@ -13153,6 +13176,28 @@ sealed partial class Proof
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
             }
         }
+        // Two searches can agree for any consistent ordering. Keep the
+        // real field values and aliases, abstract the arithmetic on them.
+        if (_recordScans > 1 && dependencies == null && !_s.MixedTheory && !_s.Nested &&
+            _s.Products is { HasOrder: true } sums)
+        {
+            var comparisons = all.Where(i => _obligations[i].What == "returns false" && answers[i].Answer == "unknown").ToList();
+            if (comparisons.Count > 0)
+            {
+                var trial = Ask(sums.Abstract(defs, coarse: true), comparisons, ProductQuery.Check,
+                    seconds, inputs, out var error, work: 2_000_000);
+                if (error != null) return error;
+                foreach (var (i, result) in trial)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+            }
+        }
+        if (_machine == null && dependencies == null && !_s.Nested && RatioQuery(defs) is { } ratios)
+        {
+            var trial = Ask(ratios, all, "(check-sat)", Math.Min(seconds, 1), inputs, out var error, work: QuickWork);
+            if (error != null) return error;
+            foreach (var (i, result) in trial)
+                if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+        }
         // Decimal folds can expand each quantified hint into hundreds of
         // terms. Try the first scan's safety checks in isolation. A real
         // counterexample suffices, but never accept a proof from this subset.
@@ -13259,6 +13304,8 @@ sealed partial class Proof
                 // induction, eliminate equalities before expanding products.
                 string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
                     : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
+                    // Substitute fixed inputs before expanding exact IEEE operations.
+                    : _ratioTests.Count >= 2 && dependencies == null ? ProductQuery.Check
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
                 long before = _solver.Work;

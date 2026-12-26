@@ -50,5 +50,6 @@
     <Compile Include="Catches.fs" />
     <Compile Include="Purity.fs" />
     <Compile Include="Framework.fs" />
+    <Compile Include="ScanAndRatio.fs" />
   </ItemGroup>
 </Project>

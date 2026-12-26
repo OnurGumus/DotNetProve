@@ -16,6 +16,8 @@ sealed class ProductQuery
     public readonly record struct Binary(string Op, int Width, string Left, string Right, bool Constant);
     readonly List<(int Offset, string Name, Binary Term)> _operators = new();
     int _products;
+    public bool HasOrder { get; private set; }
+    static bool Order(string op) => op is "bvslt" or "bvsle" or "bvsgt" or "bvsge";
     public bool HasProducts => _products > 0;
     // Strides and constant multipliers usually need exact arithmetic.
     public bool TryCoarse => _products >= 2 && !_operators.Any(p => p.Term is { Op: "bvmul", Constant: true });
@@ -24,14 +26,28 @@ sealed class ProductQuery
     {
         _operators.Add((offset, name, term));
         if (term.Op == "bvmul") _products++;
+        HasOrder |= Order(term.Op);
     }
 
     public string Abstract(string defs, bool coarse = false)
     {
         var ops = _operators.Where(p => coarse || p.Term.Op is "bvmul" or "bvxor");
         var result = new StringBuilder(defs.Length);
+        var orders = new HashSet<int>();
         foreach (var (op, w) in ops.Select(p => (p.Term.Op, p.Term.Width)).Distinct().Order())
         {
+            if (Order(op))
+            {
+                // x >= y is !(x < y), x > y is y < x. The true signed
+                // order is one interpretation of this arbitrary relation.
+                if (orders.Add(w))
+                    result.Append($"(declare-fun less_{w} ((_ BitVec {w}) (_ BitVec {w})) Bool)\n");
+                string args = op is "bvsgt" or "bvsle" ? "b a" : "a b";
+                string test = $"(less_{w} {args})";
+                if (op is "bvsge" or "bvsle") test = $"(not {test})";
+                result.Append($"(define-fun {op}_of_{w} ((a (_ BitVec {w})) (b (_ BitVec {w}))) Bool {test})\n");
+                continue;
+            }
             result.Append($"(declare-fun {op}_of_{w} ((_ BitVec {w}) (_ BitVec {w})) (_ BitVec {w}))\n");
             if (op == "bvmul")
             {

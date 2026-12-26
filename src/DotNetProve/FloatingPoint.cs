@@ -69,6 +69,8 @@ sealed partial class Proof
         bool floating = v.Number == NumberKind.Float;
         string op = FloatRules.ConversionOpcode(floating, unsigned);
         Val result = FloatResult($"((_ {op} {FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
+        if (!floating && !unsigned && v.Width is 32 or 64 && width == 64 && _indices.Count == 0)
+            _ratioIntegers[result.Smt] = v;
         if (!floating && !unsigned && v.Width == 32 && width == 64) _convertedInts[result.Smt] = v;
         return result;
     }
@@ -125,7 +127,9 @@ sealed partial class Proof
         }
         string kind = NumericModel.FloatOperation(op);
         if (kind.Length == 0) throw new Unsupported("floating-point " + op);
-        return FloatResult($"(fp.{kind} RNE {x} {y})", a.Width);
+        Val result = FloatResult($"(fp.{kind} RNE {x} {y})", a.Width);
+        RatioOperation(kind, a, b, result);
+        return result;
     }
 
     Cond FloatCompare(string op, Val a, Val b)
@@ -133,7 +137,9 @@ sealed partial class Proof
         // The .un instructions are also true for unordered operands.
         string kind = NumericModel.FloatRelation(op);
         if (kind.Length == 0) throw new Unsupported("floating-point comparison " + op);
-        Cond c = _s.Name($"(fp.{kind} {FP(a)} {FP(b)})");
+        string expression = $"(fp.{kind} {FP(a)} {FP(b)})";
+        Cond c = _s.Name(expression);
+        RatioComparison(kind, a, b, c.Smt, expression);
         return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
     }
 

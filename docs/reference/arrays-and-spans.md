@@ -309,9 +309,14 @@ This section applies only to code built for ZeroCore.
 
 - Reference arrays use the native pointer size, even when the prover represents
   each element by its fields.
-- On 16- and 32-bit targets, the prover skips new nonempty struct arrays when
-  padding or layout makes the real size of an element uncertain. For inputs of
-  that kind it keeps the element-count limit.
+- For a new fixed-length struct array on a 32-bit CLR target, the allocation
+  can fit even if padding makes the element size uncertain. The prover checks
+  whether the length would fit with the maximum CLR component size of 65,535
+  bytes. If this bound cannot establish that the allocation and other live
+  arrays fit, the check stays unresolved. See [SmallPaddedRows and LivePaddedRows](../../tests/array-limits/ArrayLimits.cs).
+- For inputs of uncertain size the prover keeps the element-count limit.
+  The 16-bit and ZeroCore targets still require a known element size for
+  new nonempty arrays.
 
 ## Array-backed prefix sets
 
