@@ -51,5 +51,6 @@
     <Compile Include="Purity.fs" />
     <Compile Include="Framework.fs" />
     <Compile Include="ScanAndRatio.fs" />
+    <Compile Include="ListPartitions.fs" />
   </ItemGroup>
 </Project>

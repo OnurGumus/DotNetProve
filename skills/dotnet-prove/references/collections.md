@@ -18,6 +18,14 @@ For a small fixed-length array of structs, check both native widths. On the
 32-bit CLR the prover can bound [allocation size even with unknown padding](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#reference-and-struct-arrays).
 An unresolved size check does not establish an allocation failure.
 
+## Conditional writes to a list of structs
+
+For a fresh [`ResizeArray` or `List<T>` of structs](https://onurgumus.github.io/DotNetProve/reference/collections.html#numeric-lists),
+keep the original conditional writes and check both the count and the values
+read by the caller. The prover can split the cases automatically. Include
+empty output, a single element and multiple elements whenever reachable.
+Keep legal alternatives to a constant factor in the proof domain.
+
 ## F# active patterns and Choice
 
 For [F# active patterns and Choice](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#f-active-patterns-and-choice),

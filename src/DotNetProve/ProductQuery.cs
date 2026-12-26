@@ -29,6 +29,30 @@ sealed class ProductQuery
         HasOrder |= Order(term.Op);
     }
 
+    // List storage slices words into bytes. Give each arithmetic result
+    // its own symbol so simplify can reassemble the bytes before solve-eqs
+    // substitutes the original expression. These equalities are exact.
+    public string Materialize(string defs)
+    {
+        var result = new StringBuilder(defs.Length);
+        int start = 0;
+        foreach (var (offset, name, term) in _operators)
+        {
+            if (term.Op is not ("bvmul" or "bvadd" or "bvsub")) continue;
+            string sort = $"(_ BitVec {term.Width})";
+            string prefix = $"(define-fun {name} () {sort} (";
+            int pos = offset - prefix.Length;
+            if (pos < start || !defs.AsSpan(pos).StartsWith(prefix, StringComparison.Ordinal)) return defs;
+            int end = defs.IndexOf('\n', offset);
+            if (end < 0) return defs;
+            result.Append(defs, start, pos - start);
+            result.Append($"(declare-const {name} {sort})\n(assert (= {name} (");
+            result.Append(defs, offset, end - offset).Append(")\n");
+            start = end + 1;
+        }
+        return result.Append(defs, start, defs.Length - start).ToString();
+    }
+
     public string Abstract(string defs, bool coarse = false)
     {
         var ops = _operators.Where(p => coarse || p.Term.Op is "bvmul" or "bvxor");

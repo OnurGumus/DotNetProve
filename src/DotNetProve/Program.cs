@@ -2078,6 +2078,8 @@ sealed partial class Smt
     public void ShareDefinitions() => _definitions = new();
 
     public bool RecordHead;
+    // Hints for case splits only. A comparison need not hold on every path.
+    public List<string> LiteralTests { get; } = new();
     public ProductQuery? Products { get; private set; }
 
     string Define(string prefix, string sort, string args, string body, ProductQuery.Binary? binary = null)
@@ -2392,7 +2394,10 @@ sealed partial class Smt
         if (RecordHead && a.K == null && b.K == null && op is "bvslt" or "bvsle" or "bvsgt" or "bvsge")
             return new(Define("c", "Bool", "()", $"({op} {a.Smt} {b.Smt})",
                 new ProductQuery.Binary(op, w, a.Smt, b.Smt, false)), null);
-        return Name($"({op} {a.Smt} {b.Smt})");
+        var test = Name($"({op} {a.Smt} {b.Smt})");
+        if (op == "=" && (a.K is > 0 || b.K is > 0) && LiteralTests.Count < 8)
+            LiteralTests.Add(test.Smt);
+        return test;
     }
 }
 
@@ -3882,6 +3887,9 @@ sealed partial class Proof
         if (elem == "String") return NewStrings(st, null, ZeroMem());
         string type = ListPrefix + elem + ">";
         Layout l = LayoutOf(type);
+        if (_listCases == null && HasSymbolicAssumption && _s.LiteralTests.Count != 0 &&
+            _machine == null && _concurrent == null && _indices.Count == 0 && IsStruct(SlotOf(elem)))
+            _listCases = new(_regions.Count, ZeroMem(), _s.LiteralTests);
         _regions.Add(new($"new List<{TypeShort(elem)}> at {Where(f.Method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l, Exact: true));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
         return new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)));
@@ -3905,7 +3913,7 @@ sealed partial class Proof
         if (_inInvariant > 0) throw new Unsupported("reading a list in an object invariant");
         if (_regions[region].PreExisting && member is not ("get_Count" or "Clear"))
             AccessListStorage(region, bytes, member);
-        Val count = LoadMem(st.Mem, new(region, Smt.Const(0, 64)), 4);
+        Val count = _listCases?.Count(region, st.Mem) ?? LoadMem(st.Mem, new(region, Smt.Const(0, 64)), 4);
         // An existing list already has a backing array large enough for Count.
         ulong limit = MaxElements(MaxArrayLength, storageBytes);
         st.Path = _s.And(st.Path, _s.And(_s.Compare("bvsge", count, Smt.Const(0, 32)),
@@ -4018,6 +4026,7 @@ sealed partial class Proof
         {
             CheckWrite(st, k, Smt.Const(0, 64), Smt.Const(4, 64), method, pc);
             st.Mem = StoreMem(st.Mem, k, Smt.Const(0, 64), n, 4);
+            _listCases?.Remember(k, st.Mem, n);
         }
         switch (name)
         {
@@ -8988,9 +8997,11 @@ sealed partial class Proof
         return key;
     }
 
+    ListPartitions? _listCases;
+
     string MergeKey(State st)
         => string.Join(",", st.Args.Concat(st.Locals).Concat(st.Stack).Select(MergeLocation))
-            + (st.Zero == null ? "" : RegionKey(st.Zero));
+            + (st.Zero == null ? "" : RegionKey(st.Zero)) + _listCases?.Key(st.Mem);
 
     State Merge(List<State> states)
     {
@@ -10271,7 +10282,7 @@ sealed partial class Proof
 
         // Runs a callee (its body, or its contract block when it has one) and
         // joins its returns; false when every path through it fails.
-        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false)
+        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool splitVoid = false)
         {
             List<Return> crets;
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
@@ -10547,6 +10558,19 @@ sealed partial class Proof
                     State next = st.Fork(r.Offset, ret.Path);
                     next.Mem = ret.Mem;
                     next.Stack.Add(StoreTo(ret.RequireValue(), returnSlot));
+                    add(next);
+                }
+                return false;
+            }
+            // A static void helper can append a different sequence on each
+            // branch. Carry each memory to the caller's next instruction.
+            if (splitVoid && _listCases is { } partitions && crets.Count > 1 &&
+                crets.Any(ret => partitions.Key(ret.Mem) != partitions.Key(crets[0].Mem)))
+            {
+                foreach (var ret in crets)
+                {
+                    State next = st.Fork(r.Offset, ret.Path);
+                    next.Mem = ret.Mem;
                     add(next);
                 }
                 return false;
@@ -11459,7 +11483,8 @@ sealed partial class Proof
                     st.Path = InterfaceEntry(interfaceRule, interfacePass, cargs, st.Path, st.Mem);
                     InterfaceChecks.Add(callee.RequireDefinition());
                 }
-                if (!Invoke(callee, cargs, methodArgs, out Val? result, baseConstructor))
+                if (!Invoke(callee, cargs, methodArgs, out Val? result, baseConstructor,
+                    splitVoid: !baseConstructor && interfaceRule == null && !callee.HasThis && callee.Sig.ReturnType == "Void"))
                     return;
                 if (interfaceRule != null && interfacePass != null && Contracts(callee.RequireDefinition()).Has)
                 {
@@ -13154,6 +13179,13 @@ sealed partial class Proof
                 _goalWork += _solver.Work - before;
                 foreach (var a in reached) answers[a.Key] = a.Value;
             }
+        }
+        if (_listCases is { HasWrites: true } cases && dependencies == null && !_s.MixedTheory && !_s.Nested &&
+            _s.Products is { HasProducts: true } arithmetic)
+        {
+            var returns = all.Where(i => _obligations[i].What == "returns false").ToList();
+            if (returns.Count > 0 && ListProofs(cases, arithmetic, defs, returns, seconds, inputs, answers) is string error)
+                return error;
         }
         // Keep only unsat, as for local instances. The usual tactic still
         // finds every counterexample and settles what depends on arithmetic.

@@ -1,3 +1,7 @@
+ok   coverPoint (nint 64): proved
+ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
+ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)
+ok   missingPiece (nint 64): fails, as it must: indexes a list out of range at ListPartitions::missingPiece IL_0020 when steps = 1 (0x1)
 ok   scaleOrder (nint 64): proved
 ok   scaleAgreement (nint 64): proved
 ok   scaleRoundoff (nint 64): fails, as it must: returns false at ScanAndRatio::scaleRoundoff when n = 55 (0x37), d = 100 (0x64), t = 55 (0x37)
