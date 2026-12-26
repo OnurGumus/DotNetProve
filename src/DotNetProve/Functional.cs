@@ -14,7 +14,9 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
-    public (Func<Val, Val> Size, Val Length)? GroupSizes { get; init; }
+    public bool ContractRows { get; init; }
+    public ListV? GroupSource { get; init; }
+    public (Func<Val, Val> Size, ListV Source)? GroupSizes { get; init; }
     public bool DirectRecords { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
 }
@@ -143,7 +145,7 @@ sealed partial class Proof
             var total = _s.Fresh(name + "_total", 62);
             _sumTotals.Add(total.Smt);
             var sum = _s.Ite(_s.NonZero(length), _s.Resize(total, 64, false), Smt.Const(0, 64));
-            return ListValue(new(length, Row) { RowTotal = sum })
+            return ListValue(new(length, Row) { RowTotal = sum, ContractRows = true })
                 with { Null = required ? null : _s.FreshBool(name + "_null") };
         }
         if (!input && Primitive(item) == "String")
@@ -411,6 +413,17 @@ sealed partial class Proof
             Slot slot = layout.Fields[0].Slot;
             if (value != null) WriteCell(st, at, slot, value, f, pc);
             else stack.Add(slot.Kind == 'o' ? FieldObject(st, at, cellItem, Where(f.Method, pc)) : Load(st, at, slot, f, pc));
+            return true;
+        }
+        if (!callee.HasThis && callee.Key == SameReferencesInGroups && methodArgs is [var elementType])
+        {
+            if (_indices.Count != 0) throw new Unsupported("nested collection predicates");
+            if (f.NoAlloc) throw new Unsupported("allocation in SameReferencesInGroups");
+            CheckElementName(elementType);
+            if (!ReferenceListElement(elementType) || _valueInputs)
+                throw new Unsupported("SameReferencesInGroups needs reference record identities");
+            Val groups = Pop(), source = Pop();
+            PushBool(ReferencePartition(st, source, groups));
             return true;
         }
         if (!callee.HasThis && callee.Key == IsSubsequenceOf)

@@ -192,6 +192,13 @@ non-inlined helper with `List.sumBy (fun (row: int list) -> int64 row.Length) ro
 Check it in `Ensures` against the input length converted to Int64.
 Keep the row bounds too. The total alone cannot establish membership.
 
+For reference records, use `Prove.SameReferencesInGroups(xs, rows)`
+to check that every object occurs as often as in the input. Use it in
+the producer's `Ensures` and check it again on the same input and result
+in a caller. Try replacing one item with a different object with equal
+fields. Check keys, order and nonempty rows separately. See
+[Preserving object references](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#preserving-object-references-when-grouping).
+
 Exact execution of the key function needs at most eight candidates.
 Keep larger input domains intact. A short retry can find a counterexample
 but cannot prove a general claim. Report an inconclusive grouping as open.

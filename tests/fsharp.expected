@@ -1,3 +1,22 @@
+ok   partition (nint 64): proved
+ok   caller (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   direct (nint 64): proved
+ok   repeated (nint 64): proved
+ok   replaced (nint 64): fails, as it must: returns false at GroupReferences::replaced when a = { Key = 0, Id = 0 }, b = { Key = 0, Id = 0 }
+ok   equalFields (nint 64): fails, as it must: returns false at GroupReferences::equalFields when a = { Key = 0, Id = 0 }
+ok   sameKeys (nint 64): proved
+ok   large (nint 64): proved (with the contracts of GroupReferences::partition)
+ok   alias (nint 64): proved
+ok   nulls (nint 64): proved
+ok   empty (nint 64): proved
+ok   extra (nint 64): fails, as it must: returns false at GroupReferences::extra when a = { Key = 0, Id = 0 } (when b is a)
+ok   missing (nint 64): fails, as it must: returns false at GroupReferences::missing when a = { Key = 0, Id = 0 }
+ok   weak (nint 64): proved
+ok   weakCaller (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::weakCaller
+ok   wrongSource (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongSource
+ok   wrongResult (nint 64): skipped, as it must: grouped reference counts inconclusive: returns false at GroupReferences::wrongResult
+ok   balanced (nint 64): fails, as it must: returns false at GroupReferences::balanced when xs.Length = 2 (0x2), xs[0] = Part reference 1, xs[1] = Part reference 2
+ok   unrelated (nint 64): skipped, as it must: comparing grouped references needs a partition or at most 8 entries per list
 ok   grouped (nint 64): proved
 ok   total (nint 64): proved
 ok   caller (nint 64): proved (with the contracts of RowTotals::grouped)

@@ -249,6 +249,34 @@ product of two maximum nonnegative Int32 lengths fits in Int64.
 In `missingTotal` the producer only guarantees row and group bounds.
 An inconclusive sum remains unresolved.
 
+### Preserving object references when grouping
+
+Two equal-sized groups can still lose an item. For example, replacing
+`[a; b]` with `[[a; a]]` preserves the total. When `a` and `b` are
+distinct objects, this replacement fails the following check even if
+the objects have identical fields.
+
+In [GroupReferences.fs](../../tests/fsharp/GroupReferences.fs),
+`partition` groups reference records by a field and returns the rows
+with `List.map snd`. Its postcondition is
+
+```fsharp
+Contract.Ensures(Prove.SameReferencesInGroups(xs, Contract.Result<Part list list>()))
+```
+
+The caller checks `Prove.SameReferencesInGroups(xs, partition xs)`.
+The predicate counts each reference as many times as it occurs in the
+input. It ignores order and group boundaries. An empty row is allowed.
+A null element counts like any other reference. A null source, outer
+list or row makes the predicate false.
+
+For supported key projections, the prover tracks the source of
+`List.groupBy` followed by `List.map snd` at any input length.
+Callers need a checked postcondition connecting that source and result.
+For other small lists of supported reference records the prover can
+compare the counts directly with at most eight entries per list.
+Keep separate checks for group keys, order and nonempty rows.
+
 ### Folds
 
 [List.fold and List.foldBack](../topics/list-pipelines.md) accept an explicit

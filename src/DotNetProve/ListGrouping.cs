@@ -113,6 +113,6 @@ sealed partial class Proof
             var positive = _s.Ite(_s.NonZero(raw), raw, OneIndex);
             return _s.Ite(_s.Compare("bvule", positive, source.Length), positive, source.Length);
         }
-        return ListValue(new(count, Group) { GroupSizes = (Size, source.Length) });
+        return ListValue(new(count, Group) { GroupSizes = (Size, source) });
     }
 }

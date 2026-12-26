@@ -34,7 +34,7 @@ sealed partial class Proof
                 : ListValue(new(groups.Size(i), _ => throw new Unsupported("quantifying over List.groupBy members"))))
                 // Every input position belongs to exactly one bucket. Only
                 // the verified snd projection preserves the partition.
-                { RowTotal = _s.Resize(groups.Length, 64, false) });
+                { RowTotal = _s.Resize(groups.Source.Length, 64, false), GroupSource = groups.Source });
         if (types[0] == types[1] && code is [{ Code: ILOpCode.Ldarg_1 }, { Code: ILOpCode.Ret }])
             return ListValue(new(list.Length, list.At) { Records = list.Records });
         if (code is [{ Code: ILOpCode.Ldarg_0 }, { Code: ILOpCode.Ldfld } load, { Code: ILOpCode.Ret }]

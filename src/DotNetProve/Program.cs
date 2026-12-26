@@ -13471,6 +13471,8 @@ sealed partial class Proof
             ? QuestionReach(defs, _sumTotals.Concat(_s.SumIndices)) : null;
         var reachesIndexScan = _inferredIndexState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _inferredIndexState) : null;
+        var reachesPartition = _partitions.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(defs, _partitions.Select(p => p.Same.Smt)) : null;
         var reachesGroup = _groupSymbols.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _groupSymbols, _groupFacts) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
@@ -13561,6 +13563,11 @@ sealed partial class Proof
                 }
                 // A bound or invariant can admit states no concrete array
                 // produces. Never present one as a counterexample.
+                if (reachesPartition?.Invoke(o) == true)
+                {
+                    uncertain ??= "grouped reference counts inconclusive: " + o.What + " at " + o.Where;
+                    continue;
+                }
                 if (reachesGroup?.Invoke(o) == true)
                 {
                     SearchShortInputs();
