@@ -69,6 +69,14 @@ The prover skips such copies, bulk operations such as `AddMany` and
 updates inside loops checked by induction. A comprehension with a
 `for` loop also requires support for its source and iteration.
 
+For short loops, the prover checks whether another iteration or a
+particular record choice is possible before merging paths. It drops
+a path only if the solver proves it impossible. A timeout keeps the
+path. This can still lead to a skipped check if an operation on that
+path is unsupported. [CollectorLoops.fs](../../tests/fsharp/CollectorLoops.fs)
+covers empty ranges, filtered singletons and a reachable second element
+that requires an unsupported floating-point tuple comparison.
+
 ### Empty inputs to min, max and average
 
 ```fsharp

@@ -2,6 +2,13 @@ ok   coverPoint (nint 64): proved
 ok   otherFactor (nint 64): fails, as it must: returns false at ListPartitions::otherFactor when steps = 2 (0x2)
 ok   wrongEndpoint (nint 64): fails, as it must: returns false at ListPartitions::wrongEndpoint when steps = 1 (0x1)
 ok   missingPiece (nint 64): fails, as it must: indexes a list out of range at ListPartitions::missingPiece IL_0020 when steps = 1 (0x1)
+ok   single (nint 64): proved
+ok   two (nint 64): proved
+ok   emptyRange (nint 64): proved
+ok   laterMismatch (nint 64): fails, as it must: returns false at CollectorLoops::laterMismatch when n = 2 (0x2)
+ok   compareTwo (nint 64): skipped, as it must: tuple comparison of type Double
+ok   singletonValue (nint 64): fails, as it must: returns false at CollectorLoops::singletonValue when n = 1 (0x1), x = 7 (0x7)
+ok   filtered (nint 64): proved
 ok   optional (nint 64): proved
 ok   candidates (nint 64): proved
 ok   built (nint 64): proved

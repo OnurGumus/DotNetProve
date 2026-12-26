@@ -183,6 +183,10 @@ supported reference records. Check record identity with
 `System.Object.ReferenceEquals`. Copies after an add and before closing,
 bulk operations and collector updates in inductive loops remain unsupported.
 
+For short comprehensions followed by a selector, check the empty,
+singleton and multiple-element cases separately. A singleton can avoid
+comparing keys. Include a reachable second element to exercise comparison.
+
 For [exact F# filters](https://onurgumus.github.io/DotNetProve/topics/list-pipelines.html#checking-an-exact-filter),
 use `Prove.IsFilterOf(source, result, predicate)` from the matching
 `annotations/Prove.fs`. State the expected rule independently with a

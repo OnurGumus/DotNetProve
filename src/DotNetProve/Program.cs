@@ -3399,6 +3399,10 @@ sealed partial class Proof
         var pending = new SortedDictionary<int, List<State>>();
         var visits = new Dictionary<int, int>();
         int sourcePc = 0;
+        // Enable a bounded amount of extra solver work once per proof,
+        // including projections called after the comprehension has closed.
+        if (_collectorChecksLeft < 0 && m.IsFSharp && f.LocalSlots.Any(slot => slot.Kind == 'Y'))
+            _collectorChecksLeft = 96;
         void Add(State st)
         {
             if (st.Path.K == false)
@@ -3412,6 +3416,16 @@ sealed partial class Proof
                 throw new Unsupported("Prove.Rule inside a loop");
             if (sourcePc < f.PreconditionsEnd && st.Pc >= f.PreconditionsEnd)
                 Admit(f, st.Path);
+            // An impossible iteration can add a record to a comprehension.
+            // A later selector can also split on an impossible receiver
+            // and merge incompatible field addresses. Check both before
+            // joining, keeping the path on timeout or an unknown answer.
+            if (_collectorChecksLeft > 0 && st.Path.K == null && visits.Count != 0 &&
+                (st.Pc < sourcePc || st.Pc == sourcePc && st.Resolved))
+            {
+                _collectorChecksLeft--;
+                if (Answer(st.Path, limitMs: 150) == "unsat") return;
+            }
             if (!pending.TryGetValue(st.Pc, out var list))
                 pending[st.Pc] = list = new();
             list.Add(st);
@@ -8369,6 +8383,7 @@ sealed partial class Proof
     string? TextOf(Val v) => v.Span is { } sp && _texts.TryGetValue(sp.Mem, out string? t) ? t : null;
 
     public bool HasSymbolicAssumption { get; private set; }
+    int _collectorChecksLeft = -1;
     bool PruneCalls { get; init; }
     public Proof RetryWithPruning() => new Proof(world, nativeWidth)
     {
