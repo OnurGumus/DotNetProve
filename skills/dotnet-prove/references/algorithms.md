@@ -1,5 +1,29 @@
 # Loops and data structures
 
+## F# algorithm proofs
+
+From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.
+Drop the problem name to run all [F# walkthroughs](https://onurgumus.github.io/DotNetProve/leetcode/#run-the-f-collection).
+Omit `--fsharp` to run a named C# example. Both languages use the same
+runtime cases. Check each named claim at 32 and 64 bits independently.
+For another project, follow the [F# setup](fsharp.md) and use the prover
+and annotations from the same version.
+
+- **Counted loops.** Try an optimized `while i < values.Length do` with
+  `i` starting at zero and `i <- i + 1` at the end. For a supported scan
+  the prover can infer the prefix property. If you need a written invariant,
+  try just the algorithm-specific fact first. The prover can infer the
+  [range and decreasing measure](https://onurgumus.github.io/DotNetProve/topics/loops.html#f-loop-annotations).
+- **Early exits.** For a search like [Increasing Triplet](https://onurgumus.github.io/DotNetProve/leetcode/increasing-triplet-subsequence.html),
+  try `while not found && i < nums.Length do`. On a flag change the prover
+  checks that the compiled guard exits. Check the returned answer on that
+  path as well as exhaustion. Try a mismatch on the first or last item.
+- **Reference helpers.** When a proof builds a table before a rolling scan,
+  keep the helper separate with `[<MethodImpl(MethodImplOptions.NoInlining)>]`
+  from `System.Runtime.CompilerServices`. Prove the table recurrence and
+  compare the solution with the final entry. A failed inference or skipped
+  helper leaves the claim open.
+
 ## Bounds and induction
 
 For loops and recursion, distinguish an explicit input bound from induction.
@@ -12,12 +36,7 @@ snapshots or another measure. F# list parameters keep the list rules.
 
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
-For the [LeetCode examples](https://onurgumus.github.io/DotNetProve/leetcode/),
-use `python3 examples/algorithms/check.py --fsharp HouseRobber` from the
-checkout to run the shared harness and check the F# proof at both widths.
-Omit `--fsharp` for C#. For optimized F# integer `while` loops, try the
-[implicit counter and measure](https://onurgumus.github.io/DotNetProve/topics/loops.html#f-loop-annotations)
-before adding a written `Prove.Decreases`. Check the individual verdicts.
+
 For [counted C# loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#counted-loops),
 try optimized code without markers for a simple `int[]` fill or a
 same-index assignment from an `int[]` to a fresh `bool[]` or `int[]`.
@@ -113,7 +132,8 @@ Both reductions can share a source when the length is known and at most
 eight and any window width is known. Check the individual verdicts.
 
 For [minimum and maximum character counts](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-characters-in-a-window),
-use `var counts = Prove.Count(Prove.Windows(text, width), "aeiou");` and
+use `var counts = Prove.Count(Prove.Windows(text, width), "aeiou");` in C#
+or `let counts = Prove.Count(Prove.Windows(text, width), "aeiou")` in F# and
 take `Prove.Max(counts)` or `Prove.Min(counts)` before the implementation
 call. Choose the actual literal set, independent of the
 implementation. Establish `1 <= width && width <= text.Length`. Try the
@@ -124,7 +144,8 @@ a final winner. The two-character retry can only confirm a failure.
 
 For [rolling integer sums](https://onurgumus.github.io/DotNetProve/topics/loops.html#summing-integer-windows),
 choose `1 <= k && k <= values.Length`. In the C# spec use
-`var sums = Prove.Sum(Prove.Windows(values, k));` and reduce with
+`var sums = Prove.Sum(Prove.Windows(values, k));` or in F# use
+`let sums = Prove.Sum(Prove.Windows(values, k))`. Reduce with
 `Prove.Max(sums)` or `Prove.Min(sums)` before calling the solution.
 The prover checks that each entry times the width fits in `int`. Include
 `[NoOverflow]` for the actual updates. Start the best sum at
@@ -273,6 +294,12 @@ the call. Always capture the input identities first. Test a two-node
 chain whose original head becomes the tail. The node markers throw at
 runtime. Treat a failed induction as unresolved and check any reported
 short chain by reference identity.
+
+For [F# reversal](https://onurgumus.github.io/DotNetProve/leetcode/reverse-linked-list.html),
+use mutable node fields, `nameof head.next` and `open System.Linq`.
+Save `let before = Prove.Nodes(head)` before rewiring links and check
+`Prove.SameNodes(result, before.Reverse())`. Use `obj.ReferenceEquals(node, null)`
+for reference null tests.
 
 For [reordered segments](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#reordering-chain-segments),
 compose `Take`, `Skip`, `TakeLast`, `SkipLast`, `Reverse` and `Concat` on the
@@ -434,19 +461,27 @@ roots with two children. A set alone hides duplicate replacements. When
 both children change, check that their results stay separate. Report the
 assumption of sufficient call stack.
 
+For [F# deletion](https://onurgumus.github.io/DotNetProve/leetcode/delete-node-in-a-bst.html),
+use `Prove.IsTree` and `Prove.StrictlyIncreasingInOrder` on the input.
+Apply `expected.Remove(key) |> ignore` to the saved key set. Check
+`Prove.StrictlyIncreasingInOrder` again on the result as well as `SetEquals`.
+
 ## Tries and grids
 
-For [array-backed C# tries](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#prefix-sets),
-use `Prove.PrefixSet<T>` alone in a parameterless static void spec. Name
-insertion, exact search and prefix search in that order. State the inclusive
-alphabet and maximum length. This checks nonempty keys over sequential
+For [array-backed tries](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#prefix-sets),
+use `Prove.PrefixSet<T>` alone in a parameterless static void spec. In F#
+use a module function such as `let PrefixTree () = ...` and an explicit
+string index in the [trie implementation](https://onurgumus.github.io/DotNetProve/leetcode/implement-trie.html).
+Name insertion, exact search and prefix search in that order. State the
+inclusive alphabet and maximum length. This checks nonempty keys over sequential
 histories from a fresh instance. Test a proper prefix before insertion
 and check that inserting it preserves a longer word. Inspect the history
 verdict separately from constructor initialization. The marker throws at runtime.
 
 For [read-only integer grids](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#read-only-square-grids),
-put `int[][] grid` first in an optimized static C# Boolean spec, followed
-only by `int` observers. State the outer length bounds. For a square use
+start an optimized static Boolean spec with `int[][] grid` in C# or
+`(grid: int[][])` in F#. Follow it only with `int` observers. State the
+outer length bounds. For a square use
 `Prove.Assume(Contract.ForAll(0, grid.Length, r => grid[r] != null && grid[r].Length == grid.Length));`.
 For jagged arrays check each row before accessing its length or cells.
 Both indices need proofs. Cells are arbitrary integers and rows can
