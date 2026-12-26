@@ -339,6 +339,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var opaque = new HashSet<string>();
     var assumed = new TrustedAssumes();
     var checkedReceivers = new HashSet<string>();
+    var uncheckedReceivers = new HashSet<string>();
     var contractWarnings = new HashSet<ProofDiagnostic>();
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
@@ -374,6 +375,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 contractWarnings.UnionWith(proof.ContractWarnings);
                 checks.UnionWith(proof.InterfaceChecks);
                 checkedReceivers.UnionWith(proof.CheckedReceivers);
+                uncheckedReceivers.UnionWith(proof.UncheckedReceivers);
+                checkedReceivers.ExceptWith(uncheckedReceivers);
                 foreach (string type in proof.AssumesInitialized)
                     if (initializers.TryGetValue(type, out var constructors)) checks.UnionWith(constructors);
                 if (proof.AssumesInvariant.Count != 0) checks.UnionWith(unknownWriters);
@@ -497,7 +500,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers };
+        { Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -813,6 +816,8 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
         result += " (deterministic)";
     if (result.StartsWith("proved") && d.CheckedReceivers.Count > 0)
         result += " (receiver implementations checked: " + string.Join(", ", d.CheckedReceivers.Order(StringComparer.Ordinal)) + ")";
+    if (result.StartsWith("proved") && d.UncheckedReceivers.Count > 0)
+        result += " (receiver implementations not checked: " + string.Join(", ", d.UncheckedReceivers.Order(StringComparer.Ordinal)) + ")";
     if (result.StartsWith("proved") && d.ReleaseOpen)
         result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
@@ -990,6 +995,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public string? InferredBounds { get; init; }
     public bool ReleaseOpen { get; init; }
     public HashSet<string> CheckedReceivers { get; init; } = [];
+    public HashSet<string> UncheckedReceivers { get; init; } = [];
 }
 
 sealed class Unsupported(string message) : Exception(message);
@@ -1533,6 +1539,13 @@ sealed partial class World
     // ConcreteTypes' answers: they depend only on the assemblies read.
     public readonly Dictionary<string, List<string>?> ConcreteTypes = new();
 
+    // A dependency may have been built against an earlier version of the
+    // same assembly. Use the same binding rule for discovery and type layout.
+    internal static bool SatisfiesReference(AssemblyName reference, AssemblyName loaded) =>
+        loaded.Name == reference.Name && loaded.CultureName == reference.CultureName &&
+        loaded.Version >= reference.Version &&
+        loaded.GetPublicKeyToken().AsSpan().SequenceEqual(reference.GetPublicKeyToken());
+
     public World(List<Module> modules)
     {
         Modules = modules;
@@ -1577,10 +1590,8 @@ sealed partial class World
                 }
                 EnumNames.TryAdd(name, names);
             }
-        var tokens = new Dictionary<Module, string>();
-        foreach (Module m in modules)
-            if (m.R.IsAssembly)
-                tokens[m] = Convert.ToHexString(m.R.GetAssemblyDefinition().GetAssemblyName().GetPublicKeyToken() ?? []);
+        var identities = modules.Where(m => m.R.IsAssembly)
+            .ToDictionary(m => m, m => m.R.GetAssemblyDefinition().GetAssemblyName());
 
         // A missing dependency can have a namesake in the specs. Never
         // borrow that type's storage width for a reference to the dependency.
@@ -1600,7 +1611,8 @@ sealed partial class World
                 }
                 var reference = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
                 string source = m.R.GetString(reference.Name);
-                string token = Convert.ToHexString(reference.GetAssemblyName().GetPublicKeyToken() ?? []);
+                var requested = reference.GetAssemblyName();
+                string token = Convert.ToHexString(requested.GetPublicKeyToken() ?? []);
                 bool framework = reference.Culture.IsNil && FrameworkReference(source, token);
                 // In --raw mode even CoreLib can be absent. An external
                 // System.Int64 could then be a byte-backed enum. Only
@@ -1613,28 +1625,16 @@ sealed partial class World
                 }
                 // Only the explicit model for this exact assembly reference
                 // can stand in for its definition during storage checks.
-                if (def.M.ShimTarget is { } shim && reference.GetAssemblyName().FullName == shim.FullName)
+                if (def.M.ShimTarget is { } shim && requested.FullName == shim.FullName)
                     continue;
-                var target = def.M.R;
-                if (target.IsAssembly)
+                if (identities.TryGetValue(def.M, out var loaded))
                 {
-                    var assembly = target.GetAssemblyDefinition();
-                    string targetName = target.GetString(assembly.Name);
-                    // Libraries such as FsToolkit can reference an older FSharp.Core
-                    // than the application. The model uses the same Choice tags and
-                    // unit representation across those versions.
-                    bool choice = source == "FSharp.Core" && token == "B03F5F7F11D50A3A"
-                        && reference.Culture.IsNil && reference.Version < assembly.Version
-                        && (name == "Microsoft.FSharp.Core.Unit" ||
-                            name.StartsWith("Microsoft.FSharp.Core.FSharpChoice`", StringComparison.Ordinal));
-                    if (source == targetName && token == tokens[def.M]
-                        && (framework || choice || reference.Version == assembly.Version)
-                        && m.R.GetString(reference.Culture) == target.GetString(assembly.Culture))
-                        continue;
+                    if (SatisfiesReference(requested, loaded)) continue;
                     // Framework facades can forward types to CoreLib.
-                    if (framework && source != "System.Private.CoreLib"
+                    if (framework && source != "System.Private.CoreLib" && source != loaded.Name
                         && def.M == Types.GetValueOrDefault("System.Object")?.M
-                        && assembly.Culture.IsNil && FrameworkReference(targetName, tokens[def.M]))
+                        && string.IsNullOrEmpty(loaded.CultureName)
+                        && FrameworkReference(loaded.Name!, Convert.ToHexString(loaded.GetPublicKeyToken() ?? [])))
                         continue;
                 }
                 AmbiguousStorage.Add(name);
@@ -1713,7 +1713,7 @@ sealed partial class World
             var types = new TypeText(m, pointers);
             bool fsharpCore = m != Specs && m.ShimTarget == null && m.R.IsAssembly &&
                 m.R.StringComparer.Equals(m.R.GetAssemblyDefinition().Name, "FSharp.Core") &&
-                tokens[m] == "B03F5F7F11D50A3A";
+                Convert.ToHexString(identities[m].GetPublicKeyToken() ?? []) == "B03F5F7F11D50A3A";
             // A pinned byref or pointer may appear only in a local signature,
             // with no ldloca. Decode each distinct signature once per module.
             var localTypes = new Dictionary<StandaloneSignatureHandle, ImmutableArray<string>>();

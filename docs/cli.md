@@ -255,7 +255,7 @@ The defaults usually work. [Assembly discovery](#assembly-discovery) describes t
 | Option | Effect |
 | --- | --- |
 | `--ref a.dll` | Read an additional assembly. Repeat for multiple assemblies. |
-| `--no-neighbours` | Skip automatic discovery of assemblies beside the input DLL. |
+| `--no-neighbours` | Skip automatic discovery beside the input DLL and in shared frameworks. |
 | `--corelib p.dll` | Use a specific core library, the assembly that defines basic types such as `int` and `string`. |
 | `--z3 path` | Choose a Z3 executable. |
 
@@ -371,13 +371,25 @@ The prover needs the compiled code of everything your specs call. .NET
 compilers write that code as instructions called IL, and the prover reads the
 IL from DLLs.
 
-By default it reads two things:
+The prover starts with the following assemblies.
 
 - Every assembly beside the specs that contains IL.
 - The `System.Private.CoreLib` of the target .NET version. This is the core
   library, which defines types such as `int` and `string`.
 
-How it picks the core library:
+When using an installed runtime, even one selected with `--corelib`,
+the prover also follows references to
+libraries such as `Microsoft.Extensions.Configuration` in the shared
+frameworks. It checks the selected runtime directory and matching versions
+of `Microsoft.AspNetCore.App` and `Microsoft.WindowsDesktop.App`.
+A loaded dependency can be the same version as the reference or newer.
+Its name, public key token and culture must match. Assemblies beside the
+input and explicit `--ref` files take precedence.
+Use `-v` to see the paths. Use `--no-neighbours` to select dependencies
+yourself with `--ref`. For `System.*`, the prover loads libraries needed
+for ownership parameter and return types and otherwise uses its built-in models.
+
+The core library depends on the target framework and installed runtimes.
 
 | Situation | Core library used |
 | --- | --- |

@@ -7,6 +7,7 @@ using System.Reflection.Metadata;
 sealed class ReceiverRule
 {
     public readonly HashSet<MethodRef> Bodies = [];
+    public readonly HashSet<MethodRef> MissingBodies = [];
     public bool Declared;
     public readonly HashSet<MethodRef> TrustingCallers = [];
     public string? Problem;
@@ -146,7 +147,11 @@ sealed partial class Proof
             if (body.M.R.GetMethodDefinition(body.H).Attributes.HasFlag(MethodAttributes.Abstract) &&
                 type.Attributes.HasFlag(TypeAttributes.Abstract)) continue;
             if (!DirectHelperBody(world.Resolve(body.M, body.H)) || TrustedContract(body))
-                throw new Unsupported("missing receiver implementation body " + Short(body.Key));
+            {
+                if (rule.Declared) throw new Unsupported("missing receiver implementation body " + Short(body.Key));
+                rule.MissingBodies.Add(body);
+                continue;
+            }
             rule.Bodies.Add(body);
             world.ReceiverBodies.Add(body);
         }
@@ -191,5 +196,7 @@ sealed partial class Proof
     readonly HashSet<TrustedAssume> _receiverAssumptions = [];
     public readonly HashSet<string> CheckedReceivers = [];
 
-    void RecordReceiver(MethodRef body) => CheckedReceivers.Add(body.M.AssemblyName + "!" + body.Key);
+    public readonly HashSet<string> UncheckedReceivers = [];
+
+    static string ReceiverName(MethodRef body) => body.M.AssemblyName + "!" + body.Key;
 }
