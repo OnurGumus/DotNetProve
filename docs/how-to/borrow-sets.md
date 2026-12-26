@@ -12,22 +12,7 @@ shows how DotNetProve follows the two outcomes of `Add`. It also covers sets
 that hold mutable objects, where merging two sets can affect who may edit an
 item.
 
-## Before you start
-
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
-matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations, meaning the annotation file from the same version. To run the
-examples you also need a clone of the repository.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Owner | The code or container responsible for an object. An owner may edit the object or hand it to someone else. |
-| Move | Hand an object to a new owner. The old names for it can't be used afterwards. |
-| Borrow | Temporary access to something that stays with its owner. A shared borrow only reads. A cursor borrows the set it reads. |
-| Stale | Describes a borrow that has ended. Using it is the bug the checker looks for. |
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
 ## Which branch can keep reading?
 
@@ -97,10 +82,6 @@ dotnet build tests/no-escape -c Release
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only ResumeOnDuplicate --widths 32,64
 dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only StaleOnInsertion --widths 32,64
 ```
-
-`--only` picks one method by name. `--widths 32,64` repeats the check for
-32-bit and 64-bit processes, so each method prints two lines. These are the
-64-bit ones. Times will vary.
 
 ```text
 ok   ResumeOnDuplicate (nint 64): proved [53 ms]

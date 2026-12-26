@@ -10,22 +10,11 @@ shows how to declare which collection a buffer came from, for a list, a
 two-list queue and a map. DotNetProve then checks that your declaration names
 every possible source.
 
-## Before you start
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with the
-matching [F# annotations](../../annotations/Prove.fs), meaning the annotation
-file from the same version. To run the examples you also need a clone of the
-repository.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Owner | The code responsible for an object. It may edit the object or hand it to someone else. |
-| Move | Hand an object to a new owner. The old names for it can't be used afterwards. |
-| Borrow | Temporary access to something that stays with its owner. The borrows on this page are shared, which means read-only. |
-| Source | An input that a returned borrow may point into. It has to stay usable for as long as the result is used. |
+The borrows in these examples are shared, which means read-only. A **source** is
+an input that a returned borrow may point into. It has to stay usable for as long
+as the result is used.
 
 The [compiled examples](../../tests/no-escape-fsharp/Rows.fs) use
 `NoInlining` to preserve the ownership boundary. Without it, the F# compiler
@@ -93,10 +82,6 @@ dotnet build tests/no-escape-fsharp -c Release
 dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only nextBuffer --widths 32,64
 dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only missingRear --widths 32,64
 ```
-
-`--only` picks one function by name. `--widths 32,64` repeats the check for
-32-bit and 64-bit processes, so each function prints two lines. These are the
-64-bit ones. Times will vary.
 
 ```text
 ok   nextBuffer (nint 64): proved [83 ms]

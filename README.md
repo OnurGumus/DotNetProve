@@ -2,7 +2,7 @@
 
 **Prove a property of your C# or F# code for every allowed input, or see an input that breaks it.**
 
-[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](https://onurgumus.github.io/DotNetProve/get-started/index.html) · [Tutorial](https://onurgumus.github.io/DotNetProve/tutorial/index.html) · [Concepts](https://onurgumus.github.io/DotNetProve/concepts/index.html) · [Task guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) · [Topics](https://onurgumus.github.io/DotNetProve/topics/index.html) · [LeetCode proofs](docs/leetcode/index.md) · [AI agents](https://onurgumus.github.io/DotNetProve/agents/index.html) · [Reference](https://onurgumus.github.io/DotNetProve/reference/index.html)
+[Documentation](https://onurgumus.github.io/DotNetProve/) · [Get started](https://onurgumus.github.io/DotNetProve/get-started/index.html) · [Guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) · [LeetCode proofs](docs/leetcode/index.md) · [AI agents](https://onurgumus.github.io/DotNetProve/agents/index.html) · [Reference](https://onurgumus.github.io/DotNetProve/reference/index.html)
 
 Can `n + 1` be smaller than `n`? The [VS Code extension](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) finds the one `int` that makes it happen.
 
@@ -100,7 +100,7 @@ Things to ask:
 | Can an exception escape on a valid input? | [`NoThrow` in C# and F#](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#checking-for-exceptions) |
 | Does a loop clear every element, for any array length? | [Loop invariants in C# and F#](https://onurgumus.github.io/DotNetProve/topics/loops.html) |
 
-The [task guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) and
+The [guides](https://onurgumus.github.io/DotNetProve/how-to/index.html) and
 [Write a spec](https://onurgumus.github.io/DotNetProve/how-to/specs.html) cover
 the rest: decision tables, workflows, async code, purity, allocations,
 exceptions, ownership and more.

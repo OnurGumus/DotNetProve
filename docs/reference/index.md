@@ -1,7 +1,7 @@
 # Reference
 
-Use these pages to look something up. To learn how a check works, start with
-[Topics](../topics/index.md).
+Look up a command, annotation or library operation. For examples organized by
+the problem you want to solve, [browse the guides](../how-to/index.md).
 
 ## Running DotNetProve
 

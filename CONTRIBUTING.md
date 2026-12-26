@@ -38,14 +38,27 @@ languages and the [task guides](docs/how-to/index.md) before and after each fix.
 The second builds the guides and the F# annotation reference with
 FsLiveDocs, indexes the site with Pagefind and checks local links and fragments.
 
-Edit the landing page in `docs/index.html`. Add guides under `docs/get-started`,
-`docs/tutorial`, `docs/concepts`, `docs/how-to`, `docs/topics`, `docs/leetcode`, `docs/agents` or
-`docs/reference`. Start each
-guide with a level-one heading and add its path to `SECTIONS` in
-[`scripts/build-docs.py`](scripts/build-docs.py) in sidebar order. Use relative
-Markdown links so the guides also work on GitHub. Keep the existing top-level
-guides in place. The build stages them alongside the new pages and the VS Code
-README in `.livedocs/content/`, then regenerates `output/`.
+Edit the landing page in `docs/index.html`. Start each guide with a level-one
+heading. Add its path to `SECTIONS` in [the site builder](scripts/build-docs.py)
+to set its published URL. Use relative Markdown links so the guides also work
+on GitHub. The builder stages the guides and the VS Code README in
+`.livedocs/content/`, then regenerates `output/`.
+
+The website publishes related short guides as one page. `CHAPTERS` in the site
+builder lists them. The first file has the introduction, and any setup and terms
+the chapters share, as in [Borrow from spans and collections](docs/how-to/borrowing.md).
+The builder appends the chapters, moves their headings down a level and forwards
+their old addresses. The chapters stay separate files for snippet checks and
+GitHub readers.
+
+Before adding a short page, look for a combined page it belongs to and add it to
+that page's list in `CHAPTERS` and in its introduction. A new LeetCode walkthrough
+joins the page for its technique and the [study plan](docs/leetcode/study-plan.md).
+Give a guide its own page when it covers a subject from the start.
+
+Link each guide under the relevant heading in [Guides](docs/how-to/index.md). The
+first section linking to a page determines its sidebar group. The build checks
+that each page appears exactly once in the sidebar.
 
 When you move or rename a heading that has been published, add its old address
 to `docs/content/moved.json`. The site then forwards old links to the new place.
@@ -75,7 +88,8 @@ another prover. [Checking business rules](docs/business-rules.md) is a good mode
   output to look for. Take output from a real run.
 - Put the basic case first. Give edge cases and limits their own headings, and say
   when a reader can skip a section.
-- When a page covers several unrelated topics, split it.
+- Keep one subject on one page, even a long one. Split a page only when it covers
+  unrelated topics.
 
 Name the method under test and the spec that checks it. When a result
 changes, show the input, the expected answer and the actual answer.

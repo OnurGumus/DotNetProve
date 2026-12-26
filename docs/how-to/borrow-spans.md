@@ -8,25 +8,10 @@ other. This guide shows how to tell DotNetProve which span came from which. It
 then checks that nobody uses the smaller span after the parser has gone back to
 the larger one.
 
-## Before you start
+Before you start, read the [setup and terms](borrowing.md#before-you-start).
 
-This check is experimental. Use
-[DotNetProve 0.1.8 or newer](../cli.md#install-as-a-net-tool) with
-matching [C#](../../annotations/Prove.cs) or [F#](../../annotations/Prove.fs)
-annotations, meaning the annotation file from the same version. To run the
-examples you also need a clone of the repository.
-
-These words come up on this page:
-
-| Word | Meaning |
-| --- | --- |
-| Owner | The code responsible for an object. It may edit the object or hand it to someone else. |
-| Borrow, or loan | Temporary access to something that stays with its owner. A **shared** borrow only reads. A **mutable** borrow can also write. It ends as soon as the lender uses the same data again. |
-| View | A value that points into data stored elsewhere. A span is a view of an array. |
-| Alias | Another way to reach the same data. |
-| Parent and child | Here, the span you started with and the smaller span cut from it. |
-
-These rules exist only in the check. .NET itself runs the code either way.
+Two more words apply here. The **parent** is the span you started with, and the
+**child** is the smaller span cut from it.
 
 ## Find the shared words
 

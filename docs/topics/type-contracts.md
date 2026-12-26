@@ -13,7 +13,7 @@ checks every implementation, or every method that changes the object.
 
 | What do you want to state? | Section |
 | --- | --- |
-| What every implementation of an interface must do | [Interface contracts](#interface-contracts) |
+| What every implementation of an interface must do | [Interface contracts](#interface-contracts), with a [worked example](../how-to/check-substitution.md) |
 | What is always true of an object between calls | [Object invariants](#object-invariants) |
 | The same for a class hierarchy | [Inherited invariants](#inherited-invariants) |
 | The same for a record or an F# union | [Records and unions](#records-and-unions) |
