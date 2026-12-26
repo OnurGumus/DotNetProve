@@ -1,4 +1,5 @@
-"""Check each flat visited-array access independently against the islands sample."""
+"""Check neighbour choices and each flat visited-array access against the islands sample."""
+from dataclasses import dataclass
 import json
 from pathlib import Path
 import shutil
@@ -8,7 +9,18 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 solution = (root / "examples/algorithms/NumberOfIslands/Solution.cs").read_text()
-cases = {"Wide": solution, "Tall": solution}
+
+
+@dataclass
+class Case:
+    body: str = solution
+    adjacency: str = "Adjacency.Orthogonal"
+    claim: str = "== expected"
+    verdict: str = "proved"
+    selection: str = "Prove.Cells(grid, '1')"
+
+
+cases = {"Wide": Case(), "Tall": Case()}
 
 # Each coordinate pair is read once and marked once. Mutate just one occurrence
 # so accepting the correct address elsewhere cannot hide a bad load or store.
@@ -21,7 +33,27 @@ for site, row, col in [("Seed", "r", "c"), ("Neighbour", "nr", "nc")]:
         for error, index in [("Stride", f"{row} * rows + {col}"),
                              ("Row", f"{col} * cols + {col}"),
                              ("Column", f"{row} * cols + {row}")]:
-            cases[site + access + error] = solution.replace(target, f"visited[{index}]" + suffix)
+            mutant = solution.replace(target, f"visited[{index}]" + suffix)
+            cases[site + access + error] = Case(mutant, verdict="unsupported grid traversal")
+
+# Keep the implementation and the stated adjacency independent. On a 2x7 grid,
+# alternate columns of one row attain four isolated cells with eight-way steps.
+diagonal = solution.replace("(0, 1) };", "(0, 1), (1, 1), (1, -1), (-1, 1), (-1, -1) };")
+assert diagonal != solution
+cases.update({
+    "Eight": Case(diagonal, "Adjacency.EightWay"),
+    "EightBound": Case(diagonal, "Adjacency.EightWay", "<= 4"),
+    "EightTight": Case(diagonal, "Adjacency.EightWay", "<= 3", "refuted"),
+    "FourTight": Case(claim="<= 6", verdict="refuted"),
+    "MissingCorners": Case(adjacency="Adjacency.EightWay", verdict="exactly the 8"),
+    "ExtraCorners": Case(diagonal, verdict="exactly the 4"),
+    "Unknown": Case(adjacency="(Adjacency)2", verdict="expected Adjacency"),
+    "InvalidValue": Case(selection="Prove.Cells(grid, '2')", verdict="select cells once"),
+    "MissingSelection": Case(selection="(Prove.CellSet)null!", verdict="a grid marker outside"),
+    "RepeatedCount": Case(claim="== Prove.ComponentCount(cells, Adjacency.EightWay)",
+                          verdict="query the component count only once"),
+    "Water": Case(solution.replace("'1'", "'0'"), selection="Prove.Cells(grid, '0')"),
+})
 
 with tempfile.TemporaryDirectory() as tmp:
     project = Path(tmp)
@@ -33,18 +65,19 @@ with tempfile.TemporaryDirectory() as tmp:
     <Nullable>enable</Nullable>
   </PropertyGroup>
 </Project>""")
-    for name, body in cases.items():
+    for name, case in cases.items():
         rows, cols = (7, 2) if name == "Tall" else (2, 7)
         (project / f"{name}.cs").write_text(f"""namespace {name};
-{body}
+{case.body}
 static class Spec
 {{
     [Prove, NoThrow, NoOverflow]
     static bool {name}(char[][] grid)
     {{
         Prove.Assume(Prove.BinaryGrid(grid, {rows}, {cols}));
-        int expected = Prove.Components4(grid, '1');
-        return new Solution().NumIslands(grid) == expected;
+        var cells = {case.selection};
+        int expected = Prove.ComponentCount(cells, {case.adjacency});
+        return new Solution().NumIslands(grid) {case.claim};
     }}
 }}
 """)
@@ -57,11 +90,12 @@ pending = {(name, width) for name in cases for width in (32, 64)}
 for check in report["checks"]:
     name, width = check["method"], check["width"]
     pending.remove((name, width))
-    if name in ("Wide", "Tall"):
-        if check["status"] != "proved":
+    expected = cases[name].verdict
+    if expected in ("proved", "refuted"):
+        if check["status"] != expected:
             sys.exit(check)
-    elif check["status"] != "skipped" or "unsupported grid traversal" not in check["message"]:
+    elif check["status"] != "skipped" or expected not in check["message"]:
         sys.exit(check)
 if pending or report["error"] or run.returncode != 1:
     sys.exit(f"Missing {pending}, error {report['error']}, exit {run.returncode}")
-print("ok   flat grid traversal and malformed seed and neighbour indices at both widths")
+print("ok   grid adjacency, component bounds and flat visited indices at both widths")

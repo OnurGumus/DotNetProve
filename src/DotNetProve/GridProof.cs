@@ -10,11 +10,12 @@ sealed partial class Proof
         var m = method.M;
         var md = m.R.GetMethodDefinition(method.H);
         var sig = md.DecodeSignature(new TypeText(m), null);
-        if (domain.Induction != null || domain.Land is not int land || sig.ReturnType != "Int32" || sig.ParameterTypes is not ["Char[][]"] ||
+        if (domain.Induction != null || domain.Land is not int land || domain.Diagonals == null ||
+            sig.ReturnType != "Int32" || sig.ParameterTypes is not ["Char[][]"] ||
             !ReferenceEquals(args[^1], domain.Input) || frame.Regions.Length != 0 || frame.Pass != null ||
             frame.NoAlloc || frame.TypedThrows || _quiet != 0 || _indices.Count != 0 ||
             Instructions(frame, false) is not { } code)
-            throw new Unsupported("expected an inline integer grid traversal after Components4");
+            throw new Unsupported("expected an inline integer grid traversal after the component count query");
         var plan = new FloodReader(this, frame, code, args.Length - 1).Read();
         int start = _obligations.Count;
         var result = ProveFlood(plan, method, domain, land, entry, mem);
@@ -151,8 +152,10 @@ sealed partial class Proof
 
         var seed = Discovery(plan.Seed, r, c, true);
         var edges = new HashSet<(int, int)> { (1, 0), (-1, 0), (0, 1), (0, -1) };
+        if (grid.Diagonals == true)
+            edges.UnionWith([(1, 1), (-1, 1), (1, -1), (-1, -1)]);
         if (!edges.SetEquals(plan.Directions))
-            throw new Unsupported("the grid offsets do not cover exactly the four cardinal neighbours");
+            throw new Unsupported($"the grid offsets must cover exactly the {edges.Count} selected neighbours");
         foreach (var (dy, dx) in plan.Directions.Distinct())
             Discovery(plan.Neighbour, Plus(r, Int(dy)), Plus(c, Int(dx)), false);
 

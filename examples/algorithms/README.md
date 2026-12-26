@@ -43,16 +43,17 @@ The runner compares the method list with `Proof.cs` so a missing F# claim fails.
 
 ## Zero C#
 
-With the .NET 11 SDK and access to ZeroCSharp.Sdk 0.25.0 and its native compiler package, run the same sources in temporary Zero projects.
+Use the .NET 11 SDK and the Zero SDK with its native compiler package. The runner builds temporary projects with ZeroCSharp.Sdk 0.25.0 by default. Select 0.27.0 for the array reversal in Child Collections.
 
 ```sh
 python3 examples/algorithms/check.py --zero
 python3 examples/algorithms/check.py --zero-proof ReverseList MergeLinks RecursiveLinks
+ZERO_SDK_VERSION=0.27.0 python3 examples/algorithms/check.py --zero-proof InvertTree ChildCollections NumberOfIslands
 ```
 
 `--zero` runs the native tests on the host and checks the compiled `zero03` specs with the SDK's default 64-bit core and 32-bit WebAssembly core. WebAssembly gets a proof check only. Both Zero modes default to Two Sum, Merge Sorted Array, Remove Duplicates, Number of Islands and Trie.
 
-`--zero-proof` excludes the runtime test program, so it also works for specs whose test harness uses .NET-only APIs. Two projects still need APIs missing in this SDK. `SharedChains` uses `ReferenceEqualityComparer.Instance` in its spec and `ChildCollections` calls `Array.Reverse` in the array implementation.
+`--zero-proof` excludes the runtime test program, so it also works for specs whose test harness uses .NET-only APIs. Two projects need APIs missing in 0.25.0. `SharedChains` uses `ReferenceEqualityComparer.Instance` in its spec and `ChildCollections` calls `Array.Reverse` in the array implementation.
 
 ## [Merge Strings Alternately](https://leetcode.com/problems/merge-strings-alternately/)
 

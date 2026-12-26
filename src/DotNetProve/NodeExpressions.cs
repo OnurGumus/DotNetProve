@@ -86,7 +86,7 @@ sealed partial class Proof
                     new KeySnapshot(true),
                 (SortedMarker, [NodeResult, NodeName(var k)]) when chain && after => new OrderCheck(k),
                 (InOrderMarker, [NodeResult, NodeName(var k)]) when keyed && after => new OrderCheck(k),
-                (SameNodesMarker or SameNodeSetMarker or MirrorMarker or SameTreeMarker or PermutationMarker or
+                (SameNodesMarker or SameNodeSetMarker or MirrorMarker or SameTreeMarker or PermutationMarker or OrderMarker or
                     ChildInsertedMarker or ChildReplacedMarker or ChildRemovedMarker or RecursiveRemovalMarker or
                     ChildMovedMarker, _) when after => new NodeCheck(key, args),
                 _ => throw BadNodeSpec()

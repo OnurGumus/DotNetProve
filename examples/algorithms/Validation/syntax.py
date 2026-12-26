@@ -12,8 +12,8 @@ if __name__ == '__main__':
     for old, new in [
         ('var before = Prove.Nodes(head);\n        return Prove.SameNodes(Reverse(head), before.Reverse());',
          'var expected = Prove.Nodes(head).Reverse();\n        return Prove.SameNodes(Reverse(head), expected);'),
-        ('return Prove.Mirrored(Mirror(root), before);',
-         'return Prove.PermutedChildren(Mirror(root), before, nameof(Tree.Right), nameof(Tree.Left));')
+        ('return Prove.PermutedChildren(Mirror(root), before, nameof(Tree.Right), nameof(Tree.Left));',
+         'return Prove.Mirrored(Mirror(root), before);')
     ]:
         assert proof.count(old) == 1
         proof = proof.replace(old, new)

@@ -168,6 +168,24 @@ sealed class BorrowedMutFromAttribute(params string[] sources) : Attribute
 [AttributeUsage(AttributeTargets.Method)]
 sealed class NoEscapeAttribute : Attribute;
 
+/// <summary>Which original child belongs at index i in a collection of length n?</summary>
+enum ChildOrder
+{
+    /// <summary>Keep the child at index i.</summary>
+    Original = 0,
+    /// <summary>Take the child at index n - 1 - i, including null slots.</summary>
+    Reverse = 1
+}
+
+/// <summary>Which pairs of cells share an edge in the connectivity graph?</summary>
+enum Adjacency
+{
+    /// <summary>Cells must share a side.</summary>
+    Orthogonal = 0,
+    /// <summary>Cells may share a side or a corner.</summary>
+    EightWay = 1
+}
+
 /// <summary>Marks assumptions and proof obligations for DotNetProve. Some proof markers throw at runtime.</summary>
 static class Prove
 {
@@ -248,7 +266,12 @@ static class Prove
 
     /// <summary>Same root and identities, with child order reversed at every node.</summary>
     public static bool Mirrored<T>(T? result, TreeImage<T> before) where T : class =>
-        throw new NotSupportedException("Proof marker for a mirrored tree");
+        PermutedChildren(result, before, ChildOrder.Reverse);
+
+    /// <summary>Keep the root and every node identity. Apply the order independently
+    /// to each node's child fields, array or list, using that node's own length.</summary>
+    public static bool PermutedChildren<T>(T? result, TreeImage<T> before, ChildOrder order) where T : class =>
+        throw new NotSupportedException("Proof marker for child order");
 
     /// <summary>Same root and identities. At each node, each output slot receives the named original child.</summary>
     public static bool PermutedChildren<T>(T? result, TreeImage<T> before, params string[] sources) where T : class =>
@@ -256,7 +279,7 @@ static class Prove
 
     /// <summary>Same root, node identities and child links.</summary>
     public static bool SameTree<T>(T? result, TreeImage<T> before) where T : class =>
-        throw new NotSupportedException("Proof marker for tree identity");
+        PermutedChildren(result, before, ChildOrder.Original);
 
     /// <summary>Following the named field reaches null without revisiting a node. Null is the empty chain.</summary>
     public static bool Acyclic<T>(T? head, string link) where T : class =>
@@ -334,9 +357,20 @@ static class Prove
     public static bool BinaryGrid(char[][] grid, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for binary grids");
 
+    /// <summary>A proof-only selection of positions in a binary grid.</summary>
+    public sealed class CellSet { internal CellSet() { } }
+
+    /// <summary>Select every position containing the specified character, either '0' or '1'.</summary>
+    public static CellSet Cells(char[][] grid, char value) =>
+        throw new NotSupportedException("Proof marker for grid cells");
+
+    /// <summary>Count the connected groups of selected cells. A path may only visit selected cells.</summary>
+    public static int ComponentCount(CellSet cells, Adjacency adjacency) =>
+        throw new NotSupportedException("Proof marker for component counts");
+
     /// <summary>Number of components of the selected character under horizontal and vertical adjacency.</summary>
     public static int Components4(char[][] grid, char land) =>
-        throw new NotSupportedException("Proof marker for connected components");
+        ComponentCount(Cells(grid, land), Adjacency.Orthogonal);
 
     /// <summary>Declares a named decision table row. Exactly one row must match each input.</summary>
     public static void Rule(string name, bool matches) { }

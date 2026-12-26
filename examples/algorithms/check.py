@@ -72,7 +72,10 @@ def check_zero(project, run):
             shutil.copy(source, work)
         (work / 'Imports.cs').write_text('global using System;\nglobal using System.Collections.Generic;\n'
                                          'global using System.Linq;\n')
-        (work / f'{project.name}.csproj').write_text('''<Project Sdk="ZeroCSharp.Sdk/0.25.0">
+        sdk = os.getenv('ZERO_SDK_VERSION', '0.25.0')
+        if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', sdk):
+            raise SystemExit('Expected a Zero SDK version such as 0.27.0')
+        (work / f'{project.name}.csproj').write_text(f'''<Project Sdk="ZeroCSharp.Sdk/{sdk}">
   <PropertyGroup>
     <Nullable>enable</Nullable>
     <OutputType>Exe</OutputType>

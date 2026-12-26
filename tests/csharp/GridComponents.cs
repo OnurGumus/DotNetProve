@@ -256,7 +256,7 @@ public static class GridTraversal
     static bool CountsWaterInstead(char[][] grid)
     {
         Prove.Assume(Prove.BinaryGrid(grid, 40, 60));
-        int expected = Prove.Components4(grid, '0');
+        int expected = Prove.ComponentCount(Prove.Cells(grid, '0'), Adjacency.Orthogonal);
         return CountRegions(grid) == expected;
     }
 
@@ -264,7 +264,7 @@ public static class GridTraversal
     static bool ExtraComponent(char[][] grid)
     {
         Prove.Assume(Prove.BinaryGrid(grid, 20, 30));
-        int expected = Prove.Components4(grid, '1');
+        int expected = Prove.ComponentCount(Prove.Cells(grid, '1'), Adjacency.Orthogonal);
         return CountRegions(grid) + 1 == expected;
     }
 

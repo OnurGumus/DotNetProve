@@ -234,7 +234,8 @@ The spec says which grids are allowed and what the count must be:
 static bool CountsComponents(char[][] grid)
 {
     Prove.Assume(Prove.BinaryGrid(grid, 300, 300));
-    int expected = Prove.Components4(grid, '1');
+    var land = Prove.Cells(grid, '1');
+    int expected = Prove.ComponentCount(land, Adjacency.Orthogonal);
     return CountRegions(grid) == expected;
 }
 ```
@@ -249,14 +250,23 @@ static bool CountsComponents(char[][] grid)
 
 Rows may share storage, meaning two rows can be the same array.
 
-`Prove.Components4(grid, '1')` is the correct number of groups of the character
-you choose. The 4 stands for the four directions. Diagonal steps don't count, so
-the ones in this grid form two groups:
+`Prove.Cells` selects positions by value. Choose `'1'` for land or `'0'` for
+water. Then `Prove.ComponentCount` counts groups using the neighbours you
+allow. Consider the two land cells here.
 
 ```text
 10
 01
 ```
+
+| Adjacency | Allowed steps | Land groups |
+| --- | --- | --- |
+| `Adjacency.Orthogonal` | Up, down, left, right | 2 |
+| `Adjacency.EightWay` | Those four steps plus the four diagonals | 1 |
+
+The example uses the first rule. To check the second, include all four
+diagonal offsets in the traversal and use `Adjacency.EightWay` in the spec.
+Existing calls to `Prove.Components4(grid, '1')` use the first rule.
 
 ### How the prover checks the count
 
@@ -285,13 +295,14 @@ has four steps:
    number of components still unvisited equals the initial count. The complete
    scan leaves none unvisited. The spec checks the actual return expression.
 
-The prover validates the compiled control flow and the four directions. Z3 checks
+The prover checks the compiled control flow and compares the offsets with the
+selected adjacency. Z3 checks
 the conditions that result, including the bounds checks, the rule about
 neighbours, progress and the counter arithmetic.
 
 ### If the check doesn't pass
 
-- **Skipped.** If you change a condition so that one of the steps above no longer
-  holds, the proof is left unresolved. The message starts with `grid induction`.
+- **Skipped.** Missing or extra directions leave the claim unresolved. If a
+  step of the induction fails, the message starts with `grid induction`.
 - **Failed.** A wrong return value can fail the spec even when the traversal
   itself is correct, for example `CountRegions(grid) + 1`.

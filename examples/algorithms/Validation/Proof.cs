@@ -152,7 +152,7 @@ static class Proof
     {
         Prove.Assume(Prove.IsTree(root, nameof(Tree.Left), nameof(Tree.Right)));
         var before = Prove.TreeNodes(root);
-        return Prove.Mirrored(Mirror(root), before);
+        return Prove.PermutedChildren(Mirror(root), before, nameof(Tree.Right), nameof(Tree.Left));
     }
 
     [Prove, NoThrow]
