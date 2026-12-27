@@ -8087,6 +8087,8 @@ sealed partial class Proof
                         // A constructor writes its new object, which is no
                         // one else's, and maybe statics: followed like a call.
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
+                        if (code == ILOpCode.Call && (ZeroSpanQuery(callee) || ZeroArraySpan(callee)))
+                            continue;
                         if (code == ILOpCode.Call && ReadOnlyProjection(callee, predicate))
                         {
                             RequireFrameworkMember(callee);
@@ -11419,7 +11421,7 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (callee.Key is "System.String::.ctor(Char[])Void" or "System.String::.ctor(Char[],Int32,Int32)Void"
-                    && !UsesZeroCore())
+                    && (!UsesZeroCore() || ZeroCharConstructor(callee)))
                 {
                     RequireFrameworkMember(callee);
                     Val? length = callee.Sig.ParameterTypes.Length == 3 ? Pop() : null;
@@ -12852,7 +12854,8 @@ sealed partial class Proof
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
         if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
-            && !UsesZeroCore() && TextMember(callee, st, f, pc, out dies))
+            && (!UsesZeroCore() || ZeroCharacterOperation(callee))
+            && TextMember(callee, st, f, pc, out dies))
             return true;
         if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
             && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
@@ -12912,6 +12915,8 @@ sealed partial class Proof
                 : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
+        if (ZeroSpanQuery(callee))
+            return MemoryMember(callee, methodArgs, st, f, pc);
         // Follow the verified BflatLib wrapper to the ZeroCore span constructor.
         if (key is ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull
             && methodArgs is [var elementType] && TrySlotOf(elementType) is { Kind: 's' } elementSlot
@@ -12952,7 +12957,8 @@ sealed partial class Proof
     {
         if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
             or "System.String::LastIndexOf(Char)Int32" or "System.String::LastIndexOf(Char,Int32)Int32"
-            || (TextKey(callee.Key) || callee.Key == RuneValue) && !UsesZeroCore())
+            || (TextKey(callee.Key) || callee.Key == RuneValue) && !UsesZeroCore()
+            || ZeroCharacterOperation(callee))
         {
             RequireFrameworkMember(callee);
             return true;

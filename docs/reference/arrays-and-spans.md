@@ -62,6 +62,16 @@ Limits:
   that depend on whether such an empty array is shared.
 - On ZeroCore, pass the SDK's `BflatLib.dll` with `--ref` to check `AsSpan` calls
   on numeric arrays. The prover follows the library code to the span constructor.
+  The matching Zero libraries also support string slices, `Count` on spans of
+  `int` and `char`, and `CountAny` on read-only character spans. The string
+  checks cover copying characters with `ToCharArray()`, constructing a string
+  from a character array or range, and searching with `Contains(char)`.
+  For integer arrays, the prover recognizes `Max()` and `Count(predicate)`
+  when allocation and typed exception tracking are off. These summaries
+  assume the supplied Zero libraries implement those operations correctly.
+
+  Run `python3 tests/zero-algorithms/check.py DotNetProve.dll ZERO_LIB_DIR`
+  with the .NET 11 SDK to test the summaries against real Zero assemblies.
 - `stackalloc` isn't modelled (#2).
 
 ## Aliases and input limits

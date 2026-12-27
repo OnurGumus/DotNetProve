@@ -7,13 +7,24 @@ sealed partial class Proof
     // only the framework interface with a primitive numeric element type.
     bool ListArrayElement(Module m, EntityHandle token)
     {
-        if (UsesZeroCore() || token.Kind != HandleKind.TypeSpecification) return false;
+        if (token.Kind != HandleKind.TypeSpecification) return false;
         var blob = m.R.GetBlobReader(m.R.GetTypeSpecification((TypeSpecificationHandle)token).Signature);
         return blob.ReadSignatureTypeCode() == SignatureTypeCode.GenericTypeInstance &&
             blob.ReadByte() == (byte)SignatureTypeKind.Class &&
-            FrameworkType(m, blob.ReadTypeHandle(), ListInterface) && blob.ReadCompressedInteger() == 1 &&
+            ListInterfaceType(m, blob.ReadTypeHandle()) && blob.ReadCompressedInteger() == 1 &&
             blob.ReadSignatureTypeCode() is >= SignatureTypeCode.Boolean and <= SignatureTypeCode.Double &&
             blob.RemainingBytes == 0;
+    }
+
+    bool ListInterfaceType(Module m, EntityHandle handle)
+    {
+        if (!UsesZeroCore()) return FrameworkType(m, handle, ListInterface);
+        if (handle.Kind != HandleKind.TypeReference || m.TypeName(handle) != ListInterface ||
+            world.AmbiguousStorage.Contains(ListInterface) ||
+            world.Types.GetValueOrDefault(ListInterface)?.M != world.Types["System.Object"]?.M) return false;
+        var scope = m.R.GetTypeReference((TypeReferenceHandle)handle).ResolutionScope;
+        return scope.Kind == HandleKind.AssemblyReference && m.R.StringComparer.Equals(
+            m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name, "System.Private.CoreLib");
     }
 
     const int RowIdBytes = 4;

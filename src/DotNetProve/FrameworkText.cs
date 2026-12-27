@@ -21,6 +21,8 @@ sealed partial class Proof
     Val StringFromChars(Val array, Val? start, Val? requested, State st, Frame f, int pc)
     {
         Cond isNull = Smt.NullOf(array);
+        // Zero allocates even for an empty span (including a null char[]).
+        if (UsesZeroCore()) Allocates(st, "new System.String", f, pc);
         // Only the single-argument constructor accepts a null array.
         if (start != null)
             StringThrows(st, _s.Not(isNull), "copies a string from a null character array", f, pc,
@@ -41,7 +43,7 @@ sealed partial class Proof
                 "System.ArgumentOutOfRangeException");
         }
         if (length.K == 0) return LiteralString("");
-        Allocates(st, "new System.String", f, pc, _s.Not(_s.NonZero(length)));
+        if (!UsesZeroCore()) Allocates(st, "new System.String", f, pc, _s.Not(_s.NonZero(length)));
         StringThrows(st, _s.Compare("bvule", length, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32)),
             "makes a string longer than .NET allows", f, pc);
         string bytes = MemoryVersion(st.Mem, region);

@@ -311,7 +311,9 @@ sealed partial class Proof
                 // No address-taking, indirect writes, argument reassignment,
                 // static storage or unmodelled operations.
                 if (i.Code is not (ILOpCode.Nop or ILOpCode.Tail or ILOpCode.Pop or ILOpCode.Ldnull or ILOpCode.Ldfld or ILOpCode.Stfld
-                    or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
+                    // A string literal pushes an immutable reference. This includes
+                    // the caller information appended to Zero contract checks.
+                    or ILOpCode.Ldstr or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_r8
                     or >= ILOpCode.Add and <= ILOpCode.Conv_u8
                     or >= ILOpCode.Ceq and <= ILOpCode.Clt_un
                     or >= ILOpCode.Br_s and <= ILOpCode.Switch) &&
