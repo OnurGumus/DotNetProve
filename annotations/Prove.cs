@@ -433,6 +433,22 @@ static class Prove
     public static bool DecodedText(string text, string result) =>
         throw new NotSupportedException("Proof marker for DecodedText");
 
+    /// <summary>A string of zero to four digits from 2 through 9.</summary>
+    public static bool KeypadDigits(string digits) =>
+        throw new NotSupportedException("Proof marker for KeypadDigits");
+
+    /// <summary>Exactly the keypad spellings in lexicographic order, with no words for empty input.</summary>
+    public static bool KeypadWords(string digits, System.Collections.Generic.IList<string> words) =>
+        throw new NotSupportedException("Proof marker for KeypadWords");
+
+    /// <summary>A size from 2 through 9 and a target from 1 through 60.</summary>
+    public static bool DigitSumInput(int k, int n) =>
+        throw new NotSupportedException("Proof marker for DigitSumInput");
+
+    /// <summary>Every increasing k-subset of digits 1 through 9 with sum n exactly once, in independent rows.</summary>
+    public static bool DigitSubsets(int k, int n, System.Collections.Generic.IList<System.Collections.Generic.IList<int>> rows) =>
+        throw new NotSupportedException("Proof marker for DigitSubsets");
+
     /// <summary>A nonempty seating of at most maxLength characters, each R or D.</summary>
     public static bool TwoPartySeats(string seats, int maxLength) =>
         throw new NotSupportedException("Proof marker for TwoPartySeats");

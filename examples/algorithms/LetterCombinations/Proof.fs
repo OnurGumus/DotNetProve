@@ -20,3 +20,8 @@ let KeyMapping (digit: char) (choice: int) =
         (digit <> '7' || first = int 'p') &&
         (digit <> '8' || first = int 't') &&
         (digit <> '9' || first = int 'w')
+
+[<Prove; NoThrow; NoOverflow>]
+let AllSpellings (digits: string) =
+    Prove.Assume(Prove.KeypadDigits(digits))
+    Prove.KeypadWords(digits, Solution().LetterCombinations(digits))

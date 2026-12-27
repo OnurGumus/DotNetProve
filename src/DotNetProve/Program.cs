@@ -2767,7 +2767,8 @@ sealed partial class Proof
             !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
             !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute") &&
             (TryGraphSpec(self, sig.ParameterTypes) || TryCollisionSpec(self, sig.ParameterTypes) ||
-             TryTextTraversal(self, sig.ParameterTypes) || TrySelectionSpec(self, sig.ParameterTypes)))
+             TryTextTraversal(self, sig.ParameterTypes) || TrySelectionSpec(self, sig.ParameterTypes) ||
+             TryBacktracking(self, sig.ParameterTypes)))
             return;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&

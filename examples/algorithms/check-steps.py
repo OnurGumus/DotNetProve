@@ -40,6 +40,8 @@ faults = [
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('LetterCombinations', 'AllSpellings', 'index + 1', 'index + 0'),
+    ('CombinationSum', 'AllSubsets', 'sum - d', 'sum - 1'),
     ('PairSum', 'TwinMaximum', 'Maximum(Snapshot(head))', 'Maximum(Snapshot(head)) + 1',
      'Maximum(Solution.Snapshot(head))', 'Maximum(Solution.Snapshot(head)) + 1'),
     ('LeafSimilar', 'LeafOrder', 'Leaves(root2)', 'Leaves(root1)'),
@@ -67,7 +69,10 @@ unsupported = [
      'grid[y][x] <- 2', 'grid[y][x] <- 1'),
 ]
 
-additional = [('TotalCost', 'HiringTotal', 'left <= right', 'left < right'),
+additional = [
+              ('LetterCombinations', 'AllSpellings', "digit > '7'", "digit >= '7'"),
+              ('CombinationSum', 'AllSubsets', 'result, 1, k, n', 'result, 2, k, n'),
+              ('TotalCost', 'HiringTotal', 'left <= right', 'left < right'),
               ('Dota2Senate', 'WinningParty', "'R'", "'D'"),
               ('DecodeString', 'FullExpansion', 'start + block.Length', 'start'),
               ('AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming'),

@@ -9,12 +9,10 @@ python3 examples/algorithms/check.py --fsharp SearchBST RecentCounter
 
 Each named DotNetProve check runs at 32 and 64 bits in both languages.
 **Proved** covers the stated behavior under the documented assumptions.
-**Composed** combines checked steps with a written proof of the surrounding
-control flow. The induction, the correspondence between local variables and
-proof parameters, and the use of library contracts require human review.
-**Exhaustive** adds an independent check of the public method over its full
-finite input domain. Runtime checks execute on the host, separately from
-the two proof widths. [Read the results](index.md#read-the-results).
+Each walkthrough explains the induction and the library contracts it relies on.
+The two [backtracking examples](#backtracking) also check every legal input
+against independent runtime oracles. Runtime checks execute on the host,
+separately from the two proof widths. [Read the results](index.md#read-the-results).
 
 [Stacks](#stacks) · [Queues](#queues) · [Linked lists](#linked-lists) · [Binary trees](#binary-trees) · [Graphs](#graphs) · [Grid searches](#grid-searches) · [Selection and priority queues](#selection-and-priority-queues)
 
@@ -37,7 +35,8 @@ and leave the specification alone.
 | [Dota2 Senate](#dota2-senate) | Change `r < d` to `r > d`. | In `RD`, Radiant acts first and wins. The reversed comparison awards Dire the win. |
 | [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
-| [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
+| [Letter Combinations](#letter-combinations-of-a-phone-number) | Use `digit >= '7'` for the extra offset. | Key 7 starts at q and loses p. |
+| [Combination Sum III](#combination-sum-iii) | Start the search at 2. | The search misses `[1, 2]` for size 2 and target 3. |
 | [Maximum Subsequence Score](#maximum-subsequence-score) | Add the threshold instead of multiplying by it. | Two singleton arrays containing 1 give 2 instead of 1. |
 | [Total Cost](#total-cost-to-hire-k-workers) | Break a cost tie in favor of the right side. | With costs `[2,1,2,2]`, two hires and one candidate per side, the total rises from 3 to 4. |
 | [Search Suggestions](#search-suggestions-system) | Cap each row at two. | The third matching product goes missing. |
@@ -356,7 +355,9 @@ For each prefix of piles, a faster midpoint takes at most the reference time and
 
 ### Letter Combinations of a Phone Number
 
-[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Exhaustive** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
+[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Proved** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
+
+[`AllSpellings`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public result. For input `"27"`, each choice on 2 contributes four words. The first block runs from `ap` to `as`, the second from `bp` to `bs` and the third from `cp` to `cs`. For any suffix with *b* spellings, choice *j* starts at row *j × b*. The prover checks that these blocks meet without gaps or overlap and that at most 256 strings are emitted.
 
 `KeyWidth` checks each loop bound. `KeyMapping` checks the character at every legal choice against each key's first printed letter. At depth *i* the first *i* slots specify a prefix. Each child extends it by a distinct permitted letter, and later calls write only later slots. Consequently every valid spelling follows one unique path. The leaf constructs a string that copies all slots before any subsequent writes. Empty input skips the traversal.
 
@@ -364,7 +365,9 @@ The shared runtime harness builds the Cartesian product from an independent lite
 
 ### Combination Sum III
 
-[216](https://leetcode.com/problems/combination-sum-iii/) · **Exhaustive** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
+[216](https://leetcode.com/problems/combination-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
+
+[`AllSubsets`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public method against an arbitrary subset of digits 1 through 9. For example, `[1, 2, 6]` can only come from the branch starting with 1. Starting at 2 would leave 1 in the required suffix, but the next digit must be at least 3. The proof checks that removing a branch digit yields an admissible suffix exactly when the requested subset meets both budgets and the removed digit is its smallest member.
 
 At a call the chosen prefix is strictly increasing, the unused suffix starts at `first`, and the two budgets are the remaining length and sum. `SafePruning` checks the stop condition. For any feasible next digit, `FeasibleChoice` checks that every loop index through that digit passes the guard. Choosing the digit reduces both budgets and requires a strictly larger successor. Induction on the remaining length therefore covers every feasible subset once, in increasing order. Only leaves with both budgets zero are emitted. `IndependentRow` checks that the returned snapshot keeps each original position even after an arbitrary slot is overwritten.
 

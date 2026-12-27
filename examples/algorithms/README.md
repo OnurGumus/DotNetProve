@@ -29,10 +29,10 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
 linked lists, trees, graphs, grids, selection, binary search, backtracking,
 dynamic programming, bits, prefixes, intervals and monotonic stacks.
-The [verdicts](../../docs/leetcode/index.md#read-the-results) identify where
-a written induction connects the machine-checked steps and where an independent
-oracle covers the entire finite input domain. Each runtime harness exercises
-the public solution in both languages.
+All 75 [study plan entries](../../docs/leetcode/study-plan.md) have proofs in
+both languages. Each runtime harness exercises the public solution. The
+[backtracking examples](../../docs/topics/recursion.md#backtracking-with-a-shared-buffer)
+also compare every legal input with an independent oracle.
 
 Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
@@ -42,7 +42,7 @@ After checking the originals in both languages, run
 five [public methods that prepare arrays](../../docs/reference/arrays-and-spans.md#checked-projections). The script edits temporary copies.
 It requires concrete refutations of the deliberate calculation faults in
 both languages at both widths, including collision ties, ratio rounding and tied level sums.
-Twenty-one further changes break the supported traversal shapes. Those cases
+Twenty-three further changes break the supported traversal shapes. Those cases
 must give explicit traversal skips. A missing verdict or timeout fails the run.
 
 ## F# LeetCode examples

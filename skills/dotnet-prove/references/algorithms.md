@@ -321,6 +321,17 @@ For ordinal product suggestions use `ProductSearch` and `PrefixSuggestions`.
 Check the rows after a prefix stops matching and preserve the original
 products for runtime comparisons because the solution sorts in place.
 
+## Backtracking
+
+For [backtracking with a shared buffer](https://onurgumus.github.io/DotNetProve/topics/recursion.html#backtracking-with-a-shared-buffer),
+pair `KeypadDigits` with `KeypadWords` (zero to four digits 2–9), or
+`DigitSumInput` with `DigitSubsets` (size 2–9, target 1–60). Assume the
+domain, then return the result marker with the original inputs and the
+direct public call on a fresh receiver. Use static recursive helpers
+and preserve calls in optimized F#. Check the full result as well as
+the scalar helpers. Try dropping a letter or omitting the first digit.
+A skipped recursive step leaves completeness unresolved.
+
 ## Checked projections
 
 For [public methods that prepare arrays](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#checked-projections),

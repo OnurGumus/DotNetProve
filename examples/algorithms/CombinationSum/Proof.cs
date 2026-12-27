@@ -32,5 +32,12 @@ static class Proof
         digits[slot] = replacement;
         return copy.Length == digits.Length && copy[index] == before;
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool AllSubsets(int k, int n)
+    {
+        Prove.Assume(Prove.DigitSumInput(k, n));
+        return Prove.DigitSubsets(k, n, new Solution().CombinationSum3(k, n));
+    }
 }
 #endif

@@ -268,6 +268,26 @@ type Prove =
     static member DecodedText(text: string, result: string) : bool =
         raise (NotSupportedException("Proof marker for DecodedText"))
 
+    /// <summary>A string of zero to four digits from 2 through 9.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member KeypadDigits(digits: string) : bool =
+        raise (NotSupportedException("Proof marker for KeypadDigits"))
+
+    /// <summary>Exactly the keypad spellings in lexicographic order, with no words for empty input.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member KeypadWords(digits: string, words: System.Collections.Generic.IList<string>) : bool =
+        raise (NotSupportedException("Proof marker for KeypadWords"))
+
+    /// <summary>A size from 2 through 9 and a target from 1 through 60.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DigitSumInput(k: int, n: int) : bool =
+        raise (NotSupportedException("Proof marker for DigitSumInput"))
+
+    /// <summary>Every increasing k-subset of digits 1 through 9 with sum n exactly once, in independent rows.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DigitSubsets(k: int, n: int, rows: System.Collections.Generic.IList<System.Collections.Generic.IList<int>>) : bool =
+        raise (NotSupportedException("Proof marker for DigitSubsets"))
+
     /// <summary>A nonempty seating of at most maxLength characters, each R or D.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member TwoPartySeats(seats: string, maxLength: int) : bool =

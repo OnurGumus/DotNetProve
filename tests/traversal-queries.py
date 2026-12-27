@@ -12,6 +12,22 @@ algorithms = root / 'examples/algorithms'
 # Give every copy a distinct namespace and spec name. Keep each mutation
 # separate so failure on one edit cannot hide an unchecked second edit.
 cases = [
+    ('Words', 'LetterCombinations', 'AllSpellings'),
+    ('Sets', 'CombinationSum', 'AllSubsets'),
+    ('WrongLetter', 'LetterCombinations', 'AllSpellings', "digit > '7'", "digit >= '7'", 'refuted'),
+    ('LostBranch', 'LetterCombinations', 'AllSpellings', '4 : 3', '3 : 3', 'refuted'),
+    ('LostOne', 'CombinationSum', 'AllSubsets', 'result, 1, k, n', 'result, 2, k, n', 'refuted'),
+    ('EarlyStop', 'CombinationSum', 'AllSubsets', 'first <= sum', 'first < sum', 'refuted'),
+    ('EmptyWords', 'LetterCombinations', 'AllSpellings', 'digits.Length != 0', 'digits.Length == 0', 'skipped'),
+    ('SameSlot', 'LetterCombinations', 'AllSpellings', 'index + 1', 'index + 0', 'skipped'),
+    ('BadBuffer', 'LetterCombinations', 'AllSpellings', 'buffer[index]', 'buffer[i]', 'skipped'),
+    ('WrongKey', 'LetterCombinations', 'AllSpellings', 'digits[index]', 'digits[0]', 'skipped'),
+    ('OtherDigits', 'LetterCombinations', 'AllSpellings', 'LetterCombinations(digits)', 'LetterCombinations("2")', 'skipped'),
+    ('BadTarget', 'CombinationSum', 'AllSubsets', 'CombinationSum3(k, n)', 'CombinationSum3(k, k)', 'skipped'),
+    ('ReusedDigit', 'CombinationSum', 'AllSubsets', 'result, d + 1', 'result, d + 0', 'skipped'),
+    ('LostBudget', 'CombinationSum', 'AllSubsets', 'sum - d', 'sum - 1', 'skipped'),
+    ('WrongLeaf', 'CombinationSum', 'AllSubsets', 'sum == 0', 'sum != 0', 'skipped'),
+    ('AliasedRows', 'CombinationSum', 'AllSubsets', 'digits.AsSpan().ToArray()', 'digits', 'skipped'),
     ('ChainCaller', 'PairSum', 'TwinMaximum'),
     ('LeafCaller', 'LeafSimilar', 'LeafOrder'),
     ('LostMaximum', 'PairSum', 'TwinMaximum', 'Maximum(Snapshot(head));',

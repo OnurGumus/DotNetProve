@@ -298,3 +298,35 @@ it has any of these:
 - a switch
 - a local that is carried across basic blocks. A basic block is a run of
   compiled instructions with no jumps into or out of the middle.
+
+## Backtracking with a shared buffer
+
+Two checks follow a public C# or F# method through a recursive search and
+compare the entire returned collection to the requested result. Use a
+separate static Boolean spec with `[Prove, NoThrow, NoOverflow]` or
+`[<Prove; NoThrow; NoOverflow>]`. See the [walkthroughs](../leetcode/proof-steps.md#backtracking)
+for the implementations and the independent runtime oracles.
+
+| Domain marker in `Prove.Assume` | Result marker to return | Guarantee |
+| --- | --- | --- |
+| `Prove.KeypadDigits(digits)` | `Prove.KeypadWords(digits, result)` | Zero to four digits from 2 through 9. Empty input yields no words. Otherwise each possible spelling occurs once in lexicographic order. |
+| `Prove.DigitSumInput(k, n)` | `Prove.DigitSubsets(k, n, result)` | For sizes 2 through 9 and targets 1 through 60, each increasing selection of distinct digits 1 through 9 with that size and sum appears once. Each row has its own storage. |
+
+Pass the public call directly as the last argument. For example, the
+[C# specification](../../examples/algorithms/LetterCombinations/Proof.cs) uses
+`Prove.KeypadWords(digits, new Solution().LetterCombinations(digits))`.
+The [F# specification](../../examples/algorithms/CombinationSum/Proof.fs)
+uses `Prove.DigitSubsets(k, n, Solution().CombinationSum3(k, n))`.
+
+The reader checks optimized code for a fresh stateless receiver, a new
+result list, a shared buffer and a static recursive helper. The helper
+writes the next slot, visits its child and advances the choice by one.
+The checker interprets the scalar mapping and pruning helpers symbolically.
+At a leaf it recognizes the string constructor that copies a character
+array or `AsSpan().ToArray()` over the full integer array. Assume sufficient
+stack and allocation space and the usual framework copy and list semantics.
+Keep helper boundaries visible in F# with `MethodImplOptions.NoInlining`.
+
+These markers throw at runtime. Use them only in a proof build. The
+reader supports the two search patterns above. An unsupported traversal
+leaves the public result open even if the scalar helper proofs pass.

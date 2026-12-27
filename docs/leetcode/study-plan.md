@@ -1,15 +1,14 @@
 # LeetCode 75 study plan
 
-**73 proved · 0 composed · 2 exhaustive · 75 paired solutions**
+**75 proved · 75 paired C# and F# solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
 [How to read a verdict](index.md#read-the-results).
 
-The verdicts count problems. For the two **Exhaustive** problems, the prover
-checks the named steps and an independent runtime oracle checks every
-legal input in the finite domain. These two have no automated end-to-end
-proof of the public method.
+The verdicts count problems. Both [backtracking examples](proof-steps.md#backtracking)
+also run independent checks over every legal input. Each check compares the
+public output with a separate implementation on the host runtime.
 
 Five problems use [checked projections](../reference/arrays-and-spans.md#checked-projections).
 For Maximum Twin Sum and Leaf-Similar Trees, the prover follows the public
@@ -152,8 +151,8 @@ passes the sorted data. These three rely on the framework sorting contract.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Exhaustive](proof-steps.md#letter-combinations-of-a-phone-number) |
-| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Exhaustive](proof-steps.md#combination-sum-iii) |
+| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Proved](proof-steps.md#letter-combinations-of-a-phone-number) |
+| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Proved](proof-steps.md#combination-sum-iii) |
 
 ## One-dimensional dynamic programming
 

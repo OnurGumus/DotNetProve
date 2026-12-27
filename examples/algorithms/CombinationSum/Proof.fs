@@ -25,3 +25,8 @@ let IndependentRow (digits: int[]) (slot: int) (index: int) (replacement: int) =
     let copy = Solution.Snapshot(digits)
     digits[slot] <- replacement
     copy.Length = digits.Length && copy[index] = before
+
+[<Prove; NoThrow; NoOverflow>]
+let AllSubsets (k: int) (n: int) =
+    Prove.Assume(Prove.DigitSumInput(k, n))
+    Prove.DigitSubsets(k, n, Solution().CombinationSum3(k, n))
