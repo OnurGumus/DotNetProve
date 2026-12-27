@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**60 proved · 13 composed · 2 exhaustive · 75 paired solutions**
+**62 proved · 11 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -190,8 +190,8 @@ result leaves the corresponding claim open even if the runtime tests pass.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Composed](proof-steps.md#non-overlapping-intervals) |
-| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Composed](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
+| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Proved](proof-steps.md#non-overlapping-intervals) |
+| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Proved](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
 
 ## Monotonic Stack
 

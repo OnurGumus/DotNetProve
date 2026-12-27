@@ -668,6 +668,16 @@ Inference checks both the reference addition and a conditional increment.
 The side must be provably at most 46,340. A small-square retry can find
 a bug but cannot establish the general claim.
 
+For [interval packing and covering](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#interval-packing-and-covering),
+start with `Prove.Assume(Prove.Intervals(rows, limit))` for one to
+`limit` pairs with strictly increasing endpoints within each pair.
+Use `Prove.PackingAndCover(rows, bounds, count)` with the public call
+or its complement in the row count. Use `IntervalBounds.OpenClosed`
+when touching intervals are disjoint and `IntervalBounds.Closed`
+when they intersect. Check duplicates, ties and a shared endpoint.
+Report the framework sorting, mapping and allocation assumptions.
+A skipped induction leaves optimality unresolved.
+
 For [graph traversal](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#searching-a-graph),
 use `IsAdjacencyList(graph, limit)` for directed lists. Compare with
 `ReachableFrom(graph, 0).Count` or its equality with the vertex count.

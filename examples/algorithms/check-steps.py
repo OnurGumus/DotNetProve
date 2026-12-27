@@ -50,6 +50,10 @@ faults = [
     ('TotalCost', 'DisjointWindows', 'lo > hi', 'lo >= hi'),
     ('LetterCombinations', 'KeyMapping', "digit > '7'", "digit >= '7'"),
     ('CombinationSum', 'IndependentRow', 'digits.AsSpan().ToArray()', 'digits'),
+    ('EraseOverlap', 'FewestRemovals', 'start >= end', 'start > end',
+     'start >= finish', 'start > finish'),
+    ('MinimumArrows', 'MinimumShots', 'start > end', 'start >= end',
+     'start > finish', 'start >= finish'),
     ('SearchSuggestions', 'FirstThree', 'left + 3', 'left + 2'),
 ]
 

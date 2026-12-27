@@ -736,6 +736,11 @@ ok   PossiblyEmpty (nint 64): skipped, as it must: identity test on a possibly e
 ok   DuplicatedChild (nint 64): fails, as it must: preorder [0,-1,_,_,_], remove -2: shared or cyclic result at HeapFrameChecks::Share IL_0058
 ok   SingletonPart (nint 64): proved
 ok   UncheckedPart (nint 64): skipped, as it must: node induction: unsorted chain part passed to helper at HeapFrameChecks::SkipTail IL_0053
+ok   Reservations (nint 64): proved
+ok   SharedEndpoint (nint 64): fails, as it must: intervals [[-1,0],[0,2]]: wrong packing or cover size at IntervalQueries::Choose IL_0023
+ok   WrongEndpointOrder (nint 64): skipped, as it must: interval packing needs nondecreasing right endpoints
+ok   LostStarts (nint 64): fails, as it must: intervals [[-1,0],[-1,2]]: wrong packing or cover size at IntervalQueries::Choose IL_0023
+ok   LimitedReservations (nint 64): skipped, as it must: interval induction: fails to preserve disjoint members and covering points at IntervalQueries::Capped IL_0020
 ok   FirstPerRow (nint 64): proved
 ok   ReversedFieldOrder (nint 64): fails, as it must: preorder [1,0,_,_,2,_,_]: wrong level values, expected [1,0], returned [1,2] at LevelQueries::LeadingKeys IL_006f
 ok   FirstMinimumRowCost (nint 64): proved

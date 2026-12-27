@@ -161,6 +161,11 @@ type ProveIntWindows = struct end
 [<Struct>]
 type ProveScores = struct end
 
+/// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
+type IntervalBounds =
+    | OpenClosed = 0
+    | Closed = 1
+
 /// <summary>How positions in a grid are connected.</summary>
 type Adjacency =
     | Orthogonal = 0
@@ -272,6 +277,16 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Cells(grid: char[][], value: char) : CellSet =
         raise (NotSupportedException("Proof marker for Cells"))
+
+    /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Intervals(ranges: int[][], maxCount: int) : bool =
+        raise (NotSupportedException("Proof marker for Intervals"))
+
+    /// <summary>There are count pairwise disjoint intervals and count points that together meet every interval.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PackingAndCover(ranges: int[][], bounds: IntervalBounds, count: int) : bool =
+        raise (NotSupportedException("Proof marker for PackingAndCover"))
 
     /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

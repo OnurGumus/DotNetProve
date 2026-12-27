@@ -508,35 +508,30 @@ After the ordinal sort the full half-open interval matches the empty prefix. Ins
 
 ## Intervals
 
-Both wrappers create separate arrays for starts and ends. Their specs
-also take independent arrays of reference points and groups.
-[`SeparateInputs`](../reference/arrays-and-spans.md#aliases-and-input-limits)
-rules out shared storage between those arrays. Two arrays may still
-contain the same values.
+Both specs use one array of endpoint pairs. The public methods sort
+the rows and copy each column into its own array. A single scan then
+counts selected intervals and covering points together. The two
+problems differ in what happens when endpoints touch.
 
 ### Non-overlapping Intervals
 
-[435](https://leetcode.com/problems/non-overlapping-intervals/) · **Composed** · [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Tests](../../examples/algorithms/EraseOverlap/Program.cs)
+[435](https://leetcode.com/problems/non-overlapping-intervals/) · **Proved** · [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Tests](../../examples/algorithms/EraseOverlap/Program.cs)
 
 After choosing [1, 2], the interval [2, 3] still fits. Replacing a chosen interval by a compatible one that finishes earlier leaves every later choice available. Tests enumerate all subsets on short inputs, including duplicates.
 
-`FewestRemovals` checks a certificate for the sorted scan. Each interval belongs to a consecutive group with a common point. Its start is strictly below that point and its end is at least the point. Any two intervals in a group overlap for a positive length, so at most one can be retained.
+`FewestRemovals` calls the public method on 1 to 100,000 unsorted rows with `start < end`. Subtracting the result from the original length gives the number kept. The [packing and cover proof](../reference/arrays-and-spans.md#interval-packing-and-covering) interprets each row as (start, end]. At a shared endpoint only the earlier interval contains the point, so both can be kept.
 
-The first interval of each group ends at the group point. The first interval of the next group begins at or beyond that point. Keeping these first intervals attains the bound, and the method subtracts their count from the number of intervals. `EarlierFinish` also checks the local exchange rule.
-
-The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The spec defines independent point and group arrays by recurrence. Start at the first endpoint in group one. A new group takes the next endpoint and increments the number. Otherwise both entries stay fixed. This gives one certificate for every input without passing any of it into the scan.
+The verifier checks the sort key and both column projections. It uses the framework guarantee that sorting permutes whole rows, including duplicates. For each prefix the scan has selected as many disjoint intervals as it has points covering the prefix. Any disjoint selection needs a different point for each member. The scan therefore keeps the maximum possible number. `EarlierFinish` also checks the local exchange rule.
 
 ### Minimum Number of Arrows to Burst Balloons
 
-[452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) · **Composed** · [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Tests](../../examples/algorithms/MinimumArrows/Program.cs)
+[452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) · **Proved** · [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Tests](../../examples/algorithms/MinimumArrows/Program.cs)
 
 The closed intervals [1, 2] and [2, 3] share a shot at 2. Move a shot hitting the earliest ending balloon to that endpoint. Any balloon it already hit starts no later than the old position and ends no earlier than the chosen endpoint. Tests try all subsets of right endpoints.
 
-`MinimumShots` checks a group number and shot position at an arbitrary index in the sorted scan. Group numbers start at one, stay the same or increase by one. Every balloon contains its group’s shot, including both endpoints. The last group number is the reported count.
+`MinimumShots` calls the public method on 1 to 100,000 unsorted rows with `start < end`. The [same certificate](../reference/arrays-and-spans.md#interval-packing-and-covering) now uses closed intervals. A balloon that starts exactly at the previous shot is already hit.
 
-The first balloon of each group ends at the shot. Each later group starts strictly beyond the preceding shot, so those first balloons are pairwise disjoint. Every solution needs at least that many shots. `RightmostShot` also checks the local exchange rule.
-
-The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The spec defines independent point and group arrays by recurrence. Start at the first endpoint in group one. A new group takes the next endpoint and increments the number. Otherwise both entries stay fixed. This gives one certificate for every input without passing any of it into the scan.
+The verifier checks that sorting uses the right endpoint and both projected columns follow that same order. It relies on the framework sort preserving every row. A new shot adds a balloon disjoint from all previously selected balloons. Every balloon contains a shot, and no shot can hit two of the selected balloons. The reported count is therefore minimal. `RightmostShot` also checks the local exchange rule.
 
 ## Monotonic stacks
 

@@ -48,7 +48,8 @@ sealed partial class Proof
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
         if (arity == 2 && node == "Char[][]" && secondType == "Int32[]")
             return TryDistanceSpec(spec, node, standalone, body);
-        if (arity == 1 && node == "Int32[][]" && TryDistanceSpec(spec, node, standalone, body))
+        if (arity == 1 && node == "Int32[][]" &&
+            (TryDistanceSpec(spec, node, standalone, body) || TryIntervalSpec(spec, standalone, body)))
             return true;
         if (arity == 1 && node is AdjacencyLists or "Int32[][]" && TryGraphSpec(spec, node, standalone, body))
             return true;

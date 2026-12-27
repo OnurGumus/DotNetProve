@@ -459,6 +459,54 @@ squares of side one and two to confirm a false return or a bad index.
 Those small examples can only refute a claim. An inconclusive induction
 leaves the proof open.
 
+## Interval packing and covering
+
+Suppose two jobs run from 1 to 2 and from 2 to 3. Can you accept both?
+If one job can start when the other finishes, yes. If both jobs need the
+machine at time 2, only one fits. The two cases also differ in how many
+inspection times you need to see every job running.
+
+| Bounds | Is the start included? | Jobs that fit | Inspection times |
+| --- | --- | --- | --- |
+| `IntervalBounds.OpenClosed` | No | Both | 2 and 3 |
+| `IntervalBounds.Closed` | Yes | One | 2 |
+
+Use a separate C# or F# Boolean spec with one `int[][]` input. Start with
+`Prove.Assume(Prove.Intervals(jobs, 5000))` if the input contains 1 to
+5,000 non-null pairs with `start < end`. Choose a constant limit that
+covers the real input domain. Coordinates can be any signed 32-bit values.
+Repeated rows and equal finish times are allowed.
+
+Return `Prove.PackingAndCover(jobs, IntervalBounds.OpenClosed, Reserve(jobs))`.
+This checks two facts about the returned number k.
+
+1. You can choose k pairwise disjoint jobs.
+2. You can choose k points so every job contains at least one of them.
+
+A point can hit at most one member of any disjoint selection. The two
+facts together show that k is both the largest selection and the smallest
+number of points. If the method returns the number rejected, use
+`jobs.Length - Reserve(jobs)` as the last argument. For a method that
+returns the fewest inspection times with both endpoints included, use
+`IntervalBounds.Closed` and pass the result directly.
+
+The current verifier handles optimized methods that sort rows in place
+by their finish time, project the two columns, then call a static scan.
+It checks the C# `Array.Sort` comparison using `CompareTo` and both
+`Array.ConvertAll` selectors, or the F# `Array.sortInPlaceBy` key and
+both inlined `Array.map` loops. It assumes successful allocation and the
+framework contracts for sorting and mapping. Sorting may reorder the
+input. Every occurrence must survive in the same position in both columns.
+No particular tie order is required.
+
+The scan starts with the first finish time and a count of one. For each
+following row the verifier checks that the scan either keeps a point
+that hits the row or selects a disjoint row and adds its finish time.
+It checks progress, arithmetic and the return expression. A failed
+induction or an unsupported sort leaves the proof unresolved. The markers
+throw at runtime. See the [reservation checks](../../tests/csharp/IntervalQueries.cs)
+and the [two public methods](../leetcode/proof-steps.md#intervals).
+
 ## Graph traversals
 
 Use a separate optimized C# or F# Boolean spec with one graph argument.

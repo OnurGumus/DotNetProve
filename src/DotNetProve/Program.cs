@@ -14040,6 +14040,7 @@ sealed partial class Proof
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
                     scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
+                    o.What.StartsWith("interval induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {
                     uncertain ??= o.What + " at " + o.Where;

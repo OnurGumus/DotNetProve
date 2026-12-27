@@ -177,6 +177,13 @@ enum ChildOrder
     Reverse = 1
 }
 
+/// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
+enum IntervalBounds
+{
+    OpenClosed = 0,
+    Closed = 1
+}
+
 /// <summary>Which pairs of cells share an edge in the connectivity graph?</summary>
 enum Adjacency
 {
@@ -285,6 +292,14 @@ static class Prove
     /// <summary>Shortest distance to each target in row order, starting at any source and entering only passable cells. Unreachable targets give -1.</summary>
     public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
         throw new NotSupportedException("Proof marker for Distances");
+
+    /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
+    public static bool Intervals(int[][] ranges, int maxCount) =>
+        throw new NotSupportedException("Proof marker for Intervals");
+
+    /// <summary>There are count pairwise disjoint intervals and count points that together meet every interval.</summary>
+    public static bool PackingAndCover(int[][] ranges, IntervalBounds bounds, int count) =>
+        throw new NotSupportedException("Proof marker for PackingAndCover");
 
     /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
     public static bool IsAdjacencyList(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int maxVertices) =>
