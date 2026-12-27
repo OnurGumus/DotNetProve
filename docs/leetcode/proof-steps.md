@@ -31,7 +31,7 @@ and leave the specification alone.
 | [Delete the Middle Node](#delete-the-middle-node-of-a-linked-list) | Set `slow.next` to null. | With A, B, C, removing B also loses C. |
 | [Odd Even Linked List](#odd-even-linked-list) | Set the last odd link to null. | A two-node list loses its second node. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
-| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | The arbitrary lookup can differ after leaving the subtree. |
+| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | With a root and two children all holding zero, target zero gives seven paths instead of five. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
 | [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
 | [Successful Pairs](#successful-pairs-of-spells-and-potions) | Multiply before widening to `long`. | The product can overflow a signed 32-bit integer. |
@@ -166,13 +166,13 @@ The verifier finds that error on a two-node tree.
 
 ### Path Sum III
 
-[437](https://leetcode.com/problems/path-sum-iii/) · **Composed** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
+[437](https://leetcode.com/problems/path-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
 
 A three-node chain of zeroes has six paths of sum zero. To keep equal sums at different depths distinct, count their occurrences. At entry to a node each dictionary lookup equals the number of matching prefixes strictly above the node, including the empty prefix seeded once at zero. An absent key and a stored zero have the same meaning.
 
 `PathDifference` checks the subtraction that identifies a matching start. Look up the required prefix before adding this node, so the empty path is excluded. `BranchScope` checks the actual dictionary updates at an arbitrary key, including the key being updated. Entering adds one occurrence of the current prefix. Leaving removes it and restores every lookup.
 
-Induct on the subtree. A null visit returns zero without writing. For a node, the entered table is the required input for either child. The left visit restores it by induction, so the right starts with the same table. After the right returns, leaving restores the caller's table. The three counts partition the answers by endpoint at this node, in the left subtree or in the right. With at most 1,000 nodes, prefixes have magnitude at most 10¹² and there are at most 500,500 paths. The proof assumes stack space for the tree height.
+[`CountPaths`](../topics/binary-trees.md#counting-matches-along-a-branch) compares the public method with a recursive specification that counts matching starts in an immutable sequence. The verifier checks the zero seed, the lookup, the arguments and dictionary at each child call, the sum of the three counts and the restored frequencies. The induction covers the empty tree and trees of up to 1,000 nodes, with arbitrary signed 32-bit keys and targets. It assumes successful allocation and enough space for recursion.
 
 ### Longest ZigZag Path in a Binary Tree
 

@@ -22,3 +22,26 @@ let BranchScope ([<DefaultComparer>] counts: Dictionary<int64, int>) (prefix: in
     Solution.Leave(counts, prefix)
     during = (if key = prefix then here + 1 else before) &&
         Solution.Occurrences(counts, key) = before
+
+let rec private size (node: TreeNode) =
+    if isNull node then 0L
+    else 1L + size node.left + size node.right
+
+let private matches (starts: seq<int64>) (finish: int64) (target: int) =
+    Linq.Enumerable.Count(starts, fun start -> finish - start = int64 target)
+
+/// Each earlier prefix gives one possible start for a nonempty path ending here.
+let rec private countFrom (node: TreeNode) (target: int) (before: int64) (starts: seq<int64>) =
+    if isNull node then 0
+    else
+        let finish = before + int64 node.``val``
+        let next = Linq.Enumerable.Append(starts, finish)
+        matches starts finish target +
+        countFrom node.left target finish next +
+        countFrom node.right target finish next
+
+[<Prove; NoThrow; NoOverflow>]
+let CountPaths (root: TreeNode) (target: int) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    Prove.Assume(size root <= 1000L)
+    Solution().PathSum(root, target) = countFrom root target 0L [| 0L |]

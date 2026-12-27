@@ -614,6 +614,34 @@ must stay between zero and the subtree size. A maximum may also include
 the depth above that subtree. If these bounds or the reduction cannot be
 established, the proof remains open.
 
+### Branch frequencies
+
+A [branch frequency comparison](../topics/binary-trees.md#counting-matches-along-a-branch)
+uses a nullable binary tree and an `Int32` parameter. Assume `IsTree` and
+bound the recursive `Int64` node count by a positive constant up to 46,340.
+The empty tree is allowed. The node has one signed integer value field.
+Compare the public result with a recursive reference taking the same
+arguments, a zero `Int64` accumulator and an `IEnumerable<long>` containing
+one zero. No additional markers are required.
+
+The reference uses `Append` for child histories and one LINQ `Count` with
+a predicate on an earlier item and two captured scalar values. The
+implementation seeds a fresh default `Dictionary<long, int>` with one zero.
+The visitor can use a lookup helper returning zero on a miss, indexer
+reads of present keys, and up to two writes per node. Zero counts may
+remain in the table. Both visitors return zero on null. After the null
+test, use straight-line arithmetic and one recursive call per child.
+The verifier checks the actual operations, including helper bodies and
+captured arguments.
+
+For a limit of N nodes, at most N history items can match at each
+nonempty visit. The result bound uses N squared, which must fit in
+`Int32`. At depth d the accumulator magnitude must be at most d times
+2³¹. Appended values must have magnitude at most N times 2³¹.
+Use 32- or 64-bit targets. The proof assumes ordinary framework
+collection behavior, successful allocation and enough call stack.
+A failed induction without a concrete input remains unresolved.
+
 ### Ordered tree values
 
 `Prove.TreeValues(root, key, order)` records an array of signed 32-bit

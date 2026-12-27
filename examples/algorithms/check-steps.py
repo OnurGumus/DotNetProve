@@ -24,7 +24,7 @@ faults = [
     ('PairSum', 'TwinMaximum', '+ values[values.Length - 1 - i]', '- values[values.Length - 1 - i]'),
     ('MaxDepth', 'DepthMatchesLongestPath', 'MaxDepth(root.right)', 'MaxDepth(root.left)'),
     ('GoodNodes', 'CountMatchesPaths', 'node.left, peak', 'node.left, previous'),
-    ('PathSum', 'BranchScope', 'counts[prefix]--;', 'counts[prefix]++;',
+    ('PathSum', 'CountPaths', 'counts[prefix]--;', 'counts[prefix]++;',
      'counts[prefix] - 1', 'counts[prefix] + 1'),
     ('LongestZigZag', 'LongestAlternatingPath', 'Extend(right)', 'Extend(left)',
      'Solution.Extend right', 'Solution.Extend left'),

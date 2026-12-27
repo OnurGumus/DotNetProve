@@ -560,6 +560,15 @@ Match the initial one or two integer arguments from the root stack item.
 Test passing a stale value to only one child. An inconclusive induction
 is unresolved even if every short tree passes.
 
+For [counting matches along a branch](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#counting-matches-along-a-branch),
+compare the tree query with a recursive reference using LINQ `Count`
+on an immutable history and `Append` for both children. Assume `IsTree`
+and a justified upper bound on the recursive `Int64` size. Start the
+reference with zero and a singleton zero history. Check the actual
+dictionary lookup, updates and restoration through the public method.
+Test duplicate keys and a missing decrement between siblings. Report
+stack and allocation assumptions and any unresolved induction.
+
 For [ordered traversal values](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-traversal-values),
 use `IsTree` for each nullable root, then a verified recursive `Int64`
 count with separate positive and upper bounds for each tree. Compare a

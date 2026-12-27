@@ -14,6 +14,7 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [counting matches along a branch](#counting-matches-along-a-branch) with a dictionary
 - [comparing traversal values](#comparing-traversal-values) from one or two trees
 - [comparing a stack traversal with recursion](#comparing-a-stack-traversal-with-recursion)
 - [comparing two recursive tree queries](#comparing-two-recursive-tree-queries) in C# or F#
@@ -666,6 +667,73 @@ verifier checks that this maximum stays the same.
 Both specs assume a nonempty tree with the problem's node limit. The
 verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
 and the [negative tests](../../tests/csharp/StackComparisons.cs).
+
+## Counting matches along a branch
+
+A root with two children, all holding zero, has five nonempty downward
+paths whose sum is zero. Three start at the root and each child also
+has a one-node path. If the first child leaves its prefix in the
+dictionary, the other child sees an extra start.
+
+For [Path Sum III](../leetcode/proof-steps.md#path-sum-iii), specify the
+starts as a sequence of earlier running totals. A path ending here has
+the required sum when subtracting its starting prefix gives the target.
+The initial zero lets the path start at the root. Count matches before
+appending the current prefix to exclude an empty path.
+
+Here is the public check from the [C# proof](../../examples/algorithms/PathSum/Proof.cs).
+The [F# proof](../../examples/algorithms/PathSum/Proof.fs) uses the same
+reference calculation with `Linq.Enumerable.Count` and `Append`.
+
+```csharp
+static long Size(TreeNode? node) =>
+    node == null ? 0L : 1L + Size(node.left) + Size(node.right);
+
+static int Matches(IEnumerable<long> starts, long end, int target) =>
+    starts.Count(start => end - start == target);
+
+// Each earlier prefix gives one possible start for a nonempty path ending here.
+static int CountFrom(TreeNode? node, int target, long before, IEnumerable<long> starts)
+{
+    if (node == null) return 0;
+    long end = before + node.val;
+    var next = starts.Append(end);
+    return Matches(starts, end, target) +
+        CountFrom(node.left, target, end, next) +
+        CountFrom(node.right, target, end, next);
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool CountPaths(TreeNode? root, int target)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Size(root) <= 1000);
+    return new Solution().PathSum(root, target) ==
+        CountFrom(root, target, 0L, new long[] { 0L });
+}
+```
+
+The two children receive the same sequence. The implementation shares a
+mutable dictionary between them. To compare these representations the
+verifier asks what any key `k` would return at each step.
+
+| Point in the visit | Expected frequency of `k` |
+| --- | --- |
+| On entry | Number of copies of `k` in `starts` |
+| Before each child | Entry count plus one if `k == end` |
+| On return | Entry count |
+
+A missing key counts as zero. For an arbitrary earlier value, the
+verifier checks that the filter accepts it exactly when it equals the
+lookup key. This accounts for repeated values. It checks the child
+arguments, result arithmetic and restoration for an arbitrary subtree.
+The node bound limits both the history length and the number of visits.
+
+The [ancestor pair example](../../tests/csharp/BranchFrequencies.cs)
+uses the same check to count pairs whose keys add to a target. It passes
+the current key to the children and visits them in reverse order.
+See [supported dictionary operations](../reference/linked-structures.md#branch-frequencies)
+for resource assumptions and limits.
 
 ## Comparing traversal values
 

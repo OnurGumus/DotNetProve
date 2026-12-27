@@ -214,7 +214,11 @@ sealed partial class Proof
             Assume();
             sequences = ReadStackComparison(spec, code, pos, node, pair: true) ?? throw BadNodeSpec();
         }
-        var aggregate = sequences == null && levels == null && right != null && !many && (!keyed || capture != null)
+        var branch = keyed && capture == null && arity == 2 && pos + 1 < code.Count &&
+            code[pos].Argument == 0 && code[pos + 1].Code == ILOpCode.Call
+            ? ReadBranchSpec(spec, code, pos, node) : null;
+        if (branch != null) keyed = false;
+        var aggregate = branch == null && sequences == null && levels == null && right != null && !many && (!keyed || capture != null)
             ? TreeAggregateSpec(spec, code, pos, node, capture) : null;
         var query = aggregate?.Claim as TreeAggregate;
         if (tree && capture != null && query == null) throw BadNodeSpec();
@@ -282,10 +286,10 @@ sealed partial class Proof
         var expectation = predicate ? new PredicateInput() : null;
         var domain = moving ? NodeDomain.Forest : keyed ? NodeDomain.TreeKeys : tree ? NodeDomain.Tree :
             shared ? NodeDomain.SharedChains : pair ? NodeDomain.DisjointChains : NodeDomain.Chain;
-        var traversal = domain == NodeDomain.Tree && !pair && !many && !collection && !predicate
+        var traversal = branch == null && domain == NodeDomain.Tree && !pair && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
-        var comparison = domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
-            ? levels ?? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null;
+        var comparison = branch ?? (domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
+            ? levels ?? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null);
         var formula = sequences ?? comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
@@ -486,6 +490,8 @@ sealed partial class Proof
             else if (orderedChain) program.VerifySortedChain(node, MetadataTokens.GetToken(key));
             else program.VerifySegments(node, MetadataTokens.GetToken(key));
         }
+        else if (claim is BranchComparison fold)
+            program.VerifyBranchComparison(fold, FieldToken(right!), node);
         else if (claim is StackComparison stack)
             program.VerifyStackComparison(stack, FieldToken(right!), node);
         else if (claim is TreeComparison reference)
