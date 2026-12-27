@@ -7,7 +7,7 @@ sealed partial class Proof
     // annotation block. Generate returns the candidate decreasing measure.
     // ProveLoop runs the original body and checks both induction steps.
     sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
-        int? CollectionDestination = null, bool LocalDestination = false, bool ReadOnly = false,
+        LoopLoad? CollectionDestination = null, bool LocalDestination = false, bool ReadOnly = false,
         Action<State>? OnExit = null, Action<LoopFacts>? Replay = null)
     {
         public LoopLoad? Output { get; init; } = Destination is int index ? new(index, LocalDestination) : null;
@@ -106,9 +106,48 @@ sealed partial class Proof
         return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
-            ?? MatchingScan(f, args) ?? QueueLoop(f) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
+            ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args)
+            ?? ArrayScans(f, args) ?? IndependentLoops(f, args)
             ?? RollingRows(f, args) ?? MonotoneSums(f, args) ?? SearchIntervals(f, args)
             ?? SuffixSearches(f, args) ?? PrefixRows(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
+    }
+
+    // Discover independent loops by back edge. A candidate describes one
+    // loop and its write frame. Only execution can tell which collection
+    // version or array reaches the cut, including across helper calls.
+    Dictionary<int, Loop>? IndependentLoops(Frame f, Val[] args)
+    {
+        if (Bound != null || f.LocalSlots.Length == 0 || Instructions(f, false) is not { } code) return null;
+        var edges = new List<int>();
+        bool nested = false;
+        for (int b = 0; b < code.Count; b++)
+        {
+            var back = code[b];
+            if (back.Target < 0 || back.Target > back.Pc) continue;
+            if (back.Target == back.Pc) return null;
+            if (edges.Count > 0 && back.Target <= code[edges[^1]].Pc) nested = true;
+            edges.Add(b);
+        }
+        if (edges.Count == 0) return null;
+        // Nested counters need their child summaries before the parent.
+        if (nested) return CounterLoops(f, code, edges);
+
+        bool maps = CanScan(f, args, allowText: true, allowLocalArray: true);
+        var loops = new Dictionary<int, Loop>();
+        var counters = new List<int>();
+        foreach (int b in edges)
+        {
+            var loop = QueueFill(f, code, b) ?? QueueDrain(f, code, b) ??
+                (maps ? ArrayMap(f, args, code, b) : null);
+            if (loop == null) counters.Add(b);
+            else loops.Add(loop.Cut, loop);
+        }
+        if (counters.Count != 0)
+        {
+            if (CounterLoops(f, code, counters) is not { } scalar) return null;
+            foreach (var (cut, loop) in scalar) loops.Add(cut, loop);
+        }
+        return loops;
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary
@@ -302,13 +341,13 @@ sealed partial class Proof
     }
 
     List<Instruction>? ScanInstructions(Frame f, Val[] args, bool allowText = false, bool allowLocalArray = false)
-    {
-        if (f.LocalSlots.Length == 0 || f.LocalRegion.Any(r => r >= 0) || f.ArgRegion.Any(r => r >= 0) ||
-            !args.Any(a => a.Span is { ElemBytes: 4, Length.K: null }) &&
-            !(allowText && f.ArgSlots.Any(x => x.Kind == 't')) &&
-            !(allowLocalArray && f.LocalSlots.Any(x => x is { Type: "array", Elem: "Int32" }))) return null;
-        return Instructions(f, annotated: false);
-    }
+        => CanScan(f, args, allowText, allowLocalArray) ? Instructions(f, annotated: false) : null;
+
+    static bool CanScan(Frame f, Val[] args, bool allowText, bool allowLocalArray) =>
+        f.LocalSlots.Length != 0 && !f.LocalRegion.Any(r => r >= 0) && !f.ArgRegion.Any(r => r >= 0) &&
+        (args.Any(a => a.Span is { ElemBytes: 4, Length.K: null }) ||
+         allowText && f.ArgSlots.Any(x => x.Kind == 't') ||
+         allowLocalArray && f.LocalSlots.Any(x => x is { Type: "array", Elem: "Int32" }));
 
     bool WritesOnlyInt32Locals(Frame f, Loop loop) =>
         loop.Modified.All(x => !x.Arg && (uint)x.Slot < f.LocalSlots.Length &&

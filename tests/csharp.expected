@@ -838,6 +838,13 @@ ok   ReplaceRow (nint 64): proved
 ok   ReversedRows (nint 64): fails, as it must: returns false at ListViewSpecs::ReversedRows
 ok   PastRows (nint 64): proved
 ok   UnknownRow (nint 64): skipped, as it must: a symbolic index into an array of lists
+ok   HelperCopy (nint 64): proved
+ok   WrongHelperOrder (nint 64): fails, as it must: returns false at LoopComposition::WrongHelperOrder when input = 2 items [01 00 00 00 02 00 00 00]
+ok   IndependentCollections (nint 64): proved
+ok   SplitDrain (nint 64): proved
+ok   HelperPriorities (nint 64): proved
+ok   WrongHelperReceiver (nint 64): fails, as it must: returns false at LoopComposition::WrongHelperReceiver when input = 1 items [00 00 00 00]
+ok   MapAndCount (nint 64): proved
 ok   CountTo (nint 64): proved
 ok   ClearLoop (nint 64): proved
 ok   Down (nint 64): proved

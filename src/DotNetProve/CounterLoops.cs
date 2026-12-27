@@ -8,18 +8,16 @@ sealed partial class Proof
     // on entry and every back edge, including overflow and termination.
     sealed record CounterScan(Loop Loop, int ExitIndex, int? Trips, Dictionary<int, long> Deltas);
 
-    Dictionary<int, Loop>? CounterLoops(Frame f)
+    Dictionary<int, Loop>? CounterLoops(Frame f, List<Instruction> code, List<int> edges)
     {
-        if (Bound != null || f.LocalSlots.Length == 0 || f.LocalRegion.Any(r => r >= 0) ||
-            f.ArgRegion.Any(r => r >= 0) || Instructions(f, false) is not { } code) return null;
+        if (f.LocalRegion.Any(r => r >= 0) || f.ArgRegion.Any(r => r >= 0)) return null;
 
         // Each child's back edge precedes its parent's. Index by the
         // child's zero initialization, so a parent can consume it as a unit.
         var scans = new Dictionary<int, CounterScan>();
-        for (int b = 0; b < code.Count; b++)
+        foreach (int b in edges)
         {
             var back = code[b];
-            if (back.Target < 0 || back.Target >= back.Pc) continue;
             int h = code.FindIndex(x => x.Pc == back.Target);
             if (h < 3 || b - h < 6 || back.Code is not (Blt or Blt_s) ||
                 code[h - 1].Code is not (Br or Br_s) || code[h - 1].Target != code[b - 2].Pc ||

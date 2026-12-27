@@ -730,6 +730,8 @@ ok   earliestJob (nint 64): proved
 ok   unsignedDeadlines (nint 64): proved
 ok   highestScore (nint 64): proved
 ok   bestUnsigned (nint 64): proved
+ok   limitedHelpers (nint 64): proved
+ok   savedValues (nint 64): proved
 ok   copiedValues (nint 64): proved
 ok   sortedValues (nint 64): proved
 ok   latestValue (nint 64): proved

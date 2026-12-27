@@ -7,11 +7,8 @@ sealed partial class Proof
     // for (int i = 0; i < source.Length; i++) destination[i] = expression;
     // The induction hypothesis uses the same expression at every completed
     // index. ProveLoop still runs the store and checks the whole prefix.
-    Dictionary<int, Loop>? ArrayMap(Frame f, Val[] args)
+    Loop? ArrayMap(Frame f, Val[] args, List<Instruction> code, int b)
     {
-        if (Bound != null ||
-            ScanInstructions(f, args, allowText: true, allowLocalArray: true) is not { } code) return null;
-        int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
         if (b < 4) return null;
         int h = code.FindIndex(x => x.Pc == code[b].Target);
         if (h < 3 || code[h - 1].Code is not (Br or Br_s)) return null;
@@ -33,8 +30,8 @@ sealed partial class Proof
         if (start >= store || !code[start - 1].LoadsLocal || code[start - 1].Local != i) return null;
         if (target.Type != "array" || (target.Elem, code[store].Code) is not
             (("Boolean", Stelem_i1) or ("Int32", Stelem_i4))) return null;
-        if (code.Any(x => x.Code.IsBranch() && x != code[b] && (x.Target <= x.Pc ||
-            ControlFlow.EntersLoop(x.Target, code[h].Pc, code[t].Pc, code[b].End)))) return null;
+        if (code.Any(x => x.Code.IsBranch() && x != code[b] &&
+            ControlFlow.EntersLoop(x.Target, code[h].Pc, code[t].Pc, code[b].End))) return null;
 
         // A fresh destination can be shorter than its source. Replay the
         // actual index arithmetic for each earlier assignment, including
@@ -84,7 +81,7 @@ sealed partial class Proof
             return null;
         }
 
-        bool Applicable(State st) =>
+        bool Ready(State st) =>
             ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
             st.Locals[i].K == (ulong)first && WholeArray(dest.Read(st)) is int dst &&
             (outputBound || search != null ?
@@ -162,14 +159,20 @@ sealed partial class Proof
         }
 
         var loop = new Loop(code[h].Pc, code[h - 1], code[t].Pc, code[b].End, -1);
-        if (summary != null)
-            (_mapContractSites ??= []).Add((f.Method, code[end].Pc));
+        bool track = source.Field != null || dest.Field != null || hasHelper || outputBound || search != null;
+        bool Applicable(State st)
+        {
+            // Discovery can still reject another loop in this method.
+            // Register replay sites only once this map actually runs.
+            if (!Ready(st)) return false;
+            if (summary != null) (_mapContractSites ??= []).Add((f.Method, code[end].Pc));
+            if (track) _retryScanPrefix = true;
+            return true;
+        }
         var candidate = new Inference(Generate, Applicable: Applicable) { Output = dest };
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        bool track = source.Field != null || dest.Field != null || hasHelper || outputBound || search != null;
-        if (track) _retryScanPrefix = true;
-        return new() { [loop.Cut] = track ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
+        return track ? TrackScan(loop, candidate) : loop with { Inferred = candidate };
     }
 
     // Replaying an expression at an arbitrary earlier index must not
@@ -233,7 +236,7 @@ sealed partial class Proof
     // A conditional character assignment can compile to one store per
     // branch. Replay just the expression at a symbolic earlier index,
     // stopping before each store. The normal loop check executes the stores.
-    Dictionary<int, Loop>? CharacterMap(Frame f, List<Instruction> code, int h, int t, int b, int i, int dst)
+    Loop? CharacterMap(Frame f, List<Instruction> code, int h, int t, int b, int i, int dst)
     {
         if (code.Any(x => x.Code.IsBranch() && x != code[b] &&
             (x.Target <= x.Pc || (x.Pc < code[h].Pc || x.Pc >= code[b].End) &&
@@ -298,6 +301,6 @@ sealed partial class Proof
         var loop = new Loop(code[h].Pc, code[h - 1], code[t].Pc, code[b].End, -1);
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        return new() { [loop.Cut] = InferReadOnly(loop, new(Generate, dst, Applicable, LocalDestination: true)) };
+        return InferReadOnly(loop, new(Generate, dst, Applicable, LocalDestination: true));
     }
 }

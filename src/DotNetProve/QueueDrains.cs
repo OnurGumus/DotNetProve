@@ -4,22 +4,20 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    // A second scan may consume the collection into a destination array.
-    // Execute both loops, including the code that allocates the destination
-    // between them. Let the actual guard determine when the drain stops.
-    Loop? QueueDrain(Frame f, List<Instruction> code, int fillEnd, int back, QueueModel model)
+    // Consume only the entries present at this cut. A previous drain
+    // may have removed part of the collection already.
+    Loop? QueueDrain(Frame f, List<Instruction> code, int back)
     {
         int h = code.FindIndex(x => x.Pc == code[back].Target);
-        if (h <= fillEnd + 3 || code[h - 1].Code is not (Br or Br_s)) return null;
+        if (h < 3 || code[h - 1].Code is not (Br or Br_s)) return null;
         int t = code.FindIndex(x => x.Pc == code[h - 1].Target);
         if (t - h is not (9 or 10) || t >= back ||
             ReadLoopLoad(f, code, h) is not (var dest, { Type: "array", Elem: { } element }) ||
             h + dest.Size != t - 8 || (dest.Local ? f.LocalRegion : f.ArgRegion)[dest.Index] >= 0 ||
-            !code[t - 8].LoadsLocal || !code[t - 7].LoadsLocal || code[t - 6].Code != Callvirt ||
-            code[t - 5].Code is not (Stelem_i4 or Stelem_i8)) return null;
-        int i = code[t - 8].Local, queue = code[t - 7].Local;
-        if (f.LocalRegion[i] >= 0 || f.LocalRegion[queue] >= 0 || f.LocalSlots[i] != ScalarSlot("Int32") ||
-            QueueModel.ForType(f.LocalSlots[queue].Type) != model ||
+            !code[t - 8].LoadsLocal || QueueReceiver(f, code, t - 7) is not (var queue, var model) ||
+            code[t - 6].Code != Callvirt || code[t - 5].Code is not (Stelem_i4 or Stelem_i8)) return null;
+        int i = code[t - 8].Local;
+        if (f.LocalRegion[i] >= 0 || f.LocalSlots[i] != ScalarSlot("Int32") ||
             !code[t - 4].LoadsLocal || code[t - 4].Local != i || IntLiteral(code[t - 3]) != 1 ||
             code[t - 2].Code is not (Add or Add_ovf) || !code[t - 1].StoresLocal || code[t - 1].Local != i)
             return null;
@@ -30,7 +28,7 @@ sealed partial class Proof
         RequireFrameworkMember(remove);
         if (code[back].Code is Bgt or Bgt_s)
         {
-            if (back != t + 3 || !code[t].LoadsLocal || code[t].Local != queue ||
+            if (back != t + 3 || ReadLoopLoad(f, code, t)?.Load != queue ||
                 code[t + 1].Code != Callvirt || IntLiteral(code[t + 2]) != 0) return null;
             var count = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(code[t + 1].Operand));
             if (count.Key != model.Methods + "get_Count()Int32") return null;
@@ -48,7 +46,7 @@ sealed partial class Proof
 
         bool Applicable(State st) =>
             st.Locals[i].K == 0 && WholeArray(dest.Read(st)) != null &&
-            st.Locals[queue].Table is { Region: var region } && st.Mem.TryGetValue(region, out var key) &&
+            queue.Read(st).Table is { Region: var region } && st.Mem.TryGetValue(region, out var key) &&
             _queues.TryGetValue(key, out var version) && version.Model == model &&
             (_loopPrefixSites != null || version is { Prefix: not null, Entries.IsEmpty: true });
 
@@ -57,7 +55,7 @@ sealed partial class Proof
         {
             var head = facts.Head;
             var output = dest.Read(head).Span!;
-            int region = facts.Entry.Locals[queue].Table!.Region;
+            int region = queue.Read(facts.Entry).Table!.Region;
             var source = _queues[facts.Entry.Mem[region]].Prefix!;
             Val written = head.Locals[i];
             // A successful step consumes one item and writes one cell.

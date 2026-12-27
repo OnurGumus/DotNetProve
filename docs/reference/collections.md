@@ -314,15 +314,25 @@ For example, pushing `[4, 7, 3]` and then popping three times gives
 the case where both arrays are empty.
 
 ```csharp
-static int[] Reverse(int[] input)
+static void Fill(Stack<int> items, int[] input)
 {
-    var items = new Stack<int>();
     for (int i = 0; i < input.Length; i++)
         items.Push(input[i]);
+}
+
+static int[] Drain(Stack<int> items)
+{
     var output = new int[items.Count];
     for (int i = 0; i < output.Length; i++)
         output[i] = items.Pop();
     return output;
+}
+
+static int[] Reverse(int[] input)
+{
+    var items = new Stack<int>();
+    Fill(items, input);
+    return Drain(items);
 }
 
 [Prove, NoThrow, NoOverflow]
@@ -338,10 +348,15 @@ Try replacing `Stack`, `Push` and `Pop` with `Queue`, `Enqueue` and
 `Dequeue`. On input `[1, 2]`, the first output is now `1`. The spec
 requires `2`.
 
-Use two consecutive loops in the same method. The first fills an empty
-local collection. The second starts at index zero, writes one removal
-directly to `output[i]` and increments the index by one. Choose the
-guard to match what should happen if the lengths differ.
+The verifier follows the stack from its creation in `Reverse` through
+both helpers. The loops can also live in one method. A separate counter
+loop or array map can run between them. For example, clearing the input
+array after `Fill` leaves the saved values intact. The spec above would
+then need to compare the output with the original values.
+
+Start each drain at index zero, write one removal directly to
+`output[i]` and increment the index by one. Choose the guard to match
+what should happen if the lengths differ.
 
 | Guard | If the array is shorter | If the array is longer |
 | --- | --- | --- |
@@ -358,6 +373,14 @@ See the [C# tests](../../tests/csharp/QueueDrains.cs) for a partial
 drain, a queue with a size limit and a job schedule. The
 [F# tests](../../tests/fsharp/QueueDrains.fs) cover copying a queue and
 ordering unsigned priorities.
+
+The [C# composition tests](../../tests/csharp/LoopComposition.cs) show
+how to drain a queue in two parts and how to use two collections in
+one method. The [F# examples](../../tests/fsharp/LoopComposition.fs)
+save an input value before clearing the array and pass a stack through
+two helpers. These proofs start with a locally created collection.
+A collection supplied by an unknown caller still has unknown contents.
+This inference covers separate loops, excluding nested fills and drains.
 
 ## Priority queues
 
