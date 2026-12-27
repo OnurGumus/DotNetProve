@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**49 proved · 23 composed · 2 exhaustive · 1 open · 75 paired solutions**
+**50 proved · 23 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -12,9 +12,7 @@ actual loop or recursion by hand. For **Exhaustive**, the runtime oracle
 also checks every input in the finite domain. Neither label represents
 an automated end-to-end proof of the public method.
 
-**Open** means at least one required check remains unresolved. Follow
-the link for the exact spec name. Each solution builds without proof
-annotations. A time limit, missing inference or an inconclusive solver
+Each solution builds without proof annotations. A time limit, missing inference or an inconclusive solver
 result leaves the corresponding claim open even if the runtime tests pass.
 
 ## Array / String
@@ -70,7 +68,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
-| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Open](proof-steps.md#asteroid-collision) |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Proved](proof-steps.md#asteroid-collision) |
 | [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) |
 
 ## Queue

@@ -55,7 +55,7 @@ sealed partial class Proof
                 facts.Add(Le(at, data.Length));
                 facts.Add(_s.Or(Le(witness, start), _s.Or(Le(at, witness),
                     Skipped(facts, data, test.Branch, witness, start))));
-                _s.NoteAccess(at.Smt);
+                if (facts.Assuming) _s.RangeAccess(data.Length.Smt, at);
                 return _s.Resize(Minus(data.Length, at), 64, true);
             }
             _retryScanPrefix = true;
@@ -94,6 +94,8 @@ sealed partial class Proof
             Val i = head.Locals[cursor], n = input.Length, begin = Plus(i, OneIndex);
             facts.Add(_s.Compare("=", output.Length, n));
             facts.Add(_s.Compare("bvule", begin, n));
+            if (facts.Assuming)
+                foreach (var p in SpecOnlyIndices(args)) _s.RangeAccess(n.Smt, p);
             facts.Add(facts.All(begin, n, j =>
             {
                 Val d = facts.At(head, output, j), match = Plus(j, d);

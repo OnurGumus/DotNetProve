@@ -4,8 +4,6 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    int? _samplePrefixTable;
-
     // Binary search using a total computed by an inner scan. Compare
     // the running sum at the pivot with a prefix table at an arbitrary
     // probe from the spec. The direction of the comparison is a guess.
@@ -116,7 +114,7 @@ sealed partial class Proof
 
         var root = TrackScan(outer, new(SearchStep, ReadOnly: true));
         root.Children.Add(inner.Cut, TrackScan(inner, new(SumStep, ReadOnly: true)));
-        _samplePrefixTable = table.Mem;
+        _samplePrefixTable = (table.Mem, 1);
         _nestedLoops = true;
         return new() { [root.Cut] = root };
     }

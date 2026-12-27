@@ -2033,13 +2033,24 @@ sealed partial class Smt
             (!_indexOffsets.TryGetValue(index, out var offset) || _seenOffsets.Add(offset)))
             _accessIndices.Add(index);
     }
+    // Try reads from the same range before expanding every predicate
+    // at every array access. The key is a heuristic. Only unsat counts,
+    // and the later shared query still uses all recorded indices.
+    readonly Dictionary<string, HashSet<string>> _rangeAccesses = new();
+    public bool HasRangeAccesses => _rangeAccesses.Count != 0;
+    public void RangeAccess(string upper, Val index)
+    {
+        NoteAccess(index.Smt);
+        if (!_rangeAccesses.TryGetValue(upper, out var at)) _rangeAccesses[upper] = at = new();
+        if (at.Count < MaxAccessIndices) at.Add(index.Smt);
+    }
     public bool TryLocalInstances(bool loop) => !MixedTheory && !Nested &&
         (Quantifiers.Count >= 4 && _accessIndices.Count <= MaxAccessIndices ||
          loop && Quantifiers.Count > 0 && _accessIndices.Count > 0);
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
     public readonly List<string> ExtremumIndices = new();
-    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null)
+    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null, bool byRange = false)
     {
         // For a single obligation, try just the witnesses of the predicates
         // being checked. Instantiate the path's predicates at these indices,
@@ -2052,7 +2063,7 @@ sealed partial class Smt
                 .Distinct().ToList()
             : witnesses.Select(x => $"w_{x.Q}")
                 .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
-                .Concat(_accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
+                .Concat(byRange ? [] : _accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
         // Safety of a predicate body is checked at its own arbitrary
         // index, independently of the witness for a false universal.
         if (predicateIndex != null) points.Add(predicateIndex);
@@ -2068,7 +2079,7 @@ sealed partial class Smt
         // must fail its predicate. Try that instance in the local query.
         foreach (var x in Quantifiers.Where(x => path == null || path.Contains(x.Name) ||
             x.Exists && goals?.Contains(x.Name) == true))
-            foreach (string t in points)
+            foreach (string t in byRange && _rangeAccesses.TryGetValue(x.Hi, out var at) ? points.Union(at) : points)
                 sb.Append(x.Exists
                     ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {t}))))\n"
                     : $"(assert (=> {x.Name} (each_{x.Q} {t})))\n");
@@ -14220,7 +14231,7 @@ sealed partial class Proof
                     path.UnionWith(goals);
                     PairInstances(sb, path, pairs);
                 }
-                else if (goals.Count > 0 || instances != Instances.Goals)
+                else if (goals.Count > 0 || instances != Instances.Goals || _s.HasRangeAccesses && path.Count > 0)
                 {
                     // An extremum is attained either at the previous
                     // witness or at the window just read. Instantiate the
@@ -14248,11 +14259,12 @@ sealed partial class Proof
                         path.UnionWith(goals);
                         goals = path;
                     }
-                    sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex));
+                    sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex,
+                        byRange: _s.HasRangeAccesses && instances == Instances.Goals));
                     if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if (tactic == Smt.CheckInstances && (_frequencies.Count > 0 || _tailIndices != 0 ||
+            if (tactic == Smt.CheckInstances && (_s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
                 _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");

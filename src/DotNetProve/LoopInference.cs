@@ -72,7 +72,7 @@ sealed partial class Proof
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
             ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
             ?? RollingRows(f, args) ?? MonotoneSums(f, args) ?? SearchIntervals(f, args)
-            ?? SuffixSearches(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
+            ?? SuffixSearches(f, args) ?? PrefixRows(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary
@@ -257,7 +257,7 @@ sealed partial class Proof
             }
             else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null && !(flags && x.Code == Ldelem_u1) &&
                 x.Code is not (Nop or Ldelem_i4 or Add or Sub or Add_ovf or Sub_ovf or Div or Shr or Ret
-                    or Ldlen or Conv_i4 or Dup or And or Or or Xor) &&
+                    or Ldlen or Conv_i4 or Dup or Neg or And or Or or Xor) &&
                 !((i < t || x.Call == "System.String::get_Length()Int32") && extraBody?.Invoke(x) == true)) return null;
         }
         if (!loop.Modified.Contains((false, code[t].Local))) return null;

@@ -64,6 +64,8 @@ sealed class ProofCoverage
 
 sealed partial class Proof
 {
+    (int Mem, int InputLength)? _samplePrefixTable;
+
     // Only the initial pass through the method under proof contributes
     // sites. A caller's restrictions, inline helpers and the second pass
     // through Ensures must not influence a method's entry checks.
@@ -193,13 +195,13 @@ sealed partial class Proof
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         if (trialBudget != 0)
         {
-            // One item exercises the first recurrence step. Substitute
-            // that length before asking about the quantified table.
-            // A prefix table needs an extra entry for the empty prefix.
-            int length = _hasRollingPrefix || _samplePrefixTable != null ? 1 : 0;
+            // Try one step for sums, or the empty row for a padded table.
+            // Either prefix table needs a slot for the initial state.
+            int length = _samplePrefixTable?.InputLength ?? (_hasRollingPrefix ? 1 : 0);
+            int SampleLength(int r) => r == _samplePrefixTable?.Mem ? length + 1 : length;
             string sample = tryArrays
                 ? string.Concat(_inputArrays.Select(r => fixedArrays
-                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{(r == _samplePrefixTable ? length + 1 : length)} 32)))\n"
+                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{SampleLength(r)} 32)))\n"
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));

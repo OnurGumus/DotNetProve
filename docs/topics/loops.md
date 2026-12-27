@@ -902,6 +902,35 @@ cell diagonally above and to the left. The verifier can track one saved
 integer across columns and check that it still holds that old value.
 The solution never receives the reference table.
 
+## Checking a buffer that shrinks before a write
+
+Consider prices of 5, 8, 7 and 5. Keep a price until a strictly cheaper
+one arrives. The [solution and spec](../../tests/csharp/Loops.cs) in
+`RecentLows` show how to check a buffer that can lose several entries
+in one iteration.
+
+| Arrival | Entries before the inner loop | Number kept | Entries after the write |
+| --- | --- | --- | --- |
+| 5 | Empty | 0 | 5 |
+| 8 | 5 | 1 | 5, 8 |
+| 7 | 5, 8 | 1 | 5, 7 |
+| 5 | 5, 7 | 1 | 5, 5 |
+
+The last arrival removes 7. It leaves the earlier 5 in place because
+the prices are equal. The spec records the rows, their lengths and the
+number kept before each write. It states which entries must disappear
+and why the next entry can stay. The loop reads only the prices.
+
+The verifier checks that the occupied part of the buffer matches the
+current row. The inner loop can reduce the count down to the number
+kept. Each pass must decrease the count and preserve that lower bound.
+The actual exit test and write then have to establish the next row,
+including its length. Unused slots can contain old values.
+
+[Asteroid Collision](../leetcode/proof-steps.md#asteroid-collision)
+uses the same checks. Its boundary step can also discard the incoming
+item or remove one more entry in a tie.
+
 ## Nested loops
 
 Each loop needs its own progress argument. This example counts every cell in a

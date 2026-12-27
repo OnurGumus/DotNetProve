@@ -8,9 +8,6 @@ python3 examples/algorithms/check.py --fsharp SearchBST FindPeak
 ```
 
 Each named DotNetProve check targets 32 and 64 bits in both languages.
-**Open** names the unresolved checks. The argument below each open
-entry describes what the solution should do. A passing helper check
-does not establish the whole result.
 **Proved** covers the stated behavior under the documented assumptions.
 **Composed** combines checked steps with a written proof of the surrounding
 control flow. The induction, the correspondence between local variables and
@@ -52,7 +49,7 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 ### Asteroid Collision
 
-[735](https://leetcode.com/problems/asteroid-collision/) · **Open** (`Survivors`) · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
+[735](https://leetcode.com/problems/asteroid-collision/) · **Proved** · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
 
 In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. Why is it safe to settle the prefix first? Two possible collisions cannot share an asteroid. The shared asteroid would have to move in both directions. Disjoint collisions commute, and each collision shortens the list. Inducting on length therefore gives the same final survivors for every order of reductions.
 
@@ -61,6 +58,8 @@ In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. Why is it sa
 Start with an empty, settled stack. Only the new last pair can violate that property. On a loss or tie the newcomer is gone, leaving either the old stack or its prefix. On a win, the loop removes just the top and retests the same newcomer against the shorter stack. With zero or one old entry, a pop leaves no predecessor to check. At a safe boundary the single append preserves order. Thus each iteration ends with the settled prefix, and every retry consumes an old entry. Both implementations copy the occupied slice.
 
 `Survivors` specifies the row of survivors after each arrival. An incoming left mover removes the maximal suffix of smaller right movers. The boundary then decides whether to append, cancel a tie or keep the remaining row. Each row depends only on the previous one and the arrival. The spec compares the returned length and an arbitrary output position with the last row. The reference arrays are separate from the input and are never passed to the solution.
+
+For each legal input, start row zero empty. Scan each previous row backwards until the first entry that can stay, then apply the boundary rule. This constructs a unique length and occupied prefix for every row. Row `i` has at most `i` entries, so the 16,384 slots between row starts fit even the longest input of 10,000. The verifier checks the [two loops](../topics/loops.md#checking-a-buffer-that-shrinks-before-a-write) against these rows. The argument that all collision orders agree is given above.
 
 ### Decode String
 

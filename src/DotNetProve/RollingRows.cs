@@ -19,7 +19,8 @@ sealed partial class Proof
         for (int i = 0; i < code.Count; i++)
         {
             if (code[i].Code is not (Mul or Mul_ovf)) continue;
-            for (int j = i - 1; j >= Math.Max(0, i - 4); j--)
+            // A captured array adds an ldfld between the scale and the length.
+            for (int j = i - 1; j >= Math.Max(0, i - 5); j--)
             {
                 if (IntLiteral(code[j]) is not int n || n < 2 || (n & (n - 1)) != 0) continue;
                 if (stride != 0 && stride != n) return 0;

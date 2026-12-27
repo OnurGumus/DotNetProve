@@ -140,6 +140,14 @@ arbitrary output position in the spec. Check both neighbors of the
 returned cut, or recover it by subtracting the stored suffix length
 from the searched array length.
 
+For a [buffer that shrinks before a write](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-buffer-that-shrinks-before-a-write),
+try three integer arrays in the spec, in order. Give the flat rows with
+a constant power-of-two stride, the occupied length after each prefix
+and the number kept after each inner scan. State the empty row, which
+suffix is discarded, why the scan stops and how the next row is formed.
+Check the result length and an arbitrary occupied slot. Explain why
+the reference rows exist for every allowed input.
+
 For the [first later match](https://onurgumus.github.io/DotNetProve/topics/loops.html#finding-the-first-later-match),
 choose a start and a second arbitrary index in the spec. Put the second
 index last. Check that a positive distance reaches a match in bounds and

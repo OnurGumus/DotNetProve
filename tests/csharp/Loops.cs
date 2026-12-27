@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.Contracts;
 
 public static class Loops
@@ -974,5 +975,43 @@ static class PriceDrops
     static bool EqualPriceIsLower()
     {
         return Delays(new[] { 5, 5 })[0] == 1;
+    }
+}
+
+static class RecentLows
+{
+    // Keep prices that have no strictly cheaper day after them.
+    static int[] Candidates(int[] prices)
+    {
+        var buffer = new int[prices.Length];
+        int count = 0;
+        for (int i = 0; i < prices.Length; i++)
+        {
+            int price = prices[i];
+            while (count > 0 && buffer[count - 1] > price)
+                count--;
+            buffer[count++] = price;
+        }
+        return buffer.AsSpan(0, count).ToArray();
+    }
+
+    [Prove, SeparateInputs, NoThrow, NoOverflow]
+    static bool RetainEqualPrices(int[] prices, int[] rows, int[] lengths, int[] keep, int k)
+    {
+        Prove.Assume(prices != null && rows != null && lengths != null && keep != null &&
+            prices.Length <= 100 && 0 <= k && k <= prices.Length &&
+            rows.Length == 128 * prices.Length + prices.Length &&
+            lengths.Length == prices.Length + 1 && lengths[0] == 0 && keep.Length == prices.Length &&
+            Contract.ForAll(0, prices.Length, i =>
+                0 <= keep[i] && keep[i] <= lengths[i] && lengths[i] <= i && lengths[i + 1] == keep[i] + 1) &&
+            Contract.ForAll(0, prices.Length, i =>
+                keep[i] == 0 || rows[128 * i + keep[i] - 1] <= prices[i]) &&
+            Contract.ForAll(0, 128 * prices.Length, x =>
+                (x & 127) < keep[x >> 7] || (x & 127) >= lengths[x >> 7] || rows[x] > prices[x >> 7]) &&
+            Contract.ForAll(0, rows.Length, x => x < 128 || (x & 127) >= lengths[x >> 7] ||
+                rows[x] == ((x & 127) == keep[(x >> 7) - 1] ? prices[(x >> 7) - 1] : rows[x - 128])));
+        var result = Candidates(prices);
+        return result.Length == lengths[prices.Length] &&
+            (k >= result.Length || result[k] == rows[128 * prices.Length + k]);
     }
 }
