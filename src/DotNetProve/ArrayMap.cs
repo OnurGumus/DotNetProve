@@ -41,14 +41,20 @@ sealed partial class Proof
         // A fresh destination can be shorter than its source. Replay the
         // actual index arithmetic for each earlier assignment, including
         // reflected indices and reads from an already computed prefix.
-        // Reject calls, extra stores, side effects and control flow.
-        for (int j = h + 2; j < store; j++)
+        // A final read-only search call suggests a relation on the cell.
+        // Reject other calls, extra stores, side effects and control flow.
+        MappedSearch? search = !outputBound && dest.LoadsLocal && target.Elem == "Int32" &&
+            code[store - 1].Code == Call ? SearchResult(f, code[store - 1]) : null;
+        int end = search == null ? store : store - 1;
+        for (int j = h + 2; j < end; j++)
         {
             var x = code[j];
             if (outputBound && (x.Argument >= 0 && f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
                 first == 1 && x.LoadsLocal && x.Local == slot || x.Code is Ldelem_i4 or Ldlen or Conv_i4 or Shr)) continue;
-            if (!outputBound && x.Argument == source && j + 2 < store && code[j + 1].LoadsLocal &&
+            if (!outputBound && x.Argument == source && j + 2 < end && code[j + 1].LoadsLocal &&
                 code[j + 1].Local == i && code[j + 2].Code == Ldelem_i4) { j += 2; continue; }
+            if (search != null && x.Argument >= 0 && (f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
+                f.ArgSlots[x.Argument] == ScalarSlot("Int64"))) continue;
             if (IntLiteral(x) != null || x.LoadsLocal && f.LocalSlots[x.Local] == ScalarSlot("Int32") ||
                 x.Argument >= 0 && f.ArgSlots[x.Argument] == ScalarSlot("Int32") ||
                 x.Code is Add or Sub or And or Or or Xor or Clt or Cgt or Ceq) continue;
@@ -59,10 +65,13 @@ sealed partial class Proof
         bool Applicable(State st) =>
             ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
             st.Locals[i].K == (ulong)first && WholeArray(Destination(st)) is int dst &&
-            (outputBound ? !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst) :
+            (outputBound || search != null ?
+                (outputBound || WholeArray(st.Args[source]) != null) &&
+                !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst) :
                 WholeArray(st.Args[source]) is int src &&
                 (src != dst || !code.Skip(h + 2).Take(store - h - 2).Any(x => x.Code == Ldelem_i4)));
 
+        Val? previous = null;
         Val Generate(LoopFacts facts)
         {
             State head = facts.Head;
@@ -80,11 +89,11 @@ sealed partial class Proof
                 // an earlier result. The induction step checks both facts.
                 facts.Add(facts.All(OneIndex, index, k => _s.Compare("bvule", facts.At(head, output, k), k)));
             }
-            facts.Add(Quantify(Smt.Const((uint)first, 32), index, head, f, false, false, (k, range) =>
+            Cond Matches(Val k, Cond range)
             {
                 var path = head.Fork(code[h + 2].Pc, range);
                 path.Locals[i] = k;
-                for (int j = h + 2; j < store; j++)
+                for (int j = h + 2; j < end; j++)
                 {
                     State? next = null;
                     Step(f.Method.M, f, path, s => next = s, []);
@@ -92,10 +101,32 @@ sealed partial class Proof
                         throw new Unsupported("a non-linear array map expression");
                     path = next;
                 }
-                if (path.Stack is not [{ Width: 32 } value]) throw new Unsupported("an invalid array map expression");
                 Val cell = facts.At(head, output, k);
+                if (search != null) return MappedBoundary(facts, search, path, cell);
+                if (path.Stack is not [{ Width: 32 } value]) throw new Unsupported("an invalid array map expression");
                 return _s.Compare("=", cell, _s.Resize(value, output.ElemBytes * 8, false));
-            }));
+            }
+
+            // For a caller observing one search result, carry just that
+            // cell once the cursor has passed it.
+            if (search != null && SpecOnlyIndices(args) is [var observed])
+            {
+                Cond done = _s.Compare("bvult", observed, index);
+                Val cell = facts.At(head, output, observed);
+                if (facts.Assuming) previous = cell;
+                Cond claim = _s.Or(_s.Not(done), Matches(observed, _s.And(head.Path, done)));
+                if (facts.BeforeStep is { } before && previous != null)
+                {
+                    // Split preservation on whether the store just wrote
+                    // this cell. Both implications are proof obligations.
+                    Cond written = _s.Compare("=", observed, before[i]);
+                    facts.Add(_s.Or(written, _s.Compare("=", cell, previous)));
+                    facts.Add(_s.Or(_s.Not(written), claim));
+                    facts.Add(_s.Or(written, claim));
+                }
+                else facts.Add(claim);
+            }
+            else facts.Add(Quantify(Smt.Const((uint)first, 32), index, head, f, false, false, Matches));
             return remaining;
         }
 
@@ -103,8 +134,9 @@ sealed partial class Proof
         var candidate = new Inference(Generate, slot, Applicable, LocalDestination: dest.LoadsLocal);
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        if (outputBound) _retryScanPrefix = true;
-        return new() { [loop.Cut] = outputBound ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
+        bool track = outputBound || search != null;
+        if (track) _retryScanPrefix = true;
+        return new() { [loop.Cut] = track ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
     }
 
     bool _hasCharacterMap;

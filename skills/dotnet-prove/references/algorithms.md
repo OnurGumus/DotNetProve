@@ -123,6 +123,17 @@ no writes to the array and no calls. For a rank search, check both
 `Above(nums, low - 1) >= k` and `Above(nums, high - 1) < k`, then compare
 the final rank with LINQ counts including and excluding ties.
 
+For a [binary search boundary](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-binary-search-boundary),
+specify the range and both immediate neighbors in the separate spec.
+Guard the first and last positions. When a search stops at adjacent
+values, compare both counts with the requested rank. The prover can
+infer these comparisons from a read-only pivot test. Establish ordering
+separately before claiming anything about more distant positions.
+For a loop mapping searches into a fresh integer array, observe one
+arbitrary output position in the spec. Check both neighbors of the
+returned cut, or recover it by subtracting the stored suffix length
+from the searched array length.
+
 For [read-only array searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#read-only-array-searches),
 try optimized C# without annotations for forward or backward element
 tests, paired arrays scanned from either end, mirrored indices, adjacent

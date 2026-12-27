@@ -1504,6 +1504,42 @@ one conditional increment, including simple `for` loops. Extra updates
 or different control flow can require explicit invariants. See also the
 [limits on numeric aggregates](../reference/arrays-and-spans.md#empty-inputs).
 
+## Checking a binary search boundary
+
+Suppose a search moves `lo` to `mid + 1` when `values[mid] <= limit`
+and moves `hi` to `mid` otherwise. What can a separate spec say without
+assuming the array is sorted?
+
+```csharp
+int cut = Cut(values, limit);
+return 0 <= cut && cut <= values.Length &&
+    (cut == 0 || values[cut - 1] <= limit) &&
+    (cut == values.Length || values[cut] > limit);
+```
+
+When the lower bound moves, the element just tested becomes its left
+neighbor. When the upper bound moves, the tested element becomes the
+upper bound itself. The prover tries these two comparisons at the loop
+head. It checks them on entry and after each branch, along with the
+bounds and the decreasing distance. At exit the bounds coincide. An
+empty array needs neither comparison. To extend each comparison to
+a whole side of the cut, you still need an ordering argument.
+
+A search over *values* can stop with two adjacent candidates. In
+[Kth Largest](../leetcode/proof-steps.md#kth-largest-element-in-an-array)
+the tested expression counts how many array entries reach a candidate.
+The count at the lower candidate must reach the requested rank, and
+the count at the upper candidate must fall short. The prover checks the
+helper's loop and the actual endpoint updates against those conditions.
+
+If a loop stores a search result for each input, pass an arbitrary
+output index to the spec. The prover can track the boundary or its
+distance from the end once the loop has written that index. It checks
+the store at that iteration and that later stores preserve the result.
+See [the two-array example](../../tests/csharp/Loops.cs) and
+[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+The latter still uses a written argument about sorting a copy.
+
 ## Read-only array searches
 
 For optimized C# code, try a separate Boolean spec before adding loop

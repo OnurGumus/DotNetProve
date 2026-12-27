@@ -13602,7 +13602,11 @@ sealed partial class Proof
         if (_machine == null && dependencies == null && !_s.MixedTheory && !_s.Nested && _s.Products is { HasProducts: true } query)
         {
             var open = all.Where(i => answers[i].Answer is not ("unsat" or "sat"));
-            var products = Ask(query.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: query.Work);
+            // An array write may require solving index equalities before
+            // equal products become apparent. Keep exact offsets in this pass.
+            int work = _loopValues.Count > 0 && _s.HasWideProducts && query.TryCoarse
+                ? ProductQuery.CoarseWork : query.Work;
+            var products = Ask(query.Abstract(defs), open, ProductQuery.Check, seconds, inputs, out var error, work: work);
             if (error != null) return error;
             foreach (var (i, result) in products)
                 if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
@@ -13701,7 +13705,7 @@ sealed partial class Proof
             // Local instances are a weaker question. Keep only unsat, and
             // retry everything else with the usual shared hints and models.
             bool loop = _loopValues.Count > 0 && _nestedDecimalScan == null;
-            var pending = all.ToList();
+            var pending = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer)).ToList();
             if (loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
             {
                 var trial = Ask(_s.AbstractDivisions(defs), pending, Smt.CheckInstances,

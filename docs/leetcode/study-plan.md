@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**45 proved · 22 composed · 2 exhaustive · 6 open · 75 paired solutions**
+**46 proved · 23 composed · 2 exhaustive · 4 open · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -134,7 +134,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Open](proof-steps.md#kth-largest-element-in-an-array) |
+| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
 | [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
 | [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Composed](proof-steps.md#maximum-subsequence-score) |
 | [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Composed](proof-steps.md#total-cost-to-hire-k-workers) |
@@ -144,7 +144,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | [Proved](proof-steps.md#guess-number-higher-or-lower) |
-| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Open](proof-steps.md#successful-pairs-of-spells-and-potions) |
+| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Composed](proof-steps.md#successful-pairs-of-spells-and-potions) |
 | [162](https://leetcode.com/problems/find-peak-element/) | Find an index strictly above its neighbors | [Proved](proof-steps.md#find-peak-element) |
 | [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | [Open](proof-steps.md#koko-eating-bananas) |
 

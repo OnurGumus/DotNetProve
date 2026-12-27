@@ -822,3 +822,45 @@ static class RollingBuffer
         return Last(rounds, width) == table[table.Length - 1];
     }
 }
+
+static class BoundarySearch
+{
+    static int Cut(int[] values, int limit)
+    {
+        int lo = 0, hi = values.Length;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (values[mid] <= limit) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    static int[] Cuts(int[] values, int[] limits)
+    {
+        var result = new int[limits.Length];
+        for (int i = 0; i < limits.Length; i++)
+            result[i] = Cut(values, limits[i]);
+        return result;
+    }
+
+    // No ordering assumption. Only the two immediate neighbors are known.
+    [Prove, NoThrow, NoOverflow]
+    static bool NeighboringValues(int[] values, int[] limits, int j)
+    {
+        Prove.Assume(values != null && limits != null);
+        Prove.Assume(0 <= j && j < limits.Length);
+        int cut = Cuts(values, limits)[j];
+        return 0 <= cut && cut <= values.Length &&
+            (cut == 0 || values[cut - 1] <= limits[j]) &&
+            (cut == values.Length || values[cut] > limits[j]);
+    }
+
+    [ProveFails("returns false")]
+    static bool MisplacedEquality(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 1 && values[0] == 0);
+        return Cut(values, 0) == 0;
+    }
+}
