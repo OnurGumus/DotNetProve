@@ -110,7 +110,7 @@ sealed partial class Proof
                 Linq + "Count(" + LinqSource + ",System.Func`2<!!0,Boolean>)Int32`1");
         }
 
-        Filter ReadPairFilter(string element, string first, string second, string operation, bool postorder = false)
+        MethodRef ReadFilterBody(string element, string operation, out List<Instruction> source)
         {
             if (code is not [.., { Code: Ldftn } fn, { Code: Newobj } create, { Code: ILOpCode.Call } call, { Code: Ret }] ||
                 !LinqOn(ResolveWork(call), operation, element) ||
@@ -118,7 +118,13 @@ sealed partial class Proof
                     Sig.ReturnType: "Boolean" } lambda || arg != element || body.M != method.M ||
                 !proof.FoldMethod(lambda)) throw Bad(0);
             Framework(create, "System.Func`2::.ctor(Object,IntPtr)Void", element, "Boolean");
-            var source = code.Take(code.Count - 4).ToList();
+            source = code.Take(code.Count - 4).ToList();
+            return body;
+        }
+
+        Filter ReadPairFilter(string element, string first, string second, string operation, bool postorder = false)
+        {
+            var body = ReadFilterBody(element, operation, out var source);
             if (postorder)
             {
                 int at = source.FindIndex(x => x.Argument == 0) + 1;

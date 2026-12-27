@@ -79,7 +79,7 @@ sealed partial class Proof
         // Both compilers leave the stack and accumulator in locals. Cut the
         // loop immediately after a successful pop. The empty exit may only
         // return the accumulator. All pushes in the loop are interpreted.
-        sealed record WorkLoop(int Start, int End, int Stack, int Item, int Total, string Tuple, string[] Types);
+        sealed record WorkLoop(int Start, int End, int Stack, int Item, int Total, string Tuple, string[] Types, int? Resume);
         Callee ResolveWork(Instruction op) => proof.world.Resolve(method.M, MetadataTokens.EntityHandle(op.Operand));
         void Framework(Instruction op, string key, params string[] types)
         {
@@ -89,9 +89,9 @@ sealed partial class Proof
                 throw Bad(code.IndexOf(op));
         }
 
-        WorkLoop ReadWorkLoop(string node, int[] seeds)
+        WorkLoop ReadWorkLoop(string node, int[] seeds, int offset = 0, int? rootVertex = null)
         {
-            int i = 0;
+            int i = offset;
             Instruction Take() => i < code.Count ? code[i++] : throw Bad(0);
             Instruction Op(ILOpCode op) => Take() is var x && x.Code == op ? x : throw Bad(i - 1);
             int Bind() => Take() is { StoresLocal: true } x ? x.Local : throw Bad(i - 1);
@@ -105,7 +105,8 @@ sealed partial class Proof
             Framework(Op(Newobj), StackType + "::.ctor()Void", tuple);
             int stack = Bind();
             LoadSlot(stack);
-            if (Load(Take()) != Input) throw Bad(i - 1);
+            var rootItem = Take();
+            if (rootVertex.HasValue ? IntLiteral(rootItem) != rootVertex : Load(rootItem) != Input) throw Bad(i - 1);
             foreach (int seed in seeds)
                 if (IntLiteral(Take()) != seed) throw Bad(i - 1);
             Framework(Op(Newobj), TupleInit(name, types.Length), types);
@@ -113,6 +114,7 @@ sealed partial class Proof
             Op(Ldc_i4_0);
             int total = Bind();
             int item, start, end;
+            int? resume = null;
             if (i < code.Count && code[i].Code is Br or Br_s)
             {
                 int guard = Take().Target;
@@ -140,10 +142,14 @@ sealed partial class Proof
                 if (Take() is not { Code: Brfalse or Brfalse_s } empty) throw Bad(i - 1);
                 start = i;
                 i = end = code.FindIndex(x => x.Pc == empty.Target);
-                if (end <= start || code[end - 1].Code is not (Br or Br_s)) throw Bad(0);
+                if (end <= start) throw Bad(0);
+                // A foreach inside TryPop leaves its protected region
+                // directly to the next pop. ChildEnumerator validates it.
+                if (rootVertex.HasValue && code[end - 1].Code == Endfinally) resume = guard;
+                else if (rootVertex.HasValue || code[end - 1].Code is not (Br or Br_s)) throw Bad(0);
                 // Every jump to the next pop ends this symbolic iteration.
                 // No other edge may bypass the guard or enter the epilogue.
-                for (int j = start; j < end; j++)
+                for (int j = start; resume == null && j < end; j++)
                     if (code[j].Code.IsBranch())
                     {
                         if (code[j].Target == guard) code[j] = code[j] with { Target = empty.Target };
@@ -152,7 +158,7 @@ sealed partial class Proof
             }
             LoadSlot(total); Op(Ret);
             if (i != code.Count || total == item || stack == item || total == stack) throw Bad(0);
-            return new(start, end, stack, item, total, tuple, types);
+            return new(start, end, stack, item, total, tuple, types, resume);
         }
 
         static string TupleInit(string name, int count) =>

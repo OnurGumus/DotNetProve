@@ -10,6 +10,8 @@ Choose a property to check in an optimized build.
   exactly once?
 - **[Graphs](#searching-a-graph).** Does a search find everyone reachable from
   one vertex or count every connected component?
+- **[Tree edges](#counting-edges-in-a-rooted-tree).** Which edges point
+  away from the root?
 - **[Grid distances](#shortest-distances-on-a-grid).** How far is each target
   from its nearest starting point?
 
@@ -351,6 +353,51 @@ matters here because a connection must work in both directions.
 The [supported graph inputs and loops](../reference/arrays-and-spans.md#graph-traversals)
 describe the assumptions and what happens when a check cannot establish
 the result.
+
+## Counting edges in a rooted tree
+
+Consider three roads, `0 → 2`, `1 → 2` and `2 → 3`. Ignore the arrows
+for a moment. Starting at 0 gives each other city exactly one parent,
+the next city on its path to 0.
+
+| Road | Parent of the destination | Points away from 0? |
+| --- | --- | --- |
+| 0 → 2 | 0 | Yes |
+| 1 → 2 | 0 | No |
+| 2 → 3 | 2 | Yes |
+
+The two outward roads must change direction. Removing either one would
+cut off a whole subtree. Reversing both lets every city follow its
+parents to 0.
+
+The [C# spec](../../examples/algorithms/ReorderRoutes/Proof.cs) and
+[F# spec](../../examples/algorithms/ReorderRoutes/Proof.fs) get the
+parent array from the input. For this example it is `[-1, 2, 0, 2]`.
+The root has no parent, so its entry is −1.
+
+```csharp
+static int Outward(int[][] roads, int[] parent) =>
+    System.Linq.Enumerable.Count(roads, road => parent[road[1]] == road[0]);
+
+[Prove, NoThrow, NoOverflow]
+static bool CountOutwardEdges(int n, int[][] roads)
+{
+    Prove.Assume(Prove.IsTree(n, roads, 50000));
+    return new Solution().MinReorder(n, roads) == Outward(roads, Prove.TreeParents(n, roads, 0));
+}
+```
+
+The verifier checks that the implementation builds one list per city and
+adds each road at both ends. It tracks which endpoint each entry records.
+For a child, the loop must push the child with its actual parent and count
+the road exactly when the predicate holds. For the parent, the loop must
+leave the count and the stack unchanged. A tree has only one path from
+the root to each vertex, so each child is scheduled exactly once.
+
+Swapping the indices in the predicate counts roads pointing **toward**
+the root. The [inward example](../../tests/node-traversal/EdgeLists.cs)
+stores the destination in each list and checks this other direction.
+See the [supported edge lists](../reference/arrays-and-spans.md#tree-edge-lists).
 
 ## Shortest distances on a grid
 

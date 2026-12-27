@@ -21,3 +21,11 @@ let EdgeAccounting (total: int) (parent: int) (child: int) (source: int) (grandp
     let back = Solution.Charge(later, child, parent, parent, source)
     back = later && outward <= 49999 &&
         outward - total = (if source = child then 0 else 1)
+
+let private outward (roads: int[][]) (parent: int[]) =
+    Linq.Enumerable.Count(roads, fun road -> parent[road[1]] = road[0])
+
+[<Prove; NoThrow; NoOverflow>]
+let CountOutwardEdges (n: int) (roads: int[][]) =
+    Prove.Assume(Prove.IsTree(n, roads, 50000))
+    Solution().MinReorder(n, roads) = outward roads (Prove.TreeParents(n, roads, 0))

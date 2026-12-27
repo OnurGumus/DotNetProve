@@ -2777,7 +2777,7 @@ sealed partial class Proof
             ShortInputRun = null;
         _canUnrollArrays = !contracted && (arraySpec || listSpec || !m.IsFSharp && integerGridInput);
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
-            (sig.ParameterTypes.Length == 1 || sig.ParameterTypes is ["Char[][]", "Int32[]"] || sig.ParameterTypes.Length == 2 &&
+            (sig.ParameterTypes.Length == 1 || sig.ParameterTypes is ["Char[][]", "Int32[]"] or ["Int32", "Int32[][]"] || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
                 sig.ParameterTypes is [_, var secondNode, var childType] && childType == nodeType &&
                     (secondNode == "Int32" || secondNode == nodeType) ||

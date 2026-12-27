@@ -579,6 +579,30 @@ and [regression tests](../../tests/csharp/GraphQueries.cs). A concrete
 failure shows the input rows. An unsupported source, loop shape or
 inconclusive induction leaves the comparison unresolved.
 
+### Tree edge lists
+
+`Prove.IsTree(n, edges, limit)` means that `1 <= n <= limit` and
+`edges` has exactly `n - 1` rows. Each row contains two distinct indices
+in `0..n-1`. Ignoring direction, these pairs form a connected tree.
+The arrays and rows are non-null. Edge order is arbitrary.
+`Prove.TreeParents(n, edges, root)` gives each vertex's parent when
+rooted at `root`, with −1 for the root itself.
+
+For a [direction count](../topics/prefix-sets-and-grids.md#counting-edges-in-a-rooted-tree),
+pass `n` and `edges` to the public query. Use the same inputs with root
+zero for the parent array. Compare the result with a separate helper
+using LINQ `Count` and either `parent[e[1]] == e[0]` or
+`parent[e[0]] == e[1]`. Choose a constant limit from 1 to 1,000,000.
+
+The query builds an array of fresh lists of integer pairs, one per
+vertex. Each edge adds an entry to each endpoint's list, storing the
+other endpoint and one of the two original indices. A stack of vertex
+and parent pairs starts at `(0, -1)`. The verifier checks the list
+enumeration, child scheduling and count updates, including scalar helpers.
+It assumes successful allocation and ordinary collection semantics at
+32 and 64 bits. Unrecognized adjacency construction or inconclusive
+induction leaves the claim open.
+
 ## Grid distances
 
 Use an optimized C# or F# Boolean spec. Start with

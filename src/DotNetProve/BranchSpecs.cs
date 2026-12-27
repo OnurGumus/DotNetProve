@@ -56,7 +56,7 @@ sealed partial class Proof
     {
         // Bind captured arguments by field identity. No other object state
         // or overlapping storage may affect the visitor or the predicate.
-        void CaptureFields(string owner, bool valueType, int first, string firstType, int second, string secondType)
+        void CaptureFields(string owner, bool valueType, int first, string firstType, int second = -1, string? secondType = null)
         {
             var m = method.M;
             if (proof.world.Types.GetValueOrDefault(owner) is not var (module, handle) || module != m || first == second)
@@ -64,7 +64,7 @@ sealed partial class Proof
             var type = m.R.GetTypeDefinition(handle);
             if (type.BaseType.IsNil || m.TypeName(type.BaseType) != (valueType ? "System.ValueType" : "System.Object") ||
                 (type.Attributes & (TypeAttributes.ExplicitLayout | TypeAttributes.Abstract)) != 0 ||
-                type.GetGenericParameters().Count != 0 || type.GetFields().Count != 2 ||
+                type.GetGenericParameters().Count != 0 || type.GetFields().Count != (secondType == null ? 1 : 2) ||
                 type.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
                 throw Bad(0);
             foreach (var h in type.GetFields())

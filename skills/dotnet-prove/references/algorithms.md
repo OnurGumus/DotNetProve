@@ -724,6 +724,12 @@ stable collection and allocation assumptions. Check cycles, repeated
 edges, isolated vertices and an edge pointing the wrong way. A skipped
 induction leaves the claim open even if the short graphs all pass.
 
+For [tree edge lists](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-edges-in-a-rooted-tree),
+justify `IsTree(n, edges, limit)` on the undirected input. Compare the
+query with a separate LINQ count using `TreeParents(n, edges, 0)`.
+Check both directions on a single edge and shuffle vertex labels and
+rows. A general graph with cycles needs a different argument.
+
 For [grid distances](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#shortest-distances-on-a-grid),
 justify the positive `Rectangular` limits and take the `Distances` snapshot
 before calling the method. Use orthogonal adjacency. For a character

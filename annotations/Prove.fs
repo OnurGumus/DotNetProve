@@ -318,6 +318,16 @@ type Prove =
     static member ComponentCount(graph: int[][]) : int =
         raise (NotSupportedException("Proof marker for ComponentCount"))
 
+    /// <summary>Pairs of vertices form a tree on 0..n-1 ignoring edge direction, with 1 &lt;= n &lt;= limit.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsTree(n: int, edges: int[][], limit: int) : bool =
+        raise (NotSupportedException("Proof marker for a tree edge list"))
+
+    /// <summary>Parent of each vertex in the undirected tree, with -1 at the root.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeParents(n: int, edges: int[][], root: int) : int[] =
+        raise (NotSupportedException("Proof marker for tree parents"))
+
     /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member PostOrder<'T when 'T : not struct>(root: 'T) : seq<'T> =

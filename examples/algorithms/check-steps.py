@@ -39,7 +39,7 @@ faults = [
     ('KeysAndRooms', 'ReachAll', 'remaining != left', 'remaining == left',
      'remaining <> left', 'remaining = left'),
     ('Provinces', 'CountComponents', 'edge == 1', 'edge == 0', 'edge = 1', 'edge = 0'),
-    ('ReorderRoutes', 'EdgeAccounting', 'next == parent ? 0', 'next == parent ? 1',
+    ('ReorderRoutes', 'CountOutwardEdges', 'next == parent ? 0', 'next == parent ? 1',
      'next = parent then 0', 'next = parent then 1'),
     ('EvaluateDivision', 'BinaryRounding', 'comparison > 0', 'comparison >= 0'),
     ('NearestExit', 'MinimumDistance', 'Visit(r, c + 1, next)', 'Visit(r, c - 1, next)',

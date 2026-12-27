@@ -32,6 +32,7 @@ and leave the specification alone.
 | [Odd Even Linked List](#odd-even-linked-list) | Set the last odd link to null. | A two-node list loses its second node. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
 | [Lowest Common Ancestor](#lowest-common-ancestor-of-a-binary-tree) | Give both targets the same bit. | When the root is one target and its child the other, the search exhausts the stack. |
+| [Reorder Routes](#reorder-routes-to-make-all-paths-lead-to-the-city-zero) | Charge one on the way back to the parent. | On the single road from 0 to 1 the method counts two reversals instead of one. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | With a root and two children all holding zero, target zero gives seven paths instead of five. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
 | [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
@@ -251,7 +252,9 @@ On a path from the seed, a first unmarked vertex would have a marked predecessor
 
 ### Reorder Routes to Make All Paths Lead to the City Zero
 
-[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Composed** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
+[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Proved** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
+
+[`CountOutwardEdges`](../topics/prefix-sets-and-grids.md#counting-edges-in-a-rooted-tree) checks the public result against the number of roads whose destination has the source as its parent. The proof covers trees of up to 50,000 cities, in any edge order, assuming ordinary collection behavior and successful allocation.
 
 Both adjacency entries for a road store the same original source. Root the undirected tree at city zero. When a city is popped with its parent, each other neighbor lies in a different child subtree. Otherwise the edges back to the root would form a cycle. The root's parent sentinel cannot equal a city. Induction on depth now gives exactly one push per city, with its unique parent. Connectivity ensures no city is omitted.
 

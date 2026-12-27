@@ -24,5 +24,15 @@ static class Proof
         return back == later && outward <= 49999 &&
             outward - total == (source == child ? 0 : 1);
     }
+
+    static int Outward(int[][] roads, int[] parent) =>
+        System.Linq.Enumerable.Count(roads, road => parent[road[1]] == road[0]);
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountOutwardEdges(int n, int[][] roads)
+    {
+        Prove.Assume(Prove.IsTree(n, roads, 50000));
+        return new Solution().MinReorder(n, roads) == Outward(roads, Prove.TreeParents(n, roads, 0));
+    }
 }
 #endif

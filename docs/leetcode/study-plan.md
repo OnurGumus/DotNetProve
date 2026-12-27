@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**66 proved · 7 composed · 2 exhaustive · 75 paired solutions**
+**67 proved · 6 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -118,7 +118,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | --- | --- | --- |
 | [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Proved](proof-steps.md#keys-and-rooms) |
 | [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Proved](proof-steps.md#number-of-provinces) |
-| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Composed](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
+| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Proved](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
 | [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Composed](proof-steps.md#evaluate-division) |
 
 ## Graphs - BFS

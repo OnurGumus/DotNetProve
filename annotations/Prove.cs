@@ -330,6 +330,14 @@ static class Prove
     public static int ComponentCount(int[][] graph) =>
         throw new NotSupportedException("Proof marker for ComponentCount");
 
+    /// <summary>Pairs of vertices form a tree on 0..n-1 ignoring edge direction, with 1 &lt;= n &lt;= limit.</summary>
+    public static bool IsTree(int n, int[][] edges, int limit) =>
+        throw new NotSupportedException("Proof marker for a tree edge list");
+
+    /// <summary>Parent of each vertex in the undirected tree, with -1 at the root.</summary>
+    public static int[] TreeParents(int n, int[][] edges, int root) =>
+        throw new NotSupportedException("Proof marker for tree parents");
+
     /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
     public static System.Collections.Generic.IEnumerable<T> PostOrder<T>(T? root) where T : class =>
         throw new NotSupportedException("Proof marker for postorder traversal");

@@ -47,6 +47,8 @@ sealed partial class Proof
         var m = spec.M;
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        if (arity == 2 && node == "Int32" && secondType == "Int32[][]")
+            return TryEdgeListSpec(spec, standalone, body);
         if (arity == 2 && node == "Char[][]" && secondType == "Int32[]")
             return TryDistanceSpec(spec, node, standalone, body);
         if (arity == 1 && node == "Int32[][]" &&
