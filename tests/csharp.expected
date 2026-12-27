@@ -1438,6 +1438,12 @@ ok   SavedDeadlines (nint 64): proved
 ok   ExtraJob (nint 64): proved
 ok   ConditionalRemoval (nint 64): proved
 ok   TiesAreNotFifo (nint 64): skipped, as it must: priority queue loop inconclusive: returns false at PriorityLoops::TiesAreNotFifo
+ok   HighestScore (nint 64): proved
+ok   RetainedCount (nint 64): proved
+ok   HighestPair (nint 64): proved
+ok   RetainedPayload (nint 64): proved
+ok   KeepTooMany (nint 64): fails, as it must: returns false at PriorityLoops::KeepTooMany when scores = 2 items [01 00 00 00 00 00 00 00]
+ok   DropEveryJob (nint 64): fails, as it must: reads an empty priority queue at PriorityLoops::DropEveryJob IL_003a when scores = 1 items [00 00 00 00]
 ok   Schedule (nint 64): proved
 ok   Drain (nint 64): proved
 ok   TiedJobs (nint 64): proved

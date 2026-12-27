@@ -373,6 +373,14 @@ index, prove that it is in range and its priority is minimal over all
 inputs. A subsequent removal should consume exactly one entry. A skipped
 loop check leaves the claim open even if a short replay finds no failure.
 
+To [keep the highest scores](https://onurgumus.github.io/DotNetProve/reference/collections.html#keeping-the-highest-scores),
+follow each insertion with a single removal when `Count > limit`.
+Keep the limit fixed and ignore the removed value. Check the count
+for zero and oversized limits. For a limit of one, prove that the
+returned job has a maximum score. For two, also check that the jobs
+come from distinct positions, even when scores tie. Try reversing
+the insertion and removal order on a descending pair.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),

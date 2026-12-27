@@ -134,4 +134,97 @@ static class PriorityLoops
             jobs.Enqueue(i, 0);
         return jobs.Dequeue() == 0;
     }
+
+    static int BestJob(int[] scores)
+    {
+        var jobs = new PriorityQueue<int, int>();
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(i, scores[i]);
+            if (jobs.Count > 1) jobs.Dequeue();
+        }
+        return jobs.Count == 0 ? -1 : jobs.Peek();
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool HighestScore(int[] scores)
+    {
+        int job = BestJob(scores);
+        if (scores.Length == 0) return job == -1;
+        return 0 <= job && job < scores.Length &&
+            Contract.ForAll(0, scores.Length, i => scores[i] <= scores[job]);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RetainedCount(int[] scores, int limit)
+    {
+        var jobs = new PriorityQueue<int, int>();
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(i, scores[i]);
+            if (jobs.Count > limit) jobs.Dequeue();
+        }
+        int expected = limit <= 0 ? 0 : limit < scores.Length ? limit : scores.Length;
+        return jobs.Count == expected;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool HighestPair(int[] scores)
+    {
+        Prove.Assume(scores.Length >= 2);
+        var jobs = new PriorityQueue<int, int>();
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(i, scores[i]);
+            if (jobs.Count > 2) jobs.Dequeue();
+        }
+        int second = jobs.Dequeue();
+        int first = jobs.Dequeue();
+        return first != second && scores[second] <= scores[first] &&
+            Contract.ForAll(0, scores.Length, i => i == first || scores[i] <= scores[second]);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RetainedPayload(int[] ids, long[] scores, int limit)
+    {
+        Prove.Assume(ids.Length == scores.Length && limit > 0 && ids.Length > 0);
+        var jobs = new PriorityQueue<int, long>();
+        var alias = jobs;
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(ids[i], scores[i]);
+            if (jobs.Count > limit) jobs.Dequeue();
+        }
+        if (!alias.TryDequeue(out int value, out long key)) return false;
+        int id = value;
+        long score = key;
+        return jobs.Count == (limit < ids.Length ? limit : ids.Length) - 1 &&
+            Contract.Exists(0, ids.Length, i => ids[i] == id && scores[i] == score);
+    }
+
+    [ProveFails("returns false")]
+    static bool KeepTooMany(int[] scores)
+    {
+        Prove.Assume(scores.Length == 2 && scores[0] > scores[1]);
+        var jobs = new PriorityQueue<int, int>();
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(i, scores[i]);
+            if (jobs.Count > 2) jobs.Dequeue();
+        }
+        return jobs.Peek() == 0;
+    }
+
+    [ProveFails("reads an empty priority queue"), NoThrow]
+    static int DropEveryJob(int[] scores)
+    {
+        Prove.Assume(scores.Length == 1);
+        var jobs = new PriorityQueue<int, int>();
+        for (int i = 0; i < scores.Length; i++)
+        {
+            jobs.Enqueue(i, scores[i]);
+            if (jobs.Count > 0) jobs.Dequeue();
+        }
+        return jobs.Peek();
+    }
 }

@@ -43,7 +43,8 @@ sealed partial class Proof
         {
             if (a.Prefix is not { } x || b.Prefix is not { } y)
                 throw new Unsupported("a priority queue prefix meets a different queue shape");
-            prefix = new(_s.Ite(c, x.Length, y.Length), _s.Ite(c, x.Count, y.Count), k => Join(x.At(k), y.At(k)));
+            prefix = new(_s.Ite(c, x.Length, y.Length), _s.Ite(c, x.Count, y.Count), k => Join(x.At(k), y.At(k)),
+                _s.Ite(c, x.Removed ?? PrefixPosition, y.Removed ?? PrefixPosition));
         }
         var entries = ImmutableArray.CreateBuilder<QueueEntry>(Math.Max(a.Entries.Length, b.Entries.Length));
         for (int i = 0; i < entries.Capacity; i++)
@@ -214,7 +215,11 @@ sealed partial class Proof
                     var entry = old.At(k);
                     return entry with { Live = _s.And(entry.Live, _s.Not(_s.And(take, _s.Compare("=", removed, k)))) };
                 }
-                prefix = old with { Count = _s.Binary("bvsub", old.Count, _s.FromCond(take)), At = At };
+                prefix = old with
+                {
+                    Count = _s.Binary("bvsub", old.Count, _s.FromCond(take)), At = At,
+                    Removed = _s.Ite(take, removed, PrefixPosition)
+                };
             }
             Write(remaining, _s.Binary("bvsub", queue.Count, _s.FromCond(found)), found, prefix);
             if (removeFirst) Insert();

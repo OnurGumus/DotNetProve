@@ -342,6 +342,54 @@ arrays, duplicate jobs and aliasing, and the
 [F# tests](../../tests/fsharp/PriorityLoops.fs) for the same scheduler
 and unsigned 64-bit deadlines.
 
+### Keeping the highest scores
+
+A queue removes the **smallest** priority first. To keep the highest
+score, enqueue the new job and then remove the minimum whenever there
+are two jobs. The surviving job has a score at least as high as every
+score seen so far. Either job may survive a tie.
+
+```csharp
+static int BestJob(int[] scores)
+{
+    var jobs = new PriorityQueue<int, int>();
+    for (int i = 0; i < scores.Length; i++)
+    {
+        jobs.Enqueue(i, scores[i]);
+        if (jobs.Count > 1) jobs.Dequeue();
+    }
+    return jobs.Count == 0 ? -1 : jobs.Peek();
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool HighestScore(int[] scores)
+{
+    int job = BestJob(scores);
+    if (scores.Length == 0) return job == -1;
+    return 0 <= job && job < scores.Length &&
+        Contract.ForAll(0, scores.Length, i => scores[i] <= scores[job]);
+}
+```
+
+Try changing the limit from one to two. For scores `[1, 0]` both jobs
+remain and `Peek()` returns job one, which has the lower score. Removing
+the previous job before inserting the next one also fails on this input.
+
+For a general limit, use the same counted loop and follow each enqueue
+with `if (jobs.Count > limit) jobs.Dequeue();`. The limit can be a
+constant or an integer that stays fixed during the loop. A nonpositive
+limit discards every job. A limit larger than the input keeps all jobs.
+The verifier checks that every retained priority is at least as high
+as every discarded priority. It tracks input positions separately, so
+equal scores still count as separate entries.
+
+The [C# tests](../../tests/csharp/PriorityLoops.cs) check the count for
+any integer limit and the two highest scores at distinct positions for
+a limit of two. The [F# tests](../../tests/fsharp/PriorityLoops.fs) also
+cover unsigned scores. This inference starts with an empty local queue
+and ignores the removed value. Loops that use it to compute the next
+entry or vary the limit need a different argument.
+
 ## Dictionaries, maps and sets
 
 The prover tracks which keys are present, the value at each key and the collection's

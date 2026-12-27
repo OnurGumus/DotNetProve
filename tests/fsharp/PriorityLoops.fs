@@ -29,3 +29,33 @@ let unsignedDeadlines (deadlines: uint64[]) (k: int) =
         i <- i + 1
     let first = jobs.Peek()
     deadlines[first] <= deadlines[k]
+
+let bestJob (scores: int[]) =
+    let jobs = PriorityQueue<int, int>()
+    let mutable i = 0
+    while i < scores.Length do
+        jobs.Enqueue(i, scores[i])
+        if jobs.Count > 1 then jobs.Dequeue() |> ignore
+        i <- i + 1
+    if jobs.Count = 0 then -1 else jobs.Peek()
+
+[<Prove; NoThrow; NoOverflow>]
+let highestScore (scores: int[]) =
+    let job = bestJob scores
+    if scores.Length = 0 then job = -1
+    else
+        0 <= job && job < scores.Length &&
+        Contract.ForAll(0, scores.Length, fun i -> scores[i] <= scores[job])
+
+[<Prove; NoThrow; NoOverflow>]
+let bestUnsigned (scores: uint64[]) =
+    Prove.Assume(scores.Length > 0)
+    let jobs = PriorityQueue<uint64, uint64>()
+    let mutable i = 0
+    while i < scores.Length do
+        jobs.Enqueue(scores[i], scores[i])
+        if jobs.Count > 1 then jobs.Dequeue() |> ignore
+        i <- i + 1
+    let best = jobs.Dequeue()
+    Contract.ForAll(0, scores.Length, fun j -> scores[j] <= best) &&
+    Contract.Exists(0, scores.Length, fun j -> scores[j] = best)
