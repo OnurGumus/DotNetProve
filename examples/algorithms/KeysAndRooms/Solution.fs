@@ -5,16 +5,6 @@ open System.Collections.Generic
 
 /// LeetCode 841. Mark a room as soon as a key makes it reachable.
 type Solution() =
-    /// Only the first key to a room schedules it for exploration.
-    static member internal Discover(seen: bool[], room: int) =
-        let fresh = not seen[room]
-        seen[room] <- true
-        fresh
-
-    /// Only a decrease schedules new work.
-    static member internal Unlock(seen: bool[], key: int, left: int) =
-        if Solution.Discover(seen, key) then left - 1 else left
-
     /// Every room left unmarked when the stack empties is unreachable.
     member _.CanVisitAllRooms(rooms: IList<IList<int>>) =
         let seen = Array.zeroCreate<bool> rooms.Count
@@ -23,9 +13,13 @@ type Solution() =
         seen[0] <- true
         let mutable left = rooms.Count - 1
         while work.Count > 0 do
-            let room = work.Pop()
-            for key in rooms[room] do
-                let remaining = Solution.Unlock(seen, key, left)
-                if remaining <> left then work.Push key
-                left <- remaining
+            let keys = rooms[work.Pop()]
+            let mutable i = 0
+            while i < keys.Count do
+                let key = keys[i]
+                if not seen[key] then
+                    seen[key] <- true
+                    work.Push key
+                    left <- left - 1
+                i <- i + 1
         left = 0

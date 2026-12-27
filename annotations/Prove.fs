@@ -229,6 +229,66 @@ type Prove =
     static member TreeHeight<'T when 'T : not struct>(root: 'T) : int64 =
         raise (NotSupportedException("Proof marker for TreeHeight"))
 
+    /// <summary>Nonempty rectangular grid of '.' and '+' with a two-index entrance on an open cell.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Maze(grid: char[][], entrance: int[], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for Maze"))
+
+    /// <summary>Fewest orthogonal steps on open cells to a different boundary cell, or -1 if unreachable.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NearestBoundary(grid: char[][], entrance: int[]) : int =
+        raise (NotSupportedException("Proof marker for NearestBoundary"))
+
+    /// <summary>Nonempty rectangular grid of distinct row arrays with obstacles (0), targets (1) and sources (2).</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SourceGrid(grid: int[][], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for SourceGrid"))
+
+    /// <summary>Maximum distance to a nearest source across targets, zero for no targets and -1 for unreachable targets.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CoverTime(grid: int[][]) : int =
+        raise (NotSupportedException("Proof marker for CoverTime"))
+
+    /// <summary>Pairs of vertex indices orienting a tree on one to maxVertices vertices.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member OrientedTree(vertices: int, edges: int[][], maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for OrientedTree"))
+
+    /// <summary>Minimum number of edge reversals allowing all vertices to reach the root.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ReversalsToRoot(vertices: int, edges: int[][], root: int) : int =
+        raise (NotSupportedException("Proof marker for ReversalsToRoot"))
+
+    /// <summary>One to twenty consistent equations with finite positive values at most twenty, and one to twenty queries. Each pair contains two nonnull names.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member RatioNetwork(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>, values: double[], queries: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>) : bool =
+        raise (NotSupportedException("Proof marker for RatioNetwork"))
+
+    /// <summary>Nearest binary64 ratio for each query, or -1 for a missing name or a disconnected pair.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member RatioAnswers(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>, values: double[], queries: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>, answers: double[]) : bool =
+        raise (NotSupportedException("Proof marker for RatioAnswers"))
+
+    /// <summary>One to maxVertices stable lists, indexed from zero, containing only valid vertex indices.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AdjacencyLists(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<int>>, maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for AdjacencyLists"))
+
+    /// <summary>Every vertex is reachable by a directed path from source, including paths of length zero.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ReachesAll(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<int>>, source: int) : bool =
+        raise (NotSupportedException("Proof marker for ReachesAll"))
+
+    /// <summary>A symmetric square zero-one matrix with one to maxVertices rows. Self-loops are optional.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member UndirectedMatrix(edges: int[][], maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for UndirectedMatrix"))
+
+    /// <summary>Number of connected components, including isolated vertices, in an undirected graph.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ComponentCount(edges: int[][]) : int =
+        raise (NotSupportedException("Proof marker for ComponentCount"))
+
     /// <summary>Count the nodes whose chosen field equals the maximum on the path from the root.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member PathMaximumCount<'T when 'T : not struct>(root: 'T, field: string) : int64 =

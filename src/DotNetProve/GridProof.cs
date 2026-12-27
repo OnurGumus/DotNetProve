@@ -24,8 +24,9 @@ sealed partial class Proof
     }
 
     // Project the search onto an arbitrary land vertex and an arbitrary
-    // directed land edge u -> v. "old" and "active" are constant along an
-    // edge: its endpoints belong to the same connected component. The
+    // directed edge u -> v. Old components are closed under edges. For a
+    // single directed search there are no old marks and active means
+    // reachable from the seed, which is closed in the forward direction. The
     // seed's component was unmarked at the start of this search.
     void CheckFrontier(Action<Cond, Cond, string, int> check, int pc)
     {
@@ -68,6 +69,35 @@ sealed partial class Proof
         check(And(empty, root), u, "the seed was lost", pc);
         check(And(empty, And(u, Edge(u, Cond.False, v))), v, "reachability is not preserved along an edge", pc);
         check(And(empty, Not(active)), Implies(u, old), "marked an unrelated component", pc);
+    }
+
+    void CheckWorklist(Val capacity, Action<Cond, Cond, string, int> check, int pc)
+    {
+        Val zero = Smt.Const(0, 32), one = Smt.Const(1, 32);
+        Val Fresh(string name) => _s.Fresh(name, 32);
+        Cond Le(Val x, Val y) => _s.Compare("bvsle", x, y);
+        Cond Lt(Val x, Val y) => _s.Compare("bvslt", x, y);
+        Cond Eq(Val x, Val y) => _s.Compare("=", x, y);
+        Val Plus(Val x, Val y) => _s.Binary("bvadd", x, y);
+        Val Minus(Val x, Val y) => _s.Binary("bvsub", x, y);
+        Cond Both(Cond a, Cond b) => _s.And(a, b);
+        Cond Between(Val v, Val lo, Val hi) => Both(Le(lo, v), Le(v, hi));
+        // The queue contains the marked cells not yet popped, once each.
+        // A fresh mark consumes one of the finite supply of unmarked cells.
+        // The potential falls on each pop and is unchanged by an enqueue.
+        Val marked = Fresh("marked"), pending = Fresh("pending");
+        Cond QueueBounds(Val v, Val q) => Both(Between(v, zero, capacity), Between(q, zero, v));
+        Val Potential(Val v, Val q) => Plus(Minus(capacity, v), q);
+        var queue = QueueBounds(marked, pending);
+        var push = Both(queue, Lt(marked, capacity));
+        var pop = Both(queue, Lt(zero, pending));
+        check(push, Both(QueueBounds(Plus(marked, one), Plus(pending, one)),
+            Eq(Potential(Plus(marked, one), Plus(pending, one)), Potential(marked, pending))),
+            "enqueue exceeds the remaining cells", pc);
+        check(pop, Both(QueueBounds(marked, Minus(pending, one)),
+            Both(Le(zero, Potential(marked, Minus(pending, one))),
+                Lt(Potential(marked, Minus(pending, one)), Potential(marked, pending)))),
+            "queue drain does not make progress", pc);
     }
 
     // Finite graph induction. Between searches, visited is a union of
@@ -161,22 +191,7 @@ sealed partial class Proof
 
         CheckFrontier(Check, plan.QueuePc);
 
-        // The queue contains the marked cells not yet popped, once each.
-        // A fresh mark consumes one of the finite supply of unmarked cells.
-        // The potential falls on each pop and is unchanged by an enqueue.
-        Val marked = Fresh("marked"), pending = Fresh("pending");
-        Cond QueueBounds(Val v, Val q) => Both(Between(v, zero, capacity), Between(q, zero, v));
-        Val Potential(Val v, Val q) => Plus(Minus(capacity, v), q);
-        var queue = QueueBounds(marked, pending);
-        var push = Both(queue, Lt(marked, capacity));
-        var pop = Both(queue, Lt(zero, pending));
-        Check(push, Both(QueueBounds(Plus(marked, one), Plus(pending, one)),
-            Eq(Potential(Plus(marked, one), Plus(pending, one)), Potential(marked, pending))),
-            "enqueue exceeds the remaining cells", plan.QueuePc);
-        Check(pop, Both(QueueBounds(marked, Minus(pending, one)),
-            Both(Le(zero, Potential(marked, Minus(pending, one))),
-                Lt(Potential(marked, Minus(pending, one)), Potential(marked, pending)))),
-            "queue drain does not make progress", plan.QueuePc);
+        CheckWorklist(capacity, Check, plan.QueuePc);
 
         // At a scan boundary, completed + remaining = the original
         // component count. The closure argument above discharges exactly

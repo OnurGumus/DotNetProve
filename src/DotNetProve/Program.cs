@@ -2762,6 +2762,12 @@ sealed partial class Proof
             _equivalentTo != null || m.IsFSharp && (!listSpec || contracted))
             ShortInputRun = null;
         _canUnrollArrays = !contracted && (arraySpec || listSpec || !m.IsFSharp && integerGridInput);
+        if (!instance && returnsBool && trial == Trial.None && !infer && !contracted && !makes &&
+            captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
+            !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
+            !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute") &&
+            TryGraphSpec(self, sig.ParameterTypes))
+            return;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
@@ -14004,6 +14010,7 @@ sealed partial class Proof
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
                     scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
+                    o.What.StartsWith("graph induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {
                     uncertain ??= o.What + " at " + o.Where;

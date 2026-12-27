@@ -657,6 +657,29 @@ ordered nonnegative factors when both products fit. Both arithmetic
 trials accept only an unsatisfiable counterexample query. A reported
 failure needs the original arithmetic.
 
+## Checking the traversal that calls a helper
+
+**Resolved in the checkout** · [Graphs](proof-steps.md#graphs) and [grid searches](proof-steps.md#grid-searches)
+
+In [Keys and Rooms](proof-steps.md#keys-and-rooms), room zero holds the key
+to room one. The correct update marks room one and schedules it. Pushing the
+index of the key instead would schedule room zero again. A check of the mark
+and the counter alone cannot see that difference. Add room two behind room
+one and the broken traversal misses it.
+
+The [graph reader](../../src/DotNetProve/GraphTraversal.cs) follows the
+compiled loops, including which vertex enters the worklist. It requires a
+complete scan at each pop. The [induction](../../src/DotNetProve/GraphProof.cs)
+checks closure at exhaustion and accounts for the remaining rooms. The
+[distance checks](../../src/DotNetProve/DistanceProof.cs) also need FIFO
+order, so a new discovery takes its shortest distance from the current layer.
+
+Try two edits separately with the [mutation runner](../../examples/algorithms/check-steps.py).
+Decrementing the remaining count twice gives a concrete false answer on
+the two-room example. Pushing the index breaks the supported traversal shape.
+The checker leaves that second result unresolved. Both outcomes prevent a
+false proof, and only the first supplies a counterexample.
+
 ## Record the next case
 
 1. Pick an entry in the [study plan](study-plan.md). Link the original problem,

@@ -14,7 +14,7 @@ write a rule about an array, start with
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
-| Code shapes for tries and grids | [Array-backed prefix sets](#array-backed-prefix-sets), [Read-only square grids](#read-only-square-grids), [Binary grid traversals](#binary-grid-traversals) |
+| Code shapes for tries, grids and graphs | [Array-backed prefix sets](#array-backed-prefix-sets), [Read-only square grids](#read-only-square-grids), [Binary grid traversals](#binary-grid-traversals), [Graph traversals](#graph-traversals) |
 
 Three words appear throughout. A check is **skipped** when it uses something
 the prover doesn't support, so your question stays open. A **false failure** is a
@@ -506,3 +506,57 @@ each step keeps the bookkeeping correct, whatever the grid. Only then does it us
 the final count to refute the caller. If the induction fails or is incomplete, the
 comparison stays unresolved. See the
 [offset counter example](../../tests/csharp/GridComponents.cs).
+
+## Graph traversals
+
+Use a static Boolean spec with one domain assumption and a direct comparison
+against a graph query. For example, a key ring lists the rooms it unlocks.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool AllReachable(IList<IList<int>> edges)
+{
+    Prove.Assume(Prove.AdjacencyLists(edges, 1000));
+    return new Solution().CanVisitAllRooms(edges) == Prove.ReachesAll(edges, 0);
+}
+```
+
+The [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) uses an
+explicit stack and an indexed scan. Its [proof](../../examples/algorithms/KeysAndRooms/Proof.fs)
+uses the same domain and reachability query.
+
+The [paired examples](../leetcode/proof-steps.md#graphs) show the supported
+optimized C# and F# implementations. Use a fresh stateless receiver, explicit
+indexed loops, literal positive limits and a fresh worklist. The markers
+throw at runtime. Compile them only into the proof assembly.
+
+| Input assumption | Query | Supported implementation |
+| --- | --- | --- |
+| `AdjacencyLists(edges, maxVertices)` | `ReachesAll(edges, 0)` | Nonempty directed graph with valid zero-based endpoints. A stack or queue starts at zero. Count down on first visits. |
+| `UndirectedMatrix(edges, maxVertices)` | `ComponentCount(edges)` | Nonempty square symmetric zero-one matrix. Scan every row of each component, counting fresh seeds. |
+| `OrientedTree(n, edges, maxVertices)` | `ReversalsToRoot(n, edges, 0)` | A tree on vertices 0 through *n* − 1 with one direction per edge. Build both weighted adjacency entries and skip each parent on a stack traversal. |
+| `Maze(grid, entrance, maxRows, maxColumns)` | `NearestBoundary(grid, entrance)` | Rectangular nonempty maze of dots and plus signs. Start at an open cell, use a flat visited array and exclude the entrance from the boundary test. |
+| `SourceGrid(grid, maxRows, maxColumns)` | `CoverTime(grid)` | Nonempty rectangle of distinct row arrays. Count targets (1), enqueue all sources (2) and leave obstacles (0) untouched. Evaluate the query on the left of the equality before the in-place spread. |
+| `RatioNetwork(edges, values, queries)` | `RatioAnswers(edges, values, queries, answers)` | One to twenty equations and one to twenty queries, each a pair of nonnull names. Supply one positive finite double at most 20 per equation. Pass the public call directly as the last argument. |
+
+List counts and indexers must be stable and obey the usual collection
+contracts. Both distance searches use a FIFO of row, column and distance
+triples, with one move in each cardinal direction. A missing exit or
+unreachable target gives −1. No targets gives cover time zero. The cover
+query specifies the return value only.
+
+The ratio graph uses ordinal names and assumes the exact stored values are
+consistent along every path. Unknown names and disconnected pairs give −1.
+The reader checks reciprocal insertion, first discovery, multiplication of
+positive fractions and final rounding to nearest with ties to even.
+This rule relies on the mathematical behavior of .NET collections,
+`BigInteger`, `Math.ILogB` and `Math.ScaleB`. It does not analyze the
+framework implementations or arbitrary floating-point expressions.
+
+DotNetProve checks the compiled control flow, local uses, framework calls,
+loop bounds and mark updates against the supported traversal shapes. It
+then checks induction steps for closure under edges, worklist progress
+and the result specific to the query. Limits must leave room for the
+worklist. Unrecognized shapes, including missing directions or a push of
+the wrong vertex, leave the proof unresolved. A failed induction step alone
+does not establish a counterexample.

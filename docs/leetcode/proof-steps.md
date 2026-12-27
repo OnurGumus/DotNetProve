@@ -33,6 +33,7 @@ and leave the specification alone.
 | [Kth Largest](#kth-largest-element-in-an-array) | Require strictly more than k hits to advance `low`. | Exactly k hits would move `high` to a feasible value, breaking its invariant. |
 | [Maximum Depth](#maximum-depth-of-binary-tree) | Read the left child twice. | A root with only a right child loses one level. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
+| [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | The arbitrary lookup can differ after leaving the subtree. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
 | [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
@@ -208,63 +209,59 @@ A search for 4 below a root of 7 can discard the entire right subtree. The prove
 
 ## Graphs
 
+The following six checks compare each public method with a [graph query](../reference/arrays-and-spans.md#graph-traversals). DotNetProve reads the compiled traversal and checks induction steps over arbitrary vertices, edges and queue states.
+
 ### Keys and Rooms
 
-[841](https://leetcode.com/problems/keys-and-rooms/) · **Composed** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
+[841](https://leetcode.com/problems/keys-and-rooms/) · **Proved** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
 
-Start with room zero marked and pending, and all other rooms locked. When a room is popped, count it as processed while inspecting its keys. `FirstKey` checks that a discovery changes just the selected mark and succeeds once. `WorkPartition` checks that the remaining count decreases exactly when a room is newly scheduled. Thus processed, pending and locked rooms still partition the building. Each push has a path from zero, obtained by extending the path to the key holder.
+`AllReachable` compares the public method with reachability from room zero on up to 1,000 rooms. The stack starts with room zero and the remaining count starts at one less than the room count. Each first visit marks a room before another key can schedule it. Even duplicate keys and cycles consume just one unit of the counter per new room.
 
-Every room is pushed at most once, so the finite stack eventually empties. If a reachable room were still locked, take the first locked room on a path from zero. Its predecessor was marked, hence processed, and its key would have unlocked that room. This contradiction proves completeness. At exhaustion `left == 0` therefore means every room is reachable.
+Every popped room contributes its entire key ring. When the stack empties, all outgoing keys from marked rooms lead to marked rooms. Following any path from zero therefore reaches only marked rooms. Every mark also has a path back through its discoveries to the initial room. The remaining count is zero exactly when all rooms are reachable.
 
 ### Number of Provinces
 
-[547](https://leetcode.com/problems/number-of-provinces/) · **Composed** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
+[547](https://leetcode.com/problems/number-of-provinces/) · **Proved** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
 
-Start a flood only at an unmarked city. The seed is marked before it is pushed. Every pop scans its complete matrix row. `FrontierEdge` checks the old and new marks and `FloodClosure` checks that every neighbor is included without crossing components. New cities are marked before insertion. Even a self-loop cannot schedule a duplicate. The stack empties after at most one pop per city.
+`CountComponents` compares the public method with the number of components in a symmetric zero-one matrix of up to 200 cities. A new flood starts only at an unmarked city. Every pop scans its complete row and marks each new neighbor before pushing it.
 
-On a path from the seed, a first unmarked vertex would have a marked predecessor whose row had already been scanned. Hence the flood covers its whole component. Symmetry makes these components disjoint. Before the outer scan reaches city *i*, exactly those components whose least city is smaller than *i* have been flooded. `ComponentMinimum` checks the resulting count update. Each component contributes once, at its minimum city.
+At exhaustion the marked set is closed under edges, so the flood covers its entire component. Symmetry keeps earlier components disjoint from the current one. The outer scan increments once at the first city of each component. A diagonal entry makes no difference because that city is already marked.
 
 ### Reorder Routes to Make All Paths Lead to the City Zero
 
-[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Composed** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
+[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Proved** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
 
-Both adjacency entries for a road store the same original source. Root the undirected tree at city zero. When a city is popped with its parent, each other neighbor lies in a different child subtree. Otherwise the edges back to the root would form a cycle. The root's parent sentinel cannot equal a city. Induction on depth now gives exactly one push per city, with its unique parent. Connectivity ensures no city is omitted.
+`MinimumReversals` checks a tree of up to 50,000 cities rooted at zero. Each directed road contributes two adjacency entries. The original direction has cost one and the reverse has cost zero. The stack stores each city with its parent, so the return edge is skipped. In a tree each other neighbor is a child with a unique route to the root.
 
-`EdgeAccounting` checks the two scans of one road. The parent scan charges its forced cost and the return scan adds nothing. `ForcedDirection` checks that a charge of one means the source must switch to the child. Cutting the road separates the child subtree from zero, so every feasible solution needs that direction. Orienting all edges accordingly lets every city follow parent links to zero. The total is therefore achievable and necessary, with at most 49,999 charges.
+Cutting a road separates the child from zero. Every feasible orientation must point across this cut toward the parent. The checker compares each stored cost with that forced reversal and bounds the accumulated total by the number of edges processed. Following the resulting parent links reaches zero, so the cost is achievable as well as necessary.
 
 ### Evaluate Division
 
-[399](https://leetcode.com/problems/evaluate-division/) · **Composed** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
+[399](https://leetcode.com/problems/evaluate-division/) · **Proved** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
 
-`MissingBeforeIdentity` checks the order of the two initial decisions. Each equation installs both endpoints, with the numerator and denominator exchanged for the reverse direction. Start a known distinct query with ratio 1 at its source. If a queue entry represents source divided by *u*, extending it by *u* divided by *v* gives source divided by *v*. The intermediate variable cancels. Consistent equations give the same mathematical answer along every path.
+`PathRatios` checks the public answer array for up to 20 consistent equations and 20 queries. The graph contains both directions of every equation, with numerator and denominator swapped for the reverse. An unknown source leaves the answer at −1, even for a self-query. A known source starts at 1/1. Extending the path to *u* by the ratio *u/v* gives the source divided by *v*. Consistency makes the first such path sufficient. A destination outside the reached set keeps its −1.
 
-`FirstPath` checks that the visited set accepts exactly new endpoints and preserves all other memberships. Each accepted endpoint either answers the query or enters the queue. With at most 40 names, the queue terminates. If the destination were reachable after exhaustion, the first unseen vertex on a path would have been found while scanning its predecessor. This proves the −1 case as well.
+**Rounding the path product.** Interpret each positive binary64 value at most 20 as its exact stored value. Shifting by 52 minus its base-two exponent gives an integer in [2⁵², 2⁵³). The shift lies between 48 and 1,126, including subnormals. The implementation multiplies exact `BigInteger` fractions. A simple path uses at most 20 edges, so neither integer needs more than 22,541 bits.
 
-**Rounding the path product.** Interpret each positive binary64 input as its exact stored value. For value *v* at most 20, shifting by 52 minus its base-two exponent gives an exact integer in [2⁵², 2⁵³). Use that integer over the corresponding power of two. The shift is between 48 and 1,126, including subnormals. Products use `BigInteger`, so no reciprocal or intermediate product rounds. A simple path uses at most 20 edges. Both integer bit lengths are at most 22,521, inside the exponent bounds of `BinaryRounding`.
-
-The difference of the bit lengths gives the floor exponent of the quotient or one more. Comparing the integers after aligning them corrects that one-bit ambiguity. `BinaryRounding` checks the spacing exponent and tie rule. Divide in units of that spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Twice the remainder compared with the divisor distinguishes below, at and above half a unit. At equality choose the even integer. The rounded significand is at most 2⁵³, so its conversion to double is exact. Scaling by the unit produces the nearest binary64 result, including zero or positive infinity at the range limits. This argument relies on the .NET integer and floating-point operations. Independently rounded, inconsistent cycles only have a guarantee for the path chosen. The tests include equal tiny ratios whose reciprocals would overflow before cancellation.
+The checker follows the alignment, division and tie branches in the rounding helper. Comparing the aligned integers corrects the exponent estimate from the two bit lengths. Divide in units of the resulting spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Compare twice the remainder with the divisor and choose the even integer on ties. The rounded significand is at most 2⁵³, so its conversion to double is exact. Final scaling can produce zero or positive infinity. This proof assumes the [framework arithmetic and graph contracts](../reference/arrays-and-spans.md#graph-traversals). Independently rounded equations with inconsistent cycles fall outside the guarantee.
 
 ## Grid searches
 
 ### Nearest Exit from Entrance in Maze
 
-[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Composed** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
+[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Proved** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
 
-Start at the open entrance with distance zero. For each removed cell try exactly the four cells obtained by adding or subtracting one from one coordinate. The row check precedes indexing. `OpenOnce` checks the column bounds, wall test, and the mark update at an arbitrary position. Each row owns a separate mark array. Only a new open cell is enqueued, and each entry has a concrete path by extending its parent's path.
+`ShortestExit` checks a rectangular maze of up to 100 by 100 cells. The queue starts at the open entrance with distance zero. Each pop checks exactly the four orthogonal neighbors. Bounds checks guard each read and a flat mark array records each open cell at most once.
 
-At a pop of distance *d*, the remaining FIFO entries have distance *d* or *d* + 1 in that order. `ShortestLayer` checks that appending *d* + 1 preserves the order and beats or ties any other still-pending predecessor. A shorter route would have reached a predecessor in an earlier layer. Induction from the entrance shows the recorded distances are shortest. A simple path has at most 9,999 moves.
-
-`BoundaryAfterMove` excludes the entrance and recognizes each other border cell. The first accepted pop is consequently a nearest exit. If the queue empties, a first unseen cell on any open path would have been discovered by its predecessor, so no reachable exit remains.
+With head distance *d*, the remaining entries have distance *d* or *d* + 1 in order. A new neighbor has a path of length *d* + 1. A shorter path would have reached a predecessor in an earlier layer. The prover checks this layer step, the first-match update and the actual boundary predicate. Distance zero excludes the entrance. Exhaustion without a match gives −1.
 
 ### Rotting Oranges
 
-[994](https://leetcode.com/problems/rotting-oranges/) · **Composed** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
+[994](https://leetcode.com/problems/rotting-oranges/) · **Proved** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
 
-The initial scan counts each fresh cell and enqueues every rotten cell once at time zero. A wave can cross exactly one horizontal or vertical edge per minute. Each pop tries those four neighbors after bounds checks. `InfectOnce` checks the fresh-to-rotten transition, preservation of other positions and rejection of a second attempt. Immediate marking prevents two simultaneous sources from scheduling the same fruit.
+`InfectionTime` compares the public return value with the cover time of the initial grid. The grid has at most 10 rows and 10 columns, with independent row arrays because the spread writes in place. The initial scan counts every fresh cell and enqueues every rotten cell at time zero.
 
-The queue initially has only time zero. With head time *t*, every later entry has time *t* or *t* + 1. `EarliestMinute` checks the new tail at *t* + 1. No pending parent could offer an earlier time, and any parent from an earlier minute already tried this neighbor. Induction on the waves gives the earliest infection time for each reached cell. At most 100 cells enter the queue.
-
-`RemainingFruit` checks conservation of the initial count and the final decision. Successful times never decrease, so assigning the last one keeps their maximum, initially zero. At exhaustion every path from an initial source through fresh cells has been explored. Otherwise the first unreached cell on that path would have been infected by its predecessor. A positive remaining count means completion is impossible. With none left, the maximum time is both necessary and sufficient.
+Each first infection sets the target to 2 before enqueueing it and removes one unit from the fresh count. Two simultaneous sources cannot schedule the same fruit twice. FIFO order gives the earliest infection time for every reached target. At exhaustion the last time is the maximum, initially zero. A positive remaining count means some target was unreachable and the method must return −1. The runtime tests also compare the final grids.
 
 ## Selection and priority queues
 

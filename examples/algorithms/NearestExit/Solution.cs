@@ -1,45 +1,36 @@
 /// <summary>LeetCode 1926. Breadth-first search reaches each open cell at its shortest distance.</summary>
 public class Solution
 {
-    /// <summary>A first discovery crosses one edge from the current FIFO layer.</summary>
-    internal static int Arrival(int layer) =>
-        layer + 1;
+    private static bool Exit(int row, int col, int rows, int cols, int distance) =>
+        distance > 0 && (row == 0 || row == rows - 1 || col == 0 || col == cols - 1);
 
-    /// <summary>A boundary cell qualifies only after at least one move.</summary>
-    internal static bool Exit(int r, int c, int rows, int cols, int distance) =>
-        distance > 0 && (r == 0 || r == rows - 1 || c == 0 || c == cols - 1);
-
-    /// <summary>Only the first approach to an open cell can schedule it.</summary>
-    internal static bool Mark(char[] row, bool[] seen, int column)
-    {
-        if (column < 0 || column >= row.Length || row[column] != '.' || seen[column]) return false;
-        seen[column] = true;
-        return true;
-    }
-
-    /// <summary>Mark cells when enqueuing them. One cell can be reached from several parents.</summary>
     public int NearestExit(char[][] maze, int[] entrance)
     {
         int rows = maze.Length, cols = maze[0].Length;
+        var seen = new bool[rows * cols];
         var work = new Queue<(int, int, int)>();
-        var seen = new bool[rows][];
-        for (int i = 0; i < rows; ++i) seen[i] = new bool[cols];
-        void Visit(int r, int c, int distance)
+        (int, int)[] moves = { (-1, 0), (1, 0), (0, -1), (0, 1) };
+        int answer = -1;
+        int startRow = entrance[0], startCol = entrance[1];
+        seen[startRow * cols + startCol] = true;
+        work.Enqueue((startRow, startCol, 0));
+
+        while (work.Count > 0)
         {
-            if (r < 0 || r >= rows || !Mark(maze[r], seen[r], c)) return;
-            work.Enqueue((r, c, distance));
+            var (r, c, d) = work.Dequeue();
+            if (answer < 0 && Exit(r, c, rows, cols, d)) answer = d;
+            for (int k = 0; k < moves.Length; k++)
+            {
+                var (dr, dc) = moves[k];
+                int y = r + dr, x = c + dc;
+                if (y >= 0 && y < rows && x >= 0 && x < cols &&
+                    maze[y][x] == '.' && !seen[y * cols + x])
+                {
+                    seen[y * cols + x] = true;
+                    work.Enqueue((y, x, d + 1));
+                }
+            }
         }
-        Visit(entrance[0], entrance[1], 0);
-        while (work.TryDequeue(out var item))
-        {
-            var (r, c, d) = item;
-            if (Exit(r, c, rows, cols, d)) return d;
-            int next = Arrival(d);
-            Visit(r - 1, c, next);
-            Visit(r + 1, c, next);
-            Visit(r, c - 1, next);
-            Visit(r, c + 1, next);
-        }
-        return -1;
+        return answer;
     }
 }

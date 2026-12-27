@@ -1,29 +1,33 @@
 namespace LeetCode.ReorderRoutes
 
-open System
 open System.Collections.Generic
 
-/// LeetCode 1466. Root the underlying undirected tree at zero and charge outward edges.
+/// LeetCode 1466. Charge an edge once if it points from parent to child.
 type Solution() =
-    /// The edge back to the parent was already accounted for.
-    static member internal Charge(total: int, city: int, parent: int, next: int, source: int) =
-        total + (if next = parent then 0 else Solution.Cost(city, source))
-
-    /// A reversal is needed precisely when the original source is the parent.
-    static member internal Cost(parent: int, source: int) = if parent = source then 1 else 0
-
-    /// Keep the original source even on the reverse entry of an adjacency list.
     member _.MinReorder(n: int, connections: int[][]) =
-        let graph = Array.init n (fun _ -> ResizeArray<int * int>())
-        for road in connections do
-            graph[road[0]].Add((road[1], road[0]))
-            graph[road[1]].Add((road[0], road[0]))
-        let work = Stack<int * int>()
-        work.Push((0, -1))
+        let graph = Array.zeroCreate<ResizeArray<struct (int * int)>> n
+        let mutable i = 0
+        while i < n do
+            graph[i] <- ResizeArray()
+            i <- i + 1
+        let mutable e = 0
+        while e < connections.Length do
+            let edge = connections[e]
+            graph[edge[0]].Add(struct (edge[1], 1))
+            graph[edge[1]].Add(struct (edge[0], 0))
+            e <- e + 1
+
+        let work = Stack<struct (int * int)>()
+        work.Push(struct (0, -1))
         let mutable total = 0
         while work.Count > 0 do
-            let city, parent = work.Pop()
-            for next, source in graph[city] do
-                total <- Solution.Charge(total, city, parent, next, source)
-                if next <> parent then work.Push((next, city))
+            let struct (city, parent) = work.Pop()
+            let roads = graph[city]
+            let mutable j = 0
+            while j < roads.Count do
+                let struct (next, cost) = roads[j]
+                if next <> parent then
+                    total <- total + cost
+                    work.Push(struct (next, city))
+                j <- j + 1
         total

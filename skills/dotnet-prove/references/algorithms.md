@@ -598,3 +598,22 @@ For flat visited storage use `new bool[rows * cols]` with the same
 `row * cols + column` indexing for every read and write.
 Grid markers throw at runtime. A skipped traversal or failed induction
 leaves the count unresolved.
+
+### Graph reachability and shortest paths
+
+For [graph traversals](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#graph-traversals)
+use an optimized C# or F# Boolean spec with a single domain assumption.
+Compare the public call on a fresh stateless receiver directly with the query.
+Choose limits from the real input contract and verify the shape in the guide.
+
+- Pair `AdjacencyLists` with `ReachesAll` from zero, `UndirectedMatrix`
+  with `ComponentCount`, or `OrientedTree` with `ReversalsToRoot` at zero.
+- Pair `Maze` with `NearestBoundary` for the nearest exit excluding the entrance.
+  For `SourceGrid` use independent rows and compare `CoverTime(grid)` on the
+  left with the in-place spread on the right. Check final contents separately.
+- Use `RatioNetwork` and `RatioAnswers` only for consistent exact stored ratios,
+  with reciprocal edges, exact fraction products and one final rounding.
+
+Inspect the verdict for each width. A missing direction or wrong pushed
+vertex can cause a traversal skip. Report that as unresolved. Check a
+deliberately wrong distance or counter for a concrete refutation.

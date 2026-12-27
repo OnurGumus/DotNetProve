@@ -115,7 +115,7 @@ sealed partial class Proof
     // scan of an immutable displacement array. Consume every instruction,
     // including the skip destinations and the four back edges. A local
     // cannot double as a cursor, the counter or a reference to the queue.
-    sealed class FloodReader(Proof proof, Frame frame, List<Instruction> code, int input)
+    sealed partial class FloodReader(Proof proof, Frame frame, List<Instruction> code, int input, string kind = "grid")
     {
         const string Pair = "System.ValueTuple`2<Int32,Int32>";
         const string Queue = "System.Collections.Generic.Queue`1";
@@ -126,7 +126,7 @@ sealed partial class Proof
         Module Module => frame.Method.M;
         int pos;
         Instruction Here => pos < code.Count ? code[pos] : throw Bad("unexpected end");
-        Unsupported Bad(string why) => new($"unsupported grid traversal at IL_{(pos < code.Count ? code[pos].Pc : code[^1].End):x4}: {why}");
+        Unsupported Bad(string why) => new($"unsupported {kind} traversal at IL_{(pos < code.Count ? code[pos].Pc : code[^1].End):x4}: {why}");
         Instruction Take()
         {
             var x = Here;
@@ -155,12 +155,12 @@ sealed partial class Proof
         }
         void Input()
         {
-            if (Here.Argument != input) throw Bad("expected grid input");
+            if (Here.Argument != input) throw Bad($"expected {kind} input");
             pos++;
         }
         int Bind()
         {
-            if (!Here.StoresLocal || !bindings.Add(Here.Local)) throw Bad("reused grid local");
+            if (!Here.StoresLocal || !bindings.Add(Here.Local)) throw Bad($"reused {kind} local");
             return Take().Local;
         }
         int Jump(ILOpCode full, ILOpCode compact)

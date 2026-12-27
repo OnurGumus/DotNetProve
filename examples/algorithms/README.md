@@ -38,12 +38,12 @@ Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py -
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run
-`python3 -B examples/algorithms/check-steps.py` to exercise the 16 composed
-and two exhaustive examples with one deliberate fault each. This changes
-only temporary copies of the solutions. The named check must refute the
-fault in C# and F# at both widths. A skip, timeout or missing width fails
-the run. These checks target the verified steps. A change to the surrounding
-loop still requires reviewing its induction argument.
+`python3 -B examples/algorithms/check-steps.py` to exercise the ten composed,
+two exhaustive and six graph examples. The script edits temporary copies.
+It requires concrete refutations of the deliberate calculation faults in
+both languages at both widths, including two different ratio errors.
+Six further changes break the supported traversal shapes. Those cases
+must give explicit traversal skips. A missing verdict or timeout fails the run.
 
 ## F# LeetCode examples
 

@@ -377,6 +377,54 @@ static class Prove
     public static int MaxWindowCount(string text, int width, string characters) =>
         Max(Count(Windows(text, width), characters));
 
+    /// <summary>Nonempty rectangular grid of '.' and '+' with a two-index entrance on an open cell.</summary>
+    public static bool Maze(char[][] grid, int[] entrance, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for Maze");
+
+    /// <summary>Fewest orthogonal steps on open cells to a different boundary cell, or -1 if unreachable.</summary>
+    public static int NearestBoundary(char[][] grid, int[] entrance) =>
+        throw new NotSupportedException("Proof marker for NearestBoundary");
+
+    /// <summary>Nonempty rectangular grid of distinct row arrays with obstacles (0), targets (1) and sources (2).</summary>
+    public static bool SourceGrid(int[][] grid, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for SourceGrid");
+
+    /// <summary>Maximum distance to a nearest source across targets, zero for no targets and -1 for unreachable targets.</summary>
+    public static int CoverTime(int[][] grid) =>
+        throw new NotSupportedException("Proof marker for CoverTime");
+
+    /// <summary>Pairs of vertex indices orienting a tree on one to maxVertices vertices.</summary>
+    public static bool OrientedTree(int vertices, int[][] edges, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for OrientedTree");
+
+    /// <summary>Minimum number of edge reversals allowing all vertices to reach the root.</summary>
+    public static int ReversalsToRoot(int vertices, int[][] edges, int root) =>
+        throw new NotSupportedException("Proof marker for ReversalsToRoot");
+
+    /// <summary>One to twenty consistent equations with finite positive values at most twenty, and one to twenty queries. Each pair contains two nonnull names.</summary>
+    public static bool RatioNetwork(System.Collections.Generic.IList<System.Collections.Generic.IList<string>> edges, double[] values, System.Collections.Generic.IList<System.Collections.Generic.IList<string>> queries) =>
+        throw new NotSupportedException("Proof marker for RatioNetwork");
+
+    /// <summary>Nearest binary64 ratio for each query, or -1 for a missing name or a disconnected pair.</summary>
+    public static bool RatioAnswers(System.Collections.Generic.IList<System.Collections.Generic.IList<string>> edges, double[] values, System.Collections.Generic.IList<System.Collections.Generic.IList<string>> queries, double[] answers) =>
+        throw new NotSupportedException("Proof marker for RatioAnswers");
+
+    /// <summary>One to maxVertices stable lists, indexed from zero, containing only valid vertex indices.</summary>
+    public static bool AdjacencyLists(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> edges, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for AdjacencyLists");
+
+    /// <summary>Every vertex is reachable by a directed path from source, including paths of length zero.</summary>
+    public static bool ReachesAll(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> edges, int source) =>
+        throw new NotSupportedException("Proof marker for ReachesAll");
+
+    /// <summary>A symmetric square zero-one matrix with one to maxVertices rows. Self-loops are optional.</summary>
+    public static bool UndirectedMatrix(int[][] edges, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for UndirectedMatrix");
+
+    /// <summary>Number of connected components, including isolated vertices, in an undirected graph.</summary>
+    public static int ComponentCount(int[][] edges) =>
+        throw new NotSupportedException("Proof marker for ComponentCount");
+
     /// <summary>Nonempty rectangular rows of '0' and '1' within the given positive dimension limits.</summary>
     public static bool BinaryGrid(char[][] grid, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for binary grids");

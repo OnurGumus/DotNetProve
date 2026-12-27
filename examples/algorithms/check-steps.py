@@ -1,4 +1,4 @@
-"""Check that the 18 composed and exhaustive examples reject specific faults.
+"""Check that 18 LeetCode examples reject specific faults.
 
 Run check.py on the originals first. Each substitution touches Solution only.
 C# and F# share a substitution unless the final two strings specify an F# edit.
@@ -22,16 +22,12 @@ faults = [
      'isQ then 2', 'isQ then 1'),
     ('RightSideView', 'LevelBoundary', 'i + 1', 'i + 2'),
     ('MaxLevelSum', 'LevelTotal', 'sum + value', 'sum - value'),
-    ('KeysAndRooms', 'WorkPartition', 'left - 1', 'left - 2'),
-    ('Provinces', 'ComponentMinimum', 'marked ? 0', 'marked ? 1',
-     'marked then 0', 'marked then 1'),
-    ('ReorderRoutes', 'EdgeAccounting', 'next == parent ? 0', 'next == parent ? 1',
-     'next = parent then 0', 'next = parent then 1'),
-    ('EvaluateDivision', 'BinaryRounding', 'comparison > 0', 'comparison >= 0'),
-    ('NearestExit', 'OpenOnce', "row[column] != '.'", "row[column] == '.'",
-     "row[column] <> '.'", "row[column] = '.'"),
-    ('RottingOranges', 'RemainingFruit', 'fresh == 0 ? minutes', 'fresh == 0 ? 0',
-     'fresh = 0 then minutes', 'fresh = 0 then 0'),
+    ('KeysAndRooms', 'AllReachable', 'left--', 'left -= 2', 'left - 1', 'left - 2'),
+    ('Provinces', 'CountComponents', 'groups++', 'groups += 2', 'groups + 1', 'groups + 2'),
+    ('ReorderRoutes', 'MinimumReversals', 'edge[1], 1', 'edge[1], 0'),
+    ('EvaluateDivision', 'PathRatios', 'edge[0], den, num', 'edge[0], num, den'),
+    ('NearestExit', 'ShortestExit', 'd + 1', 'd + 2'),
+    ('RottingOranges', 'InfectionTime', 'd + 1', 'd + 2'),
     ('MaxScore', 'ThresholdRecord', 'sum * threshold', 'sum + threshold',
      'sum * int64 threshold', 'sum + int64 threshold'),
     ('TotalCost', 'DisjointWindows', 'lo > hi', 'lo >= hi'),
@@ -41,7 +37,22 @@ faults = [
 ]
 
 
-def prepare(work):
+# These changes invalidate the traversal shape. Require an explicit skip
+# from the traversal reader, never a proof or a fabricated counterexample.
+unsupported = [
+    ('KeysAndRooms', 'AllReachable', 'work.Push(key)', 'work.Push(i)', 'work.Push key', 'work.Push i'),
+    ('Provinces', 'CountComponents', 'isConnected[city][j]', 'isConnected[city][city]'),
+    ('ReorderRoutes', 'MinimumReversals', '(next, city)', '(next, parent)'),
+    ('EvaluateDivision', 'PathRatios', 'a * num', 'a * den'),
+    ('NearestExit', 'ShortestExit', '(0, -1)', '(0, 1)'),
+    ('RottingOranges', 'InfectionTime', 'grid[y][x] = 2', 'grid[y][x] = 1',
+     'grid[y][x] <- 2', 'grid[y][x] <- 1'),
+]
+
+rounding = [('EvaluateDivision', 'PathRatios', 'comparison > 0', 'comparison >= 0')]
+
+
+def prepare(work, cases):
     folder = work / 'examples/algorithms'
     folder.mkdir(parents=True)
     (work / 'annotations').mkdir()
@@ -51,7 +62,7 @@ def prepare(work):
         shutil.copy(here / file, folder)
     (folder / 'FSharp').mkdir()
     shutil.copy(here / 'FSharp/LeetCode.fsproj', folder / 'FSharp')
-    for name, _, old, new, *fs in faults:
+    for name, _, old, new, *fs in cases:
         project = folder / name
         project.mkdir()
         shutil.copy(here / name / f'{name}.csproj', project)
@@ -65,25 +76,32 @@ def prepare(work):
     return folder
 
 
-def require_refutation(assembly, method):
+def require_verdict(assembly, method, expected):
     result = subprocess.run(['dotnet', tool, assembly, '--only', method, '--widths', '32,64',
                              '--z3', os.getenv('Z3', 'z3'), '--report', 'json'],
                             stdout=subprocess.PIPE, text=True)
     report = json.loads(result.stdout)
     checks = report['checks']
     if (report.get('error') or sorted(c['width'] for c in checks) != [32, 64] or
-            any(c['method'] != method or c['status'] != 'refuted' or c['diagnostics'] or
+            any(c['method'] != method or c['status'] != expected or c['diagnostics'] or
+                (expected == 'skipped' and 'traversal at IL_' not in c['message']) or
                 c['expectedFailure'] for c in checks)):
-        raise SystemExit(f'{assembly.stem} failed to refute {method}\n{result.stdout}')
-    print(f'{assembly.stem} refuted {method} at 32 and 64 bits', flush=True)
+        raise SystemExit(f'{assembly.stem} expected {expected} for {method}\n{result.stdout}')
+    print(f'{assembly.stem} {expected} {method} at 32 and 64 bits', flush=True)
+
+
+def check_cases(cases, expected):
+    with tempfile.TemporaryDirectory(prefix='prove-steps-') as tmp:
+        folder = prepare(Path(tmp), cases)
+        build(folder / 'FSharp', 'Proof')
+        for name, method, *_ in cases:
+            build(folder / name, 'Proof')
+            require_verdict(folder / name / f'bin/Proof/net10.0/{name}.dll', method, expected)
+            require_verdict(folder / 'FSharp/bin/Proof/net10.0/LeetCode.dll', method, expected)
 
 
 if __name__ == '__main__':
     build(root / 'src/DotNetProve', 'Release')
-    with tempfile.TemporaryDirectory(prefix='prove-steps-') as tmp:
-        folder = prepare(Path(tmp))
-        build(folder / 'FSharp', 'Proof')
-        for name, method, *_ in faults:
-            build(folder / name, 'Proof')
-            require_refutation(folder / name / f'bin/Proof/net10.0/{name}.dll', method)
-            require_refutation(folder / 'FSharp/bin/Proof/net10.0/LeetCode.dll', method)
+    check_cases(faults, 'refuted')
+    check_cases(rounding, 'refuted')
+    check_cases(unsupported, 'skipped')

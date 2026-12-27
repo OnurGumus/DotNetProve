@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**57 proved · 16 composed · 2 exhaustive · 75 paired solutions**
+**63 proved · 10 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -121,17 +121,17 @@ and the runtime tests cover the public wrappers.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Composed](proof-steps.md#keys-and-rooms) |
-| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Composed](proof-steps.md#number-of-provinces) |
-| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Composed](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
-| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Composed](proof-steps.md#evaluate-division) |
+| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Proved](proof-steps.md#keys-and-rooms) |
+| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Proved](proof-steps.md#number-of-provinces) |
+| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Proved](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
+| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Proved](proof-steps.md#evaluate-division) |
 
 ## Graphs - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | [Composed](proof-steps.md#nearest-exit-from-entrance-in-maze) |
-| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | [Composed](proof-steps.md#rotting-oranges) |
+| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | [Proved](proof-steps.md#nearest-exit-from-entrance-in-maze) |
+| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | [Proved](proof-steps.md#rotting-oranges) |
 
 ## Heap / Priority Queue
 
