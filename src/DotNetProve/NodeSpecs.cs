@@ -43,7 +43,8 @@ sealed partial class Proof
     // abstract references into the flat memory model or vice versa.
     bool TryNodeSpec(MethodRef spec, string node, string? secondType, int arity, bool standalone)
     {
-        bool moving = arity == 4, addedChild = arity == 3;
+        bool targets = arity == 3 && secondType == node;
+        bool moving = arity == 4, addedChild = arity == 3 && !targets;
         var m = spec.M;
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -81,8 +82,8 @@ sealed partial class Proof
         if ((moving || start == 2) && right != null) return false;
         bool tree = right != null;
         bool hasIndexOrKey = secondType == "Int32";
-        bool pair = secondType != null && !hasIndexOrKey;
-        if (addedChild && tree) return false;
+        bool pair = secondType != null && !hasIndexOrKey && !targets;
+        if (addedChild && tree || targets && !tree) return false;
         string marker = tree ? TreeMarker : AcyclicMarker;
         bool many = tree && opCode is >= (byte)Ldc_i4_1 and <= (byte)Ldc_i4_8 &&
             il.RemainingBytes >= 5 && il.ReadByte() == (byte)Newarr;
@@ -148,6 +149,9 @@ sealed partial class Proof
         }
         bool negate = predicate && Negation();
         if (!predicate) Assume();
+        if (tree && !collection && !many && capture == null && (arity == 1 || keyed || targets) &&
+            TryTreeTraversal(spec, code, pos, node, links, arity)) return true;
+        if (targets) throw BadNodeSpec();
         bool separate = false;
         if (moving)
         {
@@ -414,23 +418,9 @@ sealed partial class Proof
         else if (claim is NodeEquality(ChainLookup lhsIndex, NodeResult)) lookup = lhsIndex;
         else if (traversal == null) throw BadNodeSpec();
 
-        if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != method.M)
-            throw new Unsupported("node and transformation must be in the same assembly");
-        var td = nm.R.GetTypeDefinition(nh);
-        if (td.BaseType.IsNil || nm.TypeName(td.BaseType) != "System.Object" ||
-            (td.Attributes & (TypeAttributes.ExplicitLayout | TypeAttributes.Abstract)) != 0 ||
-            td.GetGenericParameters().Count != 0 || InvariantOf(node) != null ||
-            td.GetMethods().Any(h => nm.R.GetString(nm.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
-            throw new Unsupported("unsupported node class layout or invariants");
-        int FieldToken(string name)
-        {
-            var links = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == name).ToArray();
-            if (links is not [var field] || nm.FieldNullness(field) == 1 ||
-                nm.R.GetFieldDefinition(field).Attributes.HasFlag(FieldAttributes.Static) ||
-                nm.R.GetFieldDefinition(field).DecodeSignature(new TypeText(nm), null) != node)
-                throw new Unsupported("expected a nullable instance link to the same node type");
-            return MetadataTokens.GetToken(field);
-        }
+        var nm = method.M;
+        var td = NodeLayout(node, nm);
+        int FieldToken(string name) => NodeLink(nm, td, node, name);
         if (collection)
         {
             var fields = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == link).ToArray();
@@ -493,6 +483,29 @@ sealed partial class Proof
         else if (lookup != null) program.VerifyLookup(lookup);
         else program.VerifyTree(links.Select(FieldToken).ToArray(), order!);
         return true;
+    }
+
+    TypeDefinition NodeLayout(string node, Module module)
+    {
+        if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != module)
+            throw new Unsupported("node and transformation must be in the same assembly");
+        var td = nm.R.GetTypeDefinition(nh);
+        if (td.BaseType.IsNil || nm.TypeName(td.BaseType) != "System.Object" ||
+            (td.Attributes & (TypeAttributes.ExplicitLayout | TypeAttributes.Abstract)) != 0 ||
+            td.GetGenericParameters().Count != 0 || InvariantOf(node) != null ||
+            td.GetMethods().Any(h => nm.R.GetString(nm.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
+            throw new Unsupported("unsupported node class layout or invariants");
+        return td;
+    }
+
+    static int NodeLink(Module nm, TypeDefinition td, string node, string name)
+    {
+        var links = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == name).ToArray();
+        if (links is not [var field] || nm.FieldNullness(field) == 1 ||
+            nm.R.GetFieldDefinition(field).Attributes.HasFlag(FieldAttributes.Static) ||
+            nm.R.GetFieldDefinition(field).DecodeSignature(new TypeText(nm), null) != node)
+            throw new Unsupported("expected a nullable instance link to the same node type");
+        return MetadataTokens.GetToken(field);
     }
 
     void RequireEmptyConstructor(MethodRef ctor)

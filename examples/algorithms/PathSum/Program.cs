@@ -34,4 +34,12 @@ for (int n = 1; n <= 160; ++n)
 TreeNode? chain = null;
 for (int i = 0; i < 1000; i++) chain = new TreeNode(1000000000, chain);
 if (solution.PathSum(chain, 0) != 0 || solution.PathSum(null, 0) != 0) throw new Exception();
+// A sibling must not inherit the left child's zero prefix.
+if (solution.PathSum(new TreeNode(0, new TreeNode(0), new TreeNode(0)), 0) != 5)
+    throw new Exception("Prefix escaped into the sibling");
+TreeNode? zeros = null;
+for (int i = 0; i < 1000; i++) zeros = new TreeNode(0, null, zeros);
+if (solution.PathSum(zeros, 0) != 500500) throw new Exception("Repeated zero prefixes");
+if (solution.PathSum(new TreeNode(int.MinValue, new TreeNode(int.MinValue)), 0) != 0)
+    throw new Exception("Narrow prefix");
 Console.WriteLine("Path Sum III passed.");

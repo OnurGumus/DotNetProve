@@ -32,4 +32,8 @@ for (int n = 1; n <= 160; ++n)
         throw new Exception();
 }
 if (solution.RightSideView(null).Count != 0) throw new Exception();
+// The right subtree ends before the deepest visible level.
+var sparse = new TreeNode(1, new TreeNode(2, null, new TreeNode(4)), new TreeNode(3));
+if (!solution.RightSideView(sparse).SequenceEqual(new[] { 1, 3, 4 }))
+    throw new Exception("Missed the last node at a sparse level");
 Console.WriteLine("Binary Tree Right Side View passed.");

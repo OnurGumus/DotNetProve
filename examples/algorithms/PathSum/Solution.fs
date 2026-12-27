@@ -14,30 +14,19 @@ type TreeNode =
 
 /// LeetCode 437. Subtract a prefix to isolate a downward path ending here.
 type Solution() =
-    /// A previous prefix contributes when removing it leaves exactly the target.
-    static member internal Required(prefix: int64, target: int) = prefix - int64 target
+    /// On entry, counts records prefixes ending strictly above this node.
+    static member private Visit(node: TreeNode, before: int64, target: int, counts: Dictionary<int64, int>) =
+        if Object.ReferenceEquals(node, null) then 0
+        else
+            let prefix = before + int64 node.``val``
+            let mutable total = counts.GetValueOrDefault(prefix - int64 target, 0)
+            counts[prefix] <- counts.GetValueOrDefault(prefix, 0) + 1
+            total <- total + Solution.Visit(node.left, prefix, target, counts)
+            total <- total + Solution.Visit(node.right, prefix, target, counts)
+            counts[prefix] <- counts[prefix] - 1
+            total
 
-    static member internal Occurrences(counts: Dictionary<int64, int>, key: int64) =
-        let mutable value = 0
-        if counts.TryGetValue(key, &value) then value else 0
-
-    static member internal Enter(counts: Dictionary<int64, int>, prefix: int64) =
-        counts[prefix] <- Solution.Occurrences(counts, prefix) + 1
-
-    static member internal Leave(counts: Dictionary<int64, int>, prefix: int64) =
-        counts[prefix] <- counts[prefix] - 1
-
-    /// Seed the empty prefix for paths starting at the root. Undo each insertion on return.
     member _.PathSum(root: TreeNode, targetSum: int) =
-        let frequency = Dictionary<int64, int>()
-        frequency[0L] <- 1
-        let rec visit (node: TreeNode) before =
-            if isNull node then 0
-            else
-                let prefix = before + int64 node.``val``
-                let count = Solution.Occurrences(frequency, Solution.Required(prefix, targetSum))
-                Solution.Enter(frequency, prefix)
-                let total = count + visit node.left prefix + visit node.right prefix
-                Solution.Leave(frequency, prefix)
-                total
-        visit root 0L
+        let counts = Dictionary<int64, int>()
+        counts[0L] <- 1
+        Solution.Visit(root, 0L, targetSum, counts)

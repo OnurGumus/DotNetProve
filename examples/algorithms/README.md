@@ -22,7 +22,7 @@ dotnet build examples/algorithms/TwoSum -c Proof
 dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/TwoSum/bin/Proof/net10.0/TwoSum.dll --widths 32,64
 ```
 
-The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
+The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, graphs, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
 
 ## LeetCode examples
 
@@ -38,11 +38,11 @@ Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py -
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run
-`python3 -B examples/algorithms/check-steps.py` to exercise the ten composed,
-two exhaustive and six graph examples. The script edits temporary copies.
+`python3 -B examples/algorithms/check-steps.py` to exercise the six composed,
+two exhaustive, four tree and six graph examples. The script edits temporary copies.
 It requires concrete refutations of the deliberate calculation faults in
-both languages at both widths, including two different ratio errors.
-Six further changes break the supported traversal shapes. Those cases
+both languages at both widths, including ratio rounding and tied level sums.
+Ten further changes break the supported traversal shapes. Those cases
 must give explicit traversal skips. A missing verdict or timeout fails the run.
 
 ## F# LeetCode examples

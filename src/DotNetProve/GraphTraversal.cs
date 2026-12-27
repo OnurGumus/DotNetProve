@@ -86,10 +86,10 @@ sealed partial class Proof
         }
         if ((!network && Take().Code != Ceq) || Take().Code != Ret || pos != ops.Count) throw Bad();
 
-        var method = GraphReceiver(Resolve(create), Resolve(invoke), parameters, lists ? "Boolean" : network ? "Double[]" : "Int32");
+        var method = StatelessReceiver(Resolve(create), Resolve(invoke), parameters, lists ? "Boolean" : network ? "Double[]" : "Int32");
         var traversal = new Frame { Method = method, Il = method.M.Pe.GetMethodBody(
             method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader() };
-        var reader = new FloodReader(this, traversal, NodeBody(method), 1, "graph");
+        var reader = new TraversalReader(this, traversal, NodeBody(method), 1, "graph");
         if (network) ProveRatios(method, reader.ReadNetwork());
         else if (tree) ProveDirections(method, limit, reader.ReadDirections());
         else if (grid) ProveDistances(method, limit, columns, reader.ReadDistances(domain.Key == MazeDomain));
@@ -97,38 +97,10 @@ sealed partial class Proof
         return true;
     }
 
-    MethodRef GraphReceiver(Callee create, Callee call, ImmutableArray<string> parameters, string result)
-    {
-        if (create is not { Def: { } ctor, HasThis: true, TypeArgs: [], MethodArgs: [] } ||
-            !IsCtor(ctor) || !create.Sig.ParameterTypes.IsEmpty ||
-            call is not { HasThis: true, Def: { } method, TypeArgs: [], MethodArgs: [] } ||
-            !call.Sig.ParameterTypes.SequenceEqual(parameters) || call.Sig.ReturnType != result ||
-            ctor.M != method.M || DeclaringType(ctor) != DeclaringType(method))
-            throw new Unsupported("expected a graph query on a fresh stateless receiver");
-        RequireEmptyConstructor(ctor);
-        var m = method.M;
-        var type = m.R.GetTypeDefinition(m.R.GetMethodDefinition(method.H).GetDeclaringType());
-        if (type.BaseType.IsNil || m.TypeName(type.BaseType) != "System.Object" ||
-            type.GetFields().Count != 0 || type.GetGenericParameters().Count != 0 ||
-            type.GetMethods().Any(h => m.R.GetString(m.R.GetMethodDefinition(h).Name) == ".cctor"))
-            throw new Unsupported("state or initialization on the graph traversal receiver");
-        Interpreted.Add(method);
-        return method;
-    }
-
     sealed record GraphPlan(int Initial, int Change, int Result, int Drain, int Exit);
 
-    sealed partial class FloodReader
+    sealed partial class TraversalReader
     {
-        void Collection(ILOpCode op, string key, string element)
-        {
-            if (Here.Code != op) throw Bad($"expected {key}, saw {Here.Code}");
-            var call = proof.world.Resolve(Module, MetadataTokens.EntityHandle(Take().Operand));
-            proof.RequireFrameworkMember(call);
-            if (!call.HasThis || call.Key != key || call.TypeArgs is not [var type] || type != element)
-                throw Bad($"expected {key} for {element}, saw {call.Key}");
-        }
-
         void Allocate(string element)
         {
             if (Here.Code == Newarr && Module.TypeName(MetadataTokens.EntityHandle(Here.Operand)) == (element.Contains('.') ? element : "System." + element))
@@ -145,18 +117,6 @@ sealed partial class Proof
                 return;
             }
             throw Bad("expected a fresh array of " + element);
-        }
-
-        // F# sometimes emits a branch to a nop on the empty arm and
-        // another branch around it. Check both destinations before joining.
-        void Join(int skip)
-        {
-            if (Here.Code is Br or Br_s)
-            {
-                int next = Take().Target;
-                Target(skip); Op(Nop); Target(next);
-            }
-            else Target(skip);
         }
 
         int SkipMarked(int marks, int index)

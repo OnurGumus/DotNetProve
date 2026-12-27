@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**63 proved · 10 composed · 2 exhaustive · 75 paired solutions**
+**67 proved · 6 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -99,16 +99,16 @@ and the runtime tests cover the public wrappers.
 | [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | [Proved](proof-steps.md#maximum-depth-of-binary-tree) |
 | [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | [Proved](proof-steps.md#leaf-similar-trees) |
 | [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | [Proved](proof-steps.md#count-good-nodes-in-binary-tree) |
-| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | [Composed](proof-steps.md#path-sum-iii) |
+| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | [Proved](proof-steps.md#path-sum-iii) |
 | [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | [Proved](proof-steps.md#longest-zigzag-path-in-a-binary-tree) |
-| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | [Composed](proof-steps.md#lowest-common-ancestor-of-a-binary-tree) |
+| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | [Proved](proof-steps.md#lowest-common-ancestor-of-a-binary-tree) |
 
 ## Binary Tree - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Composed](proof-steps.md#binary-tree-right-side-view) |
-| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Composed](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
+| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Proved](proof-steps.md#binary-tree-right-side-view) |
+| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Proved](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
 
 ## Binary Search Tree
 

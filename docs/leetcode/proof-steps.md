@@ -34,7 +34,7 @@ and leave the specification alone.
 | [Maximum Depth](#maximum-depth-of-binary-tree) | Read the left child twice. | A root with only a right child loses one level. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
 | [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
-| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | The arbitrary lookup can differ after leaving the subtree. |
+| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
 | [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
 | [Maximum Twin Sum](#maximum-twin-sum-of-a-linked-list) | Append zero instead of the current value. | The snapshot of a node holding one contains zero. |
@@ -159,13 +159,13 @@ On a path `3 → 1 → 3`, both 3s count. Pass the maximum of the current value 
 
 ### Path Sum III
 
-[437](https://leetcode.com/problems/path-sum-iii/) · **Composed** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
+[437](https://leetcode.com/problems/path-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
 
-A three-node chain of zeroes has six paths of sum zero. To keep equal sums at different depths distinct, count their occurrences. At entry to a node each dictionary lookup equals the number of matching prefixes strictly above the node, including the empty prefix seeded once at zero. An absent key and a stored zero have the same meaning.
+A three-node chain of zeroes has six paths of sum zero. To distinguish equal sums at different depths, count their occurrences. At entry to a node, each lookup counts matching prefixes strictly above the node, including the empty prefix seeded once at zero. Missing keys and stored zeroes have the same meaning.
 
-`PathDifference` checks the subtraction that identifies a matching start. Look up the required prefix before adding this node, so the empty path is excluded. `BranchScope` checks the actual dictionary updates at an arbitrary key, including the key being updated. Entering adds one occurrence of the current prefix. Leaving removes it and restores every lookup.
+`MatchingPaths` compares the public method with [the number of nonempty downward paths](../reference/linked-structures.md#levels-prefixes-and-common-ancestors). The traversal looks up the current prefix minus the target before entering the current prefix. That order excludes the empty path. The prover checks widened arithmetic, both recursive calls and restoration at an arbitrary dictionary key.
 
-Induct on the subtree. A null visit returns zero without writing. For a node, the entered table is the required input for either child. The left visit restores it by induction, so the right starts with the same table. After the right returns, leaving restores the caller's table. The three counts partition the answers by endpoint at this node, in the left subtree or in the right. With at most 1,000 nodes, prefixes have magnitude at most 10¹² and there are at most 500,500 paths. The proof assumes stack space for the tree height.
+A null child contributes zero and leaves the table alone. For a present node, the left visit restores the table by induction, so the right visit starts with the same entries. Removing this node’s occurrence then restores the caller’s table. Each matching path ends here, in the left subtree or in the right subtree. With at most 1,000 nodes there are at most 500,500 paths, attained by the all-zero chain. The check accepts any signed 32-bit values and target. It assumes stack space for the tree height.
 
 ### Longest ZigZag Path in a Binary Tree
 
@@ -177,27 +177,29 @@ For a path with directions left, left, right, the longest alternating suffix has
 
 ### Lowest Common Ancestor of a Binary Tree
 
-[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
+[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
 
-Treat a stack entry as either a request to visit a subtree or a request to finish its root. Popping a visit pushes the finish entry first, then the right visit and then the left visit for present children. By induction on subtree size, each child finishes before the parent unless a child has already returned the answer. No other visit needs that child's dictionary entry earlier. Each node produces just one visit and one finish.
+`DeepestSharedNode` checks the returned object on trees of up to 100,000 nodes. Both targets must belong to the tree and be distinct. Values may repeat. If the root is one target and its child is the other, the answer is the root.
 
-`BothTargets` checks the complete mask. `PostorderSplit` checks the individual target bits and the first complete mask when neither child returned a winner. Null children supply zero. The node comparisons test identity, and the two targets are distinct. A complete mask here means either that the targets split across the children or that the current node is a target with the other below it. In both cases no proper descendant contains both. Otherwise storing the mask gives the parent exactly the membership information it needs. The root contains both targets by hypothesis, so the unsuccessful fallback is unreachable.
+The work stack schedules each parent’s finish after both child visits. Each completed subtree leaves one mask on the second stack. A null child contributes zero. A parent pops exactly two masks and combines them with its own identity tests. Bit zero records the first target and bit one the second.
+
+The prover checks the mask helper for every legal pair of identity tests. It checks progress and the merge for arbitrary disjoint child memberships. A child containing both targets would already have ended the search. The first complete mask therefore identifies the deepest common ancestor. Both targets are present, so the search cannot exhaust the root without an answer.
 
 ### Binary Tree Right Side View
 
-[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Composed** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
+[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Proved** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
 
-At the start of a level the FIFO queue lists precisely its nodes in left-to-right order. This holds initially for a singleton root. A null root never enters the queue and yields an empty list.
+A root with two children shows the right child on level two. If only the left subtree continues, its last node on level three becomes visible. `RightmostLevels` checks the complete returned list for trees of up to 100 nodes, including the empty list for a null root.
 
-Freeze the width. After *i* removals the queue contains the remaining parents followed by the children of the first *i* parents. `LevelBoundary` checks that a pop shifts every surviving position by one, preserves which segment it belongs to, and leaves only children exactly at the visible position. Enqueuing each nonnull left child before its right sibling preserves the order within a family. FIFO preserves the order between families. Thus the next iteration begins with precisely the next level. `RightmostPosition` checks that the last parent qualifies and none to its left can qualify. The sole appended value per level gives the view. Each node enters and leaves once.
+Freeze the queue width before visiting a level. After *i* removals, the queue contains the remaining parents followed by the children of the first *i* parents. The checker tracks the position of an arbitrary surviving entry across a pop. Enqueuing each nonnull left child before its right sibling keeps the next level in order. Exactly one append occurs when the current node is the last parent. Each node enters and leaves the queue once.
 
 ### Maximum Level Sum of a Binary Tree
 
-[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
+[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
 
-The queue starts with the root. Each inner loop takes exactly the width measured before any children were added. Its first *i* pops remove the first *i* parents of that level. Appended children wait behind all remaining parents, and every child has one parent. At the frozen width the queue is therefore exactly the next level. A finite tree eventually exhausts this queue.
+With root −5 and a single child −5, both levels have equal totals and level one wins. `PeakLevel` compares the public result with the earliest maximum for nonempty trees of up to 10,000 nodes. The selected field ranges from −100,000 to 100,000.
 
-`LevelTotal` checks that each addition agrees with wide arithmetic and preserves the bound of 100,000 times the number of nodes processed. The zero initial sum and 10,000-node limit keep every real total above the initial sentinel, even if every value is negative. The counter increments before the first comparison, so the root is level one. `WinnerIndex` checks initialization and the one-based replacement rule. `EarliestPeak` compares a replacement against an arbitrary earlier contender. Strict improvement replaces the winner, while equality keeps the smaller index. Induction over completed levels yields the earliest maximum.
+The same queue argument as in [Right Side View](#binary-tree-right-side-view) separates parents from children. The running sum starts at zero and its absolute bound grows by 100,000 per addition. Even the smallest possible total exceeds the initial sentinel. The prover checks that the root wins the first comparison, the saved sum dominates every earlier contender and only a strict improvement replaces the one-based index.
 
 ### Search in a Binary Search Tree
 

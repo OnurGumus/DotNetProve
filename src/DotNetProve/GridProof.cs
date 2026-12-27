@@ -16,7 +16,7 @@ sealed partial class Proof
             frame.NoAlloc || frame.TypedThrows || _quiet != 0 || _indices.Count != 0 ||
             Instructions(frame, false) is not { } code)
             throw new Unsupported("expected an inline integer grid traversal after the component count query");
-        var plan = new FloodReader(this, frame, code, args.Length - 1).Read();
+        var plan = new TraversalReader(this, frame, code, args.Length - 1).Read();
         int start = _obligations.Count;
         var result = ProveFlood(plan, method, domain, land, entry, mem);
         domain.Induction = (start, _obligations.Count);

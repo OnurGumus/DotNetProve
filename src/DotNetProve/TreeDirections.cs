@@ -7,7 +7,7 @@ sealed partial class Proof
 {
     sealed record DirectionPlan(int Forward, int Reverse, int Drain);
 
-    sealed partial class FloodReader
+    sealed partial class TraversalReader
     {
         // Each input pair contributes exactly two entries to previously
         // distinct rows. Keep their weights independent of the edge order.

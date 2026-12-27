@@ -15,34 +15,35 @@ public class TreeNode
 /// <summary>LeetCode 236. The first completed subtree containing both targets has the lowest common ancestor at its root.</summary>
 public class Solution
 {
-    /// <summary>Encode the two distinct target identities at this node.</summary>
-    internal static int LocalMask(bool isP, bool isQ) =>
+    private static int LocalMask(bool isP, bool isQ) =>
         (isP ? 1 : 0) + (isQ ? 2 : 0);
 
-    /// <summary>Bit zero marks p and bit one marks q. A target can be the root itself.</summary>
-    internal static int Merge(int left, int right, int here) => left | right | here;
-
-    /// <summary>Delay a parent until both children finish. Compare identities even if values coincide.</summary>
+    // Each completed subtree leaves one mask. A finish frame consumes
+    // exactly two masks, including a zero for each missing child.
     public TreeNode LowestCommonAncestor(TreeNode root, TreeNode p, TreeNode q)
     {
-        var found = new Dictionary<TreeNode, int>();
-        var stack = new Stack<(TreeNode, bool)>();
-        stack.Push((root, false));
-        while (stack.TryPop(out var entry))
+        var work = new Stack<(TreeNode?, bool)>();
+        var masks = new Stack<int>();
+        work.Push((root, false));
+        TreeNode? answer = null;
+        while (answer == null && work.Count > 0)
         {
-            var (node, ready) = entry;
-            if (!ready)
+            var (node, ready) = work.Pop();
+            if (node == null) masks.Push(0);
+            else if (ready)
             {
-                stack.Push((node, true));
-                if (node.right != null) stack.Push((node.right, false));
-                if (node.left != null) stack.Push((node.left, false));
-                continue;
+                int here = LocalMask(node == p, node == q);
+                int mask = masks.Pop() | masks.Pop() | here;
+                if (mask == 3) answer = node;
+                else masks.Push(mask);
             }
-            int mask = Merge(node.left == null ? 0 : found[node.left],
-                node.right == null ? 0 : found[node.right], LocalMask(node == p, node == q));
-            if (mask == 3) return node;
-            found[node] = mask;
+            else
+            {
+                work.Push((node, true));
+                work.Push((node.right, false));
+                work.Push((node.left, false));
+            }
         }
-        throw new ArgumentException("Both targets must be present.");
+        return answer ?? throw new ArgumentException("Both targets must be present.");
     }
 }

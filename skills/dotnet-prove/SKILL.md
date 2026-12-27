@@ -9,7 +9,8 @@ description: >-
   move, stale views, business rules, decision tables, workflow histories,
   concurrency, async loops, queue counts, awaits, races, deadlocks, collections,
   algorithm proofs, loop inference, sliding windows, linked lists, trees, tries,
-  graph traversal, shortest paths, grids, C# unions, F# records, unions, active patterns, Choice, callback purity,
+  tree levels, path sums, common ancestors, graph traversal, shortest paths,
+  grids, C# unions, F# records, unions, active patterns, Choice, callback purity,
   higher-order functions, composition, partial application, list pipelines, folds,
   closures, computation expressions, FsToolkit.ErrorHandling taskResult and
   asyncResult, contract discovery and inference, equivalence, reachability, opaque
@@ -131,7 +132,7 @@ Read the reference for the task before selecting a specialized check.
 | Verify a policy, decision table or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup, exception promotion failure or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
-| Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, trees, tries, graphs or grids | [Algorithm proofs and data structures](references/algorithms.md) |
+| Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, tree traversals, tries, graphs or grids | [Algorithm proofs and data structures](references/algorithms.md) |
 | Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, dictionaries or sets, or use text, dates and IDs | [Collections and F# patterns](references/collections.md) |
 | Investigate shared state, async races or deadlocks | [ConcurrentProve and ConcurrentAsync](references/concurrency.md) |
 

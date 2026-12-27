@@ -1,79 +1,25 @@
 using System.Reflection.Metadata;
-using System.Reflection.Metadata.Ecma335;
 using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
     sealed record RatioPlan(bool Reciprocal, int Edge, int Precision, bool RoundAllTiesUp);
 
-    sealed partial class FloodReader
+    sealed partial class TraversalReader
     {
         const string Big = "System.Numerics.BigInteger";
         const string Arc = "System.ValueTuple`3<String," + Big + "," + Big + ">";
         const string ArcList = "System.Collections.Generic.List`1<" + Arc + ">";
-        const string Map = "System.Collections.Generic.Dictionary`2";
         const string Network = Map + "<String," + ArcList + ">";
         const string Names = "System.Collections.Generic.HashSet`1";
         const string Scale = "System.Math::ScaleB(Double,Int32)Double";
         const string Shift = "op_LeftShift(" + Big + ",Int32)" + Big;
-
-        void Arg(int i)
-        {
-            if (Take().Argument != i) throw Bad($"expected argument {i}");
-        }
-
-        Callee ResolveCall(ILOpCode op)
-        {
-            if (Here.Code != op) throw Bad($"expected {op}, saw {Here.Code}");
-            return proof.world.Resolve(Module, MetadataTokens.EntityHandle(Take().Operand));
-        }
-
-        void Library(ILOpCode op, bool instance, string key, params string[] args)
-        {
-            var target = ResolveCall(op);
-            if (target.Key != key || target.HasThis != instance || !target.TypeArgs.SequenceEqual(args) ||
-                target.MethodArgs.Length != 0) throw Bad($"expected {key}, saw {target.Key}");
-            if (target.ReferencedAssembly == "System.Runtime.Numerics" && key.StartsWith(Big + "::", StringComparison.Ordinal)
-                && target.LocalOwner == null) return;
-            proof.RequireFrameworkMember(target);
-        }
 
         void BigOp(string member, bool instance = false) => Library(ILOpCode.Call, instance, Big + "::" + member);
         void One() => BigOp("get_One()" + Big);
         void MapOp(string member) => Library(Callvirt, true, Map + "::" + member, "String", ArcList);
         void PackArc() => Library(Newobj, true, "System.ValueTuple`3::.ctor(!0,!1,!2)Void", "String", Big, Big);
         void ArcListOp(string member) => Collection(Callvirt, "System.Collections.Generic.List`1::" + member, Arc);
-
-        FloodReader Helper(string result, params string[] types)
-        {
-            var call = ResolveCall(ILOpCode.Call);
-            if (call is not { HasThis: false, Def: { } method, MethodArgs: [], TypeArgs: [] } ||
-                !call.Sig.ParameterTypes.SequenceEqual(types) || call.Sig.ReturnType != result ||
-                method.M != Module || DeclaringType(method) != DeclaringType(frame.Method))
-                throw Bad("expected a static graph helper on the same receiver");
-            proof.Interpreted.Add(method);
-            return new(proof, new Frame { Method = method, Il = Module.Pe.GetMethodBody(
-                Module.R.GetMethodDefinition(method.H).RelativeVirtualAddress).GetILReader() }, proof.NodeBody(method), 0, "graph");
-        }
-
-        int Address()
-        {
-            if (Here.Code is not (Ldloca_s or Ldloca)) throw Bad("expected a local address");
-            return Take().Operand;
-        }
-
-        int FreshAddress()
-        {
-            int index = Address();
-            if (!bindings.Add(index)) throw Bad("expected a fresh address");
-            return index;
-        }
-
-        void EndBody()
-        {
-            Op(Ret);
-            if (pos != code.Count) throw Bad("extra instructions after the return");
-        }
 
         // Insert exactly one edge without overwriting previous neighbours.
         void ReadInsert()

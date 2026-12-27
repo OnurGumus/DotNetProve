@@ -16,12 +16,12 @@ faults = [
     ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
     ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
     ('Dota2Senate', 'LiveWindow', 'r < d', 'r > d'),
-    ('PathSum', 'BranchScope', 'counts[prefix]--;', 'counts[prefix]++;',
-     'counts[prefix] - 1', 'counts[prefix] + 1'),
-    ('LowestCommonAncestor', 'PostorderSplit', 'isQ ? 2', 'isQ ? 1',
+    ('PathSum', 'MatchingPaths', 'counts[prefix] - 1', 'counts[prefix] + 1'),
+    ('LowestCommonAncestor', 'DeepestSharedNode', 'isQ ? 2', 'isQ ? 1',
      'isQ then 2', 'isQ then 1'),
-    ('RightSideView', 'LevelBoundary', 'i + 1', 'i + 2'),
-    ('MaxLevelSum', 'LevelTotal', 'sum + value', 'sum - value'),
+    ('RightSideView', 'RightmostLevels', 'i + 1 == width', 'i + 2 == width',
+     'i + 1 = width', 'i + 2 = width'),
+    ('MaxLevelSum', 'PeakLevel', 'sum + node.', 'sum - node.'),
     ('KeysAndRooms', 'AllReachable', 'left--', 'left -= 2', 'left - 1', 'left - 2'),
     ('Provinces', 'CountComponents', 'groups++', 'groups += 2', 'groups + 1', 'groups + 2'),
     ('ReorderRoutes', 'MinimumReversals', 'edge[1], 1', 'edge[1], 0'),
@@ -40,6 +40,11 @@ faults = [
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('PathSum', 'MatchingPaths', 'Visit(node.right,', 'Visit(node.left,'),
+    ('LowestCommonAncestor', 'DeepestSharedNode', '(node.right, false)', '(node.left, false)'),
+    ('RightSideView', 'RightmostLevels', 'Enqueue(node.right)', 'Enqueue(node.left)',
+     'Enqueue node.right', 'Enqueue node.left'),
+    ('MaxLevelSum', 'PeakLevel', 'i < width', 'i < queue.Count'),
     ('KeysAndRooms', 'AllReachable', 'work.Push(key)', 'work.Push(i)', 'work.Push key', 'work.Push i'),
     ('Provinces', 'CountComponents', 'isConnected[city][j]', 'isConnected[city][city]'),
     ('ReorderRoutes', 'MinimumReversals', '(next, city)', '(next, parent)'),
@@ -49,7 +54,8 @@ unsupported = [
      'grid[y][x] <- 2', 'grid[y][x] <- 1'),
 ]
 
-rounding = [('EvaluateDivision', 'PathRatios', 'comparison > 0', 'comparison >= 0')]
+additional = [('MaxLevelSum', 'PeakLevel', 'sum > best', 'sum >= best'),
+              ('EvaluateDivision', 'PathRatios', 'comparison > 0', 'comparison >= 0')]
 
 
 def prepare(work, cases):
@@ -103,5 +109,5 @@ def check_cases(cases, expected):
 if __name__ == '__main__':
     build(root / 'src/DotNetProve', 'Release')
     check_cases(faults, 'refuted')
-    check_cases(rounding, 'refuted')
+    check_cases(additional, 'refuted')
     check_cases(unsupported, 'skipped')

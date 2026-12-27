@@ -2771,7 +2771,8 @@ sealed partial class Proof
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
-                sig.ParameterTypes is [_, "Int32", var childType] && childType == nodeType ||
+                sig.ParameterTypes is [_, var middle, var childType] && childType == nodeType &&
+                    (middle == "Int32" || middle == nodeType) ||
                 sig.ParameterTypes is [_, "Int32", var otherParent, "Int32"] && otherParent == nodeType) &&
             TryNodeSpec(self, nodeType, sig.ParameterTypes.Length >= 2 ? sig.ParameterTypes[1] : null,
                 sig.ParameterTypes.Length,

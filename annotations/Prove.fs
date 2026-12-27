@@ -299,6 +299,36 @@ type Prove =
     static member LongestAlternatingPath<'T when 'T : not struct>(root: 'T) : int64 =
         raise (NotSupportedException("Proof marker for LongestAlternatingPath"))
 
+    /// <summary>A nonempty tree whose selected Int32 field lies between minus bound and bound, inclusive.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NonemptyTreeValues<'T when 'T : not struct>(root: 'T, field: string, bound: int) : bool =
+        raise (NotSupportedException("Proof marker for NonemptyTreeValues"))
+
+    /// <summary>One selected value per level, top to bottom, taken from its rightmost node.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member RightmostValues<'T when 'T : not struct>(root: 'T, field: string, values: System.Collections.Generic.IList<int>) : bool =
+        raise (NotSupportedException("Proof marker for RightmostValues"))
+
+    /// <summary>First one-based level with the largest sum of the selected field.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member FirstMaximumLevel<'T when 'T : not struct>(root: 'T, field: string) : int =
+        raise (NotSupportedException("Proof marker for FirstMaximumLevel"))
+
+    /// <summary>Two distinct nonnull node identities both reachable from the root.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DistinctTreeMembers<'T when 'T : not struct>(root: 'T, p: 'T, q: 'T) : bool =
+        raise (NotSupportedException("Proof marker for DistinctTreeMembers"))
+
+    /// <summary>The deepest node whose subtree contains both target identities, including itself.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsLowestCommonAncestor<'T when 'T : not struct>(root: 'T, p: 'T, q: 'T, result: 'T) : bool =
+        raise (NotSupportedException("Proof marker for IsLowestCommonAncestor"))
+
+    /// <summary>Count nonempty contiguous downward paths whose selected fields sum to target.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DownwardPathCount<'T when 'T : not struct>(root: 'T, field: string, target: int) : int =
+        raise (NotSupportedException("Proof marker for DownwardPathCount"))
+
     /// <summary>Number of nodes reachable through the links selected by IsTree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member TreeSize<'T when 'T : not struct>(root: 'T) : int64 =

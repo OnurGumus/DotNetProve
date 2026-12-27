@@ -14,13 +14,6 @@ type TreeNode =
 
 /// LeetCode 1161. Compare complete levels in ascending order so earlier ties survive.
 type Solution() =
-    /// Accumulate only nodes from the frozen queue segment.
-    static member internal Accumulate(sum: int, value: int) =
-        sum + value
-
-    /// A tie must not move the answer to a deeper level.
-    static member internal Better(sum: int, best: int) = sum > best
-
     /// Queue width separates successive levels, even if some parents have only one child.
     member _.MaxLevelSum(root: TreeNode) =
         let queue = Queue<TreeNode>()
@@ -31,12 +24,15 @@ type Solution() =
         while queue.Count > 0 do
             level <- level + 1
             let mutable sum = 0
-            for _ in 1 .. queue.Count do
+            let width = queue.Count
+            let mutable i = 0
+            while i < width do
                 let node = queue.Dequeue()
-                sum <- Solution.Accumulate(sum, node.``val``)
-                if not (isNull node.left) then queue.Enqueue node.left
-                if not (isNull node.right) then queue.Enqueue node.right
-            if Solution.Better(sum, best) then
+                sum <- sum + node.``val``
+                if not (Object.ReferenceEquals(node.left, null)) then queue.Enqueue node.left
+                if not (Object.ReferenceEquals(node.right, null)) then queue.Enqueue node.right
+                i <- i + 1
+            if sum > best then
                 best <- sum
                 answer <- level
         answer

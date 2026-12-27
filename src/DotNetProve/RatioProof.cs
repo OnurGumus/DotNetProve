@@ -3,7 +3,7 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    sealed partial class FloodReader
+    sealed partial class TraversalReader
     {
         // Read the complete conversion. In particular no floating-point
         // operation is allowed between DivRem and the final power of two.

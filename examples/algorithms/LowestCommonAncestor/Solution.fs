@@ -14,29 +14,27 @@ type TreeNode =
 
 /// LeetCode 236. The first completed subtree containing both targets has the lowest common ancestor at its root.
 type Solution() =
-    /// Encode the two distinct target identities at this node.
-    static member internal LocalMask(isP: bool, isQ: bool) =
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+    static member private LocalMask(isP: bool, isQ: bool) =
         (if isP then 1 else 0) + (if isQ then 2 else 0)
 
-    /// Combine the local and child membership flags without double counting.
-    static member internal Merge(left: int, right: int, here: int) = left ||| right ||| here
-
-    /// Postorder ensures we see the lowest qualifying ancestor before its parents.
+    /// Each completed subtree leaves one mask, including zero for a missing child.
     member _.LowestCommonAncestor(root: TreeNode, p: TreeNode, q: TreeNode) =
-        let found = Dictionary<TreeNode voption, int>()
-        let mask (node: TreeNode) = if isNull node then 0 else found[ValueSome node]
-        let stack = Stack<TreeNode * bool>()
-        stack.Push((root, false))
+        let work = Stack<struct (TreeNode * bool)>()
+        let masks = Stack<int>()
+        work.Push(struct (root, false))
         let mutable answer: TreeNode = null
-        while isNull answer && stack.Count > 0 do
-            let node, ready = stack.Pop()
-            if ready then
-                let here = Solution.LocalMask((node = p), (node = q))
-                let seen = Solution.Merge(mask node.left, mask node.right, here)
-                if seen = 3 then answer <- node else found[ValueSome node] <- seen
+        while Object.ReferenceEquals(answer, null) && work.Count > 0 do
+            let struct (node, ready) = work.Pop()
+            if Object.ReferenceEquals(node, null) then masks.Push 0
+            elif ready then
+                let here = Solution.LocalMask(Object.ReferenceEquals(node, p), Object.ReferenceEquals(node, q))
+                let mask = masks.Pop() ||| masks.Pop() ||| here
+                if mask = 3 then answer <- node
+                else masks.Push mask
             else
-                stack.Push((node, true))
-                if not (isNull node.right) then stack.Push((node.right, false))
-                if not (isNull node.left) then stack.Push((node.left, false))
-        if isNull answer then invalidArg "root" "Both targets must be present."
+                work.Push(struct (node, true))
+                work.Push(struct (node.right, false))
+                work.Push(struct (node.left, false))
+        if Object.ReferenceEquals(answer, null) then raise (ArgumentException("Both targets must be present."))
         answer

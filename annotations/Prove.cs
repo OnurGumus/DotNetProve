@@ -266,6 +266,30 @@ static class Prove
     public static long LongestAlternatingPath<T>(T? root) where T : class =>
         throw new NotSupportedException("Proof marker for LongestAlternatingPath");
 
+    /// <summary>A nonempty tree whose selected Int32 field lies between minus bound and bound, inclusive.</summary>
+    public static bool NonemptyTreeValues<T>(T? root, string field, int bound) where T : class =>
+        throw new NotSupportedException("Proof marker for NonemptyTreeValues");
+
+    /// <summary>One selected value per level, top to bottom, taken from its rightmost node.</summary>
+    public static bool RightmostValues<T>(T? root, string field, System.Collections.Generic.IList<int> values) where T : class =>
+        throw new NotSupportedException("Proof marker for RightmostValues");
+
+    /// <summary>First one-based level with the largest sum of the selected field.</summary>
+    public static int FirstMaximumLevel<T>(T? root, string field) where T : class =>
+        throw new NotSupportedException("Proof marker for FirstMaximumLevel");
+
+    /// <summary>Two distinct nonnull node identities both reachable from the root.</summary>
+    public static bool DistinctTreeMembers<T>(T? root, T? p, T? q) where T : class =>
+        throw new NotSupportedException("Proof marker for DistinctTreeMembers");
+
+    /// <summary>The deepest node whose subtree contains both target identities, including itself.</summary>
+    public static bool IsLowestCommonAncestor<T>(T? root, T? p, T? q, T? result) where T : class =>
+        throw new NotSupportedException("Proof marker for IsLowestCommonAncestor");
+
+    /// <summary>Count nonempty contiguous downward paths whose selected fields sum to target.</summary>
+    public static int DownwardPathCount<T>(T? root, string field, int target) where T : class =>
+        throw new NotSupportedException("Proof marker for DownwardPathCount");
+
     /// <summary>Number of nodes reachable through the links selected by IsTree.</summary>
     public static long TreeSize<T>(T? root) where T : class =>
         throw new NotSupportedException("Proof marker for tree size");

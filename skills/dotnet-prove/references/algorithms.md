@@ -393,6 +393,20 @@ caller unresolved. Report stack and allocation assumptions.
 
 ## Trees
 
+For [levels, prefixes and common ancestors](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#levels-prefixes-and-common-ancestors),
+use an optimized C# or F# spec with `IsTree` on two links and a justified
+`TreeSize` limit. Compare the public result on a fresh stateless receiver.
+
+- Use `RightmostValues` for one value per level. For `FirstMaximumLevel`
+  require `NonemptyTreeValues` with a justified absolute bound. Test an
+  all-negative tie. Both scans must freeze the queue width before adding children.
+- Use `DownwardPathCount` for nonempty downward paths. Check that both
+  child calls restore prefix counts. Try a zero root with two zero children
+  and target zero. Five paths qualify. Report the stack space assumption.
+- Use `DistinctTreeMembers` and `IsLowestCommonAncestor` only when both
+  target objects belong to the tree and are distinct. Check identity on
+  equal-valued nodes and when one target is the root.
+
 For [path state](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#path-state-on-an-explicit-stack),
 use `IsTree` and a justified upper bound on `TreeSize`. Compare the public
 query on a fresh stateless receiver with `PathMaximumCount` for path

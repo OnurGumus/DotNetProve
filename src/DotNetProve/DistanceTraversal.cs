@@ -6,15 +6,8 @@ sealed partial class Proof
 {
     sealed record DistancePlan(MethodRef? Boundary, int Increment, int Drain, int Arrival);
 
-    sealed partial class FloodReader
+    sealed partial class TraversalReader
     {
-        const string Triple = "System.ValueTuple`3<Int32,Int32,Int32>";
-
-        void Assign(int slot)
-        {
-            if (!Here.StoresLocal || Take().Local != slot) throw Bad("wrong assignment target");
-        }
-
         void Enqueue(int work, int row, int col)
         {
             Load(work); Load(row); Load(col); Literal(0); EnqueueTriple();
@@ -28,33 +21,6 @@ sealed partial class Proof
             if (make is not { HasThis: true, Key: "System.ValueTuple`3::.ctor(!0,!1,!2)Void",
                 TypeArgs: ["Int32", "Int32", "Int32"] }) throw Bad("invalid queue entry");
             Collection(Callvirt, Queue + "::Enqueue(!0)Void", Triple);
-        }
-
-        // C# duplicates the value on the evaluation stack. F# reads the
-        // fields through a temporary's address, sometimes out of order.
-        int[] Items(int count, string? type = null)
-        {
-            string tuple = type ?? (count == 2 ? Pair : Triple);
-            int temp = Here.StoresLocal ? Bind() : -1;
-            int[] slots = new int[count];
-            Array.Fill(slots, -1);
-            for (int k = 0; k < count; k++)
-            {
-                if (temp >= 0)
-                {
-                    if (Here.Code is not (Ldloca or Ldloca_s) || Take().Operand != temp)
-                        throw Bad("wrong tuple address");
-                }
-                else if (k + 1 < count) Op(Dup);
-                if (Here.Code != Ldfld) throw Bad("missing tuple field");
-                var name = FieldName(Module, Take().Operand);
-                int i = -1;
-                for (int j = 0; j < count; j++)
-                    if (name == tuple + "::Item" + (j + 1)) i = j;
-                if (i < 0 || slots[i] >= 0) throw Bad("unexpected tuple field");
-                slots[i] = Bind();
-            }
-            return slots;
         }
 
         // One pass counts all targets and schedules exactly the sources.
