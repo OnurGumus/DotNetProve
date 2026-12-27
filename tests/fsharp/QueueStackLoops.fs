@@ -27,3 +27,18 @@ let firstPair (values: uint64[]) =
         if items.Count > 2 then items.Pop() |> ignore
         i <- i + 1
     items.Count = 2 && items.Pop() = values[1] && items.Pop() = values[0]
+
+[<Prove; NoThrow>]
+let routeOrder (rush: bool) (id: int) =
+    let express, regular = Queue<int>(), Queue<int>()
+    (if rush then express else regular).Enqueue(id)
+    if rush then regular.Count = 0 && express.Dequeue() = id
+    else express.Count = 0 && regular.Dequeue() = id
+
+[<Prove; NoThrow>]
+let selectStack (undo: bool) (id: int) =
+    let history, future = Stack<int>(), Stack<int>()
+    let target = if undo then history else future
+    target.Push(id)
+    (if undo then history else future).Pop() = id &&
+        history.Count = 0 && future.Count = 0

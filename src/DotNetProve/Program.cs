@@ -3524,6 +3524,15 @@ sealed partial class Proof
                 throw new Unsupported("Prove.Rule inside a loop");
             if (sourcePc < f.PreconditionsEnd && st.Pc >= f.PreconditionsEnd)
                 Admit(f, st.Path);
+            // Each unrolled queue insertion adds a candidate to every
+            // subsequent head read. Discard impossible back edges early
+            // before the ordinary sixteenth-visit check. Keep unknowns.
+            if (!_shortInputs && st.Pc < sourcePc && st.Path.K == null && _queues.Count != 0 &&
+                _queueChecksLeft > 0 && st.Mem.Values.Any(_queues.ContainsKey))
+            {
+                _queueChecksLeft--;
+                if (Answer(st.Path, limitMs: 100) == "unsat") return;
+            }
             // An impossible iteration can add a record to a comprehension.
             // A later selector can also split on an impossible receiver
             // and merge incompatible field addresses. Check both before
@@ -8595,6 +8604,7 @@ sealed partial class Proof
 
     public bool HasSymbolicAssumption { get; private set; }
     int _collectorChecksLeft = -1;
+    int _queueChecksLeft = 16;
     bool PruneCalls { get; init; }
     public Proof RetryWithPruning() => new Proof(world, nativeWidth)
     {
@@ -9223,11 +9233,16 @@ sealed partial class Proof
 
     // Two instances of the same generated type can capture different
     // values. Use instance identity, including for closures returned from
-    // helpers. Array regions are nonnegative and -1 means no location.
+    // helpers. Memory regions are nonnegative and -1 means no location.
     readonly Dictionary<Closure, int> _closurePaths = new(ReferenceEqualityComparer.Instance);
 
     int MergeLocation(Val value)
     {
+        // A mutable collection is a location. Keep different receivers
+        // apart until the call consumes them, then MergeMem can join the
+        // effects on each region without losing writes through aliases.
+        if (value.Table is { Region: >= 0 } table)
+            return table.Region;
         // A selector can read a struct field through either of two
         // records. Keep interior addresses in distinct regions apart
         // until the field values can be joined.
@@ -10537,7 +10552,7 @@ sealed partial class Proof
 
         // Runs a callee (its body, or its contract block when it has one) and
         // joins its returns; false when every path through it fails.
-        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool splitVoid = false)
+        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool directContinuation = false)
         {
             List<Return> crets;
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
@@ -10821,11 +10836,13 @@ sealed partial class Proof
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
-            // A slice, ref or function returned by a branch must travel
-            // with its own path and memory to the next instruction.
+            // A returned location must travel with its path and memory.
+            // Split collection results only when the next instruction
+            // consumes the result directly, never inside a callback.
             if (crets.Count > 1 && crets.Any(ret => ret.Value is { } v && MergeLocation(v) != -1)
                 && TrySlotOf(Subst(callee.Sig.ReturnType, methodArgs)) is { } returnSlot
-                && returnSlot is { Kind: 'S' or 'r', Type: null } or { Kind: 'c' })
+                && (returnSlot is { Kind: 'S' or 'r', Type: null } or { Kind: 'c' } ||
+                    directContinuation && returnSlot.Kind == 'D'))
             {
                 foreach (var ret in crets)
                 {
@@ -10838,7 +10855,8 @@ sealed partial class Proof
             }
             // A static void helper can append a different sequence on each
             // branch. Carry each memory to the caller's next instruction.
-            if (splitVoid && _listCases is { } partitions && crets.Count > 1 &&
+            if (directContinuation && !callee.HasThis && callee.Sig.ReturnType == "Void" &&
+                _listCases is { } partitions && crets.Count > 1 &&
                 crets.Any(ret => partitions.Key(ret.Mem) != partitions.Key(crets[0].Mem)))
             {
                 foreach (var ret in crets)
@@ -11881,7 +11899,7 @@ sealed partial class Proof
                     InterfaceChecks.Add(callee.RequireDefinition());
                 }
                 if (!Invoke(callee, cargs, methodArgs, out Val? result, baseConstructor,
-                    splitVoid: !baseConstructor && interfaceRule == null && !callee.HasThis && callee.Sig.ReturnType == "Void"))
+                    directContinuation: !baseConstructor && interfaceRule == null))
                     return;
                 if (interfaceRule != null && interfacePass != null && Contracts(callee.RequireDefinition()).Has)
                 {

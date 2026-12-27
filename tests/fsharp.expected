@@ -738,6 +738,8 @@ ok   copiedValues (nint 64): proved
 ok   sortedValues (nint 64): proved
 ok   latestValue (nint 64): proved
 ok   firstPair (nint 64): proved
+ok   routeOrder (nint 64): proved
+ok   selectStack (nint 64): proved
 ok   schedule (nint 64): proved
 ok   priorities (nint 64): proved
 ok   applyFee (nint 64): proved

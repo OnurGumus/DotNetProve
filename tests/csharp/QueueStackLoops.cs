@@ -133,4 +133,80 @@ static class QueueStackLoops
             pending.Dequeue() == (take ? second : first) &&
             (take ? pending.Count == 0 : pending.Dequeue() == second);
     }
+
+    [Prove, NoThrow]
+    static bool RouteOrder(bool rush, int id)
+    {
+        var express = new Queue<int>();
+        var regular = new Queue<int>();
+        (rush ? express : regular).Enqueue(id);
+        return rush ? regular.Count == 0 && express.Dequeue() == id
+                    : express.Count == 0 && regular.Dequeue() == id;
+    }
+
+    // Return a different alias and memory on each branch.
+    static Queue<int> StartBatch(bool rush, Queue<int> express, Queue<int> regular)
+    {
+        if (rush)
+        {
+            express.Enqueue(1);
+            return express;
+        }
+        regular.Enqueue(2);
+        return regular;
+    }
+
+    [Prove, NoThrow]
+    static bool SelectedBatch(bool rush, bool shared, int id)
+    {
+        var express = new Queue<int>();
+        var regular = shared ? express : new Queue<int>();
+        var batch = StartBatch(rush, express, regular);
+        batch.Enqueue(id);
+        var other = rush ? regular : express;
+        if (other.Count != (shared ? 2 : 0)) return false;
+        var selected = rush ? express : regular;
+        return selected.Dequeue() == (rush ? 1 : 2) &&
+            selected.Dequeue() == id && batch.Count == 0;
+    }
+
+    [ProveFails("returns false")]
+    static bool MisroutedOrder(bool rush)
+    {
+        var express = new Queue<int>();
+        var regular = new Queue<int>();
+        (rush ? regular : express).Enqueue(1);
+        return express.Count == (rush ? 1 : 0);
+    }
+
+    [ProveFails("reads an empty queue"), NoThrow]
+    static int ReadUnselectedBatch(bool rush)
+    {
+        var express = new Queue<int>();
+        var regular = new Queue<int>();
+        StartBatch(rush, express, regular).Enqueue(3);
+        return express.Peek();
+    }
+
+    [Prove, NoThrow]
+    static bool SelectJob(bool urgent, int id)
+    {
+        var now = new PriorityQueue<int, int>();
+        var later = new PriorityQueue<int, int>();
+        now.Enqueue(id, 1);
+        later.Enqueue(id, 2);
+        return (urgent ? now : later).TryDequeue(out int item, out int key) &&
+            item == id && key == (urgent ? 1 : 2) &&
+            now.Count == (urgent ? 0 : 1) && later.Count == (urgent ? 1 : 0);
+    }
+
+    [Prove, NoThrow]
+    static bool SelectLedger(bool credit, int amount)
+    {
+        var credits = new Dictionary<int, int>();
+        var debits = new Dictionary<int, int>();
+        (credit ? credits : debits)[0] = amount;
+        return credit ? debits.Count == 0 && credits[0] == amount
+                      : credits.Count == 0 && debits[0] == amount;
+    }
 }

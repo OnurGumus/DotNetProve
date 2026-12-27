@@ -1,6 +1,21 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Through four seats, a majority wins and the first seat breaks ties.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool SmallSenate(string seats)
+    {
+        Prove.Assume(1 <= seats.Length && seats.Length <= 4);
+        int votes = 0;
+        for (int i = 0; i < seats.Length; i++)
+        {
+            Prove.Assume(seats[i] == 'R' || seats[i] == 'D');
+            votes += seats[i] == 'R' ? 1 : -1;
+        }
+        bool radiant = votes > 0 || votes == 0 && seats[0] == 'R';
+        return new Solution().PredictPartyVictory(seats) == (radiant ? "Radiant" : "Dire");
+    }
+
     /// <summary>The earliest senator keeps their seat and returns after every pending turn within the round.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool NextRound(int r, int d, int n, int pending)

@@ -1558,6 +1558,12 @@ ok   EmptyFifo (nint 64): proved
 ok   AllocatingFifo (nint 64): fails, as it must: allocates: new System.Collections.Generic.Queue`1 at QueueStackLoops::AllocatingFifo IL_0000
 ok   UnknownStack (nint 64): skipped, as it must: a stack input with unknown contents
 ok   MergedQueue (nint 64): proved
+ok   RouteOrder (nint 64): proved
+ok   SelectedBatch (nint 64): proved
+ok   MisroutedOrder (nint 64): fails, as it must: returns false at QueueStackLoops::MisroutedOrder when rush = false
+ok   ReadUnselectedBatch (nint 64): fails, as it must: reads an empty queue at QueueStackLoops::ReadUnselectedBatch IL_001b when rush = false
+ok   SelectJob (nint 64): proved
+ok   SelectLedger (nint 64): proved
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved

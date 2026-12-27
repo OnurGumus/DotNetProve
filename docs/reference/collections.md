@@ -306,6 +306,32 @@ model omits storage growth
 and resource exhaustion. See the [C#](../../tests/csharp/QueueStackLoops.cs)
 and [F#](../../tests/fsharp/QueueStackLoops.fs) tests.
 
+### Choosing a queue
+
+A dispatcher can select the queue before calling `Enqueue`. The
+verifier follows the selected reference, including when a helper
+returns it. Check both queues through their original names.
+
+```csharp
+[Prove, NoThrow]
+static bool RouteOrder(bool rush, int id)
+{
+    var express = new Queue<int>();
+    var regular = new Queue<int>();
+    (rush ? express : regular).Enqueue(id);
+    return rush ? regular.Count == 0 && express.Dequeue() == id
+                : express.Count == 0 && regular.Dequeue() == id;
+}
+```
+
+The [F# check](../../tests/fsharp/QueueStackLoops.fs) uses
+`(if rush then express else regular).Enqueue(id)`. If both names refer
+to the same queue, both observe the insertion. The
+[C# batch check](../../tests/csharp/QueueStackLoops.cs) covers both
+shared and distinct queues. A loop that distributes an arbitrary
+number of items between queues still needs a proof of which items
+each queue contains.
+
 ### Draining a collection into an array
 
 A stack reverses its input when you pop every item into a new array.

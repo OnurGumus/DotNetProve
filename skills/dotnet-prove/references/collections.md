@@ -365,6 +365,11 @@ and a stack keeps the first. Check the order of two successive removals,
 zero and oversized limits, and empty `Try` reads. A queue supplied as an
 input has unknown contents and leaves the claim open.
 
+When [a branch chooses a queue](https://onurgumus.github.io/DotNetProve/reference/collections.html#choosing-a-queue),
+keep the selection in the implementation. Check the inserted item through
+the original reference and the other queue's count. If both names can
+refer to the same queue, check that both observe the same change.
+
 To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
 start each drain at zero and store one `Dequeue()` or `Pop()` result
 directly at each index. Keep existing helpers when the caller creates

@@ -20,7 +20,7 @@ faults = [
     ('DailyTemperatures', 'FirstWarmer', 't[next] <= t[day]', 't[next] < t[day]'),
     ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
     ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
-    ('Dota2Senate', 'LiveWindow', 'r < d', 'r > d'),
+    ('Dota2Senate', ('LiveWindow', 'SmallSenate'), 'r < d', 'r > d'),
     ('PairSum', 'TwinMaximum', '+ values[values.Length - 1 - i]', '- values[values.Length - 1 - i]'),
     ('MaxDepth', 'DepthMatchesLongestPath', 'MaxDepth(root.right)', 'MaxDepth(root.left)'),
     ('GoodNodes', 'CountMatchesPaths', 'node.left, peak', 'node.left, previous'),
@@ -104,7 +104,8 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(prefix='prove-steps-') as tmp:
         folder = prepare(Path(tmp))
         build(folder / 'FSharp', 'Proof')
-        for name, method, *_ in faults:
+        for name, methods, *_ in faults:
             build(folder / name, 'Proof')
-            require_refutation(folder / name / f'bin/Proof/net10.0/{name}.dll', method)
-            require_refutation(folder / 'FSharp/bin/Proof/net10.0/LeetCode.dll', method)
+            for method in (methods,) if isinstance(methods, str) else methods:
+                require_refutation(folder / name / f'bin/Proof/net10.0/{name}.dll', method)
+                require_refutation(folder / 'FSharp/bin/Proof/net10.0/LeetCode.dll', method)

@@ -2,6 +2,17 @@ module LeetCode.Dota2Senate.Proof
 
 open System
 
+/// Through four seats, a majority wins and the first seat breaks ties.
+[<Prove; NoThrow; NoOverflow>]
+let SmallSenate (seats: string) =
+    Prove.Assume(1 <= seats.Length && seats.Length <= 4)
+    let mutable votes = 0
+    for i in 0 .. seats.Length - 1 do
+        Prove.Assume(seats[i] = 'R' || seats[i] = 'D')
+        votes <- votes + (if seats[i] = 'R' then 1 else -1)
+    let radiant = votes > 0 || (votes = 0 && seats[0] = 'R')
+    Solution().PredictPartyVictory(seats) = (if radiant then "Radiant" else "Dire")
+
 /// The earliest senator keeps their seat and returns after every pending turn within the round.
 [<Prove; NoThrow; NoOverflow>]
 let NextRound (r: int) (d: int) (n: int) (pending: int) =
