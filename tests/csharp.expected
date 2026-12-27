@@ -1427,6 +1427,17 @@ ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   GoldBeatsSilver (nint 64): fails, as it must: returns false at Pricing::GoldBeatsSilver when total = 2147483646 (0x7FFFFFFE)
+ok   EarliestJob (nint 64): proved
+ok   QueuePrefix (nint 64): proved
+ok   FirstTwoJobs (nint 64): proved
+ok   MatchPayload (nint 64): proved
+ok   WrongJob (nint 64): fails, as it must: returns false at PriorityLoops::WrongJob when deadlines = 2 items [01 00 00 00 00 00 00 00]
+ok   EmptyJobQueue (nint 64): fails, as it must: reads an empty priority queue at PriorityLoops::EmptyJobQueue IL_001f when deadlines = 0 items []
+ok   RepeatedJobs (nint 64): proved
+ok   SavedDeadlines (nint 64): proved
+ok   ExtraJob (nint 64): proved
+ok   ConditionalRemoval (nint 64): proved
+ok   TiesAreNotFifo (nint 64): skipped, as it must: priority queue loop inconclusive: returns false at PriorityLoops::TiesAreNotFifo
 ok   Schedule (nint 64): proved
 ok   Drain (nint 64): proved
 ok   TiedJobs (nint 64): proved

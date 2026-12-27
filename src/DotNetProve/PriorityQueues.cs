@@ -9,16 +9,23 @@ sealed partial class Proof
     // duplicates. Each version has its own choice among tied minima. Reads
     // share that choice until a mutation, including reads through aliases.
     sealed record QueueEntry(Val Element, Val Priority, Cond Live);
-    sealed record QueueVersion(ImmutableArray<QueueEntry> Entries, Val Count, Val Choice);
+    static Val PrefixPosition => Smt.Const(uint.MaxValue, 32);
+    sealed record QueueVersion(ImmutableArray<QueueEntry> Entries, Val Count, Val Choice, QueuePrefix? Prefix, Val? Position);
     readonly Dictionary<string, QueueVersion> _priorityQueues = new();
     readonly List<(string Choice, string Unique)> _priorityReads = new();
 
-    string QueueState(ImmutableArray<QueueEntry> entries, Val count, Val? choice = null)
+    string QueueState(ImmutableArray<QueueEntry> entries, Val count, Val? choice = null, QueuePrefix? prefix = null, Val? position = null)
     {
         string version = "priority" + _priorityQueues.Count;
-        if (choice == null && entries.Length > 1)
+        if (choice == null && entries.Length > (prefix == null ? 1 : 0))
             choice = _s.Fresh(version + "_choice", 32);
-        _priorityQueues.Add(version, new(entries, count, choice ?? Smt.Const(0, 32)));
+        if (prefix != null)
+        {
+            position ??= _s.Fresh(version + "_index", 32);
+            _inferredOrderState.Add(position.Smt);
+            if (choice != null) _inferredOrderState.Add(choice.Smt);
+        }
+        _priorityQueues.Add(version, new(entries, count, choice ?? Smt.Const(0, 32), prefix, position));
         return version;
     }
 
@@ -28,6 +35,16 @@ sealed partial class Proof
     {
         if (!_priorityQueues.TryGetValue(left, out var a) || !_priorityQueues.TryGetValue(right, out var b))
             throw new Unsupported("a priority queue after an unknown write");
+        QueueEntry Join(QueueEntry x, QueueEntry y) =>
+            new(_s.Ite(c, x.Element, y.Element), _s.Ite(c, x.Priority, y.Priority),
+                _s.Or(_s.And(c, x.Live), _s.And(_s.Not(c), y.Live)));
+        var prefix = a.Prefix;
+        if (prefix != b.Prefix)
+        {
+            if (a.Prefix is not { } x || b.Prefix is not { } y)
+                throw new Unsupported("a priority queue prefix meets a different queue shape");
+            prefix = new(_s.Ite(c, x.Length, y.Length), _s.Ite(c, x.Count, y.Count), k => Join(x.At(k), y.At(k)));
+        }
         var entries = ImmutableArray.CreateBuilder<QueueEntry>(Math.Max(a.Entries.Length, b.Entries.Length));
         for (int i = 0; i < entries.Capacity; i++)
         {
@@ -36,14 +53,10 @@ sealed partial class Proof
             else if (i >= b.Entries.Length)
                 entries.Add(a.Entries[i] with { Live = _s.And(c, a.Entries[i].Live) });
             else
-            {
-                var x = a.Entries[i];
-                var y = b.Entries[i];
-                entries.Add(new(_s.Ite(c, x.Element, y.Element), _s.Ite(c, x.Priority, y.Priority),
-                    _s.Or(_s.And(c, x.Live), _s.And(_s.Not(c), y.Live))));
-            }
+                entries.Add(Join(a.Entries[i], b.Entries[i]));
         }
-        return QueueState(entries.MoveToImmutable(), _s.Ite(c, a.Count, b.Count), _s.Ite(c, a.Choice, b.Choice));
+        return QueueState(entries.MoveToImmutable(), _s.Ite(c, a.Count, b.Count), _s.Ite(c, a.Choice, b.Choice),
+            prefix, prefix == null ? null : _s.Ite(c, a.Position!, b.Position!));
     }
 
     (Val Element, Val Priority, Val Index) Minimum(QueueVersion queue, Slot element, Slot priority, Cond path)
@@ -56,7 +69,10 @@ sealed partial class Proof
         for (int i = 0; i < queue.Entries.Length; i++)
         {
             var entry = queue.Entries[i];
-            Val position = Smt.Const((uint)i, 32);
+            // Joining unequal tails can add padding. Give the last
+            // candidate (the prefix minimum) a stable, disjoint position.
+            Val position = queue.Prefix != null && i == queue.Entries.Length - 1
+                ? PrefixPosition : Smt.Const((uint)i, 32);
             Cond lower = _s.Compare(priority.Signed ? "bvslt" : "bvult", entry.Priority, key);
             Cond equal = _s.Compare("=", entry.Priority, key);
             Cond prefer = _s.And(equal, _s.Compare("=", choice, position));
@@ -68,7 +84,7 @@ sealed partial class Proof
             index = _s.Ite(replace, position, index);
             found = _s.Or(found, entry.Live);
         }
-        if (tied.K != false)
+        if (tied.K != false && queue.Prefix == null)
         {
             RequireExactWitness("priority queue ties");
             _priorityReads.Add((choice.Smt, $"(assert (=> {path.Smt} (not {tied.Smt})))\n"));
@@ -138,11 +154,11 @@ sealed partial class Proof
             !_priorityQueues.TryGetValue(version, out var queue))
             throw new Unsupported("a priority queue with unknown contents");
         Val zero = Smt.Const(0, 32);
-        void Write(ImmutableArray<QueueEntry> entries, Val count, Cond writes)
+        void Write(ImmutableArray<QueueEntry> entries, Val count, Cond writes, QueuePrefix? prefix = null)
         {
             if (_frames.Count != 0)
                 CheckWrite(st, table.Region, Smt.Const(0, 64), _s.Resize(_s.FromCond(writes), 64, false), f.Method, pc, f.Caller);
-            string next = QueueState(entries, count);
+            string next = QueueState(entries, count, prefix: prefix);
             st.Mem = st.Mem.SetItem(table.Region, next);
             queue = _priorityQueues[next];
         }
@@ -158,7 +174,7 @@ sealed partial class Proof
         }
 
         void Insert() => Write(queue.Entries.Add(new(first!, second!, Cond.True)),
-            _s.Binary("bvadd", queue.Count, Smt.Const(1, 32)), Cond.True);
+            _s.Binary("bvadd", queue.Count, Smt.Const(1, 32)), Cond.True, queue.Prefix);
 
         // EnqueueDequeue selects from the augmented queue, even when the
         // original queue was empty. DequeueEnqueue requires an old minimum.
@@ -174,14 +190,33 @@ sealed partial class Proof
         if (!attempt)
             NumericGuard(st, found, "reads an empty priority queue", f, pc, "System.InvalidOperationException");
         if (st.Path.K == false) return true;
-        var (item, key, index) = Minimum(queue, element, priority, st.Path);
+        // The best remaining prefix entry competes with any later inserts.
+        var candidates = queue;
+        var prefix = queue.Prefix;
+        if (prefix != null)
+        {
+            var best = PrefixMinimum(prefix, queue.Position!, priority, st, f);
+            candidates = queue with { Entries = queue.Entries.Add(best) };
+        }
+        var (item, key, index) = Minimum(candidates, element, priority, st.Path);
         if (insertFirst || removeFirst || op is "Dequeue()!0" or "TryDequeue(!0&,!1&)Boolean")
         {
             var remaining = queue.Entries.Select((entry, i) => entry with
             {
                 Live = _s.And(entry.Live, _s.Not(_s.Compare("=", index, Smt.Const((uint)i, 32))))
             }).Where(entry => entry.Live.K != false).ToImmutableArray();
-            Write(remaining, _s.Binary("bvsub", queue.Count, _s.FromCond(found)), found);
+            if (prefix is { } old)
+            {
+                Val removed = queue.Position!;
+                Cond take = _s.And(found, _s.Compare("=", index, PrefixPosition));
+                QueueEntry At(Val k)
+                {
+                    var entry = old.At(k);
+                    return entry with { Live = _s.And(entry.Live, _s.Not(_s.And(take, _s.Compare("=", removed, k)))) };
+                }
+                prefix = old with { Count = _s.Binary("bvsub", old.Count, _s.FromCond(take)), At = At };
+            }
+            Write(remaining, _s.Binary("bvsub", queue.Count, _s.FromCond(found)), found, prefix);
             if (removeFirst) Insert();
         }
         if (attempt)

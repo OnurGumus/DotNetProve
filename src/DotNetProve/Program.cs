@@ -14099,6 +14099,7 @@ sealed partial class Proof
                 {
                     (_inferredFailureSites ??= []).Add((o.AtMethod, o.AtPc, o.What));
                     string reason = !usesOrderScan ? "inferred dictionary state inconclusive" :
+                        _hasPriorityLoop ? "priority queue loop inconclusive" :
                         _mapContractSites != null ? "array map contract inconclusive" : "inferred array order inconclusive";
                     uncertain ??= reason + ": " + o.What + " at " + o.Where;
                     continue;

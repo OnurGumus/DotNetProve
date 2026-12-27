@@ -365,6 +365,14 @@ and that duplicate entries survive individually. Allow any minimum on
 ties. A skipped tie-order check leaves the claim unresolved. Test the
 empty queue and distinguish `EnqueueDequeue` from `DequeueEnqueue`.
 
+For [a priority queue filled in a loop](https://onurgumus.github.io/DotNetProve/reference/collections.html#filling-a-priority-queue-in-a-loop),
+try a separate spec with an empty local queue in the implementation.
+Use a zero-based counted scan over an array and one unconditional
+`Enqueue` per iteration. Check the empty case separately. For a returned
+index, prove that it is in range and its priority is minimal over all
+inputs. A subsequent removal should consume exactly one entry. A skipped
+loop check leaves the claim open even if a short replay finds no failure.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),

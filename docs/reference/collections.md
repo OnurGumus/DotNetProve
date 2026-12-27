@@ -291,6 +291,57 @@ capacity growth and resource exhaustion. See the
 [C#](../../tests/csharp/PriorityQueues.cs) and
 [F#](../../tests/fsharp/PriorityQueues.fs) tests.
 
+### Filling a priority queue in a loop
+
+Suppose each job's position is its ID and the value at that position
+is its deadline. The scheduler should return `-1` if there are no jobs.
+Otherwise it should return a valid ID with the earliest deadline.
+Several jobs can share that deadline.
+
+```csharp
+static int NextJob(int[] deadlines)
+{
+    var jobs = new PriorityQueue<int, int>();
+    for (int i = 0; i < deadlines.Length; i++)
+        jobs.Enqueue(i, deadlines[i]);
+    return jobs.TryDequeue(out int job, out _) ? job : -1;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool EarliestJob(int[] deadlines)
+{
+    int job = NextJob(deadlines);
+    if (deadlines.Length == 0) return job == -1;
+    return 0 <= job && job < deadlines.Length &&
+        Contract.ForAll(0, deadlines.Length, i => deadlines[job] <= deadlines[i]);
+}
+```
+
+After `i` iterations, the queue contains one entry for each position
+from zero through `i - 1`. The verifier checks that it starts empty,
+that each call inserts the expected pair and that the index advances.
+It uses the values at insertion time, so changing the array afterwards
+leaves the queued priorities intact. A removal takes one entry, even
+when another entry has the same value and priority.
+
+Try changing the call to `jobs.Enqueue(i, i)`. With deadlines `[1, 0]`
+it selects job zero, although job one is due first.
+
+Use an empty local queue and an optimized zero-based loop with a local
+counter, an array length bound and one unconditional `Enqueue` per
+iteration. The element and priority may each come from the index, a
+fixed integer or an array read at that index. For parallel arrays, make
+sure each read is in range. The verifier checks subsequent peeks,
+insertions and removals. The fill rule does not cover a second loop
+that drains the queue or a loop that conditionally inserts entries.
+A short replay can confirm a suspected failure. If the replay cannot
+confirm it, the claim stays open.
+
+See the [C# tests](../../tests/csharp/PriorityLoops.cs) for parallel
+arrays, duplicate jobs and aliasing, and the
+[F# tests](../../tests/fsharp/PriorityLoops.fs) for the same scheduler
+and unsigned 64-bit deadlines.
+
 ## Dictionaries, maps and sets
 
 The prover tracks which keys are present, the value at each key and the collection's
