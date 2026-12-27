@@ -1593,7 +1593,11 @@ distance from the end once the loop has written that index. It checks
 the store at that iteration and that later stores preserve the result.
 See [the two-array example](../../tests/csharp/Loops.cs) and
 [Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
-The latter still uses a written argument about sorting a copy.
+When the search uses a sorted copy, pick another index in the original
+array. Save its [sorted position](../reference/arrays-and-spans.md#tracking-an-occurrence-through-sorting)
+before the call. Compare membership on the appropriate side of the cut
+with the original item's predicate. This checks the whole partition,
+including ties.
 
 ## Finding the first later match
 

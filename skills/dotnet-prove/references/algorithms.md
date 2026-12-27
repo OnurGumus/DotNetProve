@@ -129,6 +129,15 @@ no writes to the array and no calls. For a rank search, check both
 `Above(nums, low - 1) >= k` and `Above(nums, high - 1) < k`, then compare
 the final rank with LINQ counts including and excluding ties.
 
+To [track an integer through sorting](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#tracking-an-occurrence-through-sorting),
+save `Prove.SortedIndex(values, k)` and `values[k]` before the call for
+an arbitrary valid original index. Equal values take separate positions
+in original order. For a suffix of length `count`, check its bounds and
+compare `position >= values.Length - count` with the original predicate.
+Check shared inputs, repeated values and equality at the threshold.
+Report the framework copying and sorting assumptions. An inconclusive
+order check leaves the proof open.
+
 For a [binary search boundary](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-binary-search-boundary),
 specify the range and both immediate neighbors in the separate spec.
 Guard the first and last positions. When a search stops at adjacent

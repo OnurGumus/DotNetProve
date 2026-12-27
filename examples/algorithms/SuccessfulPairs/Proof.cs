@@ -13,20 +13,32 @@ static class Proof
             (start == a.Length || (long)a[start] * spell >= success);
     }
 
+    // Each original occurrence has its own position, even when values tie.
     [Prove, NoThrow, NoOverflow]
-    static bool EveryBoundary(int[] spells, int[] potions, long success, int j)
+    static bool EveryPair(int[] spells, int[] potions, long success, int j, int k)
     {
         Prove.Assume(1 <= spells.Length && spells.Length <= 100000);
         Prove.Assume(1 <= potions.Length && potions.Length <= 100000);
-        Prove.Assume(spells != potions);
         Prove.Assume(1L <= success && success <= 10000000000L);
         Prove.Assume(0 <= j && j < spells.Length);
-        var result = Solution.CountAll(spells, potions, success);
+        Prove.Assume(0 <= k && k < potions.Length);
+        Prove.Assume(1 <= spells[j] && spells[j] <= 100000);
+        int position = Prove.SortedIndex(potions, k);
+        bool qualifies = (long)potions[k] * spells[j] >= success;
+        var result = new Solution().SuccessfulPairs(spells, potions, success);
         if (result.Length != spells.Length) return false;
-        int start = potions.Length - result[j];
-        return 0 <= start && start <= potions.Length &&
-            (start == 0 || (long)potions[start - 1] * spells[j] < success) &&
-            (start == potions.Length || (long)potions[start] * spells[j] >= success);
+        int count = result[j];
+        return 0 <= count && count <= potions.Length &&
+            (position >= potions.Length - count) == qualifies;
+    }
+
+    // A small witness for an incorrect tie test or an in-place sort of the shared input.
+    [Prove]
+    static bool SharedInputs()
+    {
+        int[] shared = [2, 1];
+        var result = new Solution().SuccessfulPairs(shared, shared, 2);
+        return result[0] == 2 && result[1] == 1;
     }
 
     [Prove, NoThrow, NoOverflow]

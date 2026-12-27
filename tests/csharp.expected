@@ -1589,6 +1589,12 @@ ok   FourSharedNodes (nint 64): fails, as it must: wrong node identity at PairQu
 ok   SharedIsNotExclusive (nint 64): fails, as it must: private lengths 0, 0, shared length 1: wrong node identity at PairQueries::OtherOrder IL_0027
 ok   CutsInput (nint 64): skipped, as it must: two-chain queries require read-only pointer operations
 ok   UsesValueEquality (nint 64): skipped, as it must: expected a LINQ query over Nodes with reference equality and FirstOrDefault or LastOrDefault
+ok   PrioritySlots (nint 64): proved
+ok   OrderedThroughAlias (nint 64): proved
+ok   EqualPriorities (nint 64): proved
+ok   EditedBeforeSort (nint 64): fails, as it must: returns false at SortedArrays::EditedBeforeSort
+ok   EditedAfterSort (nint 64): fails, as it must: returns false at SortedArrays::EditedAfterSort
+ok   RankPastEnd (nint 64): fails, as it must: SortedIndex outside the array at SortedArrays::RankPastEnd IL_000f
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []

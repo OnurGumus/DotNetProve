@@ -293,6 +293,10 @@ static class Prove
     public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
         throw new NotSupportedException("Proof marker for Distances");
 
+    /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
+    public static int SortedIndex(int[] values, int index) =>
+        throw new NotSupportedException("Proof marker for SortedIndex");
+
     /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
     public static bool Intervals(int[][] ranges, int maxCount) =>
         throw new NotSupportedException("Proof marker for Intervals");

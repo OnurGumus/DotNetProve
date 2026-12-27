@@ -342,15 +342,15 @@ For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8
 
 ### Successful Pairs of Spells and Potions
 
-[2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) · **Composed** · [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
+[2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) · **Proved** · [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
 
-With a spell of 3, potions [1, 2, 2, 4] and a target of 6, the first successful index is 1. Both twos count. Sorting turns the local boundary into a suffix, and widening the product before multiplication keeps 100,000 times 100,000 exact.
+Take spell 3, potions [2, 4, 1, 2] and target 6. In the sorted array [1, 2, 2, 4] the two original twos occupy positions 1 and 2. The last three positions qualify. Counting distinct values would miss a pair.
 
-`SuffixBoundary` checks one search. `EveryBoundary` checks the whole output loop for any observed spell index. It verifies the result length and that the count for that index puts a failure immediately before the suffix and a success at its start, whenever those entries exist. Neither proof requires distinct potion values.
+`EveryPair` calls the public method on the original arrays. Each length is between 1 and 100,000 and the target is between 1 and 10,000,000,000. Pick any spell index j and potion index k. Only the observed spell needs the problem's bound of 1 to 100,000. The proof allows every signed 32-bit potion value.
 
-`IncreasingProducts` proves that multiplying by a positive spell preserves potion order without overflow. Together with ascending order, the two boundary checks therefore classify every potion, even for an empty or full suffix.
+Before the call, the spec records [the sorted position](../reference/arrays-and-spans.md#tracking-an-occurrence-through-sorting) of potion k and computes whether its product reaches the target. After the call it checks the result length and the count at j. The original pair must qualify exactly when its position belongs to the last `count` slots. Each occurrence has its own slot, so this proves the count even when all or none qualify.
 
-The public wrappers rely on the framework contract that sorting a copy returns an ascending permutation. That preserves multiplicity and keeps the spell array unchanged even if both arguments are the same array. The specification requires the helper on the separate array. The wrapper and framework sort are exercised by the runtime tests.
+The verifier checks the copy, the output loop and the [binary search boundary](../topics/loops.md#checking-a-binary-search-boundary) using the framework sorting contract. It considers both distinct and shared input arrays. `SharedInputs` checks a small example with the same array [2, 1] in both roles and target 2. Returning [1, 2] would lose the spell order. `SuffixBoundary` and `IncreasingProducts` check the search and arithmetic separately.
 
 ### Find Peak Element
 

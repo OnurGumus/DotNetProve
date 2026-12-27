@@ -10851,6 +10851,9 @@ sealed partial class Proof
                 _predicateIndices.Add(index.Smt);
             if (_indices.Count == 0 && index.Width == 32)
                 _s.NoteAccess(index.Smt);
+            if (_sortedVersions.Count != 0 && _indices.Count == 0 && index.Width == 32 &&
+                _sortedVersions.TryGetValue(MemoryVersion(st.Mem, a.Mem), out var order))
+                SortedRead(order, index);
             Val i = _s.Resize(index, 64, true);
             Cond valid = _s.Compare("bvult", i, _s.Resize(a.Length, 64, false));
             ExceptionCheck(st, valid, "System.IndexOutOfRangeException", $"{does} an array out of range", f, pc);
@@ -11971,6 +11974,12 @@ sealed partial class Proof
                     Next(); return;
                 }
                 Val v = Pop();
+                if (code == ILOpCode.Castclass && target == "Int32[]" &&
+                    WholeArray(v) is int cloned && _arrayClones.Contains(cloned))
+                {
+                    Push(v);
+                    Next(); return;
+                }
                 if (ListCaseCast(v, target, code == ILOpCode.Isinst, st, f, pc, out var cast))
                 {
                     Push(cast);
@@ -12905,6 +12914,7 @@ sealed partial class Proof
             && (!UsesZeroCore() || ZeroCharacterOperation(callee))
             && TextMember(callee, st, f, pc, out dies))
             return true;
+        if (SortedArrayMember(callee, methodArgs, st, f, pc, out dies)) return true;
         if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
             && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
         {
@@ -13748,12 +13758,13 @@ sealed partial class Proof
                 pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
             }
             if ((loop || _s.HasWideProducts) && !_s.MixedTheory && !quick && pending.Count > 0 &&
-                _s.AbstractArithmetic(defs) is string abstracted)
+                _s.AbstractArithmetic(defs, _sortedSnapshots.Count != 0) is string abstracted)
             {
                 // Exact products and remainders interpret these functions.
                 // Only unsat transfers. Retry every other result with exact
                 // arithmetic before reporting a failure or a counterexample.
-                var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, 1, true),
+                int cap = _sortedSnapshots.Count != 0 ? 4 : 1;
+                var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
                     inputs, out var error, dependencies, Instances.All);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
@@ -14283,7 +14294,7 @@ sealed partial class Proof
                     if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if (tactic == Smt.CheckInstances && (_s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
+            if (tactic == Smt.CheckInstances && (_sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
                 _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");

@@ -459,6 +459,46 @@ squares of side one and two to confirm a false return or a bad index.
 Those small examples can only refute a claim. An inconclusive induction
 leaves the proof open.
 
+## Tracking an occurrence through sorting
+
+Use `Prove.SortedIndex(values, i)` to find the zero-based position of one
+occurrence in ascending signed integer order. The array must be non-null
+and `0 <= i && i < values.Length`. Equal values take consecutive positions
+in original index order. For example, consider priorities [7, −1, 7].
+
+| Original index | Priority | Sorted index |
+| --- | --- | --- |
+| 0 | 7 | 1 |
+| 1 | −1 | 0 |
+| 2 | 7 | 2 |
+
+The position counts smaller values plus equal values at earlier indices.
+This gives every occurrence a different slot. The tie rule names copies
+of the same integer and requires no stability guarantee from the sort.
+
+In a separate spec, save `values[i]` and `Prove.SortedIndex(values, i)`
+before calling code that might change the input. If the result is an
+ascending permutation, the saved position must contain the saved value.
+For a result that counts a matching suffix, check the count bounds and
+that `position >= values.Length - count` agrees with the predicate on
+the saved value. Use an arbitrary valid index to cover every occurrence.
+See [priority slots](../../tests/csharp/SortedArrays.cs) and
+[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+
+The model supports whole `int[]` arrays, C# `(int[])values.Clone()` and
+`Array.Sort(values)`, and F# `Array.sort values`. The C# sort changes
+the array seen by every alias. Cloning first or using the F# function
+keeps the input order. The verifier assumes the framework operations
+succeed and implement their copying and ascending permutation contracts.
+Custom comparers and sorting inside quantified predicates are unsupported.
+The marker is for proofs only and throws at runtime.
+
+For fixed lengths up to eight, the verifier computes each rank from
+pairwise comparisons. For general lengths it relates observed indices
+and sorted reads to the same input snapshot. If these facts are too weak,
+the proof stays unresolved. An abstract assignment alone cannot establish
+a counterexample.
+
 ## Interval packing and covering
 
 Suppose two jobs run from 1 to 2 and from 2 to 3. Can you accept both?

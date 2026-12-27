@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**62 proved · 11 composed · 2 exhaustive · 75 paired solutions**
+**63 proved · 10 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -142,7 +142,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | [Proved](proof-steps.md#guess-number-higher-or-lower) |
-| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Composed](proof-steps.md#successful-pairs-of-spells-and-potions) |
+| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Proved](proof-steps.md#successful-pairs-of-spells-and-potions) |
 | [162](https://leetcode.com/problems/find-peak-element/) | Find an index strictly above its neighbors | [Proved](proof-steps.md#find-peak-element) |
 | [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | [Proved](proof-steps.md#koko-eating-bananas) |
 

@@ -96,7 +96,8 @@ sealed partial class Proof
 
     Dictionary<int, Loop>? SearchIntervals(Frame f, Val[] args)
     {
-        if (Bound != null || !args.Any(v => WholeArray(v) != null) || Instructions(f, false) is not { } code ||
+        if (Bound != null || !args.Any(v => WholeArray(v) != null && v.Span!.Length.K is not (<= 3)) ||
+            Instructions(f, false) is not { } code ||
             ReadSearch(f, code) is not { } search) return null;
         var (loop, low, high, gap, check) = search;
         Val Generate(LoopFacts facts)

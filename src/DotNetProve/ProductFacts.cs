@@ -17,7 +17,7 @@ sealed partial class Smt
 
     public bool HasWideProducts => _signedProducts.Any(p => p.Width == 64);
 
-    public string? AbstractArithmetic(string definitions)
+    public string? AbstractArithmetic(string definitions, bool ordered = false)
     {
         if (_variableOperations.Count == 0 || Quantifiers.Count != 0 && _signedProducts.Count == 0 &&
             _variableOperations.All(x => x.Operation == "bvmul")) return null;
@@ -38,11 +38,11 @@ sealed partial class Smt
             from = at + op.Length;
         }
         trial.Append(definitions, from, definitions.Length - from);
-        if (_signedProducts.Count != 0) AppendProductBounds(trial);
+        if (_signedProducts.Count != 0) AppendProductBounds(trial, ordered);
         return trial.ToString();
     }
 
-    void AppendProductBounds(StringBuilder trial)
+    void AppendProductBounds(StringBuilder trial, bool ordered)
     {
         // For nonnegative Int32 factors, a combined bit length of at most
         // 31 guarantees a representable product. Unsigned bounds below
@@ -61,6 +61,15 @@ sealed partial class Smt
                 trial.Append($"(assert (=> (and {Widened(a.X)} {Widened(a.Y)}) {a.Fits}))\n");
             }
             else trial.Append($"(assert (=> (smallProduct {a.X} {a.Y}) {a.Fits}))\n");
+            // For sorted observations compare the first product with
+            // each subsequent one. A common nonnegative factor preserves
+            // signed order, including when the other operand is negative.
+            if (ordered && a.Width == 64 && _signedProducts[0] is { Width: 64 } probe && a != probe)
+            {
+                string guard = $"(and {a.Fits} {probe.Fits} (= {a.Y} {probe.Y}) (bvsge {a.Y} (_ bv0 64)))";
+                trial.Append($"(assert (=> (and {guard} (bvsle {a.X} {probe.X})) (bvsle {a.Product} {probe.Product})))\n");
+                trial.Append($"(assert (=> (and {guard} (bvsle {probe.X} {a.X})) (bvsle {probe.Product} {a.Product})))\n");
+            }
             // Keep the linear fit facts for larger batches. Pairwise
             // monotonicity would dominate every check in a nested loop.
             if (_signedProducts.Count > 8) continue;

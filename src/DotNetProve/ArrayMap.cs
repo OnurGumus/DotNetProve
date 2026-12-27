@@ -45,6 +45,9 @@ sealed partial class Proof
         // Reject other calls, extra stores, side effects and control flow.
         MappedSearch? search = !outputBound && dest.LoadsLocal && target.Elem == "Int32" &&
             code[store - 1].Code == Call ? SearchResult(f, code[store - 1]) : null;
+        // Small concrete maps are cheaper and give exact witnesses by
+        // executing the stores, including searches on aliased inputs.
+        if (search != null && args[source].Span?.Length.K is <= 3) return null;
         int end = search == null ? store : store - 1;
         for (int j = h + 2; j < end; j++)
         {
@@ -107,9 +110,13 @@ sealed partial class Proof
                 return _s.Compare("=", cell, _s.Resize(value, output.ElemBytes * 8, false));
             }
 
-            // For a caller observing one search result, carry just that
-            // cell once the cursor has passed it.
-            if (search != null && SpecOnlyIndices(args) is [var observed])
+            // A rank argument identifies an original item. Track the
+            // other observer in the result array, in either argument order.
+            var probes = SpecOnlyIndices(args);
+            if (probes.Length > 1 && _sortedSnapshots.Count != 0)
+                probes = probes.Where(p => !_sortedSnapshots.Values.Any(s =>
+                    s.Items.Any(item => item.Index.Smt == p.Smt))).ToArray();
+            if (search != null && probes is [var observed])
             {
                 Cond done = _s.Compare("bvult", observed, index);
                 Val cell = facts.At(head, output, observed);

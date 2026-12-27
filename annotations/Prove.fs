@@ -278,6 +278,11 @@ type Prove =
     static member Cells(grid: char[][], value: char) : CellSet =
         raise (NotSupportedException("Proof marker for Cells"))
 
+    /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SortedIndex(values: int[], index: int) : int =
+        raise (NotSupportedException("Proof marker for SortedIndex"))
+
     /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Intervals(ranges: int[][], maxCount: int) : bool =

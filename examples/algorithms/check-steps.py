@@ -54,6 +54,8 @@ faults = [
      'start >= finish', 'start > finish'),
     ('MinimumArrows', 'MinimumShots', 'start > end', 'start >= end',
      'start > finish', 'start >= finish'),
+    ('SuccessfulPairs', 'SharedInputs', ' * spell < success', ' * spell <= success',
+     ' * int64 spell < success', ' * int64 spell <= success'),
     ('SearchSuggestions', 'FirstThree', 'left + 3', 'left + 2'),
 ]
 
