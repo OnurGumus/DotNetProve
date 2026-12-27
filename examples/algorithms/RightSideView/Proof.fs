@@ -1,6 +1,7 @@
 module LeetCode.RightSideView.Proof
 
 open System
+open System.Linq
 
 /// The last position qualifies and no qualifying position has a neighbor farther right.
 [<Prove; NoThrow; NoOverflow>]
@@ -22,3 +23,10 @@ let LevelBoundary (width: int) (index: int) (children: int) (added: int) (positi
     last = (length = children + added) &&
         (position = 0 || ((position - 1 < current - 1) = (position < current))) &&
         length >= children + added && (last || length > children + added)
+
+[<Prove; NoThrow; NoOverflow>]
+let LastAtEachDepth (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let levels = Prove.TreeLevels(root, nameof root.``val``)
+    Prove.Assume(levels.Sum(fun row -> int64 row.Length) <= 100L)
+    Solution().RightSideView(root).SequenceEqual(levels.Select(fun row -> row.Last()))

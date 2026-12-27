@@ -127,9 +127,10 @@ sealed partial class Proof
                 {
                     var callee = proof.world.Resolve(method.M, MetadataTokens.EntityHandle(x.Operand));
                     var parameters = callee.Sig.ParameterTypes;
-                    int bits = callee.Sig.ReturnType switch { "Int32" => 32, "Int64" => 64, _ => 0 };
+                    string scalar = extend != null && callee.Sig.ReturnType == "Boolean" ? "Int32" : callee.Sig.ReturnType;
+                    int bits = scalar switch { "Int32" => 32, "Int64" => 64, _ => 0 };
                     if (callee.HasThis || bits == 0 || parameters.Length != 2 && !(extend != null && parameters.Length == 1)
-                        || parameters.Any(t => t != callee.Sig.ReturnType)) throw Bad(at);
+                        || parameters.Any(t => t != scalar)) throw Bad(at);
                     var b = parameters.Length == 2 ? st.Pop() : null;
                     var a = st.Pop();
                     if (a.Width != bits || b != null && b.Width != bits) throw Bad(at);

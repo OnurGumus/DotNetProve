@@ -254,6 +254,10 @@ static class Prove
     public static bool StrictlyIncreasingInOrder<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for in-order keys");
 
+    /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
+    public static int[][] TreeLevels<T>(T? root, string key) where T : class =>
+        throw new NotSupportedException("Proof marker for tree levels");
+
     /// <summary>Snapshot the set of Int32 keys reachable via the two links selected by IsTree.</summary>
     public static System.Collections.Generic.HashSet<int> TreeKeys<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for tree keys");

@@ -614,6 +614,38 @@ must stay between zero and the subtree size. A maximum may also include
 the depth above that subtree. If these bounds or the reduction cannot be
 established, the proof remains open.
 
+### Tree traversals with a queue
+
+In an optimized C# or F# Boolean spec, assume `Prove.IsTree` on two
+child fields of a nullable root. Save `Prove.TreeLevels(root, key)`
+where `key` names an `Int32` field. The snapshot contains one nonempty
+array per depth, starting with the root. For each row, concatenate the
+children of its nodes in the order of the two fields, omitting nulls.
+This gives the next row. Equal values stay separate. A null root gives
+an empty array.
+
+The [level walkthrough](../topics/binary-trees.md#reading-a-tree-by-level)
+shows both supported comparisons. Supply a positive constant upper bound
+on the sum of row lengths using a signed 64-bit selector.
+
+- Compare an `IList<int>` to a LINQ selection of the first or last value
+  in each row using `SequenceEqual`.
+- For a one-based index, first assume a nonempty snapshot, then bound
+  the node count and the minimum and maximum keys in separate assumptions.
+  Save an array of row sums. Compare the result to one plus the first
+  index of its minimum or maximum. The bounds must keep every partial
+  sum within `Int32`.
+
+The query starts a fresh queue with the root if present. Each outer
+iteration takes the queue length before processing any children. The
+inner loop must dequeue one node per iteration and append its non-null
+children in order. Supported counters include C# increasing and decreasing
+loops and F# inclusive ranges. The verifier checks signed arithmetic,
+calls to scalar helpers and the loop boundaries. It assumes successful
+allocation on 32- and 64-bit targets. A different queue discipline or
+an unrecognized expression leaves the check unresolved. See the
+[first-value and minimum tests](../../tests/csharp/LevelQueries.cs).
+
 ### Tree membership
 
 For an [unordered binary tree](../topics/binary-trees.md#searching-an-unordered-tree),

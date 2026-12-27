@@ -70,6 +70,7 @@ and 3 on the right:
 | Marker | What it means | On this tree |
 | --- | --- | --- |
 | `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
+| `Prove.TreeLevels(root, nameof(TreeNode.val))` | One row of values per depth in the child order given to `IsTree`. | `[[2], [1, 3]]` |
 | `Prove.TreeNodes(root)` | A snapshot of all the nodes and their child links at the moment of this call. Later changes don't affect it. | Three nodes: 2 with children 1 and 3, and two nodes without children. |
 | `Prove.SameTree(result, before)` | The same root, the same nodes and the same child links as in the snapshot. | True for a method that only reads the tree. |
 | `Prove.PermutedChildren(result, before, ChildOrder.Reverse)` | The same root and nodes, with the order of the children reversed at every node. | True if 3 is now on the left and 1 on the right. |
@@ -662,6 +663,39 @@ verifier checks that this maximum stays the same.
 Both specs assume a nonempty tree with the problem's node limit. The
 verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
 and the [negative tests](../../tests/csharp/StackComparisons.cs).
+
+## Reading a tree by level
+
+Suppose a root holds 4 and its children hold 1 and 3. The snapshot
+`Prove.TreeLevels(root, nameof(TreeNode.val))` gives `[[4], [1, 3]]`.
+The same rows answer several questions.
+
+| Question | Calculation | Answer |
+| --- | --- | --- |
+| What appears on the right? | Take the last value of each row. | `[4, 3]` |
+| What appears on the left? | Take the first value of each row. | `[4, 1]` |
+| Which level has the largest sum? | The sums are 4 and 4. Take the first maximum and count from one. | `1` |
+
+The [F# view proof](../../examples/algorithms/RightSideView/Proof.fs) assumes
+a tree with at most 100 nodes. Its final line compares the public result
+with `levels.Select(fun row -> row.Last())` using `SequenceEqual`.
+An empty tree has no rows, so the result must also be empty.
+
+The [C# sum proof](../../examples/algorithms/MaxLevelSum/Proof.cs) requires
+a nonempty tree and bounds the node values. It computes
+`levels.Select(row => row.Sum()).ToArray()` and compares the public
+result with `Array.IndexOf(sums, sums.Max()) + 1`. Changing the winner
+on a tie would give 2 for the tree above.
+
+Both solutions use a queue. Imagine that 1 has a child 8. Just before
+processing 1 the queue contains `[1, 3]`. After processing 1 it contains
+`[3, 8]`. Its length stayed the same, but only 3 belongs to this level.
+The verifier checks that the inner loop stops after the original number
+of parents. Each pop must append just that parent's non-null children in
+the declared order. It also checks the emitted value or the running sum
+and the decision to replace the winner. All these checks use the compiled
+solution. The [supported loop forms](../reference/linked-structures.md#tree-traversals-with-a-queue)
+include counting up and counting down.
 
 ## Strict in-order tree keys
 

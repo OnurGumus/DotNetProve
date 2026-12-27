@@ -1,4 +1,6 @@
 #if PROOF
+using System.Linq;
+
 static class Proof
 {
     /// <summary>The last position qualifies and no qualifying position has a neighbor farther right.</summary>
@@ -24,6 +26,15 @@ static class Proof
         return last == (length == children + added) &&
             (position == 0 || ((position - 1 < current - 1) == (position < current))) &&
             length >= children + added && (last || length > children + added);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool LastAtEachDepth(TreeNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+        var levels = Prove.TreeLevels(root, nameof(TreeNode.val));
+        Prove.Assume(levels.Sum(row => (long)row.Length) <= 100);
+        return new Solution().RightSideView(root).SequenceEqual(levels.Select(row => row.Last()));
     }
 }
 #endif

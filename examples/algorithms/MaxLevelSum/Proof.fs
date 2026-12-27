@@ -1,6 +1,7 @@
 module LeetCode.MaxLevelSum.Proof
 
 open System
+open System.Linq
 
 /// A replacement beats every earlier contender, and a tie preserves the first winner.
 [<Prove; NoThrow; NoOverflow>]
@@ -31,3 +32,14 @@ let WinnerIndex (level: int) (answer: int) (best: int) (sum: int) =
     1 <= winner && winner <= level &&
         (winner = level) = (level = 1 || sum > best) &&
         (sum <> best || winner = answer)
+
+[<Prove; NoThrow; NoOverflow>]
+let FirstHighestTotal (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let levels = Prove.TreeLevels(root, nameof root.``val``)
+    Prove.Assume(levels.Length > 0)
+    Prove.Assume(levels.Sum(fun row -> int64 row.Length) <= 10000L)
+    Prove.Assume(levels.Min(fun row -> row.Min()) >= -100000)
+    Prove.Assume(levels.Max(fun row -> row.Max()) <= 100000)
+    let sums = levels.Select(fun row -> row.Sum()).ToArray()
+    Solution().MaxLevelSum(root) = Array.IndexOf(sums, sums.Max()) + 1

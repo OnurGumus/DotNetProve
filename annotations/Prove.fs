@@ -219,6 +219,11 @@ type Prove =
     static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
         raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
 
+    /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeLevels<'T when 'T : not struct>(root: 'T, key: string) : int[][] =
+        raise (NotSupportedException("Proof marker for tree levels"))
+
     /// <summary>Snapshot the integer keys of a tree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member TreeKeys<'T when 'T : not struct>(root: 'T, key: string) : Collections.Generic.HashSet<int> =

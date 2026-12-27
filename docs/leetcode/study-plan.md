@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**54 proved · 19 composed · 2 exhaustive · 75 paired solutions**
+**56 proved · 17 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -102,8 +102,8 @@ result leaves the corresponding claim open even if the runtime tests pass.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Composed](proof-steps.md#binary-tree-right-side-view) |
-| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Composed](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
+| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Proved](proof-steps.md#binary-tree-right-side-view) |
+| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Proved](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
 
 ## Binary Search Tree
 

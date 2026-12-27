@@ -194,11 +194,15 @@ sealed partial class Proof
             return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(key.Operand)));
         }
         bool orderedKeys = false;
-        var aggregate = right != null && !many && (!keyed || capture != null)
+        var levels = tree && !many && !collection && capture == null && arity == 1
+            ? ReadLevelSpec(spec, code, pos, node) : null;
+        var levelQuery = levels?.Claim as LevelQuery;
+        var aggregate = levels == null && right != null && !many && (!keyed || capture != null)
             ? TreeAggregateSpec(spec, code, pos, node, capture) : null;
         var query = aggregate?.Claim as TreeAggregate;
         if (tree && capture != null && query == null) throw BadNodeSpec();
-        if (query != null) sortKey = query.Key;
+        if (levelQuery != null) sortKey = levelQuery.Key;
+        else if (query != null) sortKey = query.Key;
         else if (keyed)
         {
             if (pos + 2 >= code.Count || code[pos].Argument != 0 || code[pos + 1] is not { Code: Ldstr } fieldName ||
@@ -264,7 +268,7 @@ sealed partial class Proof
         var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
         var comparison = domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
-            ? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null;
+            ? levels ?? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null;
         var formula = comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
@@ -281,7 +285,7 @@ sealed partial class Proof
             (addedChild || moving) && target.Sig.ParameterTypes[2] != node ||
             moving && (target.Sig.ParameterTypes[3] != "Int32" || target.Sig.ReturnType != "Void") ||
             target.HasThis != (ctor != null) ||
-            target.Sig.ReturnType != (comparison != null ? "Int32" : query?.ResultType ?? (predicate ? "Boolean" : node)) &&
+            target.Sig.ReturnType != (levelQuery?.ResultType ?? (comparison != null ? "Int32" : query?.ResultType ?? (predicate ? "Boolean" : node))) &&
                 !((editing || traversal != null) && target.Sig.ReturnType == "Void") ||
             ctor != null && DeclaringType(ctor) != DeclaringType(method))
             throw BadNodeSpec();
@@ -451,7 +455,8 @@ sealed partial class Proof
                 nm.R.GetFieldDefinition(key).DecodeSignature(new TypeText(nm), null) != "Int32")
                 throw new Unsupported("ordering requires an Int32 instance field");
             if (claim is KeyLookup found && found.Field != MetadataTokens.GetToken(key)) throw BadNodeSpec();
-            if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
+            if (levelQuery != null) program.VerifyLevels(levelQuery, FieldToken(right!), MetadataTokens.GetToken(key), node);
+            else if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
             else if (groups != null) program.VerifyStableGroups(node, MetadataTokens.GetToken(key), groups);
             else if (formula.Keys == KeyOperation.Preserve) program.VerifyKeyPreservation(FieldToken(right!));
             else if (keyed) program.VerifyTreeSet(node, FieldToken(right!), MetadataTokens.GetToken(key), formula.Keys, negate, orderedKeys);

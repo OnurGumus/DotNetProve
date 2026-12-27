@@ -551,6 +551,15 @@ Match the initial one or two integer arguments from the root stack item.
 Test passing a stale value to only one child. An inconclusive induction
 is unresolved even if every short tree passes.
 
+For [a queue traversal by level](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#reading-a-tree-by-level),
+assume `IsTree` with both child links in traversal order. Save
+`TreeLevels(root, key)` and bound the sum of row lengths using a 64-bit
+selector. Compare the public list with the first or last value per row.
+For the earliest minimum or maximum row sum, assume nonempty rows before
+the count bound, then bound the values and use `Array.IndexOf` plus one.
+Justify all bounds. Try reversing child order or changing a strict
+comparison on ties. Report the allocation assumption.
+
 For [membership in an unordered tree](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#searching-an-unordered-tree),
 assume only `IsTree`. Compare the read-only query with `TreeKeys` membership
 computed before the call. Direct recursive calls must keep the key and

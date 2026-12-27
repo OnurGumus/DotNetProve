@@ -200,7 +200,9 @@ Treat a stack entry as either a request to visit a subtree or a request to finis
 
 ### Binary Tree Right Side View
 
-[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Composed** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
+[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Proved** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
+
+[`LastAtEachDepth`](../topics/binary-trees.md#reading-a-tree-by-level) compares the complete public result with the last value in each row of `TreeLevels`. The proof covers empty trees and all trees of up to 100 nodes, including repeated values.
 
 At the start of a level the FIFO queue lists precisely its nodes in left-to-right order. This holds initially for a singleton root. A null root never enters the queue and yields an empty list.
 
@@ -208,7 +210,9 @@ Freeze the width. After *i* removals the queue contains the remaining parents fo
 
 ### Maximum Level Sum of a Binary Tree
 
-[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
+[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
+
+[`FirstHighestTotal`](../topics/binary-trees.md#reading-a-tree-by-level) checks the public method against the first index of the largest row sum plus one. It covers nonempty trees of up to 10,000 nodes with each value between −100,000 and 100,000 inclusive.
 
 The queue starts with the root. Each inner loop takes exactly the width measured before any children were added. Its first *i* pops remove the first *i* parents of that level. Appended children wait behind all remaining parents, and every child has one parent. At the frozen width the queue is therefore exactly the next level. A finite tree eventually exhausts this queue.
 

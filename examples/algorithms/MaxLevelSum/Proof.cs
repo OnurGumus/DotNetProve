@@ -1,4 +1,6 @@
 #if PROOF
+using System.Linq;
+
 static class Proof
 {
     /// <summary>A replacement beats every earlier contender, and a tie preserves the first winner.</summary>
@@ -35,6 +37,19 @@ static class Proof
         return 1 <= winner && winner <= level &&
             (winner == level) == (level == 1 || sum > best) &&
             (sum != best || winner == answer);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstHighestTotal(TreeNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+        var levels = Prove.TreeLevels(root, nameof(TreeNode.val));
+        Prove.Assume(levels.Length > 0);
+        Prove.Assume(levels.Sum(row => (long)row.Length) <= 10000);
+        Prove.Assume(levels.Min(row => row.Min()) >= -100000);
+        Prove.Assume(levels.Max(row => row.Max()) <= 100000);
+        var sums = levels.Select(row => row.Sum()).ToArray();
+        return new Solution().MaxLevelSum(root!) == Array.IndexOf(sums, sums.Max()) + 1;
     }
 }
 #endif
