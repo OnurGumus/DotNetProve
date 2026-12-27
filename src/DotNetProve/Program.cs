@@ -13800,7 +13800,7 @@ sealed partial class Proof
                 // For nested induction, solve equalities before products.
                 string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
                     : _integerRatios.Count != 0 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))"
-                    : _nestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
+                    : HasNestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     // Substitute fixed inputs before expanding exact IEEE operations.
                     : _ratioTests.Count >= 2 && dependencies == null ? ProductQuery.Check
                     : _s.CheckSat;

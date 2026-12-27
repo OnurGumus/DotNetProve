@@ -71,7 +71,7 @@ sealed partial class Proof
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
             ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
-            ?? ReferenceScan(f, args) ?? SentinelScan(f);
+            ?? RollingRows(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary
@@ -158,6 +158,8 @@ sealed partial class Proof
 
     public (Proof Proof, string Result)? RetryInferredResult(Func<Proof, string> run)
     {
+        if (_rollingRows && !Refuted && _loopPrefixSites == null)
+            return ConfirmInferredFailure(run);
         if ((!HasTextScan && !HasAggregateSpec) || Refuted || _loopPrefixSites != null || Found.Count == 0) return null;
         if (HasThreeStepScan || _hasVariableWindow || _hasFilteredReversal) return ConfirmInferredFailure(run);
         // A failed pair or prefix update may leave only an inconclusive induction
@@ -179,7 +181,7 @@ sealed partial class Proof
     {
         if (_pairPredicate != null && _canUnrollArrays && ShortInputRun != null && Found.Count == 0)
             return ConfirmPairFailure(run);
-        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec) return null;
+        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec && !_rollingRows) return null;
         // A bad rolling update may fail only the proposed invariant.
         // Replay observable checks, including overflow. An overly small
         // candidate bound can fail before the first overflowing addition.
@@ -202,7 +204,10 @@ sealed partial class Proof
         var prefix = new Proof(world, nativeWidth)
         {
             AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
-            _frequencyTrial = _frequencies.Count != 0, _rollingTrial = HasThreeStepScan || _retryScanPrefix
+            _frequencyTrial = _frequencies.Count != 0,
+            // Padded tables can be large even for a two-column run.
+            // Bound row iterations without truncating quantified tables.
+            _rollingTrial = !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
         };
         try
         {

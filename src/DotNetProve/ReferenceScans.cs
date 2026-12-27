@@ -5,11 +5,13 @@ sealed partial class Proof
     // Keep the spec's arrays as candidate reference sequences. Their order
     // is only a search heuristic. A table, including any aliases, must agree
     // with the actual initial values and every update of the compiled loop.
+    Frame? _referenceFrame;
     SpanV[] _referenceInputs = [];
     Val[] _referenceIndices = [];
 
     void RememberReferences(Frame frame, Val[] args)
     {
+        _referenceFrame = frame;
         _referenceIndices = args.Where((v, i) => frame.ArgSlots[i] == ScalarSlot("Int32")).ToArray();
         _referenceInputs = args.Where((v, i) =>
                 frame.ArgSlots[i] is { Type: "array", Elem: "Int32" or "Int64" } && WholeArray(v) != null)

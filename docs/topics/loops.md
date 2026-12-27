@@ -837,6 +837,45 @@ an integer limit, such as a range that ends at `Int32.MaxValue`.
 The [F# tests](../../tests/fsharp/Loops.fs) include these ranges and the array
 proof with a mutable index.
 
+## Reusing one row in nested loops
+
+[Unique Paths](../leetcode/proof-steps.md#unique-paths) counts routes across
+a board. You can move right or down. Every cell gets the sum of its left
+and upper neighbors. The [F# implementation](../../examples/algorithms/UniquePaths/Solution.fs)
+keeps just one row. The [separate spec](../../examples/algorithms/UniquePaths/Proof.fs)
+describes the whole board.
+
+On a three-by-three board, the buffer contains `[1, 2, 3]` after the
+second row. Here is how the last row replaces it.
+
+| Next column, counting from zero | Buffer | Already on the last row | Still on the previous row |
+| --- | --- | --- | --- |
+| 1 | `[1, 2, 3]` | `[1]` | `[2, 3]` |
+| 2 | `[1, 3, 3]` | `[1, 3]` | `[3]` |
+| End | `[1, 3, 6]` | `[1, 3, 6]` | Empty |
+
+At column 2, the two threes come from different rows. The left three
+is the new value. The right three is the old value from above. The
+verifier checks this split for an arbitrary column. When the inner loop
+finishes, every cell belongs to the new row. That establishes the outer
+loop's invariant for the next iteration. The verifier checks progress
+in both loops and compares the returned value to the final table entry.
+
+For this inference, use an optimized forward scan over a fresh `int[]`.
+The outer and inner loops start at one and advance by one. A separate
+loop can initialize the first row from index zero. The spec supplies
+one flat integer table. Use a constant power of two as the distance
+between row starts and leave padding outside the grid unconstrained.
+For example, a distance of 128 accommodates all 100 permitted columns
+of Unique Paths. The prover tries a scale found in the spec's arithmetic
+and checks the bounds and correspondence. An ambiguous scale can leave
+the check open.
+
+[Edit Distance](../leetcode/proof-steps.md#edit-distance) also needs the
+cell diagonally above and to the left. The verifier can track one saved
+integer across columns and check that it still holds that old value.
+The solution never receives the reference table.
+
 ## Nested loops
 
 Each loop needs its own progress argument. This example counts every cell in a

@@ -788,3 +788,37 @@ static class ReferenceTables
         return a[0] == 0 && Contract.ForAll(1, a.Length, i => a[i] == a[i - 1] + 1);
     }
 }
+
+static class RollingBuffer
+{
+    // Column zero stays clear. Every other column toggles the bits
+    // set in the round number, reusing the same temporary buffer.
+    static int Last(int rounds, int width)
+    {
+        var cells = new int[width];
+        for (int r = 1; r < rounds; r++)
+            for (int column = 1; column < width; column++)
+                cells[column] ^= r;
+        return cells[width - 1];
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool ToggleRounds(int rounds, int width, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(1 <= rounds && rounds <= 100 && 1 <= width && width <= 8);
+        Prove.Assume(table.Length == 8 * (rounds - 1) + width);
+        Prove.Assume(Contract.ForAll(0, table.Length, k =>
+            k < 8 || (k & 7) == 0 ? table[k] == 0 : table[k] == (table[k - 8] ^ (k >> 3))));
+        return Last(rounds, width) == table[table.Length - 1];
+    }
+
+    [ProveFails("returns false")]
+    static bool MissingToggle(int rounds, int width, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(rounds == 2 && width == 2 && table.Length == 8 * (rounds - 1) + width);
+        Prove.Assume(Contract.ForAll(0, table.Length, k => table[k] == 0));
+        return Last(rounds, width) == table[table.Length - 1];
+    }
+}

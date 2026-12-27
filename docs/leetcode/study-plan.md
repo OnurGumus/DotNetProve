@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**42 proved · 22 composed · 2 exhaustive · 9 open · 75 paired solutions**
+**45 proved · 22 composed · 2 exhaustive · 6 open · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -168,10 +168,10 @@ result leaves the corresponding claim open even if the runtime tests pass.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [62](https://leetcode.com/problems/unique-paths/) | Count paths using only down and right moves | [Open](proof-steps.md#unique-paths) |
-| [1143](https://leetcode.com/problems/longest-common-subsequence/) | Maximize the length of a shared subsequence | [Open](proof-steps.md#longest-common-subsequence) |
+| [62](https://leetcode.com/problems/unique-paths/) | Count paths using only down and right moves | [Proved](proof-steps.md#unique-paths) |
+| [1143](https://leetcode.com/problems/longest-common-subsequence/) | Maximize the length of a shared subsequence | [Proved](proof-steps.md#longest-common-subsequence) |
 | [714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) | Maximize trading profit after fees | [Proved](proof-steps.md#best-time-to-buy-and-sell-stock-with-transaction-fee) |
-| [72](https://leetcode.com/problems/edit-distance/) | Minimize insertions, deletions and substitutions | [Open](proof-steps.md#edit-distance) |
+| [72](https://leetcode.com/problems/edit-distance/) | Minimize insertions, deletions and substitutions | [Proved](proof-steps.md#edit-distance) |
 
 ## Bit Manipulation
 

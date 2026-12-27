@@ -35,6 +35,13 @@ and annotations from the same version.
   every allowed input admits a table within any stated bounds. Pass only
   ordinary inputs to the solution and compare its result with the last
   entry. The prover checks the initial values and the compiled updates.
+- **Rolling rows.** For [two nested forward loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#reusing-one-row-in-nested-loops)
+  reusing a fresh integer buffer, put a flat reference table in the
+  spec. Use one power-of-two row stride, specify the edges and every
+  interior transition, and leave padding free. Check that the stride
+  covers the widest row and every legal input admits a table. For
+  unit increments from index one, the prover can infer a current prefix,
+  a previous suffix and one saved diagonal. Check both widths.
 - **Shrinking intervals.** For a read-only search with two moving integer
   bounds, compare the final answer to a single target in the spec. If
   the target reaches the search indirectly, the prover can try keeping
