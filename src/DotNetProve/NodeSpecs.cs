@@ -19,7 +19,6 @@ sealed partial class Proof
     const string OrderMarker = "Prove::PermutedChildren(!!0," + TreeImage + ",ChildOrder)Boolean`1";
     const string PermutationMarker = "Prove::PermutedChildren(!!0," + TreeImage + ",String[])Boolean`1";
     const string InOrderMarker = "Prove::StrictlyIncreasingInOrder(!!0,String)Boolean`1";
-    const string HeightMarker = "Prove::TreeHeight(!!0)Int64`1";
     const string TreeKeysMarker = "Prove::TreeKeys(!!0,String)" + HashSetType + "<Int32>`1";
     const string TreeImage = "Prove/TreeImage`1<!!0>";
     const string DisjointTreesMarker = "Prove::DisjointTrees(!!0,!!0)Boolean`1";
@@ -43,8 +42,7 @@ sealed partial class Proof
     // abstract references into the flat memory model or vice versa.
     bool TryNodeSpec(MethodRef spec, string node, string? secondType, int arity, bool standalone)
     {
-        bool targets = arity == 3 && secondType == node;
-        bool moving = arity == 4, addedChild = arity == 3 && !targets;
+        bool moving = arity == 4, addedChild = arity == 3;
         var m = spec.M;
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -82,8 +80,8 @@ sealed partial class Proof
         if ((moving || start == 2) && right != null) return false;
         bool tree = right != null;
         bool hasIndexOrKey = secondType == "Int32";
-        bool pair = secondType != null && !hasIndexOrKey && !targets;
-        if (addedChild && tree || targets && !tree) return false;
+        bool pair = secondType != null && !hasIndexOrKey;
+        if (addedChild && tree) return false;
         string marker = tree ? TreeMarker : AcyclicMarker;
         bool many = tree && opCode is >= (byte)Ldc_i4_1 and <= (byte)Ldc_i4_8 &&
             il.RemainingBytes >= 5 && il.ReadByte() == (byte)Newarr;
@@ -149,9 +147,6 @@ sealed partial class Proof
         }
         bool negate = predicate && Negation();
         if (!predicate) Assume();
-        if (tree && !collection && !many && capture == null && (arity == 1 || keyed || targets) &&
-            TryTreeTraversal(spec, code, pos, node, links, arity)) return true;
-        if (targets) throw BadNodeSpec();
         bool separate = false;
         if (moving)
         {
@@ -199,19 +194,11 @@ sealed partial class Proof
             return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(key.Operand)));
         }
         bool orderedKeys = false;
-        var fold = tree && !predicate && !collection && !many && arity == 1 && capture == null
-            ? PathFoldSpec(m, code, pos, node) : null;
-        var pathFold = fold?.Claim as PathFold;
-        var snapshot = !predicate && !collection && !many && arity == 1 && capture == null
-            ? ValueCopySpec(m, code, pos, node, tree) : null;
-        var values = snapshot?.Claim as ValueCopy;
         var aggregate = right != null && !many && (!keyed || capture != null)
             ? TreeAggregateSpec(spec, code, pos, node, capture) : null;
         var query = aggregate?.Claim as TreeAggregate;
         if (tree && capture != null && query == null) throw BadNodeSpec();
-        if (pathFold != null) sortKey = pathFold.Key;
-        else if (values != null) sortKey = values.Field;
-        else if (query != null) sortKey = query.Key;
+        if (query != null) sortKey = query.Key;
         else if (keyed)
         {
             if (pos + 2 >= code.Count || code[pos].Argument != 0 || code[pos + 1] is not { Code: Ldstr } fieldName ||
@@ -276,7 +263,7 @@ sealed partial class Proof
             shared ? NodeDomain.SharedChains : pair ? NodeDomain.DisjointChains : NodeDomain.Chain;
         var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
-        var formula = fold ?? snapshot ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
+        var formula = aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
         if (formula.Keys == KeyOperation.Contains)
@@ -292,7 +279,7 @@ sealed partial class Proof
             (addedChild || moving) && target.Sig.ParameterTypes[2] != node ||
             moving && (target.Sig.ParameterTypes[3] != "Int32" || target.Sig.ReturnType != "Void") ||
             target.HasThis != (ctor != null) ||
-            target.Sig.ReturnType != (pathFold != null ? "Int32" : values != null ? "Int32[]" : query?.ResultType ?? (predicate ? "Boolean" : node)) &&
+            target.Sig.ReturnType != (query?.ResultType ?? (predicate ? "Boolean" : node)) &&
                 !((editing || traversal != null) && target.Sig.ReturnType == "Void") ||
             ctor != null && DeclaringType(ctor) != DeclaringType(method))
             throw BadNodeSpec();
@@ -316,9 +303,9 @@ sealed partial class Proof
 
         // Match the actual returned value. An earlier comparison stored in
         // a dead local must never replace the property returned by the spec.
-        if (query != null || values != null || pathFold != null)
+        if (query != null)
         {
-            if (query != null && query.Operation != Reduction.Height && m.HasAttribute(spec.H, "NoOverflowAttribute"))
+            if (m.HasAttribute(spec.H, "NoOverflowAttribute"))
                 throw new Unsupported("overflow checking in a recursive tree aggregate");
         }
         else if (start == 5)
@@ -418,9 +405,23 @@ sealed partial class Proof
         else if (claim is NodeEquality(ChainLookup lhsIndex, NodeResult)) lookup = lhsIndex;
         else if (traversal == null) throw BadNodeSpec();
 
-        var nm = method.M;
-        var td = NodeLayout(node, nm);
-        int FieldToken(string name) => NodeLink(nm, td, node, name);
+        if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != method.M)
+            throw new Unsupported("node and transformation must be in the same assembly");
+        var td = nm.R.GetTypeDefinition(nh);
+        if (td.BaseType.IsNil || nm.TypeName(td.BaseType) != "System.Object" ||
+            (td.Attributes & (TypeAttributes.ExplicitLayout | TypeAttributes.Abstract)) != 0 ||
+            td.GetGenericParameters().Count != 0 || InvariantOf(node) != null ||
+            td.GetMethods().Any(h => nm.R.GetString(nm.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
+            throw new Unsupported("unsupported node class layout or invariants");
+        int FieldToken(string name)
+        {
+            var links = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == name).ToArray();
+            if (links is not [var field] || nm.FieldNullness(field) == 1 ||
+                nm.R.GetFieldDefinition(field).Attributes.HasFlag(FieldAttributes.Static) ||
+                nm.R.GetFieldDefinition(field).DecodeSignature(new TypeText(nm), null) != node)
+                throw new Unsupported("expected a nullable instance link to the same node type");
+            return MetadataTokens.GetToken(field);
+        }
         if (collection)
         {
             var fields = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == link).ToArray();
@@ -448,11 +449,7 @@ sealed partial class Proof
                 nm.R.GetFieldDefinition(key).DecodeSignature(new TypeText(nm), null) != "Int32")
                 throw new Unsupported("ordering requires an Int32 instance field");
             if (claim is KeyLookup found && found.Field != MetadataTokens.GetToken(key)) throw BadNodeSpec();
-            if (pathFold != null) program.VerifyPathFold(node, FieldToken(right!), MetadataTokens.GetToken(key), pathFold.Limit);
-            else if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
-            else if (values != null && right != null)
-                program.VerifyLeafCopy(node, FieldToken(right), MetadataTokens.GetToken(key), values.Limit);
-            else if (values != null) program.VerifyValueCopy(MetadataTokens.GetToken(key), values.Limit);
+            if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
             else if (groups != null) program.VerifyStableGroups(node, MetadataTokens.GetToken(key), groups);
             else if (formula.Keys == KeyOperation.Preserve) program.VerifyKeyPreservation(FieldToken(right!));
             else if (keyed) program.VerifyTreeSet(node, FieldToken(right!), MetadataTokens.GetToken(key), formula.Keys, negate, orderedKeys);
@@ -460,9 +457,6 @@ sealed partial class Proof
             else if (orderedChain) program.VerifySortedChain(node, MetadataTokens.GetToken(key));
             else program.VerifySegments(node, MetadataTokens.GetToken(key));
         }
-        else if (pathFold != null) program.VerifyPathFold(node, FieldToken(right!), null, pathFold.Limit);
-        else if (query?.Operation == Reduction.Height)
-            program.VerifyAggregate(query, FieldToken(right!), null);
         else if (query?.Iterator is { } iterator)
         {
             int second = FieldToken(right!);
@@ -483,29 +477,6 @@ sealed partial class Proof
         else if (lookup != null) program.VerifyLookup(lookup);
         else program.VerifyTree(links.Select(FieldToken).ToArray(), order!);
         return true;
-    }
-
-    TypeDefinition NodeLayout(string node, Module module)
-    {
-        if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != module)
-            throw new Unsupported("node and transformation must be in the same assembly");
-        var td = nm.R.GetTypeDefinition(nh);
-        if (td.BaseType.IsNil || nm.TypeName(td.BaseType) != "System.Object" ||
-            (td.Attributes & (TypeAttributes.ExplicitLayout | TypeAttributes.Abstract)) != 0 ||
-            td.GetGenericParameters().Count != 0 || InvariantOf(node) != null ||
-            td.GetMethods().Any(h => nm.R.GetString(nm.R.GetMethodDefinition(h).Name) is ".cctor" or "Finalize"))
-            throw new Unsupported("unsupported node class layout or invariants");
-        return td;
-    }
-
-    static int NodeLink(Module nm, TypeDefinition td, string node, string name)
-    {
-        var links = td.GetFields().Where(h => nm.R.GetString(nm.R.GetFieldDefinition(h).Name) == name).ToArray();
-        if (links is not [var field] || nm.FieldNullness(field) == 1 ||
-            nm.R.GetFieldDefinition(field).Attributes.HasFlag(FieldAttributes.Static) ||
-            nm.R.GetFieldDefinition(field).DecodeSignature(new TypeText(nm), null) != node)
-            throw new Unsupported("expected a nullable instance link to the same node type");
-        return MetadataTokens.GetToken(field);
     }
 
     void RequireEmptyConstructor(MethodRef ctor)

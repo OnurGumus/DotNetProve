@@ -23,4 +23,9 @@ let AllColumns (a: int) (b: int) (c: int) (costs: int[]) =
     Prove.Assume(Contract.ForAll(0, 31, fun i -> 0 <= costs[i] && costs[i] <= 2 * i))
     Prove.Assume(Contract.ForAll(0, 30, fun i ->
         int64 costs[i + 1] = int64 costs[i] + int64 ((mismatch >>> i) &&& 1) + int64 ((twice >>> i) &&& 1)))
-    Solution().MinFlips(a, b, c, costs) = costs[30]
+    Solution().MinFlips(a, b, c) = costs[30]
+
+[<LoopProof("MinFlips")>]
+let MinFlipsLoop (flips: int) (i: int) (costs: int[]) =
+    Prove.Invariant(0 <= i && i <= 30 && flips = costs[i])
+    int64 (30 - i)

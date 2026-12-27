@@ -49,12 +49,6 @@ sealed partial class Proof
             Val Expected(RootCase<AggregatePart> shape, Val value, Val probe)
             {
                 if (shape.Root == Nil) return empty;
-                if (op == Reduction.Height)
-                {
-                    var left = shape.Part(0)?.Value ?? empty;
-                    var right = shape.Part(1)?.Value ?? empty;
-                    return S.Binary("bvadd", Word(1), Extreme(left, right, false));
-                }
                 if (op is Reduction.Minimum or Reduction.Maximum)
                 {
                     foreach (var child in shape.Parts.Values)
@@ -89,8 +83,7 @@ sealed partial class Proof
                 var entry = PairFrame(shape.Root, probe, new(S, _ => shape.Children[0]), shape.Guard);
                 bool Evaluate(Path st, Instruction x)
                 {
-                    if (instance && x.Code == Ldarg_0) st.Stack.Add(Receiver);
-                    else if (IntLiteral(x) is int literal) st.Stack.Add(Word(literal));
+                    if (IntLiteral(x) is int literal) st.Stack.Add(Word(literal));
                     else if (x.Code == Ldfld)
                     {
                         var receiver = st.Pop();
@@ -103,13 +96,11 @@ sealed partial class Proof
                         st.Stack.Add(x.Operand == link ? shape.Children[0] : x.Operand == other ? shape.Children[1]
                             : x.Operand == key ? value : throw Bad(code.IndexOf(x)));
                     }
-                    else if (SelfCall(x))
+                    else if (x.Code == ILOpCode.Call && SelfCall(x))
                     {
                         if (paired && st.Pop() != probe)
                             throw new Unsupported("a recursive tree aggregate changes the query argument");
                         var child = st.Pop();
-                        if (instance) st.Pop(receiver: true);
-                        else if (x.Code == Callvirt) throw Bad(code.IndexOf(x));
                         if (shape.Root == Nil || child != Nil && !shape.Parts.ContainsKey(child))
                             throw new Unsupported("a recursive tree aggregate must descend to a child");
                         st.Stack.Add(child == Nil ? empty : shape.Parts[child].Value);
@@ -121,16 +112,6 @@ sealed partial class Proof
                         if (callee.Key is not ("System.Math::Max(Int32,Int32)Int32" or "System.Math::Min(Int32,Int32)Int32"))
                             throw Bad(code.IndexOf(x));
                         st.Stack.Add(Extreme(st.Pop(), st.Pop(), callee.Key == "System.Math::Min(Int32,Int32)Int32"));
-                    }
-                    else if (x.Code == Add && op == Reduction.Height)
-                    {
-                        var b = st.Pop();
-                        var a = st.Pop();
-                        if (a.Width != 32 || b.Width != 32) throw Bad(code.IndexOf(x));
-                        var sum = S.Binary("bvadd", a, b);
-                        var wide = S.Binary("bvadd", S.Resize(a, 64, true), S.Resize(b, 64, true));
-                        Check(st.Guard, Eq(S.Resize(sum, 64, true), wide), code.IndexOf(x), "height arithmetic overflow");
-                        st.Stack.Add(sum);
                     }
                     else if (x.Code == Conv_i8 && op == Reduction.Count) st.Stack.Add(S.Resize(st.Pop(), 64, true));
                     else if (x.Code == Add && op == Reduction.Count)
@@ -194,8 +175,7 @@ sealed partial class Proof
                 Sample(new(int.MinValue, new(int.MaxValue)), int.MinValue);
                 Sample(new(int.MaxValue, new(int.MaxValue)), int.MaxValue);
             }
-            int samples = op == Reduction.Height ? Math.Min(4, query.HeightLimit) : 4;
-            for (int size = 1; size <= samples && !failed; size++)
+            for (int size = 1; size <= 4 && !failed; size++)
                 foreach (var tree in Shapes(-1, size)) Sample(tree, 0);
             if (failed) return;
             example = null;
@@ -206,11 +186,7 @@ sealed partial class Proof
                 ? S.FromCond(S.FreshBool(name)) : S.Fresh(name, empty.Width));
             var value = S.Fresh("root_key", 32);
             var probe = S.Fresh("query_argument", 32);
-            // A nonempty child is strictly shorter than its parent.
-            // Both extremes are possible, independently on either side.
-            Cond Valid(int _, AggregatePart child) => op == Reduction.Height
-                ? S.And(Le(Word(1), child.Value), Lt(child.Value, Word(query.HeightLimit))) : Cond.True;
-            foreach (var shape in Unfold<AggregatePart>([Unknown("left_answer"), Unknown("right_answer")], Valid))
+            foreach (var shape in Unfold<AggregatePart>([Unknown("left_answer"), Unknown("right_answer")]))
             {
                 proof._bodyPaths.Add(shape.Guard);
                 Step(shape, value, probe);

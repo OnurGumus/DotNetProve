@@ -11,7 +11,7 @@ static class Proof
         Prove.Assume(ways.Length == n + 3 && ways[0] == 1 && ways[1] == 1 && ways[2] == 2);
         Prove.Assume(Contract.ForAll(0, ways.Length, i => 0 <= ways[i] && ways[i] < 1000000007));
         Prove.Assume(Contract.ForAll(3, ways.Length, i => ways[i] == (ways[i - 3] + 2L * ways[i - 1]) % 1000000007L));
-        return new Solution().NumTilings(n, ways) == ways[n];
+        return new Solution().NumTilings(n) == ways[n];
     }
 
     // The low two bits describe this column and the next two describe
@@ -65,5 +65,13 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool TilingFrontier() =>
         FromMask(0) && FromMask(1) && FromMask(2) && FromMask(3);
+
+    [LoopProof("NumTilings")]
+    static long NumTilingsLoop(int n, int a, int b, int c, int i, int[] ways)
+    {
+        Prove.Invariant(3 <= i && i <= n + 1);
+        Prove.Invariant(a == ways[i - 3] && b == ways[i - 2] && c == ways[i - 1]);
+        return n + 1 - i;
+    }
 }
 #endif

@@ -24,12 +24,20 @@ static class Proof
         Prove.Assume(Contract.ForAll(0, n, i => 1 <= spans[i] && spans[i] <= i + 1 &&
             (k < i + 1 - spans[i] || k >= i || a[k] <= a[i])));
         int oldPrice = a[k], oldSpan = spans[k];
-        int width = stock.Next(price, k);
+        int width = stock.Next(price);
         int first = n + 1 - width;
         return stock.Used == n + 1 && stock.Prices[n] == price && stock.Spans[n] == width &&
             (k == n || stock.Prices[k] == oldPrice && stock.Spans[k] == oldSpan) &&
             0 <= first && first <= n && (first == 0 || a[first - 1] > price) &&
             (k < first || k >= n || oldPrice <= price);
+    }
+
+    [LoopProof("Span")]
+    static long SpanLoop(int[] history, int start, int n, int price, int k)
+    {
+        Prove.Invariant(0 <= start && start <= n);
+        Prove.Invariant(k < start || k >= n || history[k] <= price);
+        return start;
     }
 }
 #endif

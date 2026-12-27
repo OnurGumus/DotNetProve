@@ -700,3 +700,91 @@ public static class ProductLoops
         }
     }
 }
+
+// These implementations have no references to the proof library. In particular
+// the observer is a spec input, never an argument to the loop being checked.
+static class ExternalLoops
+{
+    static int Count(int n)
+    {
+        int i = 0;
+        while (i < n) i++;
+        return i;
+    }
+
+    [LoopProof("Count")]
+    static long Bound(int i, int n, int observer)
+    {
+        Prove.Invariant(0 <= i && i <= n && i <= observer);
+        return (long)n - i;
+    }
+
+    [Prove]
+    static bool ExternalBound(int n, int observer)
+    {
+        Prove.Assume(0 <= n && n <= observer);
+        return Count(n) == n;
+    }
+
+    [ProveFails("loop invariant fails on entry")]
+    static bool ExternalEntry(int observer) => Count(-1) == 0;
+
+    [ProveFails("loop invariant is not preserved")]
+    static bool ExternalStep(int observer)
+    {
+        Prove.Assume(observer == 0);
+        return Count(1) == 1;
+    }
+
+    static int Forward(int n)
+    {
+        int i = 0;
+        while (i < n) i++;
+        return i;
+    }
+
+    [LoopProof("Forward")]
+    static long ConstantMeasure(int i, int n)
+    {
+        Prove.Invariant(0 <= i && i <= n);
+        return 1;
+    }
+
+    [ProveFails("loop measure does not decrease")]
+    static bool ExternalMeasure() => Forward(1) == 1;
+
+    static int Iterate(int n)
+    {
+        int i = 0;
+        while (i < n) i++;
+        return i;
+    }
+
+    [LoopProof("Iterate")]
+    static long Unknown(int missing)
+    {
+        Prove.Invariant(missing >= 0);
+        return missing;
+    }
+
+    [ProveFails("skipped: cannot bind LoopProof parameter")]
+    static bool ExternalMissing() => Iterate(1) == 1;
+
+    static int Read(int[] xs)
+    {
+        int i = 0;
+        while (i < xs.Length) i++;
+        return i;
+    }
+
+    [LoopProof("Read")]
+    static long Mutate(int[] xs, int i)
+    {
+        xs[0] = 1;
+        Prove.Invariant(i >= 0);
+        return xs.Length - i;
+    }
+
+    [ProveFails("skipped: LoopProof must be read-only")]
+    static bool ExternalStore(int[] xs) => Read(xs) == xs.Length;
+}

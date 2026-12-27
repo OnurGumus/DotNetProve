@@ -19,5 +19,14 @@ static class Proof
         return -10000 <= value && value <= 10000 &&
             Rank(nums, value) < k && Rank(nums, value - 1) >= k;
     }
+
+    [LoopProof("FindKthLargest")]
+    static long FindKthLargestLoop(int[] nums, int k, int low, int high)
+    {
+        Prove.Invariant(-10000 <= low && low < high && high <= 10001);
+        Prove.Invariant(Solution.Above(nums, low - 1) >= k);
+        Prove.Invariant(Solution.Above(nums, high - 1) < k);
+        return checked(high - low);
+    }
 }
 #endif

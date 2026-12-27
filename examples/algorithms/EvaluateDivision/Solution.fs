@@ -4,63 +4,56 @@ open System
 open System.Numerics
 open System.Collections.Generic
 
-type private Network = Dictionary<string, ResizeArray<struct (string * BigInteger * BigInteger)>>
-
-/// LeetCode 399. Use exact fractions until a path reaches the requested variable.
+/// LeetCode 399. Represent each known ratio as a directed edge and add its reciprocal.
 type Solution() =
-    static member private Add(graph: Network, source: string, target: string, num: BigInteger, den: BigInteger) =
-        if not (graph.ContainsKey source) then graph[source] <- ResizeArray()
-        graph[source].Add(struct (target, num, den))
+    /// Reject missing names before accepting a self-query. Zero requests a search.
+    static member internal Initial(known: bool, same: bool) =
+        if not known then -1 elif same then 1 else 0
 
-    // Correct the exponent before choosing the unit, which is at least 2^-1074.
+    // Keep the exact ratio through intermediate overflows and underflows.
+    static member private Fraction(value: double) =
+        let shift = 52 - Math.ILogB value
+        BigInteger(Math.ScaleB(value, shift)), BigInteger.One <<< shift
+
+    static member internal UnitExponent(exponent: int) = max -1074 (exponent - 52)
+
+    static member internal RoundUp(comparison: int, even: bool) =
+        comparison > 0 || (comparison = 0 && not even)
+
     static member private Rounded(num: BigInteger, den: BigInteger) =
-        let mutable e = int (num.GetBitLength() - den.GetBitLength())
-        let a = num <<< Math.Max(0, -e)
-        let b = den <<< Math.Max(0, e)
-        if a.CompareTo(b) < 0 then e <- e - 1
-        let unitExponent = Math.Max(-1074, e - 52)
-        let dividend = num <<< Math.Max(0, -unitExponent)
-        let divisor = den <<< Math.Max(0, unitExponent)
-        let mutable remainder = BigInteger.Zero
-        let mutable q = BigInteger.DivRem(dividend, divisor, &remainder)
-        let comparison = (remainder <<< 1).CompareTo(divisor)
-        if comparison > 0 || (comparison = 0 && not q.IsEven) then q <- q + BigInteger.One
-        Math.ScaleB(float q, unitExponent)
+        let e = int (num.GetBitLength() - den.GetBitLength())
+        let below = (num <<< max 0 (-e)) < (den <<< max 0 e)
+        let unitExponent = Solution.UnitExponent(if below then e - 1 else e)
+        let numerator = num <<< max 0 (-unitExponent)
+        let denominator = den <<< max 0 unitExponent
+        let significand, remainder = BigInteger.DivRem(numerator, denominator)
+        let up = Solution.RoundUp((2I * remainder).CompareTo(denominator), significand.IsEven)
+        Math.ScaleB(float (if up then significand + 1I else significand), unitExponent)
 
-    static member private Query(graph: Network, source: string, target: string) =
-        let mutable answer = -1.0
-        if graph.ContainsKey source then
-            let seen = HashSet<string>()
-            let work = Queue<struct (string * BigInteger * BigInteger)>()
-            seen.Add source |> ignore
-            work.Enqueue(struct (source, BigInteger.One, BigInteger.One))
-            while work.Count > 0 do
-                let struct (name, a, b) = work.Dequeue()
-                if name = target then answer <- Solution.Rounded(a, b)
-                let edges = graph[name]
-                let mutable i = 0
-                while i < edges.Count do
-                    let struct (next, num, den) = edges[i]
-                    if seen.Add next then work.Enqueue(struct (next, a * num, b * den))
-                    i <- i + 1
-        answer
-
+    /// Each queue entry stores the ratio from the source to the current variable.
     member _.CalcEquation(equations: IList<IList<string>>, values: double[], queries: IList<IList<string>>) =
-        let graph = Network()
-        let mutable i = 0
-        while i < values.Length do
-            let edge = equations[i]
-            let value = values[i]
-            let shift = 52 - Math.ILogB value
-            let num = BigInteger(Math.ScaleB(value, shift))
-            let den = BigInteger.One <<< shift
-            Solution.Add(graph, edge[0], edge[1], num, den)
-            Solution.Add(graph, edge[1], edge[0], den, num)
-            i <- i + 1
-        let answers = Array.zeroCreate<double> queries.Count
-        let mutable j = 0
-        while j < queries.Count do
-            let pair = queries[j]
-            answers[j] <- Solution.Query(graph, pair[0], pair[1])
-            j <- j + 1
-        answers
+        let graph = Dictionary<string, ResizeArray<string * BigInteger * BigInteger>>()
+        let add a b num den =
+            if not (graph.ContainsKey a) then graph[a] <- ResizeArray()
+            graph[a].Add((b, num, den))
+        for i in 0 .. values.Length - 1 do
+            let e = equations[i]
+            let num, den = Solution.Fraction values[i]
+            add e[0] e[1] num den
+            add e[1] e[0] den num
+        let query (q: IList<string>) =
+            let initial = Solution.Initial(graph.ContainsKey q[0] && graph.ContainsKey q[1], q[0] = q[1])
+            if initial <> 0 then float initial
+            else
+                let seen = HashSet<string>([ q[0] ])
+                let queue = Queue<string * BigInteger * BigInteger>()
+                queue.Enqueue((q[0], 1I, 1I))
+                let mutable answer = -1.0
+                while queue.Count > 0 && answer < 0.0 do
+                    let name, a, b = queue.Dequeue()
+                    for next, num, den in graph[name] do
+                        if seen.Add next then
+                            if next = q[1] then answer <- Solution.Rounded(a * num, b * den)
+                            else queue.Enqueue((next, a * num, b * den))
+                answer
+        queries |> Seq.map query |> Seq.toArray

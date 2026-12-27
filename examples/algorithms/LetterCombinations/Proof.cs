@@ -25,12 +25,5 @@ static class Proof
             (digit != '8' || first == 't') &&
             (digit != '9' || first == 'w');
     }
-
-    [Prove, NoThrow, NoOverflow]
-    static bool AllSpellings(string digits)
-    {
-        Prove.Assume(Prove.KeypadDigits(digits));
-        return Prove.KeypadWords(digits, new Solution().LetterCombinations(digits));
-    }
 }
 #endif

@@ -115,9 +115,67 @@ sealed partial class Proof
     // scan of an immutable displacement array. Consume every instruction,
     // including the skip destinations and the four back edges. A local
     // cannot double as a cursor, the counter or a reference to the queue.
-    sealed partial class TraversalReader
+    sealed class FloodReader(Proof proof, Frame frame, List<Instruction> code, int input)
     {
+        const string Pair = "System.ValueTuple`2<Int32,Int32>";
+        const string Queue = "System.Collections.Generic.Queue`1";
+        const string Stack = "System.Collections.Generic.Stack`1";
+        string worklist = Queue;
         int? flatStride;
+        readonly HashSet<int> bindings = new();
+        Module Module => frame.Method.M;
+        int pos;
+        Instruction Here => pos < code.Count ? code[pos] : throw Bad("unexpected end");
+        Unsupported Bad(string why) => new($"unsupported grid traversal at IL_{(pos < code.Count ? code[pos].Pc : code[^1].End):x4}: {why}");
+        Instruction Take()
+        {
+            var x = Here;
+            pos++;
+            return x;
+        }
+        void Op(ILOpCode op)
+        {
+            if (Here.Code != op) throw Bad($"expected {op}, saw {Here.Code}");
+            pos++;
+        }
+        int Constant()
+        {
+            int c = IntLiteral(Here) ?? throw Bad("an integer literal is required");
+            pos++;
+            return c;
+        }
+        void Literal(int value)
+        {
+            if (Constant() != value) throw Bad($"expected {value}");
+        }
+        void Load(int slot)
+        {
+            if (!Here.LoadsLocal || Here.Local != slot) throw Bad($"expected local {slot}");
+            pos++;
+        }
+        void Input()
+        {
+            if (Here.Argument != input) throw Bad("expected grid input");
+            pos++;
+        }
+        int Bind()
+        {
+            if (!Here.StoresLocal || !bindings.Add(Here.Local)) throw Bad("reused grid local");
+            return Take().Local;
+        }
+        int Jump(ILOpCode full, ILOpCode compact)
+        {
+            if (Here.Code != full && Here.Code != compact) throw Bad($"expected {full}");
+            return Take().Target;
+        }
+        void Target(int target)
+        {
+            if (Here.Pc != target) throw Bad("unexpected branch destination");
+        }
+        void Back(int header, ILOpCode full, ILOpCode compact)
+        {
+            if (Jump(full, compact) != header) throw Bad("unexpected back edge");
+        }
         void Member(ILOpCode op, string key)
         {
             if (Here.Code != op) throw Bad($"expected {key}");
@@ -149,6 +207,19 @@ sealed partial class Proof
             }
             Op(Dup);
             return (Item("Item1"), Item("Item2"));
+        }
+        int AddTo(int slot)
+        {
+            Load(slot);
+            int delta = Constant();
+            Op(Add);
+            if (!Here.StoresLocal || Here.Local != slot) throw Bad("unexpected counter assignment");
+            pos++;
+            return delta;
+        }
+        void Advance(int slot)
+        {
+            if (AddTo(slot) != 1) throw Bad("non-unit scan step");
         }
         int Offset(int axis, int delta)
         {

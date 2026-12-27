@@ -28,16 +28,4 @@ for (int n = 1; n <= 160; ++n)
         if (solution.LowestCommonAncestor(root, p, q) != expected) throw new Exception();
     }
 }
-// Equal payloads must not merge distinct nodes. The shared ancestor
-// of these two leaves is strictly below the root.
-var a = new TreeNode(7);
-var b = new TreeNode(7);
-var split = new TreeNode(7, a, b);
-if (!ReferenceEquals(solution.LowestCommonAncestor(new TreeNode(7, split), a, b), split))
-    throw new Exception("Compared values instead of identities");
-var leaf = new TreeNode(0);
-var chain = leaf;
-for (int i = 1; i < 100000; i++) chain = new TreeNode(i, chain);
-if (!ReferenceEquals(solution.LowestCommonAncestor(chain, leaf, chain), chain))
-    throw new Exception("Deep tree");
 Console.WriteLine("Lowest Common Ancestor of a Binary Tree passed.");

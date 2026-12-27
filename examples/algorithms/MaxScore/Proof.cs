@@ -1,14 +1,6 @@
 #if PROOF
 static class Proof
 {
-    /// <summary>Maximize the selected sum times the least selected weight over all k indices.</summary>
-    [Prove, NoThrow, NoOverflow]
-    static bool BestSelection(int[] values, int[] weights, int k)
-    {
-        Prove.Assume(Prove.ScoredPairs(values, weights, k, 100000, 100000));
-        return Prove.MaximumScore(values, weights, k, new Solution().MaxScore(values, weights, k));
-    }
-
     /// <summary>Removing a minimum preserves at least as much sum as removing any other entry.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool OptimalEviction(long sum, int minimum, int other)

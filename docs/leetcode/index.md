@@ -115,17 +115,19 @@ walkthrough for the part of the problem they cover.
 
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
-- **Composed** means the prover checks individual steps and the walkthrough
-  supplies the argument connecting them. No study plan entry currently uses
-  this label.
+- **Composed** combines machine-checked steps with a written argument for
+  the whole algorithm. For example, [Path Sum III](proof-steps.md#path-sum-iii)
+  checks dictionary updates mechanically. The walkthrough proves by induction
+  that the recursive calls have the right dictionary at entry and exit.
+  Changes to the surrounding code can invalidate this argument while the
+  named checks still pass.
+- **Exhaustive** adds a separate oracle over every legal input to the
+  machine-checked steps. See [Combination Sum III](proof-steps.md#combination-sum-iii).
+  This verifies the public output on the host runtime.
 - **Partial** means a smaller claim passed and the full argument is still open.
   See [how a partial proof became complete](prover-gaps.md#string-construction).
 - **Open** means a required check is missing, skipped, unsupported or timed out.
   A concrete counterexample instead refutes a claim. Keep the input so you can replay it.
-
-The [backtracking examples](proof-steps.md#backtracking) also run exhaustive
-tests on the host. They compare the actual public outputs to an independent
-oracle over every legal input.
 
 The [study plan](https://leetcode.com/studyplan/leetcode-75/) supplies the problems.
 These verdicts describe local DotNetProve checks. They make no claim about online judge submissions.

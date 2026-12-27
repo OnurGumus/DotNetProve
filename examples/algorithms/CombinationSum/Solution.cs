@@ -6,25 +6,25 @@ public class Solution
 
     internal static int[] Snapshot(int[] digits) => digits.AsSpan().ToArray();
 
-    internal static void Choose(int[] digits, List<IList<int>> result, int first, int left, int sum)
-    {
-        if (left == 0)
-        {
-            if (sum == 0) result.Add(Snapshot(digits));
-            return;
-        }
-        for (int d = first; CanStart(d, left, sum); d++)
-        {
-            digits[digits.Length - left] = d;
-            Choose(digits, result, d + 1, left - 1, sum - d);
-        }
-    }
-
     /// <summary>After choosing d, continue at d + 1 to exclude repeats and permutations.</summary>
     public IList<IList<int>> CombinationSum3(int k, int n)
     {
         var result = new List<IList<int>>();
-        Choose(new int[k], result, 1, k, n);
+        var digits = new int[k];
+        void Choose(int first, int left, int sum)
+        {
+            if (left == 0)
+            {
+                if (sum == 0) result.Add(Snapshot(digits));
+                return;
+            }
+            for (int d = first; CanStart(d, left, sum); d++)
+            {
+                digits[k - left] = d;
+                Choose(d + 1, left - 1, sum - d);
+            }
+        }
+        Choose(1, k, n);
         return result;
     }
 }

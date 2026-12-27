@@ -40,6 +40,8 @@ sealed partial class Proof
     // false test. Recognize the whole shape before cutting any back edge.
     sealed record Loop(int Header, Instruction Measure, int Test, int Exit, int RangeGuard)
     {
+        public LoopProof? Proof { get; init; }
+        public bool HasFrame => Proof?.HasFrame == true || Frames.Count != 0;
         public Inference? Inferred { get; init; }
         public int GuardSlot { get; init; } = -1;
         public int CounterBranch { get; init; } = -1;
@@ -116,31 +118,19 @@ sealed partial class Proof
         }
     }
 
-    Dictionary<int, Loop> ReadLoops(Frame f, int observation = -1)
+    Dictionary<int, Loop> ReadLoops(Frame f, Dictionary<int, MethodRef>? hints = null)
     {
         var m = f.Method.M;
         var ins = Instructions(f, annotated: true) ?? throw new Unsupported("unrecognized control flow");
-        // A certificate must describe one execution for every observed
-        // index. Remove reads only as we validate their enclosing invariant.
-        static Unsupported BadObservation(int pc) => new(
-            $"unsupported projection traversal at IL_{pc:x4}: the observation index is only allowed in loop invariants");
-        HashSet<int>? observations = null;
-        if (observation >= 0)
-        {
-            observations = [];
-            foreach (var x in ins)
-            {
-                if (x.Argument == observation) observations.Add(x.Pc);
-                if (x.Operand == observation && x.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s or ILOpCode.Starg or ILOpCode.Starg_s)
-                    throw BadObservation(x.Pc);
-            }
-        }
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();
         var loops = new List<Loop>();
         var enclosing = new Stack<Loop>();
-        foreach (var mark in ins.Where(x => x.Call == LoopInvariant))
+        var headers = hints == null ? null : ins.Where(x => x.Target >= 0 && x.Target < x.Pc).Select(x => x.Target).ToHashSet();
+        if (headers != null && headers.Count != hints!.Count)
+            throw new Unsupported("provide one LoopProof per loop in " + f.Method.Key);
+        foreach (var mark in ins.Where(x => headers?.Contains(x.Pc) ?? (x.Call == LoopInvariant)))
         {
             while (enclosing.Count > 0 && mark.Pc >= enclosing.Peek().Exit)
                 enclosing.Pop();
@@ -168,6 +158,15 @@ sealed partial class Proof
             int limit = ins.Where(x => x.Pc < test && x.Target > mark.Pc && x.Target < x.Pc)
                 .Select(x => x.Target).DefaultIfEmpty(test).Min();
             var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < limit);
+            LoopProof? proof = null;
+            if (hints != null)
+            {
+                if (!hints.TryGetValue(loops.Count + 1, out var hint) || mark.Pc != jump.End)
+                    throw new Unsupported("invalid LoopProof loop number or header");
+                proof = BindLoopProof(f, mark.Pc, hint);
+                // Nothing precedes the body in the implementation.
+                measure = new(mark.Pc, mark.Pc, ILOpCode.Nop, 0, null, -1);
+            }
             int counterBranch = -1, countdown = -1;
             if (measure == null)
             {
@@ -179,7 +178,7 @@ sealed partial class Proof
                 counterBranch = back.Pc;
             }
             var loop = new Loop(jump.End, measure, test, back.End, rangeGuard)
-                { CounterBranch = counterBranch, CountdownLocal = countdown };
+                { Proof = proof, CounterBranch = counterBranch, CountdownLocal = countdown };
             int entry = rangeGuard >= 0 ? rangeGuard : jump.Pc;
             if (parent is not null && ControlFlow.OverlapsParent(entry, loop.Exit, parent.Measure.End, parent.Test, parent.Exit))
                 throw new Unsupported("overlapping loop invariants");
@@ -216,11 +215,7 @@ sealed partial class Proof
                     {
                         if (ins.Any(y => ControlFlow.CrossesAnnotation(y.Pc, y.Target, part, x.Pc)))
                             throw new Unsupported("a branch across loop annotations");
-                        if (x.Call == LoopInvariant)
-                        {
-                            loop.Invariants.Add(x.Pc, x.End);
-                            observations?.RemoveWhere(pc => part <= pc && pc < x.Pc);
-                        }
+                        if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
                         if (x.Call == Modifies)
                         {
                             if (loop.Invariants.Count == 0)
@@ -270,8 +265,6 @@ sealed partial class Proof
                     throw new Unsupported("a loop modifying captured variables");
             }
         }
-        if (observations is { Count: > 0 })
-            throw BadObservation(observations.Min());
         return roots;
     }
 
@@ -445,7 +438,7 @@ sealed partial class Proof
         int? inferredDestination = loop.Inferred?.Destination;
         int? dictionary = loop.Inferred?.DictionaryDestination;
         WriteFrame? writes = null;
-        if (loop.Frames.Count != 0 || inferredDestination != null || dictionary != null || loop.Inferred?.ReadOnly == true)
+        if (loop.HasFrame || inferredDestination != null || dictionary != null || loop.Inferred?.ReadOnly == true)
             writes = new WriteFrame(initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true)
             {
                 Receiver = dictionary is int map ? initial.Locals[map].Table!.Region : -1
@@ -540,6 +533,12 @@ sealed partial class Proof
         void Annotations(State head, bool assume, Val? previous, int steps)
         {
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
+            if (loop.Proof is { } proof)
+            {
+                foreach (var result in EvaluateLoopProof(proof, head, check, entering ? writes : null))
+                    Continue(head.Fork(loop.Header, result.Path), result.RequireValue());
+                return;
+            }
             if (loop.Inferred is { } inferred)
             {
                 var facts = new LoopFacts(this, f, initial, head, loop.Cut, check, beforeStep);

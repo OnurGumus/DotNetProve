@@ -2,7 +2,7 @@
 
 For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
-These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. The proof build can add loop invariants and extra data for checking the result. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
+These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. In the LeetCode examples, loop invariants and reference data live in the proof files. The solution signatures stay the same in both builds. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
@@ -22,28 +22,28 @@ dotnet build examples/algorithms/TwoSum -c Proof
 dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll examples/algorithms/TwoSum/bin/Proof/net10.0/TwoSum.dll --widths 32,64
 ```
 
-The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, graphs, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
+The `Proof` configuration links [this checkout's annotations](../../annotations/Prove.cs) and excludes the runtime harness. The `Release` configuration excludes the specs. Proof markers for nodes, grids and tries throw when executed. See the [proof guide](../../docs/topics/loops.md#dictionary-lookups-in-a-loop) for the induction steps and the [support reference](../../docs/reference/linked-structures.md#linked-node-transformations) for limitations.
 
 ## LeetCode examples
 
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
 linked lists, trees, graphs, grids, selection, binary search, backtracking,
 dynamic programming, bits, prefixes, intervals and monotonic stacks.
-All 75 [study plan entries](../../docs/leetcode/study-plan.md) have proofs in
-both languages. Each runtime harness exercises the public solution. The
-[backtracking examples](../../docs/topics/recursion.md#backtracking-with-a-shared-buffer)
-also compare every legal input with an independent oracle.
+The [verdicts](../../docs/leetcode/index.md#read-the-results) identify where
+a written induction connects the machine-checked steps and where an independent
+oracle covers the entire finite input domain. Each runtime harness exercises
+the public solution in both languages.
 
 Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run
-`python3 -B examples/algorithms/check-steps.py` to exercise 23 examples, including the
-five [public methods that prepare arrays](../../docs/reference/arrays-and-spans.md#checked-projections). The script edits temporary copies.
-It requires concrete refutations of the deliberate calculation faults in
-both languages at both widths, including collision ties, ratio rounding and tied level sums.
-Twenty-three further changes break the supported traversal shapes. Those cases
-must give explicit traversal skips. A missing verdict or timeout fails the run.
+`python3 -B examples/algorithms/check-steps.py` to exercise selected examples
+with one deliberate fault each, including a tie in Daily Temperatures. This changes
+only temporary copies of the solutions. The named check must refute the
+fault in C# and F# at both widths. A skip, timeout or missing width fails
+the run. These checks target the verified steps. A change to the surrounding
+loop still requires reviewing its induction argument.
 
 ## F# LeetCode examples
 

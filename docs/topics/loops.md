@@ -11,9 +11,58 @@ For optimized C# loops that [count matching elements](#counting-matching-element
 try a separate spec first. The prover can often work out what stays true
 on each iteration and check it against the loop.
 
-For other loops, you can state those facts in the loop body. To start
+For other loops, state those facts [in a separate spec](#keeping-invariants-in-the-spec) or in the loop body. To start
 with a broken loop and fix it, follow
 [Prove a loop for every length](../how-to/prove-a-loop.md).
+
+## Keeping invariants in the spec
+
+In [Daily Temperatures](../leetcode/proof-steps.md#daily-temperatures), a search
+jumps across several days at once. Fix an arbitrary day `k` in the spec. If
+the search has jumped past it, its temperature cannot exceed the starting
+temperature. The solution has no use for `k`.
+
+Put this method alongside the `[Prove]` method in the same class.
+
+```csharp
+[LoopProof("Wait")]
+static long WaitLoop(int[] t, int next, int day, int k)
+{
+    Prove.Invariant(day < next && next <= t.Length);
+    Prove.Invariant(k <= day || k >= next || t[k] <= t[day]);
+    return t.Length - next;
+}
+```
+
+The equivalent F# function lives in the proof module.
+
+```fsharp
+[<LoopProof("Wait")>]
+let WaitLoop (t: int[]) (next: int) (day: int) (k: int) =
+    Prove.Invariant(day < next && next <= t.Length)
+    Prove.Invariant(k <= day || k >= next || t[k] <= t[day])
+    int64 (t.Length - next)
+```
+
+Use the matching annotations and an optimized build with portable symbols.
+The prover matches a called method by name in the same assembly. Use distinct
+method names to avoid overloads. For multiple loops supply one method per
+loop, numbered in compiled header order starting at `Method#1`. The
+[Unique Paths proof](../../examples/algorithms/UniquePaths/Proof.cs) covers
+initialization and a pair of nested loops.
+
+Each parameter names a solution argument, a local visible at the loop
+header, or an input of the enclosing spec, in that order. Here `t` and
+`day` are arguments, `next` is a local, and `k` is a spec input.
+Local names require the matching PDB. A missing binding or incompatible
+type leaves the check unresolved.
+
+The static method states read-only invariants, optionally declares a
+`Prove.Modifies` frame, and returns an `Int64` measure. The prover checks
+the facts on entry and after a step of the compiled solution. It checks
+that the measure is nonnegative when the body runs and decreases on each
+back edge. Try changing `<=` to `<` in the solution's temperature test.
+Two equal days expose the error.
 
 ## Counted loops
 

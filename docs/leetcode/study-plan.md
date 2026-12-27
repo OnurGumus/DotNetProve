@@ -1,20 +1,23 @@
 # LeetCode 75 study plan
 
-**75 proved · 75 paired C# and F# solutions**
+**49 proved · 24 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
 [How to read a verdict](index.md#read-the-results).
 
-The verdicts count problems. Both [backtracking examples](proof-steps.md#backtracking)
-also run independent checks over every legal input. Each check compares the
-public output with a separate implementation on the host runtime.
+The verdicts count problems. For **Composed**, the prover checks the named
+steps in both languages. The walkthrough supplies the induction over the
+actual loop or recursion by hand. For **Exhaustive**, the runtime oracle
+also checks every input in the finite domain. Neither label represents
+an automated end-to-end proof of the public method.
 
-Five problems use [checked projections](../reference/arrays-and-spans.md#checked-projections).
-For Maximum Twin Sum and Leaf-Similar Trees, the prover follows the public
-method through the node copies and into the array calculation. For Successful
-Pairs and both interval problems, it checks how the method prepares and
-passes the sorted data. These three rely on the framework sorting contract.
+For example, [Maximum Twin Sum](proof-steps.md#maximum-twin-sum-of-a-linked-list)
+checks the maximum on an array. Reading the linked values in order is a
+separate argument. [Successful Pairs](proof-steps.md#successful-pairs-of-spells-and-potions)
+and [both interval problems](proof-steps.md#intervals) verify the scan.
+Their public wrappers also sort and prepare the inputs. Runtime tests
+exercise those wrappers in both languages.
 
 ## Array / String
 
@@ -69,15 +72,15 @@ passes the sorted data. These three rely on the framework sorting contract.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
-| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Proved](proof-steps.md#asteroid-collision) |
-| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Proved](proof-steps.md#decode-string) |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Composed](proof-steps.md#asteroid-collision) |
+| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) |
 
 ## Queue
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Proved](proof-steps.md#number-of-recent-calls) |
-| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Proved](proof-steps.md#dota2-senate) |
+| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Composed](proof-steps.md#dota2-senate) |
 
 ## Linked List
 
@@ -86,25 +89,25 @@ passes the sorted data. These three rely on the framework sorting contract.
 | [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | [Proved](proof-steps.md#delete-the-middle-node-of-a-linked-list) |
 | [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | [Proved](proof-steps.md#odd-even-linked-list) |
 | [206](https://leetcode.com/problems/reverse-linked-list/) | Reverse the chain using exactly the original nodes | [Proved](reverse-linked-list.md) |
-| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Proved](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
+| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Composed](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
 
 ## Binary Tree - DFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | [Proved](proof-steps.md#maximum-depth-of-binary-tree) |
-| [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | [Proved](proof-steps.md#leaf-similar-trees) |
-| [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | [Proved](proof-steps.md#count-good-nodes-in-binary-tree) |
-| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | [Proved](proof-steps.md#path-sum-iii) |
-| [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | [Proved](proof-steps.md#longest-zigzag-path-in-a-binary-tree) |
-| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | [Proved](proof-steps.md#lowest-common-ancestor-of-a-binary-tree) |
+| [104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Count nodes on the longest root-to-leaf path | [Composed](proof-steps.md#maximum-depth-of-binary-tree) |
+| [872](https://leetcode.com/problems/leaf-similar-trees/) | Compare the two leaf sequences in order | [Composed](proof-steps.md#leaf-similar-trees) |
+| [1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Count nodes that match or exceed every ancestor | [Composed](proof-steps.md#count-good-nodes-in-binary-tree) |
+| [437](https://leetcode.com/problems/path-sum-iii/) | Count downward paths with a target sum | [Composed](proof-steps.md#path-sum-iii) |
+| [1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Maximize edges along an alternating path | [Composed](proof-steps.md#longest-zigzag-path-in-a-binary-tree) |
+| [236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | Find the deepest shared ancestor | [Composed](proof-steps.md#lowest-common-ancestor-of-a-binary-tree) |
 
 ## Binary Tree - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Proved](proof-steps.md#binary-tree-right-side-view) |
-| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Proved](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
+| [199](https://leetcode.com/problems/binary-tree-right-side-view/) | Select the rightmost visible node on each level | [Composed](proof-steps.md#binary-tree-right-side-view) |
+| [1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Find the earliest level with the largest sum | [Composed](proof-steps.md#maximum-level-sum-of-a-binary-tree) |
 
 ## Binary Search Tree
 
@@ -117,17 +120,17 @@ passes the sorted data. These three rely on the framework sorting contract.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Proved](proof-steps.md#keys-and-rooms) |
-| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Proved](proof-steps.md#number-of-provinces) |
-| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Proved](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
-| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Proved](proof-steps.md#evaluate-division) |
+| [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Composed](proof-steps.md#keys-and-rooms) |
+| [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Composed](proof-steps.md#number-of-provinces) |
+| [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Composed](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) |
+| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Composed](proof-steps.md#evaluate-division) |
 
 ## Graphs - BFS
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | [Proved](proof-steps.md#nearest-exit-from-entrance-in-maze) |
-| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | [Proved](proof-steps.md#rotting-oranges) |
+| [1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) | Minimize steps to a boundary other than the entrance | [Composed](proof-steps.md#nearest-exit-from-entrance-in-maze) |
+| [994](https://leetcode.com/problems/rotting-oranges/) | Determine when the last fresh orange rots | [Composed](proof-steps.md#rotting-oranges) |
 
 ## Heap / Priority Queue
 
@@ -135,15 +138,15 @@ passes the sorted data. These three rely on the framework sorting contract.
 | --- | --- | --- |
 | [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
 | [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
-| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Proved](proof-steps.md#maximum-subsequence-score) |
-| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Proved](proof-steps.md#total-cost-to-hire-k-workers) |
+| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Composed](proof-steps.md#maximum-subsequence-score) |
+| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Composed](proof-steps.md#total-cost-to-hire-k-workers) |
 
 ## Binary Search
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | [Proved](proof-steps.md#guess-number-higher-or-lower) |
-| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Proved](proof-steps.md#successful-pairs-of-spells-and-potions) |
+| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Composed](proof-steps.md#successful-pairs-of-spells-and-potions) |
 | [162](https://leetcode.com/problems/find-peak-element/) | Find an index strictly above its neighbors | [Proved](proof-steps.md#find-peak-element) |
 | [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | [Proved](proof-steps.md#koko-eating-bananas) |
 
@@ -151,8 +154,8 @@ passes the sorted data. These three rely on the framework sorting contract.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Proved](proof-steps.md#letter-combinations-of-a-phone-number) |
-| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Proved](proof-steps.md#combination-sum-iii) |
+| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Exhaustive](proof-steps.md#letter-combinations-of-a-phone-number) |
+| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Exhaustive](proof-steps.md#combination-sum-iii) |
 
 ## One-dimensional dynamic programming
 
@@ -185,14 +188,14 @@ passes the sorted data. These three rely on the framework sorting contract.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [208](https://leetcode.com/problems/implement-trie-prefix-tree/) | Distinguish complete words from their prefixes | [Proved](implement-trie.md) |
-| [1268](https://leetcode.com/problems/search-suggestions-system/) | Return the first three matching products per prefix | [Proved](proof-steps.md#search-suggestions-system) |
+| [1268](https://leetcode.com/problems/search-suggestions-system/) | Return the first three matching products per prefix | [Composed](proof-steps.md#search-suggestions-system) |
 
 ## Intervals
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Proved](proof-steps.md#non-overlapping-intervals) |
-| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Proved](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
+| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Composed](proof-steps.md#non-overlapping-intervals) |
+| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Composed](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
 
 ## Monotonic Stack
 

@@ -14,18 +14,19 @@ type TreeNode =
 
 /// LeetCode 199. Read the last node of each left-to-right level.
 type Solution() =
+    /// Positions start at zero, so only the final position reaches the width.
+    static member internal Visible(i: int, width: int) = i + 1 = width
+
     /// Take exactly the old queue length. Children wait until the next level.
     member _.RightSideView(root: TreeNode) =
         let view = ResizeArray<int>()
         let queue = Queue<TreeNode>()
-        if not (Object.ReferenceEquals(root, null)) then queue.Enqueue root
+        if not (isNull root) then queue.Enqueue root
         while queue.Count > 0 do
             let width = queue.Count
-            let mutable i = 0
-            while i < width do
+            for i in 0 .. width - 1 do
                 let node = queue.Dequeue()
-                if i + 1 = width then view.Add node.``val``
-                if not (Object.ReferenceEquals(node.left, null)) then queue.Enqueue node.left
-                if not (Object.ReferenceEquals(node.right, null)) then queue.Enqueue node.right
-                i <- i + 1
+                if Solution.Visible(i, width) then view.Add node.``val``
+                if not (isNull node.left) then queue.Enqueue node.left
+                if not (isNull node.right) then queue.Enqueue node.right
         view :> IList<int>

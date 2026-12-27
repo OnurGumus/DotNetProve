@@ -15,23 +15,33 @@ public class TreeNode
 /// <summary>LeetCode 437. Subtract a prefix to isolate a downward path ending here.</summary>
 public class Solution
 {
-    // On entry, counts records prefixes ending strictly above this node.
-    private static int Visit(TreeNode? node, long before, int target, Dictionary<long, int> counts)
-    {
-        if (node == null) return 0;
-        long prefix = before + node.val;
-        int total = counts.GetValueOrDefault(prefix - target, 0);
-        counts[prefix] = counts.GetValueOrDefault(prefix, 0) + 1;
-        total += Visit(node.left, prefix, target, counts);
-        total += Visit(node.right, prefix, target, counts);
-        counts[prefix] = counts[prefix] - 1;
-        return total;
-    }
+    internal static int Occurrences(Dictionary<long, int> counts, long key) =>
+        counts.TryGetValue(key, out int value) ? value : 0;
 
+    internal static void Enter(Dictionary<long, int> counts, long prefix) =>
+        counts[prefix] = Occurrences(counts, prefix) + 1;
+
+    internal static void Leave(Dictionary<long, int> counts, long prefix) =>
+        counts[prefix]--;
+
+    /// <summary>Equal prefix sums can occur at several ancestors. Count every matching start.</summary>
     public int PathSum(TreeNode? root, int targetSum)
     {
-        var counts = new Dictionary<long, int>();
-        counts[0] = 1;
-        return Visit(root, 0, targetSum, counts);
+        var frequency = new Dictionary<long, int> { [0] = 1 };
+        int Visit(TreeNode? node, long prefix)
+        {
+            if (node == null) return 0;
+            prefix += node.val;
+            int count = Occurrences(frequency, Required(prefix, targetSum));
+            Enter(frequency, prefix);
+            count += Visit(node.left, prefix) + Visit(node.right, prefix);
+            // A prefix on this branch cannot start a path in a sibling.
+            Leave(frequency, prefix);
+            return count;
+        }
+        return Visit(root, 0);
     }
+
+    /// <summary>One thousand large node values can overflow an Int32 prefix.</summary>
+    internal static long Required(long prefix, int target) => prefix - target;
 }

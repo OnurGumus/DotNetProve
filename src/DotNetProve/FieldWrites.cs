@@ -24,7 +24,7 @@ sealed partial class Proof
 
     ImmutableDictionary<int, string>? LoopFieldFrame(Frame f, Loop loop, State entry)
     {
-        if (loop.Children.Count != 0 || loop.Frames.Count != 0 || AddressTaken(f.Il).Count != 0)
+        if (loop.Children.Count != 0 || loop.HasFrame || AddressTaken(f.Il).Count != 0)
             return null;
         try
         {

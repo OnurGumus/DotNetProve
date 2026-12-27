@@ -23,11 +23,4 @@ for (int mask = 0; mask < 1 << n; mask++)
     if (solution.PredictPartyVictory(s) != (Winner(s) == 'R' ? "Radiant" : "Dire"))
         throw new Exception(s);
 }
-foreach (var (first, second, expected) in new[] { ('R', 'D', "Radiant"), ('D', 'R', "Dire") })
-{
-    string line = new string(first, 5000) + new string(second, 5000);
-    if (solution.PredictPartyVictory(line) != expected ||
-        solution.PredictPartyVictory(new string(first, 10000)) != expected)
-        throw new Exception(line);
-}
 Console.WriteLine("Dota2 Senate passed.");

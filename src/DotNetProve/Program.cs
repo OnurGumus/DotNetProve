@@ -2762,19 +2762,10 @@ sealed partial class Proof
             _equivalentTo != null || m.IsFSharp && (!listSpec || contracted))
             ShortInputRun = null;
         _canUnrollArrays = !contracted && (arraySpec || listSpec || !m.IsFSharp && integerGridInput);
-        if (!instance && returnsBool && trial == Trial.None && !infer && !contracted && !makes &&
-            captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
-            !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
-            !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute") &&
-            (TryGraphSpec(self, sig.ParameterTypes) || TryCollisionSpec(self, sig.ParameterTypes) ||
-             TryTextTraversal(self, sig.ParameterTypes) || TrySelectionSpec(self, sig.ParameterTypes) ||
-             TryBacktracking(self, sig.ParameterTypes)))
-            return;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||
-                sig.ParameterTypes is [_, var middle, var childType] && childType == nodeType &&
-                    (middle == "Int32" || middle == nodeType) ||
+                sig.ParameterTypes is [_, "Int32", var childType] && childType == nodeType ||
                 sig.ParameterTypes is [_, "Int32", var otherParent, "Int32"] && otherParent == nodeType) &&
             TryNodeSpec(self, nodeType, sig.ParameterTypes.Length >= 2 ? sig.ParameterTypes[1] : null,
                 sig.ParameterTypes.Length,
@@ -3454,7 +3445,11 @@ sealed partial class Proof
                 mem = StoreMem(mem, region, Smt.Const(0, 64), args[index], slot.Bits / 8);
         }
 
-        var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
+        if (root) ReadLoopProofs(f, args);
+        var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) :
+            pass == null && handlers.Length == 0 && _loopProofs.Count != 0 && method.M == _self.M && method != _self &&
+            _loopProofs.TryGetValue(m.R.GetString(m.R.GetMethodDefinition(method.H).Name), out var hints)
+                ? ReadLoops(f, hints) : null;
         var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;
         if (_shortInputs && loops != null)
@@ -3849,11 +3844,9 @@ sealed partial class Proof
 
     // Array.zeroCreate can return a cached empty array. The same region
     // still denotes itself, but two ids needn't denote different arrays.
-    void CheckEmptyIdentity(State st, int[] xs, int[] ys)
+    void CheckEmptyIdentity(int[] xs, int[] ys)
     {
-        bool MayShare(int i) => _regions[i] is { SharedEmpty: true, ArrayLen: { } n } &&
-            Feasible(_s.And(st.Path, _s.Compare("=", n, Smt.Const(0, 32))));
-        if (xs.Any(x => ys.Any(y => x != y && (MayShare(x) || MayShare(y)))))
+        if (xs.Any(x => ys.Any(y => x != y && (_regions[x].SharedEmpty || _regions[y].SharedEmpty))))
             throw new Unsupported("a possibly shared empty array compared by reference");
     }
 
@@ -10363,7 +10356,7 @@ sealed partial class Proof
                     : v.Obj is { Type: null } && ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null) ? null : "object";
                 if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && (ka is null || kb is null || ka != kb))
                     throw new Unsupported($"comparing an array with a reference of type {DeclaredType(ka == "array" ? b : a) ?? "not known"}");
-                CheckEmptyIdentity(st, ObjectRegions(a), ObjectRegions(b));
+                CheckEmptyIdentity(ObjectRegions(a), ObjectRegions(b));
                 if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
                     throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
                 if (op != "=")
@@ -10512,8 +10505,6 @@ sealed partial class Proof
         bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool splitVoid = false)
         {
             List<Return> crets;
-            if (callee.Def is { } adapter && adapter.M.HasAttribute(adapter.H, "ProofProjectionAttribute"))
-                callee = ProjectionConsumer(callee, cargs, st, f, pc);
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
             if (world.Templates.Contains(callee.Def))
                 throw new Unsupported($"a call to the contract template {Short(callee.Key)}");
@@ -10657,7 +10648,7 @@ sealed partial class Proof
                         for (int j = i + 1; j < arrays.Count; j++)
                         {
                             int[] ri = ObjectRegions(arrays[i]), rj = ObjectRegions(arrays[j]);
-                            CheckEmptyIdentity(st, ri, rj);
+                            CheckEmptyIdentity(ri, rj);
                             if (_arraysApart && ri.Any(x => _inputArrays.Contains(x) && rj.Any(y => y != x && _inputArrays.Contains(y))))
                                 throw new Unsupported($"two array arguments, that may be one array, passed to {Short(callee.Def.Key)}, which is [SeparateInputs]: mark the spec [SeparateInputs] too");
                             Val? ia = ObjectId(arrays[i]), ib = ObjectId(arrays[j]);
@@ -12765,12 +12756,11 @@ sealed partial class Proof
             throw new Unsupported("call Prove.ConcurrentAsync directly in a [ConcurrentProve] spec");
         if (key.StartsWith("Prove::Concurrent(", StringComparison.Ordinal))
             throw new Unsupported("call Prove.Concurrent directly in a [ConcurrentProve] spec");
-        if (key is AcyclicMarker or SameValuesMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
+        if (key is AcyclicMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
             or ForestMarker or MoveSlotMarker or ForestNodesMarker or ChildMovedMarker
             or DisjointTreesMarker or ChildSlotMarker or InsertSlotMarker or ChildInsertedMarker or ChildRemovedMarker
             or ChildReplacedMarker or RecursiveRemovalMarker or ChildCollectionMarker or TreeMarker or ManyTreeMarker
-            or PermutationMarker or OrderMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker or HeightMarker or TreeSizeMarker or SameLeafValuesMarker
-            or RecordMarker or AlternatingMarker)
+            or PermutationMarker or OrderMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker)
         {
             var start = f.Il;
             start.Offset = 0;
@@ -14016,13 +14006,7 @@ sealed partial class Proof
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
                     scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
-                    o.What.StartsWith("backtracking induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
-                    o.What.StartsWith("graph induction: ", StringComparison.Ordinal) ||
-                    o.What.StartsWith("collision induction: ", StringComparison.Ordinal) ||
-                    o.What.StartsWith("selection induction: ", StringComparison.Ordinal) ||
-                    o.What.StartsWith("senate induction: ", StringComparison.Ordinal) ||
-                    o.What.StartsWith("expansion induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {
                     uncertain ??= o.What + " at " + o.Where;

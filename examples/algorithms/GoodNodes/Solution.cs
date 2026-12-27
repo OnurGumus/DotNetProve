@@ -15,16 +15,19 @@ public class TreeNode
 /// <summary>LeetCode 1448. Carry the largest ancestor value along each path.</summary>
 public class Solution
 {
+    /// <summary>A tie with the previous maximum still qualifies the current node.</summary>
+    internal static int Peak(int previous, int value) => Math.Max(previous, value);
+
     /// <summary>Each pending subtree owns its own path maximum. Siblings never affect it.</summary>
-    public int GoodNodes(TreeNode? root)
+    public int GoodNodes(TreeNode root)
     {
         var work = new Stack<(TreeNode, int)>();
-        if (root != null) work.Push((root, int.MinValue));
+        work.Push((root, int.MinValue));
         int count = 0;
-        while (work.Count > 0)
+        while (work.TryPop(out var item))
         {
-            var (node, previous) = work.Pop();
-            int peak = Math.Max(previous, node.val);
+            var (node, previous) = item;
+            int peak = Peak(previous, node.val);
             if (peak == node.val) count++;
             if (node.left != null) work.Push((node.left, peak));
             if (node.right != null) work.Push((node.right, peak));

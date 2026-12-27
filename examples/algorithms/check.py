@@ -18,6 +18,16 @@ def build(project, config, *options):
     subprocess.run(['dotnet', 'build', project, '-c', config, '-v', 'quiet', '--nologo', *options], check=True)
 
 
+def check_solution_sources(project):
+    for extension in ('cs', 'fs'):
+        source = project / f'Solution.{extension}'
+        if not source.is_file():
+            raise SystemExit(f'Missing solution {source}')
+        for number, line in enumerate(source.read_text().splitlines(), 1):
+            if re.search(r'\b(?:Prove|LoopProof|PROOF|CONTRACTS_FULL)\b|\bContract\s*\.', line.split('//', 1)[0]):
+                raise SystemExit(f'{source}:{number} move proof code to Proof.{extension}')
+
+
 def proof_methods(project):
     return re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', (project / 'Proof.cs').read_text())
 
@@ -114,6 +124,9 @@ if __name__ == '__main__':
     mode.add_argument('--zero', action='store_true', help='Run natively and prove with Zero C#')
     mode.add_argument('--zero-proof', action='store_true', help='Only check the Zero C# proofs')
     args = parser.parse_args()
+    for project in projects.values():
+        if (project / 'Proof.fs').exists():
+            check_solution_sources(project)
     zero = args.zero or args.zero_proof
     names = args.examples or (['TwoSum', 'MergeSortedArray', 'RemoveDuplicates', 'NumberOfIslands', 'Trie']
                               if zero else sorted(projects))

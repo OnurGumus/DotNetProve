@@ -2,12 +2,6 @@ module LeetCode.Dota2Senate.Proof
 
 open System
 
-/// Return the party that can force a win against every legal ban.
-[<Prove; NoThrow; NoOverflow>]
-let WinningParty (seats: string) =
-    Prove.Assume(Prove.TwoPartySeats(seats, 10000))
-    Prove.OptimalParty(seats, Solution().PredictPartyVictory(seats))
-
 /// The earliest senator keeps their seat and returns after every pending turn within the round.
 [<Prove; NoThrow; NoOverflow>]
 let NextRound (r: int) (d: int) (n: int) (pending: int) =

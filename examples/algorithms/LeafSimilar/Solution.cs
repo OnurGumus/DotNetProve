@@ -18,14 +18,13 @@ public class Solution
     /// <summary>Different shapes can expose exactly the same sequence of leaves.</summary>
     public bool LeafSimilar(TreeNode root1, TreeNode root2) => Same(Leaves(root1), Leaves(root2));
 
-    internal static int[] Leaves(TreeNode? root)
+    private static int[] Leaves(TreeNode root)
     {
         var leaves = new List<int>();
         var work = new Stack<TreeNode>();
-        if (root != null) work.Push(root);
-        while (work.Count > 0)
+        work.Push(root);
+        while (work.TryPop(out var node))
         {
-            var node = work.Pop();
             if (node.left == null && node.right == null) leaves.Add(node.val);
             // Push right first so the left child is visited first.
             if (node.right != null) work.Push(node.right);

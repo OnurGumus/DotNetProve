@@ -8,26 +8,26 @@ public class Solution
     internal static char Letter(char digit, int choice) =>
         (char)('a' + 3 * (digit - '2') + (digit > '7' ? 1 : 0) + choice);
 
-    internal static void Visit(string digits, char[] buffer, List<string> words, int index)
-    {
-        if (index == digits.Length)
-        {
-            words.Add(new string(buffer));
-            return;
-        }
-        char digit = digits[index];
-        for (int i = 0; i < Branches(digit); i++)
-        {
-            buffer[index] = Letter(digit, i);
-            Visit(digits, buffer, words, index + 1);
-        }
-    }
-
     /// <summary>Reuse a buffer while exploring alternatives. Each completed spelling gets its own string.</summary>
     public IList<string> LetterCombinations(string digits)
     {
         var words = new List<string>();
-        if (digits.Length != 0) Visit(digits, new char[digits.Length], words, 0);
+        var buffer = new char[digits.Length];
+        void Visit(int index)
+        {
+            if (index == digits.Length)
+            {
+                words.Add(new string(buffer));
+                return;
+            }
+            char digit = digits[index];
+            for (int i = 0; i < Branches(digit); i++)
+            {
+                buffer[index] = Letter(digit, i);
+                Visit(index + 1);
+            }
+        }
+        if (digits.Length != 0) Visit(0);
         return words;
     }
 }

@@ -1,5 +1,16 @@
 # Loops and data structures
 
+## Separate loop proofs
+
+Try ordinary inference first. To keep the implementation free of annotations,
+use [LoopProof](https://onurgumus.github.io/DotNetProve/topics/loops.html#keeping-invariants-in-the-spec)
+in the spec class or module. Name the called method or use `Method#1`,
+`Method#2` for multiple loops. Match arguments and locals by name and type
+using a matching portable PDB. Extra observations come from the spec inputs.
+Use a static read-only function with `Prove.Invariant`, optional
+`Prove.Modifies` and a decreasing `long` or `int64` return value. Check
+the actual solution and a faulty variant. A missing binding is unresolved.
+
 ## F# algorithm proofs
 
 From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.
@@ -290,70 +301,7 @@ array predicate. The [reachability check](https://onurgumus.github.io/DotNetProv
 can try short input arrays before the full search. Report the full proof
 domain and treat an unresolved entry check as a skip.
 
-## Adjacent collisions
-
-For [ordered survivors](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#adjacent-collisions)
-use `SignedLine` only for nonzero signed inputs with justified length and
-magnitude limits. Compare the full public result with `CollisionSurvivors`.
-Use an indexed scan, a fresh list as a stack and pure direction and score
-helpers. Check an equal pair, a diverging pair and a surviving arrival
-that must retry against a second top. A skip leaves the scan unresolved.
-
-## String traversals
-
-For [nested repetitions](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#nested-repetitions)
-use `EncodedText` with justified limits on encoded length, count and output,
-then compare the public result with `DecodedText`. Test the saved parent
-and child order on nested blocks and verify that each copy advances.
-For [two-party turns](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#two-party-turns)
-use `TwoPartySeats` and `OptimalParty` for a nonempty R/D seating with a
-justified length bound. Reverse the head comparison to test the claim.
-Check the public verdict separately from any arithmetic helper verdicts.
-
-## Ordered selection
-
-For [ordered selection](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#ordered-selection)
-check the entire result with the matching pair of markers. Use justified
-literal bounds. For paired nonnegative arrays use `ScoredPairs` and
-`MaximumScore`. Keep the sum and product wide. For positive worker costs
-use `HiringWindow` and `HiringCost`. Test a tie that changes the next hire.
-For ordinal product suggestions use `ProductSearch` and `PrefixSuggestions`.
-Check the rows after a prefix stops matching and preserve the original
-products for runtime comparisons because the solution sorts in place.
-
-## Backtracking
-
-For [backtracking with a shared buffer](https://onurgumus.github.io/DotNetProve/topics/recursion.html#backtracking-with-a-shared-buffer),
-pair `KeypadDigits` with `KeypadWords` (zero to four digits 2–9), or
-`DigitSumInput` with `DigitSubsets` (size 2–9, target 1–60). Assume the
-domain, then return the result marker with the original inputs and the
-direct public call on a fresh receiver. Use static recursive helpers
-and preserve calls in optimized F#. Check the full result as well as
-the scalar helpers. Try dropping a letter or omitting the first digit.
-A skipped recursive step leaves completeness unresolved.
-
-## Checked projections
-
-For [public methods that prepare arrays](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#checked-projections),
-call a static `[ProofProjection]` adapter directly from a Boolean spec.
-Use `ChainWithValues` for a chain snapshot, `TreeWithLeaves` for two
-leaf sequences, `BeforeSort` for a sorted clone or `RowsByEnd` for paired
-interval columns. Keep the actual wrapper call in the adapter. Preserve
-method boundaries in optimized F# with `MethodImplOptions.NoInlining`.
-State the domain of the prepared arrays, justify each assumption from the
-original inputs and report the framework sorting contract where used.
-Copies have their own storage. Frame the writable buffers of a loop with
-`Prove.Modifies`. Keep the observed index in the calculation's read-only
-`Prove.Invariant` expressions so every position sees the same certificate.
-A skip leaves the connection to the public method open.
-
 ## Linked lists
-
-For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),
-assume `Acyclic` and a justified bound on `Prove.Nodes(head).LongCount()`.
-Use `Prove.SameValues(head, nameof(Node.Data), Copy(head))` to check
-the traversal order, duplicates and length. To check the public method
-through the copy and the array calculation, use a checked projection.
 
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
 use `Prove.Assume(Prove.Acyclic(head, nameof(Node.Next)))` only for a justified
@@ -449,39 +397,6 @@ be provably a singleton. A failed helper induction alone leaves the
 caller unresolved. Report stack and allocation assumptions.
 
 ## Trees
-
-For [levels, prefixes and common ancestors](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#levels-prefixes-and-common-ancestors),
-use an optimized C# or F# spec with `IsTree` on two links and a justified
-`TreeSize` limit. Compare the public result on a fresh stateless receiver.
-
-- Use `RightmostValues` for one value per level. For `FirstMaximumLevel`
-  require `NonemptyTreeValues` with a justified absolute bound. Test an
-  all-negative tie. Both scans must freeze the queue width before adding children.
-- Use `DownwardPathCount` for nonempty downward paths. Check that both
-  child calls restore prefix counts. Try a zero root with two zero children
-  and target zero. Five paths qualify. Report the stack space assumption.
-- Use `DistinctTreeMembers` and `IsLowestCommonAncestor` only when both
-  target objects belong to the tree and are distinct. Check identity on
-  equal-valued nodes and when one target is the root.
-
-For [path state](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#path-state-on-an-explicit-stack),
-use `IsTree` and a justified upper bound on `TreeSize`. Compare the public
-query on a fresh stateless receiver with `PathMaximumCount` for path
-maxima including ties or `LongestAlternatingPath` for alternating edge
-counts. Use a stack of value tuples (F# struct tuples). Check a tied
-chain and a right edge followed by a left edge.
-
-For [leaf order](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#leaf-order),
-use `IsTree`, a justified bound on `TreeSize` and `SameLeafValues`.
-Check that the stack pushes the right child first. Swap the pushes to
-test that a pair of distinct leaves exposes the error.
-
-For [binary tree height](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#binary-tree-height),
-assume `IsTree` on the two links and a justified positive upper bound
-on `Prove.TreeHeight(root)` that fits in Int32. Compare the recursive query
-with that Int64 marker, widening the F# answer with `int64`. A null root
-has height zero. A leaf has height one. Check a one-sided tree to catch a
-missing child. Report the bound and the call stack assumption.
 
 For [binary tree transformations](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#binary-tree-identity-and-mirroring),
 use `Prove.IsTree` only when cycles and shared children are excluded.
@@ -669,22 +584,3 @@ For flat visited storage use `new bool[rows * cols]` with the same
 `row * cols + column` indexing for every read and write.
 Grid markers throw at runtime. A skipped traversal or failed induction
 leaves the count unresolved.
-
-### Graph reachability and shortest paths
-
-For [graph traversals](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#graph-traversals)
-use an optimized C# or F# Boolean spec with a single domain assumption.
-Compare the public call on a fresh stateless receiver directly with the query.
-Choose limits from the real input contract and verify the shape in the guide.
-
-- Pair `AdjacencyLists` with `ReachesAll` from zero, `UndirectedMatrix`
-  with `ComponentCount`, or `OrientedTree` with `ReversalsToRoot` at zero.
-- Pair `Maze` with `NearestBoundary` for the nearest exit excluding the entrance.
-  For `SourceGrid` use independent rows and compare `CoverTime(grid)` on the
-  left with the in-place spread on the right. Check final contents separately.
-- Use `RatioNetwork` and `RatioAnswers` only for consistent exact stored ratios,
-  with reciprocal edges, exact fraction products and one final rounding.
-
-Inspect the verdict for each width. A missing direction or wrong pushed
-vertex can cause a traversal skip. Report that as unresolved. Check a
-deliberately wrong distance or counter for a concrete refutation.

@@ -11,10 +11,6 @@ type Solution() =
         let mutable lo = 1
         let mutable hi = n
         while lo < hi do
-#if PROOF
-            Prove.Invariant(1 <= lo && lo <= this.Pick && this.Pick <= hi && hi <= n)
-            Prove.Decreases(int64 (hi - lo))
-#endif
             let mid = lo + (hi - lo) / 2
             if this.guess(mid) > 0 then lo <- mid + 1 else hi <- mid
         lo

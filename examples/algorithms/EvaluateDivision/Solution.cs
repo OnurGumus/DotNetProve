@@ -1,76 +1,72 @@
 using System.Numerics;
-using Network = System.Collections.Generic.Dictionary<string,
-    System.Collections.Generic.List<(string, System.Numerics.BigInteger, System.Numerics.BigInteger)>>;
 
-/// <summary>LeetCode 399. Use exact fractions until a path reaches the requested variable.</summary>
+/// <summary>LeetCode 399. Represent each known ratio as a directed edge and add its reciprocal.</summary>
 public class Solution
 {
-    private static void Add(Network graph, string from, string to, BigInteger num, BigInteger den)
+    /// <summary>An unknown name has no ratio, even to itself. A known name divided by itself is one.</summary>
+    internal static int Initial(bool known, bool same) => !known ? -1 : same ? 1 : 0;
+
+    // Store each positive binary64 value as an exact fraction. Even an
+    // unrepresentable intermediate reciprocal can later cancel out.
+    private static (BigInteger, BigInteger) Fraction(double value)
     {
-        if (!graph.ContainsKey(from)) graph[from] = new();
-        graph[from].Add((to, num, den));
+        int shift = 52 - Math.ILogB(value);
+        return (new BigInteger(Math.ScaleB(value, shift)), BigInteger.One << shift);
     }
 
-    // GetBitLength gives the binary exponent to within one. Correct it
-    // before choosing the unit, which cannot be smaller than 2^-1074.
-    private static double Rounded(BigInteger num, BigInteger den)
+    internal static int UnitExponent(int exponent) => Math.Max(-1074, exponent - 52);
+
+    internal static bool RoundUp(int comparison, bool even) =>
+        comparison > 0 || (comparison == 0 && !even);
+
+    private static double Rounded(BigInteger numerator, BigInteger denominator)
     {
-        int e = (int)(num.GetBitLength() - den.GetBitLength());
-        var a = num << Math.Max(0, -e);
-        var b = den << Math.Max(0, e);
-        if (a.CompareTo(b) < 0) e--;
-        int unit = Math.Max(-1074, e - 52);
-        var dividend = num << Math.Max(0, -unit);
-        var divisor = den << Math.Max(0, unit);
-        var q = BigInteger.DivRem(dividend, divisor, out var remainder);
-        int comparison = (remainder << 1).CompareTo(divisor);
-        if (comparison > 0 || (comparison == 0 && !q.IsEven)) q += BigInteger.One;
-        return Math.ScaleB((double)q, unit);
+        int exponent = (int)(numerator.GetBitLength() - denominator.GetBitLength());
+        if ((numerator << Math.Max(0, -exponent)) < (denominator << Math.Max(0, exponent)))
+            exponent--;
+        int unit = UnitExponent(exponent);
+        numerator <<= Math.Max(0, -unit);
+        denominator <<= Math.Max(0, unit);
+        var significand = BigInteger.DivRem(numerator, denominator, out var remainder);
+        if (RoundUp((2 * remainder).CompareTo(denominator), significand.IsEven)) significand++;
+        return Math.ScaleB((double)significand, unit);
     }
 
-    private static double Query(Network graph, string source, string target)
-    {
-        double answer = -1.0;
-        if (graph.ContainsKey(source))
-        {
-            var seen = new HashSet<string>();
-            var work = new Queue<(string, BigInteger, BigInteger)>();
-            seen.Add(source);
-            work.Enqueue((source, BigInteger.One, BigInteger.One));
-            while (work.Count > 0)
-            {
-                var (name, a, b) = work.Dequeue();
-                if (name == target) answer = Rounded(a, b);
-                var edges = graph[name];
-                for (int i = 0; i < edges.Count; i++)
-                {
-                    var (next, num, den) = edges[i];
-                    if (seen.Add(next)) work.Enqueue((next, a * num, b * den));
-                }
-            }
-        }
-        return answer;
-    }
-
+    /// <summary>Multiply along a path. Consistency lets the search stop at the first path found.</summary>
     public double[] CalcEquation(IList<IList<string>> equations, double[] values, IList<IList<string>> queries)
     {
-        var graph = new Network();
+        var graph = new Dictionary<string, List<(string, BigInteger, BigInteger)>>();
+        void Add(string a, string b, BigInteger num, BigInteger den)
+        {
+            if (!graph.TryGetValue(a, out var edges)) graph[a] = edges = new();
+            edges.Add((b, num, den));
+        }
         for (int i = 0; i < values.Length; i++)
         {
-            var edge = equations[i];
-            double value = values[i];
-            int shift = 52 - Math.ILogB(value);
-            var num = new BigInteger(Math.ScaleB(value, shift));
-            var den = BigInteger.One << shift;
-            Add(graph, edge[0], edge[1], num, den);
-            Add(graph, edge[1], edge[0], den, num);
+            var e = equations[i];
+            var (num, den) = Fraction(values[i]);
+            Add(e[0], e[1], num, den);
+            Add(e[1], e[0], den, num);
         }
-        var answers = new double[queries.Count];
-        for (int j = 0; j < queries.Count; j++)
+        double Query(IList<string> q)
         {
-            var pair = queries[j];
-            answers[j] = Query(graph, pair[0], pair[1]);
+            int answer = Initial(graph.ContainsKey(q[0]) && graph.ContainsKey(q[1]), q[0] == q[1]);
+            if (answer != 0) return answer;
+            var seen = new HashSet<string> { q[0] };
+            var queue = new Queue<(string, BigInteger, BigInteger)>();
+            queue.Enqueue((q[0], 1, 1));
+            while (queue.TryDequeue(out var item))
+            {
+                var (name, a, b) = item;
+                foreach (var (next, num, den) in graph[name])
+                {
+                    if (!seen.Add(next)) continue;
+                    if (next == q[1]) return Rounded(a * num, b * den);
+                    queue.Enqueue((next, a * num, b * den));
+                }
+            }
+            return -1;
         }
-        return answers;
+        return queries.Select(Query).ToArray();
     }
 }

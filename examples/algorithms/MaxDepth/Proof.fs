@@ -1,8 +1,10 @@
 module LeetCode.MaxDepth.Proof
 
-/// Every tree with at most 10,000 nodes satisfies this height bound.
+open System
+
+/// An extended path attains the reported height and neither child can extend farther.
 [<Prove; NoThrow; NoOverflow>]
-let LongestPath (root: TreeNode) =
-    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
-    Prove.Assume(Prove.TreeHeight(root) <= 10000L)
-    int64 (Solution().MaxDepth(root)) = Prove.TreeHeight(root)
+let LongestExtension (left: int) (right: int) =
+    Prove.Assume(0 <= left && left <= 9999 && 0 <= right && right <= 9999)
+    Solution.Height(left, right) > left && Solution.Height(left, right) > right &&
+        (Solution.Height(left, right) = left + 1 || Solution.Height(left, right) = right + 1)

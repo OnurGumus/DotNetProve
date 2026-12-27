@@ -27,11 +27,14 @@ public class Solution
             for (int i = 0; i < width; i++)
             {
                 var node = queue.Dequeue();
-                if (i + 1 == width) view.Add(node.val);
+                if (Visible(i, width)) view.Add(node.val);
                 if (node.left != null) queue.Enqueue(node.left);
                 if (node.right != null) queue.Enqueue(node.right);
             }
         }
         return view;
     }
+
+    /// <summary>Visibility depends on the position within this level alone.</summary>
+    internal static bool Visible(int i, int width) => i + 1 == width;
 }

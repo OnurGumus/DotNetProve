@@ -14,15 +14,18 @@ type TreeNode =
 
 /// LeetCode 1448. Carry the largest ancestor value along each path.
 type Solution() =
+    /// A node is good if its value is the new maximum, including ties.
+    static member internal Peak(previous: int, value: int) = max previous value
+
     /// An explicit stack keeps deep one-sided trees off the call stack.
     member _.GoodNodes(root: TreeNode) =
-        let pending = Stack<struct (TreeNode * int)>()
-        if not (obj.ReferenceEquals(root, null)) then pending.Push(struct (root, Int32.MinValue))
+        let pending = Stack<TreeNode * int>()
+        pending.Push((root, Int32.MinValue))
         let mutable count = 0
         while pending.Count > 0 do
-            let struct (node, previous) = pending.Pop()
-            let peak = Math.Max(previous, node.``val``)
+            let node, previous = pending.Pop()
+            let peak = Solution.Peak(previous, node.``val``)
             if peak = node.``val`` then count <- count + 1
-            if not (obj.ReferenceEquals(node.left, null)) then pending.Push(struct (node.left, peak))
-            if not (obj.ReferenceEquals(node.right, null)) then pending.Push(struct (node.right, peak))
+            if not (isNull node.left) then pending.Push((node.left, peak))
+            if not (isNull node.right) then pending.Push((node.right, peak))
         count

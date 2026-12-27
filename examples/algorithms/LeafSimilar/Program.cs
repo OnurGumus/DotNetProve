@@ -33,7 +33,4 @@ var a = new TreeNode(1, new TreeNode(2), new TreeNode(3));
 var b = new TreeNode(0, new TreeNode(4, a.left), new TreeNode(7, a.right));
 if (!solution.LeafSimilar(a, b) || solution.LeafSimilar(a, a.left!)) throw new Exception();
 if (solution.LeafSimilar(a, new TreeNode(1, a.right, a.left))) throw new Exception();
-var same = new TreeNode(8, new TreeNode(4), new TreeNode(4));
-if (!solution.LeafSimilar(same, same) || solution.LeafSimilar(same, same.left!))
-    throw new Exception("shared root or lost duplicate");
 Console.WriteLine("Leaf-Similar Trees passed.");

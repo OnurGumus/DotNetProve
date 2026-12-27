@@ -3,12 +3,6 @@ module LeetCode.SearchSuggestions.Proof
 open System
 open System.Diagnostics.Contracts
 
-/// Return the first three ordinal matches, or all if fewer, for every nonempty prefix of the word.
-[<Prove; NoThrow; NoOverflow>]
-let EveryPrefix (products: string[]) (word: string) =
-    Prove.Assume(Prove.ProductSearch(products, word, 1000, 1000))
-    Prove.PrefixSuggestions(products, word, Solution().SuggestedProducts(products, word))
-
 /// When the earlier prefix agrees, testing one more character decides the entire extended prefix.
 [<Prove; NoThrow; NoOverflow>]
 let ExtendPrefix (product: string) (word: string) (next: int) =

@@ -8,7 +8,6 @@ such as `Prove.Nodes`, with small examples.
 
 | You want to check | Look here | How to write it |
 | --- | --- | --- |
-| Level order, path sums and common ancestors | [Binary tree queries](#levels-prefixes-and-common-ancestors) | [Examples](../leetcode/proof-steps.md#binary-trees) |
 | Reversing, cutting or reordering one list | [Linked node transformations](#linked-node-transformations) | [Guide](../topics/linked-lists.md#linked-node-identity-and-order) |
 | Whether a list has a cycle | [Read-only walks](#read-only-walks-with-possible-cycles) | [Guide](../topics/linked-lists.md#detecting-cycles-in-linked-lists) |
 | Which node a method returns, such as the middle | [Indexed queries](#indexed-queries-on-one-chain) | [Guide](../topics/linked-lists.md#selecting-a-node-by-position) |
@@ -78,19 +77,6 @@ and the offsets differ. Indices and lengths are mathematical integers
 in the proof. Indices start at zero.
 This describes a sequence of identities. It gives no overflow guarantee
 for an executable LINQ iterator.
-
-### Copying chain values
-
-For a read-only copy to an integer array, assume `Acyclic` on a nullable
-head. Bound `Prove.Nodes(head).LongCount()` by a positive constant no
-larger than 0x7fefffff. Compare the original values with the result using
-`Prove.SameValues(head, nameof(Node.Data), Copy(head))`.
-
-The static method creates a fresh `List<int>`, starts a cursor at the
-head and loops until null. Each step appends the current integer field
-and advances one link. The method returns the list's `ToArray()`.
-The prover checks the compiled loop, including the field and cursor,
-assuming sufficient memory. See [Maximum Twin Sum](../leetcode/proof-steps.md#maximum-twin-sum-of-a-linked-list).
 
 ### Captured node selectors
 
@@ -554,109 +540,6 @@ reads through a child, arbitrary helper calls, checked addition and
 `[NoOverflow]` specs are unsupported. The proof assumes sufficient stack
 and successful allocation. A node count fits `long` because each distinct
 node occupies at least two reference slots in the address space.
-
-### Binary tree height
-
-After `IsTree` on two nullable links, use `Prove.Assume(Prove.TreeHeight(root) <= 10000L)`
-with a positive constant that fits in an `int`. Choose a bound justified by
-the input domain. Compare the query's `int` result directly with
-`Prove.TreeHeight(root)`. The marker returns a `long` and counts nodes on a
-longest path, with zero for null. The query may be static or use a fresh
-stateless receiver. Direct recursion on either child, `Math.Max`, `Math.Min`
-and integer addition are supported. The prover checks addition for
-overflow. The proof assumes sufficient call stack. See
-[Maximum Depth](../leetcode/proof-steps.md#maximum-depth-of-binary-tree).
-
-### Leaf order
-
-For a [left-to-right leaf traversal](../leetcode/proof-steps.md#leaf-similar-trees),
-use `IsTree` followed by a justified upper bound on `Prove.TreeSize(root)`.
-Use a positive constant up to 0x7fefffff. The expression
-`Prove.SameLeafValues(root, nameof(Node.Data), Leaves(root))` checks
-the length and order of the returned integer array, including duplicates.
-
-The supported static traversal starts with a fresh list and stack,
-pushes a non-null root, and pops while the count is positive. It appends
-only at leaves and pushes non-null children in reverse visit order.
-It returns the output list as an array. The proof assumes sufficient
-memory for both collections and the result.
-
-### Path state on an explicit stack
-
-After `IsTree` on two links, bound `Prove.TreeSize(root)` by a justified
-positive constant no larger than `0x7fefffff`. Compare a query on a
-fresh stateless receiver to either of these Int64 markers.
-
-- `Prove.PathMaximumCount(root, field)` counts nodes whose Int32 field
-  equals the largest value on their root path, including ties.
-- `Prove.LongestAlternatingPath(root)` gives the most edges in a
-  downward path that alternates between the two links. Any node
-  may start the path.
-
-Both return zero for a null root. Use a stack of value tuples holding
-a node and one or two Int32 values. Push the root only when present.
-Pop one frame per iteration and push each non-null child once. The
-prover checks the accumulator and the child frames for every possible
-combination of present links. It assumes sufficient memory for the
-stack. See [Count Good Nodes](../leetcode/proof-steps.md#count-good-nodes-in-binary-tree)
-and [Longest ZigZag Path](../leetcode/proof-steps.md#longest-zigzag-path-in-a-binary-tree).
-
-### Levels, prefixes and common ancestors
-
-Use an optimized static Boolean spec in C# or F#. Start with `Prove.IsTree`
-on two distinct nullable child fields, left first. Bound `Prove.TreeSize`
-in nodes. Call the public method on a fresh stateless receiver. For example,
-[Path Sum III](../leetcode/proof-steps.md#path-sum-iii) counts paths that
-may start and finish anywhere along a downward branch.
-
-```csharp
-[Prove, NoThrow, NoOverflow]
-static bool MatchingPaths(TreeNode? root, int target)
-{
-    Prove.Assume(Prove.IsTree(root, "left", "right"));
-    Prove.Assume(Prove.TreeSize(root) <= 1000L);
-    return new Solution().PathSum(root, target) ==
-        Prove.DownwardPathCount(root, "val", target);
-}
-```
-
-The [F# spec](../../examples/algorithms/PathSum/Proof.fs) uses the same
-markers. `DownwardPathCount` counts nonempty paths. Use a fresh
-`Dictionary<long, int>` seeded with one occurrence of zero and a static
-recursive helper. Widen the field and target before doing arithmetic. Read
-the matching prefix count with a zero default before recording this node.
-Recurse on both children with the same table, then decrement the count.
-The proof assumes sufficient call stack. Its conservative count bound
-requires the square of the size limit to fit in Int32.
-
-For both level queries, freeze the queue width once per level. Use a
-zero-based scan and enqueue nonnull children left to right.
-
-- [Right Side View](../leetcode/proof-steps.md#binary-tree-right-side-view)
-  passes the returned list to `Prove.RightmostValues(root, field, result)`.
-  Append the last parent’s value to a fresh list. A null root yields an empty list.
-- [Maximum Level Sum](../leetcode/proof-steps.md#maximum-level-sum-of-a-binary-tree)
-  also assumes `Prove.NonemptyTreeValues(root, field, bound)`. The tree
-  must be nonempty and each value must lie in [−bound, bound]. The size
-  limit times the bound must fit in Int32. Compare the result with
-  `Prove.FirstMaximumLevel(root, field)`. Start the best sum at
-  `int.MinValue` and replace it only on strict improvement.
-
-For [Lowest Common Ancestor](../leetcode/proof-steps.md#lowest-common-ancestor-of-a-binary-tree),
-use three nullable node parameters and assume
-`Prove.DistinctTreeMembers(root, p, q)`. Pass the returned node directly
-to `Prove.IsLowestCommonAncestor(root, p, q, result)`. The rule checks
-reference identity. A node can be its own ancestor. Use a postorder stack
-of node and Boolean pairs, with a second stack of child membership masks.
-A null visit pushes zero. A finish pops both child results before testing
-whether the parent contains both targets.
-
-These rules require a positive literal size limit up to 16,777,215,
-at least two for distinct targets. They assume standard collection
-semantics and sufficient memory. The reader checks the compiled loop or
-recursion, field accesses, branch destinations and calls before applying
-the induction. Other implementations can give a skip. A skipped check
-leaves the claim open.
 
 ### Tree membership
 

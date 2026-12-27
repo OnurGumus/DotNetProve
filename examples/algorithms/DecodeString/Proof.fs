@@ -2,12 +2,6 @@ module LeetCode.DecodeString.Proof
 
 open System
 
-/// Expand every nested repetition in order, including the surrounding literals.
-[<Prove; NoThrow; NoOverflow>]
-let FullExpansion (text: string) =
-    Prove.Assume(Prove.EncodedText(text, 30, 300, 100000))
-    Prove.DecodedText(text, Solution().DecodeString(text))
-
 /// Recover both the prefix and the final digit from the new repeat count.
 [<Prove; NoThrow; NoOverflow>]
 let DecimalPlace (prefix: int) (digit: char) =

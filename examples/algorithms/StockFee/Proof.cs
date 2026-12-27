@@ -29,7 +29,15 @@ static class Proof
         Prove.Assume(Contract.ForAll(1, n, i =>
             flat[i] == Math.Max(flat[i - 1], owned[i - 1] + prices[i] - fee) &&
             owned[i] == Math.Max(owned[i - 1], flat[i - 1] - prices[i])));
-        return new Solution().MaxProfit(prices, fee, flat, owned) == flat[n - 1];
+        return new Solution().MaxProfit(prices, fee) == flat[n - 1];
+    }
+
+    [LoopProof("MaxProfit")]
+    static long MaxProfitLoop(int[] prices, int i, int cash, int held, int[] flat, int[] owned)
+    {
+        Prove.Invariant(1 <= i && i <= prices.Length);
+        Prove.Invariant(cash == flat[i - 1] && held == owned[i - 1]);
+        return prices.Length - i;
     }
 }
 #endif

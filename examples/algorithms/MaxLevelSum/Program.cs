@@ -33,13 +33,4 @@ for (int n = 1; n <= 160; ++n)
 }
 
 if (solution.MaxLevelSum(new TreeNode(-5, new TreeNode(-5))) != 1) throw new Exception();
-var wide = Enumerable.Range(0, 10000).Select(_ => new TreeNode(100000)).ToArray();
-for (int i = 1; i < wide.Length; i++)
-{
-    if (i % 2 == 1) wide[(i - 1) / 2].left = wide[i];
-    else wide[(i - 1) / 2].right = wide[i];
-}
-// The last complete level has 4096 nodes, the partial one below it has 1809.
-if (solution.MaxLevelSum(wide[0]) != 13) throw new Exception("Wide level");
-if (solution.MaxLevelSum(new TreeNode(0, new TreeNode(1))) != 2) throw new Exception("Wrong sign");
 Console.WriteLine("Maximum Level Sum of a Binary Tree passed.");

@@ -28,3 +28,9 @@ let RestoreOne (set: SmallestInfiniteSet) (num: int) (i: int) =
     let absent = set.Missing[i]
     set.AddBack(num)
     if i + 1 = num then not set.Missing[i] else set.Missing[i] = absent
+
+[<LoopProof("First")>]
+let FirstLoop (removed: bool[]) (i: int) =
+    Prove.Invariant(0 <= i && i <= removed.Length)
+    Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> removed[j]))
+    int64 (removed.Length - i)

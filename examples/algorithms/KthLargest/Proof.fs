@@ -15,3 +15,10 @@ let ThresholdRank (nums: int[]) (k: int) =
     let value = Solution().FindKthLargest(nums, k)
     -10000 <= value && value <= 10000 &&
         rank nums value < k && rank nums (value - 1) >= k
+
+[<LoopProof("FindKthLargest")>]
+let FindKthLargestLoop (nums: int[]) (k: int) (low: int) (high: int) =
+    Prove.Invariant(-10000 <= low && low < high && high <= 10001)
+    Prove.Invariant(Solution.Above(nums, low - 1) >= k)
+    Prove.Invariant(Solution.Above(nums, high - 1) < k)
+    int64 (Checked.(-) high low)

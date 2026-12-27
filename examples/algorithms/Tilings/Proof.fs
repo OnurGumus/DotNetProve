@@ -10,7 +10,7 @@ let BoardRecurrence (n: int) (ways: int[]) =
     Prove.Assume(ways.Length = n + 3 && ways[0] = 1 && ways[1] = 1 && ways[2] = 2)
     Prove.Assume(Contract.ForAll(0, ways.Length, fun i -> 0 <= ways[i] && ways[i] < 1000000007))
     Prove.Assume(Contract.ForAll(3, ways.Length, fun i -> int64 ways[i] = (int64 ways[i - 3] + 2L * int64 ways[i - 1]) % 1000000007L))
-    Solution().NumTilings(n, ways) = ways[n]
+    Solution().NumTilings(n) = ways[n]
 
 // Two bits per column. Cover the first vacant cell to avoid counting
 // different orders of placing the same tiles.
@@ -54,3 +54,9 @@ let private fromMask mask =
 [<Prove; NoThrow; NoOverflow>]
 let TilingFrontier () =
     fromMask 0 && fromMask 1 && fromMask 2 && fromMask 3
+
+[<LoopProof("NumTilings")>]
+let NumTilingsLoop (n: int) (a: int) (b: int) (c: int) (i: int) (ways: int[]) =
+    Prove.Invariant(3 <= i && i <= n + 1)
+    Prove.Invariant(a = ways[i - 3] && b = ways[i - 2] && c = ways[i - 1])
+    int64 (n + 1 - i)

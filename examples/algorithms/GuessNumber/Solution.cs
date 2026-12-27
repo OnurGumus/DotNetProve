@@ -11,10 +11,6 @@ public class Solution
         int lo = 1, hi = n;
         while (lo < hi)
         {
-#if PROOF
-            Prove.Invariant(1 <= lo && lo <= Pick && Pick <= hi && hi <= n);
-            Prove.Decreases(hi - lo);
-#endif
             int mid = lo + (hi - lo) / 2;
             if (guess(mid) > 0) lo = mid + 1;
             else hi = mid;

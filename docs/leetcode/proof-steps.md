@@ -9,10 +9,12 @@ python3 examples/algorithms/check.py --fsharp SearchBST RecentCounter
 
 Each named DotNetProve check runs at 32 and 64 bits in both languages.
 **Proved** covers the stated behavior under the documented assumptions.
-Each walkthrough explains the induction and the library contracts it relies on.
-The two [backtracking examples](#backtracking) also check every legal input
-against independent runtime oracles. Runtime checks execute on the host,
-separately from the two proof widths. [Read the results](index.md#read-the-results).
+**Composed** combines checked steps with a written proof of the surrounding
+control flow. The induction, the correspondence between local variables and
+proof parameters, and the use of library contracts require human review.
+**Exhaustive** adds an independent check of the public method over its full
+finite input domain. Runtime checks execute on the host, separately from
+the two proof widths. [Read the results](index.md#read-the-results).
 
 [Stacks](#stacks) · [Queues](#queues) · [Linked lists](#linked-lists) · [Binary trees](#binary-trees) · [Graphs](#graphs) · [Grid searches](#grid-searches) · [Selection and priority queues](#selection-and-priority-queues)
 
@@ -29,21 +31,10 @@ and leave the specification alone.
 | [Delete the Middle Node](#delete-the-middle-node-of-a-linked-list) | Set `slow.next` to null. | With A, B, C, removing B also loses C. |
 | [Odd Even Linked List](#odd-even-linked-list) | Set the last odd link to null. | A two-node list loses its second node. |
 | [Kth Largest](#kth-largest-element-in-an-array) | Require strictly more than k hits to advance `low`. | Exactly k hits would move `high` to a feasible value, breaking its invariant. |
-| [Maximum Depth](#maximum-depth-of-binary-tree) | Read the left child twice. | A root with only a right child loses one level. |
-| [Asteroid Collision](#asteroid-collision) | Change the incoming sign test to `rock > 0`. | The pair `[1, -1]` survives when it should disappear. |
-| [Decode String](#decode-string) | Pass the child first in `Close(text, parent, times)`. | `2[a]` becomes `a` instead of `aa`, even though the individual copy still works. |
-| [Dota2 Senate](#dota2-senate) | Change `r < d` to `r > d`. | In `RD`, Radiant acts first and wins. The reversed comparison awards Dire the win. |
-| [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
-| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
-| [Letter Combinations](#letter-combinations-of-a-phone-number) | Use `digit >= '7'` for the extra offset. | Key 7 starts at q and loses p. |
-| [Combination Sum III](#combination-sum-iii) | Start the search at 2. | The search misses `[1, 2]` for size 2 and target 3. |
-| [Maximum Subsequence Score](#maximum-subsequence-score) | Add the threshold instead of multiplying by it. | Two singleton arrays containing 1 give 2 instead of 1. |
-| [Total Cost](#total-cost-to-hire-k-workers) | Break a cost tie in favor of the right side. | With costs `[2,1,2,2]`, two hires and one candidate per side, the total rises from 3 to 4. |
-| [Search Suggestions](#search-suggestions-system) | Cap each row at two. | The third matching product goes missing. |
-| [Maximum Twin Sum](#maximum-twin-sum-of-a-linked-list) | Append zero instead of the current value. | The snapshot of a node holding one contains zero. |
-| [Leaf-Similar Trees](#leaf-similar-trees) | Push the left child first. | The right leaf comes out first. |
-| [Count Good Nodes](#count-good-nodes-in-binary-tree) | Require a strict improvement over the preceding maximum. | Three zeroes in a chain should all count. |
-| [Longest ZigZag Path](#longest-zigzag-path-in-a-binary-tree) | Extend the left length when going left. | A right edge followed by a left edge should give two. |
+| [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
+| [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | The arbitrary lookup can differ after leaving the subtree. |
+| [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
+| [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
 | [Successful Pairs](#successful-pairs-of-spells-and-potions) | Multiply before widening to `long`. | The product can overflow a signed 32-bit integer. |
 | [Koko Eating Bananas](#koko-eating-bananas) | Change `<=` to `<` in `MeetsDeadline`. | `DeadlineBoundary` rejects a run finishing in the last available hour. |
 | [Non-overlapping Intervals](#non-overlapping-intervals) and [Minimum Arrows](#minimum-number-of-arrows-to-burst-balloons) | Swap `>` and `>=` in their decisions. | Two intervals touching at one endpoint can both be kept and need only one shot. |
@@ -63,23 +54,23 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 ### Asteroid Collision
 
-[735](https://leetcode.com/problems/asteroid-collision/) · **Proved** · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
+[735](https://leetcode.com/problems/asteroid-collision/) · **Composed** · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
 
-In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. The survivors are `[8]`. `FinalSurvivors` checks the public result, including order and multiplicity, on [signed lines](../reference/arrays-and-spans.md#adjacent-collisions) of up to 10,000 nonzero values of magnitude at most 1,000.
+In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. Why is it safe to settle the prefix first? Two possible collisions cannot share an asteroid. The shared asteroid would have to move in both directions. Disjoint collisions commute, and each collision shortens the list. Inducting on length therefore gives the same final survivors for every order of reductions.
 
-Start with a settled stack. Only the new last pair can collide. The checker executes the direction and magnitude helpers on symbolic inputs. If the newcomer wins, the loop removes the top and retries the same arrival against a shorter stack. A tie destroys both. If the top wins, the stack stays unchanged. A surviving arrival joins the stack only when its boundary is safe. The checker follows the actual list reads, removals, append and final array copy.
+`CollisionOutcome` checks the magnitude comparison. `ExposedPair` checks when the top disappears, when the incoming asteroid survives and when its predecessor must fight next. The predecessor can have either sign.
 
-Why does the order of collisions give the same result? Two possible collisions cannot share an asteroid. It would have to move both ways. Disjoint collisions commute. The prover checks that deleting the two blocks in either order maps each survivor to the same original position. Each collision shortens the line, so induction on length gives a unique final result. The independent runtime test resolves the rightmost collision first on all 65,536 length-eight lines over −2, −1, 1 and 2.
+Start with an empty, settled stack. Only the new last pair can violate that property. On a loss or tie the newcomer is gone, leaving either the old stack or its prefix. On a win, the loop removes just the top and retests the same newcomer against the shorter stack. With zero or one old entry, a pop leaves no predecessor to check. At a safe boundary the single append preserves order. Thus each iteration ends with the settled prefix, and every retry consumes an old entry. C# returns the occupied slice and F# copies the live list.
 
 ### Decode String
 
-[394](https://leetcode.com/problems/decode-string/) · **Proved** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
+[394](https://leetcode.com/problems/decode-string/) · **Composed** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
 
-In `2[x3[ab]]`, the inner close produces `xababab` before the outer close doubles it. [`FullExpansion`](../reference/text-and-numbers.md#nested-repetitions) checks the public result for valid encodings up to 30 characters, repeat counts from 1 to 300 and decoded lengths up to 100,000.
+In `2[x3[ab]]`, the inner close produces `xababab` before the outer close doubles it. Maintain one frame per unmatched opening bracket. Each frame holds the decoded parent prefix and the pending repeat count. The active text holds all completed terms since the most recent opening bracket.
 
-At each term boundary the active text contains all completed siblings. `DecimalPlace` checks how digits accumulate. Before another digit of a legal count the prefix is at most 30. At `[` the scan saves the text and count, then clears both. Induction on the nested terms leaves older frames untouched. At `]` the top frame therefore holds exactly the parent and count for this child. At the end of a valid input all frames have closed.
+`DecimalPlace` checks the digit update. Before another digit of a legal count through 300 the prefix is at most 30. A literal extends the active text. An opening bracket saves the pair, clears the text and resets the count. A valid closing bracket always has a matching opening bracket on top. Nested terms have already closed, so the popped count applies to the entire active text.
 
-`FrameCapacity` checks the allocation size and `AppendBlock` checks each copy. The public proof follows both calls, the copy loop and the final string construction. After the parent and any number of copies, the offset plus the length of the remaining copies equals the capacity. Each write fills the next block in order and leaves the prefix alone. Zero remaining copies means the entire array is filled. Positive counts ensure every intermediate text fits the final output bound.
+`FrameCapacity` checks the allocated length against wide arithmetic. `AppendBlock` checks the returned offset and every position inside and outside a copy. After copying the parent and then *j* children the offset is the parent length plus *j* child lengths. While *j* is below the count another child fits. The final offset fills the array exactly. The decoded output limit of 100,000 also bounds each intermediate text because repetitions are positive. Constructing the string copies this array. Valid input ends with no pending digits or frames, so the active text is the complete decoding.
 
 ## Queues
 
@@ -93,19 +84,16 @@ With calls at 1, 100, 3001 and 3002 the answers are 1, 2, 3 and 3. At 3001 the f
 
 ### Dota2 Senate
 
-[649](https://leetcode.com/problems/dota2-senate/) · **Proved** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
+[649](https://leetcode.com/problems/dota2-senate/) · **Composed** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
 
-In `RDD`, the first R bans the first D. The second D acts before R returns. [`WinningParty`](../reference/text-and-numbers.md#two-party-turns) checks the final party under optimal play for every seating of 1 to 10,000 senators.
+In `RDD`, the first R bans the first D. The second D acts before R returns. The initial queues partition the seat indices in increasing order. Their heads give the earliest actor and earliest opponent. `NextRound` and `LiveWindow` check the seat and ordering arithmetic, including a surviving ally ahead of the banned opponent. The new turn goes after every survivor and all live turns still span less than one round. There are at most *n* − 1 bans, so the largest new turn is below *n*², at most 100,000,000. The nonempty queue at termination identifies the sole surviving party.
 
-The two queues partition the seats in increasing order. Their heads identify the earliest actor and opponent. `NextRound` and `LiveWindow` check that the returning actor keeps the same seat one round later, after all survivors. Every ban removes one live turn. Even after *n* − 1 bans the largest turn is below *n*². The public proof checks both queues, the comparisons, the return to the winning queue and the final party name.
+**Why banning the earliest opponent is optimal.** View the live turns as a word starting with the actor. A move deletes an opponent and rotates the actor to the end. By induction on word length, a win for R survives either inserting an R or swapping an adjacent DR to RD. By symmetry it also survives deleting a D if the word stays nonempty. A one-letter word gives the base case.
 
-**Why ban the earliest opponent?** Compare two games with the same round length. In game A, R has at least as many turns as in game B, and its first, second and later turns come no later than their counterparts in B. D has the reverse advantage in B.
+- For an insertion behind the head, an R head can make its old winning ban. Against a D head, any ban of an old R leaves the inserted R in the smaller game. If D bans the insertion, compare with banning any old R instead. The new continuation has that old R as an extra ally. Apply the induction hypothesis in each case. A new R at the head can ban a D and move to the end. This deletes a D from the original winning word and adds an R at the end, both operations on shorter words. A word with no D already wins.
+- For a swap behind the head, match moves by senator identity. If one of the pair is banned, the continuations coincide. Otherwise the swap persists in a shorter word. For a swap at the head, a winning `DRw` must survive D banning R, so `wD` wins for R. From `RDw`, R can ban D to leave `wR`, which wins by deleting D and inserting R. The case of empty `w` cannot satisfy the premise.
 
-- If R acts in B, it also acts in A. Both games remove the two heads. The remaining entries still compare in order. When B adds a new R turn, its counterpart in A is either an earlier returning R or a turn still waiting in A. Either comes no later. The same reasoning applies to D with the games reversed.
-- This comparison survives every greedy step. If R wins in B, A cannot run out of R first, and when B runs out of D so does A.
-- Against any later ban, banning the first D leaves the same R queue and delays or preserves every surviving D turn. The comparison shows that the greedy continuation wins whenever the alternative does. Induction on the smaller games after a ban gives optimal play for both parties.
-
-The prover checks the turn and queue comparisons at an arbitrary rank. The runtime oracle independently tries every legal ban for all 8,190 seatings through length 12.
+Banning the first D instead of any later D moves the intervening R turns earlier relative to D, a sequence of these swaps. The symmetric argument applies to D. The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
 
 ## Linked lists
 
@@ -127,85 +115,81 @@ Label the nodes A through E. After the first two edits A points to C and B point
 
 ### Maximum Twin Sum of a Linked List
 
-[2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) · **Proved** · [C# solution](../../examples/algorithms/PairSum/Solution.cs) · [C# proof](../../examples/algorithms/PairSum/Proof.cs) · [F# solution](../../examples/algorithms/PairSum/Solution.fs) · [F# proof](../../examples/algorithms/PairSum/Proof.fs) · [Tests](../../examples/algorithms/PairSum/Program.cs)
+[2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) · **Composed** · [C# solution](../../examples/algorithms/PairSum/Solution.cs) · [C# proof](../../examples/algorithms/PairSum/Proof.cs) · [F# solution](../../examples/algorithms/PairSum/Solution.fs) · [F# proof](../../examples/algorithms/PairSum/Proof.fs) · [Tests](../../examples/algorithms/PairSum/Program.cs)
 
 For `[5, 4, 2, 1]`, the two sums are 6 and 6. The reflected index `n - 1 - i` pairs the two halves without overlap. A prefix invariant identifies every entry of the sums array. The specification checks both an upper bound on all pairs and the existence of a pair reaching it. The test oracle zips the values with their reverse.
 
-`PairSum` calls `Maximum(Snapshot(head))`. `SnapshotInOrder` proves that the copy contains exactly one value per node, in order, for an acyclic chain of up to 100,000 nodes. It allows any signed integer payload and assumes successful list growth and array allocation.
-
-On the problem inputs, the snapshot therefore has even length from 2 through 100,000 and values from 1 through 100,000. `TwinMaximum` proves that the returned maximum is attained and bounds every reflected pair sum. Its [projection](../reference/arrays-and-spans.md#checked-projections) checks that the public method copies the given chain in order, passes that snapshot to the calculation and returns its result.
+`TwinMaximum` checks the array calculation. The traversal argument is separate. After each append, the buffer contains exactly the values of the nodes visited in order and the cursor moves to the next node. On a finite acyclic list this visits every node once. The resulting array has even length from 2 through 100,000. The tests exercise the public composition.
 
 ## Binary trees
 
 ### Maximum Depth of Binary Tree
 
-[104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/MaxDepth/Solution.cs) · [C# proof](../../examples/algorithms/MaxDepth/Proof.cs) · [F# solution](../../examples/algorithms/MaxDepth/Solution.fs) · [F# proof](../../examples/algorithms/MaxDepth/Proof.fs) · [Tests](../../examples/algorithms/MaxDepth/Program.cs)
+[104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/MaxDepth/Solution.cs) · [C# proof](../../examples/algorithms/MaxDepth/Proof.cs) · [F# solution](../../examples/algorithms/MaxDepth/Solution.fs) · [F# proof](../../examples/algorithms/MaxDepth/Proof.fs) · [Tests](../../examples/algorithms/MaxDepth/Program.cs)
 
 An empty tree contributes zero. A nonempty path visits the current node and continues into at most one child. By induction, one of those children supplies a path as long as its computed height. Adding one to the larger height therefore gives an attainable upper bound. A leaf has height one. The recursive code needs enough call stack for the tree height.
 
-`LongestPath` checks the public method against `Prove.TreeHeight` on every binary tree of height at most 10,000. This includes every permitted tree because a path cannot contain more nodes than the entire tree. The prover checks the empty case and all four combinations of present children. Each present child can have any positive height below the limit. Reading the left child twice fails on a root with only a right child. The expected height is two and the method returns one.
+`LongestExtension` checks the height calculation for arbitrary child heights up to 9,999. The base case and the use of both recursive calls above are a written induction. The check alone would miss a call that reads the left child twice.
 
 ### Leaf-Similar Trees
 
-[872](https://leetcode.com/problems/leaf-similar-trees/) · **Proved** · [C# solution](../../examples/algorithms/LeafSimilar/Solution.cs) · [C# proof](../../examples/algorithms/LeafSimilar/Proof.cs) · [F# solution](../../examples/algorithms/LeafSimilar/Solution.fs) · [F# proof](../../examples/algorithms/LeafSimilar/Proof.fs) · [Tests](../../examples/algorithms/LeafSimilar/Program.cs)
+[872](https://leetcode.com/problems/leaf-similar-trees/) · **Composed** · [C# solution](../../examples/algorithms/LeafSimilar/Solution.cs) · [C# proof](../../examples/algorithms/LeafSimilar/Proof.cs) · [F# solution](../../examples/algorithms/LeafSimilar/Solution.fs) · [F# proof](../../examples/algorithms/LeafSimilar/Proof.fs) · [Tests](../../examples/algorithms/LeafSimilar/Program.cs)
 
 A single internal node inserted above a leaf can change the shape without changing the leaf sequence. Traverse left before right and emit a value only when neither child exists. Pushing right first on a stack achieves the same order. The comparison checks every position, including duplicates, and rejects a shorter matching prefix.
 
-`LeavesLeftToRight` checks the stack traversal on trees with up to 200 nodes. The stack represents the leaf sequences still to emit, from top to bottom. Popping a leaf emits its value once. Popping an internal node replaces its sequence with the left and right sequences in that order. The total number of unvisited nodes drops by one.
+The traversal argument uses induction on the number of unvisited nodes. The stack represents the leaf sequences still to emit, from top to bottom. Popping a leaf emits its value once. Popping an internal node replaces its sequence with the left and right sequences in that order. The total number of unvisited nodes drops by one.
 
-`LeafOrder` follows the public method through both traversals. Each nonempty traversal produces its own array, even for identical inputs. The proof checks which root supplies each sequence and verifies the actual comparison for every pair of leaf sequences with at most 200 entries each. Swapping the pushes reverses two distinct leaves under the same parent.
+`LeafOrder` checks the equality comparison on any two arrays of at most 200 elements. The public method applies the comparison to the two traversals. Swapping the pushes reverses two distinct leaves under the same parent.
 
 ### Count Good Nodes in Binary Tree
 
-[1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/GoodNodes/Solution.cs) · [C# proof](../../examples/algorithms/GoodNodes/Proof.cs) · [F# solution](../../examples/algorithms/GoodNodes/Solution.fs) · [F# proof](../../examples/algorithms/GoodNodes/Proof.fs) · [Tests](../../examples/algorithms/GoodNodes/Program.cs)
+[1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/GoodNodes/Solution.cs) · [C# proof](../../examples/algorithms/GoodNodes/Proof.cs) · [F# solution](../../examples/algorithms/GoodNodes/Solution.fs) · [F# proof](../../examples/algorithms/GoodNodes/Proof.fs) · [Tests](../../examples/algorithms/GoodNodes/Program.cs)
 
 On a path `3 → 1 → 3`, both 3s count. Pass the maximum of the current value and all ancestors to each child. The current value equals that maximum exactly when it qualifies. Giving each pending branch its own maximum prevents a large value on the left from hiding good nodes on the right.
 
-`AncestorThreshold` checks how equality affects the path maximum. `GoodNodesTraversal` checks the public traversal on every tree with up to 100,000 nodes. It starts the root with the smallest signed integer, so the root counts even if its value is that minimum. Each pending subtree carries the maximum of its strict ancestors. Popping a node increments the count exactly when the node reaches that maximum, then sends the updated maximum to each present child. Each step leaves one fewer node unvisited.
+`AncestorThreshold` checks how equality affects the path maximum. The traversal argument starts the root with the smallest signed integer, so the root counts even if its value is that minimum. Each pending subtree carries the maximum of its strict ancestors. Popping a node increments the count exactly when the node reaches that maximum, then sends the updated maximum to each present child. Each step leaves one fewer node unvisited.
 
 ### Path Sum III
 
-[437](https://leetcode.com/problems/path-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
+[437](https://leetcode.com/problems/path-sum-iii/) · **Composed** · [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Tests](../../examples/algorithms/PathSum/Program.cs)
 
-A three-node chain of zeroes has six paths of sum zero. To distinguish equal sums at different depths, count their occurrences. At entry to a node, each lookup counts matching prefixes strictly above the node, including the empty prefix seeded once at zero. Missing keys and stored zeroes have the same meaning.
+A three-node chain of zeroes has six paths of sum zero. To keep equal sums at different depths distinct, count their occurrences. At entry to a node each dictionary lookup equals the number of matching prefixes strictly above the node, including the empty prefix seeded once at zero. An absent key and a stored zero have the same meaning.
 
-`MatchingPaths` compares the public method with [the number of nonempty downward paths](../reference/linked-structures.md#levels-prefixes-and-common-ancestors). The traversal looks up the current prefix minus the target before entering the current prefix. That order excludes the empty path. The prover checks widened arithmetic, both recursive calls and restoration at an arbitrary dictionary key.
+`PathDifference` checks the subtraction that identifies a matching start. Look up the required prefix before adding this node, so the empty path is excluded. `BranchScope` checks the actual dictionary updates at an arbitrary key, including the key being updated. Entering adds one occurrence of the current prefix. Leaving removes it and restores every lookup.
 
-A null child contributes zero and leaves the table alone. For a present node, the left visit restores the table by induction, so the right visit starts with the same entries. Removing this node’s occurrence then restores the caller’s table. Each matching path ends here, in the left subtree or in the right subtree. With at most 1,000 nodes there are at most 500,500 paths, attained by the all-zero chain. The check accepts any signed 32-bit values and target. It assumes stack space for the tree height.
+Induct on the subtree. A null visit returns zero without writing. For a node, the entered table is the required input for either child. The left visit restores it by induction, so the right starts with the same table. After the right returns, leaving restores the caller's table. The three counts partition the answers by endpoint at this node, in the left subtree or in the right. With at most 1,000 nodes, prefixes have magnitude at most 10¹² and there are at most 500,500 paths. The proof assumes stack space for the tree height.
 
 ### Longest ZigZag Path in a Binary Tree
 
-[1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/LongestZigZag/Solution.cs) · [C# proof](../../examples/algorithms/LongestZigZag/Proof.cs) · [F# solution](../../examples/algorithms/LongestZigZag/Solution.fs) · [F# proof](../../examples/algorithms/LongestZigZag/Proof.fs) · [Tests](../../examples/algorithms/LongestZigZag/Program.cs)
+[1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/LongestZigZag/Solution.cs) · [C# proof](../../examples/algorithms/LongestZigZag/Proof.cs) · [F# solution](../../examples/algorithms/LongestZigZag/Solution.fs) · [F# proof](../../examples/algorithms/LongestZigZag/Proof.fs) · [Tests](../../examples/algorithms/LongestZigZag/Program.cs)
 
 For a path with directions left, left, right, the longest alternating suffix has two edges. Store lengths ending with a left and with a right edge. Moving left extends the second length and resets the first alternative for the opposite direction to zero. This lets a new path start at any node. The test oracle tries both starting directions from every node.
 
-`AlternatingExtension` checks the one-edge bound. `LongestZigZagTraversal` checks the public method on trees of up to 50,000 nodes. Each stack entry records the longest alternating paths ending at that node with each last direction, using zero when no such edge exists. The proof checks both zeroes at the root, the extension and reset for each existing child, and the maximum over all visited endpoints. A step removes one unvisited node, so the empty stack gives the maximum over the tree.
+`AlternatingExtension` checks the one-edge bound. Each stack entry records the longest alternating paths ending at that node with each last direction, using zero when no such edge exists. The root starts with two zeroes. Each child receives the extension and reset described above. The running maximum includes all visited endpoints. A step removes one unvisited node, so the empty stack gives the maximum over the tree.
 
 ### Lowest Common Ancestor of a Binary Tree
 
-[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
+[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
 
-`DeepestSharedNode` checks the returned object on trees of up to 100,000 nodes. Both targets must belong to the tree and be distinct. Values may repeat. If the root is one target and its child is the other, the answer is the root.
+Treat a stack entry as either a request to visit a subtree or a request to finish its root. Popping a visit pushes the finish entry first, then the right visit and then the left visit for present children. By induction on subtree size, each child finishes before the parent unless a child has already returned the answer. No other visit needs that child's dictionary entry earlier. Each node produces just one visit and one finish.
 
-The work stack schedules each parent’s finish after both child visits. Each completed subtree leaves one mask on the second stack. A null child contributes zero. A parent pops exactly two masks and combines them with its own identity tests. Bit zero records the first target and bit one the second.
-
-The prover checks the mask helper for every legal pair of identity tests. It checks progress and the merge for arbitrary disjoint child memberships. A child containing both targets would already have ended the search. The first complete mask therefore identifies the deepest common ancestor. Both targets are present, so the search cannot exhaust the root without an answer.
+`BothTargets` checks the complete mask. `PostorderSplit` checks the individual target bits and the first complete mask when neither child returned a winner. Null children supply zero. The node comparisons test identity, and the two targets are distinct. A complete mask here means either that the targets split across the children or that the current node is a target with the other below it. In both cases no proper descendant contains both. Otherwise storing the mask gives the parent exactly the membership information it needs. The root contains both targets by hypothesis, so the unsuccessful fallback is unreachable.
 
 ### Binary Tree Right Side View
 
-[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Proved** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
+[199](https://leetcode.com/problems/binary-tree-right-side-view/) · **Composed** · [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Tests](../../examples/algorithms/RightSideView/Program.cs)
 
-A root with two children shows the right child on level two. If only the left subtree continues, its last node on level three becomes visible. `RightmostLevels` checks the complete returned list for trees of up to 100 nodes, including the empty list for a null root.
+At the start of a level the FIFO queue lists precisely its nodes in left-to-right order. This holds initially for a singleton root. A null root never enters the queue and yields an empty list.
 
-Freeze the queue width before visiting a level. After *i* removals, the queue contains the remaining parents followed by the children of the first *i* parents. The checker tracks the position of an arbitrary surviving entry across a pop. Enqueuing each nonnull left child before its right sibling keeps the next level in order. Exactly one append occurs when the current node is the last parent. Each node enters and leaves the queue once.
+Freeze the width. After *i* removals the queue contains the remaining parents followed by the children of the first *i* parents. `LevelBoundary` checks that a pop shifts every surviving position by one, preserves which segment it belongs to, and leaves only children exactly at the visible position. Enqueuing each nonnull left child before its right sibling preserves the order within a family. FIFO preserves the order between families. Thus the next iteration begins with precisely the next level. `RightmostPosition` checks that the last parent qualifies and none to its left can qualify. The sole appended value per level gives the view. Each node enters and leaves once.
 
 ### Maximum Level Sum of a Binary Tree
 
-[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
+[1161](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Tests](../../examples/algorithms/MaxLevelSum/Program.cs)
 
-With root −5 and a single child −5, both levels have equal totals and level one wins. `PeakLevel` compares the public result with the earliest maximum for nonempty trees of up to 10,000 nodes. The selected field ranges from −100,000 to 100,000.
+The queue starts with the root. Each inner loop takes exactly the width measured before any children were added. Its first *i* pops remove the first *i* parents of that level. Appended children wait behind all remaining parents, and every child has one parent. At the frozen width the queue is therefore exactly the next level. A finite tree eventually exhausts this queue.
 
-The same queue argument as in [Right Side View](#binary-tree-right-side-view) separates parents from children. The running sum starts at zero and its absolute bound grows by 100,000 per addition. Even the smallest possible total exceeds the initial sentinel. The prover checks that the root wins the first comparison, the saved sum dominates every earlier contender and only a strict improvement replaces the one-based index.
+`LevelTotal` checks that each addition agrees with wide arithmetic and preserves the bound of 100,000 times the number of nodes processed. The zero initial sum and 10,000-node limit keep every real total above the initial sentinel, even if every value is negative. The counter increments before the first comparison, so the root is level one. `WinnerIndex` checks initialization and the one-based replacement rule. `EarliestPeak` compares a replacement against an arbitrary earlier contender. Strict improvement replaces the winner, while equality keeps the smaller index. Induction over completed levels yields the earliest maximum.
 
 ### Search in a Binary Search Tree
 
@@ -217,59 +201,63 @@ A search for 4 below a root of 7 can discard the entire right subtree. The prove
 
 ## Graphs
 
-The following six checks compare each public method with a [graph query](../reference/arrays-and-spans.md#graph-traversals). DotNetProve reads the compiled traversal and checks induction steps over arbitrary vertices, edges and queue states.
-
 ### Keys and Rooms
 
-[841](https://leetcode.com/problems/keys-and-rooms/) · **Proved** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
+[841](https://leetcode.com/problems/keys-and-rooms/) · **Composed** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
 
-`AllReachable` compares the public method with reachability from room zero on up to 1,000 rooms. The stack starts with room zero and the remaining count starts at one less than the room count. Each first visit marks a room before another key can schedule it. Even duplicate keys and cycles consume just one unit of the counter per new room.
+Start with room zero marked and pending, and all other rooms locked. When a room is popped, count it as processed while inspecting its keys. `FirstKey` checks that a discovery changes just the selected mark and succeeds once. `WorkPartition` checks that the remaining count decreases exactly when a room is newly scheduled. Thus processed, pending and locked rooms still partition the building. Each push has a path from zero, obtained by extending the path to the key holder.
 
-Every popped room contributes its entire key ring. When the stack empties, all outgoing keys from marked rooms lead to marked rooms. Following any path from zero therefore reaches only marked rooms. Every mark also has a path back through its discoveries to the initial room. The remaining count is zero exactly when all rooms are reachable.
+Every room is pushed at most once, so the finite stack eventually empties. If a reachable room were still locked, take the first locked room on a path from zero. Its predecessor was marked, hence processed, and its key would have unlocked that room. This contradiction proves completeness. At exhaustion `left == 0` therefore means every room is reachable.
 
 ### Number of Provinces
 
-[547](https://leetcode.com/problems/number-of-provinces/) · **Proved** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
+[547](https://leetcode.com/problems/number-of-provinces/) · **Composed** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
 
-`CountComponents` compares the public method with the number of components in a symmetric zero-one matrix of up to 200 cities. A new flood starts only at an unmarked city. Every pop scans its complete row and marks each new neighbor before pushing it.
+Start a flood only at an unmarked city. The seed is marked before it is pushed. Every pop scans its complete matrix row. `FrontierEdge` checks the old and new marks and `FloodClosure` checks that every neighbor is included without crossing components. New cities are marked before insertion. Even a self-loop cannot schedule a duplicate. The stack empties after at most one pop per city.
 
-At exhaustion the marked set is closed under edges, so the flood covers its entire component. Symmetry keeps earlier components disjoint from the current one. The outer scan increments once at the first city of each component. A diagonal entry makes no difference because that city is already marked.
+On a path from the seed, a first unmarked vertex would have a marked predecessor whose row had already been scanned. Hence the flood covers its whole component. Symmetry makes these components disjoint. Before the outer scan reaches city *i*, exactly those components whose least city is smaller than *i* have been flooded. `ComponentMinimum` checks the resulting count update. Each component contributes once, at its minimum city.
 
 ### Reorder Routes to Make All Paths Lead to the City Zero
 
-[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Proved** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
+[1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) · **Composed** · [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Tests](../../examples/algorithms/ReorderRoutes/Program.cs)
 
-`MinimumReversals` checks a tree of up to 50,000 cities rooted at zero. Each directed road contributes two adjacency entries. The original direction has cost one and the reverse has cost zero. The stack stores each city with its parent, so the return edge is skipped. In a tree each other neighbor is a child with a unique route to the root.
+Both adjacency entries for a road store the same original source. Root the undirected tree at city zero. When a city is popped with its parent, each other neighbor lies in a different child subtree. Otherwise the edges back to the root would form a cycle. The root's parent sentinel cannot equal a city. Induction on depth now gives exactly one push per city, with its unique parent. Connectivity ensures no city is omitted.
 
-Cutting a road separates the child from zero. Every feasible orientation must point across this cut toward the parent. The checker compares each stored cost with that forced reversal and bounds the accumulated total by the number of edges processed. Following the resulting parent links reaches zero, so the cost is achievable as well as necessary.
+`EdgeAccounting` checks the two scans of one road. The parent scan charges its forced cost and the return scan adds nothing. `ForcedDirection` checks that a charge of one means the source must switch to the child. Cutting the road separates the child subtree from zero, so every feasible solution needs that direction. Orienting all edges accordingly lets every city follow parent links to zero. The total is therefore achievable and necessary, with at most 49,999 charges.
 
 ### Evaluate Division
 
-[399](https://leetcode.com/problems/evaluate-division/) · **Proved** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
+[399](https://leetcode.com/problems/evaluate-division/) · **Composed** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
 
-`PathRatios` checks the public answer array for up to 20 consistent equations and 20 queries. The graph contains both directions of every equation, with numerator and denominator swapped for the reverse. An unknown source leaves the answer at −1, even for a self-query. A known source starts at 1/1. Extending the path to *u* by the ratio *u/v* gives the source divided by *v*. Consistency makes the first such path sufficient. A destination outside the reached set keeps its −1.
+`MissingBeforeIdentity` checks the order of the two initial decisions. Each equation installs both endpoints, with the numerator and denominator exchanged for the reverse direction. Start a known distinct query with ratio 1 at its source. If a queue entry represents source divided by *u*, extending it by *u* divided by *v* gives source divided by *v*. The intermediate variable cancels. Consistent equations give the same mathematical answer along every path.
 
-**Rounding the path product.** Interpret each positive binary64 value at most 20 as its exact stored value. Shifting by 52 minus its base-two exponent gives an integer in [2⁵², 2⁵³). The shift lies between 48 and 1,126, including subnormals. The implementation multiplies exact `BigInteger` fractions. A simple path uses at most 20 edges, so neither integer needs more than 22,541 bits.
+`FirstPath` checks that the visited set accepts exactly new endpoints and preserves all other memberships. Each accepted endpoint either answers the query or enters the queue. With at most 40 names, the queue terminates. If the destination were reachable after exhaustion, the first unseen vertex on a path would have been found while scanning its predecessor. This proves the −1 case as well.
 
-The checker follows the alignment, division and tie branches in the rounding helper. Comparing the aligned integers corrects the exponent estimate from the two bit lengths. Divide in units of the resulting spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Compare twice the remainder with the divisor and choose the even integer on ties. The rounded significand is at most 2⁵³, so its conversion to double is exact. Final scaling can produce zero or positive infinity. This proof assumes the [framework arithmetic and graph contracts](../reference/arrays-and-spans.md#graph-traversals). Independently rounded equations with inconsistent cycles fall outside the guarantee.
+**Rounding the path product.** Interpret each positive binary64 input as its exact stored value. For value *v* at most 20, shifting by 52 minus its base-two exponent gives an exact integer in [2⁵², 2⁵³). Use that integer over the corresponding power of two. The shift is between 48 and 1,126, including subnormals. Products use `BigInteger`, so no reciprocal or intermediate product rounds. A simple path uses at most 20 edges. Both integer bit lengths are at most 22,521, inside the exponent bounds of `BinaryRounding`.
+
+The difference of the bit lengths gives the floor exponent of the quotient or one more. Comparing the integers after aligning them corrects that one-bit ambiguity. `BinaryRounding` checks the spacing exponent and tie rule. Divide in units of that spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Twice the remainder compared with the divisor distinguishes below, at and above half a unit. At equality choose the even integer. The rounded significand is at most 2⁵³, so its conversion to double is exact. Scaling by the unit produces the nearest binary64 result, including zero or positive infinity at the range limits. This argument relies on the .NET integer and floating-point operations. Independently rounded, inconsistent cycles only have a guarantee for the path chosen. The tests include equal tiny ratios whose reciprocals would overflow before cancellation.
 
 ## Grid searches
 
 ### Nearest Exit from Entrance in Maze
 
-[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Proved** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
+[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Composed** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
 
-`ShortestExit` checks a rectangular maze of up to 100 by 100 cells. The queue starts at the open entrance with distance zero. Each pop checks exactly the four orthogonal neighbors. Bounds checks guard each read and a flat mark array records each open cell at most once.
+Start at the open entrance with distance zero. For each removed cell try exactly the four cells obtained by adding or subtracting one from one coordinate. The row check precedes indexing. `OpenOnce` checks the column bounds, wall test, and the mark update at an arbitrary position. Each row owns a separate mark array. Only a new open cell is enqueued, and each entry has a concrete path by extending its parent's path.
 
-With head distance *d*, the remaining entries have distance *d* or *d* + 1 in order. A new neighbor has a path of length *d* + 1. A shorter path would have reached a predecessor in an earlier layer. The prover checks this layer step, the first-match update and the actual boundary predicate. Distance zero excludes the entrance. Exhaustion without a match gives −1.
+At a pop of distance *d*, the remaining FIFO entries have distance *d* or *d* + 1 in that order. `ShortestLayer` checks that appending *d* + 1 preserves the order and beats or ties any other still-pending predecessor. A shorter route would have reached a predecessor in an earlier layer. Induction from the entrance shows the recorded distances are shortest. A simple path has at most 9,999 moves.
+
+`BoundaryAfterMove` excludes the entrance and recognizes each other border cell. The first accepted pop is consequently a nearest exit. If the queue empties, a first unseen cell on any open path would have been discovered by its predecessor, so no reachable exit remains.
 
 ### Rotting Oranges
 
-[994](https://leetcode.com/problems/rotting-oranges/) · **Proved** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
+[994](https://leetcode.com/problems/rotting-oranges/) · **Composed** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
 
-`InfectionTime` compares the public return value with the cover time of the initial grid. The grid has at most 10 rows and 10 columns, with independent row arrays because the spread writes in place. The initial scan counts every fresh cell and enqueues every rotten cell at time zero.
+The initial scan counts each fresh cell and enqueues every rotten cell once at time zero. A wave can cross exactly one horizontal or vertical edge per minute. Each pop tries those four neighbors after bounds checks. `InfectOnce` checks the fresh-to-rotten transition, preservation of other positions and rejection of a second attempt. Immediate marking prevents two simultaneous sources from scheduling the same fruit.
 
-Each first infection sets the target to 2 before enqueueing it and removes one unit from the fresh count. Two simultaneous sources cannot schedule the same fruit twice. FIFO order gives the earliest infection time for every reached target. At exhaustion the last time is the maximum, initially zero. A positive remaining count means some target was unreachable and the method must return −1. The runtime tests also compare the final grids.
+The queue initially has only time zero. With head time *t*, every later entry has time *t* or *t* + 1. `EarliestMinute` checks the new tail at *t* + 1. No pending parent could offer an earlier time, and any parent from an earlier minute already tried this neighbor. Induction on the waves gives the earliest infection time for each reached cell. At most 100 cells enter the queue.
+
+`RemainingFruit` checks conservation of the initial count and the final decision. Successful times never decrease, so assigning the last one keeps their maximum, initially zero. At exhaustion every path from an initial source through fresh cells has been explored. Otherwise the first unreached cell on that path would have been infected by its predecessor. A positive remaining count means completion is impossible. With none left, the maximum time is both necessary and sufficient.
 
 ## Selection and priority queues
 
@@ -291,9 +279,7 @@ Start with every positive number present. Popping twice, restoring 1 twice and p
 
 ### Maximum Subsequence Score
 
-[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Proved** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
-
-[`BestSelection`](../reference/arrays-and-spans.md#ordered-selection) checks the returned maximum for equal nonempty arrays of up to 100,000 values from 0 through 100,000, with *k* from 1 through their length. The solution copies both arrays independently, sorts the paired copies by the second value and scans backward. This preserves the pairing even when the input arrays alias.
+[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Composed** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
 
 Process indices in descending order of the second value. Until the heap fills, it contains every first value seen. Thereafter, enqueue the new value with itself as priority and dequeue one minimum. `OptimalEviction` compares that removal with an arbitrary alternative. `TopPartition` checks that old discards cannot outrank a retained old value or a retained newcomer, and that the removed minimum is no larger than the surviving old values. If the newcomer survives, it is at least the old minimum. Ties can use either copy. Thus each full heap contains the largest *k* first values of its prefix, and its running sum is exact.
 
@@ -301,15 +287,13 @@ Process indices in descending order of the second value. Until the heap fills, i
 
 ### Total Cost to Hire K Workers
 
-[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Proved** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
+[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Composed** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
 
-[`HiringTotal`](../reference/arrays-and-spans.md#ordered-selection) checks the returned sum for up to 100,000 costs from 1 through 100,000. The hiring count and the window width are each between 1 and the number of workers.
-
-At every round the remaining workers in original order consist of the left heap's indices, the unseen interval and the right heap's indices. `DisjointWindows` checks the transfer of an arbitrary index when filling either side, including an empty interval. The two loops fill the left and right heaps before each hire. Each worker enters at most once. If any unseen worker remains after the fills, both windows are full. Once the interval empties the two heaps together contain every remaining worker, exactly the union required when candidate windows meet or overlap.
+At every round the remaining workers in original order consist of the left heap's indices, the unseen interval and the right heap's indices. `DisjointWindows` checks the transfer of an arbitrary index when filling either side, including an empty interval. The two initial fills therefore admit each worker at most once. While any unseen worker remains, both windows are full. Once the interval empties the two heaps together contain every remaining worker, exactly the union required when candidate windows meet or overlap.
 
 Each priority is the pair (cost, original index). The default tuple comparison is lexicographic, and the priority queue exposes a minimum. Removing workers preserves the relative order of original indices. `EarlierWorker` checks cross-window ties. `GlobalMinimum` compares the selected head with an arbitrary candidate from either side. With just one nonempty side its head wins directly. At least one side is nonempty before each requested hire.
 
-The chosen heap loses one worker. At the next round, refilling that side restores its window if unseen workers remain and otherwise leaves every remaining worker eligible. This proves the partition for the next round. Adding the selected cost once per round gives the specified total, at most 10¹⁰.
+The chosen heap loses one worker. Filling that same side restores its window if unseen workers remain and otherwise leaves every remaining worker eligible. This proves the partition for the next round. Adding the selected cost once per round gives the specified total, at most 10¹⁰.
 
 ## Binary search
 
@@ -317,13 +301,13 @@ The chosen heap loses one worker. At the next round, refilling that side restore
 
 [374](https://leetcode.com/problems/guess-number-higher-or-lower/) · **Proved** · [C# solution](../../examples/algorithms/GuessNumber/Solution.cs) · [C# proof](../../examples/algorithms/GuessNumber/Proof.cs) · [F# solution](../../examples/algorithms/GuessNumber/Solution.fs) · [F# proof](../../examples/algorithms/GuessNumber/Proof.fs) · [Tests](../../examples/algorithms/GuessNumber/Program.cs)
 
-For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8 then keeps 6 through 8. The midpoint uses the distance between the bounds so their sum cannot overflow. The local `Pick` and `guess` members simulate the judge. Only the invariant reads `Pick` directly during the search. On LeetCode, inherit the provided game class and use its feedback method.
+For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8 then keeps 6 through 8. The midpoint uses the distance between the bounds so their sum cannot overflow. The local `Pick` and `guess` members simulate the judge. The external invariant uses the original hidden number supplied to the spec. On LeetCode, inherit the provided game class and use its feedback method.
 
 **Checked by `FindsHiddenNumber`** — Every legal hidden number is found, even when the upper bound is Int32.MaxValue.
 
 ### Successful Pairs of Spells and Potions
 
-[2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) · **Proved** · [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
+[2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) · **Composed** · [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
 
 With a spell of 3, potions [1, 2, 2, 4] and a target of 6, the first successful index is 1. Both twos count. Sorting turns the local boundary into a suffix, and widening the product before multiplication keeps 100,000 times 100,000 exact.
 
@@ -331,7 +315,7 @@ With a spell of 3, potions [1, 2, 2, 4] and a target of 6, the first successful 
 
 `IncreasingProducts` proves that multiplying by a positive spell preserves potion order without overflow. Together with ascending order, the two boundary checks therefore classify every potion, even for an empty or full suffix.
 
-`EveryBoundary` checks that the public method clones the potions, sorts the clone and passes it to the loop with the original spells and threshold. The two arrays at the loop are distinct even when the caller passes the same array twice. The framework sorting contract supplies ascending order and preserves duplicates.
+The public wrappers rely on the framework contract that sorting a copy returns an ascending permutation. That preserves multiplicity and keeps the spell array unchanged even if both arguments are the same array. The proof checks the helper on the separate array. The wrapper and framework sort are exercised by the runtime tests.
 
 ### Find Peak Element
 
@@ -355,9 +339,7 @@ For each prefix of piles, a faster midpoint takes at most the reference time and
 
 ### Letter Combinations of a Phone Number
 
-[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Proved** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
-
-[`AllSpellings`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public result. For input `"27"`, each choice on 2 contributes four words. The first block runs from `ap` to `as`, the second from `bp` to `bs` and the third from `cp` to `cs`. For any suffix with *b* spellings, choice *j* starts at row *j × b*. The prover checks that these blocks meet without gaps or overlap and that at most 256 strings are emitted.
+[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Exhaustive** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
 
 `KeyWidth` checks each loop bound. `KeyMapping` checks the character at every legal choice against each key's first printed letter. At depth *i* the first *i* slots specify a prefix. Each child extends it by a distinct permitted letter, and later calls write only later slots. Consequently every valid spelling follows one unique path. The leaf constructs a string that copies all slots before any subsequent writes. Empty input skips the traversal.
 
@@ -365,9 +347,7 @@ The shared runtime harness builds the Cartesian product from an independent lite
 
 ### Combination Sum III
 
-[216](https://leetcode.com/problems/combination-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
-
-[`AllSubsets`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public method against an arbitrary subset of digits 1 through 9. For example, `[1, 2, 6]` can only come from the branch starting with 1. The proof follows the search from the original length and target. For this row it takes 1 and 2, skips 3 through 5, then takes 6. At every step the guard must allow the search to continue until the last required digit. A guard on an unreachable prefix cannot rule out a row.
+[216](https://leetcode.com/problems/combination-sum-iii/) · **Exhaustive** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
 
 At a call the chosen prefix is strictly increasing, the unused suffix starts at `first`, and the two budgets are the remaining length and sum. `SafePruning` checks the stop condition. For any feasible next digit, `FeasibleChoice` checks that every loop index through that digit passes the guard. Choosing the digit reduces both budgets and requires a strictly larger successor. Induction on the remaining length therefore covers every feasible subset once, in increasing order. Only leaves with both budgets zero are emitted. `IndependentRow` checks that the returned snapshot keeps each original position even after an arbitrary slot is overwritten.
 
@@ -377,7 +357,7 @@ The shared runtime harness crosses lengths 2 through 9 with targets 1 through 60
 
 ### Reading a reference table
 
-In the next three examples, proof builds receive a table that the normal solution never allocates.
+In the next three examples the specification supplies a reference table. The implementation receives only its ordinary inputs.
 The spec describes its starting values and how each later value follows from earlier ones.
 The solution can read that table only in its proof annotations. For example, changing
 `a + b + c` to `a + c` in Tribonacci breaks the correspondence between the registers
@@ -425,7 +405,7 @@ On a 3 by 3 board, the rows evolve from [1, 1, 1] to [1, 2, 3] to [1, 3, 6]. Bef
 
 `GridPaths` checks the public method for dimensions 1 through 100. The reference table has ones along both edges. Every other entry is the sum from above and from the left, checked in 64-bit arithmetic. Each row starts 128 entries after the preceding row, so the low seven bits select a column. Padding between rows has no constraints.
 
-The table exists for every permitted answer. Any route to an intermediate cell extends to a distinct route to the destination by a fixed suffix, so no intermediate count exceeds the final count. The proof checks initialization, every call to `Advance` and the last cell returned. `DisjointArrivals` also checks a single sweep on any compatible row.
+The table exists for every permitted answer. Any route to an intermediate cell extends to a distinct route to the destination by a fixed suffix, so no intermediate count exceeds the final count. The three loop proofs check initialization, the row boundary and the moving column. The final check reads the last cell returned by the solution.
 
 ### Longest Common Subsequence
 
@@ -485,39 +465,37 @@ For input bits 1 and 1 with target 0, both ones must clear. Counting mismatching
 
 ### Search Suggestions System
 
-[1268](https://leetcode.com/problems/search-suggestions-system/) · **Proved** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
-
-[`EveryPrefix`](../reference/arrays-and-spans.md#ordered-selection) checks every returned row for up to 1,000 products and a search word of up to 1,000 characters. The array and word must be nonempty. The solution sorts the products in place. The runtime oracle keeps the original order separately to catch lost products.
+[1268](https://leetcode.com/problems/search-suggestions-system/) · **Composed** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
 
 After the ordinal sort the full half-open interval matches the empty prefix. Inside the interval for the previous prefix, compare the next characters, assigning an ended product a value below any letter. This sequence is nondecreasing because the earlier characters are identical. `ExtendPrefix` checks that the single-character comparison decides membership in the extended prefix, including products that just ended.
 
-`TrimRange` checks that removing either mismatching endpoint decreases the width without removing a match. Both loops guard against an empty interval. If any interval remains, the two endpoints now match. `FirstThree` checks that every intervening character also matches by order, and that the exclusive row end includes exactly the available first three positions. A discarded product cannot match any longer prefix. The scan appends the products in this range to a fresh row for this prefix, and the entire surviving interval, including matches beyond the first three, is available for the next character.
+`TrimRange` checks that removing either mismatching endpoint decreases the width without removing a match. Both loops guard against an empty interval. If any interval remains, the two endpoints now match. `FirstThree` checks that every intervening character also matches by order, and that the exclusive slice end includes exactly the available first three positions. A discarded product cannot match any longer prefix. The copied slice thus answers this prefix, and the entire surviving interval, including matches beyond the first three, is available for the next character.
 
 ## Intervals
 
 ### Non-overlapping Intervals
 
-[435](https://leetcode.com/problems/non-overlapping-intervals/) · **Proved** · [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Tests](../../examples/algorithms/EraseOverlap/Program.cs)
+[435](https://leetcode.com/problems/non-overlapping-intervals/) · **Composed** · [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Tests](../../examples/algorithms/EraseOverlap/Program.cs)
 
 After choosing [1, 2], the interval [2, 3] still fits. Replacing a chosen interval by a compatible one that finishes earlier leaves every later choice available. Tests enumerate all subsets on short inputs, including duplicates.
 
-`FewestRemovals` checks a certificate for the sorted scan. The observed index occurs only in loop invariants, so the scan builds the same certificate for every index. Each interval belongs to a consecutive group with a common point. Its start is strictly below that point and its end is at least the point. Any two intervals in a group overlap for a positive length, so at most one can be retained.
+`FewestRemovals` checks a certificate for the sorted scan. Each interval belongs to a consecutive group with a common point. Its start is strictly below that point and its end is at least the point. Any two intervals in a group overlap for a positive length, so at most one can be retained.
 
 The first interval of each group ends at the group point. The first interval of the next group begins at or beyond that point. Keeping these first intervals attains the bound, and the method subtracts their count from the number of intervals. `EarlierFinish` also checks the local exchange rule.
 
-The prover checks that the public method copies column one, sorts the rows by those ends, then reads column zero from the reordered rows and passes both columns to the scan. The framework contract for `Array.Sort(ends, ranges)` keeps each key with its row, including ties. The two columns use linear extra space. Only the proof build records the groups and points.
+The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The spec defines independent point and group arrays by recurrence. Start at the first endpoint in group one. A new group takes the next endpoint and increments the number. Otherwise both entries stay fixed. This gives one certificate for every input without passing any of it into the scan.
 
 ### Minimum Number of Arrows to Burst Balloons
 
-[452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) · **Proved** · [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Tests](../../examples/algorithms/MinimumArrows/Program.cs)
+[452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) · **Composed** · [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Tests](../../examples/algorithms/MinimumArrows/Program.cs)
 
 The closed intervals [1, 2] and [2, 3] share a shot at 2. Move a shot hitting the earliest ending balloon to that endpoint. Any balloon it already hit starts no later than the old position and ends no earlier than the chosen endpoint. Tests try all subsets of right endpoints.
 
-`MinimumShots` checks a group number and shot position at an arbitrary index in the sorted scan. The scan cannot read that index when choosing shots or writing either array. Group numbers start at one, stay the same or increase by one. Every balloon contains its group’s shot, including both endpoints. The last group number is the reported count.
+`MinimumShots` checks a group number and shot position at an arbitrary index in the sorted scan. Group numbers start at one, stay the same or increase by one. Every balloon contains its group’s shot, including both endpoints. The last group number is the reported count.
 
 The first balloon of each group ends at the shot. Each later group starts strictly beyond the preceding shot, so those first balloons are pairwise disjoint. Every solution needs at least that many shots. `RightmostShot` also checks the local exchange rule.
 
-The prover checks that the public method copies column one, sorts the rows by those ends, then reads column zero from the reordered rows and passes both columns to the scan. The framework contract for `Array.Sort(ends, ranges)` keeps each key with its row, including ties. The two columns use linear extra space. Only the proof build records the groups and points.
+The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The spec defines independent point and group arrays by recurrence. Start at the first endpoint in group one. A new group takes the next endpoint and increments the number. Otherwise both entries stay fixed. This gives one certificate for every input without passing any of it into the scan.
 
 ## Monotonic stacks
 
@@ -526,6 +504,8 @@ The prover checks that the public method copies column one, sorts the rows by th
 [739](https://leetcode.com/problems/daily-temperatures/) · **Proved** · [C# solution](../../examples/algorithms/DailyTemperatures/Solution.cs) · [C# proof](../../examples/algorithms/DailyTemperatures/Proof.cs) · [F# solution](../../examples/algorithms/DailyTemperatures/Solution.fs) · [F# proof](../../examples/algorithms/DailyTemperatures/Proof.fs) · [Tests](../../examples/algorithms/DailyTemperatures/Program.cs)
 
 For [70, 69, 69, 72], a jump from either 69 lands on 72. If today is at least as warm as a later day, every position its jump bypasses is also too cold for today. The invariant follows one arbitrary challenger through the entire backwards scan. A zero answer must rule out every later day.
+
+The [external loop proofs](../topics/loops.md#keeping-invariants-in-the-spec) bind `k` from the specification. The solution receives just the temperature array. The proof for `Wait` tracks skipped days, and the proof for `DailyTemperatures` checks every entry in the solved suffix.
 
 **Checked by `FirstWarmer`** — The output length matches the input. Each positive wait reaches a warmer day without passing an earlier warmer one. Each zero excludes all warmer successors.
 

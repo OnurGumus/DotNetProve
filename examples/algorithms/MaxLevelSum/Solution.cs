@@ -15,25 +15,31 @@ public class TreeNode
 /// <summary>LeetCode 1161. Compare complete levels in ascending order so earlier ties survive.</summary>
 public class Solution
 {
+    /// <summary>Accumulate only nodes from the frozen queue segment.</summary>
+    internal static int Accumulate(int sum, int value) =>
+        sum + value;
+
+    /// <summary>Replace a winner only for a strict improvement.</summary>
+    internal static bool Better(int sum, int best) => sum > best;
+
     /// <summary>Do not let an imaginary empty level beat a negative root.</summary>
     public int MaxLevelSum(TreeNode root)
     {
         var queue = new Queue<TreeNode>();
         queue.Enqueue(root);
-        int level = 0, answer = 0, best = int.MinValue;
+        int best = int.MinValue, answer = 0, level = 0;
         while (queue.Count > 0)
         {
             level++;
             int sum = 0;
-            int width = queue.Count;
-            for (int i = 0; i < width; i++)
+            for (int remaining = queue.Count; remaining > 0; remaining--)
             {
                 var node = queue.Dequeue();
-                sum = sum + node.val;
+                sum = Accumulate(sum, node.val);
                 if (node.left != null) queue.Enqueue(node.left);
                 if (node.right != null) queue.Enqueue(node.right);
             }
-            if (sum > best)
+            if (Better(sum, best))
             {
                 best = sum;
                 answer = level;

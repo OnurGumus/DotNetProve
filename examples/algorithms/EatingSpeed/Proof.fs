@@ -32,6 +32,22 @@ let FirstFeasibleRate (piles: int[]) (h: int) (rate: int) (elapsed: int64[]) =
     Prove.Assume(Contract.ForAll(0, n, fun i ->
         elapsed[i + 1] = elapsed[i] + int64 (1 + (piles[i] - 1) / rate)))
     let maximum = 1000000000
-    let speed = Solution().MinEatingSpeed(piles, h, rate, elapsed)
+    let speed = Solution().MinEatingSpeed(piles, h)
     1 <= speed && speed <= maximum &&
         (speed <= rate) = (rate >= maximum || elapsed[n] <= int64 h)
+
+[<LoopProof("MinEatingSpeed#1")>]
+let MinEatingSpeedLoop1 (lo: int) (hi: int) (rate: int) (h: int) (piles: int[]) (elapsed: int64[]) =
+    Prove.Invariant(1 <= lo && lo <= hi && hi <= 1000000000)
+    Prove.Invariant(elapsed[piles.Length] > int64 h || lo <= rate)
+    Prove.Invariant(rate >= 1000000000 || elapsed[piles.Length] <= int64 h || rate < hi)
+    int64 hi - int64 lo
+
+[<LoopProof("MinEatingSpeed#2")>]
+let MinEatingSpeedLoop2 (i: int) (time: int64) (mid: int) (piles: int[]) (rate: int) (elapsed: int64[]) =
+    Prove.Invariant(0 <= i && i <= piles.Length)
+    Prove.Invariant(i = piles.Length || elapsed[i + 1] = elapsed[i] + int64 (1 + (piles[i] - 1) / rate))
+    Prove.Invariant(0L <= time && time <= 1073741824L * int64 i)
+    Prove.Invariant(mid < rate || time <= elapsed[i])
+    Prove.Invariant(mid > rate || time >= elapsed[i])
+    int64 (piles.Length - i)

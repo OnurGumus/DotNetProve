@@ -111,7 +111,6 @@ sealed partial class Proof
 
         // Concrete checks give small replayable witnesses. A failed
         // inductive candidate alone is never a user-code counterexample.
-        public bool Projection { get; init; }
         string? example;
         bool failed;
         void Check(Cond path, Cond holds, int at, string why, bool exact = false)
@@ -119,9 +118,6 @@ sealed partial class Proof
             if (example != null)
             {
                 if (path.K != true || holds.K != false || failed) return;
-                // A bad intermediate copy need not change the final
-                // answer. Leave the wrapper open in that case.
-                if (Projection) throw new Unsupported("cannot establish the projected snapshot: " + why);
                 failed = true;
                 why = example + ": " + why;
             }

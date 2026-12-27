@@ -14,14 +14,17 @@ type TreeNode =
 
 /// LeetCode 1372. Carry the lengths of alternating paths ending at the current node.
 type Solution() =
+    /// A new edge extends the longest path whose last edge went the other way.
+    static member internal Extend(opposite: int) = opposite + 1
+
     /// Store both last-edge alternatives. Resetting one lets a new path start here.
     member _.LongestZigZag(root: TreeNode) =
-        let work = Stack<struct (TreeNode * int * int)>()
-        if not (obj.ReferenceEquals(root, null)) then work.Push(struct (root, 0, 0))
+        let work = Stack<TreeNode * int * int>()
+        work.Push((root, 0, 0))
         let mutable best = 0
         while work.Count > 0 do
-            let struct (node, left, right) = work.Pop()
-            best <- Math.Max(best, Math.Max(left, right))
-            if not (obj.ReferenceEquals(node.left, null)) then work.Push(struct (node.left, right + 1, 0))
-            if not (obj.ReferenceEquals(node.right, null)) then work.Push(struct (node.right, 0, left + 1))
+            let node, left, right = work.Pop()
+            best <- max best (max left right)
+            if not (isNull node.left) then work.Push((node.left, Solution.Extend right, 0))
+            if not (isNull node.right) then work.Push((node.right, 0, Solution.Extend left))
         best

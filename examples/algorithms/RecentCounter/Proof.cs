@@ -29,5 +29,13 @@ static class Proof
             0 <= counter.First && counter.First <= n && count == n + 1 - counter.First &&
             counter.Times[counter.First] >= t - 3000 && (k >= counter.First || old < t - 3000);
     }
+
+    [LoopProof("Ping")]
+    static long PingLoop(int[] history, int i, int end, int t)
+    {
+        Prove.Invariant(0 <= i && i <= end && history[end] == t);
+        Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, j => history[j] < t - 3000));
+        return end - i;
+    }
 }
 #endif

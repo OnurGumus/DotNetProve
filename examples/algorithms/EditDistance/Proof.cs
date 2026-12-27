@@ -29,7 +29,39 @@ static class Proof
             table[k] == (a[(k >> 10) - 1] == b[(k & 1023) - 1]
                     ? table[k - 1025]
                     : 1L + Math.Min(table[k - 1025], Math.Min(table[k - 1], table[k - 1024])))));
-        return new Solution().MinDistance(a, b, table) == table[table.Length - 1];
+        return new Solution().MinDistance(a, b) == table[table.Length - 1];
+    }
+
+    [LoopProof("MinDistance#1")]
+    static long MinDistanceLoop1(int[] row, int j)
+    {
+        Prove.Invariant(0 <= j && j <= row.Length);
+        Prove.Invariant(Contract.ForAll(0, j, k => row[k] == k));
+        Prove.Modifies(row, 0, row.Length);
+        return row.Length - j;
+    }
+
+    [LoopProof("MinDistance#2")]
+    static long MinDistanceLoop2(int[] row, string a, int i, int[] table)
+    {
+        Prove.Invariant(1 <= i && i <= a.Length + 1);
+        Prove.Invariant(Contract.ForAll(1024 * (i - 1), 1024 * (i - 1) + row.Length,
+            k => row[k & 1023] == table[k]));
+        Prove.Modifies(row, 0, row.Length);
+        return a.Length + 1 - i;
+    }
+
+    [LoopProof("MinDistance#3")]
+    static long MinDistanceLoop3(int[] row, int i, int j, int diagonal, int[] table)
+    {
+        Prove.Invariant(1 <= j && j <= row.Length);
+        Prove.Invariant(diagonal == table[1024 * (i - 1) + j - 1]);
+        Prove.Invariant(Contract.ForAll(1024 * i, 1024 * i + j, k => row[k & 1023] == table[k]));
+        Prove.Invariant(Contract.ForAll(1024 * i + j, 1024 * i + row.Length, k => row[k & 1023] == table[k - 1024]));
+        Prove.Invariant(row[j - 1] == table[1024 * i + j - 1]);
+        Prove.Invariant(j == row.Length || row[j] == table[1024 * (i - 1) + j]);
+        Prove.Modifies(row, 1, row.Length);
+        return row.Length - j;
     }
 }
 #endif

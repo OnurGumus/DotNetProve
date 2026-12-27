@@ -864,6 +864,12 @@ ok   WrappedProductOrder (nint 64): fails, as it must: overflows (unchecked mul,
 ok   StoredProducts (nint 64): proved
 ok   NeedsArithmetic (nint 64): proved
 ok   CheckedProductOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ProductLoops::CheckedProductOverflow IL_003a when x = 65536 (0x10000), y = 65536 (0x10000), loop IL_0040 local 0 = 0 (under invariant)
+ok   ExternalBound (nint 64): proved
+ok   ExternalEntry (nint 64): fails, as it must: loop invariant fails on entry at ExternalLoops::Bound IL_0012 when observer = 0 (0x0)
+ok   ExternalStep (nint 64): fails, as it must: loop invariant is not preserved at ExternalLoops::Bound IL_0012 when observer = 0 (0x0), loop IL_0008 local 0 = 0 (under invariant)
+ok   ExternalMeasure (nint 64): fails, as it must: loop measure does not decrease at ExternalLoops::Forward IL_0004 when loop IL_0008 local 0 = 0 (under invariant)
+ok   ExternalMissing (nint 64): skipped, as it must: cannot bind LoopProof parameter missing in ExternalLoops::Iterate(Int32)Int32 (locals: i)
+ok   ExternalStore (nint 64): skipped, as it must: LoopProof must be read-only (Stelem_i4 at IL_0003)
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
@@ -1000,12 +1006,6 @@ ok   ComparesOldHead (nint 64): skipped, as it must: expected a node snapshot, o
 ok   ExtraTransformation (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
 ok   SkipAfterReverse (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::Swap IL_0022
 ok   UneditedKeySnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
-ok   HeightOfEitherBranch (nint 64): proved
-ok   MissesRightBranch (nint 64): fails, as it must: preorder [-1,_,0,_,_]: wrong tree aggregate (expected 2, returned 1) at NodeInduction::OnlyLeft IL_0010
-ok   LosesNodeValues (nint 64): fails, as it must: singleton with value 1: incorrect value appended at NodeInduction::LoseData IL_000c
-ok   ReversedLeaves (nint 64): fails, as it must: root with two children: incorrect leaf emission or child order at NodeInduction::RightFirst IL_0063
-ok   TiesCount (nint 64): fails, as it must: path right then right [0,0,0]: incorrect path aggregate at NodeInduction/PathQuery::StrictPeaks IL_0082
-ok   TurnsFromAnyNode (nint 64): proved
 ok   ReverseAfterTwo (nint 64): proved
 ok   WrongJoin (nint 64): fails, as it must: chain of length 3: wrong node identity or order at NodeInduction::KeepTwo IL_003f
 ok   TruncatedJoin (nint 64): skipped, as it must: node induction: wrong successor or non-null tail at NodeInduction::KeepTwo IL_003f

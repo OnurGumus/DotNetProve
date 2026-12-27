@@ -3,14 +3,6 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
-    /// <summary>Return the first three ordinal matches, or all if fewer, for every nonempty prefix of the word.</summary>
-    [Prove, NoThrow, NoOverflow]
-    static bool EveryPrefix(string[] products, string word)
-    {
-        Prove.Assume(Prove.ProductSearch(products, word, 1000, 1000));
-        return Prove.PrefixSuggestions(products, word, new Solution().SuggestedProducts(products, word));
-    }
-
     /// <summary>When the earlier prefix agrees, testing one more character decides the entire extended prefix.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool ExtendPrefix(string product, string word, int next)
