@@ -20,6 +20,7 @@ def check(name, status, reason, *options, code=1):
 
 check("ReadRetries", "skipped", "Microsoft.Extensions.Configuration.Abstractions.dll, which was not found. Pass it with --ref", "--no-neighbours")
 check("BorrowServices", "proved", "proved", code=0)
+check("BorrowPoints", "proved", "proved", code=0)
 check("TakeDocument", "proved", "proved", code=0)
 # The app needs its own version of IConfiguration. The library's older
 # reference assembly must not supply the app's parameter type.

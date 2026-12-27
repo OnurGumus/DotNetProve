@@ -1422,11 +1422,21 @@ sealed partial class Module
 }
 
 // Types as text, the same for a definition and a reference to it.
-sealed class TypeText(Module m, HashSet<string>? pointerTargets = null, HashSet<string>? structs = null) : ISignatureTypeProvider<string, object?>
+sealed class TypeText(Module m, HashSet<string>? pointerTargets = null, HashSet<string>? structs = null,
+    HashSet<AssemblyReferenceHandle>? ownershipAssemblies = null) : ISignatureTypeProvider<string, object?>
 {
     public string GetPrimitiveType(PrimitiveTypeCode c) => c.ToString();
     public string GetTypeFromDefinition(MetadataReader r, TypeDefinitionHandle h, byte k) => Named(m.TypeName(h), k);
-    public string GetTypeFromReference(MetadataReader r, TypeReferenceHandle h, byte k) => Named(m.TypeName(h), k);
+    public string GetTypeFromReference(MetadataReader r, TypeReferenceHandle h, byte k)
+    {
+        string name = m.TypeName(h);
+        // Keep the built-in models for generic collections and spans. The
+        // decoder visits their type arguments separately.
+        if (ownershipAssemblies != null && !name.Contains('`') &&
+            r.GetTypeReference(h).ResolutionScope is { Kind: HandleKind.AssemblyReference } scope)
+            ownershipAssemblies.Add((AssemblyReferenceHandle)scope);
+        return Named(name, k);
+    }
     // A signature marks its structs, also those of an assembly not read.
     string Named(string name, byte kind)
     {

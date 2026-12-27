@@ -387,7 +387,8 @@ Its name, public key token and culture must match. Assemblies beside the
 input and explicit `--ref` files take precedence.
 Use `-v` to see the paths. Use `--no-neighbours` to select dependencies
 yourself with `--ref`. For `System.*`, the prover loads libraries needed
-for ownership parameter and return types and otherwise uses its built-in models.
+for ownership parameters and results, including array elements and generic
+arguments. It keeps the built-in models for collections and spans.
 
 The core library depends on the target framework and installed runtimes.
 

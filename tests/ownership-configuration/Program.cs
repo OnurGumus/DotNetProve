@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Drawing;
 using System.Net.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.FileProviders;
@@ -6,7 +8,8 @@ static class Program
 {
     static void Main() => ReadRetries(Settings.Create());
 
-    static void BorrowServices([Borrowed] HttpClient client, [Borrowed] IFileProvider files) { }
+    static void BorrowServices([Borrowed] List<HttpClient> clients, [Borrowed] IFileProvider files) { }
+    static void BorrowPoints([Borrowed] Point[] points) { }
 
     [return: Owned]
     static System.Text.Json.JsonDocument TakeDocument([Owned] object value) =>
