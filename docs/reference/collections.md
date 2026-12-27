@@ -373,9 +373,32 @@ With *m* pending items it checks that *m* is below 65,536 and every
 value is nonnegative and below 2³¹ − 32,768 × *m*. Each item removed
 from the total frees another 32,768 units of headroom. These are proof
 obligations on the initial state and the updates. If they fail, the
-candidate cannot establish safety. The reduction forgets the exact
-order of the remaining work, so identifying a particular winner may
-require stronger facts. See [Dota2 Senate](../leetcode/proof-steps.md#dota2-senate).
+candidate cannot establish safety.
+
+### Repeating appointments
+
+Suppose two queues hold appointments in time order. Compare their
+fronts, retire the later appointment and repeat the earlier one after a
+full period. For `AAB`, the initial times are `A = [0, 1]` and `B = [2]`.
+The next A queue is `[1, 3]`. Reusing time zero would give `[1, 0]` and
+break the ordering.
+
+The [scheduler tests](../../tests/csharp/QueueStackLoops.cs) start with a
+partition of input indices. The input length is the period. When the
+loop reads the length, removes two items and inserts one, the verifier
+tries to preserve the order. It checks the actual removals and that a
+new time comes after both old tails, at most one period after the earlier
+front. The remaining times stay strictly increasing in each queue and
+span less than a period. If this fails, the verifier can retry the spec
+using counts alone.
+
+There is also a useful consequence for a leading run. If B has *m*
+appointments and the first *m* slots all belong to A, then all *m*
+precede the first B. The verifier checks that A keeps its count while
+that lead applies. Taking one item from each side leaves *m* − 1 A
+appointments ahead of every remaining B. See the
+[opening bloc proof](../leetcode/proof-steps.md#dota2-senate) for a
+result that depends on this fact.
 
 ### Draining a collection into an array
 

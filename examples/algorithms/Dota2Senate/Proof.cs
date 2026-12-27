@@ -14,6 +14,16 @@ static class Proof
             result == "Dire" && Contract.Exists(0, seats.Length, i => seats[i] == 'D');
     }
 
+    /// <summary>A party with the first half of the turns can ban every opponent before they act.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool OpeningBloc(string seats)
+    {
+        Prove.Assume(1 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(Contract.ForAll(0, seats.Length, i =>
+            (seats[i] == 'R' || seats[i] == 'D') && (i >= seats.Length - i || seats[i] == seats[0])));
+        return new Solution().PredictPartyVictory(seats) == (seats[0] == 'R' ? "Radiant" : "Dire");
+    }
+
     /// <summary>Through four seats, a majority wins and the first seat breaks ties.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool SmallSenate(string seats)

@@ -311,4 +311,58 @@ static class QueueStackLoops
         }
         return true;
     }
+
+    // A scheduler retires the later of two appointments. The earlier
+    // appointment repeats after one period, behind all pending work.
+    [Prove, NoThrow, NoOverflow]
+    static bool AppointmentOrder(bool[] lanes)
+    {
+        Prove.Assume(lanes.Length <= 20000);
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; ++i)
+            (lanes[i] ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 0)
+        {
+            int x = a.Dequeue(), y = b.Dequeue();
+            (x < y ? a : b).Enqueue((x < y ? x : y) + lanes.Length);
+        }
+        var pending = a.Count > 0 ? a : b;
+        if (pending.Count < 2) return true;
+        int first = pending.Dequeue(), second = pending.Peek();
+        return first < second && second - first < lanes.Length;
+    }
+
+    [ProveFails("returns false")]
+    static bool StaleAppointment(string lanes)
+    {
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, lanes.Length,
+            i => lanes[i] == 'A' || lanes[i] == 'B'));
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; ++i)
+            (lanes[i] == 'A' ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 0)
+        {
+            int x = a.Dequeue(), y = b.Dequeue();
+            (x < y ? a : b).Enqueue(x < y ? x : y + lanes.Length);
+        }
+        return a.Count < 2 || a.Dequeue() < a.Peek();
+    }
+
+    // Reading the length does not promise the new value is a later time.
+    [Prove, NoThrow]
+    static bool UnorderedWork(string jobs)
+    {
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < jobs.Length; ++i)
+            (jobs[i] == 'A' ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 0)
+        {
+            int x = a.Dequeue(), y = b.Dequeue();
+            (x < y ? a : b).Enqueue(jobs.Length);
+        }
+        return a.Count + b.Count <= jobs.Length;
+    }
 }

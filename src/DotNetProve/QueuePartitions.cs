@@ -101,8 +101,10 @@ sealed partial class Proof
             queue is { Prefix: null, Count.K: 0, Entries.IsEmpty: true } ? region : -1;
         bool Ready(State state) => state.Locals[cursor].K == 0 && source.Read(state).Span is { } span &&
             Empty(state, taken) is >= 0 and var left && Empty(state, fall) is >= 0 and var right && left != right &&
-            // Keep exact execution for small, bounded callers.
-            Answer(_s.And(state.Path, _s.Compare("bvugt", span.Length, Smt.Const(ExactItems, 32))), limitMs: 100) != "unsat";
+            // Small bounded callers keep exact execution. A counterexample
+            // replay already executes the original loop for a short prefix.
+            (_loopPrefixSites != null ||
+             Answer(_s.And(state.Path, _s.Compare("bvugt", span.Length, Smt.Const(ExactItems, 32))), limitMs: 100) != "unsat");
 
         Cond TakesBranch(Val value)
         {
@@ -111,9 +113,30 @@ sealed partial class Proof
             return InstructionSemantics.NegatesTest((int)test.Code) ? _s.Not(result) : result;
         }
 
-        Val Generate(LoopFacts facts) => PartitionFacts(facts, cursor, source, taken, fall, TakesBranch);
-        return TrackScan(loop, new(Generate, Applicable: Ready, CollectionDestinations: [taken, fall]));
+        Val Generate(LoopFacts facts)
+        {
+            var measure = PartitionFacts(facts, cursor, source, taken, fall, TakesBranch);
+            if (range < 0 ? facts.Assuming : facts.Head.Pc == loop.Exit)
+            {
+                var scan = new object();
+                string Version(LoopLoad q) => facts.Head.Mem[q.Read(facts.Head).Table!.Region];
+                _partitionVersions.Add(Version(taken), new(scan, true, Cond.True));
+                _partitionVersions.Add(Version(fall), new(scan, false, Cond.True));
+            }
+            return measure;
+        }
+        return TrackScan(loop, new(Generate, Applicable: Ready, CollectionDestinations: [taken, fall], CheckRangeExit: true));
     }
+
+    // Only unmodified versions of the same scan form a partition.
+    // F# can join the scan with an empty range. Both sides must then
+    // select their prefixes under the very same condition.
+    sealed record PartitionSide(object Scan, bool Left, Cond Present);
+    readonly Dictionary<string, PartitionSide> _partitionVersions = new();
+
+    bool SamePartition(string a, string b) =>
+        _partitionVersions.TryGetValue(a, out var x) && _partitionVersions.TryGetValue(b, out var y) &&
+        x.Scan == y.Scan && x.Left != y.Left && x.Present == y.Present;
 
     Val PartitionFacts(LoopFacts facts, int cursor, LoopLoad input, LoopLoad taken, LoopLoad fall, Func<Val, Cond> choose)
     {

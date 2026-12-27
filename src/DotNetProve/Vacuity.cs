@@ -189,10 +189,16 @@ sealed partial class Proof
         // can also witness rejection of an adjacent-element predicate.
         bool scan = _inferredOrderState.Count != 0;
         bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
-        bool tryArrays = quantified && _inputArrays.Count != 0 && (budget == 0 || budget > 250) &&
+        bool singleString = _partitionVersions.Count != 0 && _stringInputs.Count == 1 && _inputArrays.Count == 0;
+        bool tryArrays = quantified && (_inputArrays.Count != 0 || singleString) && (budget == 0 || budget > 250) &&
             (scan || _loopValues.Count != 0);
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
+        // The string model includes UTF-16 storage and equality. Give
+        // the one-character query up to the normal first probe budget
+        // and subtract the extra time from the unrestricted retry.
+        if (tryArrays && singleString && budget > 2000)
+            trialBudget = QueryPlan.CoverageBudget(budget, quantified, sampled: false);
         if (trialBudget != 0)
         {
             // Try one step for sums, or the empty row for a padded table.
@@ -205,6 +211,10 @@ sealed partial class Proof
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
+            // One character can witness a nonempty partition. Only sat
+            // transfers from this sample. Retry misses without the bound.
+            if (tryArrays && singleString)
+                sample = $"(assert (= (str_len {_stringInputs[0]}) (_ bv1 32)))\n";
             // A reference table can have a large stride even on the smallest
             // nontrivial inputs. Sample its dimensions instead of its storage.
             // Only a witness for the original quantified predicates counts.
@@ -228,7 +238,7 @@ sealed partial class Proof
             }
         }
         // Quantified probes split the remaining time across two attempts.
-        int available = tryArrays ? SolverProtocol.AfterTrial(budget) : budget;
+        int available = tryArrays && budget > 0 ? budget - trialBudget : budget;
         int firstPass = QueryPlan.CoverageBudget(available, quantified, sampled: trialBudget != 0);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);

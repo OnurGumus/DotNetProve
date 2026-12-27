@@ -8,7 +8,7 @@ sealed partial class Proof
     // ProveLoop runs the original body and checks both induction steps.
     sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
         LoopLoad[]? CollectionDestinations = null, bool LocalDestination = false, bool ReadOnly = false,
-        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null)
+        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null, bool CheckRangeExit = false)
     {
         public LoopLoad? Output { get; init; } = Destination is int index ? new(index, LocalDestination) : null;
     }

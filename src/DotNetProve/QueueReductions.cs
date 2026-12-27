@@ -18,7 +18,8 @@ sealed partial class Proof
                 ControlFlow.EntersLoop(x.Target, back.Target, code[t].Pc, back.End))) return null;
         var loop = new Loop(back.Target, code[h - 1], code[t].Pc, back.End, -1);
         var queues = new HashSet<LoopLoad>();
-        bool removes = false;
+        int removes = 0, inserts = 0;
+        bool usesLength = false;
         for (int j = h; j <= b; j++)
         {
             var x = code[j];
@@ -40,7 +41,12 @@ sealed partial class Proof
                 loop.Modified.Add((false, x.Local));
                 continue;
             }
-            if (body && x.Code is Add or Sub or Add_ovf or Sub_ovf) continue;
+            // Contract predicates can capture the same input whose
+            // length supplies the period. Only read a known closure field.
+            if (body && x.Code == Ldfld && ReadLoopLoad(f, code, j - 1) is ({ Field: not null }, var field) &&
+                (field.Kind == 't' || field.Type == "array")) continue;
+            if (body && x.Code == Ldlen) usesLength = true;
+            if (body && x.Code is Add or Sub or Add_ovf or Sub_ovf or Ldlen or Conv_i4) continue;
             if (x.Code is not (Call or Callvirt)) return null;
             var call = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(x.Operand));
             if (body && x.Code == Call && !call.HasThis && call.Sig.ReturnType is "Boolean" or "Int32" &&
@@ -48,15 +54,17 @@ sealed partial class Proof
             if (body && call.Key == "System.String::get_Length()Int32")
             {
                 RequireFrameworkMember(call);
+                usesLength = true;
                 continue;
             }
             var fifo = QueueModel.Fifo;
             if (call.TypeArgs is not ["Int32"] || call.Key != fifo.Methods + "get_Count()Int32" &&
                 (!body || call.Key != fifo.Methods + fifo.Remove && call.Key != fifo.Methods + fifo.Insert)) return null;
             RequireFrameworkMember(call);
-            removes |= call.Key == fifo.Methods + fifo.Remove;
+            if (call.Key == fifo.Methods + fifo.Remove) removes++;
+            if (call.Key == fifo.Methods + fifo.Insert) inserts++;
         }
-        if (!removes || queues.Count != 2 || !WritesOnlyInt32Locals(f, loop)) return null;
+        if (removes == 0 || queues.Count != 2 || !WritesOnlyInt32Locals(f, loop)) return null;
         loop.Body.AddRange(code.GetRange(h, t - h));
         var inputs = queues.ToArray();
         int Region(State st, LoopLoad q) => q.Read(st).Table?.Region ?? -1;
@@ -64,7 +72,15 @@ sealed partial class Proof
             inputs.All(q => st.Mem.TryGetValue(Region(st, q), out var key) &&
                 _queues.TryGetValue(key, out var queue) && queue.Model == QueueModel.Fifo &&
                 (_loopPrefixSites != null || queue.Prefix != null));
-        Val Generate(LoopFacts facts) => ReductionFacts(facts, Region(facts.Entry, inputs[0]), Region(facts.Entry, inputs[1]), f.NoOverflow);
+        Val Generate(LoopFacts facts)
+        {
+            int a = Region(facts.Entry, inputs[0]), b = Region(facts.Entry, inputs[1]);
+            var measure = ReductionFacts(facts, a, b, f.NoOverflow);
+            string left = facts.Entry.Mem[a], right = facts.Entry.Mem[b];
+            if (usesLength && removes == 2 && inserts == 1 && !_skipQueueOrder && SamePartition(left, right))
+                OrderedReduction(facts, a, b);
+            return measure;
+        }
         return TrackScan(loop, new(Generate, Applicable: Ready, CollectionDestinations: inputs));
     }
 

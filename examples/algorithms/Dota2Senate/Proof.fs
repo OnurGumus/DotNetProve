@@ -12,6 +12,14 @@ let SurvivingParty (seats: string) =
     (result = "Radiant" && Contract.Exists(0, seats.Length, fun i -> seats[i] = 'R')) ||
         (result = "Dire" && Contract.Exists(0, seats.Length, fun i -> seats[i] = 'D'))
 
+/// A party with the first half of the turns can ban every opponent before they act.
+[<Prove; NoThrow; NoOverflow>]
+let OpeningBloc (seats: string) =
+    Prove.Assume(1 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(Contract.ForAll(0, seats.Length, fun i ->
+        (seats[i] = 'R' || seats[i] = 'D') && (i >= seats.Length - i || seats[i] = seats[0])))
+    Solution().PredictPartyVictory(seats) = (if seats[0] = 'R' then "Radiant" else "Dire")
+
 /// Through four seats, a majority wins and the first seat breaks ties.
 [<Prove; NoThrow; NoOverflow>]
 let SmallSenate (seats: string) =

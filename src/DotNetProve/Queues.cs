@@ -66,6 +66,7 @@ sealed partial class Proof
         QueueEntry Join(QueueEntry x, QueueEntry y) =>
             new(_s.Ite(c, x.Element, y.Element), _s.Ite(c, x.Priority, y.Priority),
                 _s.Or(_s.And(c, x.Live), _s.And(_s.Not(c), y.Live)));
+        PartitionSide? partition = null;
         var prefix = a.Prefix;
         if (prefix != b.Prefix)
         {
@@ -80,6 +81,8 @@ sealed partial class Proof
                 if (a.Model != QueueModel.Fifo || !empty.Entries.IsEmpty || empty.Count.K != 0)
                     throw new Unsupported("a queue or stack prefix meets a different collection shape");
                 var present = a.Prefix == null ? _s.Not(c) : c;
+                if (_partitionVersions.TryGetValue(a.Prefix == null ? right : left, out var side))
+                    partition = side with { Present = _s.And(present, side.Present) };
                 var p = (a.Prefix ?? b.Prefix)!;
                 prefix = p with { Length = _s.Ite(present, p.Length, ZeroIndex), Count = _s.Ite(present, p.Count, ZeroIndex) };
             }
@@ -94,8 +97,10 @@ sealed partial class Proof
             else
                 entries.Add(Join(a.Entries[i], b.Entries[i]));
         }
-        return QueueState(a.Model, entries.MoveToImmutable(), _s.Ite(c, a.Count, b.Count), _s.Ite(c, a.Choice, b.Choice),
+        string joined = QueueState(a.Model, entries.MoveToImmutable(), _s.Ite(c, a.Count, b.Count), _s.Ite(c, a.Choice, b.Choice),
             prefix, a.Position == null ? null : _s.Ite(c, a.Position, b.Position!));
+        if (partition != null) _partitionVersions.Add(joined, partition);
+        return joined;
     }
 
     // Prefix entries precede every explicit insertion. A FIFO removal

@@ -399,8 +399,13 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             try
             {
                 if (trial == Trial.None && !infer)
-                    proof.ShortInputRun = Run;
-                result = RunWithPruning();
+                    proof.ShortInputRun = proof.QueueReplay = Run;
+                try { result = RunWithPruning(); }
+                catch (Unsupported) when (proof.RetryQueueCounts() is { } counts)
+                {
+                    proof = counts;
+                    result = RunWithPruning();
+                }
                 if (result != "proved" && proof.RetryInferredResult(Run) is { } confirmed)
                     (proof, result) = confirmed;
                 if (proof.OpaqueHistoryRetry() is { } replay)
@@ -8608,7 +8613,7 @@ sealed partial class Proof
     bool PruneCalls { get; init; }
     public Proof RetryWithPruning() => new Proof(world, nativeWidth)
     {
-        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true,
+        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true, _skipQueueOrder = _skipQueueOrder,
         _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
         ReachWitness = _safetyOnly ? ReachWitness : null
     };
@@ -13884,7 +13889,8 @@ sealed partial class Proof
                 // A bad recurrence breaks induction. A wrong comparison
                 // after the scan can instead fail only at the return.
                 // Replay from entry before a large quantified retry.
-                if ((_hasRollingPrefix || _hasVariableWindow) && ShortInputRun is { } run && remaining.Any(i =>
+                if ((_hasRollingPrefix || _hasVariableWindow || _orderedReduction) &&
+                    (_orderedReduction ? QueueReplay : ShortInputRun) is { } run && remaining.Any(i =>
                     _obligations[i].What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
                     _hasRollingPrefix && _obligations[i].What == "returns false") &&
                     ConfirmInferredFailure(run) is { } witness)
@@ -13919,6 +13925,12 @@ sealed partial class Proof
                 !global && a.Value.Answer == "sat" && Reaches(_obligations[a.Key]))).Select(a => a.Key).ToList();
             if (again.Count > 0)
             {
+                // A model for a guessed ordering at an arbitrary loop
+                // head is not a program failure. Retry from entry using
+                // counts before spending the full quantifier budget on it.
+                if (_orderedReduction && again.Any(i => answers[i].Answer == "sat" &&
+                    _obligations[i].What == "inferred loop invariant is not preserved"))
+                    throw new Unsupported("queue order not established");
                 // A bad threshold update can break induction even when
                 // the proposed exit implies the right result. Replay the
                 // original scan before expanding the nested predicates.

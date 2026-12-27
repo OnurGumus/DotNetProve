@@ -606,7 +606,15 @@ sealed partial class Proof
                         });
                 }
                 else if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
-                else exit(tail); // break or the last iteration of an inclusive range
+                else
+                {
+                    // The last step of an inclusive range bypasses its
+                    // header. Check the same update before exporting a
+                    // summary that a later loop may depend on.
+                    if (loop.RangeGuard >= 0 && tail.Pc == loop.Exit && loop.Inferred is { CheckRangeExit: true } range)
+                        range.Generate(new LoopFacts(this, f, initial, tail, loop.Cut, "loop invariant fails on exit", beforeStep));
+                    exit(tail);
+                }
             });
         }
 

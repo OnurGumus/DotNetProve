@@ -122,8 +122,9 @@ walkthrough for the part of the problem they cover.
 - **Composed** combines machine-checked steps with a written argument for
   the whole algorithm. For example, [Dota2 Senate](proof-steps.md#dota2-senate)
   checks termination, arithmetic safety and whether the returned party
-  had a seat. The walkthrough explains why
-  banning the earliest opponent is optimal.
+  had a seat. It also proves the winner when one party holds the first
+  half of the seats, rounded up. The walkthrough explains why banning
+  the earliest opponent is optimal.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

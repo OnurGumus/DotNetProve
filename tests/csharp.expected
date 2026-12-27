@@ -1571,6 +1571,9 @@ ok   WrongDispatch (nint 64): fails, as it must: returns false at QueueStackLoop
 ok   RemainingOrders (nint 64): proved
 ok   LostOrder (nint 64): fails, as it must: returns false at QueueStackLoops::LostOrder when orders = "BS" (2 chars)
 ok   StalledQueues (nint 64): skipped, as it must: loop measure does not decrease at QueueStackLoops::StalledQueues IL_0032
+ok   AppointmentOrder (nint 64): proved
+ok   StaleAppointment (nint 64): fails, as it must: returns false at QueueStackLoops::StaleAppointment when lanes = "AAB" (3 chars)
+ok   UnorderedWork (nint 64): proved
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved

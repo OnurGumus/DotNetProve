@@ -377,6 +377,13 @@ counts, the classification and the order. For a following reduction,
 check that the total decreases and the result comes from a nonempty
 input class. A safety proof alone leaves the exact winner open.
 
+For [repeating appointments](https://onurgumus.github.io/DotNetProve/reference/collections.html#repeating-appointments),
+compare the first two remaining times and check that their difference
+is less than the period. Start with a partition of indices, remove one
+from each queue and put the earlier time back one input length later.
+Try returning it at its old time. Check a leading run separately from
+an arbitrary interleaving.
+
 To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
 start each drain at zero and store one `Dequeue()` or `Pop()` result
 directly at each index. Keep existing helpers when the caller creates
