@@ -3235,7 +3235,7 @@ sealed partial class Proof
         if (_compareMutation || _equivalentTo != null || _rules != null || trial == Trial.Pure || m.RequiresPurity(h))
         {
             int receiverRegion = IsCtor(self) ? args[0].Ref?.Mem ?? throw new Unsupported("a constructor with an unknown receiver") : -1;
-            _purity = new WriteFrame(mem) { Pure = true, Receiver = receiverRegion };
+            _purity = new WriteFrame(mem) { Pure = true, Receivers = [receiverRegion] };
             _frames.Push(_purity);
         }
         var checks = noThrow ? BodyChecks.NoThrow : BodyChecks.None;

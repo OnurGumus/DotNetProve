@@ -422,12 +422,12 @@ sealed partial class Proof
         // A loop frame protects entry memory, including arrays allocated
         // earlier in this method. Address-taken scalar slots stay arbitrary.
         var inferredDestination = loop.Inferred?.Output;
-        var collection = loop.Inferred?.CollectionDestination;
+        var collections = loop.Inferred?.CollectionDestinations;
         WriteFrame? writes = null;
-        if (loop.Frames.Count != 0 || inferredDestination != null || collection != null || loop.Inferred?.ReadOnly == true)
+        if (loop.Frames.Count != 0 || inferredDestination != null || collections != null || loop.Inferred?.ReadOnly == true)
             writes = new WriteFrame(initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true)
             {
-                Receiver = collection is { } map ? map.Read(initial).Table!.Region : -1
+                Receivers = collections?.Select(load => load.Read(initial).Table!.Region).ToArray() ?? []
             };
         if (inferredDestination is { } output)
         {

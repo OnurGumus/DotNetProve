@@ -148,7 +148,7 @@ sealed partial class Proof
         loop.Modified.Add((false, cursor));
         if (eviction is { Temporary: >= 0 }) loop.Modified.Add((false, eviction.Temporary));
         loop.Body.AddRange(code.GetRange(h, t - h));
-        return TrackScan(loop, new(Generate, Applicable: Applicable, CollectionDestination: queue));
+        return TrackScan(loop, new(Generate, Applicable: Applicable, CollectionDestinations: [queue]));
     }
 
     sealed record QueueEviction(Func<State, Val> Limit, int Skip, int Join, int Temporary);

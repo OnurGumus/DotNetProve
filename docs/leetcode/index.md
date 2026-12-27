@@ -121,7 +121,8 @@ walkthrough for the part of the problem they cover.
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** combines machine-checked steps with a written argument for
   the whole algorithm. For example, [Dota2 Senate](proof-steps.md#dota2-senate)
-  checks turn arithmetic and ordering. The walkthrough explains why
+  checks termination, arithmetic safety and whether the returned party
+  had a seat. The walkthrough explains why
   banning the earliest opponent is optimal.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.

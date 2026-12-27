@@ -209,4 +209,106 @@ static class QueueStackLoops
         return credit ? debits.Count == 0 && credits[0] == amount
                       : credits.Count == 0 && debits[0] == amount;
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool DispatchIndices(string codes)
+    {
+        var rush = new Queue<int>();
+        var regular = new Queue<int>();
+        for (int i = 0; i < codes.Length; i++)
+            (codes[i] == 'X' ? rush : regular).Enqueue(i);
+        if (rush.Count + regular.Count != codes.Length) return false;
+        if (codes.Length == 0) return true;
+        if ((codes[0] == 'X' ? rush : regular).Peek() != 0) return false;
+        if (rush.Count == 0) return true;
+        int first = rush.Dequeue();
+        return codes[first] == 'X' && (rush.Count == 0 || rush.Peek() > first);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SplitReadings(int[] readings)
+    {
+        var negative = new Queue<int>();
+        var other = new Queue<int>();
+        for (int i = 0; i < readings.Length; ++i)
+            (readings[i] < 0 ? negative : other).Enqueue(i);
+        return negative.Count + other.Count == readings.Length &&
+            (negative.Count == 0 || readings[negative.Peek()] < 0) &&
+            (other.Count == 0 || readings[other.Peek()] >= 0);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SharedDispatch(string codes)
+    {
+        var first = new Queue<int>();
+        var second = first;
+        Prove.Assume(codes.Length == 2);
+        for (int i = 0; i < codes.Length; i++)
+            (codes[i] == 'X' ? first : second).Enqueue(i);
+        return first.Count == 2 && second.Dequeue() == 0 && first.Peek() == 1;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongDispatch(string codes)
+    {
+        var rush = new Queue<int>();
+        var regular = new Queue<int>();
+        for (int i = 0; i < codes.Length; i++)
+            (codes[i] == 'X' ? regular : rush).Enqueue(i);
+        return codes.Length == 0 || codes[0] != 'X' || rush.Count > 0;
+    }
+
+    // Pair a buy with a sell. Return the difference to the larger side,
+    // keeping a zero balance on the sell side when both amounts match.
+    [Prove, NoThrow, NoOverflow]
+    static bool RemainingOrders(string orders)
+    {
+        Prove.Assume(orders.Length <= 20000);
+        var buys = new Queue<int>();
+        var sells = new Queue<int>();
+        for (int i = 0; i < orders.Length; i++)
+            (orders[i] == 'B' ? buys : sells).Enqueue(i);
+        while (buys.Count > 0 && sells.Count > 0)
+        {
+            int buy = buys.Dequeue();
+            int sell = sells.Dequeue();
+            if (buy > sell) buys.Enqueue(buy - sell);
+            else sells.Enqueue(sell - buy);
+        }
+        int pending = buys.Count + sells.Count;
+        return pending <= orders.Length && (pending > 0) == (orders.Length > 0);
+    }
+
+    [ProveFails("returns false")]
+    static bool LostOrder(string orders)
+    {
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, orders.Length,
+            i => orders[i] == 'B' || orders[i] == 'S'));
+        var buys = new Queue<int>();
+        var sells = new Queue<int>();
+        for (int i = 0; i < orders.Length; ++i)
+            (orders[i] == 'B' ? buys : sells).Enqueue(i);
+        while (buys.Count > 0 && sells.Count > 0)
+        {
+            int buy = buys.Dequeue();
+            int sell = sells.Dequeue();
+            if (buy > sell) buys.Enqueue(buy - sell);
+        }
+        return orders.Length == 0 || buys.Count > 0 || sells.Count > 0;
+    }
+
+    [ProveFails("skipped: loop measure does not decrease")]
+    static bool StalledQueues(string orders)
+    {
+        var buys = new Queue<int>();
+        var sells = new Queue<int>();
+        for (int i = 0; i < orders.Length; ++i)
+            (orders[i] == 'B' ? buys : sells).Enqueue(i);
+        while (buys.Count > 0 && sells.Count > 0)
+        {
+            buys.Enqueue(buys.Dequeue());
+            sells.Enqueue(sells.Dequeue());
+        }
+        return true;
+    }
 }

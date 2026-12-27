@@ -69,10 +69,20 @@ sealed partial class Proof
         var prefix = a.Prefix;
         if (prefix != b.Prefix)
         {
-            if (a.Prefix is not { } x || b.Prefix is not { } y)
-                throw new Unsupported("a queue or stack prefix meets a different collection shape");
-            prefix = new(_s.Ite(c, x.Length, y.Length), _s.Ite(c, x.Count, y.Count), k => Join(x.At(k), y.At(k)),
-                _s.Ite(c, x.Removed ?? PrefixPosition, y.Removed ?? PrefixPosition));
+            if (a.Prefix is { } x && b.Prefix is { } y)
+                prefix = new(_s.Ite(c, x.Length, y.Length), _s.Ite(c, x.Count, y.Count), k => Join(x.At(k), y.At(k)),
+                    _s.Ite(c, x.Removed ?? PrefixPosition, y.Removed ?? PrefixPosition));
+            else
+            {
+                // An empty range can skip its loop entirely. No position
+                // of the inferred FIFO prefix is live on that path.
+                var empty = a.Prefix == null ? a : b;
+                if (a.Model != QueueModel.Fifo || !empty.Entries.IsEmpty || empty.Count.K != 0)
+                    throw new Unsupported("a queue or stack prefix meets a different collection shape");
+                var present = a.Prefix == null ? _s.Not(c) : c;
+                var p = (a.Prefix ?? b.Prefix)!;
+                prefix = p with { Length = _s.Ite(present, p.Length, ZeroIndex), Count = _s.Ite(present, p.Count, ZeroIndex) };
+            }
         }
         var entries = ImmutableArray.CreateBuilder<QueueEntry>(Math.Max(a.Entries.Length, b.Entries.Length));
         for (int i = 0; i < entries.Capacity; i++)

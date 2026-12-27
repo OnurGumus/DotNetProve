@@ -1,6 +1,16 @@
 module LeetCode.Dota2Senate.Proof
 
 open System
+open System.Diagnostics.Contracts
+
+/// The simulation terminates safely and names a party that held a seat.
+[<Prove; NoThrow; NoOverflow>]
+let SurvivingParty (seats: string) =
+    Prove.Assume(1 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    let result = Solution().PredictPartyVictory(seats)
+    (result = "Radiant" && Contract.Exists(0, seats.Length, fun i -> seats[i] = 'R')) ||
+        (result = "Dire" && Contract.Exists(0, seats.Length, fun i -> seats[i] = 'D'))
 
 /// Through four seats, a majority wins and the first seat breaks ties.
 [<Prove; NoThrow; NoOverflow>]

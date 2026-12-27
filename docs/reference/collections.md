@@ -328,9 +328,54 @@ The [F# check](../../tests/fsharp/QueueStackLoops.fs) uses
 `(if rush then express else regular).Enqueue(id)`. If both names refer
 to the same queue, both observe the insertion. The
 [C# batch check](../../tests/csharp/QueueStackLoops.cs) covers both
-shared and distinct queues. A loop that distributes an arbitrary
-number of items between queues still needs a proof of which items
-each queue contains.
+shared and distinct queues.
+
+### Dividing work between two queues
+
+A dispatcher can scan an input once and store each index in the queue
+for its class. The first rush order must come before the second, even
+if many regular orders separate them.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool DispatchIndices(string codes)
+{
+    var rush = new Queue<int>();
+    var regular = new Queue<int>();
+    for (int i = 0; i < codes.Length; i++)
+        (codes[i] == 'X' ? rush : regular).Enqueue(i);
+    if (rush.Count + regular.Count != codes.Length) return false;
+    if (codes.Length == 0) return true;
+    if ((codes[0] == 'X' ? rush : regular).Peek() != 0) return false;
+    if (rush.Count == 0) return true;
+    int first = rush.Dequeue();
+    return codes[first] == 'X' && (rush.Count == 0 || rush.Peek() > first);
+}
+```
+
+Use two distinct, initially empty `Queue<int>` instances. Start at zero,
+select the receiver with a flag or a comparison against an integer or
+character literal, and enqueue the index once. Supported sources include
+strings and arrays of `int`, `char` or `bool`. The verifier relates each
+processed index to its queue position and checks that the compiled step
+extends the right queue. The two counts add up to the number processed.
+Swapping the receivers fails on `"X"`. The [F# tests](../../tests/fsharp/QueueStackLoops.fs)
+cover both a string range and a while loop over flags.
+
+A subsequent loop can take work from both queues. For example, consume
+two entries and put one result back. DotNetProve checks that the total
+count strictly decreases, each count stays within its initial size and
+an initially nonempty pair keeps at least one entry. Returning both items
+fails the decrease check. This leaves termination unresolved.
+
+For `NoOverflow`, the verifier also tries a bound on each live value.
+With *m* pending items it checks that *m* is below 65,536 and every
+value is nonnegative and below 2³¹ − 32,768 × *m*. Each item removed
+from the total frees another 32,768 units of headroom. These are proof
+obligations on the initial state and the updates. If they fail, the
+candidate cannot establish safety. The reduction forgets the exact
+order of the remaining work, so identifying a particular winner may
+require stronger facts. See [Dota2 Senate](../leetcode/proof-steps.md#dota2-senate).
 
 ### Draining a collection into an array
 

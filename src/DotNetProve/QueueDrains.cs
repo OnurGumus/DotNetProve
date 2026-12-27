@@ -106,7 +106,7 @@ sealed partial class Proof
             }
             return measure;
         }
-        return TrackScan(loop, new Inference(Generate, Applicable: Applicable, CollectionDestination: queue) { Output = dest });
+        return TrackScan(loop, new Inference(Generate, Applicable: Applicable, CollectionDestinations: [queue]) { Output = dest });
     }
 
     // Origin maps an output slot to the original insertion. The reverse

@@ -370,6 +370,13 @@ keep the selection in the implementation. Check the inserted item through
 the original reference and the other queue's count. If both names can
 refer to the same queue, check that both observe the same change.
 
+For [a partition into two queues](https://onurgumus.github.io/DotNetProve/reference/collections.html#dividing-work-between-two-queues),
+start with distinct empty integer queues. Select one with a flag or a
+comparison against a literal, then enqueue the input index. Check both
+counts, the classification and the order. For a following reduction,
+check that the total decreases and the result comes from a nonempty
+input class. A safety proof alone leaves the exact winner open.
+
 To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
 start each drain at zero and store one `Dequeue()` or `Pop()` result
 directly at each index. Keep existing helpers when the caller creates

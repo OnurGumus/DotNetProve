@@ -42,3 +42,25 @@ let selectStack (undo: bool) (id: int) =
     target.Push(id)
     (if undo then history else future).Pop() = id &&
         history.Count = 0 && future.Count = 0
+
+[<Prove; NoThrow; NoOverflow>]
+let dispatchIndices (codes: string) =
+    let rush, regular = Queue<int>(), Queue<int>()
+    for i in 0 .. codes.Length - 1 do
+        (if codes[i] = 'X' then rush else regular).Enqueue(i)
+    rush.Count + regular.Count = codes.Length &&
+        (codes.Length = 0 || (if codes[0] = 'X' then rush else regular).Peek() = 0) &&
+        (rush.Count = 0 ||
+            (let first = rush.Dequeue()
+             codes[first] = 'X' && (rush.Count = 0 || rush.Peek() > first)))
+
+[<Prove; NoThrow; NoOverflow>]
+let splitFlags (flags: bool[]) =
+    let yes, no = Queue<int>(), Queue<int>()
+    let mutable i = 0
+    while i < flags.Length do
+        (if flags[i] then yes else no).Enqueue(i)
+        i <- i + 1
+    yes.Count + no.Count = flags.Length &&
+        (yes.Count = 0 || flags[yes.Peek()]) &&
+        (no.Count = 0 || not flags[no.Peek()])

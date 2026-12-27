@@ -8,7 +8,7 @@ sealed class WriteFrame(ImmutableDictionary<int, string> entry, bool loop = fals
     public readonly Dictionary<int, WriteSegment> Segments = new();
     public readonly bool Loop = loop;
     public bool Pure { get; init; }
-    public int Receiver { get; init; } = -1;
+    public int[] Receivers { get; init; } = [];
     public bool OnEntry(int region) => entry.ContainsKey(region);
 }
 
@@ -49,7 +49,7 @@ sealed partial class Proof
             throw new Unsupported("a Prove.Modifies declaration reached on multiple paths");
     }
 
-    bool Protected(WriteFrame frame, int region) => region != frame.Receiver &&
+    bool Protected(WriteFrame frame, int region) => !frame.Receivers.Contains(region) &&
         (frame.OnEntry(region) || _regions[region].PreExisting || frame.Pure && _constantMem.ContainsKey(region));
 
     // One arbitrary byte suffices to prove containment in the union,

@@ -1,6 +1,19 @@
 #if PROOF
+using System.Diagnostics.Contracts;
+
 static class Proof
 {
+    /// <summary>The simulation terminates safely and names a party that held a seat.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool SurvivingParty(string seats)
+    {
+        Prove.Assume(1 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        string result = new Solution().PredictPartyVictory(seats);
+        return result == "Radiant" && Contract.Exists(0, seats.Length, i => seats[i] == 'R') ||
+            result == "Dire" && Contract.Exists(0, seats.Length, i => seats[i] == 'D');
+    }
+
     /// <summary>Through four seats, a majority wins and the first seat breaks ties.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool SmallSenate(string seats)

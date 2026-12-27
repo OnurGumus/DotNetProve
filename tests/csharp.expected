@@ -1564,6 +1564,13 @@ ok   MisroutedOrder (nint 64): fails, as it must: returns false at QueueStackLoo
 ok   ReadUnselectedBatch (nint 64): fails, as it must: reads an empty queue at QueueStackLoops::ReadUnselectedBatch IL_001b when rush = false
 ok   SelectJob (nint 64): proved
 ok   SelectLedger (nint 64): proved
+ok   DispatchIndices (nint 64): proved
+ok   SplitReadings (nint 64): proved
+ok   SharedDispatch (nint 64): proved
+ok   WrongDispatch (nint 64): fails, as it must: returns false at QueueStackLoops::WrongDispatch when codes = "X" (1 char)
+ok   RemainingOrders (nint 64): proved
+ok   LostOrder (nint 64): fails, as it must: returns false at QueueStackLoops::LostOrder when orders = "BS" (2 chars)
+ok   StalledQueues (nint 64): skipped, as it must: loop measure does not decrease at QueueStackLoops::StalledQueues IL_0032
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved

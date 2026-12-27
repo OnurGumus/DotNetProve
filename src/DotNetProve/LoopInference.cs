@@ -7,7 +7,7 @@ sealed partial class Proof
     // annotation block. Generate returns the candidate decreasing measure.
     // ProveLoop runs the original body and checks both induction steps.
     sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
-        LoopLoad? CollectionDestination = null, bool LocalDestination = false, bool ReadOnly = false,
+        LoopLoad[]? CollectionDestinations = null, bool LocalDestination = false, bool ReadOnly = false,
         Action<State>? OnExit = null, Action<LoopFacts>? Replay = null)
     {
         public LoopLoad? Output { get; init; } = Destination is int index ? new(index, LocalDestination) : null;
@@ -142,7 +142,8 @@ sealed partial class Proof
                 counters.Add(b);
                 continue;
             }
-            var loop = QueueFill(f, code, b) ?? QueueDrain(f, code, b) ??
+            var loop = QueueFill(f, code, b) ?? QueueDrain(f, code, b) ?? QueuePartition(f, code, b) ??
+                QueueReduction(f, code, b) ??
                 (maps ? ArrayMap(f, args, code, b) : null);
             if (loop == null) counters.Add(b);
             else loops.Add(loop.Cut, loop);
