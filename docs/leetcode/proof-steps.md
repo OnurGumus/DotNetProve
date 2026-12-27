@@ -152,11 +152,17 @@ The traversal argument uses induction on the number of unvisited nodes. The stac
 
 ### Count Good Nodes in Binary Tree
 
-[1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/GoodNodes/Solution.cs) · [C# proof](../../examples/algorithms/GoodNodes/Proof.cs) · [F# solution](../../examples/algorithms/GoodNodes/Solution.fs) · [F# proof](../../examples/algorithms/GoodNodes/Proof.fs) · [Tests](../../examples/algorithms/GoodNodes/Program.cs)
+[1448](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/GoodNodes/Solution.cs) · [C# proof](../../examples/algorithms/GoodNodes/Proof.cs) · [F# solution](../../examples/algorithms/GoodNodes/Solution.fs) · [F# proof](../../examples/algorithms/GoodNodes/Proof.fs) · [Tests](../../examples/algorithms/GoodNodes/Program.cs)
 
 On a path `3 → 1 → 3`, both 3s count. Pass the maximum of the current value and all ancestors to each child. The current value equals that maximum exactly when it qualifies. Giving each pending branch its own maximum prevents a large value on the left from hiding good nodes on the right.
 
-`AncestorThreshold` checks how equality affects the path maximum. The traversal argument starts the root with the smallest signed integer, so the root counts even if its value is that minimum. Each pending subtree carries the maximum of its strict ancestors. Popping a node increments the count exactly when the node reaches that maximum, then sends the updated maximum to each present child. Each step leaves one fewer node unvisited.
+`AncestorThreshold` checks how equality affects the path maximum.
+[`CountMatchesPaths`](../topics/binary-trees.md#comparing-a-stack-traversal-with-recursion)
+compares the public method with a recursive count on every nonempty binary
+tree of up to 100,000 nodes. Values may be any signed 32-bit integers.
+The root counts even if its value is the smallest integer. If the left child
+of 3 is 1, passing the old maximum to that child would count both nodes.
+The verifier finds that error on a two-node tree.
 
 ### Path Sum III
 
@@ -170,11 +176,19 @@ Induct on the subtree. A null visit returns zero without writing. For a node, th
 
 ### Longest ZigZag Path in a Binary Tree
 
-[1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/LongestZigZag/Solution.cs) · [C# proof](../../examples/algorithms/LongestZigZag/Proof.cs) · [F# solution](../../examples/algorithms/LongestZigZag/Solution.fs) · [F# proof](../../examples/algorithms/LongestZigZag/Proof.fs) · [Tests](../../examples/algorithms/LongestZigZag/Program.cs)
+[1372](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/LongestZigZag/Solution.cs) · [C# proof](../../examples/algorithms/LongestZigZag/Proof.cs) · [F# solution](../../examples/algorithms/LongestZigZag/Solution.fs) · [F# proof](../../examples/algorithms/LongestZigZag/Proof.fs) · [Tests](../../examples/algorithms/LongestZigZag/Program.cs)
 
-For a path with directions left, left, right, the longest alternating suffix has two edges. Store lengths ending with a left and with a right edge. Moving left extends the second length and resets the first alternative for the opposite direction to zero. This lets a new path start at any node. The test oracle tries both starting directions from every node.
+For a path with directions left, left, right, the longest alternating
+suffix has two edges. A left edge extends a path ending in a right edge
+and resets the right-edge length to zero. A right edge does the reverse.
+Zero lets a new path start at any node.
 
-`AlternatingExtension` checks the one-edge bound. Each stack entry records the longest alternating paths ending at that node with each last direction, using zero when no such edge exists. The root starts with two zeroes. Each child receives the extension and reset described above. The running maximum includes all visited endpoints. A step removes one unvisited node, so the empty stack gives the maximum over the tree.
+`AlternatingExtension` checks the one-edge bound.
+[`LongestAlternatingPath`](../topics/binary-trees.md#comparing-a-stack-traversal-with-recursion)
+compares the public method with a recursive maximum over all endpoints.
+The proof covers every nonempty binary tree of up to 50,000 nodes. If a
+left edge extends the previous left-edge length, two consecutive left
+edges give 2 when the longest alternating path has only one edge.
 
 ### Lowest Common Ancestor of a Binary Tree
 

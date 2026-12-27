@@ -14,6 +14,7 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [comparing a stack traversal with recursion](#comparing-a-stack-traversal-with-recursion)
 - [comparing two recursive tree queries](#comparing-two-recursive-tree-queries) in C# or F#
 - [checking the key order](#strict-in-order-tree-keys) of a binary search tree
 - [preserving keys during a rotation](#preserving-keys-during-a-rotation)
@@ -622,6 +623,45 @@ to check the original. Use `--leetcode` for the [C# spec](../../examples/algorit
 The same comparison can check a [node count](../../tests/csharp/NodeTrees.cs)
 that visits the two children in the opposite order. See the
 [supported expressions and assumptions](../reference/linked-structures.md#recursive-tree-comparisons).
+
+## Comparing a stack traversal with recursion
+
+A good node has a value at least as large as every ancestor. Imagine a
+root with value 3, a left child with value 1 and a right child with value 3.
+Two nodes qualify. The left child falls below 3 and the right child ties it.
+
+The [F# spec](../../examples/algorithms/GoodNodes/Proof.fs) asks whether
+`Solution().GoodNodes(root) = count root Int32.MinValue`. The solution
+manages a stack. The spec uses recursion to count the current node and
+both subtrees independently. The second argument records the greatest
+value seen before the current node. Starting at the minimum integer
+allows the root to qualify.
+
+Here is what the verifier checks as the stack changes. The right child
+is on top because the loop pushes it last.
+
+| Just processed | Count so far | Nodes still pending, top first | Good nodes remaining | Total |
+| --- | ---: | --- | ---: | ---: |
+| Nothing | 0 | Root | 2 | 2 |
+| Root | 1 | Right, left | 1 | 2 |
+| Right | 2 | Left | 0 | 2 |
+| Left | 2 | Empty | 0 | 2 |
+
+For an arbitrary node, the verifier checks that the loop sends each
+child the same ancestor maximum as the recursive call. Adding the count
+so far to the counts for the pending subtrees must give the same total
+before and after the step. Each pop removes a node. Pushing its children
+puts back only the subtrees below it, so there is one fewer node left
+to visit. When the stack is empty the running count is the answer.
+
+The same reasoning works for a maximum. In [Longest ZigZag](../../examples/algorithms/LongestZigZag/Proof.cs)
+each pending node carries two lengths. Take the maximum of the best
+length seen so far and the best length in each pending subtree. The
+verifier checks that this maximum stays the same.
+
+Both specs assume a nonempty tree with the problem's node limit. The
+verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
+and the [negative tests](../../tests/csharp/StackComparisons.cs).
 
 ## Strict in-order tree keys
 

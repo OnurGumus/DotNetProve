@@ -264,7 +264,7 @@ sealed partial class Proof
         var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
         var comparison = domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
-            ? ReadTreeComparison(spec, code, pos, node) : null;
+            ? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null;
         var formula = comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
@@ -459,6 +459,8 @@ sealed partial class Proof
             else if (orderedChain) program.VerifySortedChain(node, MetadataTokens.GetToken(key));
             else program.VerifySegments(node, MetadataTokens.GetToken(key));
         }
+        else if (claim is StackComparison stack)
+            program.VerifyStackComparison(stack, FieldToken(right!), node);
         else if (claim is TreeComparison reference)
             program.VerifyTreeComparison(reference, FieldToken(right!), node);
         else if (query?.Iterator is { } iterator)

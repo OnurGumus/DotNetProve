@@ -1625,6 +1625,10 @@ ok   SelfCopyOutsideFrame (nint 64): fails, as it must: writes outside Prove.Mod
 ok   ReversePermutation (nint 64): proved
 ok   GenericSpanLength (nint 64): proved
 ok   ArrayCopyRange (nint 64): proved
+ok   MaximumBranchFrequency (nint 64): proved
+ok   WrongBranchFrequency (nint 64): fails, as it must: preorder [3,2,1,_,_,_,_]: wrong stack result (expected 2, returned 1) at StackComparisons::LostAncestor IL_0087
+ok   CappedBranchFrequency (nint 64): skipped, as it must: node induction: wrong child context at StackComparisons::CappedScan IL_0020
+ok   MostRightTurns (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   LenNonNeg (nint 64): proved
 ok   MaybeNull (nint 64): proved

@@ -543,6 +543,14 @@ The reference must return zero on null and stay between zero and the
 subtree size. Every recursive call must descend to a child. Test a
 one-sided tree and a repeated child call. State the stack assumption.
 
+For [a stack traversal](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-a-stack-traversal-with-recursion),
+compare the public method to a recursive sum or maximum in a separate spec.
+Use `IsTree`, a recursive `Int64` node count and separate justified lower
+and upper bounds on the count. The current check needs a nonempty tree.
+Match the initial one or two integer arguments from the root stack item.
+Test passing a stale value to only one child. An inconclusive induction
+is unresolved even if every short tree passes.
+
 For [membership in an unordered tree](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#searching-an-unordered-tree),
 assume only `IsTree`. Compare the read-only query with `TreeKeys` membership
 computed before the call. Direct recursive calls must keep the key and

@@ -48,12 +48,13 @@ sealed partial class Proof
             public Cond ProbeFlipped = Cond.False;
             public Dictionary<int, Val> Slots = [];
             public List<Val> Stack = [];
+            public ImmutableStack<Val> Pending = ImmutableStack<Val>.Empty;
             public Val? Result;
             public int ReturnedAt, PausedAt;
             public bool Written;
             public Path Copy(Cond path) => new(path, Heap)
             {
-                Slots = new(Slots), Stack = new(Stack), Written = Written, Frame = Frame, Cut = Cut,
+                Slots = new(Slots), Stack = new(Stack), Pending = Pending, Written = Written, Frame = Frame, Cut = Cut,
                 Right = Right, Children = Children, View = View, OtherView = OtherView,
                 ReverseSlots = ReverseSlots, ProbeFlipped = ProbeFlipped,
                 Keys = Keys, Extreme = Extreme

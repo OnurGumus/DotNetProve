@@ -53,10 +53,24 @@ sealed partial class Proof
         // with the operands actually passed by the caller.
         Val FoldBody(Path entry, RootCase<FoldPart>? shape, string node, int other, Val? limit, int width, bool noOverflow)
         {
+            var paths = FoldPaths(entry, shape, node, other, limit, width, noOverflow, 0, code.Count, true);
+            Val result = Smt.Const(0, width);
+            foreach (var path in paths)
+            {
+                if (path.Result!.Width != width) throw Bad(path.ReturnedAt);
+                result = S.Ite(path.Guard, path.Result, result);
+            }
+            return result;
+        }
+
+        List<Path> FoldPaths(Path entry, RootCase<FoldPart>? shape, string node, int other, Val? limit,
+            int width, bool noOverflow, int start, int end, bool returns, Func<Path, Instruction, bool>? extend = null)
+        {
             treeQuery = booleanQuery = true;
             bool Evaluate(Path st, Instruction x)
             {
                 int at = code.IndexOf(x);
+                if (extend != null && extend(st, x)) return true;
                 if (IntLiteral(x) is int literal) st.Stack.Add(Smt.Const(unchecked((uint)literal), 32));
                 else if (x.Code == Ldc_i8) st.Stack.Add(Id(unchecked((ulong)x.RawOperand)));
                 else if (x.Code == Conv_i8) st.Stack.Add(S.Resize(st.Pop(), 64, true));
@@ -85,6 +99,13 @@ sealed partial class Proof
                         RequireStep(st, Le(answer, limit), at, "child outside the comparison bound");
                     st.Stack.Add(S.Resize(answer, width, true));
                 }
+                else if (x.Code is Clt or Cgt)
+                {
+                    var b = st.Pop();
+                    var a = st.Pop();
+                    if (a.Width != 32 || b.Width != 32) throw Bad(at);
+                    st.Stack.Add(S.FromCond(S.Compare(x.Code == Clt ? "bvslt" : "bvsgt", a, b)));
+                }
                 else if (x.Code is Add or Add_ovf or Sub or Sub_ovf)
                 {
                     var b = st.Pop();
@@ -105,25 +126,28 @@ sealed partial class Proof
                 else if (x.Code == ILOpCode.Call)
                 {
                     var callee = proof.world.Resolve(method.M, MetadataTokens.EntityHandle(x.Operand));
-                    if (callee.HasThis || callee.Sig.ParameterTypes is not [var first, var second] ||
-                        first != second || first != callee.Sig.ReturnType || first is not ("Int32" or "Int64"))
-                        throw Bad(at);
-                    var b = st.Pop();
+                    var parameters = callee.Sig.ParameterTypes;
+                    int bits = callee.Sig.ReturnType switch { "Int32" => 32, "Int64" => 64, _ => 0 };
+                    if (callee.HasThis || bits == 0 || parameters.Length != 2 && !(extend != null && parameters.Length == 1)
+                        || parameters.Any(t => t != callee.Sig.ReturnType)) throw Bad(at);
+                    var b = parameters.Length == 2 ? st.Pop() : null;
                     var a = st.Pop();
-                    if (a.Width != b.Width || a.Width != (first == "Int32" ? 32 : 64)) throw Bad(at);
+                    if (a.Width != bits || b != null && b.Width != bits) throw Bad(at);
                     if (callee.Key is "System.Math::Max(Int32,Int32)Int32" or "System.Math::Max(Int64,Int64)Int64"
                         or "System.Math::Min(Int32,Int32)Int32" or "System.Math::Min(Int64,Int64)Int64")
                     {
+                        if (b == null) throw Bad(at);
                         proof.RequireFrameworkMember(callee);
                         string op = callee.Key.StartsWith("System.Math::Max", StringComparison.Ordinal) ? "bvsgt" : "bvslt";
                         st.Stack.Add(S.Ite(S.Compare(op, a, b), a, b));
                     }
                     else
                     {
-                        if (shape == null || callee.Def is not { } fn || fn.M != method.M || !proof.FoldMethod(callee))
+                        if (shape == null && extend == null || callee.Def is not { } fn || fn.M != method.M || !proof.FoldMethod(callee))
                             throw Bad(at);
                         var helper = new LinkProgram(proof, fn, proof.NodeBody(fn), link, false) { example = example };
-                        var call = PairFrame(a, b, st.Heap, st.Guard);
+                        var call = new Path(st.Guard, st.Heap) { Slots = { [Input] = a } };
+                        if (b != null) call.Slots[Second] = b;
                         st.Stack.Add(helper.FoldBody(call, null, node, other, null, a.Width, noOverflow));
                         failed |= helper.failed;
                     }
@@ -132,14 +156,7 @@ sealed partial class Proof
                 return true;
             }
 
-            var paths = Run(entry, 0, code.Count, true, Evaluate);
-            Val result = Smt.Const(0, width);
-            foreach (var path in paths)
-            {
-                if (path.Result!.Width != width) throw Bad(path.ReturnedAt);
-                result = S.Ite(path.Guard, path.Result, result);
-            }
-            return result;
+            return Run(entry, start, end, returns, Evaluate);
         }
 
         public void VerifyTreeComparison(TreeComparison comparison, int other, string node)

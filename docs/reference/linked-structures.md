@@ -587,6 +587,33 @@ a finite tree, sufficient call stack and successful allocation. A failed
 induction step leaves the result unresolved unless a concrete example
 demonstrates the error.
 
+### Tree traversals with a stack
+
+Use a separate Boolean spec with one nullable root and `Prove.IsTree`
+on two child links. Save the result of a recursive `Int64` size function.
+Assume the size is positive and at most a justified constant in two
+separate calls. The verifier checks that the function counts all nodes.
+Compare the public query with a recursive `Int32` reference called on
+the same root with one or two constant integer arguments. The reference
+must return zero on null. See [the walkthrough](../topics/binary-trees.md#comparing-a-stack-traversal-with-recursion).
+
+The supported loop starts with one stack item containing the root and
+those initial arguments. Its integer accumulator starts at zero.
+Optimized C# can use `TryPop` with value tuples. F# can use `Count` and
+`Pop` with reference tuples. The body can read the current node's links
+and one integer field, branch, call scalar helpers and push each non-null
+child once. The return must be the final accumulator. The comparison
+supports 32- and 64-bit targets and assumes sufficient heap and call stack.
+
+Small trees can reveal a counterexample and suggest addition or maximum.
+For a proof the verifier checks every combination of present children and
+symbolic child results. Recursive calls and pushes must agree on each
+child's arguments. Zero-seeded arguments are checked as distances bounded
+by depth. Other arguments range over all signed 32-bit integers. A sum
+must stay between zero and the subtree size. A maximum may also include
+the depth above that subtree. If these bounds or the reduction cannot be
+established, the proof remains open.
+
 ### Tree membership
 
 For an [unordered binary tree](../topics/binary-trees.md#searching-an-unordered-tree),
