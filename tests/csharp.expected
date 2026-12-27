@@ -1516,6 +1516,19 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   ReverseOrder (nint 64): proved
+ok   RecentValues (nint 64): proved
+ok   ScheduledOrder (nint 64): proved
+ok   DistinctJobs (nint 64): proved
+ok   OldestFirst (nint 64): proved
+ok   WrongDrainOrder (nint 64): fails, as it must: returns false at QueueDrains::WrongDrainOrder when values = 2 items [01 00 00 00 02 00 00 00]
+ok   TooManyReads (nint 64): fails, as it must: reads an empty queue at QueueDrains::TooManyReads IL_003d when values = 1 items [00 00 00 00]
+ok   PartialDrain (nint 64): proved
+ok   ShortDestination (nint 64): fails, as it must: writes an array out of range at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+       writes outside its memory at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+       writes outside loop Prove.Modifies at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+ok   WrongDrainPriority (nint 64): fails, as it must: returns false at QueueDrains::WrongDrainPriority when scores = 2 items [01 00 00 00 00 00 00 00]
+ok   FirstEntries (nint 64): proved
 ok   OldestRetained (nint 64): proved
 ok   StackLimit (nint 64): proved
 ok   QueueHistory (nint 64): proved

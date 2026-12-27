@@ -365,6 +365,13 @@ and a stack keeps the first. Check the order of two successive removals,
 zero and oversized limits, and empty `Try` reads. A queue supplied as an
 input has unknown contents and leaves the claim open.
 
+To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
+follow the fill loop with a zero-based loop in the same method. Store
+one `Dequeue()` or `Pop()` result directly at each index. Check the
+length and all positions. Try a short destination with `Count > 0`
+and a long one with `i < output.Length`. For a priority queue of
+indices, check distinctness as well as order and range. Permit ties.
+
 ## Priority queues
 
 For [PriorityQueue](https://onurgumus.github.io/DotNetProve/reference/collections.html#priority-queues),

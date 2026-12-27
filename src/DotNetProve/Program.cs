@@ -2016,7 +2016,7 @@ sealed partial class Smt
     // are true whatever the quantifier's value (an instance of a forall
     // that holds), which Z3 doesn't always find by itself.
     public readonly List<(string Name, string Q, string Lo, string Hi, bool Exists, string Real)> Quantifiers = new();
-    public readonly List<(string Q, string Term)> WitnessIndices = new();
+    public readonly List<(string Q, string Term, string Access)> WitnessIndices = new();
     // Bound the cost of expanding a path predicate at concrete accesses.
     // Keep one extra entry to detect overflow. Even a partial set of indices
     // can help induction, since an interior loop index may be absent from
@@ -2066,7 +2066,13 @@ sealed partial class Smt
                 .Concat(byRange ? [] : _accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
         // Safety of a predicate body is checked at its own arbitrary
         // index, independently of the witness for a false universal.
-        if (predicateIndex != null) points.Add(predicateIndex);
+        if (predicateIndex != null)
+        {
+            points.Add(predicateIndex);
+            // A guard such as scores[order[i-1]] also needs the bounds
+            // for order at i-1, evaluated at this index rather than w.
+            points.AddRange(WitnessIndices.Where(i => i.Q == predicateIndex).Select(i => i.Access));
+        }
         var sb = new StringBuilder();
         foreach (var x in witnesses)
         {
@@ -8959,7 +8965,7 @@ sealed partial class Proof
             // frame and value bounds also matter at w-1. Instantiate them
             // at the actual index expressions, using the functions above.
             if (hasWitness && parms.Length == 0 && _predicateIndices.Contains(name))
-                _s.WitnessIndices.Add((q, $"({name}_{q} w_{q})"));
+                _s.WitnessIndices.Add((q, $"({name}_{q} w_{q})", name));
         }
         extra = sb.ToString();
         return Rewrite;

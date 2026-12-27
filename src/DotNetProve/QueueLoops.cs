@@ -11,6 +11,13 @@ sealed partial class Proof
     // Removed records which old slot a new entry may take on this step.
     sealed record QueuePrefix(Val Length, Val Count, Func<Val, QueueEntry> At, Val? Removed = null);
 
+    Func<Val, Val> QueueIndexMap(string symbol)
+    {
+        _s.Defs.Append($"(declare-fun {symbol} ((_ BitVec 32)) (_ BitVec 32))\n");
+        _inferredOrderState.Add(symbol);
+        return k => _s.Name($"({symbol} {k.Smt})", 32);
+    }
+
     string? _queueLoopName;
 
     Dictionary<int, Loop>? QueueLoop(Frame f)
@@ -70,10 +77,13 @@ sealed partial class Proof
             eviction = ReadQueueEviction(model, f, code, h, enqueue, t, b, queue, cursor);
             if (eviction == null) return null;
         }
+        int next = code.FindIndex(b + 1, x => x.Target >= 0 && x.Target < x.Pc);
+        Loop? drain = next < 0 ? null : QueueDrain(f, code, b, next, model);
+        if (next >= 0 && drain == null) return null;
         // Only the branch around a removal and the F# join for the
         // ignored result may enter the middle of the body.
         var loop = new Loop(code[h].Pc, code[h - 1], code[t].Pc, code[b].End, -1);
-        if (code.Any(x => x.Code.IsBranch() && x != code[b] && x.Pc != eviction?.Skip && x.Pc != eviction?.Join &&
+        if (code.Any(x => x.Code.IsBranch() && x != code[b] && (next < 0 || x != code[next]) && x.Pc != eviction?.Skip && x.Pc != eviction?.Join &&
             (x.Target <= x.Pc || ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit)))) return null;
 
         bool Applicable(State state) =>
@@ -137,7 +147,12 @@ sealed partial class Proof
         if (eviction is { Temporary: >= 0 }) loop.Modified.Add((false, eviction.Temporary));
         loop.Body.AddRange(code.GetRange(h, t - h));
         _retryScanPrefix = true;
-        return new() { [loop.Cut] = TrackScan(loop, new(Generate, Applicable: Applicable, CollectionDestination: queue)) };
+        var loops = new Dictionary<int, Loop>
+        {
+            [loop.Cut] = TrackScan(loop, new(Generate, Applicable: Applicable, CollectionDestination: queue))
+        };
+        if (drain != null) loops.Add(drain.Cut, drain);
+        return loops;
     }
 
     sealed record QueueEviction(Func<State, Val> Limit, int Skip, int Join, int Temporary);

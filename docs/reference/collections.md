@@ -300,11 +300,64 @@ Local queues and stacks support `int`, `uint`, `long` and `ulong`.
 Use the default constructor or an integer capacity. The model checks
 `Count`, `Clear`, `Peek`, insertion, removal and the corresponding
 `Try` reads, including the default output on an empty collection.
-It follows aliases. An incoming collection with unknown contents,
-construction from an enumerable and a second loop draining the
-collection fall outside this inference. The model omits storage growth
+It follows aliases. An incoming collection with unknown contents or
+construction from an enumerable falls outside this inference. The
+model omits storage growth
 and resource exhaustion. See the [C#](../../tests/csharp/QueueStackLoops.cs)
 and [F#](../../tests/fsharp/QueueStackLoops.fs) tests.
+
+### Draining a collection into an array
+
+A stack reverses its input when you pop every item into a new array.
+For example, pushing `[4, 7, 3]` and then popping three times gives
+`[3, 7, 4]`. This spec checks the length and every position, including
+the case where both arrays are empty.
+
+```csharp
+static int[] Reverse(int[] input)
+{
+    var items = new Stack<int>();
+    for (int i = 0; i < input.Length; i++)
+        items.Push(input[i]);
+    var output = new int[items.Count];
+    for (int i = 0; i < output.Length; i++)
+        output[i] = items.Pop();
+    return output;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool ReverseOrder(int[] input)
+{
+    var output = Reverse(input);
+    return output.Length == input.Length &&
+        Contract.ForAll(0, output.Length, i => output[i] == input[input.Length - 1 - i]);
+}
+```
+
+Try replacing `Stack`, `Push` and `Pop` with `Queue`, `Enqueue` and
+`Dequeue`. On input `[1, 2]`, the first output is now `1`. The spec
+requires `2`.
+
+Use two consecutive loops in the same method. The first fills an empty
+local collection. The second starts at index zero, writes one removal
+directly to `output[i]` and increments the index by one. Choose the
+guard to match what should happen if the lengths differ.
+
+| Guard | If the array is shorter | If the array is longer |
+| --- | --- | --- |
+| `i < output.Length` | Stops with items left in the collection | Attempts to read an empty collection |
+| `items.Count > 0` | Attempts to write past the end | Stops after writing the available items |
+
+The verifier tracks how many entries remain and what each written
+position contains. For a [priority queue](#priority-queues), it tracks
+which insertion produced each output. When the elements are job IDs,
+check that the IDs are in range, distinct and in nondecreasing priority
+order. Equal priorities can appear in either order.
+
+See the [C# tests](../../tests/csharp/QueueDrains.cs) for a partial
+drain, a queue with a size limit and a job schedule. The
+[F# tests](../../tests/fsharp/QueueDrains.fs) cover copying a queue and
+ordering unsigned priorities.
 
 ## Priority queues
 
@@ -392,8 +445,9 @@ counter, an array length bound and one unconditional `Enqueue` per
 iteration. The element and priority may each come from the index, a
 fixed integer or an array read at that index. For parallel arrays, make
 sure each read is in range. The verifier checks subsequent peeks,
-insertions and removals. The fill rule does not cover a second loop
-that drains the queue or a loop that conditionally inserts entries.
+insertions and removals, including a second loop that
+[drains into an array](#draining-a-collection-into-an-array). The fill
+rule requires an insertion on every iteration.
 A short replay can confirm a suspected failure. If the replay cannot
 confirm it, the claim stays open.
 

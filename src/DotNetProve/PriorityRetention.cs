@@ -10,15 +10,8 @@ sealed partial class Proof
     RetainedQueue RetainEntries(LoopFacts facts, Val length, Val count, Func<Val, QueueEntry> at, Slot priority)
     {
         string name = $"retain{_queues.Count}";
-        Func<Val, Val> Map(string suffix)
-        {
-            string symbol = name + suffix;
-            _s.Defs.Append($"(declare-fun {symbol} ((_ BitVec 32)) (_ BitVec 32))\n");
-            _inferredOrderState.Add(symbol);
-            return k => _s.Name($"({symbol} {k.Smt})", 32);
-        }
-        var slot = Map("_slot");
-        var owner = Map("_owner");
+        var slot = QueueIndexMap(name + "_slot");
+        var owner = QueueIndexMap(name + "_owner");
         var cutoff = _s.Fresh(name + "_cutoff", priority.Bits);
         _inferredOrderState.Add(cutoff.Smt);
         QueueEntry Entry(Val k) => at(k) with { Live = _s.Compare("bvult", slot(k), count) };
