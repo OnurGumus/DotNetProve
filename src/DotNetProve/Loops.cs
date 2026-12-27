@@ -610,7 +610,7 @@ sealed partial class Proof
             });
         }
 
-        // Except for verified constant-trip inner loops, each segment is
+        // Except for separately verified inner loops, each segment is
         // acyclic. Use the ordinary IL interpreter, including its bounds
         // checks, call contracts, path splitting and returns.
         void Walk(State seed, int stop, string? check, Action<State> finish)

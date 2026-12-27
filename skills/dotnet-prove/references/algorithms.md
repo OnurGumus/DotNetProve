@@ -5,8 +5,12 @@
 For optimized C# and F# loops, try a separate result spec first. Start
 the signed 32-bit index at zero and increment it once while it is below
 an integer bound. The prover can infer constant additions or subtractions
-on scalar locals, including a [nested loop with a fixed inner bound](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-two-items-per-row).
-Check zero and negative bounds, overflow, and a wrong increment. Missing
+on scalar locals. For [nested counters](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-rows-of-a-caller-supplied-width),
+each bound can be a literal or a signed 32-bit argument. A Boolean
+argument can select between constant updates or guard an inner loop.
+Keep the inputs arbitrary. Check both flag values, zero and negative
+bounds, overflow and a wrong increment. Cast before multiplying when
+the count needs 64 bits. Missing
 inference or a loop still running at the exploration limit leaves the
 claim open.
 

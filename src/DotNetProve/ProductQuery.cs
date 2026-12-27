@@ -1,7 +1,8 @@
 using System.Text;
 
 // Equal operands give equal results without expanding a fingerprint into
-// gates. Allow any function for xor and any commutative one for products.
+// gates. Allow any function for xor and any commutative product that
+// vanishes on a zero factor. This includes loops with empty dimensions.
 // The real operators are one interpretation, so only unsat carries over.
 sealed class ProductQuery
 {
@@ -76,7 +77,8 @@ sealed class ProductQuery
             if (op == "bvmul")
             {
                 result.Append($"(define-fun product_{w} ((a (_ BitVec {w})) (b (_ BitVec {w}))) (_ BitVec {w})\n");
-                result.Append($"  (ite (bvule a b) (bvmul_of_{w} a b) (bvmul_of_{w} b a)))\n");
+                result.Append($"  (ite (or (= a (_ bv0 {w})) (= b (_ bv0 {w}))) (_ bv0 {w})\n");
+                result.Append($"    (ite (bvule a b) (bvmul_of_{w} a b) (bvmul_of_{w} b a))))\n");
             }
         }
         int start = 0;

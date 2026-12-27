@@ -119,24 +119,29 @@ sealed partial class Proof
     {
         if (Bound != null || f.LocalSlots.Length == 0 || Instructions(f, false) is not { } code) return null;
         var edges = new List<int>();
-        bool nested = false;
         for (int b = 0; b < code.Count; b++)
         {
             var back = code[b];
             if (back.Target < 0 || back.Target > back.Pc) continue;
             if (back.Target == back.Pc) return null;
-            if (edges.Count > 0 && back.Target <= code[edges[^1]].Pc) nested = true;
             edges.Add(b);
         }
         if (edges.Count == 0) return null;
-        // Nested counters need their child summaries before the parent.
-        if (nested) return CounterLoops(f, code, edges);
 
         bool maps = CanScan(f, args, allowText: true, allowLocalArray: true);
         var loops = new Dictionary<int, Loop>();
         var counters = new List<int>();
-        foreach (int b in edges)
+        for (int j = 0; j < edges.Count; j++)
         {
+            int b = edges[j];
+            // Keep overlapping edges together for bottom-up counter
+            // inference. Disjoint scans still get their own write frames.
+            if (j > 0 && code[b].Target <= code[edges[j - 1]].Pc ||
+                code.Any(x => x.Pc > code[b].Pc && x.Target >= 0 && x.Target <= code[b].Pc))
+            {
+                counters.Add(b);
+                continue;
+            }
             var loop = QueueFill(f, code, b) ?? QueueDrain(f, code, b) ??
                 (maps ? ArrayMap(f, args, code, b) : null);
             if (loop == null) counters.Add(b);

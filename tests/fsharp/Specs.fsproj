@@ -32,6 +32,7 @@
     <Compile Include="QueueStackLoops.fs" />
     <Compile Include="QueueDrains.fs" />
     <Compile Include="LoopComposition.fs" />
+    <Compile Include="CounterComposition.fs" />
     <Compile Include="PriorityLoops.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />

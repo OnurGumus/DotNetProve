@@ -2,11 +2,39 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    // A counter advances once per iteration. Every other carried scalar
-    // changes by a fixed amount, possibly in a constant-trip child loop.
-    // These deltas only propose invariants. ProveLoop checks the actual IL
-    // on entry and every back edge, including overflow and termination.
-    sealed record CounterScan(Loop Loop, int ExitIndex, int? Trips, Dictionary<int, long> Deltas);
+    // An argument can choose the work or the length of a row. Neither
+    // changes during the loop. Use the actual arguments at entry, since
+    // earlier code in the method may have assigned to them.
+    readonly record struct CounterGuard(int Argument, bool WhenTrue);
+    sealed record CounterTerm(CounterGuard? Guard, long Change, CounterScan? Child = null);
+    sealed record CounterScan(Loop Loop, int ExitIndex, Func<State, Val> Limit, Dictionary<int, List<CounterTerm>> Deltas);
+
+    // Keep each flag outside the arithmetic. For example, selecting
+    // between +3 and -2 gives (flag ? 3*i : -2*i), with constant scales.
+    Val CounterOffset(State state, int slot, List<CounterTerm> terms, Val iterations)
+    {
+        int width = iterations.Width;
+        Val zero = Smt.Const(0, width), total = zero;
+        foreach (var term in terms)
+        {
+            Val change;
+            if (term.Child is { } child)
+            {
+                Val limit = child.Limit(state);
+                Val trips = _s.Ite(_s.Compare("bvslt", limit, ZeroIndex), ZeroIndex, limit);
+                Val count = _s.Binary("bvmul", iterations, _s.Resize(trips, width, true));
+                change = CounterOffset(state, slot, child.Deltas[slot], count);
+            }
+            else change = _s.Binary("bvmul", iterations, Smt.Const(unchecked((ulong)term.Change), width));
+            if (term.Guard is { } guard)
+            {
+                Cond enabled = _s.NonZero(state.Args[guard.Argument]);
+                change = _s.Ite(guard.WhenTrue ? enabled : _s.Not(enabled), change, zero);
+            }
+            total = _s.Binary("bvadd", total, change);
+        }
+        return total;
+    }
 
     Dictionary<int, Loop>? CounterLoops(Frame f, List<Instruction> code, List<int> edges)
     {
@@ -31,65 +59,101 @@ sealed partial class Proof
             if (bound == null && ((uint)arg >= f.ArgSlots.Length || f.ArgSlots[arg] != ScalarSlot("Int32"))) return null;
             var loop = new Loop(back.Target, code[h - 1], code[b - 2].Pc, back.End, -1);
             var resets = new HashSet<int>();
-            var deltas = new Dictionary<int, long>();
+            var deltas = new Dictionary<int, List<CounterTerm>>();
             loop.Modified.Add((false, index));
-            int end = b - 6; // exclude i++, the guard operands and the back edge
-            for (int p = h; p < end;)
+
+            void Add(int slot, CounterTerm term)
             {
-                if (scans.Remove(p, out var child))
-                {
-                    if (child.Trips is not int trips || child.ExitIndex > end ||
-                        child.Loop.Modified.Any(x => x.Slot == index)) return null;
-                    foreach (var (_, slot) in child.Loop.Modified)
-                    {
-                        if (child.Deltas.ContainsKey(slot))
-                        {
-                            if (resets.Contains(slot)) return null;
-                        }
-                        else
-                        {
-                            if (deltas.ContainsKey(slot)) return null;
-                            resets.Add(slot);
-                        }
-                    }
-                    loop.Children.Add(child.Loop.Cut, child.Loop);
-                    loop.Modified.UnionWith(child.Loop.Modified);
-                    foreach (var (slot, delta) in child.Deltas)
-                        deltas[slot] = unchecked(deltas.GetValueOrDefault(slot) + trips * delta);
-                    p = child.ExitIndex;
-                    continue;
-                }
-                if (code[p].Code == Nop || code[p].Target == code[p].End && code[p].Code is Br or Br_s)
-                {
-                    p++;
-                    continue;
-                }
-                if (!CounterUpdate(f, code, ref p, end, out int local, out long deltaValue) ||
-                    local == index || resets.Contains(local)) return null;
-                deltas[local] = unchecked(deltas.GetValueOrDefault(local) + deltaValue);
-                loop.Modified.Add((false, local));
+                if (!deltas.TryGetValue(slot, out var entries)) deltas.Add(slot, entries = []);
+                entries.Add(term);
+                loop.Modified.Add((false, slot));
             }
+
+            bool Updates(int start, int end, CounterGuard? guard)
+            {
+                for (int p = start; p < end;)
+                {
+                    if (scans.Remove(p, out var child))
+                    {
+                        if (child.ExitIndex > end || child.Loop.Modified.Any(x => x.Slot == index)) return false;
+                        foreach (var (_, slot) in child.Loop.Modified)
+                        {
+                            if (child.Deltas.ContainsKey(slot))
+                            {
+                                if (resets.Contains(slot)) return false;
+                                Add(slot, new(guard, 0, child));
+                            }
+                            else
+                            {
+                                if (deltas.ContainsKey(slot)) return false;
+                                resets.Add(slot);
+                            }
+                        }
+                        loop.Children.Add(child.Loop.Cut, child.Loop);
+                        loop.Modified.UnionWith(child.Loop.Modified);
+                        p = child.ExitIndex;
+                        continue;
+                    }
+                    if (code[p].Code == Nop || code[p].Target == code[p].End && code[p].Code is Br or Br_s)
+                    {
+                        p++;
+                        continue;
+                    }
+                    // A forward test on a fixed flag guards whole updates.
+                    // Split at the optional jump around the other arm.
+                    int flag = code[p].Argument;
+                    if (guard == null && (uint)flag < f.ArgSlots.Length && f.ArgSlots[flag].Type == "Boolean" &&
+                        p + 1 < end && code[p + 1].Code is Brfalse or Brfalse_s or Brtrue or Brtrue_s)
+                    {
+                        var branch = code[p + 1];
+                        bool positive = branch.Code is Brfalse or Brfalse_s;
+                        int other = code.FindIndex(x => x.Pc == branch.Target);
+                        if (other <= p + 2 || other > end) return false;
+                        var jump = code[other - 1];
+                        int join = jump.Code is Br or Br_s ? code.FindIndex(x => x.Pc == jump.Target) : other;
+                        if (join < other || join > end ||
+                            !Updates(p + 2, join > other ? other - 1 : other, new(flag, positive)) ||
+                            !Updates(other, join, new(flag, !positive))) return false;
+                        p = join;
+                        continue;
+                    }
+                    if (!CounterUpdate(f, code, ref p, end, out int local, out long deltaValue) ||
+                        local == index || resets.Contains(local)) return false;
+                    Add(local, new(guard, deltaValue));
+                }
+                return true;
+            }
+            if (!Updates(h, b - 6, null)) return null; // exclude i++, guard and back edge
             // The child index is reset, not accumulated. Don't infer a
             // relation for it if the parent or caller also uses that slot.
             if (resets.Count > 0 && code.Skip(b + 1).Any(x => x.LoadsLocal && resets.Contains(x.Local)))
                 return null;
 
+            Val Limit(State state) => bound is int n ? Smt.Const(unchecked((uint)n), 32) : state.Args[arg];
+
             Val Generate(LoopFacts facts)
             {
                 Val i = facts.Head.Locals[index];
-                Val limit = bound is int n ? Smt.Const(unchecked((uint)n), 32) : facts.Head.Args[arg];
-                Val remaining = CounterFacts(facts, i, limit, -1);
-                foreach (var (slot, step) in deltas)
+                Val remaining = CounterFacts(facts, i, Limit(facts.Head), -1);
+                // The offset is linear in the number of iterations. Each
+                // multiplier and guard reads only an unmodified argument or
+                // a literal. Check the unit step in the real body, avoiding
+                // a second symbolic product at i+1. Widen before adding so
+                // a wrapping index cannot justify a 64-bit increment.
+                if (facts.BeforeStep is { } before)
+                    facts.Add(_s.Compare("=", _s.Resize(i, 64, true),
+                        _s.Binary("bvadd", _s.Resize(before[index], 64, true), Smt.Const(1, 64))));
+                foreach (var (slot, terms) in deltas)
                 {
-                    Val start = facts.Entry.Locals[slot];
-                    Val offset = _s.Binary("bvmul", _s.Resize(i, start.Width, true),
-                        Smt.Const(unchecked((ulong)step), start.Width));
+                    Val start = (facts.BeforeStep ?? facts.Entry.Locals)[slot];
+                    Val iterations = facts.BeforeStep == null ? _s.Resize(i, start.Width, true) : Smt.Const(1, start.Width);
+                    Val offset = CounterOffset(facts.Entry, slot, terms, iterations);
                     facts.Add(_s.Compare("=", facts.Head.Locals[slot], _s.Binary("bvadd", start, offset)));
                 }
                 return remaining;
             }
             loop = loop with { Inferred = new(Generate, ReadOnly: true) };
-            scans.Add(h - 3, new(loop, b + 1, bound is int count ? Math.Max(0, count) : null, deltas));
+            scans.Add(h - 3, new(loop, b + 1, Limit, deltas));
         }
         if (scans.Count == 0) return null;
         _nestedLoops |= scans.Values.Any(s => s.Loop.Children.Count != 0);

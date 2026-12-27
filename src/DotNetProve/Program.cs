@@ -2381,7 +2381,11 @@ sealed partial class Smt
         if (a.Width != b.Width)
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
-        return a.Number == NumberKind.Decimal ? DecimalValue(expr) : Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
+        if (a.Number == NumberKind.Decimal) return DecimalValue(expr);
+        var result = Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
+        if (a.Width is 32 or 64 && a.K != null && b.K != null)
+            _constantChoices[result.Smt] = (c.Smt, a.Smt, b.Smt);
+        return result;
     }
 
     public Cond NonZero(Val v)
@@ -2415,6 +2419,10 @@ sealed partial class Smt
         };
     }
 
+    // Keep a choice of literal rates as two constant multiplications.
+    // The original condition selects the result, in the same bit width.
+    readonly Dictionary<string, (string Test, string Yes, string No)> _constantChoices = new();
+
     public Val Binary(string op, Val a, Val b)
     {
         int w = a.Width;
@@ -2440,6 +2448,13 @@ sealed partial class Smt
             case ZeroFold.Zero: return Const(0, w);
             case ZeroFold.Left: return a;
             case ZeroFold.Right: return b;
+        }
+        if (op == "bvmul" && a.K == null && b.K == null && _constantChoices.Count != 0)
+        {
+            if (_constantChoices.TryGetValue(a.Smt, out var left))
+                return Name($"(ite {left.Test} (bvmul {left.Yes} {b.Smt}) (bvmul {left.No} {b.Smt}))", w);
+            if (_constantChoices.TryGetValue(b.Smt, out var right))
+                return Name($"(ite {right.Test} (bvmul {a.Smt} {right.Yes}) (bvmul {a.Smt} {right.No}))", w);
         }
         string body = $"({op} {a.Smt} {b.Smt})";
         // A power-of-two scale (especially an array stride) is a cheap shift.

@@ -71,8 +71,43 @@ items, breaking the claim. Renaming `j` to `column` leaves the proof intact.
 
 This inference handles optimized zero-based signed 32-bit counters with a
 strict upper bound and a unit increment. The body can add or subtract
-constants from signed 32-bit or 64-bit locals. An inner loop must have a
-constant bound for the prover to infer its contribution to an outer loop.
+constants from signed 32-bit or 64-bit locals. The bound can be a
+literal or an integer argument.
+
+### Counting rows of a caller-supplied width
+
+If a caller chooses the number of columns, each completed row adds
+`columns` cells when that number is positive. A zero or negative bound
+means the corresponding loop makes no visits.
+
+```csharp
+static long Cells(int rows, int columns)
+{
+    long count = 0;
+    for (int row = 0; row < rows; row++)
+        for (int column = 0; column < columns; column++)
+            count++;
+    return count;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool RectangleSize(int rows, int columns) =>
+    Cells(rows, columns) == (rows <= 0 || columns <= 0 ? 0L : (long)rows * columns);
+```
+
+After two rows of three columns, the total is six. Change `count++`
+to `count += 2` and the same input gives twelve. The proof checks the
+actual increment and both loop bounds. The cast to `long` happens
+before multiplication, so even the largest positive dimensions fit.
+
+A Boolean argument can choose between two constant updates or determine
+whether a whole inner loop runs. The [F# example](../../tests/fsharp/CounterComposition.fs)
+counts each cell only when counting is enabled. The
+[C# tests](../../tests/csharp/CounterComposition.cs) also put a nested
+counter between a queue fill and a drain. These loops need no annotations
+in the implementation. A condition that changes with the current cell
+falls outside this counter inference.
+
 For a data-dependent update, try a separate result spec first. If inference
 needs help and you maintain the implementation, you can write a short
 `Prove.Invariant` inside the loop. The [counted loop](#counted-loops)

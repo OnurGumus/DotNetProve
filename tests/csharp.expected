@@ -417,6 +417,15 @@ ok   ChooseSnapshot (nint 64): proved
 ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
 ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
 ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
+ok   RectangleSize (nint 64): proved
+ok   WrongRectangle (nint 64): fails, as it must: returns false at CounterComposition::WrongRectangle when rows = 2 (0x2), columns = 3 (0x3), loop IL_001c local 1 = 2 (under invariant), loop IL_001c local 0 = 6 (under invariant), loop IL_001c local 2 = 0 (under invariant)
+ok   ConditionalBalance (nint 64): proved
+ok   RateTimesCount (nint 64): proved
+ok   CountTimesRate (nint 64): proved
+ok   WrongDebit (nint 64): fails, as it must: returns false at CounterComposition::WrongDebit when n = 1 (0x1), credit = false, loop IL_001a local 1 = 1 (under invariant), loop IL_001a local 0 = 5 (under invariant)
+ok   CountBetweenScans (nint 64): proved
+ok   CheckedCounter (nint 64): fails, as it must: overflows (checked arithmetic) at CounterComposition::CheckedCounter IL_001e when n = 2 (0x2), enabled = true, loop IL_0024 local 1 = 1 (under invariant), loop IL_0024 local 0 = 2147483647 (under invariant)
+ok   WrappedCells (nint 64): proved
 ok   CountsExactly (nint 64): proved
 ok   IncludesTies (nint 64): fails, as it must: returns false at CountScans::IncludesTies when limit = 536977696 (0x2001A120), a = 1 items [20 A1 01 20]
 ok   MatchesInEitherOrder (nint 64): proved

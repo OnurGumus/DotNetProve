@@ -630,7 +630,9 @@ prover chose the wrong relationship between locals and slots.
 
 The [counting example](../topics/loops.md#counting-two-items-per-row) uses only
 result specs. The verifier infers constant changes to scalar locals. For a
-nested loop, a fixed inner bound gives the total change per outer iteration.
+nested loop, the inner bound can be a literal or a [caller-supplied
+width](../topics/loops.md#counting-rows-of-a-caller-supplied-width).
+A fixed Boolean argument can select the update or guard an inner loop.
 The verifier checks the proposed relationships against the compiled bodies.
 
 A different case arises in [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees).
