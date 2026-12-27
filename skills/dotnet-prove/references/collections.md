@@ -355,6 +355,16 @@ directly on a [numeric list](https://onurgumus.github.io/DotNetProve/reference/c
 Use the current count as the exclusive upper bound and check empty lists.
 A write or a getter through an interface can leave the predicate unresolved.
 
+## Queues and stacks
+
+For [local integer queues and stacks](https://onurgumus.github.io/DotNetProve/reference/collections.html#queues-and-stacks),
+use a separate result spec. A counted array loop can insert once per
+iteration and optionally remove one item when `Count > limit`. Keep the
+limit fixed and ignore the removed value. A queue keeps the last inputs
+and a stack keeps the first. Check the order of two successive removals,
+zero and oversized limits, and empty `Try` reads. A queue supplied as an
+input has unknown contents and leaves the claim open.
+
 ## Priority queues
 
 For [PriorityQueue](https://onurgumus.github.io/DotNetProve/reference/collections.html#priority-queues),

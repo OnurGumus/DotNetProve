@@ -4,17 +4,18 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    // The entry at k is the pair originally enqueued at iteration k.
+    // The entry at k is the value inserted at iteration k.
     // Keep the source memory from loop entry, even if the caller later
-    // overwrites an input array. Removing an entry changes only its live bit.
+    // overwrites an input array. FIFO and LIFO take a contiguous part of
+    // this history. Priority order needs a live bit per insertion.
     // Removed records which old slot a new entry may take on this step.
     sealed record QueuePrefix(Val Length, Val Count, Func<Val, QueueEntry> At, Val? Removed = null);
 
-    bool _hasPriorityLoop;
+    string? _queueLoopName;
 
-    Dictionary<int, Loop>? PriorityLoop(Frame f)
+    Dictionary<int, Loop>? QueueLoop(Frame f)
     {
-        if (Bound != null || !f.LocalSlots.Any(x => x.Type?.StartsWith(PriorityQueueType + "<", StringComparison.Ordinal) == true)
+        if (Bound != null || !f.LocalSlots.Any(x => QueueModel.ForType(x.Type) != null)
             || Instructions(f, false) is not { } code) return null;
         int b = code.FindIndex(x => x.Target >= 0 && x.Target < x.Pc);
         if (b < 4) return null;
@@ -28,16 +29,15 @@ sealed partial class Proof
         int cursor = code[t].Local, queue = code[h].Local;
         bool Addressed(LoopLoad load) => (load.Local ? f.LocalRegion : f.ArgRegion)[load.Index] >= 0;
         if (Addressed(source) || f.LocalRegion[cursor] >= 0 || f.LocalRegion[queue] >= 0 ||
-            f.LocalSlots[queue].Type?.StartsWith(PriorityQueueType + "<", StringComparison.Ordinal) != true) return null;
+            QueueModel.ForType(f.LocalSlots[queue].Type) is not { } model) return null;
         int enqueue = code.FindIndex(h + 1, t - h - 4, x => x.Code == Callvirt);
         if (enqueue < 0) return null;
         var call = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(code[enqueue].Operand));
-        if (call.Key != PriorityMethods + "Enqueue(!0,!1)Void" || call.TypeArgs.Length != 2) return null;
+        if (call.Key != model.Methods + model.Insert || call.TypeArgs.Length != (model.Keyed ? 2 : 1)) return null;
         RequireFrameworkMember(call);
 
-        // No hidden stores or additional control flow. Recognize the two
-        // arguments independently so swapping payload and priority changes
-        // the candidate. The original call must establish both equalities.
+        // Read the element and optional priority independently. Check
+        // the candidate against the actual call at the back edge.
         int p = h + 1;
         List<LoopLoad> arrays = [source];
         Func<State, Val, Val>? Operand(string type)
@@ -57,17 +57,17 @@ sealed partial class Proof
                 arrays.Add(load);
                 return (state, k) => ElementOf(state, load.Read(state).Span!, k);
             }
-            if (type is not ("Int32" or "UInt32" or "Int64" or "UInt64") || slot != ScalarSlot(type)) return null;
+            if (!QueueModel.Integer(type) || slot != ScalarSlot(type)) return null;
             if (load.Local && load.Index == cursor) return (_, k) => k;
             return (state, _) => load.Read(state);
         }
         var item = Operand(call.TypeArgs[0]);
-        var priority = Operand(call.TypeArgs[1]);
-        if (item == null || priority == null || p != enqueue) return null;
+        var priority = model.Keyed ? Operand(call.TypeArgs[1]) : null;
+        if (item == null || model.Keyed && priority == null || p != enqueue) return null;
         QueueEviction? eviction = null;
         if (enqueue != t - 5)
         {
-            eviction = ReadQueueEviction(f, code, h, enqueue, t, b, queue, cursor);
+            eviction = ReadQueueEviction(model, f, code, h, enqueue, t, b, queue, cursor);
             if (eviction == null) return null;
         }
         // Only the branch around a removal and the F# join for the
@@ -79,8 +79,8 @@ sealed partial class Proof
         bool Applicable(State state) =>
             state.Locals[cursor].K == 0 && arrays.All(a => WholeArray(a.Read(state)) != null) &&
             state.Locals[queue].Table is { Region: var region } &&
-            state.Mem.TryGetValue(region, out string? name) && _priorityQueues.TryGetValue(name, out var initial) &&
-            initial is { Prefix: null, Count.K: 0 } && initial.Entries.IsEmpty;
+            state.Mem.TryGetValue(region, out string? name) && _queues.TryGetValue(name, out var initial) &&
+            initial.Model == model && initial is { Prefix: null, Count.K: 0 } && initial.Entries.IsEmpty;
 
         RetainedQueue? retained = null;
         Val Generate(LoopFacts facts)
@@ -89,7 +89,7 @@ sealed partial class Proof
             Val i = head.Locals[cursor], length = source.Read(head).Span!.Length;
             Val remaining = CounterFacts(facts, i, length, countdown);
             int region = head.Locals[queue].Table!.Region;
-            QueueEntry At(Val k) => new(item(facts.Entry, k), priority(facts.Entry, k), Cond.True);
+            QueueEntry At(Val k) => new(item(facts.Entry, k), priority?.Invoke(facts.Entry, k) ?? ZeroIndex, Cond.True);
             Val count = i;
             if (eviction != null)
             {
@@ -101,30 +101,31 @@ sealed partial class Proof
             {
                 // The empty queue establishes the base case. At an arbitrary
                 // header represent all earlier enqueues, in insertion order.
-                RequireExactWitness("priority queue loop");
-                _hasPriorityLoop = true;
-                var prefix = new QueuePrefix(i, i, At);
-                if (eviction != null)
+                RequireExactWitness(model.Name + " loop");
+                _queueLoopName = model.Name;
+                var prefix = new QueuePrefix(i, count, At);
+                if (model.Keyed && eviction != null)
                 {
                     retained = RetainEntries(facts, i, count, At, SlotOf(call.TypeArgs[1]));
                     prefix = retained.Prefix;
                 }
-                head.Mem = head.Mem.SetItem(region, QueueState([], count, prefix: prefix));
+                head.Mem = head.Mem.SetItem(region, QueueState(model, [], count, prefix: prefix));
             }
             else
             {
-                var current = _priorityQueues[head.Mem[region]];
+                var current = _queues[head.Mem[region]];
                 facts.Add(_s.Compare("=", current.Count, count));
                 if (facts.BeforeStep is { } before)
                 {
                     // Check the appended pair, any eviction and the cursor advance.
                     if (current.Prefix == null || current.Entries is not [var added])
-                        throw new Unsupported("a priority loop without a single append");
+                        throw new Unsupported("a collection loop without a single insertion");
                     Val k = before[cursor];
                     var expected = At(k);
                     facts.Add(_s.Compare("=", current.Prefix.Length, k));
                     facts.Add(_s.Compare("=", i, _s.Binary("bvadd", k, OneIndex)));
-                    if (eviction == null) facts.Add(added.Live);
+                    if (!model.Keyed) CheckOrderedRange(facts, model, current.Prefix, added, count);
+                    else if (eviction == null) facts.Add(added.Live);
                     else CheckRetention(facts, retained!, current.Prefix, added, i, count);
                     facts.Add(_s.Compare("=", added.Element, expected.Element));
                     facts.Add(_s.Compare("=", added.Priority, expected.Priority));
@@ -141,14 +142,14 @@ sealed partial class Proof
 
     sealed record QueueEviction(Func<State, Val> Limit, int Skip, int Join, int Temporary);
 
-    QueueEviction? ReadQueueEviction(Frame f, List<Instruction> code, int h, int enqueue, int t, int b, int queue, int cursor)
+    QueueEviction? ReadQueueEviction(QueueModel model, Frame f, List<Instruction> code, int h, int enqueue, int t, int b, int queue, int cursor)
     {
         bool Receiver(int at) => code[at].LoadsLocal && code[at].Local == queue;
         bool Member(int at, string name)
         {
             if (code[at].Code != Callvirt) return false;
             var call = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(code[at].Operand));
-            if (call.Key != PriorityMethods + name) return false;
+            if (call.Key != model.Methods + name) return false;
             RequireFrameworkMember(call);
             return true;
         }
@@ -169,7 +170,7 @@ sealed partial class Proof
         }
         else return null;
         if (p + 4 > t - 4 || code[p].Code is not (Ble or Ble_s) ||
-            !Receiver(p + 1) || !Member(p + 2, "Dequeue()!0")) return null;
+            !Receiver(p + 1) || !Member(p + 2, model.Remove)) return null;
         int skip = code[p].Pc, join = -1;
         int target = code[p].Target;
         p += 3;
@@ -189,21 +190,21 @@ sealed partial class Proof
         return new(limit, skip, join, discard.StoresLocal ? discard.Local : -1);
     }
 
-    QueueEntry PrefixMinimum(QueuePrefix prefix, Val position, Slot priority, State st, Frame f)
+    void CheckOrderedRange(LoopFacts facts, QueueModel model, QueuePrefix old, QueueEntry added, Val count)
     {
-        // A nonempty finite set always has a minimum. The selected index
-        // is otherwise arbitrary, including in the presence of equal keys.
-        var winner = prefix.At(position);
-        Cond present = _s.NonZero(prefix.Count);
-        _s.NoteAccess(position.Smt);
-        var valid = _s.And(_s.Compare("bvult", position, prefix.Length), winner.Live);
-        var minimal = Quantify(ZeroIndex, prefix.Length, st, f, false, false, (k, _) =>
+        // The actual removal has already shortened the old range or
+        // consumed the new entry. Check the boundary before folding the
+        // surviving tail into the next header's contiguous input range.
+        facts.Add(_s.Compare("=", count, _s.Binary("bvadd", old.Count, _s.FromCond(added.Live))));
+        if (model == QueueModel.Fifo)
         {
-            var other = prefix.At(k);
-            return _s.Or(_s.Not(other.Live), _s.Compare(priority.Signed ? "bvsle" : "bvule",
-                winner.Priority, other.Priority));
-        });
-        st.Path = _s.And(st.Path, _s.Or(_s.Not(present), _s.And(valid, minimal)));
-        return winner with { Live = present };
+            // A nonempty suffix must end at the newly appended element.
+            facts.Add(_s.Or(_s.Not(_s.NonZero(count)), added.Live));
+        }
+        else
+        {
+            // A prefix can grow only if it previously contained all inputs.
+            facts.Add(_s.Or(_s.Not(added.Live), _s.Compare("=", old.Count, old.Length)));
+        }
     }
 }

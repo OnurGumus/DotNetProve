@@ -10,6 +10,7 @@ it assumes about them. For step-by-step guides, start with
 | `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
 | `ResizeArray<Record>` | [F# record builders](#f-record-builders) |
 | `List<string>` | [Lists of strings](#lists-of-strings) |
+| `Queue<T>` and `Stack<T>` | [Queues and stacks](#queues-and-stacks) |
 | `PriorityQueue<TElement, TPriority>` | [Priority queues](#priority-queues) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
 | Union, intersection, subset | [HashSet algebra](#hashset-algebra), [F# set algebra](#f-set-algebra) |
@@ -245,6 +246,65 @@ arbitrary unmanaged element types remain outside this model.
 
 To check both widths against real Zero assemblies, run this with the .NET 11 SDK:
 `python3 tests/zero-ownership/check.py path/to/DotNetProve.dll path/to/zero-libraries`.
+
+## Queues and stacks
+
+Suppose a display keeps the last two readings. After `[4, 7, 3]` arrive,
+the oldest visible reading should be `7`. Enqueue each reading and remove
+the oldest whenever the queue exceeds the display limit.
+
+```csharp
+static int Oldest(int[] values, int limit)
+{
+    var pending = new Queue<int>();
+    for (int i = 0; i < values.Length; i++)
+    {
+        pending.Enqueue(values[i]);
+        if (pending.Count > limit) pending.Dequeue();
+    }
+    return pending.TryPeek(out int first) ? first : -1;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool OldestRetained(int[] values, int limit)
+{
+    int first = Oldest(values, limit);
+    if (values.Length == 0 || limit <= 0) return first == -1;
+    return first == values[limit >= values.Length ? 0 : values.Length - limit];
+}
+```
+
+The spec works for any integer limit. When the limit is zero or
+negative, every insertion is immediately removed. Try changing
+`pending.Count > limit` to `pending.Count >= limit`. With a limit of
+one and input `[4]`, the queue loses the reading and returns `-1`.
+
+The verifier checks the same loop steps for three collections. It
+starts with an empty local collection, checks each insertion and
+optional removal, and proves which entries remain after each step.
+
+| Collection | Removed when over the limit | After inserting `4, 7, 3` with limit two, in removal order |
+| --- | --- | --- |
+| `Queue<int>` | Oldest | `7, 3` |
+| `Stack<int>` | Newest | `7, 4` |
+| [`PriorityQueue<int, int>`](#keeping-the-highest-scores) with each reading as its priority | Smallest | `4, 7` |
+
+Use a zero-based loop over an array with one `Enqueue` or `Push` per
+iteration. The element can be the index, an integer that stays fixed
+or an array element at that index. The optional removal tests
+`Count > limit` and ignores the result of `Dequeue` or `Pop`. The limit
+stays fixed. Later reads see the values at insertion time, even if
+the array has changed.
+
+Local queues and stacks support `int`, `uint`, `long` and `ulong`.
+Use the default constructor or an integer capacity. The model checks
+`Count`, `Clear`, `Peek`, insertion, removal and the corresponding
+`Try` reads, including the default output on an empty collection.
+It follows aliases. An incoming collection with unknown contents,
+construction from an enumerable and a second loop draining the
+collection fall outside this inference. The model omits storage growth
+and resource exhaustion. See the [C#](../../tests/csharp/QueueStackLoops.cs)
+and [F#](../../tests/fsharp/QueueStackLoops.fs) tests.
 
 ## Priority queues
 

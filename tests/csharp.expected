@@ -1516,6 +1516,19 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   OldestRetained (nint 64): proved
+ok   StackLimit (nint 64): proved
+ok   QueueHistory (nint 64): proved
+ok   StackHistory (nint 64): proved
+ok   QueueWindow (nint 64): proved
+ok   ResetStack (nint 64): proved
+ok   ReversedQueue (nint 64): fails, as it must: returns false at QueueStackLoops::ReversedQueue when values = 2 items [01 00 00 00 02 00 00 00]
+ok   EmptyStack (nint 64): fails, as it must: reads an empty stack at QueueStackLoops::EmptyStack IL_0028 when values = 0 items []
+ok   NegativeStackCapacity (nint 64): proved
+ok   EmptyFifo (nint 64): proved
+ok   AllocatingFifo (nint 64): fails, as it must: allocates: new System.Collections.Generic.Queue`1 at QueueStackLoops::AllocatingFifo IL_0000
+ok   UnknownStack (nint 64): skipped, as it must: a stack input with unknown contents
+ok   MergedQueue (nint 64): proved
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved

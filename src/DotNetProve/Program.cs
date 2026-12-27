@@ -2907,8 +2907,8 @@ sealed partial class Proof
             {
                 int seq = i + (instance ? 0 : 1);
                 string tableType = slot.RequireType();
-                if (OpenName(tableType) == PriorityQueueType)
-                    throw new Unsupported("a priority queue input with unknown contents");
+                if (QueueModel.ForType(tableType) is { } queueModel)
+                    throw new Unsupported($"a {queueModel.Name} input with unknown contents");
                 if (MutableTable(tableType) && !md.GetParameters().Select(m.R.GetParameter)
                     .Any(p => p.SequenceNumber == seq && m.Has(p.GetCustomAttributes(), "DefaultComparerAttribute")))
                     throw new Unsupported("a mutable collection input needs [DefaultComparer]");
@@ -9918,7 +9918,7 @@ sealed partial class Proof
         if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>') &&
             ReferenceRecord(type[ListPrefix.Length..^1]))
             return new Slot(0, 0, false, 'r') { Type = type };
-        if (IsTable(type) || type.StartsWith(PriorityQueueType + "<", StringComparison.Ordinal))
+        if (IsTable(type) || QueueModel.ForType(type) != null)
             return new(0, 0, false, 'D') { Type = type };
         if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
@@ -11481,7 +11481,7 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (NewOpaqueField(callee, st, f, r) || NewPriorityQueue(callee, st, f, pc)
+                if (NewOpaqueField(callee, st, f, r) || NewQueue(callee, st, f, pc)
                     || TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
@@ -12735,7 +12735,7 @@ sealed partial class Proof
             }
             return true;
         }
-        if (PriorityMember(callee, typeArgs, st, f, pc) || TableMember(callee, typeArgs, methodArgs, st, f, pc))
+        if (QueueMember(callee, typeArgs, st, f, pc) || TableMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (NumericCall(callee, st, f, pc))
             return true;
@@ -14099,7 +14099,7 @@ sealed partial class Proof
                 {
                     (_inferredFailureSites ??= []).Add((o.AtMethod, o.AtPc, o.What));
                     string reason = !usesOrderScan ? "inferred dictionary state inconclusive" :
-                        _hasPriorityLoop ? "priority queue loop inconclusive" :
+                        _queueLoopName != null ? _queueLoopName + " loop inconclusive" :
                         _mapContractSites != null ? "array map contract inconclusive" : "inferred array order inconclusive";
                     uncertain ??= reason + ": " + o.What + " at " + o.Where;
                     continue;

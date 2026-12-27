@@ -29,6 +29,7 @@
     <Compile Include="Loops.fs" />
     <Compile Include="MapHelpers.fs" />
     <Compile Include="PriorityQueues.fs" />
+    <Compile Include="QueueStackLoops.fs" />
     <Compile Include="PriorityLoops.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />

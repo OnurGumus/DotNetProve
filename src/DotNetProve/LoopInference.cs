@@ -106,7 +106,7 @@ sealed partial class Proof
         return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
-            ?? MatchingScan(f, args) ?? PriorityLoop(f) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
+            ?? MatchingScan(f, args) ?? QueueLoop(f) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
             ?? RollingRows(f, args) ?? MonotoneSums(f, args) ?? SearchIntervals(f, args)
             ?? SuffixSearches(f, args) ?? PrefixRows(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
     }

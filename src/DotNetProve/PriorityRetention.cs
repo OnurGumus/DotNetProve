@@ -9,7 +9,7 @@ sealed partial class Proof
 
     RetainedQueue RetainEntries(LoopFacts facts, Val length, Val count, Func<Val, QueueEntry> at, Slot priority)
     {
-        string name = $"retain{_priorityQueues.Count}";
+        string name = $"retain{_queues.Count}";
         Func<Val, Val> Map(string suffix)
         {
             string symbol = name + suffix;
