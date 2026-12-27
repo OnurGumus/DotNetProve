@@ -46,6 +46,8 @@ sealed partial class Proof
         var m = spec.M;
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        if (arity == 1 && node is AdjacencyLists or "Int32[][]" && TryGraphSpec(spec, node, standalone, body))
+            return true;
         var il = body.GetILReader();
         // Optimized C# may allocate a display class before the first
         // marker. Recognize only the two initialization sequences whose

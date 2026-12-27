@@ -30,5 +30,12 @@ static class Proof
         bool pushed = Solution.Expand(edge, visited);
         return (edge != 1 || visited || pushed) && (!pushed || same && !visited);
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountComponents(int[][] graph)
+    {
+        Prove.Assume(Prove.IsUndirectedMatrix(graph, 200));
+        return new Solution().FindCircleNum(graph) == Prove.ComponentCount(graph);
+    }
 }
 #endif

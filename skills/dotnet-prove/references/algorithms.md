@@ -668,6 +668,15 @@ Inference checks both the reference addition and a conditional increment.
 The side must be provably at most 46,340. A small-square retry can find
 a bug but cannot establish the general claim.
 
+For [graph traversal](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#searching-a-graph),
+use `IsAdjacencyList(graph, limit)` for directed lists. Compare with
+`ReachableFrom(graph, 0).Count` or its equality with the vertex count.
+Use `IsUndirectedMatrix(graph, limit)` and `ComponentCount(graph)` for
+symmetric binary matrices. Justify the positive vertex limit. Report the
+stable collection and allocation assumptions. Check cycles, repeated
+edges, isolated vertices and an edge pointing the wrong way. A skipped
+induction leaves the claim open even if the short graphs all pass.
+
 For [connected components](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-connected-components),
 start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`.
 Use justified dimension limits. Select the intended value with

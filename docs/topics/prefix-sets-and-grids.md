@@ -1,7 +1,6 @@
-# Prove prefix set and grid algorithms
+# Prove prefix set, grid and graph algorithms
 
-This page covers two well-known data structure problems, each with its own
-ready-made check:
+Choose a property to check in an optimized build.
 
 - **[Prefix sets](#prefix-sets).** You store words in a tree of characters,
   called a trie. Does it find exactly the words you inserted, and every prefix of
@@ -9,12 +8,14 @@ ready-made check:
 - **[Connected components](#counting-connected-components).** You count the
   islands in a grid of `'0'` and `'1'` cells. Does your search count each island
   exactly once?
+- **[Graphs](#searching-a-graph).** Does a search find everyone reachable from
+  one vertex or count every connected component?
 
-In both cases your implementation stays as it is. The spec is a separate C#
-method that uses markers, which are calls that only the prover understands. Copy
-the matching [C# annotations](../../annotations/Prove.cs) into the build you
-check, and use an optimized build. The markers throw if they run, so don't call
-the specs yourself.
+Write the spec in a separate method. Its markers are calls that only the
+prover understands. Copy the [C# annotations](../../annotations/Prove.cs)
+into the proof build. The graph examples also work with the
+[F# annotations](../../annotations/Prove.fs). The markers throw if they
+run, so don't call the specs yourself.
 
 The specs below carry two more attributes. `[NoThrow]` checks that no
 [exception can escape](exceptions.md#checking-for-exceptions), and `[NoOverflow]`
@@ -306,3 +307,45 @@ neighbours, progress and the counter arithmetic.
   step of the induction fails, the message starts with `grid induction`.
 - **Failed.** A wrong return value can fail the spec even when the traversal
   itself is correct, for example `CountRegions(grid) + 1`.
+
+## Searching a graph
+
+Suppose you start in room 0. Room 0 has keys to rooms 1 and 2. Room 1
+has another key to room 2, and room 2 has a key back to room 0. Room 3
+has a key to room 0. Can you get into all four rooms?
+
+| Room | Keys inside |
+| --- | --- |
+| 0 | 1, 2 |
+| 1 | 2 |
+| 2 | 0 |
+| 3 | 0 |
+
+You can only reach rooms 0, 1 and 2. The key inside room 3 works in
+the wrong direction to get you there. The [F# spec](../../examples/algorithms/KeysAndRooms/Proof.fs)
+compares the solution's answer with
+`Prove.ReachableFrom(graph, 0).Count = graph.Count`. The starting room
+counts even when it has no keys. You can also compare a method that returns
+an integer with the size of the reachable set, as in
+[AudienceSize](../../tests/csharp/GraphQueries.cs).
+
+The verifier checks that the stack starts with room 0 marked, then checks
+the loop on an arbitrary key. A first visit must mark the destination,
+schedule it exactly once and change the counter by one. A second key
+must leave the counter and stack alone. Each scheduled room is reachable
+because its key came from a reachable room. When the stack empties, every
+marked room has had its keys inspected. If any reachable room were missing,
+the first missing room on a path would have a key in a room already
+inspected. That step would have marked it.
+
+For **undirected** connections, a search from a new starting vertex
+covers one whole connected component. Take a matrix that connects cities
+0 and 1 to each other and leaves city 2 isolated. Starting at city 0 marks
+both 0 and 1. The outer loop skips city 1 and starts a second search at
+city 2. The [C# spec](../../examples/algorithms/Provinces/Proof.cs)
+compares the returned count with `Prove.ComponentCount(graph)`. Symmetry
+matters here because a connection must work in both directions.
+
+The [supported graph inputs and loops](../reference/arrays-and-spans.md#graph-traversals)
+describe the assumptions and what happens when a check cannot establish
+the result.

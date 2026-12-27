@@ -219,6 +219,26 @@ type Prove =
     static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
         raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
 
+    /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsAdjacencyList(graph: Collections.Generic.IList<Collections.Generic.IList<int>>, maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for IsAdjacencyList"))
+
+    /// <summary>Nonempty square symmetric matrix of zeros and ones with at most maxVertices rows.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsUndirectedMatrix(graph: int[][], maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for IsUndirectedMatrix"))
+
+    /// <summary>Vertices reachable by directed paths, including the source itself.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ReachableFrom(graph: Collections.Generic.IList<Collections.Generic.IList<int>>, source: int) : Collections.Generic.HashSet<int> =
+        raise (NotSupportedException("Proof marker for ReachableFrom"))
+
+    /// <summary>Number of connected components of an undirected adjacency matrix.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ComponentCount(graph: int[][]) : int =
+        raise (NotSupportedException("Proof marker for ComponentCount"))
+
     /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member TreeLevels<'T when 'T : not struct>(root: 'T, key: string) : int[][] =

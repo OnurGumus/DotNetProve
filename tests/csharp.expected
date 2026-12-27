@@ -671,6 +671,10 @@ ok   MissingHistogramSlot (nint 64): fails, as it must: reads an array out of ra
        writes outside loop Prove.Modifies at Frequencies::Fill IL_0011 when input = 1 items [08 00 00 00]
 ok   DoubleIncrement (nint 64): fails, as it must: returns false at Frequencies::DoubleIncrement when input = 1 items [00 00 00 00]
 ok   Overcount (nint 64): fails, as it must: returns false at Frequencies::Overcount when value = 7 (0x7), input = 1 items [07 00 00 00]
+ok   AudienceSize (nint 64): proved
+ok   DifferentSource (nint 64): skipped, as it must: expected a search starting at vertex zero
+ok   LimitedCount (nint 64): skipped, as it must: node induction: wrong graph result at GraphQueries::Capped IL_0070
+ok   AbsentEdges (nint 64): fails, as it must: graph [[1,1,0],[1,1,1],[0,1,1]]: wrong graph result, expected 1, returned 2 at GraphQueries::Complement IL_0078
 ok   CountsPositiveCells (nint 64): proved
 ok   CountsTwice (nint 64): fails, as it must: returns false at GridTraversal::CountsTwice when grid[0][0] = 2 (0x2)
 ok   RowsInsteadOfColumns (nint 64): fails, as it must: returns false at GridTraversal::RowsInsteadOfColumns when grid[0][0] = 0 (0x0), grid[0][1] = 16777216 (0x1000000), grid[1][0] = 0 (0x0), grid[1][1] = 0 (0x0)

@@ -230,7 +230,9 @@ A search for 4 below a root of 7 can discard the entire right subtree. The prove
 
 ### Keys and Rooms
 
-[841](https://leetcode.com/problems/keys-and-rooms/) · **Composed** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
+[841](https://leetcode.com/problems/keys-and-rooms/) · **Proved** · [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Tests](../../examples/algorithms/KeysAndRooms/Program.cs)
+
+[`ReachAll`](../topics/prefix-sets-and-grids.md#searching-a-graph) compares the public method with whether the set reachable from room zero has as many members as there are rooms. The proof covers stable adjacency lists of 1 to 1,000 rooms with valid keys. It allows cycles, duplicate keys and keys to the current room.
 
 Start with room zero marked and pending, and all other rooms locked. When a room is popped, count it as processed while inspecting its keys. `FirstKey` checks that a discovery changes just the selected mark and succeeds once. `WorkPartition` checks that the remaining count decreases exactly when a room is newly scheduled. Thus processed, pending and locked rooms still partition the building. Each push has a path from zero, obtained by extending the path to the key holder.
 
@@ -238,7 +240,9 @@ Every room is pushed at most once, so the finite stack eventually empties. If a 
 
 ### Number of Provinces
 
-[547](https://leetcode.com/problems/number-of-provinces/) · **Composed** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
+[547](https://leetcode.com/problems/number-of-provinces/) · **Proved** · [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Tests](../../examples/algorithms/Provinces/Program.cs)
+
+[`CountComponents`](../topics/prefix-sets-and-grids.md#searching-a-graph) checks the public result against the number of connected components of a symmetric binary adjacency matrix. It covers 1 to 200 cities, with either value on the diagonal.
 
 Start a flood only at an unmarked city. The seed is marked before it is pushed. Every pop scans its complete matrix row. `FrontierEdge` checks the old and new marks and `FloodClosure` checks that every neighbor is included without crossing components. New cities are marked before insertion. Even a self-loop cannot schedule a duplicate. The stack empties after at most one pop per city.
 

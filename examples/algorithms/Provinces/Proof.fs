@@ -25,3 +25,8 @@ let FloodClosure (edge: int) (visited: bool) (same: bool) =
     Prove.Assume(edge = 0 || same)
     let pushed = Solution.Expand(edge, visited)
     (edge <> 1 || visited || pushed) && (not pushed || same && not visited)
+
+[<Prove; NoThrow; NoOverflow>]
+let CountComponents (graph: int[][]) =
+    Prove.Assume(Prove.IsUndirectedMatrix(graph, 200))
+    Solution().FindCircleNum(graph) = Prove.ComponentCount(graph)

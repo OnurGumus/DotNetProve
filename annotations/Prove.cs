@@ -254,6 +254,22 @@ static class Prove
     public static bool StrictlyIncreasingInOrder<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for in-order keys");
 
+    /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
+    public static bool IsAdjacencyList(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for IsAdjacencyList");
+
+    /// <summary>Nonempty square symmetric matrix of zeros and ones with at most maxVertices rows.</summary>
+    public static bool IsUndirectedMatrix(int[][] graph, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for IsUndirectedMatrix");
+
+    /// <summary>Vertices reachable by directed paths, including the source itself.</summary>
+    public static System.Collections.Generic.HashSet<int> ReachableFrom(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int source) =>
+        throw new NotSupportedException("Proof marker for ReachableFrom");
+
+    /// <summary>Number of connected components of an undirected adjacency matrix.</summary>
+    public static int ComponentCount(int[][] graph) =>
+        throw new NotSupportedException("Proof marker for ComponentCount");
+
     /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
     public static int[][] TreeLevels<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for tree levels");

@@ -1,6 +1,7 @@
 module LeetCode.KeysAndRooms.Proof
 
 open System
+open System.Collections.Generic
 
 /// Only the selected room becomes reachable, and a second key never schedules it again.
 [<Prove; NoThrow; NoOverflow>]
@@ -25,3 +26,8 @@ let WorkPartition (seen: bool[]) (key: int) (processed: int) (pending: int) (lef
     seen[key] && ((remaining <> left) = fresh) && remaining >= 0 &&
         processed + queued + remaining = seen.Length &&
         ((remaining = 0) = (processed + queued = seen.Length))
+
+[<Prove; NoThrow; NoOverflow>]
+let ReachAll (graph: IList<IList<int>>) =
+    Prove.Assume(Prove.IsAdjacencyList(graph, 1000))
+    Solution().CanVisitAllRooms(graph) = (Prove.ReachableFrom(graph, 0).Count = graph.Count)

@@ -459,6 +459,38 @@ squares of side one and two to confirm a false return or a bad index.
 Those small examples can only refute a claim. An inconclusive induction
 leaves the proof open.
 
+## Graph traversals
+
+Use a separate optimized C# or F# Boolean spec with one graph argument.
+Call the query on the original graph, either directly or on a fresh,
+fieldless receiver with an empty constructor. Give a positive constant
+vertex limit that covers all intended inputs.
+
+| Assumption | Input domain | Compare the query with |
+| --- | --- | --- |
+| `Prove.IsAdjacencyList(graph, limit)` | A nonempty `IList<IList<int>>` of at most `limit` rows. Each entry is a valid zero-based vertex index. | `Prove.ReachableFrom(graph, 0).Count` or its equality with `graph.Count` |
+| `Prove.IsUndirectedMatrix(graph, limit)` | A nonempty square symmetric `int[][]` with at most `limit` rows containing only zeros and ones. | `Prove.ComponentCount(graph)` |
+
+Lists and rows must be non-null, finite and stable. The list model assumes
+ordinary collection semantics. Count and valid indexing succeed, enumeration
+yields each entry in order and cleanup succeeds without side effects.
+Duplicate destinations and cycles are allowed. The matrix model interprets
+a one as an edge. A vertex with no edges forms its own component.
+
+The verifier recognizes a fresh Boolean mark array and a `Stack<int>`
+drained with `TryPop` or a positive count test followed by `Pop`.
+The list search starts at zero, enumerates the outgoing row and counts
+either reached or remaining vertices. The matrix search scans all seeds,
+counts each unmarked seed and scans every column of each popped row.
+The verifier checks marks, pushes, counter arithmetic, scalar helpers
+and the return expression. The proof assumes successful allocation
+on 32- and 64-bit targets.
+
+See the [walkthrough](../topics/prefix-sets-and-grids.md#searching-a-graph)
+and [regression tests](../../tests/csharp/GraphQueries.cs). A concrete
+failure shows the input rows. An unsupported source, loop shape or
+inconclusive induction leaves the comparison unresolved.
+
 ## Binary grid traversals
 
 The [connected component check](../topics/prefix-sets-and-grids.md#counting-connected-components)
