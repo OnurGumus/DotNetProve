@@ -12,6 +12,24 @@ algorithms = root / 'examples/algorithms'
 # Give every copy a distinct namespace and spec name. Keep each mutation
 # separate so failure on one edit cannot hide an unchecked second edit.
 cases = [
+    ('ChainCaller', 'PairSum', 'TwinMaximum'),
+    ('LeafCaller', 'LeafSimilar', 'LeafOrder'),
+    ('LostMaximum', 'PairSum', 'TwinMaximum', 'Maximum(Snapshot(head));',
+     'Wrong(Snapshot(head)); static int Wrong(int[] values) => 0;', 'refuted'),
+    ('WrongComparator', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
+     'Wrong(Leaves(root1), Leaves(root2)); static bool Wrong(int[] a, int[] b) => true;', 'refuted'),
+    ('EmptyChain', 'PairSum', 'TwinMaximum', 'Maximum(Snapshot(head))', 'Maximum(Snapshot(null))', 'skipped'),
+    ('LostSnapshot', 'PairSum', 'TwinMaximum', 'values.Add(p.val)', 'values.Add(0)', 'skipped'),
+    ('WrongField', 'PairSum', 'TwinMaximum', '"next", "val"', '"next", "next"', 'skipped'),
+    ('RepeatedRoot', 'LeafSimilar', 'LeafOrder', 'Leaves(root2)', 'Leaves(root1)', 'skipped'),
+    ('RepeatedInput', 'LeafSimilar', 'LeafOrder', 'TreeWithLeaves<TreeNode>(b,', 'TreeWithLeaves<TreeNode>(a,', 'skipped'),
+    ('SortOriginal', 'SuccessfulPairs', 'EveryBoundary', 'Array.Sort(sorted)', 'Array.Sort(potions)', 'skipped'),
+    ('LostSort', 'SuccessfulPairs', 'EveryBoundary', 'Array.Sort(sorted);', '', 'skipped'),
+    ('WrongThreshold', 'SuccessfulPairs', 'EveryBoundary', 'CountAll(spells, sorted, success', 'CountAll(spells, sorted, 1L', 'skipped'),
+    ('WrongColumn', 'EraseOverlap', 'FewestRemovals', 'ranges[i][1]', 'ranges[i][0]', 'skipped'),
+    ('Unpaired', 'MinimumArrows', 'MinimumShots', 'Array.Sort(ends, ranges)', 'Array.Sort(ends)', 'skipped'),
+    ('WrongSlot', 'MinimumArrows', 'MinimumShots', 'Observation<int[]>(1)', 'Observation<int[]>(0)', 'skipped'),
+    ('ReversedColumns', 'MinimumArrows', 'MinimumShots', 'Scan(starts, ends', 'Scan(ends, starts', 'skipped'),
     ('Score', 'MaxScore', 'BestSelection'),
     ('SumInstead', 'MaxScore', 'BestSelection', 'Math.Max(best, sum * threshold)', 'Math.Max(best, sum + threshold)', 'refuted'),
     ('WrongOrderKey', 'MaxScore', 'BestSelection', 'Sort(weights, values)', 'Sort(values, weights)', 'skipped'),
@@ -87,7 +105,7 @@ with tempfile.TemporaryDirectory() as tmp:
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <DefineConstants>$(DefineConstants);PROOF</DefineConstants>
+    <DefineConstants>$(DefineConstants);PROOF;CONTRACTS_FULL</DefineConstants>
   </PropertyGroup>
 </Project>""")
     expected = {}
@@ -100,6 +118,10 @@ with tempfile.TemporaryDirectory() as tmp:
             if text.count(old) != 1:
                 sys.exit(f'Expected one occurrence of {old!r} in {project}')
             text = text.replace(old, new)
+        # A single pair suffices to refute a constant zero consumer.
+        # Keep the unmodified ChainCaller check on the full domain.
+        if name == 'LostMaximum':
+            text = text.replace('values.Length <= 100000', 'values.Length == 2')
         for width in (32, 64):
             expected[name, width] = verdict
         # The examples can also have independent helper specs. Run only

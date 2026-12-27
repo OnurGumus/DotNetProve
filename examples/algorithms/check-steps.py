@@ -1,4 +1,4 @@
-"""Check that 18 LeetCode examples reject specific faults.
+"""Check that 23 LeetCode examples reject specific faults.
 
 Run check.py on the originals first. Each substitution touches Solution only.
 C# and F# share a substitution unless the final two strings specify an F# edit.
@@ -40,6 +40,13 @@ faults = [
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('PairSum', 'TwinMaximum', 'Maximum(Snapshot(head))', 'Maximum(Snapshot(head)) + 1',
+     'Maximum(Solution.Snapshot(head))', 'Maximum(Solution.Snapshot(head)) + 1'),
+    ('LeafSimilar', 'LeafOrder', 'Leaves(root2)', 'Leaves(root1)'),
+    ('SuccessfulPairs', 'EveryBoundary', 'Array.Sort(sorted)', 'Array.Sort(spells)',
+     'Array.Sort<int>(sorted)', 'Array.Sort<int>(spells)'),
+    ('EraseOverlap', 'FewestRemovals', 'ranges[i][1]', 'ranges[i][0]'),
+    ('MinimumArrows', 'MinimumShots', 'Scan(starts, ends', 'Scan(ends, starts'),
     ('MaxScore', 'BestSelection', 'values[i], values[i]', 'values[i], weights[i]'),
     ('TotalCost', 'HiringTotal', 'right.Enqueue(hi', 'right.Enqueue(lo'),
     ('SearchSuggestions', 'EveryPrefix', 'row.Add(products[j])', 'row.Add(products[left])'),

@@ -5,6 +5,7 @@ open System
 /// LeetCode 2300. Sort the potions once and find each qualifying suffix.
 type Solution() =
     /// The first success and its predecessor delimit the qualifying suffix.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Count(potions: int[], spell: int, success: int64) =
         let mutable lo = 0
         let mutable hi = potions.Length
@@ -21,8 +22,10 @@ type Solution() =
         potions.Length - lo
 
 #if PROOF
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal CountAll(spells: int[], potions: int[], success: int64, j: int) =
 #else
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal CountAll(spells: int[], potions: int[], success: int64) =
 #endif
         let result = Array.zeroCreate<int> spells.Length
@@ -43,9 +46,10 @@ type Solution() =
 
     /// Sorting a copy preserves the original spell order even for aliased inputs.
     member _.SuccessfulPairs(spells: int[], potions: int[], success: int64) =
-        let sorted = Array.sort potions
+        let sorted = potions.Clone() :?> int[]
+        Array.Sort<int>(sorted)
+        Solution.CountAll(spells, sorted, success
 #if PROOF
-        Solution.CountAll(spells, sorted, success, 0)
-#else
-        Solution.CountAll(spells, sorted, success)
+            , Prove.Observation<int>(0)
 #endif
+        )

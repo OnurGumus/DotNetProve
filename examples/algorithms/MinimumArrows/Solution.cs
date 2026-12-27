@@ -9,14 +9,16 @@ public class Solution
     /// <summary>Compare endpoints directly so extreme coordinates cannot overflow a subtraction.</summary>
     public int FindMinArrowShots(int[][] ranges)
     {
-        Array.Sort(ranges, (a, b) => a[1].CompareTo(b[1]));
-        var starts = Array.ConvertAll(ranges, r => r[0]);
-        var ends = Array.ConvertAll(ranges, r => r[1]);
+        var ends = new int[ranges.Length];
+        for (int i = 0; i < ranges.Length; i++) ends[i] = ranges[i][1];
+        Array.Sort(ends, ranges);
+        var starts = new int[ranges.Length];
+        for (int i = 0; i < ranges.Length; i++) starts[i] = ranges[i][0];
+        return Scan(starts, ends
 #if PROOF
-        return Scan(starts, ends, new int[starts.Length], new int[starts.Length]);
-#else
-        return Scan(starts, ends);
+            , Prove.Observation<int[]>(0), Prove.Observation<int[]>(1), Prove.Observation<int>(2)
 #endif
+        );
     }
 
 #if PROOF

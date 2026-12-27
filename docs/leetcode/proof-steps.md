@@ -132,9 +132,9 @@ Label the nodes A through E. After the first two edits A points to C and B point
 
 For `[5, 4, 2, 1]`, the two sums are 6 and 6. The reflected index `n - 1 - i` pairs the two halves without overlap. A prefix invariant identifies every entry of the sums array. The specification checks both an upper bound on all pairs and the existence of a pair reaching it. The test oracle zips the values with their reverse.
 
-`PairSum` calls `Maximum(Snapshot(head))`. The two checks cover the two helpers separately. `SnapshotInOrder` proves that the copy contains exactly one value per node, in order, for an acyclic chain of up to 100,000 nodes. It allows any signed integer payload and assumes successful list growth and array allocation.
+`PairSum` calls `Maximum(Snapshot(head))`. `SnapshotInOrder` proves that the copy contains exactly one value per node, in order, for an acyclic chain of up to 100,000 nodes. It allows any signed integer payload and assumes successful list growth and array allocation.
 
-On the problem inputs, the snapshot therefore has even length from 2 through 100,000 and values from 1 through 100,000. `TwinMaximum` proves that the returned maximum is attained and bounds every reflected pair sum. The runtime tests exercise the public composition.
+On the problem inputs, the snapshot therefore has even length from 2 through 100,000 and values from 1 through 100,000. `TwinMaximum` proves that the returned maximum is attained and bounds every reflected pair sum. Its [projection](../reference/arrays-and-spans.md#checked-projections) checks that the public method copies the given chain in order, passes that snapshot to the calculation and returns its result.
 
 ## Binary trees
 
@@ -154,7 +154,7 @@ A single internal node inserted above a leaf can change the shape without changi
 
 `LeavesLeftToRight` checks the stack traversal on trees with up to 200 nodes. The stack represents the leaf sequences still to emit, from top to bottom. Popping a leaf emits its value once. Popping an internal node replaces its sequence with the left and right sequences in that order. The total number of unvisited nodes drops by one.
 
-`LeafOrder` checks the equality comparison on any two arrays of at most 200 elements. The two proofs cover the helpers separately. The public method applies the comparison to the two traversals. Swapping the pushes reverses two distinct leaves under the same parent.
+`LeafOrder` follows the public method through both traversals. It checks which root supplies each sequence and verifies the actual comparison for every pair of leaf sequences with at most 200 entries each. Swapping the pushes reverses two distinct leaves under the same parent.
 
 ### Count Good Nodes in Binary Tree
 
@@ -332,7 +332,7 @@ With a spell of 3, potions [1, 2, 2, 4] and a target of 6, the first successful 
 
 `IncreasingProducts` proves that multiplying by a positive spell preserves potion order without overflow. Together with ascending order, the two boundary checks therefore classify every potion, even for an empty or full suffix.
 
-The public wrappers rely on the framework contract that sorting a copy returns an ascending permutation. That preserves multiplicity and keeps the spell array unchanged even if both arguments are the same array. The proof checks the helper on the separate array. The wrapper and framework sort are exercised by the runtime tests.
+`EveryBoundary` checks that the public method clones the potions, sorts the clone and passes it to the loop with the original spells and threshold. The two arrays at the loop are distinct even when the caller passes the same array twice. The framework sorting contract supplies ascending order and preserves duplicates.
 
 ### Find Peak Element
 
@@ -502,7 +502,7 @@ After choosing [1, 2], the interval [2, 3] still fits. Replacing a chosen interv
 
 The first interval of each group ends at the group point. The first interval of the next group begins at or beyond that point. Keeping these first intervals attains the bound, and the method subtracts their count from the number of intervals. `EarlierFinish` also checks the local exchange rule.
 
-The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The group and point arrays exist only in proof builds.
+The prover checks that the public method copies column one, sorts the rows by those ends, then reads column zero from the reordered rows and passes both columns to the scan. The framework contract for `Array.Sort(ends, ranges)` keeps each key with its row, including ties. The two columns use linear extra space. Only the proof build records the groups and points.
 
 ### Minimum Number of Arrows to Burst Balloons
 
@@ -514,7 +514,7 @@ The closed intervals [1, 2] and [2, 3] share a shot at 2. Move a shot hitting th
 
 The first balloon of each group ends at the shot. Each later group starts strictly beyond the preceding shot, so those first balloons are pairwise disjoint. Every solution needs at least that many shots. `RightmostShot` also checks the local exchange rule.
 
-The public wrapper sorts by end and copies the two columns into separate arrays. This uses linear extra space. The proof assumes the framework sort and column projections preserve pairs and multiplicities. Runtime tests exercise that wrapper. The group and point arrays exist only in proof builds.
+The prover checks that the public method copies column one, sorts the rows by those ends, then reads column zero from the reordered rows and passes both columns to the scan. The framework contract for `Array.Sort(ends, ranges)` keeps each key with its row, including ties. The two columns use linear extra space. Only the proof build records the groups and points.
 
 ## Monotonic stacks
 

@@ -15,6 +15,7 @@ type TreeNode =
 /// LeetCode 872. Ignore internal nodes and compare the leaves in traversal order.
 type Solution() =
     /// Equal sequences agree at every position and have equal lengths.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Same(a: int[], b: int[]) =
         if a.Length <> b.Length then false
         else
@@ -29,6 +30,7 @@ type Solution() =
             i = a.Length
 
     /// The left child goes on top so its whole subtree is visited first.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Leaves(root: TreeNode) =
         let output = ResizeArray<int>()
         let work = Stack<TreeNode>()
@@ -41,5 +43,6 @@ type Solution() =
             if not (obj.ReferenceEquals(node.left, null)) then work.Push(node.left)
         output.ToArray()
 
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     member _.LeafSimilar(root1: TreeNode, root2: TreeNode) =
         Solution.Same(Solution.Leaves(root1), Solution.Leaves(root2))

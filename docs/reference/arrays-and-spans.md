@@ -13,6 +13,7 @@ write a rule about an array, start with
 | Minimum, maximum, average and counts | [Empty inputs](#empty-inputs) |
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
+| Following a public method through a copy or sort | [Checked projections](#checked-projections) |
 | Selecting scores, workers or matching products | [Ordered selection](#ordered-selection) |
 | Ordered survivors after neighboring pairs collide | [Adjacent collisions](#adjacent-collisions) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
@@ -325,6 +326,57 @@ The prover checks the helpers on arbitrary legal pairs and validates
 the compiled scan, including the retry branch and the final copy.
 It assumes standard list semantics and sufficient memory. A different
 stack representation or an unsupported helper can leave the check open.
+
+## Checked projections
+
+A projection describes an input by the arrays a public method prepares.
+For example, [Maximum Twin Sum](../../examples/algorithms/PairSum/Proof.cs)
+uses the values of a finite acyclic list in head-to-tail order.
+
+```csharp
+[ProofProjection]
+static int FromChain(int[] values) =>
+    new Solution().PairSum(Prove.ChainWithValues<ListNode>(values, "next", "val"));
+```
+
+Call the adapter directly from a separate Boolean `[Prove]` spec. In this
+example the spec bounds the length and each value, calls `FromChain(values)`
+and checks that the result bounds all reflected sums and equals one of them.
+The prover reads the compiled adapter and public method, checks that the
+snapshot emits each node value in order, then interprets the actual static
+calculation on the symbolic array. Returning a different calculation
+changes what the prover checks.
+
+The supported forms all use a fresh stateless receiver in the spec assembly.
+The wrapper must return the static calculation directly.
+
+| Input described by the adapter | What the prover checks before the calculation |
+| --- | --- |
+| `ChainWithValues<T>(values, next, field)` | An acyclic chain copied into an integer array in order. |
+| Two calls to `TreeWithLeaves<T>(values, left, right, field)` | Each tree supplies its own left-to-right leaf sequence using the stack traversal. |
+| `BeforeSort(sorted, index)` as the second argument after the spells | The method clones that input, sorts the clone and forwards the original spells and threshold. |
+| `RowsByEnd(starts, ends, points, groups, index)` | For rows with two integer entries, the method copies column one, calls `Array.Sort(ends, rows)`, then copies column zero and forwards the aligned columns. |
+
+Give the spec a domain covering every possible prepared array. For
+example, the sorted clone is distinct from the spells even if the original
+arguments alias. Paired sorting preserves row multiplicity and allows any
+order among equal keys. The sort cases rely on the framework contract for
+ascending order and the corresponding permutation. As with the standalone
+copy checks, assume sufficient memory for the inputs and copies.
+
+The last arguments in the sort markers let a proof observe an arbitrary
+index or record a certificate. In the proof build only, append
+`Prove.Observation<int>(0)` to the calculation call for the index in
+[Successful Pairs](../../examples/algorithms/SuccessfulPairs/Solution.cs).
+For [intervals](../../examples/algorithms/MinimumArrows/Solution.cs), slots
+0 and 1 are integer arrays for points and groups, and slot 2 is the index.
+The reader checks the slot order and types. These markers throw at runtime.
+Keep them out of Release and keep the public signature unchanged.
+
+Use optimized builds with `PROOF` and `CONTRACTS_FULL`. In F#, preserve the
+[adapter and helper calls](../../examples/algorithms/LeafSimilar/Proof.fs)
+with `MethodImplOptions.NoInlining`. An unrecognized copy, extra operation
+or argument mismatch leaves the projection unresolved.
 
 ## Ordered selection
 

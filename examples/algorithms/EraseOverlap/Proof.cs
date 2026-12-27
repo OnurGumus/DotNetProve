@@ -3,6 +3,10 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
+    [ProofProjection]
+    static int FromIntervals(int[] starts, int[] ends, int[] points, int[] groups, int j) =>
+        new Solution().EraseOverlapIntervals(Prove.RowsByEnd(starts, ends, points, groups, j));
+
     /// <summary>Replacing a retained interval by an earlier finish preserves every possible next choice.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool EarlierFinish(int start, int early, int late)
@@ -24,7 +28,7 @@ static class Proof
         Prove.Assume(0 <= j && j < n);
         var points = new int[n];
         var groups = new int[n];
-        int result = Solution.Scan(starts, ends, points, groups, j);
+        int result = FromIntervals(starts, ends, points, groups, j);
         int count = groups[n - 1];
         return 1 <= count && count <= n && result == starts.Length - count &&
             points[0] == ends[0] && groups[0] == 1 &&

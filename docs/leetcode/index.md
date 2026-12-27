@@ -117,8 +117,7 @@ walkthrough for the part of the problem they cover.
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** means the prover checks individual steps and the walkthrough
   supplies the argument connecting them. No study plan entry currently uses
-  this label. See the [study plan](study-plan.md) for the five proved
-  examples whose public wrappers still need inspection.
+  this label.
 - **Exhaustive** adds a separate oracle over every legal input to the
   machine-checked steps. See [Combination Sum III](proof-steps.md#combination-sum-iii).
   This verifies the public output on the host runtime.

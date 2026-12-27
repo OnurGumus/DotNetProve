@@ -23,13 +23,17 @@ public class Solution
     /// <summary>Keep the spell order. Products can exceed the signed 32-bit range.</summary>
     public int[] SuccessfulPairs(int[] spells, int[] potions, long success)
     {
-        potions = (int[])potions.Clone();
-        Array.Sort(potions);
-        return CountAll(spells, potions, success);
+        var sorted = (int[])potions.Clone();
+        Array.Sort(sorted);
+        return CountAll(spells, sorted, success
+#if PROOF
+            , Prove.Observation<int>(0)
+#endif
+        );
     }
 
 #if PROOF
-    internal static int[] CountAll(int[] spells, int[] potions, long success, int j = 0)
+    internal static int[] CountAll(int[] spells, int[] potions, long success, int j)
 #else
     internal static int[] CountAll(int[] spells, int[] potions, long success)
 #endif

@@ -102,8 +102,8 @@ sealed partial class Proof
                 if (failed) return;
             }
             example = null;
-            proof._bodyPaths.Add(Cond.True);
-            var arbitrary = S.Fresh("node_value", 32);
+            if (!Projection) proof._bodyPaths.Add(Cond.True);
+            var arbitrary = S.Fresh($"node_value{proof._results++}", 32);
             Step(Nil, arbitrary);
             if (limit > 1) Step(Id(2), arbitrary);
         }

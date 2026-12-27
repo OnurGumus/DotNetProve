@@ -16,6 +16,10 @@ type ImpureAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
+/// <summary>Check how a public wrapper prepares the symbolic arrays supplied to its consumer.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ProofProjectionAttribute() = inherit Attribute()
+
 /// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type DecisionTableAttribute() = inherit Attribute()
@@ -203,6 +207,31 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Nodes<'T when 'T : not struct>(head: 'T) : seq<'T> =
         raise (NotSupportedException("Proof marker for Nodes"))
+
+    /// <summary>An acyclic chain with these values from head to tail. Use only in a ProofProjection method.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ChainWithValues<'T when 'T : not struct>(values: int[], next: string, field: string) : 'T =
+        raise (NotSupportedException("Proof marker for ChainWithValues"))
+
+    /// <summary>A binary tree with these leaf values in left-to-right order. Use only in a ProofProjection method.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeWithLeaves<'T when 'T : not struct>(values: int[], left: string, right: string, field: string) : 'T =
+        raise (NotSupportedException("Proof marker for TreeWithLeaves"))
+
+    /// <summary>Read a proof-only argument supplied after the projected arrays, in zero-based order.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Observation<'T>(slot: int) : 'T =
+        raise (NotSupportedException("Proof marker for Observation"))
+
+    /// <summary>Any input whose ascending copy has these values, including repeated entries. Use only in a ProofProjection method.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member BeforeSort(sorted: int[], index: int) : int[] =
+        raise (NotSupportedException("Proof marker for BeforeSort"))
+
+    /// <summary>Any ordering of two-column rows represented by the aligned arrays in ascending end order. Use only in a ProofProjection method.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member RowsByEnd(starts: int[], ends: int[], points: int[], groups: int[], index: int) : int[][] =
+        raise (NotSupportedException("Proof marker for RowsByEnd"))
 
     /// <summary>Compare the array with the signed integer field of every node in traversal order.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

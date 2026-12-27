@@ -5,11 +5,14 @@ open System
 /// LeetCode 452. Shoot the right endpoint of the earliest ending balloon still intact.
 type Solution() =
     /// An endpoint hit counts. Shoot again only beyond the previous arrow.
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Misses(start: int, finish: int) = start > finish
 
 #if PROOF
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Scan(starts: int[], ends: int[], points: int[], groups: int[], j: int) =
 #else
+    [<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
     static member internal Scan(starts: int[], ends: int[]) =
 #endif
         let mutable finish = ends[0]
@@ -43,11 +46,19 @@ type Solution() =
 
     /// Sorting by the right endpoint makes the next decision depend on just one coordinate.
     member _.FindMinArrowShots(ranges: int[][]) =
-        Array.sortInPlaceBy (fun (r: int[]) -> r[1]) ranges
-        let starts = Array.map (fun (r: int[]) -> r[0]) ranges
-        let ends = Array.map (fun (r: int[]) -> r[1]) ranges
+        let ends = Array.zeroCreate<int> ranges.Length
+        let mutable i = 0
+        while i < ranges.Length do
+            ends[i] <- ranges[i][1]
+            i <- i + 1
+        Array.Sort<int, int[]>(ends, ranges)
+        let starts = Array.zeroCreate<int> ranges.Length
+        let mutable k = 0
+        while k < ranges.Length do
+            starts[k] <- ranges[k][0]
+            k <- k + 1
+        Solution.Scan(starts, ends
 #if PROOF
-        Solution.Scan(starts, ends, Array.zeroCreate starts.Length, Array.zeroCreate starts.Length, 0)
-#else
-        Solution.Scan(starts, ends)
+            , Prove.Observation<int[]>(0), Prove.Observation<int[]>(1), Prove.Observation<int>(2)
 #endif
+        )

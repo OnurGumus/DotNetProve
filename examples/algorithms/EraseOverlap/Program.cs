@@ -17,4 +17,10 @@ for (int trial = 0; trial < 1200; trial++)
     if (new Solution().EraseOverlapIntervals(ranges) != best) throw new Exception();
 }
 if (new Solution().EraseOverlapIntervals([[int.MinValue, 0],[0, int.MaxValue]]) != 0) throw new Exception();
+int[] repeated = [5, 8];
+int[][] tied = [repeated, [1, 4], repeated, [3, 4]];
+if (new Solution().EraseOverlapIntervals(tied) != 2 ||
+    !tied.Select(r => r[1]).SequenceEqual(new[] { 4, 4, 8, 8 }) ||
+    tied.Count(row => ReferenceEquals(row, repeated)) != 2)
+    throw new Exception("tied ends or repeated row");
 Console.WriteLine("Non-overlapping Intervals passed.");

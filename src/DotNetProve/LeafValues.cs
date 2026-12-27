@@ -64,7 +64,7 @@ sealed partial class Proof
                 }
             }
 
-            var value = S.Fresh("leaf_value", 32);
+            var value = S.Fresh($"leaf_value{proof._results++}", 32);
             for (int mask = 0; mask < 4; mask++)
             {
                 var left = (mask & 1) == 0 ? Nil : Id(2);
@@ -102,7 +102,7 @@ sealed partial class Proof
                     }
                 }
             }
-            proof._bodyPaths.Add(Cond.True);
+            if (!Projection) proof._bodyPaths.Add(Cond.True);
         }
     }
 }

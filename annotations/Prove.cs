@@ -9,6 +9,10 @@ using System.Threading.Tasks;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
+/// <summary>Check how a public wrapper prepares the symbolic arrays supplied to its consumer.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class ProofProjectionAttribute : Attribute;
+
 /// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class DecisionTableAttribute : Attribute;
@@ -344,6 +348,26 @@ static class Prove
     /// <summary>Snapshot the node identities along the link selected by Acyclic.</summary>
     public static System.Collections.Generic.IEnumerable<T> Nodes<T>(T? head) where T : class =>
         throw new NotSupportedException("Proof marker for node identities");
+
+    /// <summary>An acyclic chain with these values from head to tail. Use only in a ProofProjection method.</summary>
+    public static T ChainWithValues<T>(int[] values, string next, string field) where T : class =>
+        throw new NotSupportedException("Proof marker for ChainWithValues");
+
+    /// <summary>A binary tree with these leaf values in left-to-right order. Use only in a ProofProjection method.</summary>
+    public static T TreeWithLeaves<T>(int[] values, string left, string right, string field) where T : class =>
+        throw new NotSupportedException("Proof marker for TreeWithLeaves");
+
+    /// <summary>Read a proof-only argument supplied after the projected arrays, in zero-based order.</summary>
+    public static T Observation<T>(int slot) =>
+        throw new NotSupportedException("Proof marker for Observation");
+
+    /// <summary>Any input whose ascending copy has these values, including repeated entries. Use only in a ProofProjection method.</summary>
+    public static int[] BeforeSort(int[] sorted, int index) =>
+        throw new NotSupportedException("Proof marker for BeforeSort");
+
+    /// <summary>Any ordering of two-column rows represented by the aligned arrays in ascending end order. Use only in a ProofProjection method.</summary>
+    public static int[][] RowsByEnd(int[] starts, int[] ends, int[] points, int[] groups, int index) =>
+        throw new NotSupportedException("Proof marker for RowsByEnd");
 
     /// <summary>Compare the array with the signed integer field of every node in traversal order.</summary>
     public static bool SameValues<T>(T? head, string field, int[] values) where T : class =>

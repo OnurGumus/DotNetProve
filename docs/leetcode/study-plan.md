@@ -11,13 +11,11 @@ checks the named steps and an independent runtime oracle checks every
 legal input in the finite domain. These two have no automated end-to-end
 proof of the public method.
 
-For [Maximum Twin Sum](proof-steps.md#maximum-twin-sum-of-a-linked-list)
-and [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees), the checks
-cover the two helpers separately. In [Successful Pairs](proof-steps.md#successful-pairs-of-spells-and-potions)
-and [both interval problems](proof-steps.md#intervals), the scan proofs
-rely on the framework sort and the documented input preparation. For
-these five, the walkthrough connects the checked parts by inspection
-and the runtime tests cover the public wrappers.
+Five problems use [checked projections](../reference/arrays-and-spans.md#checked-projections).
+For Maximum Twin Sum and Leaf-Similar Trees, the prover follows the public
+method through the node copies and into the array calculation. For Successful
+Pairs and both interval problems, it checks how the method prepares and
+passes the sorted data. These three rely on the framework sorting contract.
 
 ## Array / String
 

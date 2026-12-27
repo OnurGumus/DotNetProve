@@ -10509,6 +10509,8 @@ sealed partial class Proof
         bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool splitVoid = false)
         {
             List<Return> crets;
+            if (callee.Def is { } adapter && adapter.M.HasAttribute(adapter.H, "ProofProjectionAttribute"))
+                callee = ProjectionConsumer(callee, cargs, st, f, pc);
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
             if (world.Templates.Contains(callee.Def))
                 throw new Unsupported($"a call to the contract template {Short(callee.Key)}");

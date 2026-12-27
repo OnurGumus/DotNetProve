@@ -16,4 +16,10 @@ for (int trial = 0; trial < 1200; trial++)
     if (new Solution().FindMinArrowShots(ranges) != best) throw new Exception();
 }
 if (new Solution().FindMinArrowShots([[int.MinValue, 0],[0, int.MaxValue]]) != 1) throw new Exception();
+int[] repeated = [5, 8];
+int[][] tied = [repeated, [1, 4], repeated, [3, 4]];
+if (new Solution().FindMinArrowShots(tied) != 2 ||
+    !tied.Select(r => r[1]).SequenceEqual(new[] { 4, 4, 8, 8 }) ||
+    tied.Count(row => ReferenceEquals(row, repeated)) != 2)
+    throw new Exception("tied ends or repeated row");
 Console.WriteLine("Minimum Number of Arrows to Burst Balloons passed.");

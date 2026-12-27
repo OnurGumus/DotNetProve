@@ -10,4 +10,8 @@ for (int i = 0; i < 1000; i++)
 int[] shared = [3, 1, 2];
 if (!new Solution().SuccessfulPairs(shared, shared, 4).SequenceEqual(new[] { 2, 0, 2 }))
     throw new Exception("Sorting changed the spell order.");
+int[] duplicate = [3, 2, 1, 2];
+if (!new Solution().SuccessfulPairs([3, 1, 6], duplicate, 6).SequenceEqual(new[] { 3, 0, 4 }) ||
+    !duplicate.SequenceEqual(new[] { 3, 2, 1, 2 }))
+    throw new Exception("duplicate threshold or sorted caller input");
 Console.WriteLine("Successful Pairs of Spells and Potions passed.");

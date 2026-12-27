@@ -2,6 +2,10 @@ module LeetCode.MinimumArrows.Proof
 
 open System.Diagnostics.Contracts
 
+[<ProofProjection; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private FromIntervals (starts: int[], ends: int[], points: int[], groups: int[], j: int) =
+    Solution().FindMinArrowShots(Prove.RowsByEnd(starts, ends, points, groups, j))
+
 /// Moving a shot right to the earliest end preserves each later balloon that the original shot hit.
 [<Prove; NoThrow; NoOverflow>]
 let RightmostShot (start: int) (early: int) (late: int) (point: int) =
@@ -21,7 +25,7 @@ let MinimumShots (starts: int[]) (ends: int[]) (j: int) =
     Prove.Assume(0 <= j && j < n)
     let points = Array.zeroCreate<int> n
     let groups = Array.zeroCreate<int> n
-    let result = Solution.Scan(starts, ends, points, groups, j)
+    let result = FromIntervals(starts, ends, points, groups, j)
     let count = groups[n - 1]
     1 <= count && count <= n && result = count &&
         points[0] = ends[0] && groups[0] = 1 &&

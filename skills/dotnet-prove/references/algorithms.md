@@ -321,13 +321,25 @@ For ordinal product suggestions use `ProductSearch` and `PrefixSuggestions`.
 Check the rows after a prefix stops matching and preserve the original
 products for runtime comparisons because the solution sorts in place.
 
+## Checked projections
+
+For [public methods that prepare arrays](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#checked-projections),
+call a static `[ProofProjection]` adapter directly from a Boolean spec.
+Use `ChainWithValues` for a chain snapshot, `TreeWithLeaves` for two
+leaf sequences, `BeforeSort` for a sorted clone or `RowsByEnd` for paired
+interval columns. Keep the actual wrapper call in the adapter. Preserve
+method boundaries in optimized F# with `MethodImplOptions.NoInlining`.
+State the domain of the prepared arrays, justify each assumption from the
+original inputs and report the framework sorting contract where used.
+A skip leaves the connection to the public method open.
+
 ## Linked lists
 
 For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),
 assume `Acyclic` and a justified bound on `Prove.Nodes(head).LongCount()`.
 Use `Prove.SameValues(head, nameof(Node.Data), Copy(head))` to check
-the traversal order, duplicates and length. Verify any computation on
-the copied array separately and check how the caller connects the two.
+the traversal order, duplicates and length. To check the public method
+through the copy and the array calculation, use a checked projection.
 
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
 use `Prove.Assume(Prove.Acyclic(head, nameof(Node.Next)))` only for a justified

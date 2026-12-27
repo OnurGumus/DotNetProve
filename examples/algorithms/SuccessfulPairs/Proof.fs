@@ -1,5 +1,9 @@
 module LeetCode.SuccessfulPairs.Proof
 
+[<ProofProjection; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private FromPotions (spells: int[], sorted: int[], success: int64, j: int) =
+    Solution().SuccessfulPairs(spells, Prove.BeforeSort(sorted, j), success)
+
 /// The returned boundary has a failure just before it and a success at it whenever those positions exist.
 [<Prove; NoThrow; NoOverflow>]
 let SuffixBoundary (a: int[]) (spell: int) (success: int64) =
@@ -12,12 +16,14 @@ let SuffixBoundary (a: int[]) (spell: int) (success: int64) =
 
 [<Prove; NoThrow; NoOverflow>]
 let EveryBoundary (spells: int[]) (potions: int[]) (success: int64) (j: int) =
+    Prove.Modifies(spells, 0, 0)
+    Prove.Modifies(potions, 0, 0)
     Prove.Assume(1 <= spells.Length && spells.Length <= 100000)
     Prove.Assume(1 <= potions.Length && potions.Length <= 100000)
     Prove.Assume(not (obj.ReferenceEquals(spells, potions)))
     Prove.Assume(1L <= success && success <= 10000000000L)
     Prove.Assume(0 <= j && j < spells.Length)
-    let result = Solution.CountAll(spells, potions, success, j)
+    let result = FromPotions(spells, potions, success, j)
     if result.Length <> spells.Length then false
     else
         let start = potions.Length - result[j]

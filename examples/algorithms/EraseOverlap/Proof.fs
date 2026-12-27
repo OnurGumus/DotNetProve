@@ -2,6 +2,10 @@ module LeetCode.EraseOverlap.Proof
 
 open System.Diagnostics.Contracts
 
+[<ProofProjection; System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let private FromIntervals (starts: int[], ends: int[], points: int[], groups: int[], j: int) =
+    Solution().EraseOverlapIntervals(Prove.RowsByEnd(starts, ends, points, groups, j))
+
 /// Replacing a retained interval by an earlier finish preserves every possible next choice.
 [<Prove; NoThrow; NoOverflow>]
 let EarlierFinish (start: int) (early: int) (late: int) =
@@ -20,7 +24,7 @@ let FewestRemovals (starts: int[]) (ends: int[]) (j: int) =
     Prove.Assume(0 <= j && j < n)
     let points = Array.zeroCreate<int> n
     let groups = Array.zeroCreate<int> n
-    let result = Solution.Scan(starts, ends, points, groups, j)
+    let result = FromIntervals(starts, ends, points, groups, j)
     let count = groups[n - 1]
     1 <= count && count <= n && result = starts.Length - count &&
         points[0] = ends[0] && groups[0] = 1 &&
