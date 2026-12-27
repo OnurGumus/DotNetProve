@@ -11602,6 +11602,24 @@ sealed partial class Proof
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
                 CheckContractName(callee, method, pc);
+                if (code == ILOpCode.Call && ReadChainCopy(callee, f, r) is { } copy)
+                {
+                    var source = Pop();
+                    if (!NotNull(source, "reads the length")) return;
+                    var snapshot = CopyChain(copy, source, st, f, pc);
+                    if (copy.Reader.HasThis)
+                    {
+                        var receiver = Pop();
+                        if (Smt.NullOf(receiver).K != false || receiver.Ref is not { } at || at.Mem == EmptyRegion())
+                            throw new Unsupported("a possibly null chain reader");
+                    }
+                    Push(snapshot);
+                    r.Offset = copy.End;
+                    if (copy.Continuation is not int consumer) { Next(); return; }
+                    target = MetadataTokens.EntityHandle(consumer);
+                    callee = world.Resolve(m, target);
+                    CheckContractName(callee, method, pc);
+                }
                 if (InvariantNumber(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;

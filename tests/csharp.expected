@@ -287,6 +287,10 @@ ok   CatchAfterInvariant (nint 64): proved (with the contracts of ProtectedBalan
 ok   WrongCatchAfterInvariant (nint 64): fails, as it must: returns false at ProtectedBalance::WrongCatchAfterInvariant when balance = { Value = 0 }
 ok   .ctor (nint 64): proved
 ok   Namesake (nint 64): proved
+ok   FreshChainCopy (nint 64): proved
+ok   LastChainItem (nint 64): proved
+ok   StalledChainCopy (nint 64): skipped, as it must: cannot establish the ordered chain copy invariant
+ok   DuplicateChainCopy (nint 64): skipped, as it must: multiple appends in a chain copy iteration
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved
 ok   ReverseIndex (nint 64): proved

@@ -144,6 +144,27 @@ The prover can skip a valid implementation if it can't establish the segment
 boundaries it inferred. A skipped induction check doesn't mean that some
 execution fails.
 
+### Copying chain values
+
+A spec can call `Read(Build(values))` directly for a nonempty `int[]` on
+32- and 64-bit targets. The static builder starts with null and prepends
+`new Node(values[i], head)` while counting down from the last index to zero.
+The constructor must store the integer and the successor unchanged in
+instance fields. Keep the builder, node and reader in the same assembly.
+
+The reader starts with an empty `List<int>` (F# `ResizeArray<int>`) and a
+cursor at the head. The verifier checks the compiled guard and loop body
+for an arbitrary prefix. Each iteration must append the next input value
+once and advance the cursor. The reader returns `ToArray()` or passes it
+directly to a static helper whose result it returns. The helper goes through
+normal verification. See the [examples and negative cases](../../tests/csharp/ChainCopies.cs).
+
+The check requires enough address space for the growing buffer and its
+copy. A possibly empty array is unsupported because the runtime can share
+empty results. Use this representation only for finite chains whose
+behavior depends on the sequence of values. It does not check cycles,
+external aliases or preservation of node identities.
+
 ### Read-only walks with possible cycles
 
 This is for using [`Acyclic` as a Boolean answer](../topics/linked-lists.md#detecting-cycles-in-linked-lists).

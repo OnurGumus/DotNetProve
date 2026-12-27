@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**51 proved · 22 composed · 2 exhaustive · 75 paired solutions**
+**52 proved · 21 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -85,7 +85,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | [Proved](proof-steps.md#delete-the-middle-node-of-a-linked-list) |
 | [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | [Proved](proof-steps.md#odd-even-linked-list) |
 | [206](https://leetcode.com/problems/reverse-linked-list/) | Reverse the chain using exactly the original nodes | [Proved](reverse-linked-list.md) |
-| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Composed](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
+| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Proved](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
 
 ## Binary Tree - DFS
 

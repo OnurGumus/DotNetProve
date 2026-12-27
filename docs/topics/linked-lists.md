@@ -11,6 +11,7 @@ This page shows how to write specs that follow the nodes themselves. It covers:
   [moving parts of it around](#reordering-chain-segments)
 - [reversing a prefix or keeping every other node](#short-prefixes-and-regularly-spaced-nodes)
 - [exchanging adjacent nodes and grouping by key](#adjacent-nodes-and-stable-groups)
+- [copying values in order](#copying-values-in-order)
 - [finding a node by position](#selecting-a-node-by-position), such as the middle
 - [detecting a cycle](#detecting-cycles-in-linked-lists)
 - [finding where two lists join](#shared-tails-in-linked-lists)
@@ -244,6 +245,28 @@ other node keeps its earlier link.
 
 If the induction check fails and no short list shows a bug, the claim is left
 open. See [examples and faulty variants](../../tests/csharp/NodeChains.cs).
+
+### Copying values in order
+
+Suppose a method copies values from a linked list into an array and then
+calculates a result. To check the whole method, start the spec with an
+arbitrary array of input values. Build a list by prepending the values
+from right to left. This represents every finite list in the input domain,
+even when several nodes hold the same value.
+
+In [the F# proof](../../examples/algorithms/PairSum/Proof.fs), the line
+`let best = Solution().PairSum(chain values)` calls the public method.
+
+For `[|5; 4; 2; 3|]`, the builder makes `5 → 4 → 2 → 3`. After two appends,
+the buffer holds `[5; 4]` and the cursor points to 2. The verifier checks
+the same relationship for any number of completed appends. The next step
+must copy exactly one value and advance one position. The loop must stop
+when the array is complete. Then the verifier checks the calculation on
+a fresh copy against the original input.
+
+See the [C# proof](../../examples/algorithms/PairSum/Proof.cs) and the
+[supported copy loops](../reference/linked-structures.md#copying-chain-values).
+Use a node snapshot instead when the result must preserve object identities.
 
 ### Reordering chain segments
 

@@ -367,6 +367,13 @@ domain and treat an unresolved entry check as a skip.
 
 ## Linked lists
 
+For a [chain copied into a list buffer](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#copying-values-in-order),
+build the chain in the spec by prepending each input value in reverse index
+order. Call the public reader directly on that builder and compare its result
+with the original array. This covers nonempty finite chains of integers on
+32- and 64-bit targets. Keep empty cases when allowed and report them as
+unresolved if necessary. Use node snapshots for identity claims.
+
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
 use `Prove.Assume(Prove.Acyclic(head, nameof(Node.Next)))` only for a justified
 acyclic domain. Include null. Save `var before = Prove.Nodes(head);` before

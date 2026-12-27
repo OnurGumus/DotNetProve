@@ -114,11 +114,19 @@ Label the nodes A through E. After the first two edits A points to C and B point
 
 ### Maximum Twin Sum of a Linked List
 
-[2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) · **Composed** · [C# solution](../../examples/algorithms/PairSum/Solution.cs) · [C# proof](../../examples/algorithms/PairSum/Proof.cs) · [F# solution](../../examples/algorithms/PairSum/Solution.fs) · [F# proof](../../examples/algorithms/PairSum/Proof.fs) · [Tests](../../examples/algorithms/PairSum/Program.cs)
+[2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) · **Proved** · [C# solution](../../examples/algorithms/PairSum/Solution.cs) · [C# proof](../../examples/algorithms/PairSum/Proof.cs) · [F# solution](../../examples/algorithms/PairSum/Solution.fs) · [F# proof](../../examples/algorithms/PairSum/Proof.fs) · [Tests](../../examples/algorithms/PairSum/Program.cs)
 
-For `[5, 4, 2, 1]`, the two sums are 6 and 6. The reflected index `n - 1 - i` pairs the two halves without overlap. The prover checks that each completed entry equals the sum of the corresponding reflected pair. The specification requires both an upper bound on all pairs and the existence of a pair reaching it. The test oracle zips the values with their reverse.
+For `5 → 4 → 2 → 3`, the outer pair sums to 8 and the inner pair sums to 6.
+Returning 9 would bound both sums, but no pair reaches 9. Returning 6 would
+pick a real pair, but miss the larger sum.
 
-`TwinMaximum` checks the array calculation. The traversal argument is separate. After each append, the buffer contains exactly the values of the nodes visited in order and the cursor moves to the next node. On a finite acyclic list this visits every node once. The resulting array has even length from 2 through 100,000. The tests exercise the public composition.
+**Checked by `TwinMaximum`** — The spec builds a chain from the input values
+and calls `PairSum`. Every allowed list has such a sequence, including lists
+with repeated values. The verifier [checks the copy](../topics/linked-lists.md#copying-values-in-order)
+and follows the call to `Maximum`. Each completed entry holds the sum at
+indices `i` and `n - 1 - i`. The result bounds every sum and equals at least
+one of them. The proof covers lengths 2 through 100,000 and values 1 through
+100,000. It also works for odd lengths, leaving the middle node unpaired.
 
 ## Binary trees
 
