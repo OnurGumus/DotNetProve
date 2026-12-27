@@ -38,11 +38,12 @@ Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py -
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run
-`python3 -B examples/algorithms/check-steps.py` to exercise the five composed,
-two exhaustive, four tree and six graph examples plus Asteroid Collision. The script edits temporary copies.
+`python3 -B examples/algorithms/check-steps.py` to exercise the three composed,
+two exhaustive, four tree and six graph examples plus Asteroid Collision,
+Decode String and Dota2 Senate. The script edits temporary copies.
 It requires concrete refutations of the deliberate calculation faults in
 both languages at both widths, including collision ties, ratio rounding and tied level sums.
-Eleven further changes break the supported traversal shapes. Those cases
+Thirteen further changes break the supported traversal shapes. Those cases
 must give explicit traversal skips. A missing verdict or timeout fails the run.
 
 ## F# LeetCode examples

@@ -14,8 +14,8 @@ from check import build, here, root, tool
 
 faults = [
     ('AsteroidCollision', 'FinalSurvivors', 'rock < 0', 'rock > 0'),
-    ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
-    ('Dota2Senate', 'LiveWindow', 'r < d', 'r > d'),
+    ('DecodeString', 'FullExpansion', 'Close(parent, text, times)', 'Close(text, parent, times)'),
+    ('Dota2Senate', 'WinningParty', 'r < d', 'r > d'),
     ('PathSum', 'MatchingPaths', 'counts[prefix] - 1', 'counts[prefix] + 1'),
     ('LowestCommonAncestor', 'DeepestSharedNode', 'isQ ? 2', 'isQ ? 1',
      'isQ then 2', 'isQ then 1'),
@@ -40,6 +40,8 @@ faults = [
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('Dota2Senate', 'WinningParty', 'radiant.Dequeue()', 'radiant.Peek()'),
+    ('DecodeString', 'FullExpansion', 'frames.Pop()', 'frames.Peek()'),
     ('AsteroidCollision', 'FinalSurvivors', 'RemoveAt(stack.Count - 1)', 'RemoveAt(0)'),
     ('PathSum', 'MatchingPaths', 'Visit(node.right,', 'Visit(node.left,'),
     ('LowestCommonAncestor', 'DeepestSharedNode', '(node.right, false)', '(node.left, false)'),
@@ -55,7 +57,9 @@ unsupported = [
      'grid[y][x] <- 2', 'grid[y][x] <- 1'),
 ]
 
-additional = [('AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming'),
+additional = [('Dota2Senate', 'WinningParty', "'R'", "'D'"),
+              ('DecodeString', 'FullExpansion', 'start + block.Length', 'start'),
+              ('AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming'),
               ('MaxLevelSum', 'PeakLevel', 'sum > best', 'sum >= best'),
               ('EvaluateDivision', 'PathRatios', 'comparison > 0', 'comparison >= 0')]
 

@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**68 proved · 5 composed · 2 exhaustive · 75 paired solutions**
+**70 proved · 3 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -74,14 +74,14 @@ and the runtime tests cover the public wrappers.
 | --- | --- | --- |
 | [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
 | [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Proved](proof-steps.md#asteroid-collision) |
-| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) |
+| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Proved](proof-steps.md#decode-string) |
 
 ## Queue
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Proved](proof-steps.md#number-of-recent-calls) |
-| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Composed](proof-steps.md#dota2-senate) |
+| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Proved](proof-steps.md#dota2-senate) |
 
 ## Linked List
 

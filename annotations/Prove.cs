@@ -401,6 +401,22 @@ static class Prove
     public static int MaxWindowCount(string text, int width, string characters) =>
         Max(Count(Windows(text, width), characters));
 
+    /// <summary>Valid nested decimal repetitions of lowercase text within the encoded length, positive count and output bounds.</summary>
+    public static bool EncodedText(string text, int maxLength, int maxRepeat, int maxOutput) =>
+        throw new NotSupportedException("Proof marker for EncodedText");
+
+    /// <summary>Each literal contributes itself and each k[body] contributes k copies of the recursively decoded body.</summary>
+    public static bool DecodedText(string text, string result) =>
+        throw new NotSupportedException("Proof marker for DecodedText");
+
+    /// <summary>A nonempty seating of at most maxLength characters, each R or D.</summary>
+    public static bool TwoPartySeats(string seats, int maxLength) =>
+        throw new NotSupportedException("Proof marker for TwoPartySeats");
+
+    /// <summary>Radiant or Dire under optimal play. Each turn bans one opponent and returns after the remaining live turns.</summary>
+    public static bool OptimalParty(string seats, string result) =>
+        throw new NotSupportedException("Proof marker for OptimalParty");
+
     /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
     public static bool SignedLine(int[] items, int maxLength, int maxMagnitude) =>
         throw new NotSupportedException("Proof marker for SignedLine");

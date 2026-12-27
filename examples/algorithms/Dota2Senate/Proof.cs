@@ -1,6 +1,14 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Return the party that can force a win against every legal ban.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool WinningParty(string seats)
+    {
+        Prove.Assume(Prove.TwoPartySeats(seats, 10000));
+        return Prove.OptimalParty(seats, new Solution().PredictPartyVictory(seats));
+    }
+
     /// <summary>The earliest senator keeps their seat and returns after every pending turn within the round.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool NextRound(int r, int d, int n, int pending)

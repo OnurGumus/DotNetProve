@@ -116,9 +116,9 @@ walkthrough for the part of the problem they cover.
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Decode String](proof-steps.md#decode-string)
-  checks how a block is copied. The walkthrough explains why closing nested
-  frames in stack order produces the requested text.
+  the whole algorithm. For example, [Maximum Subsequence Score](proof-steps.md#maximum-subsequence-score)
+  checks which values to keep and how to update the score. The walkthrough
+  explains why the sweep visits a threshold that attains the optimum.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

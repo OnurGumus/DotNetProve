@@ -1,5 +1,6 @@
 """Exercise public traversal queries, their domain checks and traversal diagnostics."""
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -11,6 +12,23 @@ algorithms = root / 'examples/algorithms'
 # Give every copy a distinct namespace and spec name. Keep each mutation
 # separate so failure on one edit cannot hide an unchecked second edit.
 cases = [
+    ('Senate', 'Dota2Senate', 'WinningParty'),
+    ('WrongParty', 'Dota2Senate', 'WinningParty', "'R'", "'D'", 'refuted'),
+    ('LaterActor', 'Dota2Senate', 'WinningParty', 'r < d', 'r > d', 'refuted'),
+    ('LostBan', 'Dota2Senate', 'WinningParty', 'radiant.Dequeue()', 'radiant.Peek()', 'skipped'),
+    ('WrongRound', 'Dota2Senate', 'WinningParty', 'Math.Min(r, d)', 'Math.Max(r, d)', 'skipped'),
+    ('WrongWinner', 'Dota2Senate', 'WinningParty', '"Dire"', '"Radiant"', 'skipped'),
+    ('WrongLoop', 'Dota2Senate', 'WinningParty', 'dire.Count > 0', 'dire.Count > 1', 'skipped'),
+    ('EmptySenate', 'Dota2Senate', 'WinningParty', 'seats, 10000', 'seats, 0', 'skipped'),
+    ('Expanded', 'DecodeString', 'FullExpansion'),
+    ('ReversedFrame', 'DecodeString', 'FullExpansion', 'Close(parent, text, times)', 'Close(text, parent, times)', 'refuted'),
+    ('OldOffset', 'DecodeString', 'FullExpansion', 'return start + block.Length;', 'return start;', 'refuted'),
+    ('Octal', 'DecodeString', 'FullExpansion', 'prefix * 10', 'prefix * 8', 'refuted'),
+    ('StaleFrame', 'DecodeString', 'FullExpansion', 'frames.Pop()', 'frames.Peek()', 'skipped'),
+    ('PartialCopy', 'DecodeString', 'FullExpansion', 'i < times', 'i < times - 1', 'skipped'),
+    ('NoRoom', 'DecodeString', 'FullExpansion', '30, 300, 100000', '30, 300, 0', 'skipped'),
+    ('MissingCount', 'DecodeString', 'FullExpansion', 'text, count', 'text, 1', 'skipped'),
+    ('WrongReturn', 'DecodeString', 'FullExpansion', 'return text;', 'return s;', 'skipped'),
     ('Survivors', 'AsteroidCollision', 'FinalSurvivors'),
     ('IncomingSign', 'AsteroidCollision', 'FinalSurvivors', 'rock < 0', 'rock > 0', 'refuted'),
     ('Tie', 'AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming', 'refuted'),
@@ -65,6 +83,9 @@ with tempfile.TemporaryDirectory() as tmp:
             text = text.replace(old, new)
         for width in (32, 64):
             expected[name, width] = verdict
+        # The examples can also have independent helper specs. Run only
+        # the public query in each copy, including for helper mutations.
+        text = re.sub(r'\[Prove[^\]]*\](?=\s+static bool (?!' + method + r'\())', '', text)
         text = text.replace(method + '(', name + '(')
         (folder / f'{name}.cs').write_text(f'namespace Case{name};\n{text}')
     subprocess.run(['dotnet', 'build', folder, '-c', 'Release', '-o', folder / 'out', '-v:q'], check=True)

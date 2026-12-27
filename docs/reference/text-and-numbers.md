@@ -239,6 +239,58 @@ The following limits also apply to strings built from character arrays, where re
 - Inside a quantified predicate, a branch that picks one of two strings, as in
   `i == 0 ? s : t`, is skipped.
 
+### Nested repetitions
+
+`EncodedText` accepts a nonempty string of lowercase ASCII letters and
+`k[body]` terms, with nesting and concatenation. A count is a positive
+decimal integer. `DecodedText` compares the entire result with the text
+obtained by replacing each term with that many copies of its decoded body.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool FullExpansion(string text)
+{
+    Prove.Assume(Prove.EncodedText(text, 30, 300, 100000));
+    return Prove.DecodedText(text, new Solution().DecodeString(text));
+}
+```
+
+Supply positive literal limits for the encoded length, repeat count and
+decoded length. The checker supports limits up to 100,000, 10,000 and
+100,000 respectively. It follows an indexed character scan, a stack of
+string and count pairs, and a fresh character buffer at each close.
+The supported copy uses `AsSpan`, `CopyTo` and the next unused offset.
+See [Decode String](../leetcode/proof-steps.md#decode-string).
+
+### Two-party turns
+
+`TwoPartySeats` requires a nonempty string of `R` and `D` with a positive
+literal length limit up to 10,000. A senator bans one opponent, then
+returns after the other live turns. Play stops when one party remains.
+`OptimalParty` compares the result with the winning party under optimal play,
+spelled `Radiant` or `Dire`.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool WinningParty(string seats)
+{
+    Prove.Assume(Prove.TwoPartySeats(seats, 10000));
+    return Prove.OptimalParty(seats, new Solution().PredictPartyVictory(seats));
+}
+```
+
+The checker follows the indexed partition into two integer queues, the
+first opposing turns, the next-round calculation and the winning label.
+See [Dota2 Senate](../leetcode/proof-steps.md#dota2-senate) for the
+comparison of greedy and alternative bans.
+
+Both checks require optimized C# or F# code and a direct call on a fresh
+stateless receiver. The induction rules use standard library semantics for
+strings, spans, stacks and queues and assume sufficient memory. The input
+markers describe legal inputs. They make no claim about malformed inputs.
+Changes outside the supported compiled forms can give a skip, leaving the
+public behavior unresolved.
+
 ### Literals and length limits
 
 - Two literals with the same text are one string, and `""` is `string.Empty`. CoreCLR

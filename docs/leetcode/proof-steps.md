@@ -33,7 +33,8 @@ and leave the specification alone.
 | [Kth Largest](#kth-largest-element-in-an-array) | Require strictly more than k hits to advance `low`. | Exactly k hits would move `high` to a feasible value, breaking its invariant. |
 | [Maximum Depth](#maximum-depth-of-binary-tree) | Read the left child twice. | A root with only a right child loses one level. |
 | [Asteroid Collision](#asteroid-collision) | Change the incoming sign test to `rock > 0`. | The pair `[1, -1]` survives when it should disappear. |
-| [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
+| [Decode String](#decode-string) | Pass the child first in `Close(text, parent, times)`. | `2[a]` becomes `a` instead of `aa`, even though the individual copy still works. |
+| [Dota2 Senate](#dota2-senate) | Change `r < d` to `r > d`. | In `RD`, Radiant acts first and wins. The reversed comparison awards Dire the win. |
 | [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
@@ -71,13 +72,13 @@ Why does the order of collisions give the same result? Two possible collisions c
 
 ### Decode String
 
-[394](https://leetcode.com/problems/decode-string/) · **Composed** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
+[394](https://leetcode.com/problems/decode-string/) · **Proved** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
 
-In `2[x3[ab]]`, the inner close produces `xababab` before the outer close doubles it. Maintain one frame per unmatched opening bracket. Each frame holds the decoded parent prefix and the pending repeat count. The active text holds all completed terms since the most recent opening bracket.
+In `2[x3[ab]]`, the inner close produces `xababab` before the outer close doubles it. [`FullExpansion`](../reference/text-and-numbers.md#nested-repetitions) checks the public result for valid encodings up to 30 characters, repeat counts from 1 to 300 and decoded lengths up to 100,000.
 
-`DecimalPlace` checks the digit update. Before another digit of a legal count through 300 the prefix is at most 30. A literal extends the active text. An opening bracket saves the pair, clears the text and resets the count. A valid closing bracket always has a matching opening bracket on top. Nested terms have already closed, so the popped count applies to the entire active text.
+At each term boundary the active text contains all completed siblings. `DecimalPlace` checks how digits accumulate. Before another digit of a legal count the prefix is at most 30. At `[` the scan saves the text and count, then clears both. Induction on the nested terms leaves older frames untouched. At `]` the top frame therefore holds exactly the parent and count for this child. At the end of a valid input all frames have closed.
 
-`FrameCapacity` checks the allocated length against wide arithmetic. `AppendBlock` checks the returned offset and every position inside and outside a copy. After copying the parent and then *j* children the offset is the parent length plus *j* child lengths. While *j* is below the count another child fits. The final offset fills the array exactly. The decoded output limit of 100,000 also bounds each intermediate text because repetitions are positive. Constructing the string copies this array. Valid input ends with no pending digits or frames, so the active text is the complete decoding.
+`FrameCapacity` checks the allocation size and `AppendBlock` checks each copy. The public proof follows both calls, the copy loop and the final string construction. After the parent and any number of copies, the offset plus the length of the remaining copies equals the capacity. Each write fills the next block in order and leaves the prefix alone. Zero remaining copies means the entire array is filled. Positive counts ensure every intermediate text fits the final output bound.
 
 ## Queues
 
@@ -91,16 +92,19 @@ With calls at 1, 100, 3001 and 3002 the answers are 1, 2, 3 and 3. At 3001 the f
 
 ### Dota2 Senate
 
-[649](https://leetcode.com/problems/dota2-senate/) · **Composed** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
+[649](https://leetcode.com/problems/dota2-senate/) · **Proved** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
 
-In `RDD`, the first R bans the first D. The second D acts before R returns. The initial queues partition the seat indices in increasing order. Their heads give the earliest actor and earliest opponent. `NextRound` and `LiveWindow` check the seat and ordering arithmetic, including a surviving ally ahead of the banned opponent. The new turn goes after every survivor and all live turns still span less than one round. There are at most *n* − 1 bans, so the largest new turn is below *n*², at most 100,000,000. The nonempty queue at termination identifies the sole surviving party.
+In `RDD`, the first R bans the first D. The second D acts before R returns. [`WinningParty`](../reference/text-and-numbers.md#two-party-turns) checks the final party under optimal play for every seating of 1 to 10,000 senators.
 
-**Why banning the earliest opponent is optimal.** View the live turns as a word starting with the actor. A move deletes an opponent and rotates the actor to the end. By induction on word length, a win for R survives either inserting an R or swapping an adjacent DR to RD. By symmetry it also survives deleting a D if the word stays nonempty. A one-letter word gives the base case.
+The two queues partition the seats in increasing order. Their heads identify the earliest actor and opponent. `NextRound` and `LiveWindow` check that the returning actor keeps the same seat one round later, after all survivors. Every ban removes one live turn. Even after *n* − 1 bans the largest turn is below *n*². The public proof checks both queues, the comparisons, the return to the winning queue and the final party name.
 
-- For an insertion behind the head, an R head can make its old winning ban. Against a D head, any ban of an old R leaves the inserted R in the smaller game. If D bans the insertion, compare with banning any old R instead. The new continuation has that old R as an extra ally. Apply the induction hypothesis in each case. A new R at the head can ban a D and move to the end. This deletes a D from the original winning word and adds an R at the end, both operations on shorter words. A word with no D already wins.
-- For a swap behind the head, match moves by senator identity. If one of the pair is banned, the continuations coincide. Otherwise the swap persists in a shorter word. For a swap at the head, a winning `DRw` must survive D banning R, so `wD` wins for R. From `RDw`, R can ban D to leave `wR`, which wins by deleting D and inserting R. The case of empty `w` cannot satisfy the premise.
+**Why ban the earliest opponent?** Compare two games with the same round length. In game A, R has at least as many turns as in game B, and its first, second and later turns come no later than their counterparts in B. D has the reverse advantage in B.
 
-Banning the first D instead of any later D moves the intervening R turns earlier relative to D, a sequence of these swaps. The symmetric argument applies to D. The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
+- If R acts in B, it also acts in A. Both games remove the two heads. The remaining entries still compare in order. When B adds a new R turn, its counterpart in A is either an earlier returning R or a turn still waiting in A. Either comes no later. The same reasoning applies to D with the games reversed.
+- This comparison survives every greedy step. If R wins in B, A cannot run out of R first, and when B runs out of D so does A.
+- Against any later ban, banning the first D leaves the same R queue and delays or preserves every surviving D turn. The comparison shows that the greedy continuation wins whenever the alternative does. Induction on the smaller games after a ban gives optimal play for both parties.
+
+The prover checks the turn and queue comparisons at an arbitrary rank. The runtime oracle independently tries every legal ban for all 8,190 seatings through length 12.
 
 ## Linked lists
 

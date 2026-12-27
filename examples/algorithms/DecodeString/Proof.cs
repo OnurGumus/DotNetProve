@@ -1,6 +1,14 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Expand every nested repetition in order, including the surrounding literals.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool FullExpansion(string text)
+    {
+        Prove.Assume(Prove.EncodedText(text, 30, 300, 100000));
+        return Prove.DecodedText(text, new Solution().DecodeString(text));
+    }
+
     /// <summary>Recover both the prefix and the final digit from the new repeat count.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool DecimalPlace(int prefix, char digit)

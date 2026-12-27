@@ -29,8 +29,9 @@ public class Solution
         var frames = new Stack<(string, int)>();
         var text = "";
         int count = 0;
-        foreach (char c in s)
+        for (int i = 0; i < s.Length; i++)
         {
+            char c = s[i];
             if (char.IsAsciiDigit(c)) count = AppendDigit(count, c);
             else if (c == '[')
             {
@@ -43,7 +44,7 @@ public class Solution
                 var (parent, times) = frames.Pop();
                 text = Close(parent, text, times);
             }
-            else text += c;
+            else text += char.ToString(c);
         }
         return text;
     }

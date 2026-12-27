@@ -229,6 +229,26 @@ type Prove =
     static member TreeHeight<'T when 'T : not struct>(root: 'T) : int64 =
         raise (NotSupportedException("Proof marker for TreeHeight"))
 
+    /// <summary>Valid nested decimal repetitions of lowercase text within the encoded length, positive count and output bounds.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EncodedText(text: string, maxLength: int, maxRepeat: int, maxOutput: int) : bool =
+        raise (NotSupportedException("Proof marker for EncodedText"))
+
+    /// <summary>Each literal contributes itself and each k[body] contributes k copies of the recursively decoded body.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DecodedText(text: string, result: string) : bool =
+        raise (NotSupportedException("Proof marker for DecodedText"))
+
+    /// <summary>A nonempty seating of at most maxLength characters, each R or D.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TwoPartySeats(seats: string, maxLength: int) : bool =
+        raise (NotSupportedException("Proof marker for TwoPartySeats"))
+
+    /// <summary>Radiant or Dire under optimal play. Each turn bans one opponent and returns after the remaining live turns.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member OptimalParty(seats: string, result: string) : bool =
+        raise (NotSupportedException("Proof marker for OptimalParty"))
+
     /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member SignedLine(items: int[], maxLength: int, maxMagnitude: int) : bool =

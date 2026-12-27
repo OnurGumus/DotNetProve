@@ -299,6 +299,17 @@ Use an indexed scan, a fresh list as a stack and pure direction and score
 helpers. Check an equal pair, a diverging pair and a surviving arrival
 that must retry against a second top. A skip leaves the scan unresolved.
 
+## String traversals
+
+For [nested repetitions](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#nested-repetitions)
+use `EncodedText` with justified limits on encoded length, count and output,
+then compare the public result with `DecodedText`. Test the saved parent
+and child order on nested blocks and verify that each copy advances.
+For [two-party turns](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#two-party-turns)
+use `TwoPartySeats` and `OptimalParty` for a nonempty R/D seating with a
+justified length bound. Reverse the head comparison to test the claim.
+Check the public verdict separately from any arithmetic helper verdicts.
+
 ## Linked lists
 
 For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),
