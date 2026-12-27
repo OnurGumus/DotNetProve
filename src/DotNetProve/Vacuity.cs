@@ -195,10 +195,11 @@ sealed partial class Proof
         {
             // One item exercises the first recurrence step. Substitute
             // that length before asking about the quantified table.
-            int length = _hasRollingPrefix ? 1 : 0;
+            // A prefix table needs an extra entry for the empty prefix.
+            int length = _hasRollingPrefix || _samplePrefixTable != null ? 1 : 0;
             string sample = tryArrays
                 ? string.Concat(_inputArrays.Select(r => fixedArrays
-                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{length} 32)))\n"
+                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{(r == _samplePrefixTable ? length + 1 : length)} 32)))\n"
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
@@ -212,7 +213,7 @@ sealed partial class Proof
                 else if (_inputs.Count == 2 && _inputs.All(p => p.Bits == 32 && p.Slot == ScalarSlot("Int32")))
                     sample = string.Concat(_inputs.Select(p => $"(assert (= {p.Name} (_ bv2 32)))\n"));
             }
-            string tactic = tryArrays && _hasRollingPrefix
+            string tactic = tryArrays && (_hasRollingPrefix || _samplePrefixTable != null)
                 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))" : "(check-sat)";
             string trial = Script(indices, trialBudget, tactic, sample);
             var witnesses = Solve(trial, indices, null, out string? error);

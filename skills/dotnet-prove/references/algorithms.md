@@ -140,6 +140,14 @@ arbitrary output position in the spec. Check both neighbors of the
 returned cut, or recover it by subtracting the stored suffix length
 from the searched array length.
 
+For a [search using a running total](https://onurgumus.github.io/DotNetProve/topics/loops.html#searching-with-a-running-total),
+try a separate spec with an arbitrary candidate and a 64-bit prefix
+table at that candidate. Include the initial zero, define each increment
+and justify the bounds on the totals. The verifier can compare a
+nonnegative running sum at the midpoint with this table when increasing
+the candidate decreases the cost. Check the upper endpoint separately
+if the algorithm must always return a feasible result.
+
 For [read-only array searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#read-only-array-searches),
 try optimized C# without annotations for forward or backward element
 tests, paired arrays scanned from either end, mirrored indices, adjacent

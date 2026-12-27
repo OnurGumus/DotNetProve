@@ -327,13 +327,13 @@ A rising edge guarantees a peak on the right, possibly at the last index. A fall
 
 ### Koko Eating Bananas
 
-[875](https://leetcode.com/problems/koko-eating-bananas/) · **Open** (`FirstFeasibleRate`) · [C# solution](../../examples/algorithms/EatingSpeed/Solution.cs) · [C# proof](../../examples/algorithms/EatingSpeed/Proof.cs) · [F# solution](../../examples/algorithms/EatingSpeed/Solution.fs) · [F# proof](../../examples/algorithms/EatingSpeed/Proof.fs) · [Tests](../../examples/algorithms/EatingSpeed/Program.cs)
+[875](https://leetcode.com/problems/koko-eating-bananas/) · **Proved** · [C# solution](../../examples/algorithms/EatingSpeed/Solution.cs) · [C# proof](../../examples/algorithms/EatingSpeed/Proof.cs) · [F# solution](../../examples/algorithms/EatingSpeed/Solution.fs) · [F# proof](../../examples/algorithms/EatingSpeed/Proof.fs) · [Tests](../../examples/algorithms/EatingSpeed/Program.cs)
 
 A pile of 7 at speed 3 takes three hours. Reserve the first banana, divide the remaining 6 by 3, then add one hour. Even an exact multiple works because reserving that banana removes the extra hour. A long accumulator handles the slowest speed across 10,000 large piles.
 
 `WholeHours` checks rounding for one pile. `DeadlineBoundary` covers totals up to ten trillion hours and includes equality. `FirstFeasibleRate` compares the public result with an arbitrary legal rate. A proof-only array records the cumulative hours at that rate, starting at zero. It exists for every input because each of at most 10,000 piles costs at most a billion hours.
 
-For each prefix of piles, a faster midpoint takes at most the reference time and a slower one takes at least that time. The outer search keeps every feasible candidate at or above the lower bound and every infeasible candidate below the upper bound. A billion bananas per hour always suffices because each pile takes one hour and the deadline permits at least that many hours. When the bounds meet, the returned speed is at most a candidate exactly when the candidate meets the deadline.
+For each prefix of piles, a faster midpoint takes at most the reference time and a slower one takes at least that time. The outer search keeps every feasible candidate at or above the lower bound and every infeasible candidate below the upper bound. A loop in the spec checks that at a billion bananas per hour the first `j` piles take exactly `j` hours. The deadline allows at least that many hours for all the piles. This proves feasibility at the upper endpoint as well. When the bounds meet, the returned speed is at most a candidate exactly when the candidate meets the deadline. See [how the two sums are compared](../topics/loops.md#searching-with-a-running-total).
 
 ## Backtracking
 

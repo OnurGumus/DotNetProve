@@ -900,3 +900,44 @@ static class UndoLog
         return Record(new[] { 7, -1, 9 })[0] == 7;
     }
 }
+
+static class VolumeDiscount
+{
+    // Find the smallest per-item discount that meets a spending limit,
+    // returning the cap if no discount is sufficient.
+    static int Discount(int[] prices, int limit)
+    {
+        int lo = 0, hi = 8;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            long total = 0;
+            for (int i = 0; i < prices.Length; i++)
+                total += prices[i] - mid;
+            if (total <= limit) hi = mid;
+            else lo = mid + 1;
+        }
+        return lo;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool MinimumDiscount(int[] prices, int limit, int candidate, long[] costs)
+    {
+        Prove.Assume(prices != null && costs != null && prices.Length <= 10000);
+        Prove.Assume(0 <= candidate && candidate <= 8 && limit >= 0);
+        Prove.Assume(Contract.ForAll(0, prices.Length, i => prices[i] >= 8));
+        Prove.Assume(costs.Length == prices.Length + 1 && costs[0] == 0);
+        Prove.Assume(Contract.ForAll(0, costs.Length, i => 0 <= costs[i] && costs[i] <= 21474836470000L));
+        Prove.Assume(Contract.ForAll(0, prices.Length, i =>
+            costs[i + 1] == costs[i] + (prices[i] - candidate)));
+        int discount = Discount(prices, limit);
+        return 0 <= discount && discount <= 8 &&
+            (discount <= candidate) == (candidate == 8 || costs[prices.Length] <= limit);
+    }
+
+    [ProveFails("returns false")]
+    static bool RejectExactSpend()
+    {
+        return Discount(new[] { 12, 16 }, 22) > 3;
+    }
+}

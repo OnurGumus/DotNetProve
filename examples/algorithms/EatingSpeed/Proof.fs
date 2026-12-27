@@ -32,6 +32,13 @@ let FirstFeasibleRate (piles: int[]) (h: int) (rate: int) (elapsed: int64[]) =
     Prove.Assume(Contract.ForAll(0, n, fun i ->
         elapsed[i + 1] = elapsed[i] + int64 (1 + (piles[i] - 1) / rate)))
     let maximum = 1000000000
+    // At the maximum rate every prefix takes one hour per pile.
+    let mutable j = 0
+    while j < n do
+        Prove.Invariant(0 <= j && j <= n)
+        Prove.Invariant(rate < maximum || elapsed[j] = int64 j)
+        Prove.Decreases(int64 n - int64 j)
+        j <- j + 1
     let speed = Solution().MinEatingSpeed(piles, h)
     1 <= speed && speed <= maximum &&
-        (speed <= rate) = (rate >= maximum || elapsed[n] <= int64 h)
+        (speed <= rate) = (elapsed[n] <= int64 h)

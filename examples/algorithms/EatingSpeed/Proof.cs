@@ -41,9 +41,18 @@ static class Proof
         Prove.Assume(Contract.ForAll(0, n, i =>
             elapsed[i + 1] == elapsed[i] + (1 + (piles[i] - 1) / rate)));
         const int maximum = 1000000000;
+        // At the maximum rate every prefix takes one hour per pile.
+        int j = 0;
+        while (j < n)
+        {
+            Prove.Invariant(0 <= j && j <= n);
+            Prove.Invariant(rate < maximum || elapsed[j] == j);
+            Prove.Decreases((long)n - j);
+            j++;
+        }
         int speed = new Solution().MinEatingSpeed(piles, h);
         return 1 <= speed && speed <= maximum &&
-            (speed <= rate) == (rate >= maximum || elapsed[n] <= h);
+            (speed <= rate) == (elapsed[n] <= h);
     }
 }
 #endif

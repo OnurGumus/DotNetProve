@@ -1566,6 +1566,30 @@ See [the two-array example](../../tests/csharp/Loops.cs) and
 [Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
 The latter still uses a written argument about sorting a copy.
 
+## Searching with a running total
+
+Suppose two items cost 12 and 16. How much must you discount each item
+to spend at most 22? A discount of 2 leaves a total of 24. A discount
+of 3 gives 22, so the smallest acceptable discount is 3.
+
+The [discount example](../../tests/csharp/Loops.cs) searches the range
+0 through 8. It returns 8 if even the largest discount is insufficient.
+A separate spec picks an arbitrary candidate and records the cost of
+each prefix at that discount. For 3 the table is `[0, 9, 22]`. The
+extra entry records the cost before the first item.
+
+The verifier compares the running total at the search midpoint with
+the corresponding entry in the table. A larger discount should cost
+no more and a smaller one should cost no less. It checks these claims
+at zero and after adding each item. It also checks that the step at the
+candidate agrees with the spec's recurrence. The two totals then tell
+the outer loop which endpoint can move without losing a feasible
+candidate. Both loops must make progress.
+
+[The eating speed example](../leetcode/proof-steps.md#koko-eating-bananas)
+uses the same reasoning with rounded division. Its spec proves that the
+upper endpoint always meets the deadline, so no fallback case is needed.
+
 ## Read-only array searches
 
 For optimized C# code, try a separate Boolean spec before adding loop
