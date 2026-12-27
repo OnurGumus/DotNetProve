@@ -64,7 +64,7 @@ sealed partial class Proof
         }
 
         List<Path> FoldPaths(Path entry, RootCase<FoldPart>? shape, string node, int other, Val? limit,
-            int width, bool noOverflow, int start, int end, bool returns, Func<Path, Instruction, bool>? extend = null)
+            int width, bool noOverflow, int start, int end, bool? returns, Func<Path, Instruction, bool>? extend = null)
         {
             treeQuery = booleanQuery = true;
             bool Evaluate(Path st, Instruction x)

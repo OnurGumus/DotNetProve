@@ -1,6 +1,7 @@
 module LeetCode.RottingOranges.Proof
 
 open System
+open System.Linq
 
 /// Exactly one fresh cell changes per successful infection and the second attempt fails.
 [<Prove; NoThrow; NoOverflow>]
@@ -36,3 +37,12 @@ let RemainingFruit (row: int[]) (column: int) (fresh: int) (minutes: int) (time:
     let answer = Solution.Finish(left, last)
     left >= 0 && left + infected = initial &&
         last >= minutes && (if infected = initial then answer = last else answer = -1)
+
+[<Prove; NoThrow; NoOverflow>]
+let MaximumDistance (grid: int[][]) =
+    Prove.Assume(Prove.Rectangular(grid, 10, 10))
+    Prove.Assume(Prove.DisjointRows(grid))
+    let fresh = Prove.Cells(grid, 1)
+    let times = Prove.Distances(Prove.Cells(grid, 2), fresh, fresh, Adjacency.Orthogonal)
+    let expected = if times.Contains(-1) then -1 else times.DefaultIfEmpty(0).Max()
+    Solution().OrangesRotting(grid) = expected

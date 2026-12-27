@@ -696,6 +696,9 @@ ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed tes
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
 ok   OffsetTraversal (nint 64): skipped, as it must: grid induction: incorrect initial count at GridTraversal::CountFromOne IL_006b
 ok   UnprovedGridExit (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
+ok   RelayDelay (nint 64): proved
+ok   ReversedSources (nint 64): fails, as it must: grid 1x3 [-3,9,9]: wrong distance, expected 2, returned 1 at GridDistances::Coverage IL_0116
+ok   SharedRelayRows (nint 64): skipped, as it must: unsupported distance comparison in GridDistances::SharedRelayRows at IL_0012
 ok   OnlyEligible (nint 64): proved
 ok   UnionMember (nint 64): proved
 ok   UnionCount (nint 64): proved

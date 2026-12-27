@@ -161,6 +161,15 @@ type ProveIntWindows = struct end
 [<Struct>]
 type ProveScores = struct end
 
+/// <summary>How positions in a grid are connected.</summary>
+type Adjacency =
+    | Orthogonal = 0
+    | EightWay = 1
+
+/// <summary>A snapshot of positions in one grid.</summary>
+[<Sealed>]
+type CellSet internal () = class end
+
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
@@ -218,6 +227,51 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
         raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rectangular(grid: char[][], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for Rectangular"))
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rectangular(grid: int[][], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for Rectangular"))
+
+    /// <summary>No two row positions refer to the same array.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DisjointRows(grid: int[][]) : bool =
+        raise (NotSupportedException("Proof marker for DisjointRows"))
+
+    /// <summary>An in-bounds row and column pair holding the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsCell(grid: char[][], position: int[], value: char) : bool =
+        raise (NotSupportedException("Proof marker for IsCell"))
+
+    /// <summary>Select one position by its row and column.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cell(grid: char[][], position: int[]) : CellSet =
+        raise (NotSupportedException("Proof marker for Cell"))
+
+    /// <summary>Select all positions on the outer boundary.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Boundary(grid: char[][]) : CellSet =
+        raise (NotSupportedException("Proof marker for Boundary"))
+
+    /// <summary>Select every position with the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cells(grid: int[][], value: int) : CellSet =
+        raise (NotSupportedException("Proof marker for Cells"))
+
+    /// <summary>Shortest distance to each target in row order, starting at any source and entering only passable cells. Unreachable targets give -1.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Distances(sources: CellSet, passable: CellSet, targets: CellSet, adjacency: Adjacency) : int[] =
+        raise (NotSupportedException("Proof marker for Distances"))
+
+    /// <summary>Select every position with the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cells(grid: char[][], value: char) : CellSet =
+        raise (NotSupportedException("Proof marker for Cells"))
 
     /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

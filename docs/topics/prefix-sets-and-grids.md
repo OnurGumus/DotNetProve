@@ -10,10 +10,12 @@ Choose a property to check in an optimized build.
   exactly once?
 - **[Graphs](#searching-a-graph).** Does a search find everyone reachable from
   one vertex or count every connected component?
+- **[Grid distances](#shortest-distances-on-a-grid).** How far is each target
+  from its nearest starting point?
 
 Write the spec in a separate method. Its markers are calls that only the
 prover understands. Copy the [C# annotations](../../annotations/Prove.cs)
-into the proof build. The graph examples also work with the
+into the proof build. The graph and distance examples also work with the
 [F# annotations](../../annotations/Prove.fs). The markers throw if they
 run, so don't call the specs yourself.
 
@@ -349,3 +351,44 @@ matters here because a connection must work in both directions.
 The [supported graph inputs and loops](../reference/arrays-and-spans.md#graph-traversals)
 describe the assumptions and what happens when a check cannot establish
 the result.
+
+## Shortest distances on a grid
+
+Imagine a row of five cells. A signal starts at both ends and moves one
+cell per minute. How long does it take to reach the three relays?
+
+| Position | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| Role | Source | Relay | Relay | Relay | Source |
+| Distance from the nearer source | 0 | 1 | 2 | 1 | 0 |
+
+`Prove.Distances(sources, passable, targets, Adjacency.Orthogonal)`
+gives one distance per target. Each step enters a passable cell by crossing
+a shared side. The sources start at zero. Here the passable cells and
+the targets are both the relays, so the result is `[1, 2, 1]`.
+The last relay receives the signal after **two minutes**.
+
+For [Rotting Oranges](../../examples/algorithms/RottingOranges/Proof.fs),
+the sources are initially rotten cells and the targets are initially
+fresh cells. An unreachable target has distance −1. The spec checks
+for that value before taking the maximum. With no fresh cells, the
+answer is zero. The [relay test](../../tests/csharp/GridDistances.cs)
+uses different cell labels and tries the horizontal moves first.
+
+For [Nearest Exit](../../examples/algorithms/NearestExit/Proof.cs),
+the source is a single position, every open cell is passable and
+the targets are all boundary positions. The spec keeps distances
+greater than zero. This removes unreachable positions and the
+entrance itself if it lies on the boundary. The smallest remaining
+distance wins. With no qualifying positions, the answer is −1.
+
+Both searches use a first-in, first-out queue. When the front is at
+distance 3, all other pending positions are at distance 3 or 4. A new
+neighbour gets distance 4. Any route that could have reached it in
+three moves or fewer would have passed through a position at distance
+2 or less, whose neighbours have already been checked. This is why
+the first visit gives the shortest distance.
+
+The verifier checks the compiled queue operations, the four moves
+and the code that marks a cell on its first visit. The spec lives
+outside the solution. See the [input and loop requirements](../reference/arrays-and-spans.md#grid-distances).

@@ -491,6 +491,45 @@ and [regression tests](../../tests/csharp/GraphQueries.cs). A concrete
 failure shows the input rows. An unsupported source, loop shape or
 inconclusive induction leaves the comparison unresolved.
 
+## Grid distances
+
+Use an optimized C# or F# Boolean spec. Start with
+`Prove.Rectangular(grid, maxRows, maxColumns)` in an assumption.
+The grid and all its rows are non-null. Both dimensions are positive
+and bounded by the supplied constants. The verifier requires their
+product to be at most `int.MaxValue / 32` to allow for queue growth.
+It assumes successful allocation on 32- and 64-bit targets.
+
+`Prove.Distances(sources, passable, targets, Adjacency.Orthogonal)`
+takes three selections on the same input before mutation. It returns
+the shortest distances from any source to each target in row-major
+order, starting at zero and entering only passable positions. Each
+move crosses one shared side. Unreachable positions receive −1.
+The current verifier supports these two forms.
+
+- For a `char[][]` grid and an `int[]` coordinate, assume
+  `Prove.IsCell(grid, position, value)`. This requires exactly two
+  indices, row first, naming a valid cell with that character.
+  Use `Prove.Cell(grid, position)`, `Prove.Cells(grid, value)` and
+  `Prove.Boundary(grid)` as the three selections. Take the minimum
+  positive distance with −1 as the default.
+- For an `int[][]` grid, assume `Prove.DisjointRows(grid)`. Each row
+  must have its own storage because the search writes to the input.
+  Select the sources and passable positions with `Prove.Cells` using
+  two distinct integer constants. Use the passable positions as the
+  targets too. Return −1 if any distance is −1. Otherwise take the
+  maximum with zero as the default.
+
+Compare the public result with the saved answer. The recognized search
+uses a queue of row, column and distance triples. It marks cells at
+insertion, using a separate Boolean grid for a single starting position
+or writing the source value into a newly reached target. The latter
+form scans all starting positions before the first pop. The verifier
+checks each call to the shared neighbour function, including its captured
+arguments, the bounds checks and counter updates. See the
+[worked examples](../topics/prefix-sets-and-grids.md#shortest-distances-on-a-grid).
+An unrecognized shape or an inconclusive induction leaves the claim open.
+
 ## Binary grid traversals
 
 The [connected component check](../topics/prefix-sets-and-grids.md#counting-connected-components)

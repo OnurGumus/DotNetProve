@@ -46,6 +46,10 @@ sealed partial class Proof
         var m = spec.M;
         var md = m.R.GetMethodDefinition(spec.H);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        if (arity == 2 && node == "Char[][]" && secondType == "Int32[]")
+            return TryDistanceSpec(spec, node, standalone, body);
+        if (arity == 1 && node == "Int32[][]" && TryDistanceSpec(spec, node, standalone, body))
+            return true;
         if (arity == 1 && node is AdjacencyLists or "Int32[][]" && TryGraphSpec(spec, node, standalone, body))
             return true;
         var il = body.GetILReader();

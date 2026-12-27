@@ -272,7 +272,9 @@ The difference of the bit lengths gives the floor exponent of the quotient or on
 
 ### Nearest Exit from Entrance in Maze
 
-[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Composed** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
+[1926](https://leetcode.com/problems/nearest-exit-from-entrance-in-maze/) · **Proved** · [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Tests](../../examples/algorithms/NearestExit/Program.cs)
+
+[`MinimumDistance`](../topics/prefix-sets-and-grids.md#shortest-distances-on-a-grid) checks the public method on every nonempty rectangular maze up to 100 by 100 with an open entrance. It compares the result with the least positive distance to a boundary position, using −1 if none qualifies.
 
 Start at the open entrance with distance zero. For each removed cell try exactly the four cells obtained by adding or subtracting one from one coordinate. The row check precedes indexing. `OpenOnce` checks the column bounds, wall test, and the mark update at an arbitrary position. Each row owns a separate mark array. Only a new open cell is enqueued, and each entry has a concrete path by extending its parent's path.
 
@@ -282,7 +284,9 @@ At a pop of distance *d*, the remaining FIFO entries have distance *d* or *d* + 
 
 ### Rotting Oranges
 
-[994](https://leetcode.com/problems/rotting-oranges/) · **Composed** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
+[994](https://leetcode.com/problems/rotting-oranges/) · **Proved** · [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Tests](../../examples/algorithms/RottingOranges/Program.cs)
+
+[`MaximumDistance`](../topics/prefix-sets-and-grids.md#shortest-distances-on-a-grid) checks the public return value on nonempty rectangular grids up to 10 by 10. The rows must be distinct arrays so that changing a cell changes only that position. The reference takes its snapshot before the solution changes the grid. It returns −1 for any unreachable fresh cell and zero for an empty set of fresh cells.
 
 The initial scan counts each fresh cell and enqueues every rotten cell once at time zero. A wave can cross exactly one horizontal or vertical edge per minute. Each pop tries those four neighbors after bounds checks. `InfectOnce` checks the fresh-to-rotten transition, preservation of other positions and rejection of a second attempt. Immediate marking prevents two simultaneous sources from scheduling the same fruit.
 

@@ -1,4 +1,6 @@
 #if PROOF
+using System.Linq;
+
 static class Proof
 {
     /// <summary>A noninitial cell qualifies exactly when a cardinal neighbor lies outside the grid.</summary>
@@ -35,6 +37,17 @@ static class Proof
         bool added = Solution.Mark(row, seen, column);
         return added == openCell && (index != column || !added || seen[index]) &&
             (index == column && added || seen[index] == old) && !Solution.Mark(row, seen, column);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool MinimumDistance(char[][] maze, int[] entrance)
+    {
+        Prove.Assume(Prove.Rectangular(maze, 100, 100));
+        Prove.Assume(Prove.IsCell(maze, entrance, '.'));
+        var distances = Prove.Distances(Prove.Cell(maze, entrance), Prove.Cells(maze, '.'),
+            Prove.Boundary(maze), Adjacency.Orthogonal);
+        int expected = distances.Where(d => d > 0).DefaultIfEmpty(-1).Min();
+        return new Solution().NearestExit(maze, entrance) == expected;
     }
 }
 #endif

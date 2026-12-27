@@ -254,6 +254,38 @@ static class Prove
     public static bool StrictlyIncreasingInOrder<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for in-order keys");
 
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    public static bool Rectangular(char[][] grid, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for Rectangular");
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    public static bool Rectangular(int[][] grid, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for Rectangular");
+
+    /// <summary>No two row positions refer to the same array.</summary>
+    public static bool DisjointRows(int[][] grid) =>
+        throw new NotSupportedException("Proof marker for DisjointRows");
+
+    /// <summary>An in-bounds row and column pair holding the given value.</summary>
+    public static bool IsCell(char[][] grid, int[] position, char value) =>
+        throw new NotSupportedException("Proof marker for IsCell");
+
+    /// <summary>Select one position by its row and column.</summary>
+    public static CellSet Cell(char[][] grid, int[] position) =>
+        throw new NotSupportedException("Proof marker for Cell");
+
+    /// <summary>Select all positions on the outer boundary.</summary>
+    public static CellSet Boundary(char[][] grid) =>
+        throw new NotSupportedException("Proof marker for Boundary");
+
+    /// <summary>Select every position with the given value.</summary>
+    public static CellSet Cells(int[][] grid, int value) =>
+        throw new NotSupportedException("Proof marker for Cells");
+
+    /// <summary>Shortest distance to each target in row order, starting at any source and entering only passable cells. Unreachable targets give -1.</summary>
+    public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
+        throw new NotSupportedException("Proof marker for Distances");
+
     /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
     public static bool IsAdjacencyList(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int maxVertices) =>
         throw new NotSupportedException("Proof marker for IsAdjacencyList");
@@ -377,10 +409,10 @@ static class Prove
     public static bool BinaryGrid(char[][] grid, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for binary grids");
 
-    /// <summary>A proof-only selection of positions in a binary grid.</summary>
+    /// <summary>A proof-only selection of positions in a grid.</summary>
     public sealed class CellSet { internal CellSet() { } }
 
-    /// <summary>Select every position containing the specified character, either '0' or '1'.</summary>
+    /// <summary>Select every position containing the specified character.</summary>
     public static CellSet Cells(char[][] grid, char value) =>
         throw new NotSupportedException("Proof marker for grid cells");
 

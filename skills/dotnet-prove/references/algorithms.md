@@ -677,6 +677,15 @@ stable collection and allocation assumptions. Check cycles, repeated
 edges, isolated vertices and an edge pointing the wrong way. A skipped
 induction leaves the claim open even if the short graphs all pass.
 
+For [grid distances](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#shortest-distances-on-a-grid),
+justify the positive `Rectangular` limits and take the `Distances` snapshot
+before calling the method. Use orthogonal adjacency. For a character
+grid assume `IsCell` and take the least positive boundary distance.
+For an integer grid justify `DisjointRows`, select the initial sources
+and targets with `Cells`, and check for −1 before taking the maximum.
+Test an isolated target, an empty target set and a missing direction.
+Report the allocation and row independence assumptions.
+
 For [connected components](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-connected-components),
 start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`.
 Use justified dimension limits. Select the intended value with

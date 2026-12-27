@@ -1,4 +1,6 @@
 #if PROOF
+using System.Linq;
+
 static class Proof
 {
     /// <summary>Exactly one fresh cell changes per successful infection and the second attempt fails.</summary>
@@ -40,6 +42,17 @@ static class Proof
         int answer = Solution.Finish(left, last);
         return left >= 0 && left + infected == initial &&
             last >= minutes && (infected == initial ? answer == last : answer == -1);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool MaximumDistance(int[][] grid)
+    {
+        Prove.Assume(Prove.Rectangular(grid, 10, 10));
+        Prove.Assume(Prove.DisjointRows(grid));
+        var fresh = Prove.Cells(grid, 1);
+        var times = Prove.Distances(Prove.Cells(grid, 2), fresh, fresh, Adjacency.Orthogonal);
+        int expected = Enumerable.Contains(times, -1) ? -1 : times.DefaultIfEmpty(0).Max();
+        return new Solution().OrangesRotting(grid) == expected;
     }
 }
 #endif
