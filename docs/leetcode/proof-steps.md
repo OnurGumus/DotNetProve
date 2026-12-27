@@ -11,6 +11,8 @@ python3 examples/algorithms/check.py --fsharp SearchBST RecentCounter
 
 [Stacks](#stacks) · [Queues](#queues) · [Linked lists](#linked-lists) · [Binary trees](#binary-trees) · [Graphs](#graphs) · [Grid searches](#grid-searches) · [Selection and priority queues](#selection-and-priority-queues)
 
+[Binary search](#binary-search) · [Backtracking](#backtracking) · [One-dimensional dynamic programming](#one-dimensional-dynamic-programming) · [Multidimensional dynamic programming](#multidimensional-dynamic-programming) · [Bit manipulation](#bit-manipulation) · [Prefix search](#prefix-search) · [Intervals](#intervals) · [Monotonic stacks](#monotonic-stacks)
+
 ## Try breaking a proof
 
 A useful check should reject a small mistake. Each of these edits to a local
@@ -292,3 +294,223 @@ With costs `[2, 9, 1, 2]` and one candidate per side, both ends tie. Hiring the 
 **Checked by `EarlierWorker`** — For disjoint ordered sides the cheaper head wins and the earlier index resolves equal costs.
 
 **Still open** — Each queue must expose its lexicographic minimum, avoid duplicate candidates and refill from the correct side.
+
+## Binary search
+
+### Guess Number Higher or Lower
+
+[374](https://leetcode.com/problems/guess-number-higher-or-lower/) · **Proved** · [C# solution](../../examples/algorithms/GuessNumber/Solution.cs) · [C# proof](../../examples/algorithms/GuessNumber/Proof.cs) · [F# solution](../../examples/algorithms/GuessNumber/Solution.fs) · [F# proof](../../examples/algorithms/GuessNumber/Proof.fs) · [Tests](../../examples/algorithms/GuessNumber/Program.cs)
+
+For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8 then keeps 6 through 8. The midpoint uses the distance between the bounds so their sum cannot overflow. The local `Pick` and `guess` members simulate the judge. Only the invariant reads `Pick` directly during the search. On LeetCode, inherit the provided game class and use its feedback method.
+
+**Checked by `FindsHiddenNumber`** — Every legal hidden number is found, even when the upper bound is Int32.MaxValue.
+
+### Successful Pairs of Spells and Potions
+
+[2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) · **Partial** · [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
+
+With a spell of 3, potions [1, 2, 2, 4] and a target of 6, the first successful index is 1. Both twos count. Sorting turns the local boundary into a suffix, and widening the product before multiplication keeps 100,000 times 100,000 exact.
+
+**Checked by `SuffixBoundary`** — The returned boundary has a failure just before it and a success at it whenever those positions exist.
+
+**Still open** — Sorting must preserve the multiset, make the whole suffix qualify and produce one correct answer per spell.
+
+### Find Peak Element
+
+[162](https://leetcode.com/problems/find-peak-element/) · **Proved** · [C# solution](../../examples/algorithms/FindPeak/Solution.cs) · [C# proof](../../examples/algorithms/FindPeak/Proof.cs) · [F# solution](../../examples/algorithms/FindPeak/Solution.fs) · [F# proof](../../examples/algorithms/FindPeak/Proof.fs) · [Tests](../../examples/algorithms/FindPeak/Program.cs)
+
+A rising edge guarantees a peak on the right, possibly at the last index. A falling edge gives the symmetric guarantee on the left. Adjacent values differ, so a flat edge never occurs. The tests try every pattern of rises and falls on fourteen positions.
+
+**Checked by `StrictPeak`** — Compare only real neighbors. A singleton is a peak even at the minimum representable integer.
+
+### Koko Eating Bananas
+
+[875](https://leetcode.com/problems/koko-eating-bananas/) · **Partial** · [C# solution](../../examples/algorithms/EatingSpeed/Solution.cs) · [C# proof](../../examples/algorithms/EatingSpeed/Proof.cs) · [F# solution](../../examples/algorithms/EatingSpeed/Solution.fs) · [F# proof](../../examples/algorithms/EatingSpeed/Proof.fs) · [Tests](../../examples/algorithms/EatingSpeed/Program.cs)
+
+A pile of 7 at speed 3 takes three hours. Reserve the first banana, divide the remaining 6 by 3, then add one hour. Even an exact multiple works because reserving that banana removes the extra hour. A long accumulator handles the slowest speed across 10,000 large piles.
+
+**Checked by `WholeHours`** — A pile takes one hour exactly when it fits in a single batch. At speed one, it takes as many hours as there are bananas. The general formula stays between those bounds.
+
+**Still open** — The search must sum the rounded hours and return the first speed that meets the deadline.
+
+## Backtracking
+
+### Letter Combinations of a Phone Number
+
+[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Partial** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
+
+For `27`, each of the three letters for 2 leads to all four letters for 7. Only the current prefix matters while descending. Constructing a string at a leaf copies the buffer so the next branch cannot change the answer. A separate Cartesian product checks every input through length four.
+
+**Checked by `KeyWidth`** — The branch count is three or four according to the digit.
+
+**Still open** — The keypad mapping and recursive enumeration must produce every spelling exactly once.
+
+### Combination Sum III
+
+[216](https://leetcode.com/problems/combination-sum-iii/) · **Partial** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
+
+After choosing 2, try only digits from 3 through 9. A request for three more digits cannot start at 8. Increasing choices give each set a unique order. Tests compare every legal size and target against all 512 subsets of digits 1 through 9.
+
+**Checked by `SafePruning`** — The guard rejects only when too few distinct digits remain or the next digit exceeds the budget.
+
+**Still open** — The recursion must cover every feasible subset exactly once and copy its digits before backtracking.
+
+## One-dimensional dynamic programming
+
+### Reading a reference table
+
+In the next three examples, proof builds receive a table that the normal solution never allocates.
+The spec describes its starting values and how each later value follows from earlier ones.
+The solution can read that table only in its proof annotations. For example, changing
+`a + b + c` to `a + c` in Tribonacci breaks the correspondence between the registers
+and the table.
+
+Why is it safe to assume the table follows the recurrence? For a fixed input, the starting
+values and the rule determine every entry. The bounds also have to admit that sequence.
+For Tribonacci, the runtime test constructs all 38 entries in wider arithmetic. For the
+staircase, even paying for every stair fits the bound. For tilings, taking the remainder
+keeps each entry below the modulus.
+
+### N-th Tribonacci Number
+
+[1137](https://leetcode.com/problems/n-th-tribonacci-number/) · **Proved** · [C# solution](../../examples/algorithms/Tribonacci/Solution.cs) · [C# proof](../../examples/algorithms/Tribonacci/Proof.cs) · [F# solution](../../examples/algorithms/Tribonacci/Solution.fs) · [F# proof](../../examples/algorithms/Tribonacci/Proof.fs) · [Tests](../../examples/algorithms/Tribonacci/Program.cs)
+
+The sequence begins 0, 1, 1, 2, 4, 7. At step 5 the registers contain 1, 2, 4. The proof uses an arbitrary table with the required three seeds and exact sums in widened arithmetic. The tests independently build every entry through 37 and check the last value is 2,082,876,103.
+
+**Checked by `ThreeTerms`** — The three starting values and the recurrence uniquely determine every legal answer.
+
+### Min Cost Climbing Stairs
+
+[746](https://leetcode.com/problems/min-cost-climbing-stairs/) · **Proved** · [C# solution](../../examples/algorithms/ClimbingCost/Solution.cs) · [C# proof](../../examples/algorithms/ClimbingCost/Proof.cs) · [F# solution](../../examples/algorithms/ClimbingCost/Solution.fs) · [F# proof](../../examples/algorithms/ClimbingCost/Proof.fs) · [Tests](../../examples/algorithms/ClimbingCost/Program.cs)
+
+For [10, 15, 20], start at index 1 and jump to the top for 15. Each path ends with a one-step or two-step jump, so taking the cheaper predecessor gives an attainable optimum. A path pays at most 1,000 charges of at most 999. The proof compares the two registers with all landings in a table satisfying that rule.
+
+**Checked by `LastJump`** — The optimum at each landing is the cheaper of its two possible last jumps.
+
+### Domino and Tromino Tiling
+
+[790](https://leetcode.com/problems/domino-and-tromino-tiling/) · **Partial** · [C# solution](../../examples/algorithms/Tilings/Solution.cs) · [C# proof](../../examples/algorithms/Tilings/Proof.cs) · [F# solution](../../examples/algorithms/Tilings/Solution.fs) · [F# proof](../../examples/algorithms/Tilings/Proof.fs) · [Tests](../../examples/algorithms/Tilings/Program.cs)
+
+Let F count full boards and G count boards missing one specified corner. Inspecting the last tiles gives F(n) = F(n−1) + F(n−2) + 2G(n−1) and G(n) = G(n−1) + F(n−2). Subtracting consecutive full-board equations gives F(n) = 2F(n−1) + F(n−3). The test uses both states for every legal width. The proof uses the shorter recurrence modulo 1,000,000,007.
+
+**Checked by `BoardRecurrence`** — Compare the rolling registers with the unique modular sequence, including widths one and two.
+
+**Still open** — The geometric decomposition into complete boards and boards missing one corner is a separate counting argument.
+
+## Multidimensional dynamic programming
+
+### Unique Paths
+
+[62](https://leetcode.com/problems/unique-paths/) · **Partial** · [C# solution](../../examples/algorithms/UniquePaths/Solution.cs) · [C# proof](../../examples/algorithms/UniquePaths/Proof.cs) · [F# solution](../../examples/algorithms/UniquePaths/Solution.fs) · [F# proof](../../examples/algorithms/UniquePaths/Proof.fs) · [Tests](../../examples/algorithms/UniquePaths/Program.cs)
+
+On a 3 by 3 board, the rows evolve from [1, 1, 1] to [1, 2, 3] to [1, 3, 6]. Before writing column j, the entry to the left is current and the entry at j still belongs to the row above. The tests count choices of down moves with arbitrary-precision arithmetic for every legal pair of dimensions.
+
+**Checked by `DisjointArrivals`** — For any row starting with one whose prefix sums fit in an integer, the sweep replaces each entry with its prefix sum. Its write range protects the first column.
+
+**Still open** — The public method must initialize the first row and apply the verified sweep exactly once per remaining row. A check against one reference table for the entire grid did not finish.
+
+### Longest Common Subsequence
+
+[1143](https://leetcode.com/problems/longest-common-subsequence/) · **Partial** · [C# solution](../../examples/algorithms/LongestSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/LongestSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/LongestSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/LongestSubsequence/Proof.fs) · [Tests](../../examples/algorithms/LongestSubsequence/Program.cs)
+
+For `abcde` and `ace`, the matching final e extends a common subsequence of the shorter prefixes. With unequal final characters at least one must be dropped. Save the old diagonal before updating the row. A separate recursive search checks every pair of binary strings through length five.
+
+**Checked by `BestSubsequence`** — Match equal last characters. Otherwise discard one endpoint and keep the longer subsequence.
+
+**Still open** — The row boundaries, saved diagonal and updated neighbors must represent the correct prefix problems.
+
+### Best Time to Buy and Sell Stock with Transaction Fee
+
+[714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) · **Proved** · [C# solution](../../examples/algorithms/StockFee/Solution.cs) · [C# proof](../../examples/algorithms/StockFee/Proof.cs) · [F# solution](../../examples/algorithms/StockFee/Solution.fs) · [F# proof](../../examples/algorithms/StockFee/Proof.fs) · [Tests](../../examples/algorithms/StockFee/Program.cs)
+
+After day zero, holding no share is worth zero and holding one is worth the negative purchase price. Each later state either persists or comes from the other state via one trade. A sale pays the fee once. At most 25,000 completed sales at 50,000 per sale bound both balances from above. Tests enumerate all buy, sell and skip choices on eight-day histories over three prices.
+
+**Checked by `CashChoice` and `TradingHistory`** — Each balance matches the optimum over legal choices for its holding state. The final result uses the cash state.
+
+### Edit Distance
+
+[72](https://leetcode.com/problems/edit-distance/) · **Partial** · [C# solution](../../examples/algorithms/EditDistance/Solution.cs) · [C# proof](../../examples/algorithms/EditDistance/Proof.cs) · [F# solution](../../examples/algorithms/EditDistance/Solution.fs) · [F# proof](../../examples/algorithms/EditDistance/Proof.fs) · [Tests](../../examples/algorithms/EditDistance/Program.cs)
+
+Changing `cat` to `cut` costs one replacement. The diagonal represents a match or replacement, the cell to the left an insertion and the cell above a deletion. The first row and column charge one operation per character. Tests compare all short binary strings against a direct recursive search.
+
+**Checked by `CheapestEdit`** — Equal characters need no edit. Otherwise pay once for insertion, deletion or replacement.
+
+**Still open** — The row boundaries, saved diagonal and updated neighbors must represent the correct prefix problems.
+
+## Bit manipulation
+
+### Counting Bits
+
+[338](https://leetcode.com/problems/counting-bits/) · **Proved** · [C# solution](../../examples/algorithms/CountingBits/Solution.cs) · [C# proof](../../examples/algorithms/CountingBits/Proof.cs) · [F# solution](../../examples/algorithms/CountingBits/Solution.fs) · [F# proof](../../examples/algorithms/CountingBits/Proof.fs) · [Tests](../../examples/algorithms/CountingBits/Program.cs)
+
+For 13, binary 1101, the answer is the count for 6 plus one. Division by two always points to a smaller completed entry. The proof relates shifts and masks to integer quotient and remainder. A runtime check compares all entries through 100,000 with `BitOperations.PopCount`.
+
+**Checked by `EveryBitCount`** — The zero entry and the quotient and remainder rule uniquely determine the population count of every entry.
+
+### Single Number
+
+[136](https://leetcode.com/problems/single-number/) · **Proved** · [C# solution](../../examples/algorithms/SingleNumber/Solution.cs) · [C# proof](../../examples/algorithms/SingleNumber/Proof.cs) · [F# solution](../../examples/algorithms/SingleNumber/Solution.fs) · [F# proof](../../examples/algorithms/SingleNumber/Proof.fs) · [Tests](../../examples/algorithms/SingleNumber/Program.cs)
+
+Choose any bit, including bit 31. Its parity starts false and toggles when that bit appears. Two occurrences cancel even when far apart, so only the unpaired number contributes to the final parity. The proof checks that stronger per-bit rule for arbitrary arrays without assuming a particular arrangement of the pairs.
+
+**Checked by `OddMultiplicityBit`** — Each bit of the returned integer equals the parity of that input bit. On the promised inputs this identifies the unique value.
+
+### Minimum Flips to Make a OR b Equal to c
+
+[1318](https://leetcode.com/problems/minimum-flips-to-make-a-or-b-equal-to-c/) · **Proved** · [C# solution](../../examples/algorithms/MinimumFlips/Solution.cs) · [C# proof](../../examples/algorithms/MinimumFlips/Proof.cs) · [F# solution](../../examples/algorithms/MinimumFlips/Solution.fs) · [F# proof](../../examples/algorithms/MinimumFlips/Proof.fs) · [Tests](../../examples/algorithms/MinimumFlips/Program.cs)
+
+For input bits 1 and 1 with target 0, both ones must clear. Counting mismatching columns alone misses one flip. A second mask counts these double repairs. The proof constructs an attainable minimum for a single column, then compares the running total with the two masks for all thirty possible columns.
+
+**Checked by `CheapestRepair` and `AllColumns`** — The per-column minimum is attainable and the total agrees with the mismatch count plus the second flips.
+
+## Prefix search
+
+### Search Suggestions System
+
+[1268](https://leetcode.com/problems/search-suggestions-system/) · **Partial** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
+
+The matching products for `mo` form one consecutive block in ordinal order. After typing another letter, trim both ends of that block. A product ending at `mo` must also leave. Tests compare against filtering all products by the complete prefix before taking the first three.
+
+**Checked by `ExtendPrefix`** — When the earlier prefix agrees, testing one more character decides the entire extended prefix.
+
+**Still open** — Ordinal sorting must keep matches contiguous, and the two range updates must retain exactly the matching products.
+
+## Intervals
+
+### Non-overlapping Intervals
+
+[435](https://leetcode.com/problems/non-overlapping-intervals/) · **Partial** · [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Tests](../../examples/algorithms/EraseOverlap/Program.cs)
+
+After choosing [1, 2], the interval [2, 3] still fits. Replacing a chosen interval by a compatible one that finishes earlier leaves every later choice available. Tests enumerate all subsets on short inputs, including duplicates.
+
+**Checked by `EarlierFinish`** — Replacing a retained interval by an earlier finish preserves every possible next choice.
+
+**Still open** — The scan must keep a maximum compatible subset, so its complement is a minimum removal set.
+
+### Minimum Number of Arrows to Burst Balloons
+
+[452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) · **Partial** · [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Tests](../../examples/algorithms/MinimumArrows/Program.cs)
+
+The closed intervals [1, 2] and [2, 3] share a shot at 2. Move a shot hitting the earliest ending balloon to that endpoint. Any balloon it already hit starts no later than the old position and ends no earlier than the chosen endpoint. Tests try all subsets of right endpoints.
+
+**Checked by `RightmostShot`** — Moving a shot right to the earliest end preserves each later balloon that the original shot hit.
+
+**Still open** — The sorted scan must repeatedly apply the exchange argument and count every required shot.
+
+## Monotonic stacks
+
+### Daily Temperatures
+
+[739](https://leetcode.com/problems/daily-temperatures/) · **Proved** · [C# solution](../../examples/algorithms/DailyTemperatures/Solution.cs) · [C# proof](../../examples/algorithms/DailyTemperatures/Proof.cs) · [F# solution](../../examples/algorithms/DailyTemperatures/Solution.fs) · [F# proof](../../examples/algorithms/DailyTemperatures/Proof.fs) · [Tests](../../examples/algorithms/DailyTemperatures/Program.cs)
+
+For [70, 69, 69, 72], a jump from either 69 lands on 72. If today is at least as warm as a later day, every position its jump bypasses is also too cold for today. The invariant follows one arbitrary challenger through the entire backwards scan. A zero answer must rule out every later day.
+
+**Checked by `FirstWarmer`** — The output length matches the input. Each positive wait reaches a warmer day without passing an earlier warmer one. Each zero excludes all warmer successors.
+
+### Online Stock Span
+
+[901](https://leetcode.com/problems/online-stock-span/) · **Proved** · [C# solution](../../examples/algorithms/StockSpan/Solution.cs) · [C# proof](../../examples/algorithms/StockSpan/Proof.cs) · [F# solution](../../examples/algorithms/StockSpan/Solution.fs) · [F# proof](../../examples/algorithms/StockSpan/Proof.fs) · [Tests](../../examples/algorithms/StockSpan/Program.cs)
+
+After prices [100, 80, 60, 70, 60, 75], the span for 75 is four. The search jumps over the block ending at 70 because every price in it is at most 70. The constructor creates distinct storage for 10,000 calls. Each update preserves an arbitrary earlier entry and records the exact new span. This establishes the same block property for the next call.
+
+**Checked by `EmptySpans` and `LongestSuffix`** — The initial history is empty. The update preserves old entries and returns the longest qualifying suffix, including ties.

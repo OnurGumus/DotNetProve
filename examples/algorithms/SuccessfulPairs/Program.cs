@@ -1,0 +1,10 @@
+var random = new Random(2300);
+for (int i = 0; i < 1000; i++)
+{
+    int[] a = [1, random.Next(1, 100001), 100000, 2];
+    int[] b = [100000, 1, 1, random.Next(1, 100001)];
+    long target = i == 0 ? 10000000000L : random.NextInt64(1, 10000000001L);
+    var expected = a.Select(s => b.Count(p => (long)p * s >= target)).ToArray();
+    if (!new Solution().SuccessfulPairs(a,b,target).SequenceEqual(expected)) throw new Exception();
+}
+Console.WriteLine("Successful Pairs of Spells and Potions passed.");
