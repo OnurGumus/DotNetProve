@@ -3,17 +3,16 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
-    /// <summary>Any selected output bit is set exactly when the number of input occurrences of that bit is odd.</summary>
+    /// <summary>At every prefix, keep a bit exactly when it has appeared an odd number of times.</summary>
     [Prove, NoThrow, NoOverflow]
-    static bool OddMultiplicityBit(int[] nums, int bit, bool[] parity)
+    static bool OddMultiplicityBit(int[] nums, int[] parity)
     {
         Prove.Assume(1 <= nums.Length && nums.Length <= 30000);
-        Prove.Assume(0 <= bit && bit < 32);
-        Prove.Assume(parity.Length == nums.Length + 1 && !parity[0]);
-        int mask = 1 << bit;
-        Prove.Assume(Contract.ForAll(0, nums.Length, i => parity[i + 1] == (parity[i] != ((nums[i] & mask) != 0))));
-        int answer = new Solution().SingleNumber(nums);
-        return ((answer & mask) != 0) == parity[nums.Length];
+        Prove.Assume(parity.Length == nums.Length + 1 && parity[0] == 0);
+        // Bits set in both operands cancel. Keep those in just one operand.
+        Prove.Assume(Contract.ForAll(0, nums.Length, i =>
+            parity[i + 1] == ((parity[i] & ~nums[i]) | (nums[i] & ~parity[i]))));
+        return new Solution().SingleNumber(nums) == parity[nums.Length];
     }
 }
 #endif

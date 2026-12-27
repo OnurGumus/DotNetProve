@@ -65,3 +65,17 @@ let joinedComparison (a: int[]) (b: int[]) =
 let wrongJoinedComparison (a: int[]) (b: int[]) =
     Prove.Assume(a.Length = 200 && b.Length = 200 && a[0] = 0 && b[0] = 1)
     samePrefix a b
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private firstClear (flags: bool[]) =
+    let mutable i = 0
+    while i < flags.Length && flags[i] do
+        i <- i + 1
+    i
+
+[<Prove; NoThrow; NoOverflow>]
+let flagPrefix (flags: bool[]) =
+    let n = firstClear flags
+    0 <= n && n <= flags.Length &&
+        System.Diagnostics.Contracts.Contract.ForAll(0, n, fun i -> flags[i]) &&
+        (n = flags.Length || not flags[n])

@@ -430,6 +430,9 @@ ok   CrossedRemainders (nint 64): fails, as it must: returns false at Division::
 ok   WidenedProduct (nint 64): proved
 ok   NegativeFactor (nint 64): fails, as it must: returns false at Division::NegativeFactor when a = 1 (0x1), b = 2 (0x2), factor = -3 (0xFFFFFFFD)
 ok   PositiveDivisorOrder (nint 64): proved
+ok   NegativeDividendOrder (nint 64): fails, as it must: returns false at Division::NegativeDividendOrder when low = 3 (0x3), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [F4 FF FF FF]
+ok   NegativeDivisorOrder (nint 64): fails, as it must: returns false at Division::NegativeDivisorOrder when low = -3 (0xFFFFFFFD), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
+ok   DifferentDividendOrder (nint 64): fails, as it must: returns false at Division::DifferentDividendOrder when low = 3 (0x3), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
 ok   RemaindersOnly (nint 64): proved
 ok   Minimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::Minimum IL_000a when values = 0 items []
 ok   Maximum (nint 64): fails, as it must: calls System.Linq.Enumerable::Max on an empty collection at EmptyInputs::Maximum IL_000a when values = 0 items []
@@ -868,6 +871,9 @@ ok   CounterRange (nint 64): proved
 ok   NestedBalance (nint 64): proved
 ok   WrongBalance (nint 64): fails, as it must: returns false at ImplicitCounters::WrongBalance when n = 1 (0x1), loop IL_0022 local 1 = 1 (under invariant), loop IL_0022 local 0 = -1 (under invariant), loop IL_0022 local 2 = 0 (under invariant)
 ok   WrapCounter (nint 64): proved
+ok   AlternatingFold (nint 64): proved
+ok   IncorrectTable (nint 64): fails, as it must: returns false at ReferenceTables::IncorrectTable when n = 2 (0x2), table = 3 items [00 00 00 00 00 00 00 00 FF FF FF FF]
+ok   PreviousCell (nint 64): proved
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory

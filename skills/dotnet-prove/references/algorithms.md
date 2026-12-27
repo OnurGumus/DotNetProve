@@ -28,6 +28,24 @@ and annotations from the same version.
   try `while not found && i < nums.Length do`. On a flag change the prover
   checks that the compiled guard exits. Check the returned answer on that
   path as well as exhaustion. Try a mismatch on the first or last item.
+- **Reference tables.** For an optimized forward scan with a unit increment,
+  try a [table in the spec](https://onurgumus.github.io/DotNetProve/topics/loops.html#compare-a-loop-with-a-reference-table).
+  Supply one integer array for a sliding window or one per running value
+  in order. Define the length, seeds and every transition. Explain why
+  every allowed input admits a table within any stated bounds. Pass only
+  ordinary inputs to the solution and compare its result with the last
+  entry. The prover checks the initial values and the compiled updates.
+- **Shrinking intervals.** For a read-only search with two moving integer
+  bounds, compare the final answer to a single target in the spec. If
+  the target reaches the search indirectly, the prover can try keeping
+  it between the bounds and checking that their distance decreases.
+- **Search and fill.** Try a direct prefix claim for a Boolean scan or
+  an integer search with a stored stopping value. For a backward search
+  that jumps over blocks, observe an arbitrary index in the spec. Check
+  the threshold across each block and the entire skipped suffix at that
+  same index, including ties. For a fresh integer
+  output filled from index one, inference can check the unchanged first
+  cell, earlier assignments and the bound `0 <= output[i] <= i`.
 - **Reference helpers.** When a proof builds a table before a rolling scan,
   keep the helper separate with `[<MethodImpl(MethodImplOptions.NoInlining)>]`
   from `System.Runtime.CompilerServices`. Prove the table recurrence and

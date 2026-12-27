@@ -743,3 +743,48 @@ static class ImplicitCounters
         return value == (n <= 0 ? int.MaxValue : unchecked(int.MaxValue + n * 3));
     }
 }
+
+static class ReferenceTables
+{
+    static int Fold(int n)
+    {
+        int value = 0;
+        for (int i = 0; i < n; i++) value = i - value;
+        return value;
+    }
+
+    [Prove, NoThrow]
+    static bool AlternatingFold(int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(1 <= table.Length && table.Length <= 10001 && table[0] == 0);
+        int n = table.Length - 1;
+        Prove.Assume(Contract.ForAll(0, n, i => table[i + 1] == i - table[i]));
+        return Fold(n) == table[n];
+    }
+
+    [ProveFails("returns false")]
+    static bool IncorrectTable(int n, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(n == 2 && table.Length == 3 && table[0] == 0);
+        Prove.Assume(Contract.ForAll(0, n, i => table[i + 1] == table[i] - i));
+        return Fold(n) == table[n];
+    }
+
+    static int[] Prefix(int n)
+    {
+        var values = new int[n + 1];
+        for (int k = 1; k < values.Length; k++)
+            values[k] = values[k - 1] + 1;
+        return values;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool PreviousCell(int n)
+    {
+        Prove.Assume(0 <= n && n <= 100000);
+        int[] a = Prefix(n);
+        return a[0] == 0 && Contract.ForAll(1, a.Length, i => a[i] == a[i - 1] + 1);
+    }
+}

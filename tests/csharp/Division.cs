@@ -63,5 +63,43 @@ static class Division
         return true;
     }
 
+    // Keep a quantified input and a loop so the variable-division
+    // approximation runs before the exact check. A single element
+    // suffices to disprove each unguarded comparison.
+    static bool Ordered(int[] values, int low, int high, int offset)
+    {
+        for (int i = 0; i < values.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= values.Length);
+            Prove.Decreases(values.Length - i);
+            if (values[i] / low < (values[i] + offset) / high) return false;
+        }
+        return true;
+    }
+
+    [ProveFails("returns false")]
+    static bool NegativeDividendOrder(int[] values, int low, int high)
+    {
+        Prove.Assume(values.Length == 1 && low == 3 && high == 4);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, i => values[i] == -12));
+        return Ordered(values, low, high, 0);
+    }
+
+    [ProveFails("returns false")]
+    static bool NegativeDivisorOrder(int[] values, int low, int high)
+    {
+        Prove.Assume(values.Length == 1 && low == -3 && high == 4);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, i => values[i] == 12));
+        return Ordered(values, low, high, 0);
+    }
+
+    [ProveFails("returns false")]
+    static bool DifferentDividendOrder(int[] values, int low, int high)
+    {
+        Prove.Assume(values.Length == 1 && low == 3 && high == 4);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, i => values[i] == 12));
+        return Ordered(values, low, high, 12);
+    }
+
     [Prove] static bool RemaindersOnly(int a, int b) => a % I + b % I < 2 * I;
 }

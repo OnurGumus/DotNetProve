@@ -4,6 +4,7 @@ ok   strictThreshold (nint 64): proved
 ok   wrongThreshold (nint 64): fails, as it must: returns false at ScanIdentity::wrongThreshold when limit = 0 (0x0), values = 1 items [00 00 00 00]
 ok   joinedComparison (nint 64): proved
 ok   wrongJoinedComparison (nint 64): fails, as it must: returns false at ScanIdentity::wrongJoinedComparison when a = 200 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...], b = 200 items [01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   flagPrefix (nint 64): proved
 ok   fresh (nint 64): proved
 ok   snapshot (nint 64): proved
 ok   constructed (nint 64): proved

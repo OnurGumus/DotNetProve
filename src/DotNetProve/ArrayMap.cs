@@ -10,12 +10,14 @@ sealed partial class Proof
     Dictionary<int, Loop>? ArrayMap(Frame f, Val[] args)
     {
         if (Bound != null ||
-            ScanInstructions(f, args, allowText: true) is not { } code) return null;
+            ScanInstructions(f, args, allowText: true, allowLocalArray: true) is not { } code) return null;
         int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
         if (b < 4) return null;
         int t = b - 4, h = code.FindIndex(x => x.Pc == code[b].Target);
+        bool outputBound = code[t + 1].LoadsLocal && f.LocalSlots[code[t + 1].Local] is { Type: "array", Elem: "Int32" };
+        int first = outputBound && h >= 3 && IntLiteral(code[h - 3]) == 1 ? 1 : 0;
         if (h < 3 || t - h < 8 || code[h - 1].Code is not (Br or Br_s) || code[h - 1].Target != code[t].Pc ||
-            !CountedLoop(f, code, h - 1, code[b], out int countdown) || countdown >= 0 ||
+            !CountedLoop(f, code, h - 1, code[b], out int countdown, first) || countdown >= 0 ||
             code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4)
             return null;
         int source = code[t + 1].Argument, i = code[t].Local;
@@ -23,8 +25,12 @@ sealed partial class Proof
             return CharacterMap(f, code, h, t, b, i, code[t + 1].Local);
         var dest = code[h];
         int slot = dest.LoadsLocal ? dest.Local : dest.Argument;
-        if ((uint)source >= args.Length || f.ArgSlots[source] is not { Type: "array", Elem: "Int32" } ||
-            slot < 0 || !code[h + 1].LoadsLocal || code[h + 1].Local != i) return null;
+        if (outputBound)
+        {
+            if (!dest.LoadsLocal || dest.Local != code[t + 1].Local) return null;
+        }
+        else if ((uint)source >= args.Length || f.ArgSlots[source] is not { Type: "array", Elem: "Int32" }) return null;
+        if (slot < 0 || !code[h + 1].LoadsLocal || code[h + 1].Local != i) return null;
         var target = (dest.LoadsLocal ? f.LocalSlots : f.ArgSlots)[slot];
         int store = t - 5;
         if (target.Type != "array" || (target.Elem, code[store].Code) is not
@@ -32,12 +38,16 @@ sealed partial class Proof
         if (code.Any(x => x.Code.IsBranch() && x != code[b] && (x.Target <= x.Pc ||
             ControlFlow.EntersLoop(x.Target, dest.Pc, code[t].Pc, code[b].End)))) return null;
 
-        // Only scalar loads, arithmetic, comparisons and source[i]. No calls,
-        // other stores, jumps or indirect accesses in the value expression.
+        // A fresh destination can be shorter than its source. Replay the
+        // actual index arithmetic for each earlier assignment, including
+        // reflected indices and reads from an already computed prefix.
+        // Reject calls, extra stores, side effects and control flow.
         for (int j = h + 2; j < store; j++)
         {
             var x = code[j];
-            if (x.Argument == source && j + 2 < store && code[j + 1].LoadsLocal &&
+            if (outputBound && (x.Argument >= 0 && f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
+                first == 1 && x.LoadsLocal && x.Local == slot || x.Code is Ldelem_i4 or Ldlen or Conv_i4 or Shr)) continue;
+            if (!outputBound && x.Argument == source && j + 2 < store && code[j + 1].LoadsLocal &&
                 code[j + 1].Local == i && code[j + 2].Code == Ldelem_i4) { j += 2; continue; }
             if (IntLiteral(x) != null || x.LoadsLocal && f.LocalSlots[x.Local] == ScalarSlot("Int32") ||
                 x.Argument >= 0 && f.ArgSlots[x.Argument] == ScalarSlot("Int32") ||
@@ -48,18 +58,29 @@ sealed partial class Proof
         Val Destination(State st) => (dest.LoadsLocal ? st.Locals : st.Args)[slot];
         bool Applicable(State st) =>
             ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
-            st.Locals[i].K == 0 && WholeArray(st.Args[source]) is int src && WholeArray(Destination(st)) is int dst &&
-            (src != dst || !code.Skip(h + 2).Take(store - h - 2).Any(x => x.Code == Ldelem_i4));
+            st.Locals[i].K == (ulong)first && WholeArray(Destination(st)) is int dst &&
+            (outputBound ? !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst) :
+                WholeArray(st.Args[source]) is int src &&
+                (src != dst || !code.Skip(h + 2).Take(store - h - 2).Any(x => x.Code == Ldelem_i4)));
 
         Val Generate(LoopFacts facts)
         {
             State head = facts.Head;
             var output = Destination(head).Span!;
             Val index = head.Locals[i];
-            Val length = head.Args[source].Span!.Length;
-            facts.Add(_s.Compare("=", length, output.Length));
+            Val length = outputBound ? output.Length : head.Args[source].Span!.Length;
+            if (!outputBound) facts.Add(_s.Compare("=", length, output.Length));
             Val remaining = CounterFacts(facts, index, length, countdown);
-            facts.Add(Quantify(Smt.Const(0, 32), index, head, f, false, false, (k, range) =>
+            if (first == 1)
+            {
+                facts.Add(_s.Compare("bvsge", index, OneIndex));
+                Val zero = Smt.Const(0, 32);
+                facts.Add(_s.Compare("=", facts.At(head, output, zero), facts.At(facts.Entry, output, zero)));
+                // Establish the range before replaying arithmetic that reads
+                // an earlier result. The induction step checks both facts.
+                facts.Add(facts.All(OneIndex, index, k => _s.Compare("bvule", facts.At(head, output, k), k)));
+            }
+            facts.Add(Quantify(Smt.Const((uint)first, 32), index, head, f, false, false, (k, range) =>
             {
                 var path = head.Fork(code[h + 2].Pc, range);
                 path.Locals[i] = k;
@@ -72,18 +93,18 @@ sealed partial class Proof
                     path = next;
                 }
                 if (path.Stack is not [{ Width: 32 } value]) throw new Unsupported("an invalid array map expression");
-                return _s.Compare("=", facts.At(head, output, k), _s.Resize(value, output.ElemBytes * 8, false));
+                Val cell = facts.At(head, output, k);
+                return _s.Compare("=", cell, _s.Resize(value, output.ElemBytes * 8, false));
             }));
             return remaining;
         }
 
-        var loop = new Loop(dest.Pc, code[h - 1], code[t].Pc, code[b].End, -1)
-        {
-            Inferred = new(Generate, slot, Applicable, LocalDestination: dest.LoadsLocal)
-        };
+        var loop = new Loop(dest.Pc, code[h - 1], code[t].Pc, code[b].End, -1);
+        var candidate = new Inference(Generate, slot, Applicable, LocalDestination: dest.LoadsLocal);
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        return new() { [loop.Cut] = loop };
+        if (outputBound) _retryScanPrefix = true;
+        return new() { [loop.Cut] = outputBound ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
     }
 
     bool _hasCharacterMap;

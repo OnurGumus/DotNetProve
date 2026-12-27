@@ -3445,6 +3445,7 @@ sealed partial class Proof
                 mem = StoreMem(mem, region, Smt.Const(0, 64), args[index], slot.Bits / 8);
         }
 
+        if (root) RememberReferences(f, args);
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
         var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;

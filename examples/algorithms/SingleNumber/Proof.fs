@@ -1,15 +1,13 @@
 module LeetCode.SingleNumber.Proof
 
-open System
 open System.Diagnostics.Contracts
 
-/// Any selected output bit is set exactly when the number of input occurrences of that bit is odd.
+/// At every prefix, keep a bit exactly when it has appeared an odd number of times.
 [<Prove; NoThrow; NoOverflow>]
-let OddMultiplicityBit (nums: int[]) (bit: int) (parity: bool[]) =
+let OddMultiplicityBit (nums: int[]) (parity: int[]) =
     Prove.Assume(1 <= nums.Length && nums.Length <= 30000)
-    Prove.Assume(0 <= bit && bit < 32)
-    Prove.Assume(parity.Length = nums.Length + 1 && not parity[0])
-    let mask = 1 <<< bit
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> parity[i + 1] = (parity[i] <> ((nums[i] &&& mask) <> 0))))
-    let answer = Solution().SingleNumber(nums)
-    ((answer &&& mask) <> 0) = parity[nums.Length]
+    Prove.Assume(parity.Length = nums.Length + 1 && parity[0] = 0)
+    // Bits set in both operands cancel. Keep those in just one operand.
+    Prove.Assume(Contract.ForAll(0, nums.Length, fun i ->
+        parity[i + 1] = ((parity[i] &&& (~~~nums[i])) ||| (nums[i] &&& (~~~parity[i])))))
+    Solution().SingleNumber(nums) = parity[nums.Length]

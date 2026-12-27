@@ -79,6 +79,68 @@ needs help and you maintain the implementation, you can write a short
 below shows when the prover can supply the range and termination check.
 The LeetCode examples keep all proof code in separate files.
 
+## Compare a loop with a reference table
+
+In [Min Cost Climbing Stairs](../leetcode/proof-steps.md#min-cost-climbing-stairs)
+the [solution](../../examples/algorithms/ClimbingCost/Solution.fs) remembers
+two costs. The [spec](../../examples/algorithms/ClimbingCost/Proof.fs)
+describes the cheapest cost of reaching every landing. Only the spec
+receives the table. Here are both files together. The last line calls
+the ordinary method.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Solution() =
+    /// Only the two possible predecessors matter for the next landing.
+    member _.MinCostClimbingStairs(cost: int[]) =
+        let mutable a = 0
+        let mutable b = 0
+        let mutable i = 2
+        while i <= cost.Length do
+            let next = min (a + cost[i - 2]) (b + cost[i - 1])
+            a <- b
+            b <- next
+            i <- i + 1
+        b
+
+[<Prove; NoThrow; NoOverflow>]
+let LastJump (cost: int[]) (best: int[]) =
+    Prove.Assume(2 <= cost.Length && cost.Length <= 1000)
+    Prove.Assume(Contract.ForAll(0, cost.Length, fun i -> 0 <= cost[i] && cost[i] <= 999))
+    Prove.Assume(best.Length = cost.Length + 1 && best[0] = 0 && best[1] = 0)
+    Prove.Assume(Contract.ForAll(0, best.Length, fun i -> 0 <= best[i] && best[i] <= 999000))
+    Prove.Assume(Contract.ForAll(2, best.Length, fun i ->
+        best[i] = min (best[i - 1] + cost[i - 1]) (best[i - 2] + cost[i - 2])))
+    Solution().MinCostClimbingStairs(cost) = best[cost.Length]
+```
+
+For costs of 10, 15 and 20, the two starting positions are free. Reaching
+landing 2 costs the smaller of 10 and 15. Reaching landing 3 costs the
+smaller of 15 and 10 + 20.
+
+| Next landing | Two costs in the solution | Corresponding table entries |
+| --- | --- | --- |
+| 2 | 0, 0 | `best[0]`, `best[1]` |
+| 3 | 0, 10 | `best[1]`, `best[2]` |
+| Exit | 10, 15 | `best[2]`, `best[3]` |
+
+The prover tries this correspondence for an arbitrary landing. It checks
+the initial values, executes one iteration and checks that the two values
+now match the next pair. That connects the final return to the last
+table entry. The proof never needs to name either local.
+
+The table must exist for every allowed input. Give it starting values
+and a rule that determines every later entry. Justify any extra bounds.
+For example, even paying for all 1,000 stairs costs at most 999,000.
+An inconsistent table could exclude valid inputs.
+
+For an optimized forward scan with a unit increment, the prover can try
+one table for a sliding window or one per running value. It tries tables
+in parameter order. It checks each proposed equality, including when
+arrays share storage. A mismatch can leave the proof open. A short
+replay from the start can also show a concrete wrong result.
+
 ## Counted loops
 
 Start with an optimized C# build. For a loop like this one, try the ordinary
@@ -98,8 +160,19 @@ which comparison is correct.
 This works for simple straight-line assignments from an `int[]` argument
 to an equal-length `bool[]` or `int[]`, including loads of the current input,
 integer addition, subtraction and comparisons. It also covers filling an
-`int[]` with a constant or an integer argument. A value depending on a
-previous result usually needs a written invariant.
+`int[]` with a constant or an integer argument. For a fresh integer array, the
+loop can also use its own output length and read reflected input indices.
+When a loop starts at one and reads an earlier result, the prover tries
+to preserve slot zero and bound each completed value by its index.
+[Counting Bits](../leetcode/proof-steps.md#counting-bits) uses this bound
+to rule out overflow.
+
+For a search such as `while i < flags.Length && flags[i] do`, the prover
+can check that all earlier flags are set. A search may also store a
+stopping value before entering the loop. In
+[Number of Recent Calls](../leetcode/proof-steps.md#number-of-recent-calls)
+the verifier checks that the new timestamp stops the search and every
+earlier discarded timestamp lies outside the window.
 
 For a local `char[]`, a loop over `output.Length` can choose which string
 to read on each branch. Every path should assign `output[i]`. The prover
