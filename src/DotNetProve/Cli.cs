@@ -4,9 +4,9 @@
 //
 // The specs assembly is the one whose [Prove] methods and contracts are
 // proved. The engine also needs the IL of everything they call: by default
-// every assembly beside it that has IL, and the System.Private.CoreLib.dll
-// of the runtime the specs target (their TargetFramework, the newest
-// installed patch of it), else of the runtime the tool runs on.
+// every assembly beside it that has IL, CoreLib and referenced shared
+// libraries from the runtime the specs target (their TargetFramework,
+// the newest installed patch of it), else the runtime the tool runs on.
 //
 //   --ref <a.dll>      another assembly to read (more than once)
 //   --shim Name=file   substitute a proof model for a dependency (repeatable)
@@ -249,6 +249,11 @@ static class Cli
                 return Fail("each --shim needs its own model assembly");
             list.Remove(shim.Path); // A model beside the specs is not also a dependency.
         }
+        if (neighbours)
+        {
+            try { AddFrameworkReferences(list, specs, corelib); }
+            catch (BadImageFormatException e) { return Fail("Invalid IL: " + e.Message); }
+        }
         list.Add(specs);
         if (verbose)
         {
@@ -286,6 +291,66 @@ static class Cli
         if (widths.Count == 0)
             return Fail("no native int width given");
         return new(z3, assemblies, only, widths.ToArray(), s_report == "msbuild", replay, fsharpPurity, jobs, infer, suggest, Json: s_report == "json");
+    }
+
+    // Follow metadata references only. Explicit references and app-local
+    // assemblies take precedence even when the file was renamed.
+    static void AddFrameworkReferences(List<string> files, string specs, string corelib)
+    {
+        var runtime = new FileInfo(corelib).Directory!;
+        if (runtime.Parent?.Name != "Microsoft.NETCore.App" || runtime.Parent.Parent is not { } shared) return;
+        if (!Version.TryParse(runtime.Name.Split('-')[0], out var version)) return;
+        var folders = new List<string> { runtime.FullName };
+        foreach (string framework in new[] { "Microsoft.AspNetCore.App", "Microsoft.WindowsDesktop.App" })
+        {
+            string root = Path.Combine(shared.FullName, framework);
+            if (!Directory.Exists(root)) continue;
+            var folder = Directory.EnumerateDirectories(root)
+                .Where(d => Version.TryParse(Path.GetFileName(d).Split('-')[0], out var v) &&
+                    v.Major == version.Major && v.Minor == version.Minor)
+                .OrderBy(d => !Path.GetFileName(d).Contains('-'))
+                .ThenBy(d => Path.GetFileName(d), Comparer<string>.Create(CompareRuntimeVersions))
+                .LastOrDefault();
+            if (folder != null) folders.Add(folder);
+        }
+
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var pending = new Queue<System.Reflection.AssemblyName>();
+        void Read(string path)
+        {
+            var module = new Module(path);
+            using var pe = module.Pe;
+            var r = module.R;
+            known.Add(module.AssemblyName);
+            // Keep the built-in System.* models. Importing all their internals
+            // can shadow a model or make unrelated receiver types ambiguous.
+            // Load a System library when an ownership signature needs its type.
+            var signatures = module.OwnershipSignatureAssemblies();
+            foreach (var h in r.AssemblyReferences)
+            {
+                var reference = r.GetAssemblyReference(h);
+                if (!r.StringComparer.StartsWith(reference.Name, "System.") || signatures.Contains(h))
+                    pending.Enqueue(reference.GetAssemblyName());
+            }
+        }
+        Read(specs);
+        known.Add("System.Private.CoreLib");
+        foreach (string file in files.Skip(1)) Read(file);
+        while (pending.TryDequeue(out var reference))
+        {
+            string name = reference.Name!;
+            if (known.Contains(name) || name.IndexOfAny(['/', '\\', ':']) >= 0) continue;
+            foreach (string folder in folders)
+            {
+                string path = Path.Combine(folder, name + ".dll");
+                if (!File.Exists(path) || !HasIL(path)) continue;
+                var identity = System.Reflection.AssemblyName.GetAssemblyName(path);
+                if (!World.SatisfiesReference(reference, identity)) continue;
+                Read(path);
+                files.Add(path);
+                break;
+            }
+        }
     }
 
     // The CoreLib of the shared runtime the assembly targets: for

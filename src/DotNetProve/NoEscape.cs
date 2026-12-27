@@ -47,6 +47,7 @@ sealed partial class Proof
         public readonly OwnershipContract Contract = contract;
         public readonly Lifetime[] Arguments = arguments;
         public readonly ProofCaller? Parent = parent;
+        public MethodRef? TrustedReceiver;
         public readonly HashSet<ScopeCall> Callers = new();
         public Lifetime Returns;
         public readonly HashSet<ArrayRange> ReturnedRanges = new();
@@ -57,8 +58,30 @@ sealed partial class Proof
         public TableFacts ReturnedTable = TableFacts.Default | TableFacts.ExactSet;
     }
 
-    sealed class ScopeAnalysis(Proof proof, bool requireScope)
+    sealed class ScopeAnalysis(Proof proof, bool requireScope, HashSet<MethodRef> unavailable)
     {
+        public readonly HashSet<MethodRef> Checked = [];
+        public readonly HashSet<MethodRef> Unchecked = [];
+        public readonly HashSet<TrustedAssume> Assumptions = [];
+        public MethodRef? ActiveReceiver;
+
+        // A trusted call can return even when we cannot read one implementation.
+        // Only the trusted edge may bypass that body, never a direct call to it.
+        public ScopeCall? Receiver(MethodRef body, bool trusted, Lifetime ambient, Lifetime[] args, ScopeCall caller, int pc)
+        {
+            if (trusted && unavailable.Contains(body))
+            {
+                Unchecked.Add(body);
+                return null;
+            }
+            var previous = ActiveReceiver;
+            if (trusted) ActiveReceiver = body;
+            var result = Invoke(body, ambient, args, caller, pc);
+            ActiveReceiver = previous;
+            Checked.Add(body);
+            return result;
+        }
+
         readonly Dictionary<MethodRef, List<ScopeCall>> calls = new();
         readonly Queue<ScopeCall> pending = new();
         readonly HashSet<ScopeCall> queued = new();
@@ -93,7 +116,7 @@ sealed partial class Proof
                 if (contexts.Count >= 256)
                     throw new Unsupported(Marker + " too many lifetime combinations for " + Short(method.Key));
                 var parent = caller == null ? null : new ProofCaller(caller.Method, pc, caller.Parent);
-                contexts.Add(call = new(method, ambient, args, parent, builderBody, contract) { Made = made });
+                contexts.Add(call = new(method, ambient, args, parent, builderBody, contract) { Made = made, TrustedReceiver = ActiveReceiver });
                 Schedule(call);
             }
             if (caller != null) call.Callers.Add(caller);
@@ -114,7 +137,9 @@ sealed partial class Proof
                 var priorTable = call.ReturnedTable;
                 bool priorElements = call.ReturnsOwnedElements;
                 var priorEffects = call.Effects;
+                ActiveReceiver = call.TrustedReceiver;
                 var result = proof.AnalyzeScopeCall(this, call);
+                ActiveReceiver = null;
                 if ((result & ~call.Returns) == 0 && priorRanges == call.ReturnedRanges.Count &&
                     priorTable == call.ReturnedTable && priorElements == call.ReturnsOwnedElements &&
                     priorEffects == call.Effects) continue;
@@ -122,9 +147,14 @@ sealed partial class Proof
                 foreach (var caller in call.Callers) Schedule(caller);
             }
             if (requireScope && !Opened) throw new Unsupported("[NoEscape] no recognized arena.OpenObjectScope() or Temporary.Open() scope");
-            foreach (var call in calls.Values.SelectMany(c => c))
-                if (call.Returns == Lifetime.None)
-                    throw new Unsupported(Marker + " no normal return from " + Short(call.Method.Key));
+            // A caller may be stalled waiting for a trusted implementation.
+            var stalled = calls.Values.SelectMany(c => c).Where(c => c.Returns == Lifetime.None)
+                .OrderByDescending(c => c.TrustedReceiver != null).FirstOrDefault();
+            if (stalled != null)
+            {
+                ActiveReceiver = stalled.TrustedReceiver;
+                throw new Unsupported(Marker + " no normal return from " + Short(stalled.Method.Key));
+            }
         }
     }
 
@@ -149,15 +179,18 @@ sealed partial class Proof
         // reference that an unmarked helper writes through. Discard
         // all summaries because earlier callers (including recursive edges)
         // now need to check exclusivity, overlap and invalidation again.
+        var unavailable = new HashSet<MethodRef>();
         while (true)
         {
-            var analysis = new ScopeAnalysis(this, requireScope);
+            var analysis = new ScopeAnalysis(this, requireScope, unavailable);
+            int findings = Found.Count;
+            bool releaseOpen = ReleaseOpen;
             if (world.ReceiverSlots.TryGetValue(method, out var rule) && rule.Declared)
             {
                 if (rule.Problem != null) throw new Unsupported("[Ownership] " + rule.Problem);
                 foreach (var body in rule.Bodies)
                 {
-                    RecordReceiver(body);
+                    analysis.Checked.Add(body);
                     analysis.Invoke(body, Lifetime.Outer, arguments, null);
                 }
             }
@@ -165,7 +198,17 @@ sealed partial class Proof
             try
             {
                 analysis.Run();
+                _receiverAssumptions.UnionWith(analysis.Assumptions);
+                CheckedReceivers.UnionWith(analysis.Checked.Select(ReceiverName));
+                UncheckedReceivers.UnionWith(analysis.Unchecked.Select(ReceiverName));
                 return;
+            }
+            catch (Unsupported) when (analysis.ActiveReceiver is { } body && unavailable.Add(body))
+            {
+                // Discard partial summaries and diagnostics, then check the caller
+                // and every other implementation again. PossibleEscape still fails.
+                Found.RemoveRange(findings, Found.Count - findings);
+                ReleaseOpen = releaseOpen;
             }
             catch (NeedsMutable demand)
             {
@@ -679,7 +722,10 @@ sealed partial class Proof
                     Pop();
                 }
                 readOnly |= operation.Call is ArrayReadOnlyCtor or FullReadOnlyCtor or ArrayToReadOnly or ReadOnlySlice or ReadOnlyTail;
-                return BorrowRange(Pop(), start, count, readOnly);
+                var source = Pop();
+                if (!readOnly && (source & Lifetime.Shared) != 0 && CopySource(instructions, operation.End))
+                    readOnly = true;
+                return BorrowRange(source, start, count, readOnly);
             }
             void AccessElement(Lifetime array, bool write)
             {
@@ -1391,7 +1437,8 @@ sealed partial class Proof
                     }
                     else if (ownership && PrimitiveRules.Scalar(argument ? argumentTypes[i.Operand] : localTypes[slot]))
                         values.Add(Address(origins.Local(slot) | Lifetime.Direct, 0));
-                    else if (general && ownership && OwnershipReference(argument ? argumentTypes[i.Operand] : localTypes[slot]))
+                    else if (general && ownership && (OwnershipReference(argument ? argumentTypes[i.Operand] : localTypes[slot]) ||
+                        ScalarSpan(argument ? argumentTypes[i.Operand] : localTypes[slot])))
                         values.Add(new ScopeValue(Lifetime.None, SlotAddress: slot));
                     else throw Stop(argument ? "an address of an argument" : "an address of a local");
                     break;
@@ -1618,9 +1665,38 @@ sealed partial class Proof
                         throw Escape("returning an array to the pool requires an owned reference");
                     Invalidate(origins.Expand(pooled), move: true);
                     break;
+                case ILOpCode.Call when ownership && general && i.Call is SpanCopyTo or ReadOnlyCopyTo or ArrayCopyToSpan:
+                    if (!ScalarSpanOperation(m, i)) throw Stop("unsupported span element");
+                    var targetSpan = Pop();
+                    if (!origins.IsRange(targetSpan)) throw Stop("expected a tracked span destination");
+                    Lifetime copySource;
+                    if (i.Call == ArrayCopyToSpan)
+                    {
+                        var inputArray = PopValue();
+                        if (!inputArray.ScalarArray) throw Stop("CopyTo requires a primitive array");
+                        copySource = inputArray.Life;
+                        Whole(copySource);
+                    }
+                    else
+                    {
+                        // Read the receiver slot after evaluating the destination,
+                        // which may have ended the source loan.
+                        Load(PopSlot());
+                        copySource = RangeAddress();
+                    }
+                    RequireWritableSpan(targetSpan);
+                    UseSpan(targetSpan, write: true);
+                    Write(targetSpan);
+                    if (origins.MayAlias(copySource, targetSpan))
+                        throw Escape("possible alias in a mutable borrow");
+                    break;
+                case ILOpCode.Call or ILOpCode.Callvirt when ownership && general && i.Call is
+                    "System.Array::CopyTo(System.Array,Int32)Void" or
+                    "System.Array::CopyTo(System.Array,Int64)Void":
                 case ILOpCode.Call when ownership && general && i.Call is
                     "System.Array::Copy(System.Array,System.Array,Int32)Void" or
-                    "System.Array::Copy(System.Array,Int32,System.Array,Int32,Int32)Void":
+                    "System.Array::Copy(System.Array,Int32,System.Array,Int32,Int32)Void" or
+                    "System.Buffer::BlockCopy(System.Array,Int32,System.Array,Int32,Int32)Void":
                     var copy = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                     RequireFrameworkMember(copy);
                     bool indexed = copy.Sig.ParameterTypes.Length == 5;
@@ -1630,7 +1706,7 @@ sealed partial class Proof
                     if (indexed) Pop();
                     var sourceArray = PopValue();
                     if (!sourceArray.ScalarArray || !destination.ScalarArray)
-                        throw Stop("Array.Copy requires primitive arrays");
+                        throw Stop(Short(copy.Key)["System.".Length..].Replace("::", ".") + " requires primitive arrays");
                     Whole(sourceArray.Life);
                     Whole(destination.Life);
                     Write(origins.Expand(destination.Life));
@@ -1991,7 +2067,7 @@ sealed partial class Proof
                                     throw Stop("open virtual dispatch to " + Short(callee.Key));
                                 if (rule.Problem != null) throw Stop(rule.Problem);
                                 if (!rule.Declared)
-                                    _receiverAssumptions.Add(new(method, pc, callee.Key,
+                                    analysis.Assumptions.Add(new(method, pc, callee.Key,
                                         Clause: "trusted receiver contract for " + callee.Key));
                                 OutsideObject receiverInputs = default;
                                 var inputsForSlot = new Lifetime[callee.Sig.ParameterTypes.Length + 1];
@@ -2003,13 +2079,18 @@ sealed partial class Proof
                                     if (!input.Outside.Plain) receiverInputs = receiverInputs.Join(input.Outside);
                                     inputsForSlot[k] = input.Life;
                                 }
+                                analysis.Unchecked.UnionWith(rule.MissingBodies);
                                 if (rule.Bodies.Count != 0)
                                 {
-                                    bool returnedNormally = false;
+                                    bool returnedNormally = rule.MissingBodies.Count != 0;
                                     foreach (var bodyMethod in rule.Bodies)
                                     {
-                                        RecordReceiver(bodyMethod);
-                                        var checkedBody = analysis.Invoke(bodyMethod, allocation, inputsForSlot, call, pc);
+                                        var checkedBody = analysis.Receiver(bodyMethod, !rule.Declared, allocation, inputsForSlot, call, pc);
+                                        if (checkedBody == null)
+                                        {
+                                            returnedNormally = true;
+                                            continue;
+                                        }
                                         AfterHelper(receiverInputs, checkedBody.Effects);
                                         returnedNormally |= checkedBody.Returns != Lifetime.None;
                                     }

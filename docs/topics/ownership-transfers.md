@@ -676,16 +676,25 @@ static string? ReadRetries([Borrowed] IConfiguration config) =>
 ```
 
 This [.NET 11 example](../../tests/ownership-configuration/Program.cs) uses
-`Microsoft.Extensions.Configuration`. Pass the matching
-`Microsoft.Extensions.Configuration.Abstractions.dll` with `--ref` if the
-checker cannot find it. Trust this promise only if you have established
-it for the providers your application uses.
+`Microsoft.Extensions.Configuration`. The checker looks for its dependencies
+in the [shared frameworks](../cli.md#assembly-discovery). Trust this promise
+only if you have established it for the providers your application uses.
 
 The attribute names the declaring type, the compiled method name and
 every parameter type in order. It applies only to calls in the annotated
-method. The result and proofs relying on it are **conditional**. Available
-implementations are still checked. A write in one of them fails. A typo
-or a nonexistent overload produces `PROVE012`. An assignment such as
+method. The result and proofs relying on it are **conditional**. The checker
+still examines each implementation it finds. A write to the receiver fails
+the check if the checker reaches it before an instruction it cannot analyze.
+If the unsupported instruction comes first, the checker stops analyzing
+that body and relies on the promise. It can miss a later write, as in
+[`LateWriter.Read`](../../tests/no-escape/ReceiverLoans.cs).
+
+Look for `receiver implementations not checked` in the report or
+`uncheckedReceivers` in JSON. Review those bodies, such as
+`ConfigurationRoot::get_Item`, alongside `checkedReceivers`. A plain
+`[BorrowedReceiver]` still requires every implementation to pass.
+
+A typo or a nonexistent overload produces `PROVE012`. An assignment such as
 `config["Api:Retries"] = "9"` calls `set_Item` and stays skipped.
 
 `AssumeContract` describes values. It grants no permission to borrow a
@@ -725,11 +734,20 @@ caller pointing to a moved object, so the checker rejects that signature.
 The [examples](../../tests/no-escape/ReferenceSlots.cs) use local variables
 and parameters. Object and array `ref` locals, field addresses, `ref` returns,
 `out` parameters and views returned from a replaceable parameter remain
-unsupported. The ownership check models the three- and five-argument
-`Array.Copy` overloads with 32-bit indices for primitive arrays. A helper
-returning an owned or borrowed `byte[]` can supply the source. The destination
-must be writable. After a `ref object` call the variable may hold a reference
-array, so a copy using that variable stays skipped. Use `ref byte[]` when the
+unsupported.
+
+For [copies of primitive elements](../../tests/no-escape/BufferCopies.cs),
+the ownership check reads the source and requires exclusive write access
+to the destination. It supports the three- and five-argument `Array.Copy`
+overloads with 32-bit indices, both index widths of `Array.CopyTo`,
+`Buffer.BlockCopy`, `Span<T>.CopyTo` and `ReadOnlySpan<T>.CopyTo`.
+You can also copy from an array to a span with `source.CopyTo(targetSpan)`.
+Use disjoint span loans. A read through a saved view of the destination
+after the copy fails.
+
+A helper returning an owned or borrowed `byte[]` can supply the source.
+After a `ref object` call the variable may hold a reference array, so a copy
+using that variable stays skipped. Use `ref byte[]` when the
 replacement must be a byte array. Check bounds, sizes and whether every
 rental is released separately.
 
@@ -863,7 +881,7 @@ hands ownership to its caller, or mark the helper's signature.
 If an ownership parameter type lives in a library the checker could not find,
 pass its DLL with `--ref`. For example, `IConfiguration` needs
 `Microsoft.Extensions.Configuration.Abstractions.dll`. Use the version for the
-target framework, even if the runtime keeps it in a shared framework directory.
+target framework. Use `-v` to see which assemblies the checker found.
 Loading the type lets the checker inspect its signature. It gives no permission
 to assume a getter is read-only.
 

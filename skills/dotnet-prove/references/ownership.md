@@ -1,8 +1,9 @@
 # Ownership and borrowing
 
-When an ownership parameter needs a missing assembly, pass the matching DLL
-with `--ref` and recheck the verdict. Type resolution alone grants no permission
-to an interface call.
+Use `-v` to see assemblies found beside the input or in the shared frameworks.
+Pass any missing dependencies with `--ref` and recheck the verdict. A newer
+version can satisfy a reference when the name, public key token and culture
+match. Type resolution alone grants no permission to an interface call.
 
 For an [interface or virtual call](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html#borrow-the-receiver-of-an-interface-or-virtual-call),
 mark the method or getter `[BorrowedReceiver]` and inspect `checkedReceivers`.
@@ -10,8 +11,12 @@ Check each implementation assembly. If the receiver hierarchy is unresolved,
 supply missing base assemblies with `--ref`. A cache write is a real violation.
 For an external API, justify the exact overload before putting
 `[AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]`
-on the caller. Report `borrowedReceiver` assumptions and investigate `PROVE012`.
-Value contracts grant no ownership permissions.
+on the caller. Report `borrowedReceiver` assumptions and name the implementations
+in `uncheckedReceivers`. A receiver write fails the check only if the checker
+reaches it before an unsupported instruction. If that instruction comes
+first, the checker relies on the promise and can miss a later write. Review
+the unchecked bodies for those writes. Investigate `PROVE012`. Value
+contracts grant no ownership permissions.
 
 ## Transfers and fields
 
@@ -66,8 +71,10 @@ use `[BorrowedMut] ref` for a caller-owned variable or `[Borrowed] in` to read.
 Test a missing replacement after a move on one normal path, a view saved before
 the call and a fresh read after it. Do not rely on a replacement after a throw.
 Keep ref locals, ref returns and field addresses out of these calls.
-For `Array.Copy`, keep the primitive array type in helper results and `ref`
-parameters. A `ref object` call can replace the array with a different type.
+For `Array.Copy`, `Array.CopyTo` and `Buffer.BlockCopy`, keep the primitive array
+type in helper results and `ref` parameters. A `ref object` call can replace
+the array with a different type. For span `CopyTo`, use disjoint primitive
+spans. Test a shared destination and a saved view after the copy.
 
 ## Pools, streams and exception handlers
 

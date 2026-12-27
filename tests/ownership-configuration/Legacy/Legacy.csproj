@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <!-- Exercise an older loaded identity without requiring an installed .NET 8 runtime. -->
+  <Target Name="KeepOlderReference" AfterTargets="Build">
+    <Copy SourceFiles="@(ReferencePath->WithMetadataValue('Filename', 'Microsoft.Extensions.Configuration.Abstractions'))"
+          DestinationFolder="$(OutDir)older" />
+  </Target>
+</Project>

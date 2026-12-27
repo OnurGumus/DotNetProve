@@ -2,9 +2,13 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
+    <TargetFramework Condition="'$(AppFramework)' != ''">$(AppFramework)</TargetFramework>
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Legacy/**/*.cs" />
+    <ProjectReference Include="Legacy/Legacy.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <Compile Include="../../annotations/Prove.cs" />
   </ItemGroup>
 </Project>

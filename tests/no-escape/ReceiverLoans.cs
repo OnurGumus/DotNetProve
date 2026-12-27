@@ -62,6 +62,35 @@ public static class ReceiverLoans
     [AssumeBorrowedReceiver(typeof(Caching), "get_Value")]
     static int AssumedWriter([Borrowed] Caching cfg) => cfg.Value;
 
+    interface IRead { int Read(); }
+    interface IMixed { int Read(); }
+    interface IStrict { [BorrowedReceiver] int Read(); }
+    sealed class OpaqueReader : IRead, IMixed, IStrict
+    {
+        public int Read() => Lookup();
+        static int Lookup() => typeof(OpaqueReader).Name.Length;
+    }
+    sealed class LateWriter : IRead
+    {
+        int cached;
+        // The unsupported ldtoken stops analysis before the store to this.cached.
+        public int Read() => cached = typeof(LateWriter).Name.Length;
+    }
+    sealed class ConstantReader : IRead { public int Read() => 1; }
+    sealed class UpdatingReader : IMixed
+    {
+        int reads;
+        public int Read() => ++reads;
+    }
+
+    [AssumeBorrowedReceiver(typeof(IRead), "Read")]
+    static int PartialRead([Borrowed] IRead reader) => reader.Read();
+    [AssumeBorrowedReceiver(typeof(IMixed), "Read")]
+    static int MixedRead([Borrowed] IMixed reader) => reader.Read();
+    static int StrictRead([Borrowed] IStrict reader) => reader.Read();
+    [AssumeBorrowedReceiver(typeof(IRead), "Read")]
+    static int WriteAfterRead([Borrowed] IRead reader, [Borrowed] int[] data) => data[0] = reader.Read();
+
     public interface IExternal { int Get(int index); int Get(string name); }
     [AssumeBorrowedReceiver(typeof(IExternal), "Get", typeof(string))]
     static int Trusted([Borrowed] IExternal cfg) => cfg.Get("key");

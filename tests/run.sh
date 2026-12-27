@@ -346,14 +346,25 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
         dotnet build "$root/tests/receiver-hierarchy/Child" "${build[@]}" -o "$work/receiver-hierarchy" \
             > "$work/hierarchy.log" 2>&1 || { cat "$work/hierarchy.log"; exit 2; }
         python3 "$root/tests/receiver-hierarchy/check.py" "$work/tool/DotNetProve.dll" "$work/receiver-hierarchy"
-        # IConfiguration moved into the shared runtime in .NET 11.
-        runtime11=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App \(11\.[^ ]*\) \[\(.*\)\]$/\2\/\1/p' | tail -1)
-        if [[ -n "$runtime11" && $(dotnet --version | cut -d. -f1) -ge 11 ]]; then
-            dotnet build "$root/tests/ownership-configuration" "${build[@]}" -o "$work/configuration" \
-                > "$work/configuration.log" 2>&1 || { cat "$work/configuration.log"; exit 2; }
+        # The app uses the shared IConfiguration from ASP.NET Core on .NET 10
+        # and from the base runtime on .NET 11. Its library targets .NET 8.
+        installed_runtime_dir() {
+            dotnet --list-runtimes | sed -n \
+                "s/^$1 \\($2\\.[^ ]*\\) \\[\\(.*\\)\\]$/\\2\\/\\1/p" | tail -1
+        }
+        for major in 10 11; do
+            [[ $(dotnet --version | cut -d. -f1) -ge "$major" ]] || continue
+            framework=Microsoft.AspNetCore.App
+            if [ "$major" = 11 ]; then framework=Microsoft.NETCore.App; fi
+            runtimeDir=$(installed_runtime_dir "$framework" "$major")
+            coreDir=$(installed_runtime_dir Microsoft.NETCore.App "$major")
+            [[ -n "$runtimeDir" ]] || continue
+            dotnet build "$root/tests/ownership-configuration" "${build[@]}" -o "$work/configuration$major" \
+                -p:AppFramework="net$major.0" > "$work/configuration.log" 2>&1 || { cat "$work/configuration.log"; exit 2; }
             python3 "$root/tests/ownership-configuration/check.py" "$work/tool/DotNetProve.dll" \
-                "$work/configuration/Specs.dll" "$runtime11/Microsoft.Extensions.Configuration.Abstractions.dll"
-        fi
+                "$work/configuration$major/Specs.dll" "$runtimeDir/Microsoft.Extensions.Configuration.Abstractions.dll" \
+                "$coreDir/System.Private.CoreLib.dll"
+        done
         # Unoptimized code stores a null test in a local before it branches.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-loans" -v quiet -nologo \
             > "$work/debug-loans.log" 2>&1 || { cat "$work/debug-loans.log"; exit 2; }

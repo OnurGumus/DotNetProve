@@ -15,6 +15,10 @@ sealed partial class Proof
     const string ArrayToReadOnly = "System.ReadOnlySpan`1::op_Implicit(!0[])System.ReadOnlySpan`1<!0>";
     const string AsReadOnlySpan = "System.Span`1::op_Implicit(System.Span`1<!0>)System.ReadOnlySpan`1<!0>";
 
+    const string SpanCopyTo = "System.Span`1::CopyTo(System.Span`1<!0>)Void";
+    const string ReadOnlyCopyTo = "System.ReadOnlySpan`1::CopyTo(System.Span`1<!0>)Void";
+    const string ArrayCopyToSpan = "System.MemoryExtensions::CopyTo(!!0[],System.Span`1<!!0>)Void`1";
+
     const string SpanSlice = "System.Span`1::Slice(Int32,Int32)System.Span`1<!0>";
     const string ReadOnlySlice = "System.ReadOnlySpan`1::Slice(Int32,Int32)System.ReadOnlySpan`1<!0>";
     const string SpanTail = "System.Span`1::Slice(Int32)System.Span`1<!0>";
@@ -75,6 +79,29 @@ sealed partial class Proof
 
     static bool SimpleLoad(Instruction i) => i.LoadsLocal || i.Argument >= 0 ||
         i.Code is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4;
+
+    // C# stores the result of AsSpan or Slice in a temporary to take
+    // its address for CopyTo. This use only needs a shared source, even
+    // when the destination is another inline slice.
+    static bool CopySource(Dictionary<int, Instruction> code, int pc)
+    {
+        var store = code[pc];
+        if (!store.StoresLocal || code[store.End] is not { Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } address ||
+            address.Local != store.Local) return false;
+        var next = code[address.End];
+        while (SimpleLoad(next) || next.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s)
+            next = code[next.End];
+        if (next is { Code: ILOpCode.Call, Call: ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull or ArrayToSpan or SpanSlice or SpanTail })
+        {
+            next = code[next.End];
+            // Each further Slice on the destination needs its own addressable
+            // temporary. Only follow the immediate store/address pair.
+            while (next.StoresLocal && code[next.End] is { Code: ILOpCode.Ldloca or ILOpCode.Ldloca_s } temp &&
+                temp.Local == next.Local && SpanOperation(code, temp.End) is { Call: SpanSlice or SpanTail } slice)
+                next = code[slice.End];
+        }
+        return next is { Code: ILOpCode.Call, Call: SpanCopyTo };
+    }
 
     // Consume a complete span operation so a local or parameter address
     // never escapes onto the general evaluation stack.

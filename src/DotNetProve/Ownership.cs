@@ -27,6 +27,18 @@ sealed partial class Module
         return false;
     }
 
+    // Decode the signature so array elements, generic arguments and return
+    // types contribute their own references, even inside another type.
+    public HashSet<AssemblyReferenceHandle> OwnershipSignatureAssemblies()
+    {
+        var assemblies = new HashSet<AssemblyReferenceHandle>();
+        var types = new TypeText(this, ownershipAssemblies: assemblies);
+        foreach (var h in R.MethodDefinitions)
+            if (HasOwnershipParameters(h))
+                R.GetMethodDefinition(h).DecodeSignature(types, null);
+        return assemblies;
+    }
+
     public string AssemblyName => R.IsAssembly ? R.GetString(R.GetAssemblyDefinition().Name) : "";
 
     // F# inlines only from F# assemblies. The framework and FSharp.Core

@@ -77,6 +77,7 @@ Each entry in `checks`:
 | `diagnostics` | Warnings, including unreachable assertions. |
 | `witness` | For a [reachability check](../business-rules.md#finding-a-reachable-state), the history that reaches the state. |
 | `checkedReceivers` | Assembly names and signatures of implementations checked for a [receiver promise](../topics/ownership-transfers.md#borrow-the-receiver-of-an-interface-or-virtual-call), when applicable. |
+| `uncheckedReceivers` | Implementations whose bodies could not be checked. The caller relies on [a trusted receiver promise](../topics/ownership-transfers.md#trust-one-external-overload) for these implementations. |
 | `assumptions` | What the proof takes on trust. See [assumptions](#assumptions). |
 | `opaqueAssumptions` | The signatures of [opaque helpers](fsharp.md#opaque-deterministic-helpers) that the proof makes an assumption about. |
 | `explanations` | The path to a failure. See [counterexamples](#counterexamples-and-source-locations). |
