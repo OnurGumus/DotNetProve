@@ -135,6 +135,59 @@ sealed partial class Proof
         return new() { [loop.Cut] = InferReadOnly(loop, new(Generate, ReadOnly: true)) };
     }
 
+    // A second cursor can be the size of a live output prefix. A
+    // position written at input p is still live if the reference sizes
+    // never return to that position after p. No particular push or pop
+    // condition is assumed. Verify both the size and the observed cell.
+    Dictionary<int, Loop>? LivePrefix(Frame f, Val[] args)
+    {
+        if (Bound != null || f.Root || _referenceInputs.Length == 0 || SpecOnlyIndices(args) is not [var p] ||
+            !f.LocalSlots.Any(x => x is { Type: "array", Elem: "Char" or "Int32" }) ||
+            f.LocalRegion.Any(r => r >= 0) || f.ArgRegion.Any(r => r >= 0) ||
+            _referenceInputs.Where(s => !args.Any(x => x.Span == s)).ToArray() is not [{ ElemBytes: 4 } sizes] ||
+            Instructions(f, true, forwardSwitches: true) is not { } code || code.Any(x => x.SwitchTargets != null))
+            return null;
+        bool Extra(Instruction x) => x.Code is Stelem_i2 or Stelem_i4 ||
+            x.Code is Call or Callvirt && x.Call is "System.String::get_Length()Int32" or "System.String::get_Chars(Int32)Char" &&
+                PureAnnotation(f.Method.M, x);
+        if (ReadOnlyScan(code, Extra) is not { } scan || !WritesOnlyInt32Locals(f, scan.Loop)) return null;
+        var (loop, t, b) = scan;
+        if (loop.Modified.Count != 2 || !CountedLoop(f, code, code.IndexOf(loop.Measure), code[b], out int down) ||
+            down >= 0 || code[t + 1].Argument < 0 ||
+            args[code[t + 1].Argument].Span is not { } input) return null;
+        bool text = b == t + 3 && code[t + 2].Call == "System.String::get_Length()Int32";
+        if (text ? input.ElemBytes != 2 : b != t + 4 || code[t + 2].Code != Ldlen ||
+            code[t + 3].Code != Conv_i4 || input.ElemBytes != 4) return null;
+        int cursor = code[t].Local, size = loop.Modified.Single(x => x.Slot != cursor).Slot;
+        var outputs = loop.Body.Where(x => x.LoadsLocal &&
+            f.LocalSlots[x.Local] is { Type: "array", Elem: "Char" or "Int32" }).Select(x => x.Local).Distinct().ToArray();
+        if (outputs is not [var dst] || !loop.Body.Any(x => x.Code == (text ? Stelem_i2 : Stelem_i4))) return null;
+
+        bool Applicable(State st) => st.Locals[cursor].K == 0 && WholeArray(st.Locals[dst]) is int mem &&
+            !_regions[mem].PreExisting && st.Locals[dst].Span!.ElemBytes == input.ElemBytes;
+        Val Generate(LoopFacts facts)
+        {
+            var head = facts.Head;
+            Val i = head.Locals[cursor], n = head.Locals[size];
+            var output = head.Locals[dst].Span!;
+            Val remaining = CounterFacts(facts, i, input.Length, down);
+            facts.Add(_s.Compare("bvult", i, sizes.Length));
+            facts.Add(_s.Compare("=", n, facts.At(head, sizes, i)));
+            facts.Add(_s.Compare("bvule", n, i));
+            facts.Add(_s.Compare("bvule", n, output.Length));
+            Val slot = facts.At(head, sizes, p);
+            Cond erased = facts.Any(_s.Binary("bvadd", p, OneIndex), sizes.Length, j =>
+                _s.Compare("bvsle", facts.At(head, sizes, j), slot));
+            Cond absent = _s.Or(_s.Compare("bvuge", p, i), erased);
+            facts.Add(_s.Or(absent, _s.Compare("bvult", slot, n)));
+            Cond same = _s.Compare("=", facts.At(head, output, slot), facts.At(head, input, p));
+            facts.Add(_s.Or(absent, same));
+            return remaining;
+        }
+        _retryScanPrefix = true;
+        return new() { [loop.Cut] = TrackScan(loop, new(Generate, dst, Applicable, LocalDestination: true)) };
+    }
+
     // For a search with two moving endpoints, try enclosing a value
     // from the spec throughout the search. Verify containment, progress
     // and the actual return value regardless of how the pivot is chosen.

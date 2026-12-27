@@ -2064,7 +2064,10 @@ sealed partial class Smt
                 ? $"(assert (=> {x.Name} (each_{x.Q} w_{x.Q})))\n"
                 : $"(assert (=> (not {x.Name}) (not (each_{x.Q} w_{x.Q}))))\n");
         }
-        foreach (var x in Quantifiers.Where(x => path == null || path.Contains(x.Name)))
+        // To disprove an existential goal, even the index just accessed
+        // must fail its predicate. Try that instance in the local query.
+        foreach (var x in Quantifiers.Where(x => path == null || path.Contains(x.Name) ||
+            x.Exists && goals?.Contains(x.Name) == true))
             foreach (string t in points)
                 sb.Append(x.Exists
                     ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {t}))))\n"

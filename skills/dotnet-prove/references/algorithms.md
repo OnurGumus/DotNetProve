@@ -35,6 +35,12 @@ and annotations from the same version.
   every allowed input admits a table within any stated bounds. Pass only
   ordinary inputs to the solution and compare its result with the last
   entry. The prover checks the initial values and the compiled updates.
+- **Growing and shrinking buffers.** For a counted scan into a fresh
+  character or integer array, give the spec the live size after each
+  operation, including the initial zero. At an arbitrary input index,
+  check that [the corresponding entry survives](https://onurgumus.github.io/DotNetProve/topics/loops.html#tracking-a-surviving-entry)
+  unless a later size drops to or below its slot. Justify why the table
+  exists for all allowed inputs. Test cancellation followed by slot reuse.
 - **Rolling rows.** For [two nested forward loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#reusing-one-row-in-nested-loops)
   reusing a fresh integer buffer, put a flat reference table in the
   spec. Use one power-of-two row stride, specify the edges and every

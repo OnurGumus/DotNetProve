@@ -878,6 +878,8 @@ ok   ToggleRounds (nint 64): proved
 ok   MissingToggle (nint 64): fails, as it must: returns false at RollingBuffer::MissingToggle when rounds = 2 (0x2), width = 2 (0x2), table = 10 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   NeighboringValues (nint 64): proved
 ok   MisplacedEquality (nint 64): fails, as it must: returns false at BoundarySearch::MisplacedEquality when values = 1 items [00 00 00 00]
+ok   RetainedEntry (nint 64): proved
+ok   ReusedSlot (nint 64): fails, as it must: returns false at UndoLog::ReusedSlot
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory

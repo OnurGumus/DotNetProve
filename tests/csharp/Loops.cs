@@ -864,3 +864,39 @@ static class BoundarySearch
         return Cut(values, 0) == 0;
     }
 }
+
+static class UndoLog
+{
+    // A negative entry cancels the last recorded value.
+    static int[] Record(int[] events)
+    {
+        var log = new int[events.Length];
+        int count = 0;
+        for (int i = 0; i < events.Length; i++)
+        {
+            if (events[i] < 0) count--;
+            else log[count++] = events[i];
+        }
+        return log;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RetainedEntry(int[] events, int[] sizes, int p)
+    {
+        Prove.Assume(events != null && sizes != null && events != sizes);
+        Prove.Assume(events.Length < 100000 && sizes.Length == events.Length + 1 && sizes[0] == 0);
+        Prove.Assume(0 <= p && p < events.Length);
+        Prove.Assume(Contract.ForAll(0, sizes.Length, j => 0 <= sizes[j] && sizes[j] <= j));
+        Prove.Assume(Contract.ForAll(0, events.Length, j =>
+            sizes[j + 1] == sizes[j] + (events[j] < 0 ? -1 : 1)));
+        int[] result = Record(events);
+        return Contract.Exists(p + 1, sizes.Length, j => sizes[j] <= sizes[p]) ||
+            result[sizes[p]] == events[p];
+    }
+
+    [ProveFails("returns false")]
+    static bool ReusedSlot()
+    {
+        return Record(new[] { 7, -1, 9 })[0] == 7;
+    }
+}

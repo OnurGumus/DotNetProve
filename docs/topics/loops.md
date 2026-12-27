@@ -141,6 +141,32 @@ in parameter order. It checks each proposed equality, including when
 arrays share storage. A mismatch can leave the proof open. A short
 replay from the start can also show a concrete wrong result.
 
+## Tracking a surviving entry
+
+Consider a log where a negative number undoes the last entry. After
+`[7, -1, 9]`, the first slot holds 9. The log has used the same slot twice.
+An assertion that the first value stays there would fail.
+
+The [spec for this log](../../tests/csharp/Loops.cs) gives the live size
+after each step in a separate array. It starts at zero, grows by one for
+an entry and shrinks by one for an undo. The sizes are `[0, 1, 0, 1]`
+in this example. Requiring nonnegative sizes rules out an undo on an
+empty log. Every valid input determines exactly one such table.
+
+Pick an arbitrary input position `p`. Its slot is `sizes[p]`, the size
+just before the operation. Once the loop passes `p`, one of two things
+must hold.
+
+- Some later size is at most `sizes[p]`. The operation either removed
+  an entry itself or its slot was later released.
+- The slot is still live and contains the original value at `p`.
+
+The prover checks the size and these alternatives against the actual
+writes. When the size drops, the new size can serve as the witness
+for the first alternative. The same reasoning applies to a string
+copied into a character buffer in
+[Removing Stars](../leetcode/proof-steps.md#removing-stars-from-a-string).
+
 ## Counted loops
 
 Start with an optimized C# build. For a loop like this one, try the ordinary
