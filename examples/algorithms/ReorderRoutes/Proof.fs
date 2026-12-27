@@ -9,3 +9,15 @@ let ForcedDirection (parent: int) (child: int) (source: int) (flips: int) =
     Prove.Assume(flips = 0 || flips = 1)
     (Solution.Cost(parent, source) = flips) =
         ((flips = 0 && source = child) || (flips = 1 && source = parent))
+
+/// Scanning both orientations in a rooted tree charges each forced reversal once.
+[<Prove; NoThrow; NoOverflow>]
+let EdgeAccounting (total: int) (parent: int) (child: int) (source: int) (grandparent: int) (later: int) =
+    Prove.Assume(0 <= total && total < 49999)
+    Prove.Assume(parent <> child && grandparent <> child)
+    Prove.Assume(source = parent || source = child)
+    Prove.Assume(0 <= later && later <= 49999)
+    let outward = Solution.Charge(total, parent, grandparent, child, source)
+    let back = Solution.Charge(later, child, parent, parent, source)
+    back = later && outward <= 49999 &&
+        outward - total = (if source = child then 0 else 1)

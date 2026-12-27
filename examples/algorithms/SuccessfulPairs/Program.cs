@@ -7,4 +7,7 @@ for (int i = 0; i < 1000; i++)
     var expected = a.Select(s => b.Count(p => (long)p * s >= target)).ToArray();
     if (!new Solution().SuccessfulPairs(a,b,target).SequenceEqual(expected)) throw new Exception();
 }
+int[] shared = [3, 1, 2];
+if (!new Solution().SuccessfulPairs(shared, shared, 4).SequenceEqual(new[] { 2, 0, 2 }))
+    throw new Exception("Sorting changed the spell order.");
 Console.WriteLine("Successful Pairs of Spells and Potions passed.");

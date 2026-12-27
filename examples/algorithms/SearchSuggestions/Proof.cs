@@ -12,5 +12,30 @@ static class Proof
         return Solution.Matches(product, word, next) == (next < product.Length &&
             Contract.ForAll(0, next + 1, i => product[i] == word[i]));
     }
+
+    /// <summary>Trimming a mismatching endpoint preserves every match and decreases the remaining width.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool TrimRange(int left, int right, int index, bool trimLeft, bool matches)
+    {
+        Prove.Assume(0 <= left && left < right && right <= 1000);
+        Prove.Assume(left <= index && index < right);
+        Prove.Assume(!matches || index != (trimLeft ? left : right - 1));
+        int start = left + (trimLeft ? 1 : 0);
+        int end = right - (trimLeft ? 0 : 1);
+        return end - start == right - left - 1 &&
+            (!matches || (start <= index && index < end));
+    }
+
+    /// <summary>An ordinal interval with matching endpoints contains only matches. Emit precisely ranks zero through two.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstThree(int left, int right, int index, int lower, int middle, int upper, int target)
+    {
+        Prove.Assume(0 <= left && left <= right && right <= 1000 && 0 <= index && index < 1000);
+        Prove.Assume(lower <= middle && middle <= upper);
+        int end = Solution.Limit(left, right);
+        return (lower != target || upper != target || middle == target) &&
+            left <= end && end <= right &&
+            ((left <= index && index < end) == (left <= index && index < right && index - left < 3));
+    }
 }
 #endif

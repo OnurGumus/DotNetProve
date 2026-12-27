@@ -1,3 +1,4 @@
+#nullable enable
 // Large divisors keep the independent checks in division-facts.py tractable.
 // Each spec covers every pair of inputs, including both endpoints.
 static class Division
@@ -31,6 +32,36 @@ static class Division
     // Subtracting someone else's remainder need not preserve the order.
     [ProveFails("returns false")] static bool CrossedRemainders(int a, int b) =>
         a > b || a - b % I <= b - a % I;
+
+    // Only widened factors are guaranteed to fit. Negative factors
+    // can reverse the order, even when both products are representable.
+    [Prove, NoOverflow]
+    static bool WidenedProduct(int a, int b, int factor)
+    {
+        Prove.Assume(0 <= a && a <= b && 0 <= factor);
+        return (long)a * factor <= (long)b * factor;
+    }
+
+    [ProveFails("returns false"), NoOverflow]
+    static bool NegativeFactor(int a, int b, int factor)
+    {
+        Prove.Assume(a == 1 && b == 2 && factor == -3);
+        return (long)a * factor <= (long)b * factor;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool PositiveDivisorOrder(int[] values, int low, int high)
+    {
+        Prove.Assume(1 <= low && low <= high);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, i => 0 <= values[i]));
+        for (int i = 0; i < values.Length; i++)
+        {
+            Prove.Invariant(0 <= i && i <= values.Length);
+            Prove.Decreases(values.Length - i);
+            if (values[i] / low < values[i] / high) return false;
+        }
+        return true;
+    }
 
     [Prove] static bool RemaindersOnly(int a, int b) => a % I + b % I < 2 * I;
 }

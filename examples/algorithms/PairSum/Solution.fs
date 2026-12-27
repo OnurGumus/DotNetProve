@@ -25,10 +25,13 @@ type Solution() =
         System.Linq.Enumerable.Max(sums)
 
     /// Preserve the original links and scan a contiguous copy of their values.
-    member _.PairSum(head: ListNode) =
+    static member internal Snapshot(head: ListNode) =
         let values = ResizeArray<int>()
         let mutable p = head
-        while not (isNull p) do
+        while not (obj.ReferenceEquals(p, null)) do
             values.Add p.``val``
             p <- p.next
-        Solution.Maximum(values.ToArray())
+        values.ToArray()
+
+    member _.PairSum(head: ListNode) =
+        Solution.Maximum(Solution.Snapshot(head))

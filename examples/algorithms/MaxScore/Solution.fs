@@ -5,6 +5,10 @@ open System.Collections.Generic
 
 /// LeetCode 2542. Sweep possible minimum values downward and retain the largest k contributions.
 type Solution() =
+    /// A full heap supplies a feasible lower bound at this threshold.
+    static member internal Record(best: int64, sum: int64, threshold: int) =
+        max best (sum * int64 threshold)
+
     /// Removing the least contribution maximizes the sum of the remaining choices.
     static member internal Trim(sum: int64, minimum: int) = sum - int64 minimum
 
@@ -18,5 +22,5 @@ type Solution() =
             top.Enqueue(nums1[i], nums1[i])
             sum <- sum + int64 nums1[i]
             if top.Count > k then sum <- Solution.Trim(sum, top.Dequeue())
-            if top.Count = k then best <- max best (sum * int64 nums2[i])
+            if top.Count = k then best <- Solution.Record(best, sum, nums2[i])
         best

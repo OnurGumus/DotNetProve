@@ -4,6 +4,8 @@ public class Solution
     /// <summary>Even the smallest remaining digit must fit. Enough larger digits must remain.</summary>
     internal static bool CanStart(int first, int left, int sum) => first + left <= 10 && first <= sum;
 
+    internal static int[] Snapshot(int[] digits) => digits.AsSpan().ToArray();
+
     /// <summary>After choosing d, continue at d + 1 to exclude repeats and permutations.</summary>
     public IList<IList<int>> CombinationSum3(int k, int n)
     {
@@ -13,7 +15,7 @@ public class Solution
         {
             if (left == 0)
             {
-                if (sum == 0) result.Add((int[])digits.Clone());
+                if (sum == 0) result.Add(Snapshot(digits));
                 return;
             }
             for (int d = first; CanStart(d, left, sum); d++)

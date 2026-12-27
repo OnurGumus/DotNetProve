@@ -5,14 +5,14 @@ using static System.Reflection.Metadata.ILOpCode;
 sealed partial class Proof
 {
     const string LongCountPredicate = Linq + "LongCount(" + LinqSource + ",System.Func`2<!!0,Boolean>)Int64`1";
-    enum Reduction { All, Any, Minimum, Maximum, Count }
+    enum Reduction { All, Any, Minimum, Maximum, Count, Height }
     sealed record TreeAggregate(Reduction Operation, string? Key = null, int Empty = 0,
-        string? Comparison = null, MethodRef? Iterator = null, MethodRef? Predicate = null) : NodeValue
+        string? Comparison = null, MethodRef? Iterator = null, MethodRef? Predicate = null, int HeightLimit = 0) : NodeValue
     {
         public string ResultType => Operation switch
         {
             Reduction.Count => "Int64",
-            Reduction.Minimum or Reduction.Maximum => "Int32",
+            Reduction.Minimum or Reduction.Maximum or Reduction.Height => "Int32",
             _ => "Boolean"
         };
     }
@@ -25,6 +25,32 @@ sealed partial class Proof
         Callee Target(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
         NodeFormula Formula(Instruction call, TreeAggregate aggregate) =>
             new(Target(call), null, aggregate, null, KeyOperation.None);
+        // The Int64 marker counts nodes, so the precondition itself cannot
+        // wrap. Accept an Int32 result only with a representable upper bound.
+        bool Height(Instruction x) => Target(x) is
+            { Key: HeightMarker, HasThis: false, MethodArgs: [var type] } && type == node;
+        if (capture == null && code.Skip(pos).ToArray() is [
+            { Argument: 0 }, { Code: ILOpCode.Call } bound, var limit, { Code: Conv_i8 },
+            { Code: Cgt }, { Code: Ldc_i4_0 }, { Code: Ceq }, { Code: ILOpCode.Call } assume,
+            ..] && Height(bound) && IntLiteral(limit) is int max && max >= 1 &&
+            Target(assume) is { Key: "Prove::Assume(Boolean)Void", HasThis: false })
+        {
+            pos += 8;
+            MethodRef? ctor = null;
+            if (pos < code.Count && code[pos].Code == Newobj)
+            {
+                var createReceiver = Target(code[pos++]);
+                ctor = createReceiver.RequireDefinition();
+                if (!IsCtor(ctor) || createReceiver.Sig.ParameterTypes.Length != 0) throw BadNodeSpec();
+            }
+            if (code.Skip(pos).ToArray() is not [
+                { Argument: 0 }, { Code: ILOpCode.Call or Callvirt } invokeHeight, { Code: Conv_i8 },
+                { Argument: 0 }, { Code: ILOpCode.Call } height, { Code: Ceq }, { Code: Ret }] ||
+                !Height(height) || ctor == null && invokeHeight.Code == Callvirt) throw BadNodeSpec();
+            return new(Target(invokeHeight), ctor, new TreeAggregate(Reduction.Height, HeightLimit: max),
+                null, KeyOperation.None);
+        }
+
         Reduction Quantifier(Instruction call, string type)
         {
             var op = Target(call);

@@ -5,6 +5,10 @@ open System.Collections.Generic
 
 /// LeetCode 547. Start one traversal for each city still outside all earlier components.
 type Solution() =
+    /// An unmarked seed represents one new component.
+    static member internal CountSeed(groups: int, marked: bool) =
+        groups + (if marked then 0 else 1)
+
     /// A self-loop and an edge back into the component both lead to marked cities.
     static member internal Expand(edge: int, visited: bool) = edge = 1 && not visited
 
@@ -15,8 +19,8 @@ type Solution() =
         let work = Stack<int>()
         let mutable groups = 0
         for start in 0 .. n - 1 do
+            groups <- Solution.CountSeed(groups, seen[start])
             if not seen[start] then
-                groups <- groups + 1
                 seen[start] <- true
                 work.Push start
                 while work.Count > 0 do

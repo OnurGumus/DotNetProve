@@ -254,6 +254,26 @@ static class Prove
     public static bool StrictlyIncreasingInOrder<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for in-order keys");
 
+    /// <summary>Number of nodes on a longest root-to-leaf path, or zero for an empty binary tree.</summary>
+    public static long TreeHeight<T>(T? root) where T : class =>
+        throw new NotSupportedException("Proof marker for tree height");
+
+    /// <summary>Count the nodes whose chosen field equals the maximum on the path from the root.</summary>
+    public static long PathMaximumCount<T>(T? root, string field) where T : class =>
+        throw new NotSupportedException("Proof marker for PathMaximumCount");
+
+    /// <summary>Number of edges in a longest path alternating left and right, starting anywhere.</summary>
+    public static long LongestAlternatingPath<T>(T? root) where T : class =>
+        throw new NotSupportedException("Proof marker for LongestAlternatingPath");
+
+    /// <summary>Number of nodes reachable through the links selected by IsTree.</summary>
+    public static long TreeSize<T>(T? root) where T : class =>
+        throw new NotSupportedException("Proof marker for tree size");
+
+    /// <summary>Compare the array with the integer field of each leaf, left to right.</summary>
+    public static bool SameLeafValues<T>(T? root, string field, int[] values) where T : class =>
+        throw new NotSupportedException("Proof marker for leaf values");
+
     /// <summary>Snapshot the set of Int32 keys reachable via the two links selected by IsTree.</summary>
     public static System.Collections.Generic.HashSet<int> TreeKeys<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for tree keys");
@@ -300,6 +320,10 @@ static class Prove
     /// <summary>Snapshot the node identities along the link selected by Acyclic.</summary>
     public static System.Collections.Generic.IEnumerable<T> Nodes<T>(T? head) where T : class =>
         throw new NotSupportedException("Proof marker for node identities");
+
+    /// <summary>Compare the array with the signed integer field of every node in traversal order.</summary>
+    public static bool SameValues<T>(T? head, string field, int[] values) where T : class =>
+        throw new NotSupportedException("Proof marker for node values");
 
     /// <summary>The result follows exactly these identities in order and ends in null.</summary>
     public static bool SameNodes<T>(T? result, System.Collections.Generic.IEnumerable<T> expected) where T : class =>

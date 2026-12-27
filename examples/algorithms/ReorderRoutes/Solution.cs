@@ -1,6 +1,10 @@
 /// <summary>LeetCode 1466. Root the underlying undirected tree at zero and charge outward edges.</summary>
 public class Solution
 {
+    /// <summary>The edge back to the parent was already accounted for.</summary>
+    internal static int Charge(int total, int city, int parent, int next, int source) =>
+        total + (next == parent ? 0 : Cost(city, source));
+
     /// <summary>Crossing a road from its original source points away from the capital.</summary>
     internal static int Cost(int parent, int source) => parent == source ? 1 : 0;
 
@@ -22,9 +26,8 @@ public class Solution
             var (city, parent) = item;
             foreach (var (next, source) in graph[city])
             {
-                if (next == parent) continue;
-                total += Cost(city, source);
-                work.Push((next, city));
+                total = Charge(total, city, parent, next, source);
+                if (next != parent) work.Push((next, city));
             }
         }
         return total;

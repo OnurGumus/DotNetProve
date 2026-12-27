@@ -292,6 +292,12 @@ domain and treat an unresolved entry check as a skip.
 
 ## Linked lists
 
+For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),
+assume `Acyclic` and a justified bound on `Prove.Nodes(head).LongCount()`.
+Use `Prove.SameValues(head, nameof(Node.Data), Copy(head))` to check
+the traversal order, duplicates and length. Verify any computation on
+the copied array separately and check how the caller connects the two.
+
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
 use `Prove.Assume(Prove.Acyclic(head, nameof(Node.Next)))` only for a justified
 acyclic domain. Include null. Save `var before = Prove.Nodes(head);` before
@@ -386,6 +392,25 @@ be provably a singleton. A failed helper induction alone leaves the
 caller unresolved. Report stack and allocation assumptions.
 
 ## Trees
+
+For [path state](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#path-state-on-an-explicit-stack),
+use `IsTree` and a justified upper bound on `TreeSize`. Compare the public
+query on a fresh stateless receiver with `PathMaximumCount` for path
+maxima including ties or `LongestAlternatingPath` for alternating edge
+counts. Use a stack of value tuples (F# struct tuples). Check a tied
+chain and a right edge followed by a left edge.
+
+For [leaf order](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#leaf-order),
+use `IsTree`, a justified bound on `TreeSize` and `SameLeafValues`.
+Check that the stack pushes the right child first. Swap the pushes to
+test that a pair of distinct leaves exposes the error.
+
+For [binary tree height](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#binary-tree-height),
+assume `IsTree` on the two links and a justified positive upper bound
+on `Prove.TreeHeight(root)` that fits in Int32. Compare the recursive query
+with that Int64 marker, widening the F# answer with `int64`. A null root
+has height zero. A leaf has height one. Check a one-sided tree to catch a
+missing child. Report the bound and the call stack assumption.
 
 For [binary tree transformations](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#binary-tree-identity-and-mirroring),
 use `Prove.IsTree` only when cycles and shared children are excluded.

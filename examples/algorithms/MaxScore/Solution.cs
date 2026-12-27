@@ -1,6 +1,10 @@
 /// <summary>LeetCode 2542. Sweep possible minimum values downward and retain the largest k contributions.</summary>
 public class Solution
 {
+    /// <summary>A full heap supplies a feasible lower bound at this threshold.</summary>
+    internal static long Record(long best, long sum, int threshold) =>
+        Math.Max(best, sum * threshold);
+
     /// <summary>Remove one minimum from k plus one candidates. The sum can exceed Int32.</summary>
     internal static long Trim(long sum, int minimum) => sum - minimum;
 
@@ -14,7 +18,7 @@ public class Solution
             top.Enqueue(nums1[i], nums1[i]);
             sum += nums1[i];
             if (top.Count > k) sum = Trim(sum, top.Dequeue());
-            if (top.Count == k) best = Math.Max(best, sum * nums2[i]);
+            if (top.Count == k) best = Record(best, sum, nums2[i]);
         }
         return best;
     }

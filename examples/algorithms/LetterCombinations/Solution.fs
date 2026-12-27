@@ -8,9 +8,12 @@ type Solution() =
     /// Seven and nine are the two four-letter keys.
     static member internal Branches(digit: char) = if digit = '7' || digit = '9' then 4 else 3
 
+    /// Index the alphabet, allowing one extra letter after seven.
+    static member internal Letter(digit: char, choice: int) =
+        char (int 'a' + 3 * (int digit - int '2') + (if digit > '7' then 1 else 0) + choice)
+
     /// Each recursive call owns the next slot. Completed strings cannot change on backtracking.
     member _.LetterCombinations(digits: string) : IList<string> =
-        let letters = [| ""; ""; "abc"; "def"; "ghi"; "jkl"; "mno"; "pqrs"; "tuv"; "wxyz" |]
         let words = ResizeArray<string>()
         let buffer = Array.zeroCreate<char> digits.Length
         let rec visit index =
@@ -18,7 +21,7 @@ type Solution() =
             else
                 let digit = digits[index]
                 for i = 0 to Solution.Branches(digit) - 1 do
-                    buffer[index] <- letters[int digit - int '0'][i]
+                    buffer[index] <- Solution.Letter(digit, i)
                     visit (index + 1)
         if digits.Length > 0 then visit 0
         words

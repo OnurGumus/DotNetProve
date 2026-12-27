@@ -1,3 +1,5 @@
+using System.Diagnostics.Contracts;
+
 /// <summary>LeetCode 435. Keep the earliest finishing interval that fits after the previous choice.</summary>
 public class Solution
 {
@@ -8,13 +10,49 @@ public class Solution
     public int EraseOverlapIntervals(int[][] ranges)
     {
         Array.Sort(ranges, (a, b) => a[1].CompareTo(b[1]));
-        int end = ranges[0][1], answer = ranges.Length - 1;
-        for (int i = 1; i < ranges.Length; i++)
+        var starts = Array.ConvertAll(ranges, r => r[0]);
+        var ends = Array.ConvertAll(ranges, r => r[1]);
+#if PROOF
+        return Scan(starts, ends, new int[starts.Length], new int[starts.Length]);
+#else
+        return Scan(starts, ends);
+#endif
+    }
+
+#if PROOF
+    internal static int Scan(int[] starts, int[] ends, int[] points, int[] groups, int j = 0)
+#else
+    internal static int Scan(int[] starts, int[] ends)
+#endif
+    {
+        int end = ends[0], count = 1;
+#if PROOF
+        points[0] = end;
+        groups[0] = count;
+#endif
+        for (int i = 1; i < starts.Length; i++)
         {
-            if (!Compatible(ranges[i][0], end)) continue;
-            end = ranges[i][1];
-            answer--;
+#if PROOF
+            Prove.Invariant(1 <= i && i <= starts.Length && 1 <= count && count <= i);
+            Prove.Invariant(points[0] == ends[0] && groups[0] == 1);
+            Prove.Invariant(points[i - 1] == end && groups[i - 1] == count && end <= ends[i - 1]);
+            Prove.Invariant(j >= i || starts[j] < points[j] && points[j] <= ends[j]);
+            Prove.Invariant(j == 0 || j >= i ||
+                (groups[j] == groups[j - 1] && points[j] == points[j - 1]) ||
+                ((long)groups[j] == (long)groups[j - 1] + 1 &&
+                    starts[j] >= points[j - 1] && points[j] == ends[j]));
+            Prove.Decreases(starts.Length - i);
+#endif
+            if (Compatible(starts[i], end))
+            {
+                end = ends[i];
+                count++;
+            }
+#if PROOF
+            points[i] = end;
+            groups[i] = count;
+#endif
         }
-        return answer;
+        return starts.Length - count;
     }
 }

@@ -1,6 +1,10 @@
 /// <summary>LeetCode 2462. Split eligible workers into two disjoint queues and replenish only the winning side.</summary>
 public class Solution
 {
+    /// <summary>An empty unseen interval cannot supply another candidate.</summary>
+    internal static int Refill(int lo, int hi, bool front) =>
+        lo > hi ? -1 : front ? lo : hi;
+
     /// <summary>All remaining left indices precede every right index. A tied cost favors the left.</summary>
     internal static bool PickLeft(int left, int right) => left <= right;
 
@@ -12,8 +16,9 @@ public class Solution
         int lo = 0, hi = costs.Length - 1;
         void Fill(bool front)
         {
-            if (lo > hi) return;
-            int i = front ? lo++ : hi--;
+            int i = Refill(lo, hi, front);
+            if (i < 0) return;
+            if (front) lo++; else hi--;
             (front ? left : right).Enqueue(i, (costs[i], i));
         }
         for (int i = 0; i < candidates; i++) Fill(true);

@@ -28,16 +28,18 @@ type Solution() =
                 i <- i + 1
             i = a.Length
 
-    /// Visit all of the left subtree before any of the right subtree.
+    /// The left child goes on top so its whole subtree is visited first.
+    static member internal Leaves(root: TreeNode) =
+        let output = ResizeArray<int>()
+        let work = Stack<TreeNode>()
+        if not (obj.ReferenceEquals(root, null)) then work.Push(root)
+        while work.Count > 0 do
+            let node = work.Pop()
+            if obj.ReferenceEquals(node.left, null) && obj.ReferenceEquals(node.right, null) then
+                output.Add node.``val``
+            if not (obj.ReferenceEquals(node.right, null)) then work.Push(node.right)
+            if not (obj.ReferenceEquals(node.left, null)) then work.Push(node.left)
+        output.ToArray()
+
     member _.LeafSimilar(root1: TreeNode, root2: TreeNode) =
-        let leaves root =
-            let output = ResizeArray<int>()
-            let rec visit (node: TreeNode) =
-                if not (isNull node) then
-                    if isNull node.left && isNull node.right then output.Add node.``val``
-                    else
-                        visit node.left
-                        visit node.right
-            visit root
-            output.ToArray()
-        Solution.Same(leaves root1, leaves root2)
+        Solution.Same(Solution.Leaves(root1), Solution.Leaves(root2))

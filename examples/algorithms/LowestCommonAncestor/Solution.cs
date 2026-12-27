@@ -15,6 +15,10 @@ public class TreeNode
 /// <summary>LeetCode 236. The first completed subtree containing both targets has the lowest common ancestor at its root.</summary>
 public class Solution
 {
+    /// <summary>Encode the two distinct target identities at this node.</summary>
+    internal static int LocalMask(bool isP, bool isQ) =>
+        (isP ? 1 : 0) + (isQ ? 2 : 0);
+
     /// <summary>Bit zero marks p and bit one marks q. A target can be the root itself.</summary>
     internal static int Merge(int left, int right, int here) => left | right | here;
 
@@ -35,7 +39,7 @@ public class Solution
                 continue;
             }
             int mask = Merge(node.left == null ? 0 : found[node.left],
-                node.right == null ? 0 : found[node.right], node == p ? 1 : node == q ? 2 : 0);
+                node.right == null ? 0 : found[node.right], LocalMask(node == p, node == q));
             if (mask == 3) return node;
             found[node] = mask;
         }

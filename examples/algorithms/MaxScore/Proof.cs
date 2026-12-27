@@ -10,5 +10,32 @@ static class Proof
         return Solution.Trim(sum, minimum) >= sum - other &&
             Solution.Trim(sum, minimum) + minimum == sum;
     }
+
+    /// <summary>Every discarded value stays below every retained one, including when the newcomer is evicted.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool TopPartition(int oldMin, int discarded, int incoming, int retained, long sum)
+    {
+        Prove.Assume(0 <= discarded && discarded <= oldMin && oldMin <= 100000);
+        Prove.Assume(0 <= incoming && incoming <= 100000 && 0 <= retained && retained <= 100000);
+        Prove.Assume(retained >= oldMin);
+        Prove.Assume(oldMin <= sum && sum <= 9999900000L);
+        int removed = Math.Min(oldMin, incoming);
+        long next = Solution.Trim(sum + incoming, removed);
+        return discarded <= retained && (incoming < oldMin || discarded <= incoming) &&
+            removed <= retained && sum <= next && next <= 10000000000L &&
+            (incoming > oldMin ? next - sum == incoming - oldMin : next == sum);
+    }
+
+    /// <summary>Keep the best full prefix score with a wide product even at the maximum threshold.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool ThresholdRecord(long best, long sum, int threshold)
+    {
+        Prove.Assume(0L <= best && best <= 1000000000000000L);
+        Prove.Assume(0L <= sum && sum <= 10000000000L);
+        Prove.Assume(0 <= threshold && threshold <= 100000);
+        long next = Solution.Record(best, sum, threshold);
+        return next >= best && next >= sum * threshold &&
+            (next == best || next == sum * threshold);
+    }
 }
 #endif

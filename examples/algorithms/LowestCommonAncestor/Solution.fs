@@ -14,6 +14,10 @@ type TreeNode =
 
 /// LeetCode 236. The first completed subtree containing both targets has the lowest common ancestor at its root.
 type Solution() =
+    /// Encode the two distinct target identities at this node.
+    static member internal LocalMask(isP: bool, isQ: bool) =
+        (if isP then 1 else 0) + (if isQ then 2 else 0)
+
     /// Combine the local and child membership flags without double counting.
     static member internal Merge(left: int, right: int, here: int) = left ||| right ||| here
 
@@ -27,7 +31,7 @@ type Solution() =
         while isNull answer && stack.Count > 0 do
             let node, ready = stack.Pop()
             if ready then
-                let here = if node = p then 1 elif node = q then 2 else 0
+                let here = Solution.LocalMask((node = p), (node = q))
                 let seen = Solution.Merge(mask node.left, mask node.right, here)
                 if seen = 3 then answer <- node else found[ValueSome node] <- seen
             else

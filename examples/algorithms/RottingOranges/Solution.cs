@@ -1,6 +1,14 @@
 /// <summary>LeetCode 994. Start all rotten cells at minute zero so their waves spread together.</summary>
 public class Solution
 {
+    /// <summary>Any remaining fresh cell precludes a finite completion time.</summary>
+    internal static int Finish(int fresh, int minutes) =>
+        fresh == 0 ? minutes : -1;
+
+    /// <summary>A first discovery crosses one edge from the current FIFO layer.</summary>
+    internal static int Arrival(int layer) =>
+        layer + 1;
+
     /// <summary>Only fresh cells change. Mark them immediately so simultaneous sources cannot count twice.</summary>
     internal static bool Infect(int[] row, int column)
     {
@@ -30,11 +38,12 @@ public class Solution
         while (work.TryDequeue(out var item))
         {
             var (r, c, time) = item;
-            Spread(r - 1, c, time + 1);
-            Spread(r + 1, c, time + 1);
-            Spread(r, c - 1, time + 1);
-            Spread(r, c + 1, time + 1);
+            int next = Arrival(time);
+            Spread(r - 1, c, next);
+            Spread(r + 1, c, next);
+            Spread(r, c - 1, next);
+            Spread(r, c + 1, next);
         }
-        return fresh == 0 ? minutes : -1;
+        return Finish(fresh, minutes);
     }
 }

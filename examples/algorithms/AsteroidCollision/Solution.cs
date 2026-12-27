@@ -1,6 +1,10 @@
 /// <summary>LeetCode 735. Only a right mover followed by a left mover can collide.</summary>
 public class Solution
 {
+    /// <summary>Only an adjacent pair moving toward each other needs another reduction.</summary>
+    internal static bool Collides(int top, int rock) =>
+        top > 0 && rock < 0;
+
     /// <summary>Positive means the older asteroid wins, zero destroys both, negative keeps the newcomer.</summary>
     internal static int Duel(int older, int incoming) => older + incoming;
 
@@ -12,7 +16,7 @@ public class Solution
         foreach (int rock in asteroids)
         {
             bool alive = true;
-            while (alive && rock < 0 && n > 0 && stack[n - 1] > 0)
+            while (alive && n > 0 && Collides(stack[n - 1], rock))
             {
                 int result = Duel(stack[n - 1], rock);
                 if (result <= 0) n--;

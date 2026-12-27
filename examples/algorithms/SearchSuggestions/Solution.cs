@@ -1,6 +1,10 @@
 /// <summary>LeetCode 1268. Keep a sorted range of products that still match the typed prefix.</summary>
 public class Solution
 {
+    /// <summary>Use an exclusive end even when the matching interval is empty.</summary>
+    internal static int Limit(int left, int right) =>
+        Math.Min(left + 3, right);
+
     /// <summary>In a shared prefix range, only the new character can rule out a product.</summary>
     internal static bool Matches(string product, string word, int i) =>
         i < product.Length && product[i] == word[i];
@@ -15,7 +19,7 @@ public class Solution
         {
             while (left < right && !Matches(products[left], searchWord, i)) left++;
             while (left < right && !Matches(products[right - 1], searchWord, i)) right--;
-            result.Add(products[left..Math.Min(left + 3, right)]);
+            result.Add(products[left..Limit(left, right)]);
         }
         return result;
     }

@@ -11,6 +11,10 @@ type Solution() =
         seen[room] <- true
         fresh
 
+    /// Only a decrease schedules new work.
+    static member internal Unlock(seen: bool[], key: int, left: int) =
+        if Solution.Discover(seen, key) then left - 1 else left
+
     /// Every room left unmarked when the stack empties is unreachable.
     member _.CanVisitAllRooms(rooms: IList<IList<int>>) =
         let seen = Array.zeroCreate<bool> rooms.Count
@@ -21,7 +25,7 @@ type Solution() =
         while work.Count > 0 do
             let room = work.Pop()
             for key in rooms[room] do
-                if Solution.Discover(seen, key) then
-                    work.Push key
-                    left <- left - 1
+                let remaining = Solution.Unlock(seen, key, left)
+                if remaining <> left then work.Push key
+                left <- remaining
         left = 0

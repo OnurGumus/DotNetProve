@@ -5,6 +5,10 @@ open System.Collections.Generic
 
 /// LeetCode 1268. Keep a sorted range of products that still match the typed prefix.
 type Solution() =
+    /// Use an exclusive end even when the matching interval is empty.
+    static member internal Limit(left: int, right: int) =
+        min (left + 3) right
+
     /// A product that ended on the previous character no longer matches.
     static member internal Matches(product: string, word: string, i: int) =
         i < product.Length && product[i] = word[i]
@@ -20,5 +24,5 @@ type Solution() =
                 left <- left + 1
             while left < right && not (Solution.Matches(products[right - 1], searchWord, i)) do
                 right <- right - 1
-            result.Add(Array.sub products left (min 3 (right - left)))
+            result.Add(Array.sub products left (Solution.Limit(left, right) - left))
         result

@@ -427,6 +427,9 @@ ok   UnsignedDivision32 (nint 64): proved
 ok   UnsignedDivision64 (nint 64): proved
 ok   MixedDivision (nint 64): fails, as it must: returns false at Division::MixedDivision when a = 2046 (0x7FE), b = -2147483522 (0x8000007E)
 ok   CrossedRemainders (nint 64): fails, as it must: returns false at Division::CrossedRemainders when a = 1610612736 (0x60000000), b = 2147483647 (0x7FFFFFFF)
+ok   WidenedProduct (nint 64): proved
+ok   NegativeFactor (nint 64): fails, as it must: returns false at Division::NegativeFactor when a = 1 (0x1), b = 2 (0x2), factor = -3 (0xFFFFFFFD)
+ok   PositiveDivisorOrder (nint 64): proved
 ok   RemaindersOnly (nint 64): proved
 ok   Minimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::Minimum IL_000a when values = 0 items []
 ok   Maximum (nint 64): fails, as it must: calls System.Linq.Enumerable::Max on an empty collection at EmptyInputs::Maximum IL_000a when values = 0 items []
@@ -997,6 +1000,12 @@ ok   ComparesOldHead (nint 64): skipped, as it must: expected a node snapshot, o
 ok   ExtraTransformation (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
 ok   SkipAfterReverse (nint 64): fails, as it must: chain of length 1: wrong successor or non-null tail at NodeOperations::Swap IL_0022
 ok   UneditedKeySnapshot (nint 64): skipped, as it must: expected a node snapshot, one transformation and a comparison in a standalone spec
+ok   HeightOfEitherBranch (nint 64): proved
+ok   MissesRightBranch (nint 64): fails, as it must: preorder [-1,_,0,_,_]: wrong tree aggregate (expected 2, returned 1) at NodeInduction::OnlyLeft IL_0010
+ok   LosesNodeValues (nint 64): fails, as it must: singleton with value 1: incorrect value appended at NodeInduction::LoseData IL_000c
+ok   ReversedLeaves (nint 64): fails, as it must: root with two children: incorrect leaf emission or child order at NodeInduction::RightFirst IL_0063
+ok   TiesCount (nint 64): fails, as it must: path right then right [0,0,0]: incorrect path aggregate at NodeInduction/PathQuery::StrictPeaks IL_0082
+ok   TurnsFromAnyNode (nint 64): proved
 ok   ReverseAfterTwo (nint 64): proved
 ok   WrongJoin (nint 64): fails, as it must: chain of length 3: wrong node identity or order at NodeInduction::KeepTwo IL_003f
 ok   TruncatedJoin (nint 64): skipped, as it must: node induction: wrong successor or non-null tail at NodeInduction::KeepTwo IL_003f

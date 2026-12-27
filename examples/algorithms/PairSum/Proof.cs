@@ -3,6 +3,14 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
+    [Prove, NoThrow, NoOverflow]
+    static bool SnapshotInOrder(ListNode? head)
+    {
+        Prove.Assume(Prove.Acyclic(head, nameof(ListNode.next)));
+        Prove.Assume(Prove.Nodes(head).LongCount() <= 100000L);
+        return Prove.SameValues(head, nameof(ListNode.val), Solution.Snapshot(head));
+    }
+
     /// <summary>The maximum bounds every twin sum and is attained by at least one pair.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool TwinMaximum(int[] values)

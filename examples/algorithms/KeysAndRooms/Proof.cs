@@ -12,5 +12,21 @@ static class Proof
         return first == fresh && seen[room] && (i == room || seen[i] == old) &&
             !Solution.Discover(seen, room);
     }
+
+    /// <summary>Conserve the partition into processed, pending and locked rooms at each key.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool WorkPartition(bool[] seen, int key, int processed, int pending, int left)
+    {
+        Prove.Assume(0 <= key && key < seen.Length && seen.Length <= 1000);
+        Prove.Assume(0 <= processed && processed <= seen.Length && 0 <= pending && pending <= seen.Length);
+        Prove.Assume(processed + pending >= 1 && left == seen.Length - processed - pending && left >= 0);
+        Prove.Assume(seen[key] || left > 0);
+        bool fresh = !seen[key];
+        int remaining = Solution.Unlock(seen, key, left);
+        int queued = pending + (remaining != left ? 1 : 0);
+        return seen[key] && ((remaining != left) == fresh) && remaining >= 0 &&
+            processed + queued + remaining == seen.Length &&
+            ((remaining == 0) == (processed + queued == seen.Length));
+    }
 }
 #endif

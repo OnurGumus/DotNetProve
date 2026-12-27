@@ -28,12 +28,22 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
 linked lists, trees, graphs, grids, selection, binary search, backtracking,
-dynamic programming, bits, prefixes, intervals and monotonic stacks. A **Partial** result proves
-the named step. The accompanying argument explains where the remaining work
-lies. Each runtime harness exercises the public solution in both languages.
+dynamic programming, bits, prefixes, intervals and monotonic stacks.
+The [verdicts](../../docs/leetcode/index.md#read-the-results) identify where
+a written induction connects the machine-checked steps and where an independent
+oracle covers the entire finite input domain. Each runtime harness exercises
+the public solution in both languages.
 
 Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
+
+After checking the originals in both languages, run
+`python3 -B examples/algorithms/check-steps.py` to exercise the 16 composed
+and two exhaustive examples with one deliberate fault each. This changes
+only temporary copies of the solutions. The named check must refute the
+fault in C# and F# at both widths. A skip, timeout or missing width fails
+the run. These checks target the verified steps. A change to the surrounding
+loop still requires reviewing its induction argument.
 
 ## F# LeetCode examples
 

@@ -14,6 +14,10 @@ type TreeNode =
 
 /// LeetCode 1161. Compare complete levels in ascending order so earlier ties survive.
 type Solution() =
+    /// Accumulate only nodes from the frozen queue segment.
+    static member internal Accumulate(sum: int, value: int) =
+        sum + value
+
     /// A tie must not move the answer to a deeper level.
     static member internal Better(sum: int, best: int) = sum > best
 
@@ -29,7 +33,7 @@ type Solution() =
             let mutable sum = 0
             for _ in 1 .. queue.Count do
                 let node = queue.Dequeue()
-                sum <- sum + node.``val``
+                sum <- Solution.Accumulate(sum, node.``val``)
                 if not (isNull node.left) then queue.Enqueue node.left
                 if not (isNull node.right) then queue.Enqueue node.right
             if Solution.Better(sum, best) then

@@ -2039,7 +2039,7 @@ sealed partial class Smt
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
     public readonly List<string> ExtremumIndices = new();
-    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null)
+    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null)
     {
         // For a single obligation, try just the witnesses of the predicates
         // being checked. Instantiate the path's predicates at these indices,
@@ -2053,6 +2053,9 @@ sealed partial class Smt
             : witnesses.Select(x => $"w_{x.Q}")
                 .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
                 .Concat(_accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
+        // Safety of a predicate body is checked at its own arbitrary
+        // index, independently of the witness for a false universal.
+        if (predicateIndex != null) points.Add(predicateIndex);
         var sb = new StringBuilder();
         foreach (var x in witnesses)
         {
@@ -2422,7 +2425,8 @@ sealed partial class Smt
         // A power-of-two scale (especially an array stride) is a cheap shift.
         static bool Shift(Val v) => v.K is ulong k && System.Numerics.BitOperations.IsPow2(k);
         bool abstractable = op is "bvxor" or "bvadd" or "bvsub" || op == "bvmul" && !Shift(a) && !Shift(b);
-        bool variable = op is "bvmul" or "bvsrem" or "bvurem" && a.K == null && b.K == null && w is 32 or 64;
+        bool variable = a.K == null && b.K == null &&
+            (op is "bvmul" or "bvsrem" or "bvurem" && w is 32 or 64 || op == "bvmul" && w == 128);
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", body,
             abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
             variable ? op : null, w), w, null);
@@ -2555,7 +2559,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null);
 
 sealed partial class Proof
 {
@@ -10055,7 +10059,8 @@ sealed partial class Proof
             _quietDoubts++;
             return;
         }
-        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison));
+        _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison,
+            PredicateIndex: _indices.TryPeek(out var index) ? index : null));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -12747,11 +12752,12 @@ sealed partial class Proof
             throw new Unsupported("call Prove.ConcurrentAsync directly in a [ConcurrentProve] spec");
         if (key.StartsWith("Prove::Concurrent(", StringComparison.Ordinal))
             throw new Unsupported("call Prove.Concurrent directly in a [ConcurrentProve] spec");
-        if (key is AcyclicMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
+        if (key is AcyclicMarker or SameValuesMarker or NodesMarker or SameNodesMarker or DisjointMarker or SortedMarker or SameNodeSetMarker
             or ForestMarker or MoveSlotMarker or ForestNodesMarker or ChildMovedMarker
             or DisjointTreesMarker or ChildSlotMarker or InsertSlotMarker or ChildInsertedMarker or ChildRemovedMarker
             or ChildReplacedMarker or RecursiveRemovalMarker or ChildCollectionMarker or TreeMarker or ManyTreeMarker
-            or PermutationMarker or OrderMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker)
+            or PermutationMarker or OrderMarker or TreeNodesMarker or MirrorMarker or SameTreeMarker or InOrderMarker or TreeKeysMarker or HeightMarker or TreeSizeMarker or SameLeafValuesMarker
+            or RecordMarker or AlternatingMarker)
         {
             var start = f.Il;
             start.Offset = 0;
@@ -13696,7 +13702,16 @@ sealed partial class Proof
             // retry everything else with the usual shared hints and models.
             bool loop = _loopValues.Count > 0 && _nestedDecimalScan == null;
             var pending = all.ToList();
-            if (loop && !_s.MixedTheory && !quick && pending.Count > 0 &&
+            if (loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
+            {
+                var trial = Ask(_s.AbstractDivisions(defs), pending, Smt.CheckInstances,
+                    SolverTimeout.FirstPass(seconds, 2, true), inputs, out var error, dependencies, Instances.Accesses);
+                if (error != null) return error;
+                foreach (var (i, result) in trial)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+                pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+            }
+            if ((loop || _s.HasWideProducts) && !_s.MixedTheory && !quick && pending.Count > 0 &&
                 _s.AbstractArithmetic(defs) is string abstracted)
             {
                 // Exact products and remainders interpret these functions.
@@ -13738,10 +13753,19 @@ sealed partial class Proof
                     // Expanding every predicate at every witness can swamp
                     // even a small loop. Try fewer instances first, keeping
                     // only unsat, then retry with the full set as before.
-                    foreach (var mode in new[] { Instances.Focused, Instances.All })
+                    // A scalar update often needs just the array indices it reads.
+                    // Try those before adding a witness per predicate. This is
+                    // still a weakening, so only an unsat result can discharge it.
+                    foreach (var mode in new[] { Instances.Accesses, Instances.Focused, Instances.All })
                     {
                         if (retry.Count == 0) break;
                         var batch = retry;
+                        if (mode == Instances.Accesses)
+                        {
+                            if (_s.Quantifiers.Count < MaxPairedQuantifiers && !_s.HasVariableDivisions) continue;
+                            batch = retry.Where(i => dependencies(_obligations[i].Prop.Smt).Count == 0).ToList();
+                            if (batch.Count == 0) continue;
+                        }
                         if (mode == Instances.Focused)
                         {
                             if (_s.WitnessIndices.Count == 0) continue;
@@ -14145,7 +14169,7 @@ sealed partial class Proof
     }
 
     const int MaxPairedQuantifiers = 10;
-    enum Instances { Goals, Focused, All }
+    enum Instances { Goals, Accesses, Focused, All }
 
     // Z3's own work count for one question to its default solver, a few
     // seconds on a fast machine. Past that, the usual tactic takes over.
@@ -14207,7 +14231,7 @@ sealed partial class Proof
                     // In (forall P) == (forall Q), either side may be false.
                     // Instantiate each at the other's witness, including any
                     // such comparison in the path. Bound the quadratic cost.
-                    else if (instances != Instances.Goals && path.Count + goals.Count <= MaxPairedQuantifiers)
+                    else if (instances is Instances.All or Instances.Focused && path.Count + goals.Count <= MaxPairedQuantifiers)
                     {
                         // Membership often needs no adjacent-element facts.
                         if (instances == Instances.Focused)
@@ -14217,11 +14241,12 @@ sealed partial class Proof
                         path.UnionWith(goals);
                         goals = path;
                     }
-                    sb.Append(_s.QuantifierHints(path: path, goals: goals));
+                    sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex));
                     if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if ((_frequencies.Count > 0 || _tailIndices != 0) && tactic == Smt.CheckInstances)
+            if (tactic == Smt.CheckInstances && (_frequencies.Count > 0 || _tailIndices != 0 ||
+                _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");
             string values = dependencies == null ? ModelTerms(inputs, i) : "";

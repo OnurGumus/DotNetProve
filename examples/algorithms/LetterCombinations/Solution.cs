@@ -4,10 +4,13 @@ public class Solution
     /// <summary>Digits seven and nine each have four branches. All other keys have three.</summary>
     internal static int Branches(char digit) => digit == '7' || digit == '9' ? 4 : 3;
 
+    /// <summary>Index the alphabet, allowing one extra letter after seven.</summary>
+    internal static char Letter(char digit, int choice) =>
+        (char)('a' + 3 * (digit - '2') + (digit > '7' ? 1 : 0) + choice);
+
     /// <summary>Reuse a buffer while exploring alternatives. Each completed spelling gets its own string.</summary>
     public IList<string> LetterCombinations(string digits)
     {
-        string[] letters = ["", "", "abc", "def", "ghi", "jkl", "mno", "pqrs", "tuv", "wxyz"];
         var words = new List<string>();
         var buffer = new char[digits.Length];
         void Visit(int index)
@@ -20,7 +23,7 @@ public class Solution
             char digit = digits[index];
             for (int i = 0; i < Branches(digit); i++)
             {
-                buffer[index] = letters[digit - '0'][i];
+                buffer[index] = Letter(digit, i);
                 Visit(index + 1);
             }
         }

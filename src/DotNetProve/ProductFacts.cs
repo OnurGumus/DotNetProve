@@ -7,13 +7,15 @@ sealed partial class Smt
     readonly List<(int Offset, string Operation, int Width)> _variableOperations = [];
 
     // Ground terms only. Bound the number of pairwise comparisons in the trial.
-    readonly List<(string X, string Y, string Product, string Fits)> _signedProducts = [];
+    readonly List<(string X, string Y, string Product, string Fits, int Width)> _signedProducts = [];
 
     public void TrackSignedProduct(Val x, Val y, Val product, Cond fits)
     {
-        if (_signedProducts.Count < 8 && x.K == null && y.K == null && fits.K == null)
-            _signedProducts.Add((x.Smt, y.Smt, product.Smt, fits.Smt));
+        if (_signedProducts.Count < (x.Width == 64 ? 32 : 8) && x.K == null && y.K == null && fits.K == null)
+            _signedProducts.Add((x.Smt, y.Smt, product.Smt, fits.Smt, x.Width));
     }
+
+    public bool HasWideProducts => _signedProducts.Any(p => p.Width == 64);
 
     public string? AbstractArithmetic(string definitions)
     {
@@ -51,13 +53,24 @@ sealed partial class Smt
         trial.Append("))\n");
         foreach (var a in _signedProducts)
         {
-            trial.Append($"(assert (=> (smallProduct {a.X} {a.Y}) {a.Fits}))\n");
-            trial.Append($"(assert (=> (and {a.Fits} (bvsge {a.X} #x00000000) (bvsge {a.Y} #x00000000)) " +
-                $"(bvsge {a.Product} #x00000000)))\n");
+            if (a.Width == 64)
+            {
+                // Two sign-extended Int32 factors have magnitude at most
+                // 2^31. Their exact product always fits in a signed Int64.
+                string Widened(string v) => $"(= {v} ((_ sign_extend 32) ((_ extract 31 0) {v})))";
+                trial.Append($"(assert (=> (and {Widened(a.X)} {Widened(a.Y)}) {a.Fits}))\n");
+            }
+            else trial.Append($"(assert (=> (smallProduct {a.X} {a.Y}) {a.Fits}))\n");
+            // Keep the linear fit facts for larger batches. Pairwise
+            // monotonicity would dominate every check in a nested loop.
+            if (_signedProducts.Count > 8) continue;
+            string zero = $"(_ bv0 {a.Width})";
+            trial.Append($"(assert (=> (and {a.Fits} (bvsge {a.X} {zero}) (bvsge {a.Y} {zero})) " +
+                $"(bvsge {a.Product} {zero})))\n");
             foreach (var b in _signedProducts)
             {
-                if (a == b) continue;
-                trial.Append($"(assert (=> (and {a.Fits} {b.Fits} (bvsge {a.X} #x00000000) (bvsge {a.Y} #x00000000) " +
+                if (a == b || a.Width != b.Width) continue;
+                trial.Append($"(assert (=> (and {a.Fits} {b.Fits} (bvsge {a.X} {zero}) (bvsge {a.Y} {zero}) " +
                     $"(bvsle {a.X} {b.X}) (bvsle {a.Y} {b.Y})) (bvsle {a.Product} {b.Product})))\n");
             }
         }

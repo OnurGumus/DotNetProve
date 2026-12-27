@@ -204,6 +204,11 @@ type Prove =
     static member Nodes<'T when 'T : not struct>(head: 'T) : seq<'T> =
         raise (NotSupportedException("Proof marker for Nodes"))
 
+    /// <summary>Compare the array with the signed integer field of every node in traversal order.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SameValues<'T when 'T : not struct>(head: 'T, field: string, values: int[]) : bool =
+        raise (NotSupportedException("Proof marker for SameValues"))
+
     /// <summary>Check both node identity and order.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member SameNodes<'T when 'T : not struct>(head: 'T, expected: seq<'T>) : bool =
@@ -218,6 +223,31 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
         raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
+
+    /// <summary>Number of nodes on a longest root-to-leaf path, or zero for an empty binary tree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeHeight<'T when 'T : not struct>(root: 'T) : int64 =
+        raise (NotSupportedException("Proof marker for TreeHeight"))
+
+    /// <summary>Count the nodes whose chosen field equals the maximum on the path from the root.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PathMaximumCount<'T when 'T : not struct>(root: 'T, field: string) : int64 =
+        raise (NotSupportedException("Proof marker for PathMaximumCount"))
+
+    /// <summary>Number of edges in a longest path alternating left and right, starting anywhere.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member LongestAlternatingPath<'T when 'T : not struct>(root: 'T) : int64 =
+        raise (NotSupportedException("Proof marker for LongestAlternatingPath"))
+
+    /// <summary>Number of nodes reachable through the links selected by IsTree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeSize<'T when 'T : not struct>(root: 'T) : int64 =
+        raise (NotSupportedException("Proof marker for TreeSize"))
+
+    /// <summary>Compare the array with the integer field of each leaf, left to right.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SameLeafValues<'T when 'T : not struct>(root: 'T, field: string, values: int[]) : bool =
+        raise (NotSupportedException("Proof marker for SameLeafValues"))
 
     /// <summary>Snapshot the integer keys of a tree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

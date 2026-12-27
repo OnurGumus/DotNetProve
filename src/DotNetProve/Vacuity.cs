@@ -199,6 +199,16 @@ sealed partial class Proof
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
+            // A reference table can have a large stride even on the smallest
+            // nontrivial inputs. Sample its dimensions instead of its storage.
+            // Only a witness for the original quantified predicates counts.
+            if (tryArrays && !fixedArrays && _inputArrays.Count == 1 && _s.Quantifiers.Count >= MaxPairedQuantifiers)
+            {
+                if (_stringInputs.Count == 2)
+                    sample = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
+                else if (_inputs.Count == 2 && _inputs.All(p => p.Bits == 32 && p.Slot == ScalarSlot("Int32")))
+                    sample = string.Concat(_inputs.Select(p => $"(assert (= {p.Name} (_ bv2 32)))\n"));
+            }
             string tactic = tryArrays && _hasRollingPrefix
                 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))" : "(check-sat)";
             string trial = Script(indices, trialBudget, tactic, sample);

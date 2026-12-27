@@ -1,13 +1,14 @@
 #if PROOF
 static class Proof
 {
-    /// <summary>An extended path attains the reported height and neither child can extend farther.</summary>
+    // The problem allows at most 10,000 nodes. Bounding only the longest
+    // path also covers wider trees with more nodes.
     [Prove, NoThrow, NoOverflow]
-    static bool LongestExtension(int left, int right)
+    static bool LongestPath(TreeNode? root)
     {
-        Prove.Assume(0 <= left && left <= 9999 && 0 <= right && right <= 9999);
-        return Solution.Height(left, right) > left && Solution.Height(left, right) > right &&
-            (Solution.Height(left, right) == left + 1 || Solution.Height(left, right) == right + 1);
+        Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+        Prove.Assume(Prove.TreeHeight(root) <= 10000L);
+        return new Solution().MaxDepth(root) == Prove.TreeHeight(root);
     }
 }
 #endif

@@ -8,13 +8,15 @@ type Solution() =
     /// The suffix from first through nine must have enough choices.
     static member internal CanStart(first: int, left: int, sum: int) = first + left <= 10 && first <= sum
 
+    static member internal Snapshot(digits: int[]) = digits.AsSpan().ToArray()
+
     /// Choose digits in increasing order. Save a copy only when both budgets run out.
     member _.CombinationSum3(k: int, n: int) : IList<IList<int>> =
         let result = ResizeArray<IList<int>>()
         let digits = Array.zeroCreate<int> k
         let rec choose first left sum =
             if left = 0 then
-                if sum = 0 then result.Add(Array.copy digits)
+                if sum = 0 then result.Add(Solution.Snapshot digits)
             else
                 let mutable d = first
                 while Solution.CanStart(d, left, sum) do

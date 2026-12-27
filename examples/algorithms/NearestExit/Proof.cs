@@ -11,5 +11,30 @@ static class Proof
         return Solution.Exit(r, c, rows, cols, d) == (d != 0 &&
             (r - 1 < 0 || r + 1 >= rows || c - 1 < 0 || c + 1 >= cols));
     }
+
+    /// <summary>The new tail preserves FIFO distance order and attains the shortest possible unseen path.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool ShortestLayer(int layer, int tail, int predecessor)
+    {
+        Prove.Assume(0 <= layer && layer < 10000);
+        Prove.Assume(layer <= tail && tail - layer <= 1);
+        Prove.Assume(layer <= predecessor && predecessor < 10000);
+        int time = Solution.Arrival(layer);
+        return tail <= time && time - layer == 1 && time <= predecessor + 1 &&
+            (predecessor != layer || time == predecessor + 1);
+    }
+
+    /// <summary>Reject walls, off-grid moves and repeat discoveries without changing any other mark.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool OpenOnce(char[] row, bool[] seen, int column, int index)
+    {
+        Prove.Assume(0 <= index && index < row.Length && row.Length <= 100);
+        Prove.Assume(seen.Length == row.Length);
+        bool old = seen[index];
+        bool openCell = column >= 0 && column < row.Length && row[column] == '.' && !seen[column];
+        bool added = Solution.Mark(row, seen, column);
+        return added == openCell && (index != column || !added || seen[index]) &&
+            (index == column && added || seen[index] == old) && !Solution.Mark(row, seen, column);
+    }
 }
 #endif

@@ -626,6 +626,37 @@ breaks the comparison at both widths. The replay checks a real input
 from entry, since a failed invariant alone could also mean that the
 prover chose the wrong relationship between locals and slots.
 
+## Reference tables for rolling rows
+
+[Unique Paths](proof-steps.md#unique-paths), [Edit Distance](proof-steps.md#edit-distance)
+and [Longest Common Subsequence](proof-steps.md#longest-common-subsequence)
+keep one row at runtime. A proof-only array specifies all the rows. A
+power-of-two stride lets the solver determine a column from the low
+bits of an index. The recurrence never reads padding.
+
+At a scalar update, the solver first tries instances of the quantified
+predicates at the actual array indices. A check inside a predicate can
+also use its own index. These trials can only discharge an obligation
+when the weakened assumptions still rule out a counterexample. For the
+separate check that the assumptions admit an input, small dimensions
+can produce a witness even when a padded table needs thousands of slots.
+The witness must satisfy the original predicates.
+
+## Comparing rates and products
+
+In [Koko Eating Bananas](proof-steps.md#koko-eating-bananas), the same
+nonnegative dividend occurs with two positive divisors. Increasing the
+divisor cannot increase the quotient. The solver can try an abstract
+quotient with this order and range before expanding the division into
+bits. Halving the search interval stays exact.
+
+In [Successful Pairs](proof-steps.md#successful-pairs-of-spells-and-potions),
+two signed 32-bit inputs widened to 64 bits have a product of magnitude at
+most 2^62. An abstract product can use that fact and compare products of
+ordered nonnegative factors when both products fit. Both arithmetic
+trials accept only an unsatisfiable counterexample query. A reported
+failure needs the original arithmetic.
+
 ## Record the next case
 
 1. Pick an entry in the [study plan](study-plan.md). Link the original problem,

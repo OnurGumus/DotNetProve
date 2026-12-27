@@ -15,21 +15,18 @@ public class TreeNode
 /// <summary>LeetCode 1372. Carry the lengths of alternating paths ending at the current node.</summary>
 public class Solution
 {
-    /// <summary>Only a path ending with the opposite direction can be extended.</summary>
-    internal static int Extend(int opposite) => opposite + 1;
-
     /// <summary>A fresh path may start at any node. Zero means no edge has been used.</summary>
-    public int LongestZigZag(TreeNode root)
+    public int LongestZigZag(TreeNode? root)
     {
         var work = new Stack<(TreeNode, int, int)>();
-        work.Push((root, 0, 0));
+        if (root != null) work.Push((root, 0, 0));
         int best = 0;
-        while (work.TryPop(out var item))
+        while (work.Count > 0)
         {
-            var (node, left, right) = item;
+            var (node, left, right) = work.Pop();
             best = Math.Max(best, Math.Max(left, right));
-            if (node.left != null) work.Push((node.left, Extend(right), 0));
-            if (node.right != null) work.Push((node.right, 0, Extend(left)));
+            if (node.left != null) work.Push((node.left, right + 1, 0));
+            if (node.right != null) work.Push((node.right, 0, left + 1));
         }
         return best;
     }

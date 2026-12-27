@@ -3,6 +3,12 @@ module LeetCode.PairSum.Proof
 open System
 open System.Diagnostics.Contracts
 
+[<Prove; NoThrow; NoOverflow>]
+let SnapshotInOrder (head: ListNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.next))
+    Prove.Assume(System.Linq.Enumerable.LongCount(Prove.Nodes(head)) <= 100000L)
+    Prove.SameValues(head, nameof head.``val``, Solution.Snapshot(head))
+
 /// The maximum bounds every twin sum and is attained by at least one pair.
 [<Prove; NoThrow; NoOverflow>]
 let TwinMaximum (values: int[]) =

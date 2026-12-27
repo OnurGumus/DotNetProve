@@ -10,5 +10,20 @@ static class Proof
             ((left == 1 || left == 3 || right == 1 || right == 3 || here == 1) &&
              (left >= 2 || right >= 2 || here == 2));
     }
+
+    /// <summary>When both children returned without a winner, preserve each target and identify the lowest split.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool PostorderSplit(int left, int right, bool isP, bool isQ)
+    {
+        Prove.Assume(0 <= left && left < 3 && 0 <= right && right < 3);
+        Prove.Assume(!isP || !isQ);
+        int here = Solution.LocalMask(isP, isQ);
+        int mask = Solution.Merge(left, right, here);
+        bool containsP = isP || left == 1 || right == 1;
+        bool containsQ = isQ || left == 2 || right == 2;
+        return mask == (containsP ? 1 : 0) + (containsQ ? 2 : 0) &&
+            ((mask == 3) == ((isP && containsQ) || (isQ && containsP) ||
+                (left == 1 && right == 2) || (left == 2 && right == 1)));
+    }
 }
 #endif
