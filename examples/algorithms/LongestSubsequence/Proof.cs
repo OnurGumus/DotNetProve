@@ -31,28 +31,5 @@ static class Proof
                     : Math.Max(table[k - 1], table[k - 1024]))));
         return new Solution().LongestCommonSubsequence(a, b) == table[table.Length - 1];
     }
-
-    [LoopProof("LongestCommonSubsequence#1")]
-    static long LongestCommonSubsequenceLoop1(int[] row, string a, int i, int[] table)
-    {
-        Prove.Invariant(1 <= i && i <= a.Length + 1);
-        Prove.Invariant(Contract.ForAll(1024 * (i - 1), 1024 * (i - 1) + row.Length,
-            k => row[k & 1023] == table[k]));
-        Prove.Modifies(row, 0, row.Length);
-        return a.Length + 1 - i;
-    }
-
-    [LoopProof("LongestCommonSubsequence#2")]
-    static long LongestCommonSubsequenceLoop2(int[] row, int i, int j, int diagonal, int[] table)
-    {
-        Prove.Invariant(1 <= j && j <= row.Length);
-        Prove.Invariant(diagonal == table[1024 * (i - 1) + j - 1]);
-        Prove.Invariant(Contract.ForAll(1024 * i, 1024 * i + j, k => row[k & 1023] == table[k]));
-        Prove.Invariant(Contract.ForAll(1024 * i + j, 1024 * i + row.Length, k => row[k & 1023] == table[k - 1024]));
-        Prove.Invariant(row[j - 1] == table[1024 * i + j - 1]);
-        Prove.Invariant(j == row.Length || row[j] == table[1024 * (i - 1) + j]);
-        Prove.Modifies(row, 1, row.Length);
-        return row.Length - j;
-    }
 }
 #endif

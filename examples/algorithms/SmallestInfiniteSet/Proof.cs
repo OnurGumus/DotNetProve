@@ -37,13 +37,5 @@ static class Proof
         set.AddBack(num);
         return i + 1 == num ? !set.Missing[i] : set.Missing[i] == absent;
     }
-
-    [LoopProof("First")]
-    static long FirstLoop(bool[] removed, int i)
-    {
-        Prove.Invariant(0 <= i && i <= removed.Length);
-        Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, j => removed[j]));
-        return removed.Length - i;
-    }
 }
 #endif

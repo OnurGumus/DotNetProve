@@ -9,14 +9,6 @@ using System.Threading.Tasks;
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ProveAttribute : Attribute;
 
-/// <summary>Supplies checked invariants and a decreasing Int64 measure for a named method's loop.</summary>
-/// <remarks>Use Method#1, Method#2 in loop order. Parameters name arguments, locals or spec inputs.</remarks>
-[AttributeUsage(AttributeTargets.Method)]
-sealed class LoopProofAttribute : Attribute
-{
-    public LoopProofAttribute(string method) { }
-}
-
 /// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class DecisionTableAttribute : Attribute;

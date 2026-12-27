@@ -20,12 +20,15 @@ def build(project, config, *options):
 
 def check_solution_sources(project):
     for extension in ('cs', 'fs'):
-        source = project / f'Solution.{extension}'
-        if not source.is_file():
-            raise SystemExit(f'Missing solution {source}')
-        for number, line in enumerate(source.read_text().splitlines(), 1):
-            if re.search(r'\b(?:Prove|LoopProof|PROOF|CONTRACTS_FULL)\b|\bContract\s*\.', line.split('//', 1)[0]):
-                raise SystemExit(f'{source}:{number} move proof code to Proof.{extension}')
+        # Include implementations named after the type (e.g. Trie.cs)
+        # and check helper files as well as the main solution.
+        sources = [p for p in project.glob(f'*.{extension}') if p.stem not in ('Program', 'Proof')]
+        if not sources:
+            raise SystemExit(f'Missing {extension} solution in {project}')
+        for source in sources:
+            for number, line in enumerate(source.read_text().splitlines(), 1):
+                if re.search(r'\b(?:Prove|LoopProof|PROOF|CONTRACTS_FULL)\b|\bContract\s*\.', line.split('//', 1)[0]):
+                    raise SystemExit(f'{source}:{number} move proof code to Proof.{extension}')
 
 
 def proof_methods(project):

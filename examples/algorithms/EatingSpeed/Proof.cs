@@ -45,25 +45,5 @@ static class Proof
         return 1 <= speed && speed <= maximum &&
             (speed <= rate) == (rate >= maximum || elapsed[n] <= h);
     }
-
-    [LoopProof("MinEatingSpeed#1")]
-    static long MinEatingSpeedLoop1(int lo, int hi, int rate, int h, int[] piles, long[] elapsed)
-    {
-        Prove.Invariant(1 <= lo && lo <= hi && hi <= 1000000000);
-        Prove.Invariant(elapsed[piles.Length] > h || lo <= rate);
-        Prove.Invariant(rate >= 1000000000 || elapsed[piles.Length] <= h || rate < hi);
-        return (long)hi - lo;
-    }
-
-    [LoopProof("MinEatingSpeed#2")]
-    static long MinEatingSpeedLoop2(int i, long time, int mid, int[] piles, int rate, long[] elapsed)
-    {
-        Prove.Invariant(0 <= i && i <= piles.Length);
-        Prove.Invariant(i == piles.Length || elapsed[i + 1] == elapsed[i] + (1 + (piles[i] - 1) / rate));
-        Prove.Invariant(0 <= time && time <= 1073741824L * i);
-        Prove.Invariant(mid < rate || time <= elapsed[i]);
-        Prove.Invariant(mid > rate || time >= elapsed[i]);
-        return piles.Length - i;
-    }
 }
 #endif

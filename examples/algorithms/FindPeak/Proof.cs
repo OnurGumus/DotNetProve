@@ -14,14 +14,5 @@ static class Proof
         return 0 <= p && p < nums.Length && (p == 0 || nums[p] > nums[p - 1]) &&
             (p == nums.Length - 1 || nums[p] > nums[p + 1]);
     }
-
-    [LoopProof("FindPeakElement")]
-    static long FindPeakElementLoop(int[] nums, int lo, int hi)
-    {
-        Prove.Invariant(0 <= lo && lo <= hi && hi < nums.Length);
-        Prove.Invariant(lo == 0 || nums[lo - 1] < nums[lo]);
-        Prove.Invariant(hi == nums.Length - 1 || nums[hi] > nums[hi + 1]);
-        return hi - lo;
-    }
 }
 #endif

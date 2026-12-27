@@ -30,9 +30,3 @@ let LongestSuffix (stock: StockSpanner) (price: int) (k: int) =
     (k = n || (stock.Prices[k] = oldPrice && stock.Spans[k] = oldSpan)) &&
     0 <= first && first <= n && (first = 0 || a[first - 1] > price) &&
         (k < first || k >= n || oldPrice <= price)
-
-[<LoopProof("Span")>]
-let SpanLoop (history: int[]) (start: int) (n: int) (price: int) (k: int) =
-    Prove.Invariant(0 <= start && start <= n)
-    Prove.Invariant(k < start || k >= n || history[k] <= price)
-    int64 start

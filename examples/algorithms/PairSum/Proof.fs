@@ -12,9 +12,3 @@ let TwinMaximum (values: int[]) =
     let best = Solution.Maximum(values)
     Contract.ForAll(0, values.Length / 2, fun i -> int64 values[i] + int64 values[values.Length - 1 - i] <= int64 best) &&
         Contract.Exists(0, values.Length / 2, fun i -> int64 values[i] + int64 values[values.Length - 1 - i] = int64 best)
-
-[<LoopProof("Maximum")>]
-let MaximumLoop (values: int[]) (sums: int[]) (i: int) =
-    Prove.Invariant(0 <= i && i <= sums.Length)
-    Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> int64 sums[j] = int64 values[j] + int64 values[values.Length - 1 - j]))
-    int64 (sums.Length - i)

@@ -1,0 +1,5 @@
+ok   endsAtN (nint 32): proved
+ok   endsAtN (nint 64): proved
+ok   twoPerRow (nint 32): proved
+ok   twoPerRow (nint 64): proved
+exit 0

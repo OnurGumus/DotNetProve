@@ -14,13 +14,5 @@ static class Proof
         Prove.Assume(Contract.ForAll(2, best.Length, i => best[i] == Math.Min(best[i - 1] + cost[i - 1], best[i - 2] + cost[i - 2])));
         return new Solution().MinCostClimbingStairs(cost) == best[cost.Length];
     }
-
-    [LoopProof("MinCostClimbingStairs")]
-    static long MinCostClimbingStairsLoop(int[] cost, int a, int b, int i, int[] best)
-    {
-        Prove.Invariant(2 <= i && i <= cost.Length + 1);
-        Prove.Invariant(a == best[i - 2] && b == best[i - 1]);
-        return cost.Length + 1 - i;
-    }
 }
 #endif

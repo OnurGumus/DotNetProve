@@ -28,13 +28,5 @@ static class Proof
             costs[i + 1] == (long)costs[i] + ((mismatch >> i) & 1) + ((twice >> i) & 1)));
         return new Solution().MinFlips(a, b, c) == costs[30];
     }
-
-    [LoopProof("MinFlips")]
-    static long MinFlipsLoop(int flips, int i, int[] costs)
-    {
-        Prove.Invariant(0 <= i && i <= 30);
-        Prove.Invariant(flips == costs[i]);
-        return 30 - i;
-    }
 }
 #endif

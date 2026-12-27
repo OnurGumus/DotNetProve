@@ -23,9 +23,3 @@ let InclusiveWindow (counter: RecentCounter) (t: int) (k: int) =
         (k = n || counter.Times[k] = old) &&
         0 <= counter.First && counter.First <= n && count = n + 1 - counter.First &&
         counter.Times[counter.First] >= t - 3000 && (k >= counter.First || old < t - 3000)
-
-[<LoopProof("Ping")>]
-let PingLoop (history: int[]) (i: int) (finish: int) (t: int) =
-    Prove.Invariant(0 <= i && i <= finish && history[finish] = t)
-    Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> history[j] < t - 3000))
-    int64 (finish - i)

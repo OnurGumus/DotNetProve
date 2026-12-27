@@ -3445,11 +3445,7 @@ sealed partial class Proof
                 mem = StoreMem(mem, region, Smt.Const(0, 64), args[index], slot.Bits / 8);
         }
 
-        if (root) ReadLoopProofs(f, args);
-        var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) :
-            pass == null && handlers.Length == 0 && _loopProofs.Count != 0 && method.M == _self.M && method != _self &&
-            _loopProofs.TryGetValue(m.R.GetString(m.R.GetMethodDefinition(method.H).Name), out var hints)
-                ? ReadLoops(f, hints) : null;
+        var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
         var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;
         if (_shortInputs && loops != null)

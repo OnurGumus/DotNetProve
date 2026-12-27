@@ -11,58 +11,73 @@ For optimized C# loops that [count matching elements](#counting-matching-element
 try a separate spec first. The prover can often work out what stays true
 on each iteration and check it against the loop.
 
-For other loops, state those facts [in a separate spec](#keeping-invariants-in-the-spec) or in the loop body. To start
-with a broken loop and fix it, follow
+For simple arithmetic, start with [a result spec](#counting-two-items-per-row).
+For a walkthrough of a broken loop with a written invariant, see
 [Prove a loop for every length](../how-to/prove-a-loop.md).
 
-## Keeping invariants in the spec
+## Counting two items per row
 
-In [Daily Temperatures](../leetcode/proof-steps.md#daily-temperatures), a search
-jumps across several days at once. Fix an arbitrary day `k` in the spec. If
-the search has jumped past it, its temperature cannot exceed the starting
-temperature. The solution has no use for `k`.
-
-Put this method alongside the `[Prove]` method in the same class.
-
-```csharp
-[LoopProof("Wait")]
-static long WaitLoop(int[] t, int next, int day, int k)
-{
-    Prove.Invariant(day < next && next <= t.Length);
-    Prove.Invariant(k <= day || k >= next || t[k] <= t[day]);
-    return t.Length - next;
-}
-```
-
-The equivalent F# function lives in the proof module.
+Three rows with two items each should give six items.
+The [app](../../examples/count/Program.fs) calls `Solution.countPairs 3`.
+The [proof](../../examples/count/Proof.fs) calls the same function with
+an arbitrary integer. Negative inputs give zero rows. Here are the two
+modules together. Only [Solution.fs](../../examples/count/Solution.fs)
+is needed by the app.
 
 ```fsharp
-[<LoopProof("Wait")>]
-let WaitLoop (t: int[]) (next: int) (day: int) (k: int) =
-    Prove.Invariant(day < next && next <= t.Length)
-    Prove.Invariant(k <= day || k >= next || t[k] <= t[day])
-    int64 (t.Length - next)
+module Solution =
+    let countPairs (n: int) =
+        let mutable total = 0L
+        let mutable i = 0
+        while i < n do
+            let mutable j = 0
+            while j < 2 do
+                total <- total + 1L
+                j <- j + 1
+            i <- i + 1
+        total
+
+module Proof =
+    [<Prove; NoThrow; NoOverflow>]
+    let twoPerRow (n: int) =
+        Solution.countPairs n = 2L * int64 (max 0 n)
 ```
 
-Use the matching annotations and an optimized build with portable symbols.
-The prover matches a called method by name in the same assembly. Use distinct
-method names to avoid overloads. For multiple loops supply one method per
-loop, numbered in compiled header order starting at `Method#1`. The
-[Unique Paths proof](../../examples/algorithms/UniquePaths/Proof.cs) covers
-initialization and a pair of nested loops.
+The prover follows that call into the compiled solution. Each trip through
+the inner loop adds one to both `j` and `total`. It proposes that the total
+is the value at the start of the row plus `j`. At the end of the row,
+`j = 2`. So after `i` complete rows, the expected total is `2 * i`. The prover checks both facts on entry and after each loop body.
+It also checks that the number of steps left decreases.
 
-Each parameter names a solution argument, a local visible at the loop
-header, or an input of the enclosing spec, in that order. Here `t` and
-`day` are arguments, `next` is a local, and `k` is a spec input.
-Local names require the matching PDB. A missing binding or incompatible
-type leaves the check unresolved.
+| Point in the run | Complete rows `i` | Items in this row `j` | Total |
+| --- | --- | --- | --- |
+| Start of the second row | 1 | 0 | 2 |
+| Halfway through it | 1 | 1 | 3 |
+| End of the inner loop | 1 | 2 | 4 |
+| Start of the third row | 2 | 0 | 4 |
 
-The static method states read-only invariants, optionally declares a
-`Prove.Modifies` frame, and returns an `Int64` measure. The prover checks
-the facts on entry and after a step of the compiled solution. It checks
-that the measure is nonnegative when the body runs and decreases on each
-back edge. Try changing `<=` to `<` in the solution's temperature test.
-Two equal days expose the error.
+Try the [example project](../../examples/count/Count.fsproj) from the
+repository root with the .NET 10 SDK and Z3 on PATH or in `Z3`.
+
+```sh
+dotnet run --project examples/count -c Release
+dotnet build examples/count -c Proof
+dotnet run --project src/DotNetProve -c Release -- examples/count/bin/Proof/net10.0/Count.dll --widths 32,64 --require-unconditional
+```
+
+The app prints 3 and 6. The proof build checks `endsAtN` and `twoPerRow`.
+Change `total + 1L` to `total + 2L` and rebuild. One row now gives four
+items, breaking the claim. Renaming `j` to `column` leaves the proof intact.
+
+This inference handles optimized zero-based signed 32-bit counters with a
+strict upper bound and a unit increment. The body can add or subtract
+constants from signed 32-bit or 64-bit locals. An inner loop must have a
+constant bound for the prover to infer its contribution to an outer loop.
+For a data-dependent update, try a separate result spec first. If inference
+needs help and you maintain the implementation, you can write a short
+`Prove.Invariant` inside the loop. The [counted loop](#counted-loops)
+below shows when the prover can supply the range and termination check.
+The LeetCode examples keep all proof code in separate files.
 
 ## Counted loops
 

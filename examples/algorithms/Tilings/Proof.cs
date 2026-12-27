@@ -65,13 +65,5 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool TilingFrontier() =>
         FromMask(0) && FromMask(1) && FromMask(2) && FromMask(3);
-
-    [LoopProof("NumTilings")]
-    static long NumTilingsLoop(int n, int a, int b, int c, int i, int[] ways)
-    {
-        Prove.Invariant(3 <= i && i <= n + 1);
-        Prove.Invariant(a == ways[i - 3] && b == ways[i - 2] && c == ways[i - 1]);
-        return n + 1 - i;
-    }
 }
 #endif

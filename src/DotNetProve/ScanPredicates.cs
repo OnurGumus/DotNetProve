@@ -3,6 +3,42 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
+    // F# can lower "length guard && comparison" to a Boolean join.
+    // Recognize the read-only suffix for candidate selection only. Keep
+    // the real test PC, body and back edge for the induction step.
+    static List<Instruction>? JoinedComparison(List<Instruction> code)
+    {
+        int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
+        if (b < 6 || code[b].Code is not (Brtrue or Brtrue_s)) return null;
+        int h = code.FindIndex(x => x.Pc == code[b].Target);
+        if (h < 1 || code[h - 1].Code is not (Br or Br_s)) return null;
+        int t = code.FindIndex(x => x.Pc == code[h - 1].Target);
+        if (t <= h || t >= b) return null;
+        int first = t;
+        while (first < b && code[first].Code == Nop) first++;
+        int zero = b - 1;
+        while (zero > first && code[zero].Code == Nop) zero--;
+        if (zero <= first + 2 || IntLiteral(code[zero]) != 0 ||
+            code[zero - 1].Code is not (Br or Br_s) || code[zero - 1].Target != code[b].Pc) return null;
+        int cmp = zero - 2;
+        while (cmp > first && code[cmp].Code == Nop) cmp--;
+        if (cmp <= first || code[cmp].Code is not (Ceq or Clt or Cgt or Clt_un or Cgt_un)) return null;
+        // No entry into the discarded nops or either arm of the join.
+        if (code.Any(x => x.Target > code[t].Pc && x.Target < code[first].Pc ||
+            x.Target >= code[cmp].Pc && x.Target <= code[b].Pc && x.Pc != code[zero - 1].Pc &&
+            !(x.Pc >= code[first].Pc && x.Pc < code[cmp].Pc && x.Target == code[zero].Pc))) return null;
+        var test = code.GetRange(first, cmp - first);
+        test[0] = test[0] with { Pc = code[t].Pc };
+        for (int i = 0; i < test.Count; i++)
+            if (test[i].Target == code[zero].Pc)
+                test[i] = test[i] with { Target = code[b].End };
+        var branch = code[cmp].Code switch
+        {
+            Ceq => Beq, Clt => Blt, Cgt => Bgt, Clt_un => Blt_un, _ => Bgt_un
+        };
+        return [.. code.Take(t), .. test, code[b] with { Code = branch }, .. code.Skip(b + 1)];
+    }
+
     // A conditional branch in the body can bypass an early return.
     // Alternatively, the last comparison in a short-circuit test can
     // take the back edge. In both cases try the taken condition over

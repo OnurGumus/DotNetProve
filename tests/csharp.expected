@@ -864,12 +864,10 @@ ok   WrappedProductOrder (nint 64): fails, as it must: overflows (unchecked mul,
 ok   StoredProducts (nint 64): proved
 ok   NeedsArithmetic (nint 64): proved
 ok   CheckedProductOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ProductLoops::CheckedProductOverflow IL_003a when x = 65536 (0x10000), y = 65536 (0x10000), loop IL_0040 local 0 = 0 (under invariant)
-ok   ExternalBound (nint 64): proved
-ok   ExternalEntry (nint 64): fails, as it must: loop invariant fails on entry at ExternalLoops::Bound IL_0012 when observer = 0 (0x0)
-ok   ExternalStep (nint 64): fails, as it must: loop invariant is not preserved at ExternalLoops::Bound IL_0012 when observer = 0 (0x0), loop IL_0008 local 0 = 0 (under invariant)
-ok   ExternalMeasure (nint 64): fails, as it must: loop measure does not decrease at ExternalLoops::Forward IL_0004 when loop IL_0008 local 0 = 0 (under invariant)
-ok   ExternalMissing (nint 64): skipped, as it must: cannot bind LoopProof parameter missing in ExternalLoops::Iterate(Int32)Int32 (locals: i)
-ok   ExternalStore (nint 64): skipped, as it must: LoopProof must be read-only (Stelem_i4 at IL_0003)
+ok   CounterRange (nint 64): proved
+ok   NestedBalance (nint 64): proved
+ok   WrongBalance (nint 64): fails, as it must: returns false at ImplicitCounters::WrongBalance when n = 1 (0x1), loop IL_0022 local 1 = 1 (under invariant), loop IL_0022 local 0 = -1 (under invariant), loop IL_0022 local 2 = 0 (under invariant)
+ok   WrapCounter (nint 64): proved
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory

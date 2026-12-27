@@ -28,7 +28,7 @@ sealed record ExplanationStep(string kind, int? line, string detail, int? column
 
 sealed partial class Module
 {
-    // Used for explanations and external loop parameters after SourceAt opens the matching PDB.
+    // Only consulted on failure, after SourceAt has opened the matching PDB.
     public string? LocalName(MethodDefinitionHandle method, int pc, int index)
     {
         if (_pdb == null) return null;

@@ -626,6 +626,19 @@ breaks the comparison at both widths. The replay checks a real input
 from entry, since a failed invariant alone could also mean that the
 prover chose the wrong relationship between locals and slots.
 
+## Inference from plain loops
+
+The [counting example](../topics/loops.md#counting-two-items-per-row) uses only
+result specs. The verifier infers constant changes to scalar locals. For a
+nested loop, a fixed inner bound gives the total change per outer iteration.
+The verifier checks the proposed relationships against the compiled bodies.
+
+A different case arises in [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees).
+F# can combine the false branch of a length guard with an element comparison
+before branching. The verifier can use the comparison as a candidate prefix
+property. This checks sequence equality. The traversal order still needs
+the separate argument in the walkthrough.
+
 ## Reference tables for rolling rows
 
 [Unique Paths](proof-steps.md#unique-paths), [Edit Distance](proof-steps.md#edit-distance)

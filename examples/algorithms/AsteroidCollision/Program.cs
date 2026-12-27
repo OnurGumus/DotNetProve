@@ -14,4 +14,11 @@ for (int mask = 0; mask < 65536; mask++)
         }
     if (!solver.AsteroidCollision(a).SequenceEqual(row)) throw new Exception(string.Join(",", a));
 }
+// One arrival consumes the entire stack, ending in a tie.
+int[] chain = Enumerable.Repeat(1, 10000).ToArray();
+chain[0] = 1000;
+chain[^1] = -1000;
+if (solver.AsteroidCollision(chain).Length != 0) throw new Exception("Tie after a long chain");
+if (!solver.AsteroidCollision(new[] { -1000, 1000 }).SequenceEqual(new[] { -1000, 1000 }))
+    throw new Exception("Moving apart");
 Console.WriteLine("Asteroid Collision passed.");

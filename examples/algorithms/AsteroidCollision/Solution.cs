@@ -13,17 +13,16 @@ public class Solution
     {
         var stack = new int[asteroids.Length];
         int n = 0;
-        foreach (int rock in asteroids)
+        for (int i = 0; i < asteroids.Length; i++)
         {
-            bool alive = true;
-            while (alive && n > 0 && Collides(stack[n - 1], rock))
-            {
-                int result = Duel(stack[n - 1], rock);
-                if (result <= 0) n--;
-                alive = result < 0;
-            }
-            if (alive) stack[n++] = rock;
+            int rock = asteroids[i];
+            while (n > 0 && stack[n - 1] > 0 && stack[n - 1] < -rock)
+                n--;
+            if (n == 0 || !Collides(stack[n - 1], rock))
+                stack[n++] = rock;
+            else if (Duel(stack[n - 1], rock) == 0)
+                n--;
         }
-        return stack[..n];
+        return stack.AsSpan(0, n).ToArray();
     }
 }

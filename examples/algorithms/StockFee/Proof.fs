@@ -27,9 +27,3 @@ let TradingHistory (prices: int[]) (fee: int) (flat: int[]) (owned: int[]) =
         flat[i] = Math.Max(flat[i - 1], owned[i - 1] + prices[i] - fee) &&
         owned[i] = Math.Max(owned[i - 1], flat[i - 1] - prices[i])))
     Solution().MaxProfit(prices, fee) = flat[n - 1]
-
-[<LoopProof("MaxProfit")>]
-let MaxProfitLoop (prices: int[]) (i: int) (cash: int) (held: int) (flat: int[]) (owned: int[]) =
-    Prove.Invariant(1 <= i && i <= prices.Length)
-    Prove.Invariant(cash = flat[i - 1] && held = owned[i - 1])
-    int64 (prices.Length - i)

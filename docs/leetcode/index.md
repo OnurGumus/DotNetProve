@@ -87,6 +87,10 @@ comes from DotNetProve checking `Proof.cs` or `Proof.fs` against the correspondi
 compiled solution. The widths refer to the native integer size. An `int`
 remains 32 bits in both languages.
 
+The full collection commands below are strict. They stop at the first
+unresolved check. Use the [study plan](study-plan.md) to select a project
+by verdict. For example, append `Tribonacci FindPeak` to either command.
+
 ## Run the F# collection
 
 ```sh

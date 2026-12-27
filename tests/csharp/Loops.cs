@@ -701,9 +701,7 @@ public static class ProductLoops
     }
 }
 
-// These implementations have no references to the proof library. In particular
-// the observer is a spec input, never an argument to the loop being checked.
-static class ExternalLoops
+static class ImplicitCounters
 {
     static int Count(int n)
     {
@@ -712,79 +710,36 @@ static class ExternalLoops
         return i;
     }
 
-    [LoopProof("Count")]
-    static long Bound(int i, int n, int observer)
+    [Prove, NoThrow, NoOverflow]
+    static bool CounterRange(int n) => Count(n) == (n < 0 ? 0 : n);
+
+    static long Balance(int n)
     {
-        Prove.Invariant(0 <= i && i <= n && i <= observer);
-        return (long)n - i;
+        long result = 9;
+        for (int row = 0; row < n; row++)
+        {
+            result += 2;
+            for (int column = 0; column < 3; column++)
+                result -= 4;
+        }
+        return result;
     }
 
-    [Prove]
-    static bool ExternalBound(int n, int observer)
+    [Prove, NoThrow, NoOverflow]
+    static bool NestedBalance(int n) => Balance(n) == (n < 0 ? 9L : 9L - 10L * n);
+
+    [ProveFails("returns false")]
+    static bool WrongBalance(int n)
     {
-        Prove.Assume(0 <= n && n <= observer);
-        return Count(n) == n;
+        Prove.Assume(n == 1);
+        return Balance(n) == 0;
     }
 
-    [ProveFails("loop invariant fails on entry")]
-    static bool ExternalEntry(int observer) => Count(-1) == 0;
-
-    [ProveFails("loop invariant is not preserved")]
-    static bool ExternalStep(int observer)
+    [Prove, NoThrow]
+    static bool WrapCounter(int n)
     {
-        Prove.Assume(observer == 0);
-        return Count(1) == 1;
+        int value = int.MaxValue;
+        for (int i = 0; i < n; i++) value = unchecked(value + 3);
+        return value == (n <= 0 ? int.MaxValue : unchecked(int.MaxValue + n * 3));
     }
-
-    static int Forward(int n)
-    {
-        int i = 0;
-        while (i < n) i++;
-        return i;
-    }
-
-    [LoopProof("Forward")]
-    static long ConstantMeasure(int i, int n)
-    {
-        Prove.Invariant(0 <= i && i <= n);
-        return 1;
-    }
-
-    [ProveFails("loop measure does not decrease")]
-    static bool ExternalMeasure() => Forward(1) == 1;
-
-    static int Iterate(int n)
-    {
-        int i = 0;
-        while (i < n) i++;
-        return i;
-    }
-
-    [LoopProof("Iterate")]
-    static long Unknown(int missing)
-    {
-        Prove.Invariant(missing >= 0);
-        return missing;
-    }
-
-    [ProveFails("skipped: cannot bind LoopProof parameter")]
-    static bool ExternalMissing() => Iterate(1) == 1;
-
-    static int Read(int[] xs)
-    {
-        int i = 0;
-        while (i < xs.Length) i++;
-        return i;
-    }
-
-    [LoopProof("Read")]
-    static long Mutate(int[] xs, int i)
-    {
-        xs[0] = 1;
-        Prove.Invariant(i >= 0);
-        return xs.Length - i;
-    }
-
-    [ProveFails("skipped: LoopProof must be read-only")]
-    static bool ExternalStore(int[] xs) => Read(xs) == xs.Length;
 }

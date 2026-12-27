@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**49 proved · 24 composed · 2 exhaustive · 75 paired solutions**
+**32 proved · 19 composed · 2 exhaustive · 22 open · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -12,12 +12,10 @@ actual loop or recursion by hand. For **Exhaustive**, the runtime oracle
 also checks every input in the finite domain. Neither label represents
 an automated end-to-end proof of the public method.
 
-For example, [Maximum Twin Sum](proof-steps.md#maximum-twin-sum-of-a-linked-list)
-checks the maximum on an array. Reading the linked values in order is a
-separate argument. [Successful Pairs](proof-steps.md#successful-pairs-of-spells-and-potions)
-and [both interval problems](proof-steps.md#intervals) verify the scan.
-Their public wrappers also sort and prepare the inputs. Runtime tests
-exercise those wrappers in both languages.
+**Open** means at least one required check remains unresolved. Follow
+the link for the exact spec name. Each solution builds without proof
+annotations. A time limit, missing inference or an inconclusive solver
+result leaves the corresponding claim open even if the runtime tests pass.
 
 ## Array / String
 
@@ -71,15 +69,15 @@ exercise those wrappers in both languages.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
-| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Composed](proof-steps.md#asteroid-collision) |
+| [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Open](proof-steps.md#removing-stars-from-a-string) |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Open](proof-steps.md#asteroid-collision) |
 | [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) |
 
 ## Queue
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Proved](proof-steps.md#number-of-recent-calls) |
+| [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Open](proof-steps.md#number-of-recent-calls) |
 | [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Composed](proof-steps.md#dota2-senate) |
 
 ## Linked List
@@ -89,7 +87,7 @@ exercise those wrappers in both languages.
 | [2095](https://leetcode.com/problems/delete-the-middle-node-of-a-linked-list/) | Remove the node at index floor(n/2) | [Proved](proof-steps.md#delete-the-middle-node-of-a-linked-list) |
 | [328](https://leetcode.com/problems/odd-even-linked-list/) | Group odd positions before even ones, preserving order | [Proved](proof-steps.md#odd-even-linked-list) |
 | [206](https://leetcode.com/problems/reverse-linked-list/) | Reverse the chain using exactly the original nodes | [Proved](reverse-linked-list.md) |
-| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Composed](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
+| [2130](https://leetcode.com/problems/maximum-twin-sum-of-a-linked-list/) | Maximize the sum of opposite nodes | [Open](proof-steps.md#maximum-twin-sum-of-a-linked-list) |
 
 ## Binary Tree - DFS
 
@@ -136,8 +134,8 @@ exercise those wrappers in both languages.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
-| [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
+| [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Open](proof-steps.md#kth-largest-element-in-an-array) |
+| [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Open](proof-steps.md#smallest-number-in-infinite-set) |
 | [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Composed](proof-steps.md#maximum-subsequence-score) |
 | [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Composed](proof-steps.md#total-cost-to-hire-k-workers) |
 
@@ -145,10 +143,10 @@ exercise those wrappers in both languages.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | [Proved](proof-steps.md#guess-number-higher-or-lower) |
-| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Composed](proof-steps.md#successful-pairs-of-spells-and-potions) |
+| [374](https://leetcode.com/problems/guess-number-higher-or-lower/) | Locate a hidden number using directional feedback | [Open](proof-steps.md#guess-number-higher-or-lower) |
+| [2300](https://leetcode.com/problems/successful-pairs-of-spells-and-potions/) | Count products meeting a threshold for each spell | [Open](proof-steps.md#successful-pairs-of-spells-and-potions) |
 | [162](https://leetcode.com/problems/find-peak-element/) | Find an index strictly above its neighbors | [Proved](proof-steps.md#find-peak-element) |
-| [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | [Proved](proof-steps.md#koko-eating-bananas) |
+| [875](https://leetcode.com/problems/koko-eating-bananas/) | Minimize the eating rate that meets the deadline | [Open](proof-steps.md#koko-eating-bananas) |
 
 ## Backtracking
 
@@ -162,26 +160,26 @@ exercise those wrappers in both languages.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [1137](https://leetcode.com/problems/n-th-tribonacci-number/) | Sum three preceding terms with the correct base cases | [Proved](proof-steps.md#n-th-tribonacci-number) |
-| [746](https://leetcode.com/problems/min-cost-climbing-stairs/) | Minimize the cost of reaching the top step | [Proved](proof-steps.md#min-cost-climbing-stairs) |
+| [746](https://leetcode.com/problems/min-cost-climbing-stairs/) | Minimize the cost of reaching the top step | [Open](proof-steps.md#min-cost-climbing-stairs) |
 | [198](https://leetcode.com/problems/house-robber/) | Maximize the sum over nonadjacent houses | [Proved](house-robber.md) |
-| [790](https://leetcode.com/problems/domino-and-tromino-tiling/) | Count tilings of a two-row board | [Proved](proof-steps.md#domino-and-tromino-tiling) |
+| [790](https://leetcode.com/problems/domino-and-tromino-tiling/) | Count tilings of a two-row board | [Open](proof-steps.md#domino-and-tromino-tiling) |
 
 ## Multidimensional dynamic programming
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [62](https://leetcode.com/problems/unique-paths/) | Count paths using only down and right moves | [Proved](proof-steps.md#unique-paths) |
-| [1143](https://leetcode.com/problems/longest-common-subsequence/) | Maximize the length of a shared subsequence | [Proved](proof-steps.md#longest-common-subsequence) |
-| [714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) | Maximize trading profit after fees | [Proved](proof-steps.md#best-time-to-buy-and-sell-stock-with-transaction-fee) |
-| [72](https://leetcode.com/problems/edit-distance/) | Minimize insertions, deletions and substitutions | [Proved](proof-steps.md#edit-distance) |
+| [62](https://leetcode.com/problems/unique-paths/) | Count paths using only down and right moves | [Open](proof-steps.md#unique-paths) |
+| [1143](https://leetcode.com/problems/longest-common-subsequence/) | Maximize the length of a shared subsequence | [Open](proof-steps.md#longest-common-subsequence) |
+| [714](https://leetcode.com/problems/best-time-to-buy-and-sell-stock-with-transaction-fee/) | Maximize trading profit after fees | [Open](proof-steps.md#best-time-to-buy-and-sell-stock-with-transaction-fee) |
+| [72](https://leetcode.com/problems/edit-distance/) | Minimize insertions, deletions and substitutions | [Open](proof-steps.md#edit-distance) |
 
 ## Bit Manipulation
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [338](https://leetcode.com/problems/counting-bits/) | Count set bits for every integer through n | [Proved](proof-steps.md#counting-bits) |
-| [136](https://leetcode.com/problems/single-number/) | Recover the sole unpaired value | [Proved](proof-steps.md#single-number) |
-| [1318](https://leetcode.com/problems/minimum-flips-to-make-a-or-b-equal-to-c/) | Minimize bit changes needed for the target OR | [Proved](proof-steps.md#minimum-flips-to-make-a-or-b-equal-to-c) |
+| [338](https://leetcode.com/problems/counting-bits/) | Count set bits for every integer through n | [Open](proof-steps.md#counting-bits) |
+| [136](https://leetcode.com/problems/single-number/) | Recover the sole unpaired value | [Open](proof-steps.md#single-number) |
+| [1318](https://leetcode.com/problems/minimum-flips-to-make-a-or-b-equal-to-c/) | Minimize bit changes needed for the target OR | [Open](proof-steps.md#minimum-flips-to-make-a-or-b-equal-to-c) |
 
 ## Trie
 
@@ -194,12 +192,12 @@ exercise those wrappers in both languages.
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Composed](proof-steps.md#non-overlapping-intervals) |
-| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Composed](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
+| [435](https://leetcode.com/problems/non-overlapping-intervals/) | Remove the fewest intervals to eliminate overlaps | [Open](proof-steps.md#non-overlapping-intervals) |
+| [452](https://leetcode.com/problems/minimum-number-of-arrows-to-burst-balloons/) | Hit all closed intervals with the fewest points | [Open](proof-steps.md#minimum-number-of-arrows-to-burst-balloons) |
 
 ## Monotonic Stack
 
 | Problem | Goal | Proof |
 | --- | --- | --- |
-| [739](https://leetcode.com/problems/daily-temperatures/) | Count days until the next warmer temperature | [Proved](proof-steps.md#daily-temperatures) |
-| [901](https://leetcode.com/problems/online-stock-span/) | Measure the trailing span ending at each price | [Proved](proof-steps.md#online-stock-span) |
+| [739](https://leetcode.com/problems/daily-temperatures/) | Count days until the next warmer temperature | [Open](proof-steps.md#daily-temperatures) |
+| [901](https://leetcode.com/problems/online-stock-span/) | Measure the trailing span ending at each price | [Open](proof-steps.md#online-stock-span) |

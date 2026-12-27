@@ -34,15 +34,3 @@ let FewestRemovals (starts: int[]) (ends: int[]) (j: int) (points: int[]) (group
             (groups[j] = groups[j - 1] && points[j] = points[j - 1]) ||
                 (groups[j] = groups[j - 1] + 1L &&
                     starts[j] >= points[j - 1] && points[j] = ends[j]))
-
-[<LoopProof("Scan")>]
-let ScanLoop (starts: int[]) (ends: int[]) (i: int) (count: int) (finish: int) (j: int) (points: int[]) (groups: int64[]) =
-    Prove.Invariant(1 <= i && i <= starts.Length && 1 <= count && count <= i)
-    Prove.Invariant(points[0] = ends[0] && groups[0] = 1L)
-    Prove.Invariant(points[i - 1] = finish && groups[i - 1] = int64 count && finish <= ends[i - 1])
-    Prove.Invariant(j >= i || (starts[j] < points[j] && points[j] <= ends[j]))
-    Prove.Invariant(j = 0 || j >= i ||
-        (groups[j] = groups[j - 1] && points[j] = points[j - 1]) ||
-        (groups[j] = groups[j - 1] + 1L &&
-            starts[j] >= points[j - 1] && points[j] = ends[j]))
-    int64 (starts.Length - i)

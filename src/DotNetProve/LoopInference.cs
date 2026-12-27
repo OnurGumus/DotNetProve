@@ -70,7 +70,7 @@ sealed partial class Proof
         return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
-            ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args);
+            ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f);
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary
@@ -274,6 +274,10 @@ sealed partial class Proof
     {
         if (ScanInstructions(f, args) is not { } code) return null;
         if (Bound == null && ProductScans(f, code) is { } products) return products;
+        if (f.Method.M.IsFSharp && JoinedComparison(code) is { } joined &&
+            ReadOnlyScan(joined) is { } guard && WritesOnlyInt32Locals(f, guard.Loop) &&
+            ScanPredicate(f, guard.Loop, joined, guard.Test, guard.Back) is { } predicate)
+            return new() { [guard.Loop.Cut] = InferReadOnly(guard.Loop, predicate) };
         if (ReadOnlyScan(code) is not { } scan) return PairScans(f, code) ?? WindowScans(f, code);
         var (loop, t, b) = scan;
         if (!WritesOnlyInt32Locals(f, loop)) return null;

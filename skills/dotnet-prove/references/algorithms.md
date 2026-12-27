@@ -1,15 +1,14 @@
 # Loops and data structures
 
-## Separate loop proofs
+## Constant-step counters
 
-Try ordinary inference first. To keep the implementation free of annotations,
-use [LoopProof](https://onurgumus.github.io/DotNetProve/topics/loops.html#keeping-invariants-in-the-spec)
-in the spec class or module. Name the called method or use `Method#1`,
-`Method#2` for multiple loops. Match arguments and locals by name and type
-using a matching portable PDB. Extra observations come from the spec inputs.
-Use a static read-only function with `Prove.Invariant`, optional
-`Prove.Modifies` and a decreasing `long` or `int64` return value. Check
-the actual solution and a faulty variant. A missing binding is unresolved.
+For optimized C# and F# loops, try a separate result spec first. Start
+the signed 32-bit index at zero and increment it once while it is below
+an integer bound. The prover can infer constant additions or subtractions
+on scalar locals, including a [nested loop with a fixed inner bound](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-two-items-per-row).
+Check zero and negative bounds, overflow, and a wrong increment. Missing
+inference or a loop still running at the exploration limit leaves the
+claim open.
 
 ## F# algorithm proofs
 

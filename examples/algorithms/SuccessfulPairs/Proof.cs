@@ -36,26 +36,5 @@ static class Proof
         Prove.Assume(1 <= smaller && smaller <= larger && larger <= 100000);
         return (long)smaller * spell <= (long)larger * spell;
     }
-
-    [LoopProof("Count")]
-    static long CountLoop(int[] potions, int spell, long success, int lo, int hi)
-    {
-        Prove.Invariant(0 <= lo && lo <= hi && hi <= potions.Length);
-        Prove.Invariant(lo == 0 || (long)potions[lo - 1] * spell < success);
-        Prove.Invariant(hi == potions.Length || (long)potions[hi] * spell >= success);
-        return (long)hi - lo;
-    }
-
-    [LoopProof("CountAll")]
-    static long CountAllLoop(int[] spells, int[] potions, long success, int i, int[] result, int j)
-    {
-        Prove.Invariant(0 <= i && i <= spells.Length);
-        Prove.Invariant(i <= j || (0 <= result[j] && result[j] <= potions.Length));
-        Prove.Invariant(i <= j || result[j] == potions.Length ||
-            (long)potions[potions.Length - result[j] - 1] * spells[j] < success);
-        Prove.Invariant(i <= j || result[j] == 0 ||
-            (long)potions[potions.Length - result[j]] * spells[j] >= success);
-        return spells.Length - i;
-    }
 }
 #endif

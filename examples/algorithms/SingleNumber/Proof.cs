@@ -15,14 +15,5 @@ static class Proof
         int answer = new Solution().SingleNumber(nums);
         return ((answer & mask) != 0) == parity[nums.Length];
     }
-
-    [LoopProof("SingleNumber")]
-    static long SingleNumberLoop(int[] nums, int i, int unique, int bit, bool[] parity)
-    {
-        int mask = 1 << bit;
-        Prove.Invariant(0 <= i && i <= nums.Length);
-        Prove.Invariant(((unique & mask) != 0) == parity[i]);
-        return nums.Length - i;
-    }
 }
 #endif

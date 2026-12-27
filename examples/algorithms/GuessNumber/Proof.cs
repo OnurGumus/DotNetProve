@@ -9,12 +9,5 @@ static class Proof
         var game = new Solution { Pick = pick };
         return game.GuessNumber(n) == pick && game.Pick == pick;
     }
-
-    [LoopProof("GuessNumber")]
-    static long GuessNumberLoop(int n, int lo, int hi, int pick)
-    {
-        Prove.Invariant(1 <= lo && lo <= pick && pick <= hi && hi <= n);
-        return hi - lo;
-    }
 }
 #endif

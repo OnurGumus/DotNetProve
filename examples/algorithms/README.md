@@ -2,7 +2,7 @@
 
 For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
-These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. In the LeetCode examples, loop invariants and reference data live in the proof files. The solution signatures stay the same in both builds. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
+These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. In the LeetCode examples, result specifications and reference data live in the proof files. The prover infers loop facts from compiled code. The solution signatures stay the same in both builds. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
@@ -34,7 +34,7 @@ a written induction connects the machine-checked steps and where an independent
 oracle covers the entire finite input domain. Each runtime harness exercises
 the public solution in both languages.
 
-Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
+The full collections include open claims and stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run

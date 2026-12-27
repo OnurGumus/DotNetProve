@@ -183,9 +183,12 @@ sealed partial class Proof
         // asking Z3 for an unbounded quantified witness. Only sat with
         // the actual predicates establishes reachability.
         // Retry every miss on the full domain, including an unsat sample.
-        bool fixedArrays = _inferredOrderState.Count != 0;
+        // A single-array scan may require a nonempty input. Two items
+        // can also witness rejection of an adjacent-element predicate.
+        bool scan = _inferredOrderState.Count != 0;
+        bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
         bool tryArrays = quantified && _inputArrays.Count != 0 && (budget == 0 || budget > 250) &&
-            (fixedArrays || _loopValues.Count != 0);
+            (scan || _loopValues.Count != 0);
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         if (trialBudget != 0)

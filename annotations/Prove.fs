@@ -16,11 +16,6 @@ type ImpureAttribute() = inherit Attribute()
 [<AttributeUsage(AttributeTargets.Method)>]
 type ProveAttribute() = inherit Attribute()
 
-/// <summary>Supplies checked invariants and a decreasing Int64 measure for a named method's loop.</summary>
-/// <remarks>Use Method#1, Method#2 in loop order. Parameters name arguments, locals or spec inputs.</remarks>
-[<AttributeUsage(AttributeTargets.Method)>]
-type LoopProofAttribute(methodName: string) = inherit Attribute()
-
 /// <summary>Checks that exactly one Prove.Rule matches each allowed input and every row can match.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type DecisionTableAttribute() = inherit Attribute()

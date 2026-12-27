@@ -14,25 +14,5 @@ static class Proof
             (d == 0 || t[day + d] > t[day]) &&
             (k <= day || d != 0 && day + d <= k || t[k] <= t[day]);
     }
-
-    [LoopProof("Wait")]
-    static long WaitLoop(int[] t, int next, int day, int k)
-    {
-        Prove.Invariant(day < next && next <= t.Length);
-        Prove.Invariant(k <= day || k >= next || t[k] <= t[day]);
-        return t.Length - next;
-    }
-
-    [LoopProof("DailyTemperatures")]
-    static long DailyTemperaturesLoop(int[] t, int[] waits, int i, int k)
-    {
-        Prove.Invariant(-1 <= i && i < t.Length);
-        // For every solved day, k cannot be a warmer day we skipped.
-        Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(i + 1, t.Length, j =>
-            0 <= waits[j] && waits[j] < t.Length - j &&
-            (waits[j] == 0 || t[j + waits[j]] > t[j]) &&
-            (k <= j || waits[j] != 0 && j + waits[j] <= k || t[k] <= t[j])));
-        return i + 1;
-    }
 }
 #endif

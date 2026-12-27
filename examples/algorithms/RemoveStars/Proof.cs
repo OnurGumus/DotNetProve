@@ -19,17 +19,5 @@ static class Proof
         return s[p] == '*' || Contract.Exists(p + 1, depth.Length, j => depth[j] <= depth[p]) ||
             result[depth[p]] == s[p];
     }
-
-    [LoopProof("RemoveStars")]
-    static long RemoveStarsLoop(string s, int[] depth, int p, char[] stack, int size, int i)
-    {
-        Prove.Invariant(0 <= i && i <= s.Length);
-        Prove.Invariant(size == depth[i] && 0 <= size && size <= i);
-        Prove.Invariant(s[p] == '*' || i <= p ||
-            Contract.Exists(p + 1, depth.Length, j => depth[j] <= depth[p]) ||
-            0 <= depth[p] && depth[p] < size && depth[p] < stack.Length && stack[depth[p]] == s[p]);
-        Prove.Modifies(stack, 0, stack.Length);
-        return s.Length - i;
-    }
 }
 #endif
