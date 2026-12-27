@@ -1047,6 +1047,12 @@ ok   InvertsSubtrees (nint 64): proved
 ok   VisitPreservesTree (nint 64): proved
 ok   OnlySwapsRoot (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null), node 2 children [0,4]: node 2 expected [4,0], got [0,4] at TreeOperations::Shallow IL_0022
 ok   ReusesChild (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null): node 1 expected [0,2], got [0,0] at TreeOperations::Wrong IL_0028
+ok   CountInReverseOrder (nint 64): proved
+ok   CountsOneSideTwice (nint 64): fails, as it must: preorder [0,_,1,_,_]: wrong recursive result (expected 2, returned 1) at TreeCounts::Twice IL_0000
+ok   CountAtLimit (nint 64): proved
+ok   CountBeyondLimit (nint 64): skipped, as it must: node induction: wrong recursive result at TreeCounts::Capped IL_0000
+ok   StaysAtRoot (nint 64): skipped, as it must: a recursive comparison must descend to a child
+ok   IntermediateOverflow (nint 64): fails, as it must: preorder [0,_,_]: overflows in a tree fold at TreeCounts::Wrap IL_0015
 ok   IsNegative (nint 64): proved
 ok   BoundedTotal (nint 64): proved
 ok   LargeTotal (nint 64): fails, as it must: overflows (unchecked mul, Int32) at OverflowChecks::LargeTotal IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)

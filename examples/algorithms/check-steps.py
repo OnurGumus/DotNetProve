@@ -21,6 +21,7 @@ faults = [
     ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
     ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
     ('Dota2Senate', 'LiveWindow', 'r < d', 'r > d'),
+    ('MaxDepth', 'DepthMatchesLongestPath', 'MaxDepth(root.right)', 'MaxDepth(root.left)'),
     ('PathSum', 'BranchScope', 'counts[prefix]--;', 'counts[prefix]++;',
      'counts[prefix] - 1', 'counts[prefix] + 1'),
     ('LowestCommonAncestor', 'PostorderSplit', 'isQ ? 2', 'isQ ? 1',

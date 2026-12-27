@@ -528,6 +528,14 @@ Check the empty case and one-sided trees. Recursive calls must descend
 and preserve the threshold. Report stack and allocation assumptions.
 A failed induction without a concrete tree leaves the claim open.
 
+For [two recursive tree queries](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-two-recursive-tree-queries),
+keep the `Int64` reference in the spec file. After `IsTree`, save the
+reference result on the same nullable root, assume a justified constant
+upper bound on it and compare the widened public `Int32` result with it.
+The reference must return zero on null and stay between zero and the
+subtree size. Every recursive call must descend to a child. Test a
+one-sided tree and a repeated child call. State the stack assumption.
+
 For [membership in an unordered tree](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#searching-an-unordered-tree),
 assume only `IsTree`. Compare the read-only query with `TreeKeys` membership
 computed before the call. Direct recursive calls must keep the key and

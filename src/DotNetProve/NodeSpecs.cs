@@ -263,7 +263,9 @@ sealed partial class Proof
             shared ? NodeDomain.SharedChains : pair ? NodeDomain.DisjointChains : NodeDomain.Chain;
         var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
-        var formula = aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
+        var comparison = domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
+            ? ReadTreeComparison(spec, code, pos, node) : null;
+        var formula = comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
         if (formula.Keys == KeyOperation.Contains)
@@ -279,7 +281,7 @@ sealed partial class Proof
             (addedChild || moving) && target.Sig.ParameterTypes[2] != node ||
             moving && (target.Sig.ParameterTypes[3] != "Int32" || target.Sig.ReturnType != "Void") ||
             target.HasThis != (ctor != null) ||
-            target.Sig.ReturnType != (query?.ResultType ?? (predicate ? "Boolean" : node)) &&
+            target.Sig.ReturnType != (comparison != null ? "Int32" : query?.ResultType ?? (predicate ? "Boolean" : node)) &&
                 !((editing || traversal != null) && target.Sig.ReturnType == "Void") ||
             ctor != null && DeclaringType(ctor) != DeclaringType(method))
             throw BadNodeSpec();
@@ -375,7 +377,7 @@ sealed partial class Proof
                 (position == InsertSlotMarker) != (edit == ChildEdit.Insert)))
                 throw new Unsupported("the child position assumption must match the root edit");
         }
-        else if (tree && traversal == null)
+        else if (tree && traversal == null && comparison == null)
         {
             if (claim is NodeCheck(PermutationMarker, [NodeResult, TreeSnapshot, NodeNames(var sources)]))
             {
@@ -403,7 +405,7 @@ sealed partial class Proof
             sequence = expected;
         else if (claim is NodeEquality(NodeResult, ChainLookup rhsIndex)) lookup = rhsIndex;
         else if (claim is NodeEquality(ChainLookup lhsIndex, NodeResult)) lookup = lhsIndex;
-        else if (traversal == null) throw BadNodeSpec();
+        else if (traversal == null && comparison == null) throw BadNodeSpec();
 
         if (world.Types.GetValueOrDefault(node) is not var (nm, nh) || nm != method.M)
             throw new Unsupported("node and transformation must be in the same assembly");
@@ -457,6 +459,8 @@ sealed partial class Proof
             else if (orderedChain) program.VerifySortedChain(node, MetadataTokens.GetToken(key));
             else program.VerifySegments(node, MetadataTokens.GetToken(key));
         }
+        else if (claim is TreeComparison reference)
+            program.VerifyTreeComparison(reference, FieldToken(right!), node);
         else if (query?.Iterator is { } iterator)
         {
             int second = FieldToken(right!);

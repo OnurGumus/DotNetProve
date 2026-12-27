@@ -74,3 +74,78 @@ public static class TreeOperations
         return Prove.Mirrored(Wrong(p), before);
     }
 }
+
+static class TreeCounts
+{
+    static long Nodes(BranchNode? node) =>
+        node == null ? 0L : 1L + Nodes(node.A) + Nodes(node.B);
+
+    static int Count(BranchNode? node) =>
+        node == null ? 0 : checked(Count(node.B) + Count(node.A) + 1);
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountInReverseOrder(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 50000);
+        return Count(root) == total;
+    }
+
+    static int Twice(BranchNode? node) =>
+        node == null ? 0 : 1 + Twice(node.A) + Twice(node.A);
+
+    [ProveFails("wrong recursive result")]
+    static bool CountsOneSideTwice(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 50000);
+        return Twice(root) == total;
+    }
+
+    static int Capped(BranchNode? node) =>
+        node == null ? 0 : System.Math.Min(4, 1 + Capped(node.A) + Capped(node.B));
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CountAtLimit(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 4);
+        return Capped(root) == total;
+    }
+
+    // Small samples all pass. The induction step must still be checked.
+    [ProveFails("skipped: node induction: wrong recursive result")]
+    static bool CountBeyondLimit(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 5);
+        return Capped(root) == total;
+    }
+
+    static int Stuck(BranchNode? node) => node == null ? 0 : 1 + Stuck(node);
+
+    [ProveFails("skipped: a recursive comparison must descend to a child")]
+    static bool StaysAtRoot(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 50000);
+        return Stuck(root) == total;
+    }
+
+    static int Wrap(BranchNode? node) =>
+        node == null ? 0 : Wrap(node.A) + int.MaxValue + 1 - int.MaxValue + Wrap(node.B);
+
+    [ProveFails("overflows in a tree fold"), NoOverflow]
+    static bool IntermediateOverflow(BranchNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(BranchNode.A), nameof(BranchNode.B)));
+        long total = Nodes(root);
+        Prove.Assume(total <= 50000);
+        return Wrap(root) == total;
+    }
+}

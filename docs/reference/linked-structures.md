@@ -541,6 +541,31 @@ reads through a child, arbitrary helper calls, checked addition and
 and successful allocation. A node count fits `long` because each distinct
 node occupies at least two reference slots in the address space.
 
+### Recursive tree comparisons
+
+Use an optimized C# or F# Boolean spec with one nullable root.
+After assuming `IsTree` on two links, save the result of a static
+recursive `Int64` reference function on the root. Assume that result
+is at most a nonnegative `Int32` constant. Compare the `Int32` query
+on the same root, widened to `Int64`, with the saved result.
+The query can be static or use a fresh fieldless receiver with an empty
+constructor. See [Maximum Depth](../topics/binary-trees.md#comparing-two-recursive-tree-queries).
+
+Both functions may test for null, read the current node's child links,
+recur on a child, branch on signed comparisons, add, subtract and use
+`Math.Min` or `Math.Max`. A static scalar helper taking two integers of
+the same type and returning that type may also perform these operations.
+The verifier checks the helper body. It checks signed overflow for
+checked arithmetic and for unchecked operations under `NoOverflow`.
+
+The verifier proves that the reference returns a nonnegative value
+no larger than the subtree's node count, hence zero on null. This check
+precedes the result bound. At every recursive query call, the verifier
+must establish that the child satisfies that bound. The proof assumes
+a finite tree, sufficient call stack and successful allocation. A failed
+induction step leaves the result unresolved unless a concrete example
+demonstrates the error.
+
 ### Tree membership
 
 For an [unordered binary tree](../topics/binary-trees.md#searching-an-unordered-tree),

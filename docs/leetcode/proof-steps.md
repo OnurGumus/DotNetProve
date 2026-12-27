@@ -124,11 +124,13 @@ For `[5, 4, 2, 1]`, the two sums are 6 and 6. The reflected index `n - 1 - i` pa
 
 ### Maximum Depth of Binary Tree
 
-[104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/MaxDepth/Solution.cs) · [C# proof](../../examples/algorithms/MaxDepth/Proof.cs) · [F# solution](../../examples/algorithms/MaxDepth/Solution.fs) · [F# proof](../../examples/algorithms/MaxDepth/Proof.fs) · [Tests](../../examples/algorithms/MaxDepth/Program.cs)
+[104](https://leetcode.com/problems/maximum-depth-of-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/MaxDepth/Solution.cs) · [C# proof](../../examples/algorithms/MaxDepth/Proof.cs) · [F# solution](../../examples/algorithms/MaxDepth/Solution.fs) · [F# proof](../../examples/algorithms/MaxDepth/Proof.fs) · [Tests](../../examples/algorithms/MaxDepth/Program.cs)
 
 An empty tree contributes zero. A nonempty path visits the current node and continues into at most one child. By induction, one of those children supplies a path as long as its computed height. Adding one to the larger height therefore gives an attainable upper bound. A leaf has height one. The recursive code needs enough call stack for the tree height.
 
-`LongestExtension` checks the height calculation for arbitrary child heights up to 9,999. The base case and the use of both recursive calls above are a written induction. The check alone would miss a call that reads the left child twice.
+`LongestExtension` checks the arithmetic on two child heights. [`DepthMatchesLongestPath`](../topics/binary-trees.md#comparing-two-recursive-tree-queries) checks the public method, including which child each call visits. Its separate reference extends each path by one before comparing the two lengths. The spec allows every finite binary tree with at most 10,000 levels. This covers the problem's limit of 10,000 nodes.
+
+For a root with only a right leaf, reading the left child twice returns one instead of two. The arithmetic check still passes. The public method check catches the mistake.
 
 ### Leaf-Similar Trees
 

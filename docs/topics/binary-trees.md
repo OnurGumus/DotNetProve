@@ -14,6 +14,7 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [comparing two recursive tree queries](#comparing-two-recursive-tree-queries) in C# or F#
 - [checking the key order](#strict-in-order-tree-keys) of a binary search tree
 - [preserving keys during a rotation](#preserving-keys-during-a-rotation)
 - [searching for and inserting keys](#searching-and-inserting-keys) in an ordered tree
@@ -562,6 +563,65 @@ claim open. A counterexample lists keys in preorder with `_` for null.
 
 See the [specs](../../examples/algorithms/Transfer/Proof.cs) for threshold and
 branch predicates and the [supported operations](../reference/linked-structures.md#read-only-tree-aggregates).
+
+## Comparing two recursive tree queries
+
+A tree has a root and just one right leaf. Its depth is two. Suppose
+`MaxDepth` accidentally reads the left link twice. The arithmetic that
+combines two child heights is correct, yet the method returns one.
+
+Here is how the F# [solution](../../examples/algorithms/MaxDepth/Solution.fs)
+and [spec](../../examples/algorithms/MaxDepth/Proof.fs) fit together.
+The solution picks the longer branch, then adds one. The spec counts
+the root on each candidate path, then picks the longer path. This
+example leaves out the unused node value and extra constructors.
+
+```fsharp
+// Solution.fs
+[<AllowNullLiteral>]
+type TreeNode =
+    val mutable left: TreeNode
+    val mutable right: TreeNode
+    new(left, right) = { left = left; right = right }
+
+type Solution() =
+    static member internal Height(left: int, right: int) = 1 + max left right
+
+    member this.MaxDepth(root: TreeNode) : int =
+        if isNull root then 0
+        else Solution.Height(this.MaxDepth(root.left), this.MaxDepth(root.right))
+
+// Proof.fs
+let rec private longestPath (node: TreeNode) =
+    if isNull node then 0L
+    else
+        let left = 1L + longestPath node.left
+        let right = 1L + longestPath node.right
+        if left >= right then left else right
+
+[<Prove; NoThrow; NoOverflow>]
+let DepthMatchesLongestPath (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let expected = longestPath root
+    Prove.Assume(expected <= 10000L)
+    int64 (Solution().MaxDepth(root)) = expected
+```
+
+`IsTree` tells the verifier each child leads to a smaller, disjoint
+subtree. The verifier checks the empty case and each combination of
+present children. At a parent it can use the answer for a child only
+after checking that the recursive call goes to that child and that
+the child's answer is within the limit. The limit applies to the path
+length. It does not control how many recursive calls the verifier runs.
+
+For the two-node example, the child answers are zero and one. The reference
+chooses the larger of one and two. The faulty solution combines zero and
+zero and adds one. Run `python3 examples/algorithms/check.py --fsharp MaxDepth`
+to check the original. Use `--leetcode` for the [C# spec](../../examples/algorithms/MaxDepth/Proof.cs).
+
+The same comparison can check a [node count](../../tests/csharp/NodeTrees.cs)
+that visits the two children in the opposite order. See the
+[supported expressions and assumptions](../reference/linked-structures.md#recursive-tree-comparisons).
 
 ## Strict in-order tree keys
 
