@@ -636,8 +636,9 @@ The verifier checks the proposed relationships against the compiled bodies.
 A different case arises in [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees).
 F# can combine the false branch of a length guard with an element comparison
 before branching. The verifier can use the comparison as a candidate prefix
-property. This checks sequence equality. The traversal order still needs
-the separate argument in the walkthrough.
+property. This checks sequence equality in `LeafOrder`. The public proof
+also checks [the traversal order](../topics/binary-trees.md#comparing-traversal-values)
+and the arguments passed to the comparison.
 
 ## Reference tables for rolling rows
 

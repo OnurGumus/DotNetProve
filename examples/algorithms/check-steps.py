@@ -56,6 +56,8 @@ faults = [
      'start > finish', 'start >= finish'),
     ('SuccessfulPairs', 'SharedInputs', ' * spell < success', ' * spell <= success',
      ' * int64 spell < success', ' * int64 spell <= success'),
+    ('LeafSimilar', 'CompareTraversals', 'if (node.left != null) work.Push(node.left);', '',
+     'visit node.left', 'visit node.right'),
     ('SearchSuggestions', 'FirstThree', 'left + 3', 'left + 2'),
 ]
 

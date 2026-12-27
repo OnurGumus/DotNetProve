@@ -1912,6 +1912,11 @@ ok   SkipsLeft (nint 64): fails, as it must: preorder [0,0,_,_,_]: wrong tree pr
 ok   RecursiveTreeStall (nint 64): fails, as it must: preorder [0,_,_]: repeats a recursive call without progress at TreePredicates::Repeat IL_0006
 ok   WritesKey (nint 64): skipped, as it must: unsupported link operation in TreePredicates::Mutates at IL_0005
 ok   RareTreeExit (nint 64): skipped, as it must: node induction: wrong tree predicate at TreePredicates::Special IL_0008
+ok   PreorderKeys (nint 64): proved
+ok   ReversedPreorder (nint 64): fails, as it must: preorder [1,0,_,_,1,_,_]: wrong traversal values at TreeSequences::Keys IL_0059
+ok   SamePreorderKeys (nint 64): proved
+ok   InternalKeysIncluded (nint 64): fails, as it must: preorder [0,_,_] and [1,0,_,_,_]: wrong sequence comparison at TreeSequences::EqualKeys IL_000c
+ok   RejectEqualElements (nint 64): skipped, as it must: node induction: wrong sequence equality result at TreeSequences::WrongComparison IL_0017
 ok   PreservesOtherKeys (nint 64): proved
 ok   UsesPredecessor (nint 64): proved
 ok   LeavesDuplicate (nint 64): fails, as it must: preorder [0,-1,_,_,1,_,_], remove 0: expected [-1,1], returned [-1,1,1] in order at TreeKeyChanges::Duplicate IL_0094

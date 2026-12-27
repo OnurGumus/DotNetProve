@@ -118,8 +118,8 @@ sealed partial class Proof
         }
         if (!standalone || md.GetGenericParameters().Count != 0 || DeclaredNonNull(spec, 1, node))
             throw new Unsupported("use a separate Boolean node spec with a nullable input");
-        if (pair && (tree || DeclaredNonNull(spec, 2, node) || m.HasAttribute(spec.H, "SeparateInputsAttribute")))
-            throw new Unsupported("use two nullable chain inputs without SeparateInputs");
+        if (pair && (many || DeclaredNonNull(spec, 2, node) || m.HasAttribute(spec.H, "SeparateInputsAttribute")))
+            throw new Unsupported("use two nullable inputs without SeparateInputs");
         var capture = start == 0 ? null : ReadCapture(m, code, start, node);
         int pos = start;
         Instruction Take() => pos < code.Count ? code[pos++] : throw BadNodeSpec();
@@ -204,7 +204,17 @@ sealed partial class Proof
         var levels = tree && !many && !collection && capture == null && arity == 1
             ? ReadLevelSpec(spec, code, pos, node) : null;
         var levelQuery = levels?.Claim as LevelQuery;
-        var aggregate = levels == null && right != null && !many && (!keyed || capture != null)
+        NodeFormula? sequences = null;
+        if (pair && tree)
+        {
+            string Field() => Take() is { Code: Ldstr } name
+                ? m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(name.Operand))) : throw BadNodeSpec();
+            if (Take().Argument != 1 || Field() != link || Field() != right) throw BadNodeSpec();
+            Marker(TreeMarker);
+            Assume();
+            sequences = ReadStackComparison(spec, code, pos, node, pair: true) ?? throw BadNodeSpec();
+        }
+        var aggregate = sequences == null && levels == null && right != null && !many && (!keyed || capture != null)
             ? TreeAggregateSpec(spec, code, pos, node, capture) : null;
         var query = aggregate?.Claim as TreeAggregate;
         if (tree && capture != null && query == null) throw BadNodeSpec();
@@ -228,7 +238,7 @@ sealed partial class Proof
                 sortKey = m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(fieldName.Operand)));
             }
         }
-        else if (pair)
+        else if (pair && !tree)
         {
             if (Take().Argument != 1 || Take() is not { Code: Ldstr } second ||
                 m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(second.Operand))) != link)
@@ -250,7 +260,7 @@ sealed partial class Proof
                 code[pos + 2].Code == ILOpCode.Call && Target(code[pos + 2]).Key == SortedMarker)
                 throw new Unsupported("sorted input chains may share nodes. Use Disjoint before Sorted only if justified");
         }
-        else if (tree && !collection && pos + 1 < code.Count && code[pos].Argument == 0 && code[pos + 1].Code == Ldstr)
+        else if (tree && !pair && !collection && pos + 1 < code.Count && code[pos].Argument == 0 && code[pos + 1].Code == Ldstr)
         {
             if (many) throw new Unsupported("in-order traversal requires two links");
             pos++;
@@ -272,11 +282,11 @@ sealed partial class Proof
         var expectation = predicate ? new PredicateInput() : null;
         var domain = moving ? NodeDomain.Forest : keyed ? NodeDomain.TreeKeys : tree ? NodeDomain.Tree :
             shared ? NodeDomain.SharedChains : pair ? NodeDomain.DisjointChains : NodeDomain.Chain;
-        var traversal = domain == NodeDomain.Tree && !many && !collection && !predicate
+        var traversal = domain == NodeDomain.Tree && !pair && !many && !collection && !predicate
             ? TraversalSpec(m, code, pos, node) : null;
         var comparison = domain == NodeDomain.Tree && arity == 1 && !many && !collection && !predicate
             ? levels ?? ReadTreeComparison(spec, code, pos, node) ?? ReadStackComparison(spec, code, pos, node) : null;
-        var formula = comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
+        var formula = sequences ?? comparison ?? aggregate ?? traversal ?? ReadNodeFormula(spec, code, pos, node, arity, domain, sortKey, expectation, capture);
         if (query == null && keyed && !orderedKeys && formula.Keys != KeyOperation.Contains)
             throw new Unsupported("tree updates require strictly increasing input keys");
         if (formula.Keys == KeyOperation.Contains)
@@ -284,6 +294,8 @@ sealed partial class Proof
             predicate = true;
             expectation = new PredicateInput();
         }
+        string resultType = formula.Claim is TreeSequences ? (pair ? "Boolean" : "Int32[]") :
+            levelQuery?.ResultType ?? (comparison != null ? "Int32" : query?.ResultType ?? (predicate ? "Boolean" : node));
         var ctor = formula.Constructor;
         if (ctor != null) RequireEmptyConstructor(ctor);
         if (formula.Target is not { Def: { } method, TypeArgs: [], MethodArgs: [] } target ||
@@ -292,7 +304,7 @@ sealed partial class Proof
             (addedChild || moving) && target.Sig.ParameterTypes[2] != node ||
             moving && (target.Sig.ParameterTypes[3] != "Int32" || target.Sig.ReturnType != "Void") ||
             target.HasThis != (ctor != null) ||
-            target.Sig.ReturnType != (levelQuery?.ResultType ?? (comparison != null ? "Int32" : query?.ResultType ?? (predicate ? "Boolean" : node))) &&
+            target.Sig.ReturnType != resultType &&
                 !((editing || traversal != null) && target.Sig.ReturnType == "Void") ||
             ctor != null && DeclaringType(ctor) != DeclaringType(method))
             throw BadNodeSpec();
@@ -346,6 +358,7 @@ sealed partial class Proof
         {
             if (!orderedKeys || !keyed || formula.Keys != KeyOperation.Lookup || method.M != m) throw BadNodeSpec();
         }
+        else if (claim is TreeSequences values) sortKey = values.Key;
         else if (keyed && !predicate || pair && !shared) throw BadNodeSpec();
         else if (predicate || shared)
         {
@@ -462,7 +475,9 @@ sealed partial class Proof
                 nm.R.GetFieldDefinition(key).DecodeSignature(new TypeText(nm), null) != "Int32")
                 throw new Unsupported("ordering requires an Int32 instance field");
             if (claim is KeyLookup found && found.Field != MetadataTokens.GetToken(key)) throw BadNodeSpec();
-            if (levelQuery != null) program.VerifyLevels(levelQuery, FieldToken(right!), MetadataTokens.GetToken(key), node);
+            if (claim is TreeSequences sequencesClaim)
+                program.VerifyTreeSequences(sequencesClaim, FieldToken(right!), MetadataTokens.GetToken(key), node, pair);
+            else if (levelQuery != null) program.VerifyLevels(levelQuery, FieldToken(right!), MetadataTokens.GetToken(key), node);
             else if (query != null) program.VerifyAggregate(query, FieldToken(right!), MetadataTokens.GetToken(key));
             else if (groups != null) program.VerifyStableGroups(node, MetadataTokens.GetToken(key), groups);
             else if (formula.Keys == KeyOperation.Preserve) program.VerifyKeyPreservation(FieldToken(right!));

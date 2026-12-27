@@ -161,6 +161,11 @@ type ProveIntWindows = struct end
 [<Struct>]
 type ProveScores = struct end
 
+/// <summary>Depth-first traversal in the child order declared by IsTree.</summary>
+type TreeOrder =
+    | PreOrder = 0
+    | Leaves = 1
+
 /// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
 type IntervalBounds =
     | OpenClosed = 0
@@ -312,6 +317,11 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member ComponentCount(graph: int[][]) : int =
         raise (NotSupportedException("Proof marker for ComponentCount"))
+
+    /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeValues<'T when 'T : not struct>(root: 'T, key: string, order: TreeOrder) : int[] =
+        raise (NotSupportedException("Proof marker for tree values"))
 
     /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

@@ -560,6 +560,16 @@ Match the initial one or two integer arguments from the root stack item.
 Test passing a stale value to only one child. An inconclusive induction
 is unresolved even if every short tree passes.
 
+For [ordered traversal values](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-traversal-values),
+use `IsTree` for each nullable root, then a verified recursive `Int64`
+count with separate positive and upper bounds for each tree. Compare a
+returned array to `Prove.TreeValues(root, key, TreeOrder.PreOrder)` or
+`TreeOrder.Leaves` using `Enumerable.SequenceEqual`. For a Boolean
+comparison of two trees, compare the result with sequence equality of
+the snapshots. Allow shared nodes between trees. Test a missing child
+and duplicate keys. Reversing both sequences preserves equality. Report
+heap and stack assumptions and any unresolved ordering checks.
+
 For [a queue traversal by level](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#reading-a-tree-by-level),
 assume `IsTree` with both child links in traversal order. Save
 `TreeLevels(root, key)` and bound the sum of row lengths using a 64-bit

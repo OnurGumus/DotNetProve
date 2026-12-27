@@ -142,13 +142,13 @@ For a root with only a right leaf, reading the left child twice returns one inst
 
 ### Leaf-Similar Trees
 
-[872](https://leetcode.com/problems/leaf-similar-trees/) · **Composed** · [C# solution](../../examples/algorithms/LeafSimilar/Solution.cs) · [C# proof](../../examples/algorithms/LeafSimilar/Proof.cs) · [F# solution](../../examples/algorithms/LeafSimilar/Solution.fs) · [F# proof](../../examples/algorithms/LeafSimilar/Proof.fs) · [Tests](../../examples/algorithms/LeafSimilar/Program.cs)
+[872](https://leetcode.com/problems/leaf-similar-trees/) · **Proved** · [C# solution](../../examples/algorithms/LeafSimilar/Solution.cs) · [C# proof](../../examples/algorithms/LeafSimilar/Proof.cs) · [F# solution](../../examples/algorithms/LeafSimilar/Solution.fs) · [F# proof](../../examples/algorithms/LeafSimilar/Proof.fs) · [Tests](../../examples/algorithms/LeafSimilar/Program.cs)
 
 A single internal node inserted above a leaf can change the shape without changing the leaf sequence. Traverse left before right and emit a value only when neither child exists. Pushing right first on a stack achieves the same order. The comparison checks every position, including duplicates, and rejects a shorter matching prefix.
 
 The traversal argument uses induction on the number of unvisited nodes. The stack represents the leaf sequences still to emit, from top to bottom. Popping a leaf emits its value once. Popping an internal node replaces its sequence with the left and right sequences in that order. The total number of unvisited nodes drops by one.
 
-`LeafOrder` checks the equality comparison on any two arrays of at most 200 elements. The public method applies the comparison to the two traversals. Swapping the pushes reverses two distinct leaves under the same parent.
+[`CompareTraversals`](../topics/binary-trees.md#comparing-traversal-values) checks the public method on two trees of 1 to 200 nodes each. They may share nodes. The verifier checks the size function, both traversals and the comparison loop. The proof assumes successful allocation and enough stack for recursion. `LeafOrder` also checks the comparison on arbitrary arrays of up to 200 elements.
 
 ### Count Good Nodes in Binary Tree
 

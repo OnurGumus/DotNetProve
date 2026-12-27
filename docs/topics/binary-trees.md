@@ -14,6 +14,7 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [comparing traversal values](#comparing-traversal-values) from one or two trees
 - [comparing a stack traversal with recursion](#comparing-a-stack-traversal-with-recursion)
 - [comparing two recursive tree queries](#comparing-two-recursive-tree-queries) in C# or F#
 - [checking the key order](#strict-in-order-tree-keys) of a binary search tree
@@ -70,6 +71,8 @@ and 3 on the right:
 | Marker | What it means | On this tree |
 | --- | --- | --- |
 | `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
+| `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.PreOrder)` | Visit the node before its children. Keep duplicates. | `[2, 1, 3]` |
+| `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.Leaves)` | Keep only nodes with no children. | `[1, 3]` |
 | `Prove.TreeLevels(root, nameof(TreeNode.val))` | One row of values per depth in the child order given to `IsTree`. | `[[2], [1, 3]]` |
 | `Prove.TreeNodes(root)` | A snapshot of all the nodes and their child links at the moment of this call. Later changes don't affect it. | Three nodes: 2 with children 1 and 3, and two nodes without children. |
 | `Prove.SameTree(result, before)` | The same root, the same nodes and the same child links as in the snapshot. | True for a method that only reads the tree. |
@@ -663,6 +666,57 @@ verifier checks that this maximum stays the same.
 Both specs assume a nonempty tree with the problem's node limit. The
 verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
 and the [negative tests](../../tests/csharp/StackComparisons.cs).
+
+## Comparing traversal values
+
+Suppose one tree is just a leaf with value 0. The other has a root with
+value 1 and a single left child with value 0. Their preorder values are
+`[0]` and `[1, 0]`. Their leaf values are both `[0]`.
+
+Use `TreeValues` to specify the values you expect from a traversal.
+The [preorder example](../../tests/csharp/TreeSequences.cs) checks the
+array returned by one stack traversal. The following [C# spec](../../examples/algorithms/LeafSimilar/Proof.cs)
+checks a method that compares two traversals. The [F# version](../../examples/algorithms/LeafSimilar/Proof.fs)
+uses the same spec with a recursive implementation.
+
+```csharp
+static long Size(TreeNode? node) =>
+    node == null ? 0L : 1L + Size(node.left) + Size(node.right);
+
+[Prove, NoThrow, NoOverflow]
+static bool CompareTraversals(TreeNode? a, TreeNode? b)
+{
+    Prove.Assume(Prove.IsTree(a, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.IsTree(b, nameof(TreeNode.left), nameof(TreeNode.right)));
+    long n = Size(a);
+    Prove.Assume(n > 0);
+    Prove.Assume(n <= 200);
+    long m = Size(b);
+    Prove.Assume(m > 0);
+    Prove.Assume(m <= 200);
+    return new Solution().LeafSimilar(a!, b!) ==
+        Enumerable.SequenceEqual(
+            Prove.TreeValues(a, nameof(TreeNode.val), TreeOrder.Leaves),
+            Prove.TreeValues(b, nameof(TreeNode.val), TreeOrder.Leaves));
+}
+```
+
+For each combination of present children, the verifier checks what the
+compiled code appends. A leaf contributes its own value. An internal
+node contributes the left sequence followed by the right sequence.
+C# pushes right first so that left comes off the stack first. F# calls
+the visitor on the left before continuing with the right. Neither
+implementation writes to a node, so the two trees can share nodes.
+
+The verifier checks that the comparison rejects unequal lengths.
+Given an equal prefix of length `i`, it must advance exactly when the
+next two entries exist and match. Otherwise it must return whether
+the prefix covers the whole sequence.
+
+Try dropping the left child. The two trees above expose the bug because
+the second traversal now produces an empty array. Reversing both leaf
+sequences preserves equality, so a failure to prove the requested order
+alone gives no counterexample. See the [supported operations and limits](../reference/linked-structures.md#ordered-tree-values).
 
 ## Reading a tree by level
 

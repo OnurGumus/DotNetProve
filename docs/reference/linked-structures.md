@@ -614,6 +614,31 @@ must stay between zero and the subtree size. A maximum may also include
 the depth above that subtree. If these bounds or the reduction cannot be
 established, the proof remains open.
 
+### Ordered tree values
+
+`Prove.TreeValues(root, key, order)` records an array of signed 32-bit
+field values, including repeats. `TreeOrder.PreOrder` emits the root
+before the children in `IsTree` order. `TreeOrder.Leaves` filters this
+sequence to nodes with no children. A null child contributes nothing.
+
+For [one or two trees](../topics/binary-trees.md#comparing-traversal-values),
+declare nullable inputs and assume `IsTree` for each with the same two
+links. Then save each recursive `Int64` node count in turn, assuming
+positive size and a common constant upper bound separately. The verifier
+checks the count function. Use `Enumerable.SequenceEqual` explicitly.
+For one tree compare the returned array to the snapshot. For two trees
+compare the Boolean result to equality of the two snapshots using the
+same field and order. The roots may coincide.
+
+The reader must create a fresh integer list and return its `ToArray()`.
+It may use a stack with `TryPop` or a recursive visitor that takes the
+list and a node. Branches can inspect child presence. The two-input
+method must apply the same static reader to each input and use LINQ
+sequence equality or a length check and an element comparison loop.
+Other consumers and data-dependent traversal orders are unsupported.
+The proof assumes ordinary framework collection behavior, successful
+allocation and enough call stack. Use 32- or 64-bit targets.
+
 ### Tree traversals with a queue
 
 In an optimized C# or F# Boolean spec, assume `Prove.IsTree` on two

@@ -7,9 +7,9 @@ sealed partial class Proof
 {
     sealed record StackComparison(MethodRef Size, int Limit, MethodRef Reference, int[] Seeds) : NodeValue;
 
-    // IsTree, a positive bound on the node count, then equality of the
-    // public result and a recursive function with initial scalar arguments.
-    NodeFormula? ReadStackComparison(MethodRef spec, List<Instruction> code, int pos, string node)
+    // After IsTree, read the size bounds on each input. The comparison
+    // can use a sequence projection or a recursive scalar reference.
+    NodeFormula? ReadStackComparison(MethodRef spec, List<Instruction> code, int pos, string node, bool pair = false)
     {
         if (code.Count - pos < 20 || code[pos].Argument != 0 || code[pos + 1].Code != ILOpCode.Call)
             return null;
@@ -27,20 +27,26 @@ sealed partial class Proof
         {
             if (CallAt() is not { HasThis: false, Key: "Prove::Assume(Boolean)Void" }) throw BadNodeSpec();
         }
-        pos++;
-        var measure = CallAt();
-        var save = Take();
-        if (save.Code != Dup && (!save.StoresLocal || Take() is not { LoadsLocal: true } n || n.Local != save.Local))
-            return null;
-        if (pos + 2 >= code.Count || code[pos].Code != Ldc_i4_0 || code[pos + 1].Code != Conv_i8 ||
-            code[pos + 2].Code != Cgt) return null;
-        pos += 3;
-        Assume();
-        if (save.StoresLocal && (Take() is not { LoadsLocal: true } size || size.Local != save.Local)) throw BadNodeSpec();
-        if (IntLiteral(Take()) is not int limit || limit < 1 || measure.HasThis ||
-            measure.Sig.ParameterTypes is not [var root] || root != node || measure.Sig.ReturnType != "Int64" ||
-            measure.Def?.M != m || !FoldMethod(measure)) throw BadNodeSpec();
-        Expect(Conv_i8); Expect(Cgt); Expect(Ldc_i4_0); Expect(Ceq); Assume();
+        if (code[pos + 2].Code != Dup && !code[pos + 2].StoresLocal) return null;
+        (MethodRef Measure, int Limit) Bound(int root)
+        {
+            if (Take().Argument != root || CallAt() is not { HasThis: false, Def: { } fn, Sig.ParameterTypes: [var arg],
+                Sig.ReturnType: "Int64" } measure || arg != node || fn.M != m || !FoldMethod(measure)) throw BadNodeSpec();
+            var save = Take();
+            void LoadSize()
+            {
+                if (save.Code != Dup && (!save.StoresLocal || Take() is not { LoadsLocal: true } load ||
+                    load.Local != save.Local)) throw BadNodeSpec();
+            }
+            LoadSize();
+            Expect(Ldc_i4_0); Expect(Conv_i8); Expect(Cgt); Assume();
+            LoadSize();
+            if (IntLiteral(Take()) is not int limit || limit < 1) throw BadNodeSpec();
+            Expect(Conv_i8); Expect(Cgt); Expect(Ldc_i4_0); Expect(Ceq); Assume();
+            return (fn, limit);
+        }
+        var bounds = Bound(0);
+        if (pair && Bound(1) != bounds) throw BadNodeSpec();
         MethodRef? ctor = null;
         if (pos < code.Count && code[pos].Code == Newobj)
         {
@@ -48,18 +54,23 @@ sealed partial class Proof
             ctor = create.RequireDefinition();
             if (!IsCtor(ctor) || create.Sig.ParameterTypes.Length != 0) throw BadNodeSpec();
         }
-        if (Take().Argument != 0 || Take() is not { Code: ILOpCode.Call or Callvirt } invoke || Take().Argument != 0)
+        if (Take().Argument != 0 || pair && Take().Argument != 1 || Take() is not { Code: ILOpCode.Call or Callvirt } invoke)
             throw BadNodeSpec();
         var target = Target(invoke);
+        if (target.Def?.M != m || !DirectHelper(target) || !target.HasThis && invoke.Code == Callvirt) throw BadNodeSpec();
+        if (pair || target.Sig.ReturnType == "Int32[]")
+            return new(target, ctor, ReadTreeValues(spec, code, pos, node, bounds.Measure, bounds.Limit, pair),
+                null, KeyOperation.None);
+        if (Take().Argument != 0) throw BadNodeSpec();
         var seeds = new List<int>();
         while (pos < code.Count && IntLiteral(code[pos]) is int value) { seeds.Add(value); pos++; }
         var reference = CallAt();
         Expect(Ceq); Expect(Ret);
-        if (pos != code.Count || seeds.Count is < 1 or > 2 || target.Def?.M != m || !DirectHelper(target) ||
+        if (pos != code.Count || seeds.Count is < 1 or > 2 ||
             reference.HasThis || reference.Def?.M != m || !FoldMethod(reference) || reference.Sig.ReturnType != "Int32" ||
             !reference.Sig.ParameterTypes.SequenceEqual(new[] { node }.Concat(Enumerable.Repeat("Int32", seeds.Count))))
             throw BadNodeSpec();
-        return new(target, ctor, new StackComparison(measure.RequireDefinition(), limit, reference.RequireDefinition(),
+        return new(target, ctor, new StackComparison(bounds.Measure, bounds.Limit, reference.RequireDefinition(),
             seeds.ToArray()), null, KeyOperation.None);
     }
 
@@ -236,11 +247,37 @@ sealed partial class Proof
             return FoldPaths(entry, null, node, other, null, 32, true, loop?.Start ?? 0, loop?.End ?? code.Count, loop == null, Execute);
         }
 
+        Val TreeCount(RootCase<FoldPart> shape) => shape.Parts.Values.Aggregate(
+            shape.Root == Nil ? Nil : Id(1), (n, part) => S.Binary("bvadd", n, part.Count));
+
+        void VerifySize(MethodRef sizeFunction, int other, string node)
+        {
+            var measure = new LinkProgram(proof, sizeFunction, proof.NodeBody(sizeFunction), link, false);
+            // Validate the spec's own size computation before using its bound.
+            // The physical tree bounds the total count even outside the domain.
+            var physical = Id(1UL << 61);
+            FoldPart Size(string name)
+            {
+                var count = S.Fresh(name + "_count", 64);
+                return new(count, count);
+            }
+            foreach (var shape in Unfold<FoldPart>([Size("left"), Size("right")], (_, p) =>
+                S.And(Lt(Nil, p.Count), Le(p.Count, physical))))
+            {
+                Val count = TreeCount(shape);
+                var path = new Path(S.And(shape.Guard, Le(count, physical)), new(S, _ => Nil)) { Slots = { [Input] = shape.Root } };
+                var guard = path.Guard;
+                var size = measure.FoldBody(path, shape, node, other, null, 64, true);
+                if (proof.Feasible(S.And(guard, S.Not(Eq(size, count)))))
+                    throw new Unsupported("cannot establish that the size function counts every node");
+            }
+        }
+
         public void VerifyStackComparison(StackComparison comparison, int other, string node)
         {
             var loop = ReadWorkLoop(node, comparison.Seeds);
             var model = new LinkProgram(proof, comparison.Reference, proof.NodeBody(comparison.Reference), link, false);
-            var measure = new LinkProgram(proof, comparison.Size, proof.NodeBody(comparison.Size), link, false);
+            VerifySize(comparison.Size, other, node);
             var m = method.M;
             var td = m.R.GetTypeDefinition(proof.world.Types[node]!.Value.H);
             var values = td.GetFields().Where(h =>
@@ -256,27 +293,6 @@ sealed partial class Proof
             Val zero = Number(0), max = Id((uint)comparison.Limit);
             var seeds = comparison.Seeds.Select(Number).ToArray();
             Val AddValues(Val a, Val b) => S.Binary("bvadd", a, b);
-
-            // Validate the spec's own size computation before using its bound.
-            // The physical tree bounds the total count even outside the domain.
-            var physical = Id(1UL << 61);
-            FoldPart Size(string name)
-            {
-                var count = S.Fresh(name + "_count", 64);
-                return new(count, count);
-            }
-            Val Count(RootCase<FoldPart> shape) => shape.Parts.Values.Aggregate(
-                shape.Root == Nil ? Nil : Id(1), (n, part) => AddValues(n, part.Count));
-            foreach (var shape in Unfold<FoldPart>([Size("left"), Size("right")], (_, p) =>
-                S.And(Lt(Nil, p.Count), Le(p.Count, physical))))
-            {
-                Val count = Count(shape);
-                var path = new Path(S.And(shape.Guard, Le(count, physical)), new(S, _ => Nil)) { Slots = { [Input] = shape.Root } };
-                var guard = path.Guard;
-                var size = measure.FoldBody(path, shape, node, other, null, 64, true);
-                if (proof.Feasible(S.And(guard, S.Not(Eq(size, count)))))
-                    throw new Unsupported("cannot establish that the size function counts every node");
-            }
 
             // Small real trees give replayable counterexamples. A failed
             // induction hypothesis alone never establishes an input failure.
@@ -367,7 +383,7 @@ sealed partial class Proof
                         Check(empty.Guard, Eq(empty.Result!, zero), 0, "reference must return zero on null");
                     continue;
                 }
-                var size = Count(shape);
+                var size = TreeCount(shape);
                 var guard = S.And(shape.Guard, S.And(Le(depth, max), Le(AddValues(size, depth), max)));
                 guard = S.And(guard, ValidContext(context, depth));
                 var cell = new TreeCell(keyValue, shape.Children[0], shape.Children[1]);

@@ -177,6 +177,15 @@ enum ChildOrder
     Reverse = 1
 }
 
+/// <summary>Depth-first traversal in the child order declared by IsTree.</summary>
+enum TreeOrder
+{
+    /// <summary>Visit the root, then each child subtree.</summary>
+    PreOrder = 0,
+    /// <summary>Keep only nodes without children, in traversal order.</summary>
+    Leaves = 1
+}
+
 /// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
 enum IntervalBounds
 {
@@ -320,6 +329,10 @@ static class Prove
     /// <summary>Number of connected components of an undirected adjacency matrix.</summary>
     public static int ComponentCount(int[][] graph) =>
         throw new NotSupportedException("Proof marker for ComponentCount");
+
+    /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
+    public static int[] TreeValues<T>(T? root, string key, TreeOrder order) where T : class =>
+        throw new NotSupportedException("Proof marker for tree values");
 
     /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
     public static int[][] TreeLevels<T>(T? root, string key) where T : class =>
