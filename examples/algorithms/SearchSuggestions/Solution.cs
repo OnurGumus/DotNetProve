@@ -12,14 +12,17 @@ public class Solution
     /// <summary>Each discarded product stays outside every later range. Emit at most three in ordinal order.</summary>
     public IList<IList<string>> SuggestedProducts(string[] products, string searchWord)
     {
-        Array.Sort(products, StringComparer.Ordinal);
+        Array.Sort<string>(products, StringComparer.Ordinal);
         var result = new List<IList<string>>();
         int left = 0, right = products.Length;
         for (int i = 0; i < searchWord.Length; i++)
         {
             while (left < right && !Matches(products[left], searchWord, i)) left++;
             while (left < right && !Matches(products[right - 1], searchWord, i)) right--;
-            result.Add(products[left..Limit(left, right)]);
+            var row = new List<string>();
+            int end = Limit(left, right);
+            for (int j = left; j < end; j++) row.Add(products[j]);
+            result.Add(row);
         }
         return result;
     }

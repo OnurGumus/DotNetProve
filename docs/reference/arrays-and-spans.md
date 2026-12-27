@@ -13,6 +13,7 @@ write a rule about an array, start with
 | Minimum, maximum, average and counts | [Empty inputs](#empty-inputs) |
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
+| Selecting scores, workers or matching products | [Ordered selection](#ordered-selection) |
 | Ordered survivors after neighboring pairs collide | [Adjacent collisions](#adjacent-collisions) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
 | Code shapes for tries, grids and graphs | [Array-backed prefix sets](#array-backed-prefix-sets), [Read-only square grids](#read-only-square-grids), [Binary grid traversals](#binary-grid-traversals), [Graph traversals](#graph-traversals) |
@@ -324,6 +325,48 @@ The prover checks the helpers on arbitrary legal pairs and validates
 the compiled scan, including the retry branch and the final copy.
 It assumes standard list semantics and sufficient memory. A different
 stack representation or an unsupported helper can leave the check open.
+
+## Ordered selection
+
+Use a bounded input marker and compare the public answer with an
+independent selection rule. Supply positive literal limits up to 100,000.
+Each rule follows the optimized C# or F# method on a fresh stateless
+receiver and checks its compiled loops and helpers.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool BestSelection(int[] values, int[] weights, int k)
+{
+    Prove.Assume(Prove.ScoredPairs(values, weights, k, 100000, 100000));
+    return Prove.MaximumScore(values, weights, k, new Solution().MaxScore(values, weights, k));
+}
+```
+
+- [Maximum Subsequence Score](../leetcode/proof-steps.md#maximum-subsequence-score)
+  uses equal nonempty arrays. The limits bound their length and each
+  nonnegative entry. Select exactly `k` distinct indices. Multiply the sum
+  of the selected values by the least selected weight and maximize that
+  product. The rule recognizes two clones, a paired sort, a backward scan
+  and a minimum priority queue of values. The sum and score use Int64.
+- [Total Cost to Hire K Workers](../leetcode/proof-steps.md#total-cost-to-hire-k-workers)
+  uses `HiringWindow(costs, k, candidates, maxLength, maxCost)` and
+  `HiringCost(costs, k, candidates, result)`. Costs are positive.
+  Each hire takes the least cost from the first or last `candidates` live
+  workers, breaking ties by original index. The rule follows two priority
+  queues ordered by cost and index, their disjoint fills and the Int64 total.
+  Both counts must lie between one and the array length.
+- [Search Suggestions System](../leetcode/proof-steps.md#search-suggestions-system)
+  uses `ProductSearch(products, word, maxProducts, maxWordLength)` and
+  `PrefixSuggestions(products, word, result)`. Require a nonempty array
+  of non-null strings and a nonempty word. Each row contains up to three
+  matching products in ordinal order for the next nonempty prefix.
+  The checker follows the in-place ordinal sort, the two shrinking endpoints
+  and the copy into a fresh list per prefix. Sorting preserves multiplicity.
+
+These rules use the standard behavior of array cloning and sorting,
+priority queues, ordinal comparison and lists. They assume sufficient
+memory. Other compiled forms can be skipped. Check the public verdict
+even if the individual arithmetic checks pass.
 
 ## Allocation limits
 

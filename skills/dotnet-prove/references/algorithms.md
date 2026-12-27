@@ -310,6 +310,17 @@ use `TwoPartySeats` and `OptimalParty` for a nonempty R/D seating with a
 justified length bound. Reverse the head comparison to test the claim.
 Check the public verdict separately from any arithmetic helper verdicts.
 
+## Ordered selection
+
+For [ordered selection](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#ordered-selection)
+check the entire result with the matching pair of markers. Use justified
+literal bounds. For paired nonnegative arrays use `ScoredPairs` and
+`MaximumScore`. Keep the sum and product wide. For positive worker costs
+use `HiringWindow` and `HiringCost`. Test a tie that changes the next hire.
+For ordinal product suggestions use `ProductSearch` and `PrefixSuggestions`.
+Check the rows after a prefix stops matching and preserve the original
+products for runtime comparisons because the solution sorts in place.
+
 ## Linked lists
 
 For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),

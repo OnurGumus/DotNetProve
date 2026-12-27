@@ -417,6 +417,30 @@ static class Prove
     public static bool OptimalParty(string seats, string result) =>
         throw new NotSupportedException("Proof marker for OptimalParty");
 
+    /// <summary>Equal nonempty arrays of bounded nonnegative values and a selection size from one through their length.</summary>
+    public static bool ScoredPairs(int[] values, int[] weights, int k, int maxLength, int maxValue) =>
+        throw new NotSupportedException("Proof marker for ScoredPairs");
+
+    /// <summary>Maximize the selected sum times the least selected weight over all k indices.</summary>
+    public static bool MaximumScore(int[] values, int[] weights, int k, long result) =>
+        throw new NotSupportedException("Proof marker for MaximumScore");
+
+    /// <summary>Positive bounded worker costs with a legal hiring count and window width from one through the array length.</summary>
+    public static bool HiringWindow(int[] costs, int k, int candidates, int maxLength, int maxCost) =>
+        throw new NotSupportedException("Proof marker for HiringWindow");
+
+    /// <summary>Sum k hires from the first or last candidates remaining, minimizing cost then original index.</summary>
+    public static bool HiringCost(int[] costs, int k, int candidates, long result) =>
+        throw new NotSupportedException("Proof marker for HiringCost");
+
+    /// <summary>Nonempty bounded array of non-null strings and a nonempty bounded search word.</summary>
+    public static bool ProductSearch(string[] products, string word, int maxProducts, int maxWordLength) =>
+        throw new NotSupportedException("Proof marker for ProductSearch");
+
+    /// <summary>Return the first three ordinal matches, or all if fewer, for every nonempty prefix of the word.</summary>
+    public static bool PrefixSuggestions(string[] products, string word, System.Collections.Generic.IList<System.Collections.Generic.IList<string>> result) =>
+        throw new NotSupportedException("Proof marker for PrefixSuggestions");
+
     /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
     public static bool SignedLine(int[] items, int maxLength, int maxMagnitude) =>
         throw new NotSupportedException("Proof marker for SignedLine");

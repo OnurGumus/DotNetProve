@@ -12,6 +12,24 @@ algorithms = root / 'examples/algorithms'
 # Give every copy a distinct namespace and spec name. Keep each mutation
 # separate so failure on one edit cannot hide an unchecked second edit.
 cases = [
+    ('Score', 'MaxScore', 'BestSelection'),
+    ('SumInstead', 'MaxScore', 'BestSelection', 'Math.Max(best, sum * threshold)', 'Math.Max(best, sum + threshold)', 'refuted'),
+    ('WrongOrderKey', 'MaxScore', 'BestSelection', 'Sort(weights, values)', 'Sort(values, weights)', 'skipped'),
+    ('WrongPriority', 'MaxScore', 'BestSelection', 'values[i], values[i]', 'values[i], weights[i]', 'skipped'),
+    ('WrongGuard', 'MaxScore', 'BestSelection', 'top.Count == k', 'top.Count != k', 'skipped'),
+    ('NoSelection', 'MaxScore', 'BestSelection', '100000, 100000', '0, 100000', 'skipped'),
+    ('Hire', 'TotalCost', 'HiringTotal'),
+    ('LateHire', 'TotalCost', 'HiringTotal', '=> left <= right;', '=> left < right;', 'refuted'),
+    ('NoLast', 'TotalCost', 'HiringTotal', '=> lo <= hi;', '=> lo < hi;', 'refuted'),
+    ('Crossed', 'TotalCost', 'HiringTotal', 'right.Enqueue(hi', 'right.Enqueue(lo', 'skipped'),
+    ('WrongCost', 'TotalCost', 'HiringTotal', 'costs[right.Peek()]', 'costs[left.Peek()]', 'skipped'),
+    ('WrongHires', 'TotalCost', 'HiringTotal', 'round < k', 'round < candidates', 'skipped'),
+    ('Prefix', 'SearchSuggestions', 'EveryPrefix'),
+    ('TopTwo', 'SearchSuggestions', 'EveryPrefix', 'left + 3', 'left + 2', 'refuted'),
+    ('WrongRow', 'SearchSuggestions', 'EveryPrefix', 'row.Add(products[j])', 'row.Add(products[left])', 'skipped'),
+    ('Unsorted', 'SearchSuggestions', 'EveryPrefix', 'StringComparer.Ordinal', 'StringComparer.OrdinalIgnoreCase', 'skipped'),
+    ('ShortPrefix', 'SearchSuggestions', 'EveryPrefix', 'i < searchWord.Length', 'i < searchWord.Length - 1', 'skipped'),
+    ('WrongLetter', 'SearchSuggestions', 'EveryPrefix', 'product[i] == word[i];', 'product[i] == word[0];', 'skipped'),
     ('Senate', 'Dota2Senate', 'WinningParty'),
     ('WrongParty', 'Dota2Senate', 'WinningParty', "'R'", "'D'", 'refuted'),
     ('LaterActor', 'Dota2Senate', 'WinningParty', 'r < d', 'r > d', 'refuted'),
@@ -74,7 +92,8 @@ with tempfile.TemporaryDirectory() as tmp:
 </Project>""")
     expected = {}
     for name, project, method, *edit in cases:
-        text = '\n'.join((algorithms / project / file).read_text() for file in ('Solution.cs', 'Proof.cs'))
+        files = ('Solution.cs', 'Proof.cs')
+        text = '\0'.join((algorithms / project / file).read_text() for file in files)
         verdict = 'proved'
         if edit:
             old, new, verdict = edit
@@ -87,7 +106,8 @@ with tempfile.TemporaryDirectory() as tmp:
         # the public query in each copy, including for helper mutations.
         text = re.sub(r'\[Prove[^\]]*\](?=\s+static bool (?!' + method + r'\())', '', text)
         text = text.replace(method + '(', name + '(')
-        (folder / f'{name}.cs').write_text(f'namespace Case{name};\n{text}')
+        for file, source in zip(files, text.split('\0'), strict=True):
+            (folder / f'{name}{file}').write_text(f'namespace Case{name};\n{source}')
     subprocess.run(['dotnet', 'build', folder, '-c', 'Release', '-o', folder / 'out', '-v:q'], check=True)
     result = subprocess.run(['dotnet', sys.argv[1], folder / 'out/Traversals.dll', '--widths', '32,64',
                              '--report', 'json'], stdout=subprocess.PIPE, text=True)

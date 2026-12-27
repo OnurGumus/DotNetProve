@@ -38,7 +38,9 @@ and leave the specification alone.
 | [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
-| [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
+| [Maximum Subsequence Score](#maximum-subsequence-score) | Add the threshold instead of multiplying by it. | Two singleton arrays containing 1 give 2 instead of 1. |
+| [Total Cost](#total-cost-to-hire-k-workers) | Break a cost tie in favor of the right side. | With costs `[2,1,2,2]`, two hires and one candidate per side, the total rises from 3 to 4. |
+| [Search Suggestions](#search-suggestions-system) | Cap each row at two. | The third matching product goes missing. |
 | [Maximum Twin Sum](#maximum-twin-sum-of-a-linked-list) | Append zero instead of the current value. | The snapshot of a node holding one contains zero. |
 | [Leaf-Similar Trees](#leaf-similar-trees) | Push the left child first. | The right leaf comes out first. |
 | [Count Good Nodes](#count-good-nodes-in-binary-tree) | Require a strict improvement over the preceding maximum. | Three zeroes in a chain should all count. |
@@ -290,7 +292,9 @@ Start with every positive number present. Popping twice, restoring 1 twice and p
 
 ### Maximum Subsequence Score
 
-[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Composed** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
+[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Proved** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
+
+[`BestSelection`](../reference/arrays-and-spans.md#ordered-selection) checks the returned maximum for equal nonempty arrays of up to 100,000 values from 0 through 100,000, with *k* from 1 through their length. The solution copies both arrays independently, sorts the paired copies by the second value and scans backward. This preserves the pairing even when the input arrays alias.
 
 Process indices in descending order of the second value. Until the heap fills, it contains every first value seen. Thereafter, enqueue the new value with itself as priority and dequeue one minimum. `OptimalEviction` compares that removal with an arbitrary alternative. `TopPartition` checks that old discards cannot outrank a retained old value or a retained newcomer, and that the removed minimum is no larger than the surviving old values. If the newcomer survives, it is at least the old minimum. Ties can use either copy. Thus each full heap contains the largest *k* first values of its prefix, and its running sum is exact.
 
@@ -298,13 +302,15 @@ Process indices in descending order of the second value. Until the heap fills, i
 
 ### Total Cost to Hire K Workers
 
-[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Composed** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
+[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Proved** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
 
-At every round the remaining workers in original order consist of the left heap's indices, the unseen interval and the right heap's indices. `DisjointWindows` checks the transfer of an arbitrary index when filling either side, including an empty interval. The two initial fills therefore admit each worker at most once. While any unseen worker remains, both windows are full. Once the interval empties the two heaps together contain every remaining worker, exactly the union required when candidate windows meet or overlap.
+[`HiringTotal`](../reference/arrays-and-spans.md#ordered-selection) checks the returned sum for up to 100,000 costs from 1 through 100,000. The hiring count and the window width are each between 1 and the number of workers.
+
+At every round the remaining workers in original order consist of the left heap's indices, the unseen interval and the right heap's indices. `DisjointWindows` checks the transfer of an arbitrary index when filling either side, including an empty interval. The two loops fill the left and right heaps before each hire. Each worker enters at most once. If any unseen worker remains after the fills, both windows are full. Once the interval empties the two heaps together contain every remaining worker, exactly the union required when candidate windows meet or overlap.
 
 Each priority is the pair (cost, original index). The default tuple comparison is lexicographic, and the priority queue exposes a minimum. Removing workers preserves the relative order of original indices. `EarlierWorker` checks cross-window ties. `GlobalMinimum` compares the selected head with an arbitrary candidate from either side. With just one nonempty side its head wins directly. At least one side is nonempty before each requested hire.
 
-The chosen heap loses one worker. Filling that same side restores its window if unseen workers remain and otherwise leaves every remaining worker eligible. This proves the partition for the next round. Adding the selected cost once per round gives the specified total, at most 10¹⁰.
+The chosen heap loses one worker. At the next round, refilling that side restores its window if unseen workers remain and otherwise leaves every remaining worker eligible. This proves the partition for the next round. Adding the selected cost once per round gives the specified total, at most 10¹⁰.
 
 ## Binary search
 
@@ -476,11 +482,13 @@ For input bits 1 and 1 with target 0, both ones must clear. Counting mismatching
 
 ### Search Suggestions System
 
-[1268](https://leetcode.com/problems/search-suggestions-system/) · **Composed** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
+[1268](https://leetcode.com/problems/search-suggestions-system/) · **Proved** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
+
+[`EveryPrefix`](../reference/arrays-and-spans.md#ordered-selection) checks every returned row for up to 1,000 products and a search word of up to 1,000 characters. The array and word must be nonempty. The solution sorts the products in place. The runtime oracle keeps the original order separately to catch lost products.
 
 After the ordinal sort the full half-open interval matches the empty prefix. Inside the interval for the previous prefix, compare the next characters, assigning an ended product a value below any letter. This sequence is nondecreasing because the earlier characters are identical. `ExtendPrefix` checks that the single-character comparison decides membership in the extended prefix, including products that just ended.
 
-`TrimRange` checks that removing either mismatching endpoint decreases the width without removing a match. Both loops guard against an empty interval. If any interval remains, the two endpoints now match. `FirstThree` checks that every intervening character also matches by order, and that the exclusive slice end includes exactly the available first three positions. A discarded product cannot match any longer prefix. The copied slice thus answers this prefix, and the entire surviving interval, including matches beyond the first three, is available for the next character.
+`TrimRange` checks that removing either mismatching endpoint decreases the width without removing a match. Both loops guard against an empty interval. If any interval remains, the two endpoints now match. `FirstThree` checks that every intervening character also matches by order, and that the exclusive row end includes exactly the available first three positions. A discarded product cannot match any longer prefix. The scan appends the products in this range to a fresh row for this prefix, and the entire surviving interval, including matches beyond the first three, is available for the next character.
 
 ## Intervals
 

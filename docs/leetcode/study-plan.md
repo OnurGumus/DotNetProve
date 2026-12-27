@@ -1,16 +1,15 @@
 # LeetCode 75 study plan
 
-**70 proved · 3 composed · 2 exhaustive · 75 paired solutions**
+**73 proved · 0 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
 [How to read a verdict](index.md#read-the-results).
 
-The verdicts count problems. For **Composed**, the prover checks the named
-steps in both languages. The walkthrough supplies the induction over the
-actual loop or recursion by hand. For **Exhaustive**, the runtime oracle
-also checks every input in the finite domain. Neither label represents
-an automated end-to-end proof of the public method.
+The verdicts count problems. For the two **Exhaustive** problems, the prover
+checks the named steps and an independent runtime oracle checks every
+legal input in the finite domain. These two have no automated end-to-end
+proof of the public method.
 
 For [Maximum Twin Sum](proof-steps.md#maximum-twin-sum-of-a-linked-list)
 and [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees), the checks
@@ -139,8 +138,8 @@ and the runtime tests cover the public wrappers.
 | --- | --- | --- |
 | [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
 | [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
-| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Composed](proof-steps.md#maximum-subsequence-score) |
-| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Composed](proof-steps.md#total-cost-to-hire-k-workers) |
+| [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Proved](proof-steps.md#maximum-subsequence-score) |
+| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Proved](proof-steps.md#total-cost-to-hire-k-workers) |
 
 ## Binary Search
 
@@ -189,7 +188,7 @@ and the runtime tests cover the public wrappers.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [208](https://leetcode.com/problems/implement-trie-prefix-tree/) | Distinguish complete words from their prefixes | [Proved](implement-trie.md) |
-| [1268](https://leetcode.com/problems/search-suggestions-system/) | Return the first three matching products per prefix | [Composed](proof-steps.md#search-suggestions-system) |
+| [1268](https://leetcode.com/problems/search-suggestions-system/) | Return the first three matching products per prefix | [Proved](proof-steps.md#search-suggestions-system) |
 
 ## Intervals
 

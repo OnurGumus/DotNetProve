@@ -2,6 +2,12 @@ module LeetCode.MaxScore.Proof
 
 open System
 
+/// Maximize the selected sum times the least selected weight over all k indices.
+[<Prove; NoThrow; NoOverflow>]
+let BestSelection (values: int[]) (weights: int[]) (k: int) =
+    Prove.Assume(Prove.ScoredPairs(values, weights, k, 100000, 100000))
+    Prove.MaximumScore(values, weights, k, Solution().MaxScore(values, weights, k))
+
 /// Removing a minimum preserves at least as much sum as removing any other entry.
 [<Prove; NoThrow; NoOverflow>]
 let OptimalEviction (sum: int64) (minimum: int) (other: int) =

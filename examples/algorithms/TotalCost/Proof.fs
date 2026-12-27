@@ -2,6 +2,12 @@ module LeetCode.TotalCost.Proof
 
 open System
 
+/// Sum k hires from the first or last candidates remaining, minimizing cost then original index.
+[<Prove; NoThrow; NoOverflow>]
+let HiringTotal (costs: int[]) (k: int) (candidates: int) =
+    Prove.Assume(Prove.HiringWindow(costs, k, candidates, 100000, 100000))
+    Prove.HiringCost(costs, k, candidates, Solution().TotalCost(costs, k, candidates))
+
 /// For disjoint ordered sides the cheaper head wins and the earlier index resolves equal costs.
 [<Prove; NoThrow; NoOverflow>]
 let EarlierWorker (left: int) (right: int) (i: int) (j: int) =
@@ -14,7 +20,7 @@ let EarlierWorker (left: int) (right: int) (i: int) (j: int) =
 let DisjointWindows (lo: int) (hi: int) (front: bool) (index: int) =
     Prove.Assume(0 <= lo && lo <= 100000 && lo - 1 <= hi && hi < 100000)
     Prove.Assume(0 <= index && index < 100000)
-    let worker = Solution.Refill(lo, hi, front)
+    let worker = if Solution.HasWorker(lo, hi) then (if front then lo else hi) else -1
     let start = lo + (if worker >= 0 && front then 1 else 0)
     let limit = hi - (if worker >= 0 && not front then 1 else 0)
     ((worker < 0) = (lo > hi)) && start <= limit + 1 &&

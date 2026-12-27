@@ -28,18 +28,21 @@ faults = [
     ('EvaluateDivision', 'PathRatios', 'edge[0], den, num', 'edge[0], num, den'),
     ('NearestExit', 'ShortestExit', 'd + 1', 'd + 2'),
     ('RottingOranges', 'InfectionTime', 'd + 1', 'd + 2'),
-    ('MaxScore', 'ThresholdRecord', 'sum * threshold', 'sum + threshold',
+    ('MaxScore', 'BestSelection', 'sum * threshold', 'sum + threshold',
      'sum * int64 threshold', 'sum + int64 threshold'),
-    ('TotalCost', 'DisjointWindows', 'lo > hi', 'lo >= hi'),
+    ('TotalCost', 'HiringTotal', 'lo <= hi', 'lo < hi'),
     ('LetterCombinations', 'KeyMapping', "digit > '7'", "digit >= '7'"),
     ('CombinationSum', 'IndependentRow', 'digits.AsSpan().ToArray()', 'digits'),
-    ('SearchSuggestions', 'FirstThree', 'left + 3', 'left + 2'),
+    ('SearchSuggestions', 'EveryPrefix', 'left + 3', 'left + 2'),
 ]
 
 
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('MaxScore', 'BestSelection', 'values[i], values[i]', 'values[i], weights[i]'),
+    ('TotalCost', 'HiringTotal', 'right.Enqueue(hi', 'right.Enqueue(lo'),
+    ('SearchSuggestions', 'EveryPrefix', 'row.Add(products[j])', 'row.Add(products[left])'),
     ('Dota2Senate', 'WinningParty', 'radiant.Dequeue()', 'radiant.Peek()'),
     ('DecodeString', 'FullExpansion', 'frames.Pop()', 'frames.Peek()'),
     ('AsteroidCollision', 'FinalSurvivors', 'RemoveAt(stack.Count - 1)', 'RemoveAt(0)'),
@@ -57,7 +60,8 @@ unsupported = [
      'grid[y][x] <- 2', 'grid[y][x] <- 1'),
 ]
 
-additional = [('Dota2Senate', 'WinningParty', "'R'", "'D'"),
+additional = [('TotalCost', 'HiringTotal', 'left <= right', 'left < right'),
+              ('Dota2Senate', 'WinningParty', "'R'", "'D'"),
               ('DecodeString', 'FullExpansion', 'start + block.Length', 'start'),
               ('AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming'),
               ('MaxLevelSum', 'PeakLevel', 'sum > best', 'sum >= best'),

@@ -249,6 +249,36 @@ type Prove =
     static member OptimalParty(seats: string, result: string) : bool =
         raise (NotSupportedException("Proof marker for OptimalParty"))
 
+    /// <summary>Equal nonempty arrays of bounded nonnegative values and a selection size from one through their length.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ScoredPairs(values: int[], weights: int[], k: int, maxLength: int, maxValue: int) : bool =
+        raise (NotSupportedException("Proof marker for ScoredPairs"))
+
+    /// <summary>Maximize the selected sum times the least selected weight over all k indices.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member MaximumScore(values: int[], weights: int[], k: int, result: int64) : bool =
+        raise (NotSupportedException("Proof marker for MaximumScore"))
+
+    /// <summary>Positive bounded worker costs with a legal hiring count and window width from one through the array length.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member HiringWindow(costs: int[], k: int, candidates: int, maxLength: int, maxCost: int) : bool =
+        raise (NotSupportedException("Proof marker for HiringWindow"))
+
+    /// <summary>Sum k hires from the first or last candidates remaining, minimizing cost then original index.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member HiringCost(costs: int[], k: int, candidates: int, result: int64) : bool =
+        raise (NotSupportedException("Proof marker for HiringCost"))
+
+    /// <summary>Nonempty bounded array of non-null strings and a nonempty bounded search word.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ProductSearch(products: string[], word: string, maxProducts: int, maxWordLength: int) : bool =
+        raise (NotSupportedException("Proof marker for ProductSearch"))
+
+    /// <summary>Return the first three ordinal matches, or all if fewer, for every nonempty prefix of the word.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PrefixSuggestions(products: string[], word: string, result: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>) : bool =
+        raise (NotSupportedException("Proof marker for PrefixSuggestions"))
+
     /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member SignedLine(items: int[], maxLength: int, maxMagnitude: int) : bool =

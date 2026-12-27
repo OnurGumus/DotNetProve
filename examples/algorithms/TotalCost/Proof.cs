@@ -1,6 +1,14 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Sum k hires from the first or last candidates remaining, minimizing cost then original index.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool HiringTotal(int[] costs, int k, int candidates)
+    {
+        Prove.Assume(Prove.HiringWindow(costs, k, candidates, 100000, 100000));
+        return Prove.HiringCost(costs, k, candidates, new Solution().TotalCost(costs, k, candidates));
+    }
+
     /// <summary>For disjoint ordered sides the cheaper head wins and the earlier index resolves equal costs.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool EarlierWorker(int left, int right, int i, int j)
@@ -16,7 +24,7 @@ static class Proof
     {
         Prove.Assume(0 <= lo && lo <= 100000 && lo - 1 <= hi && hi < 100000);
         Prove.Assume(0 <= index && index < 100000);
-        int worker = Solution.Refill(lo, hi, front);
+        int worker = Solution.HasWorker(lo, hi) ? (front ? lo : hi) : -1;
         int start = lo + (worker >= 0 && front ? 1 : 0);
         int end = hi - (worker >= 0 && !front ? 1 : 0);
         return ((worker < 0) == (lo > hi)) && start <= end + 1 &&

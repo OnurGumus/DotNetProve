@@ -115,12 +115,10 @@ walkthrough for the part of the problem they cover.
 
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
-- **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Maximum Subsequence Score](proof-steps.md#maximum-subsequence-score)
-  checks which values to keep and how to update the score. The walkthrough
-  explains why the sweep visits a threshold that attains the optimum.
-  Changes to the surrounding code can invalidate this argument while the
-  named checks still pass.
+- **Composed** means the prover checks individual steps and the walkthrough
+  supplies the argument connecting them. No study plan entry currently uses
+  this label. See the [study plan](study-plan.md) for the five proved
+  examples whose public wrappers still need inspection.
 - **Exhaustive** adds a separate oracle over every legal input to the
   machine-checked steps. See [Combination Sum III](proof-steps.md#combination-sum-iii).
   This verifies the public output on the host runtime.

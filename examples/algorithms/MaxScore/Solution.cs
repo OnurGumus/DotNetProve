@@ -13,12 +13,15 @@ public class Solution
     {
         var top = new PriorityQueue<int, int>();
         long sum = 0, best = 0;
-        foreach (int i in Enumerable.Range(0, nums1.Length).OrderByDescending(i => nums2[i]))
+        var values = (int[])nums1.Clone();
+        var weights = (int[])nums2.Clone();
+        Array.Sort(weights, values);
+        for (int i = values.Length - 1; i >= 0; i--)
         {
-            top.Enqueue(nums1[i], nums1[i]);
-            sum += nums1[i];
+            top.Enqueue(values[i], values[i]);
+            sum += values[i];
             if (top.Count > k) sum = Trim(sum, top.Dequeue());
-            if (top.Count == k) best = Record(best, sum, nums2[i]);
+            if (top.Count == k) best = Record(best, sum, weights[i]);
         }
         return best;
     }
