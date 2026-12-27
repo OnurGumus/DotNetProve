@@ -28,6 +28,7 @@
     <Compile Include="ArraySums.fs" />
     <Compile Include="Loops.fs" />
     <Compile Include="MapHelpers.fs" />
+    <Compile Include="PriorityQueues.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />
     <Compile Include="Unions.fs" />

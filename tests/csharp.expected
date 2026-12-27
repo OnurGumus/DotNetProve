@@ -1427,6 +1427,23 @@ ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   GoldBeatsSilver (nint 64): fails, as it must: returns false at Pricing::GoldBeatsSilver when total = 2147483646 (0x7FFFFFFE)
+ok   Schedule (nint 64): proved
+ok   Drain (nint 64): proved
+ok   TiedJobs (nint 64): proved
+ok   OptionalJob (nint 64): proved
+ok   ResetQueue (nint 64): proved
+ok   EmptyPriorityQueue (nint 64): proved
+ok   PeekEmptyQueue (nint 64): fails, as it must: reads an empty priority queue at PriorityQueues::PeekEmptyQueue IL_0005
+ok   WrongPriorityOrder (nint 64): fails, as it must: returns false at PriorityQueues::WrongPriorityOrder
+ok   AssumesFifo (nint 64): skipped, as it must: priority queue tie order is unspecified at PriorityQueues::AssumesFifo
+ok   ReplaceMinimum (nint 64): proved
+ok   ReplaceEmpty (nint 64): proved
+ok   NegativePriorityCapacity (nint 64): proved
+ok   AllocatingQueue (nint 64): fails, as it must: allocates: new System.Collections.Generic.PriorityQueue`2 at PriorityQueues::AllocatingQueue IL_0000
+ok   UnknownQueue (nint 64): skipped, as it must: a priority queue input with unknown contents
+ok   ExplicitPriorityComparer (nint 64): skipped, as it must: a priority queue constructor with a comparer or source
+ok   PriorityCounterexample (nint 64): fails, as it must: returns false at PriorityQueues::PriorityCounterexample when key = 1 (0x1)
+ok   PeekAcrossBranch (nint 64): proved
 ok   ExclusiveProducts (nint 64): proved
 ok   ReusedFactor (nint 64): fails, as it must: returns false at ProductScanChecks::ReusedFactor when values = 2 items [02 00 00 00 03 00 00 00]
 ok   StaleProduct (nint 64): fails, as it must: returns false at ProductScanChecks::StaleProduct when values = 1 items [03 00 00 00]

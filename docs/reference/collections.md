@@ -1,4 +1,4 @@
-# Lists, dictionaries, maps and sets
+# Lists, priority queues, dictionaries, maps and sets
 
 Use this page to look up which collection operations the prover can check, and what
 it assumes about them. For step-by-step guides, start with
@@ -10,6 +10,7 @@ it assumes about them. For step-by-step guides, start with
 | `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
 | `ResizeArray<Record>` | [F# record builders](#f-record-builders) |
 | `List<string>` | [Lists of strings](#lists-of-strings) |
+| `PriorityQueue<TElement, TPriority>` | [Priority queues](#priority-queues) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
 | Union, intersection, subset | [HashSet algebra](#hashset-algebra), [F# set algebra](#f-set-algebra) |
 | Immutable F# lists | [F# lists](fsharp-lists.md) |
@@ -244,6 +245,51 @@ arbitrary unmanaged element types remain outside this model.
 
 To check both widths against real Zero assemblies, run this with the .NET 11 SDK:
 `python3 tests/zero-ownership/check.py path/to/DotNetProve.dll path/to/zero-libraries`.
+
+## Priority queues
+
+A scheduler has two jobs. The smaller priority value wins. If the
+priorities match, either job is eligible. This spec checks that reading
+the next job leaves it available for removal and that one job remains.
+
+```csharp
+[Prove, NoThrow]
+static bool Schedule(int first, int second)
+{
+    var jobs = new PriorityQueue<int, int>();
+    jobs.Enqueue(1, first);
+    jobs.Enqueue(2, second);
+    int next = jobs.Peek();
+    return jobs.Dequeue() == next && jobs.Count == 1 &&
+        (first == second || next == (first < second ? 1 : 2));
+}
+```
+
+The [framework contract](https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.priorityqueue-2?view=net-10.0)
+leaves the order of tied jobs unspecified. DotNetProve checks the claim
+for every choice of minimum. Without a change to the queue, a second
+read sees the same choice. If a possible failure depends on a tie, the
+verifier looks for an input with a unique minimum. If it cannot confirm
+the failure, the claim stays open. To require a particular order,
+supply distinct priorities or prove a rule that handles a tie.
+
+| Operation | What the verifier checks |
+| --- | --- |
+| `new()`, `new(capacity)` | The queue starts empty. A negative capacity throws `ArgumentOutOfRangeException`. |
+| `Enqueue`, `Count`, `Clear` | Each insertion adds one entry, including duplicates. Clearing removes all entries. |
+| `Peek`, `Dequeue` | Read the minimum or remove it. Either throws `InvalidOperationException` on an empty queue. |
+| `TryPeek`, `TryDequeue` | Return the element and its priority together. An empty queue gives `false` and two zeros. |
+| `EnqueueDequeue` | Insert before choosing the minimum. On an empty queue this returns the new element. |
+| `DequeueEnqueue` | Remove the old minimum before inserting. This requires a nonempty queue. |
+
+Create the queue locally. Both type arguments can be `int`, `uint`,
+`long` or `ulong`. Aliases share the same contents. The verifier tracks
+the entries added along each path. A queue supplied as an input, a
+constructor taking a comparer or a source, and an unknown set of entries
+after a loop or call are unsupported. The model omits backing storage,
+capacity growth and resource exhaustion. See the
+[C#](../../tests/csharp/PriorityQueues.cs) and
+[F#](../../tests/fsharp/PriorityQueues.fs) tests.
 
 ## Dictionaries, maps and sets
 

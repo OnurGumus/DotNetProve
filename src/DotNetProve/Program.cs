@@ -2907,6 +2907,8 @@ sealed partial class Proof
             {
                 int seq = i + (instance ? 0 : 1);
                 string tableType = slot.RequireType();
+                if (OpenName(tableType) == PriorityQueueType)
+                    throw new Unsupported("a priority queue input with unknown contents");
                 if (MutableTable(tableType) && !md.GetParameters().Select(m.R.GetParameter)
                     .Any(p => p.SequenceNumber == seq && m.Has(p.GetCustomAttributes(), "DefaultComparerAttribute")))
                     throw new Unsupported("a mutable collection input needs [DefaultComparer]");
@@ -9916,7 +9918,7 @@ sealed partial class Proof
         if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>') &&
             ReferenceRecord(type[ListPrefix.Length..^1]))
             return new Slot(0, 0, false, 'r') { Type = type };
-        if (IsTable(type))
+        if (IsTable(type) || type.StartsWith(PriorityQueueType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'D') { Type = type };
         if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
@@ -11479,7 +11481,8 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (NewOpaqueField(callee, st, f, r) || TableConstructor(callee, st, f, pc))
+                if (NewOpaqueField(callee, st, f, r) || NewPriorityQueue(callee, st, f, pc)
+                    || TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
                 }
@@ -12732,7 +12735,7 @@ sealed partial class Proof
             }
             return true;
         }
-        if (TableMember(callee, typeArgs, methodArgs, st, f, pc))
+        if (PriorityMember(callee, typeArgs, st, f, pc) || TableMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (NumericCall(callee, st, f, pc))
             return true;
@@ -14010,6 +14013,9 @@ sealed partial class Proof
                 }
             }
         }
+        HashSet<int>? ambiguousPriority = null;
+        if (_priorityReads.Count != 0 && answers.Values.Any(a => a.Answer == "sat"))
+            ambiguousPriority = ConfirmPriorityFailures(QuantifiedDefinitions(defs), answers, seconds, inputs);
         bool inconclusiveComparison = false;
         // A grid spec is straight-line and admits one traversal. Only
         // obligations after that traversal can rely on its exit summary.
@@ -14049,6 +14055,11 @@ sealed partial class Proof
             if (answer == "sat")
             {
                 if (index >= unprovedGridExit) continue;
+                if (ambiguousPriority?.Contains(index) == true)
+                {
+                    uncertain ??= "priority queue tie order is unspecified at " + o.Where;
+                    continue;
+                }
                 bool usesOrderScan = reachesOrderScan?.Invoke(o) == true;
                 // A later explicit Decreases can depend on the scan's exit.
                 // Retry it from entry like any other dependent assertion.

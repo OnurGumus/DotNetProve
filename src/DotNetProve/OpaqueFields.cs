@@ -17,7 +17,7 @@ sealed partial class Proof
     static readonly string[] CollectionTypes =
     [
         QueueType, StackType, DictionaryType, HashSetType, "System.Collections.Generic.List`1",
-        "System.Collections.Generic.LinkedList`1", "System.Collections.Generic.PriorityQueue`2",
+        "System.Collections.Generic.LinkedList`1", PriorityQueueType,
         "System.Collections.Generic.SortedDictionary`2", "System.Collections.Generic.SortedSet`1",
         "System.Collections.Concurrent.ConcurrentDictionary`2", "System.Collections.Concurrent.ConcurrentQueue`1"
     ];

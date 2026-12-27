@@ -355,6 +355,16 @@ directly on a [numeric list](https://onurgumus.github.io/DotNetProve/reference/c
 Use the current count as the exclusive upper bound and check empty lists.
 A write or a getter through an interface can leave the predicate unresolved.
 
+## Priority queues
+
+For [PriorityQueue](https://onurgumus.github.io/DotNetProve/reference/collections.html#priority-queues),
+start with a locally constructed queue using the default comparer and
+32-bit or 64-bit integer elements and priorities. Check that the smallest
+priority wins, that `Peek` agrees with the next removal if nothing changes,
+and that duplicate entries survive individually. Allow any minimum on
+ties. A skipped tie-order check leaves the claim unresolved. Test the
+empty queue and distinguish `EnqueueDequeue` from `DequeueEnqueue`.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),

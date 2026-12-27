@@ -31,7 +31,7 @@ know why.
 | --- | --- |
 | [Objects and references](objects.md) | [Immutable data](objects.md#preserving-immutable-data-across-calls), [field writes](objects.md#inferring-field-writes-across-calls) and [borrowed results](objects.md#fresh-and-borrowed-results) |
 | [Arrays and spans](arrays-and-spans.md) | Reads, writes, slices and allocation limits |
-| [Lists, dictionaries, maps and sets](collections.md) | Library methods and their limits |
+| [Lists, priority queues, dictionaries, maps and sets](collections.md) | Library methods and their limits |
 | [Linked lists and trees](linked-structures.md) | Supported shapes and edits |
 | [F# functions, options and patterns](fsharp.md) | Closures, computation expressions, active patterns and [opaque helpers](fsharp.md#opaque-deterministic-helpers) |
 | [F# lists](fsharp-lists.md) | Folds, filters, [records in lists](fsharp-lists.md#mutable-records-in-lists) and induction |

@@ -726,6 +726,8 @@ ok   emptyCall (nint 64): proved (with the contracts of ArrayFrames::clearSegmen
 ok   methodLoop (nint 64): proved
 ok   writeIfNonempty (nint 64): proved
 ok   emptyPermutation (nint 64): proved (with the contracts of ArrayFrames::writeIfNonempty)
+ok   schedule (nint 64): proved
+ok   priorities (nint 64): proved
 ok   applyFee (nint 64): proved
 ok   eachBill (nint 64): proved (with the contracts of MapHelpers::applyFee)
 ok   invalidAmount (nint 64): fails, as it must: breaks the Requires of MapHelpers::applyFee at MapHelpers::bill IL_0012 when amounts = 1 items [FF FF FF FF]
