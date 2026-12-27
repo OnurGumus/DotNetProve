@@ -26,9 +26,10 @@ with tempfile.TemporaryDirectory() as tmp:
     report = json.loads(run.stdout)
     for c in report["checks"]:
         print(c["method"], c["width"], c["status"], c["message"])
-    expected = {"CopiesCharacters", "SliceCounts", "IntegerQueries", "Rows", "ReadOnlyLoop"}
+    expected = {"CopiesCharacters", "SliceCounts", "IntegerQueries", "Rows", "ReadOnlyLoop",
+                "EmptyCopyIdentity", "NullCopyIdentity", "EmptyRangeIdentity"}
     mutations = {"MutatedCopyChangesSource", "RepeatedNeedlesCountTwice", "WrongMaximum",
-                 "LoopChangesArray", "EmptyCopyAllocates"}
+                 "LoopChangesArray", "EmptyCopyAllocates", "EmptyCopyIsInterned"}
     want = {(name, width, "proved" if name in expected else "refuted")
             for name in expected | mutations for width in (32, 64)}
     got = {(c["method"], c["width"], c["status"]) for c in report["checks"]}

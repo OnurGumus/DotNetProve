@@ -35,6 +35,33 @@ static class Checks
     }
 
     [Prove]
+    static bool EmptyCopyIdentity()
+    {
+        var chars = new char[0];
+        string first = new string(chars);
+        string second = new string(chars);
+        return first == "" && second == first && (object)first != (object)""
+            && (object)first != (object)second;
+    }
+
+    [Prove]
+    static bool NullCopyIdentity()
+    {
+        string copy = new string((char[]?)null);
+        return copy == "" && (object)copy != (object)"";
+    }
+
+    [Prove]
+    static bool EmptyRangeIdentity()
+    {
+        string copy = new string(new char[1], 1, 0);
+        return copy.Length == 0 && (object)copy != (object)"";
+    }
+
+    [ProveFails("returns false")]
+    static bool EmptyCopyIsInterned() => (object)new string(new char[0]) == (object)"";
+
+    [Prove]
     static bool SliceCounts() =>
         "abcaa".AsSpan(1, 3).CountAny("aac".AsSpan()) == 2 &&
         "abcaa".AsSpan(1).Count('a') == 2;
