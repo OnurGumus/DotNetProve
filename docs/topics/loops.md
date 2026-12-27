@@ -236,6 +236,62 @@ positive counter when the body runs. Supply the lower bound needed at
 exit, in this case `Prove.Invariant(-1 <= left)`. A step of zero on any
 reachable path fails the progress check.
 
+## Calling a helper for each element
+
+Suppose a billing loop adds five cents to every amount. Extracting the
+calculation into `ApplyFee` can leave both the loop and its proof unchanged
+apart from the call. The loop builds the array. A separate spec checks
+the length, each bill and the promise to leave the input alone.
+
+```csharp
+[NoThrow, NoOverflow]
+static int ApplyFee(int amount)
+{
+    Contract.Requires(0 <= amount && amount <= 1_000_000);
+    Contract.Ensures(Contract.Result<int>() == amount + 5);
+    return amount + 5;
+}
+
+static int[] Bill(int[] amounts)
+{
+    var result = new int[amounts.Length];
+    for (int i = 0; i < amounts.Length; i++)
+        result[i] = ApplyFee(amounts[i]);
+    return result;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool EachBill(int[] amounts)
+{
+    Prove.Assume(amounts.Length <= 100_000);
+    Prove.Assume(Contract.ForAll(0, amounts.Length, i => 0 <= amounts[i] && amounts[i] <= 1_000_000));
+    Prove.Modifies(amounts, 0, 0);
+    var result = Bill(amounts);
+    return result.Length == amounts.Length &&
+        Contract.ForAll(0, amounts.Length, i => result[i] == amounts[i] + 5);
+}
+```
+
+For example, after two iterations the prover needs to know that slots
+zero and one each contain their own input plus five. It reads the
+helper's `Ensures` with `Result` standing for the corresponding output
+slot. It checks that the next call meets `Requires` and that storing its
+result extends this rule by one slot. It also checks the helper separately.
+
+Try changing just the helper body to `return amount + 6;`. Its
+`Ensures` fails and the caller loses its proof. A different problem
+arises if the helper promises only `Result >= amount`. That permits many
+fees. A short replay can confirm a real failure, but a successful replay
+cannot prove the exact fee. An inconclusive result leaves the claim open.
+
+This inference covers direct calls to simple static helpers in the same
+module with `int` parameters, arithmetic, comparisons and forward branches.
+A helper without a contract can return an `int` or `bool`. For an `int`
+helper with a result contract, store its return value directly. Keep the
+loop's arrays out of closures and avoid helpers that access mutable state.
+See the [C#](../../tests/csharp/MapHelpers.cs) and
+[F#](../../tests/fsharp/MapHelpers.fs) examples.
+
 ## Rolling prefix totals
 
 Some algorithms only need the last one or two values of a longer

@@ -908,6 +908,16 @@ ok   RejectExactSpend (nint 64): fails, as it must: returns false at VolumeDisco
 ok   FirstLowerPrice (nint 64): proved
 ok   EqualPriceIsLower (nint 64): fails, as it must: returns false at PriceDrops::EqualPriceIsLower
 ok   RetainEqualPrices (nint 64): proved
+ok   ApplyFee (nint 64): proved
+ok   EachBill (nint 64): proved (with the contracts of MapHelpers::ApplyFee)
+ok   InvalidAmount (nint 64): fails, as it must: breaks the Requires of MapHelpers::ApplyFee at MapHelpers::Bill IL_0012 when amounts = 1 items [FF FF FF FF]
+ok   CappedValues (nint 64): proved
+ok   BrokenAdjustment (nint 64): fails, as it must: breaks its Ensures (IL_000a) at MapHelpers::BrokenAdjustment when amount = -4 (0xFFFFFFFC)
+ok   UsesBrokenAdjustment (nint 64): fails, as it must: relies on the contract of MapHelpers::BrokenAdjustment, which is not proved
+ok   Nondecreasing (nint 64): proved
+ok   WeakAdjustmentContract (nint 64): skipped, as it must: array map contract inconclusive: returns false at MapHelpers::WeakAdjustmentContract
+ok   ChangedNegativeValue (nint 64): fails, as it must: returns false at MapHelpers::ChangedNegativeValue when values = 1 items [FF FF FF FF]
+ok   OverflowInMap (nint 64): fails, as it must: overflows (checked arithmetic) at MapHelpers::AddOne IL_0002 when values = 1 items [FF FF FF 7F]
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory

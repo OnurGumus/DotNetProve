@@ -10759,7 +10759,15 @@ sealed partial class Proof
                 // this caller's, so it isn't asked here.
                 pass.After = true;
                 _quiet++;
-                try { crets = ContractBlock(path, changed); }
+                try
+                {
+                    // A weak summary may admit results the implementation
+                    // never returns. Confirm a suspected map failure using
+                    // the actual helper after checking its Requires above.
+                    crets = ReplayMapCall(method, pc)
+                        ? Run(callee.Def, cargs, methodArgs, path, mem0, new Pass { Where = pass.Where })
+                        : ContractBlock(path, changed);
+                }
                 finally { _quiet--; }
                 if (invariant != null || changed != mem0 && argumentInvariants.Count != 0)
                     crets = crets.Select(r => r with { Path = PreservedOnExit(r.Path, r.Mem, exceptional: false) }).ToList();
@@ -14079,8 +14087,9 @@ sealed partial class Proof
                 if (usesOrderScan || reachesIndexScan?.Invoke(o) == true)
                 {
                     (_inferredFailureSites ??= []).Add((o.AtMethod, o.AtPc, o.What));
-                    uncertain ??= (usesOrderScan ? "inferred array order inconclusive: " :
-                        "inferred dictionary state inconclusive: ") + o.What + " at " + o.Where;
+                    string reason = !usesOrderScan ? "inferred dictionary state inconclusive" :
+                        _mapContractSites != null ? "array map contract inconclusive" : "inferred array order inconclusive";
+                    uncertain ??= reason + ": " + o.What + " at " + o.Where;
                     continue;
                 }
                 if (reachesText?.Invoke(o) == true)

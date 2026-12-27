@@ -726,6 +726,9 @@ ok   emptyCall (nint 64): proved (with the contracts of ArrayFrames::clearSegmen
 ok   methodLoop (nint 64): proved
 ok   writeIfNonempty (nint 64): proved
 ok   emptyPermutation (nint 64): proved (with the contracts of ArrayFrames::writeIfNonempty)
+ok   applyFee (nint 64): proved
+ok   eachBill (nint 64): proved (with the contracts of MapHelpers::applyFee)
+ok   invalidAmount (nint 64): fails, as it must: breaks the Requires of MapHelpers::applyFee at MapHelpers::bill IL_0012 when amounts = 1 items [FF FF FF FF]
 ok   countTo (nint 64): proved
 ok   badStep (nint 64): fails, as it must: loop invariant is not preserved at Loops::badStep IL_0012 when n = 1 (0x1), loop IL_0027 local 0 = 0 (under invariant)
 ok   clearLoop (nint 64): proved

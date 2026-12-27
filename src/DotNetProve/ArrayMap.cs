@@ -41,17 +41,28 @@ sealed partial class Proof
         // A fresh destination can be shorter than its source. Replay the
         // actual index arithmetic for each earlier assignment, including
         // reflected indices and reads from an already computed prefix.
-        // A final read-only search call suggests a relation on the cell.
-        // Reject other calls, extra stores, side effects and control flow.
+        // A final search or contracted scalar call suggests a relation
+        // on the cell. Plain scalar helpers can run inside the expression.
         MappedSearch? search = !outputBound && dest.LoadsLocal && target.Elem == "Int32" &&
             code[store - 1].Code == Call ? SearchResult(f, code[store - 1]) : null;
         // Small concrete maps are cheaper and give exact witnesses by
         // executing the stores, including searches on aliased inputs.
         if (search != null && args[source].Span?.Length.K is <= 3) return null;
         int end = search == null ? store : store - 1;
+        bool hasHelper = false;
+        Callee? summary = null;
         for (int j = h + 2; j < end; j++)
         {
             var x = code[j];
+            if (x.Code == Call && MapScalar(f.Method.M, x, out var contract))
+            {
+                hasHelper = true;
+                if (contract == null) continue;
+                if (j != store - 1 || target.Elem != "Int32") return null;
+                summary = contract;
+                end = j;
+                break;
+            }
             if (outputBound && (x.Argument >= 0 && f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
                 first == 1 && x.LoadsLocal && x.Local == slot || x.Code is Ldelem_i4 or Ldlen or Conv_i4 or Shr)) continue;
             if (!outputBound && x.Argument == source && j + 2 < end && code[j + 1].LoadsLocal &&
@@ -99,13 +110,18 @@ sealed partial class Proof
                 for (int j = h + 2; j < end; j++)
                 {
                     State? next = null;
-                    Step(f.Method.M, f, path, s => next = s, []);
+                    Step(f.Method.M, f, path, s =>
+                    {
+                        if (next != null) throw new Unsupported("a branching array map expression");
+                        next = s;
+                    }, []);
                     if (next == null || next.Pc != code[j].End)
                         throw new Unsupported("a non-linear array map expression");
                     path = next;
                 }
                 Val cell = facts.At(head, output, k);
                 if (search != null) return MappedBoundary(facts, search, path, cell);
+                if (summary != null) return MappedPostcondition(f, code[end], summary, path, cell);
                 if (path.Stack is not [{ Width: 32 } value]) throw new Unsupported("an invalid array map expression");
                 return _s.Compare("=", cell, _s.Resize(value, output.ElemBytes * 8, false));
             }
@@ -138,12 +154,70 @@ sealed partial class Proof
         }
 
         var loop = new Loop(dest.Pc, code[h - 1], code[t].Pc, code[b].End, -1);
+        if (summary != null)
+            (_mapContractSites ??= []).Add((f.Method, code[end].Pc));
         var candidate = new Inference(Generate, slot, Applicable, LocalDestination: dest.LoadsLocal);
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        bool track = outputBound || search != null;
+        bool track = hasHelper || outputBound || search != null;
         if (track) _retryScanPrefix = true;
         return new() { [loop.Cut] = track ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
+    }
+
+    // Replaying an expression at an arbitrary earlier index must not
+    // allocate, observe mutable state or change memory. Validate the IL
+    // even for scalar signatures. Neither a static method nor an integer
+    // return type by itself guarantees a pure computation.
+    bool MapScalar(Module m, Instruction site, out Callee? contract)
+    {
+        contract = null;
+        var call = world.Resolve(m, MetadataTokens.EntityHandle(site.Operand));
+        if (call.HasThis || call.Def is not { } helper || helper.M != m ||
+            call.Sig.ReturnType is not ("Int32" or "Boolean") ||
+            call.Sig.ParameterTypes.Any(t => t != "Int32") || !FoldMethod(call) ||
+            TrustedContract(helper) || OpaqueHelper(helper) || WritesMemory(helper)) return false;
+        var block = Contracts(helper);
+        var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(helper.H).RelativeVirtualAddress);
+        if (!body.ExceptionRegions.IsEmpty || block.GuardEnd != 0 ||
+            Instructions(new Frame { Method = helper, Il = body.GetILReader() }, false) is not { } ops) return false;
+        bool ensures = false;
+        foreach (var op in ops)
+        {
+            if (op.Argument >= 0 || op.LoadsLocal || op.StoresLocal || IntLiteral(op) != null ||
+                op.Code.IsBranch() && op.Target > op.Pc ||
+                op.Code is Nop or Ret or Dup or Pop or Add or Sub or Mul or Add_ovf or Sub_ovf or Mul_ovf or
+                    And or Or or Xor or Neg or Not or Clt or Cgt or Ceq or Clt_un or Cgt_un) continue;
+            if (op.Code != Call || !block.Has || op.Pc >= block.BlockEnd) return false;
+            var marker = world.Resolve(m, MetadataTokens.EntityHandle(op.Operand));
+            if (!OwnershipIntrinsic(marker) || marker.Key is not (ContractType + "Requires(Boolean)Void" or
+                ContractType + "Ensures(Boolean)Void" or ContractType + "Result()!!0`1" or
+                ContractType + "EndContractBlock()Void")) return false;
+            ensures |= marker.Key == ContractType + "Ensures(Boolean)Void";
+        }
+        if (!block.Has) return true;
+        if (!ensures || call.Sig.ReturnType != "Int32") return false;
+        contract = call;
+        return true;
+    }
+
+    HashSet<(MethodRef Method, int Pc)>? _mapContractSites;
+
+    bool ReplayMapCall(MethodRef method, int pc) =>
+        _loopPrefixSites != null && !_mutationTrial && _mapContractSites?.Contains((method, pc)) == true;
+
+    // A fresh summary result inside ForAll cannot represent a different
+    // value per index. Evaluate Ensures with Result bound to output[k].
+    // This is only a candidate. The normal call in ProveLoop still checks
+    // Requires and dependencies and must establish it for the new cell.
+    Cond MappedPostcondition(Frame caller, Instruction site, Callee call, State path, Val cell)
+    {
+        if (path.Stack.Count != call.Sig.ParameterTypes.Length || path.Stack.Any(v => v.Width != 32))
+            throw new Unsupported("expected integer arguments for the array map helper");
+        string where = Where(caller.Method, site.Pc);
+        var pass = new Pass { After = true, Result = cell, Where = where, CallSite = where,
+            CallSiteMethod = caller.Method, CallSitePc = site.Pc };
+        var exits = Run(call.Def!, path.Stack.ToArray(), [], path.Path, path.Mem, pass);
+        return exits.Aggregate(Cond.False, (holds, exit) => _s.Or(holds, exit.Path));
     }
 
     bool _hasCharacterMap;

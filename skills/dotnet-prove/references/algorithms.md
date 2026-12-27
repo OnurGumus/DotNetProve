@@ -93,6 +93,14 @@ State the lower bound you need at exit. A step can cross zero.
 For compound tests or an unsupported loop shape, supply
 both the range invariant and `Prove.Decreases` explicitly.
 
+For a [helper called on each element](https://onurgumus.github.io/DotNetProve/topics/loops.html#calling-a-helper-for-each-element)
+in C# or F#, keep the array loop in the implementation and check the result
+in a separate spec. Try a simple static helper with `int` arguments in
+the same module. For a helper with `Ensures`, store its `int` result directly.
+Check that each input meets its `Requires` and inspect the helper's own
+verdict. If the result rule is too weak to prove the caller's claim, a
+short replay alone cannot establish it.
+
 For [rolling prefix totals](https://onurgumus.github.io/DotNetProve/topics/loops.html#rolling-prefix-totals),
 build a fresh reference table in a separate checked helper taking one
 `int[]`. State its recurrence over completed slots. Call it before the
