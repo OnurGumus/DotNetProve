@@ -153,7 +153,7 @@ A single internal node inserted above a leaf can change the shape without changi
 
 `LeavesLeftToRight` checks the stack traversal on trees with up to 200 nodes. The stack represents the leaf sequences still to emit, from top to bottom. Popping a leaf emits its value once. Popping an internal node replaces its sequence with the left and right sequences in that order. The total number of unvisited nodes drops by one.
 
-`LeafOrder` follows the public method through both traversals. It checks which root supplies each sequence and verifies the actual comparison for every pair of leaf sequences with at most 200 entries each. Swapping the pushes reverses two distinct leaves under the same parent.
+`LeafOrder` follows the public method through both traversals. Each nonempty traversal produces its own array, even for identical inputs. The proof checks which root supplies each sequence and verifies the actual comparison for every pair of leaf sequences with at most 200 entries each. Swapping the pushes reverses two distinct leaves under the same parent.
 
 ### Count Good Nodes in Binary Tree
 
@@ -367,7 +367,7 @@ The shared runtime harness builds the Cartesian product from an independent lite
 
 [216](https://leetcode.com/problems/combination-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
 
-[`AllSubsets`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public method against an arbitrary subset of digits 1 through 9. For example, `[1, 2, 6]` can only come from the branch starting with 1. Starting at 2 would leave 1 in the required suffix, but the next digit must be at least 3. The proof checks that removing a branch digit yields an admissible suffix exactly when the requested subset meets both budgets and the removed digit is its smallest member.
+[`AllSubsets`](../topics/recursion.md#backtracking-with-a-shared-buffer) checks the public method against an arbitrary subset of digits 1 through 9. For example, `[1, 2, 6]` can only come from the branch starting with 1. The proof follows the search from the original length and target. For this row it takes 1 and 2, skips 3 through 5, then takes 6. At every step the guard must allow the search to continue until the last required digit. A guard on an unreachable prefix cannot rule out a row.
 
 At a call the chosen prefix is strictly increasing, the unused suffix starts at `first`, and the two budgets are the remaining length and sum. `SafePruning` checks the stop condition. For any feasible next digit, `FeasibleChoice` checks that every loop index through that digit passes the guard. Choosing the digit reduces both budgets and requires a strictly larger successor. Induction on the remaining length therefore covers every feasible subset once, in increasing order. Only leaves with both budgets zero are emitted. `IndependentRow` checks that the returned snapshot keeps each original position even after an arbitrary slot is overwritten.
 
@@ -501,7 +501,7 @@ After the ordinal sort the full half-open interval matches the empty prefix. Ins
 
 After choosing [1, 2], the interval [2, 3] still fits. Replacing a chosen interval by a compatible one that finishes earlier leaves every later choice available. Tests enumerate all subsets on short inputs, including duplicates.
 
-`FewestRemovals` checks a certificate for the sorted scan. Each interval belongs to a consecutive group with a common point. Its start is strictly below that point and its end is at least the point. Any two intervals in a group overlap for a positive length, so at most one can be retained.
+`FewestRemovals` checks a certificate for the sorted scan. The observed index occurs only in loop invariants, so the scan builds the same certificate for every index. Each interval belongs to a consecutive group with a common point. Its start is strictly below that point and its end is at least the point. Any two intervals in a group overlap for a positive length, so at most one can be retained.
 
 The first interval of each group ends at the group point. The first interval of the next group begins at or beyond that point. Keeping these first intervals attains the bound, and the method subtracts their count from the number of intervals. `EarlierFinish` also checks the local exchange rule.
 
@@ -513,7 +513,7 @@ The prover checks that the public method copies column one, sorts the rows by th
 
 The closed intervals [1, 2] and [2, 3] share a shot at 2. Move a shot hitting the earliest ending balloon to that endpoint. Any balloon it already hit starts no later than the old position and ends no earlier than the chosen endpoint. Tests try all subsets of right endpoints.
 
-`MinimumShots` checks a group number and shot position at an arbitrary index in the sorted scan. Group numbers start at one, stay the same or increase by one. Every balloon contains its group’s shot, including both endpoints. The last group number is the reported count.
+`MinimumShots` checks a group number and shot position at an arbitrary index in the sorted scan. The scan cannot read that index when choosing shots or writing either array. Group numbers start at one, stay the same or increase by one. Every balloon contains its group’s shot, including both endpoints. The last group number is the reported count.
 
 The first balloon of each group ends at the shot. Each later group starts strictly beyond the preceding shot, so those first balloons are pairwise disjoint. Every solution needs at least that many shots. `RightmostShot` also checks the local exchange rule.
 

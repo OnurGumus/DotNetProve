@@ -116,10 +116,25 @@ sealed partial class Proof
         }
     }
 
-    Dictionary<int, Loop> ReadLoops(Frame f)
+    Dictionary<int, Loop> ReadLoops(Frame f, int observation = -1)
     {
         var m = f.Method.M;
         var ins = Instructions(f, annotated: true) ?? throw new Unsupported("unrecognized control flow");
+        // A certificate must describe one execution for every observed
+        // index. Remove reads only as we validate their enclosing invariant.
+        static Unsupported BadObservation(int pc) => new(
+            $"unsupported projection traversal at IL_{pc:x4}: the observation index is only allowed in loop invariants");
+        HashSet<int>? observations = null;
+        if (observation >= 0)
+        {
+            observations = [];
+            foreach (var x in ins)
+            {
+                if (x.Argument == observation) observations.Add(x.Pc);
+                if (x.Operand == observation && x.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s or ILOpCode.Starg or ILOpCode.Starg_s)
+                    throw BadObservation(x.Pc);
+            }
+        }
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();
@@ -201,7 +216,11 @@ sealed partial class Proof
                     {
                         if (ins.Any(y => ControlFlow.CrossesAnnotation(y.Pc, y.Target, part, x.Pc)))
                             throw new Unsupported("a branch across loop annotations");
-                        if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
+                        if (x.Call == LoopInvariant)
+                        {
+                            loop.Invariants.Add(x.Pc, x.End);
+                            observations?.RemoveWhere(pc => part <= pc && pc < x.Pc);
+                        }
                         if (x.Call == Modifies)
                         {
                             if (loop.Invariants.Count == 0)
@@ -251,6 +270,8 @@ sealed partial class Proof
                     throw new Unsupported("a loop modifying captured variables");
             }
         }
+        if (observations is { Count: > 0 })
+            throw BadObservation(observations.Min());
         return roots;
     }
 

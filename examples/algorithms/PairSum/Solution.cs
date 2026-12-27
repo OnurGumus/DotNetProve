@@ -33,6 +33,7 @@ public class Solution
         {
 #if PROOF
             Prove.Invariant(Contract.ForAll(0, i, j => sums[j] == (long)values[j] + values[values.Length - 1 - j]));
+            Prove.Modifies(sums, 0, sums.Length);
 #endif
             sums[i] = values[i] + values[values.Length - 1 - i];
         }

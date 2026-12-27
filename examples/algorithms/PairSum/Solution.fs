@@ -20,6 +20,7 @@ type Solution() =
         while i < sums.Length do
 #if PROOF
             Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> int64 sums[j] = int64 values[j] + int64 values[values.Length - 1 - j]))
+            Prove.Modifies(sums, 0, sums.Length)
 #endif
             sums[i] <- values[i] + values[values.Length - 1 - i]
             i <- i + 1

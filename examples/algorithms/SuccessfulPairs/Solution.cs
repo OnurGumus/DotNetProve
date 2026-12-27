@@ -48,6 +48,7 @@ public class Solution
                 (long)potions[potions.Length - result[j] - 1] * spells[j] < success);
             Prove.Invariant(i <= j || result[j] == 0 ||
                 (long)potions[potions.Length - result[j]] * spells[j] >= success);
+            Prove.Modifies(result, 0, result.Length);
             Prove.Decreases(spells.Length - i);
 #endif
             result[i] = Count(potions, spells[i], success);

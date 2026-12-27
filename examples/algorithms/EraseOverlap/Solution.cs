@@ -43,6 +43,8 @@ public class Solution
                 (groups[j] == groups[j - 1] && points[j] == points[j - 1]) ||
                 ((long)groups[j] == (long)groups[j - 1] + 1 &&
                     starts[j] >= points[j - 1] && points[j] == ends[j]));
+            Prove.Modifies(points, 0, points.Length);
+            Prove.Modifies(groups, 0, groups.Length);
             Prove.Decreases(starts.Length - i);
 #endif
             if (Compatible(starts[i], end))

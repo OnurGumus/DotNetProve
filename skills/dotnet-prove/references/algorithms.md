@@ -342,6 +342,9 @@ interval columns. Keep the actual wrapper call in the adapter. Preserve
 method boundaries in optimized F# with `MethodImplOptions.NoInlining`.
 State the domain of the prepared arrays, justify each assumption from the
 original inputs and report the framework sorting contract where used.
+Copies have their own storage. Frame the writable buffers of a loop with
+`Prove.Modifies`. Keep the observed index in the calculation's read-only
+`Prove.Invariant` expressions so every position sees the same certificate.
 A skip leaves the connection to the public method open.
 
 ## Linked lists

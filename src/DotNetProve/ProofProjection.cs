@@ -8,7 +8,7 @@ sealed partial class Proof
     // A projection method describes inputs by the arrays the wrapper
     // should prepare. First verify that transformation, including the
     // actual consumer and argument order. The ordinary interpreter then
-    // runs that consumer on the same symbolic arrays used in the spec.
+    // runs the consumer on independent copies of the projected values.
     Callee ProjectionConsumer(Callee adapter, Val[] args, State st, Frame caller, int pc)
     {
         var method = adapter.RequireDefinition();
@@ -60,6 +60,19 @@ sealed partial class Proof
             return span.Length;
         }
 
+        // Share the immutable memory function at the copy point, never
+        // the region. Later writes and reference comparisons must see
+        // the wrapper's allocation even for two identical spec arguments.
+        void Copy(int i, bool shareEmpty)
+        {
+            var source = args[i].Span!;
+            if (source.Start.K != 0) throw Bad();
+            var copy = NewArray(st, "Int32", source.Length, caller.Method, pc, shareEmpty);
+            var contents = st.Mem.TryGetValue(source.Mem, out var mem) ? mem : Initial(source.Mem);
+            st.Mem = st.Mem.SetItem(copy.Span!.Mem, contents);
+            args[i] = copy;
+        }
+
         var publicArgs = target.Sig.ParameterTypes;
         if (parameters is ["Int32[]"] or ["Int32[]", "Int32[]"])
         {
@@ -76,6 +89,7 @@ sealed partial class Proof
                 Marker(tree ? "Prove::TreeWithLeaves(Int32[],String,String,String)!!0`1"
                             : "Prove::ChainWithValues(Int32[],String,String)!!0`1", node);
                 reader.ReadSnapshot(i + 1, node, first, right, field);
+                Copy(i, shareEmpty: true);
             }
         }
         else if (parameters is ["Int32[]", "Int32[]", "Int64", "Int32"] &&
@@ -84,6 +98,7 @@ sealed partial class Proof
             Length(0); Length(1);
             Input(0); Input(1); Input(3); Marker("Prove::BeforeSort(Int32[],Int32)Int32[]"); Input(2);
             reader.ReadSortedCopy();
+            Copy(1, shareEmpty: false);
         }
         else if (parameters is ["Int32[]", "Int32[]", "Int32[]", "Int32[]", "Int32"] &&
                  publicArgs is ["Int32[][]"])
@@ -91,7 +106,9 @@ sealed partial class Proof
             Oblige(st, _s.Compare("=", Length(0), Length(1)), "unequal projection columns", caller.Method, pc);
             Input(0); Input(1); Input(2); Input(3); Input(4);
             Marker("Prove::RowsByEnd(Int32[],Int32[],Int32[],Int32[],Int32)Int32[][]");
-            reader.ReadRowsByEnd();
+            var columns = reader.ReadRowsByEnd();
+            Copy(0, columns.StartsMayShareEmpty);
+            Copy(1, columns.EndsMayShareEmpty);
         }
         else throw Bad();
         if (pos != code.Count - 2) throw Bad();
@@ -137,15 +154,16 @@ sealed partial class Proof
             Arg(1); Load(sorted); Arg(3); Observation(0, "Int32");
         }
 
-        public void ReadRowsByEnd()
+        public (bool StartsMayShareEmpty, bool EndsMayShareEmpty) ReadRowsByEnd()
         {
             // For sort permutation p, keys[i] becomes row[p(i)][1]
             // and the row at i becomes row[p(i)]. Reading column zero
             // afterwards preserves the pair, even for equal keys.
-            int Column(int column)
+            int Column(int column, out bool shareEmpty)
             {
                 Input(); ArrayLength();
-                if (Here.Code == Newarr)
+                shareEmpty = Here.Code != Newarr;
+                if (!shareEmpty)
                 {
                     if (Module.TypeName(MetadataTokens.EntityHandle(Take().Operand)) != "System.Int32")
                         throw Bad("expected an integer column");
@@ -162,11 +180,12 @@ sealed partial class Proof
                 Advance(i); Target(test); Load(i); Input(); ArrayLength(); Back(loop, Blt, Blt_s);
                 return buffer;
             }
-            int ends = Column(1);
+            int ends = Column(1, out bool sharedEnds);
             Load(ends); Input(); Sort("(!!0[],!!1[])Void`2", "Int32", "Int32[]");
-            int starts = Column(0);
+            int starts = Column(0, out bool sharedStarts);
             Load(starts); Load(ends);
             Observation(0, "Int32[]"); Observation(1, "Int32[]"); Observation(2, "Int32");
+            return (sharedStarts, sharedEnds);
         }
 
         public Callee ReadConsumer(ImmutableArray<string> parameters, string result)
@@ -178,6 +197,14 @@ sealed partial class Proof
                 Module.HasAttribute(body.H, "ProofProjectionAttribute"))
                 throw Bad("expected a static array consumer with the projection signature");
             EndBody();
+            if (parameters[^1] == "Int32")
+            {
+                if (proof.Contracts(body).Has) throw Bad("expected an inline projection consumer");
+                // Reuse the loop reader's checks for read-only expressions,
+                // single entry and no branches across annotation boundaries.
+                var f = proof.CreateFrame(body, [], ImmutableDictionary<int, string>.Empty);
+                proof.ReadLoops(f, parameters.Length - 1);
+            }
             return consumer;
         }
     }

@@ -17,6 +17,10 @@ cases = [
     ('WrongLetter', 'LetterCombinations', 'AllSpellings', "digit > '7'", "digit >= '7'", 'refuted'),
     ('LostBranch', 'LetterCombinations', 'AllSpellings', '4 : 3', '3 : 3', 'refuted'),
     ('LostOne', 'CombinationSum', 'AllSubsets', 'result, 1, k, n', 'result, 2, k, n', 'refuted'),
+    ('ReachablePrefix', 'CombinationSum', 'AllSubsets', 'first <= sum;',
+     'first <= sum && (left != 1 || first != 1);', 'proved'),
+    ('BeyondNine', 'CombinationSum', 'AllSubsets', 'first <= sum;',
+     'first <= sum || (first == 10 && left == 1 && sum == 9);', 'skipped'),
     ('EarlyStop', 'CombinationSum', 'AllSubsets', 'first <= sum', 'first < sum', 'refuted'),
     ('EmptyWords', 'LetterCombinations', 'AllSpellings', 'digits.Length != 0', 'digits.Length == 0', 'skipped'),
     ('SameSlot', 'LetterCombinations', 'AllSpellings', 'index + 1', 'index + 0', 'skipped'),
@@ -32,6 +36,15 @@ cases = [
     ('LeafCaller', 'LeafSimilar', 'LeafOrder'),
     ('LostMaximum', 'PairSum', 'TwinMaximum', 'Maximum(Snapshot(head));',
      'Wrong(Snapshot(head)); static int Wrong(int[] values) => 0;', 'refuted'),
+    ('SharedSource', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
+     'Wrong(Leaves(root1), Leaves(root2)); static bool Wrong(int[] a, int[] b) => a == b;', 'refuted'),
+    ('SeparateCopies', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
+     'Check(Leaves(root1), Leaves(root2)); static bool Check(int[] a, int[] b) => a != b;', 'proved'),
+    ('EmptyCopies', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
+     'Check(Leaves(root1), Leaves(root2)); static bool Check(int[] a, int[] b) => a != b;', 'skipped'),
+    ('CopyWrite', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
+     '''Check(Leaves(root1), Leaves(root2));
+    static bool Check(int[] a, int[] b) { int x = b[0]; a[0] = ~x; return b[0] == x; }''', 'proved'),
     ('WrongComparator', 'LeafSimilar', 'LeafOrder', 'Same(Leaves(root1), Leaves(root2));',
      'Wrong(Leaves(root1), Leaves(root2)); static bool Wrong(int[] a, int[] b) => true;', 'refuted'),
     ('EmptyChain', 'PairSum', 'TwinMaximum', 'Maximum(Snapshot(head))', 'Maximum(Snapshot(null))', 'skipped'),
@@ -44,6 +57,9 @@ cases = [
     ('WrongThreshold', 'SuccessfulPairs', 'EveryBoundary', 'CountAll(spells, sorted, success', 'CountAll(spells, sorted, 1L', 'skipped'),
     ('WrongColumn', 'EraseOverlap', 'FewestRemovals', 'ranges[i][1]', 'ranges[i][0]', 'skipped'),
     ('Unpaired', 'MinimumArrows', 'MinimumShots', 'Array.Sort(ends, ranges)', 'Array.Sort(ends)', 'skipped'),
+    ('TailoredCertificate', 'MinimumArrows', 'MinimumShots'),
+    ('IndexInResult', 'SuccessfulPairs', 'EveryBoundary', 'Count(potions, spells[i], success)',
+     'Count(potions, spells[j], success)', 'skipped'),
     ('WrongSlot', 'MinimumArrows', 'MinimumShots', 'Observation<int[]>(1)', 'Observation<int[]>(0)', 'skipped'),
     ('ReversedColumns', 'MinimumArrows', 'MinimumShots', 'Scan(starts, ends', 'Scan(ends, starts', 'skipped'),
     ('Score', 'MaxScore', 'BestSelection'),
@@ -134,6 +150,41 @@ with tempfile.TemporaryDirectory() as tmp:
             if text.count(old) != 1:
                 sys.exit(f'Expected one occurrence of {old!r} in {project}')
             text = text.replace(old, new)
+        if name in ('SharedSource', 'SeparateCopies', 'EmptyCopies', 'CopyWrite'):
+            # Both tree descriptions use the same array. A nonempty
+            # List.ToArray call must still create its own storage.
+            length = 0 if name == 'EmptyCopies' else 1
+            text = text[:text.index('    static bool LeafOrder(')] + f"""    static bool LeafOrder(int[] a)
+    {{
+        Prove.Assume(a.Length == {length});
+        return FromTrees(a, a);
+    }}
+}}
+#endif
+"""
+        if name == 'TailoredCertificate':
+            # Count only the first two intervals and fabricate a different
+            # adjacent pair for each j. Three disjoint rows need three shots.
+            start = text.index('        int end = ends[0], count = 1;')
+            text = text[:start] + """        int n = starts.Length;
+        int count = n > 1 && starts[1] > ends[0] ? 2 : 1;
+        points[0] = ends[0];
+        groups[0] = 1;
+        groups[n - 1] = count;
+        if (j == 1)
+        {
+            points[1] = count == 1 ? ends[0] : ends[1];
+            groups[1] = count;
+        }
+        if (j > 1)
+        {
+            points[j - 1] = ends[j];
+            points[j] = ends[j];
+            groups[j - 1] = count;
+            groups[j] = count;
+        }
+""" + text[text.index('        return count;', start):]
+            verdict = 'skipped'
         # A single pair suffices to refute a constant zero consumer.
         # Keep the unmodified ChainCaller check on the full domain.
         if name == 'LostMaximum':
@@ -153,6 +204,12 @@ with tempfile.TemporaryDirectory() as tmp:
 report = json.loads(result.stdout)
 for check in report['checks']:
     verdict = expected.pop((check['method'], check['width']))
+    if check['method'] in ('TailoredCertificate', 'IndexInResult') and 'observation index' not in check['message']:
+        sys.exit(check)
+    if check['method'] == 'BeyondNine' and 'beyond digit nine' not in check['message']:
+        sys.exit(check)
+    if check['method'] == 'EmptyCopies' and 'possibly shared empty' not in check['message']:
+        sys.exit(check)
     if check['status'] != verdict or check['expectedFailure'] or check['diagnostics']:
         sys.exit(check)
 if expected or report.get('error') or result.returncode != 1:

@@ -344,8 +344,11 @@ example the spec bounds the length and each value, calls `FromChain(values)`
 and checks that the result bounds all reflected sums and equals one of them.
 The prover reads the compiled adapter and public method, checks that the
 snapshot emits each node value in order, then interprets the actual static
-calculation on the symbolic array. Returning a different calculation
-changes what the prover checks.
+calculation on the copy. Each nonempty snapshot has separate storage,
+even if two tree descriptions use the same array. Reference comparisons
+can remain unresolved when an empty array might be shared. In a loop
+that writes results, declare the writable buffers with `Prove.Modifies`
+so the proof can retain the contents of the copies.
 
 The supported forms all use a fresh stateless receiver in the spec assembly.
 The wrapper must return the static calculation directly.
@@ -370,7 +373,10 @@ index or record a certificate. In the proof build only, append
 [Successful Pairs](../../examples/algorithms/SuccessfulPairs/Solution.cs).
 For [intervals](../../examples/algorithms/MinimumArrows/Solution.cs), slots
 0 and 1 are integer arrays for points and groups, and slot 2 is the index.
-The reader checks the slot order and types. These markers throw at runtime.
+The reader checks the slot order and types. The calculation may read the
+observed index only in `Prove.Invariant`. Using it to choose a branch or
+a certificate entry would let each index see a different run. The reader
+skips such projections. These markers throw at runtime.
 Keep them out of Release and keep the public signature unchanged.
 
 Use optimized builds with `PROOF` and `CONTRACTS_FULL`. In F#, preserve the

@@ -3849,9 +3849,11 @@ sealed partial class Proof
 
     // Array.zeroCreate can return a cached empty array. The same region
     // still denotes itself, but two ids needn't denote different arrays.
-    void CheckEmptyIdentity(int[] xs, int[] ys)
+    void CheckEmptyIdentity(State st, int[] xs, int[] ys)
     {
-        if (xs.Any(x => ys.Any(y => x != y && (_regions[x].SharedEmpty || _regions[y].SharedEmpty))))
+        bool MayShare(int i) => _regions[i] is { SharedEmpty: true, ArrayLen: { } n } &&
+            Feasible(_s.And(st.Path, _s.Compare("=", n, Smt.Const(0, 32))));
+        if (xs.Any(x => ys.Any(y => x != y && (MayShare(x) || MayShare(y)))))
             throw new Unsupported("a possibly shared empty array compared by reference");
     }
 
@@ -10361,7 +10363,7 @@ sealed partial class Proof
                     : v.Obj is { Type: null } && ObjectRegions(v).Any(r => _regions[r].ArrayOf is not null) ? null : "object";
                 if (!a.IsNullLiteral && !b.IsNullLiteral && RefKind(a) is var ka && RefKind(b) is var kb && (ka is null || kb is null || ka != kb))
                     throw new Unsupported($"comparing an array with a reference of type {DeclaredType(ka == "array" ? b : a) ?? "not known"}");
-                CheckEmptyIdentity(ObjectRegions(a), ObjectRegions(b));
+                CheckEmptyIdentity(st, ObjectRegions(a), ObjectRegions(b));
                 if (_arraysApart && ObjectRegions(a).Any(ra => _inputArrays.Contains(ra) && ObjectRegions(b).Any(rb => rb != ra && _inputArrays.Contains(rb))))
                     throw new Unsupported("comparing two array arguments by reference, in a spec with more than 4 that may be one array: mark it [SeparateInputs] if callers never pass one twice");
                 if (op != "=")
@@ -10655,7 +10657,7 @@ sealed partial class Proof
                         for (int j = i + 1; j < arrays.Count; j++)
                         {
                             int[] ri = ObjectRegions(arrays[i]), rj = ObjectRegions(arrays[j]);
-                            CheckEmptyIdentity(ri, rj);
+                            CheckEmptyIdentity(st, ri, rj);
                             if (_arraysApart && ri.Any(x => _inputArrays.Contains(x) && rj.Any(y => y != x && _inputArrays.Contains(y))))
                                 throw new Unsupported($"two array arguments, that may be one array, passed to {Short(callee.Def.Key)}, which is [SeparateInputs]: mark the spec [SeparateInputs] too");
                             Val? ia = ObjectId(arrays[i]), ib = ObjectId(arrays[j]);
@@ -14014,6 +14016,7 @@ sealed partial class Proof
                 // for induction. Its failure alone is not a program failure.
                 if (o.What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
                     scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
+                    o.What.StartsWith("backtracking induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("graph induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("collision induction: ", StringComparison.Ordinal) ||

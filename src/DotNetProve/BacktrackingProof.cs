@@ -23,7 +23,7 @@ sealed partial class Proof
         Val Inc(Val a) => Plus(a, One);
         Val Dec(Val a) => Minus(a, One);
         void Check(Cond path, Cond property, string why) =>
-            proof.Oblige(state.Fork(plan.Loop, path), property, "backtracking induction: " + why, plan.Worker, plan.Loop);
+            proof.Oblige(state.Fork(plan.Loop, path), property, "backtracking: " + why, plan.Worker, plan.Loop);
 
         Val Scalar(MethodRef method, Cond path, params Val[] args)
         {
@@ -99,55 +99,58 @@ sealed partial class Proof
             proof._bodyPaths.Add(input);
             if (plan.First is < 1 or > 10) throw new Unsupported("initial digit outside the scan domain");
 
-            var first = V("first");
-            var left = V("left");
-            var sum = V("sum");
-            var visit = And(input, And(In(first, One, W(10)), And(In(left, Zero, k), In(sum, Zero, n))));
-            var step = And(visit, Lt(Zero, left));
-            var d = V("digit");
-            var scan = And(step, In(d, first, W(10)));
-            var take = s.NonZero(Scalar(plan.Guard, scan, d, left, sum));
-            var next = Inc(d);
-            var remaining = Minus(sum, d);
-            var slot = Minus(k, left);
-            var child = And(scan, take);
-            Check(child, And(In(d, first, W(9)), And(In(next, Inc(first), W(10)),
-                And(In(Dec(left), Zero, Dec(k)), In(remaining, Zero, sum)))), "unsafe choice or remaining budget");
-            Check(child, And(In(slot, Zero, Dec(k)), Eq(Minus(k, Dec(left)), Inc(slot))),
-                "child overwrites the prefix");
-            Check(child, Eq(Plus(remaining, d), sum), "lost digit in the sum");
-
-            // Arbitrary subset of 1..9. Split at the smallest member.
-            // Membership is independent for each digit. No branch can
-            // produce a smaller member later because it recurs from d+1.
-            Val count = Zero, total = Zero, least = W(10), second = W(10);
-            var containsDigit = Cond.False;
-            for (int j = 9; j >= 1; j--)
+            // A path through the recursive scan is a sequence of decisions:
+            // enter the child for d, or resume the caller at d+1. Both
+            // advance exactly one digit. Use independent bits for all nine
+            // decisions so every possible prefix is checked, including
+            // prefixes of unsuccessful searches.
+            var member = new Cond[10];
+            Val count = Zero, total = Zero;
+            for (int digit = 1; digit <= 9; digit++)
             {
-                var has = s.NonZero(V("member_" + j));
-                containsDigit = s.Or(containsDigit, And(has, Eq(d, W(j))));
-                second = s.Ite(has, least, second);
-                least = s.Ite(has, W(j), least);
-                count = Plus(count, s.FromCond(has));
-                total = Plus(total, s.Ite(has, W(j), Zero));
+                member[digit] = s.NonZero(V("member_" + digit));
+                count = Plus(count, s.FromCond(member[digit]));
+                total = Plus(total, s.Ite(member[digit], W(digit), Zero));
             }
-            Check(And(input, And(Eq(count, k), Eq(total, n))), Le(W(plan.First), least),
-                "the first candidate skips a required subset");
-            var matches = And(Le(first, least), And(Eq(left, count), Eq(sum, total)));
-            Check(And(visit, Eq(left, Zero)), Same(matches, And(Eq(count, Zero), Eq(sum, Zero))),
-                "invalid empty suffix");
-            // Every guard up to and including the required digit must
-            // succeed. The loop visits each such digit exactly once.
-            Check(And(scan, And(matches, Le(d, least))), take, "pruning loses a feasible subset");
-            // Remove d from the requested set. If d was a later member,
-            // its smaller predecessor is still needed and cannot be
-            // selected by this child. This proves both directions of
-            // the recurrence, including disjointness between siblings.
-            var tailFirst = s.Ite(Eq(d, least), second, least);
-            var fromChild = And(containsDigit, And(Le(next, tailFirst),
-                And(Eq(Dec(count), Dec(left)), Eq(Minus(total, d), remaining))));
-            Check(child, Same(fromChild, And(matches, Eq(d, least))),
-                "a child produces a wrong subset or misses its unique suffix");
+            var required = And(input, And(Eq(count, k), Eq(total, n)));
+            var path = input;
+            Val left = k, sum = n, used = Zero, emittedSum = Zero;
+            for (int digit = 1; digit <= 9; digit++)
+            {
+                var d = W(digit);
+                var choose = member[digit];
+                if (digit < plan.First)
+                {
+                    Check(required, s.Not(choose), "the first candidate skips a required subset");
+                    continue;
+                }
+
+                // The base case emits exactly the selected prefix when
+                // both budgets are exhausted. No guard runs at a leaf.
+                var scan = And(path, Lt(Zero, left));
+                var take = s.NonZero(Scalar(plan.Guard, scan, d, left, sum));
+                Check(And(scan, required), take, "pruning loses a feasible subset");
+                path = And(scan, take);
+                var child = And(path, choose);
+                Check(child, And(Eq(Minus(k, left), used), In(used, Zero, Dec(k))),
+                    "child overwrites the prefix");
+                left = s.Ite(choose, Dec(left), left);
+                sum = s.Ite(choose, Minus(sum, d), sum);
+                used = Plus(used, s.FromCond(choose));
+                emittedSum = Plus(emittedSum, s.Ite(choose, d, Zero));
+                Check(And(child, Eq(left, Zero)), And(Eq(used, k), Same(Eq(sum, Zero), Eq(emittedSum, n))),
+                    "invalid completed subset");
+            }
+
+            // A still active loop must stop at 10. Each increasing row
+            // has exactly one path up to its last choice. Suffix bits
+            // after the base case do not represent further calls.
+            var last = And(path, Lt(Zero, left));
+            var outside = s.NonZero(Scalar(plan.Guard, last, W(10), left, sum));
+            // Stepping outside the model can just explore a dead branch.
+            // It is not itself evidence that a wrong row was returned.
+            proof.Oblige(state.Fork(plan.Loop, last), s.Not(outside),
+                "backtracking induction: scan continues beyond digit nine", plan.Worker, plan.Loop);
         }
     }
 }

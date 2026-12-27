@@ -322,6 +322,10 @@ The reader checks optimized code for a fresh stateless receiver, a new
 result list, a shared buffer and a static recursive helper. The helper
 writes the next slot, visits its child and advances the choice by one.
 The checker interprets the scalar mapping and pruning helpers symbolically.
+For digit subsets it follows the choices to take or skip each digit from
+the initial call. It checks the guard only along reachable paths and
+requires every active scan to stop by 10. A scan that continues beyond
+nine falls outside this proof rule.
 At a leaf it recognizes the string constructor that copies a character
 array or `AsSpan().ToArray()` over the full integer array. Assume sufficient
 stack and allocation space and the usual framework copy and list semantics.

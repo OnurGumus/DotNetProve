@@ -38,6 +38,7 @@ type Solution() =
                 int64 potions[potions.Length - result[j] - 1] * int64 spells[j] < success)
             Prove.Invariant(i <= j || result[j] = 0 ||
                 int64 potions[potions.Length - result[j]] * int64 spells[j] >= success)
+            Prove.Modifies(result, 0, result.Length)
             Prove.Decreases(int64 (spells.Length - i))
 #endif
             result[i] <- Solution.Count(potions, spells[i], success)

@@ -32,6 +32,8 @@ type Solution() =
                 (groups[j] = groups[j - 1] && points[j] = points[j - 1]) ||
                 (int64 groups[j] = int64 groups[j - 1] + 1L &&
                     starts[j] > points[j - 1] && points[j] = ends[j]))
+            Prove.Modifies(points, 0, points.Length)
+            Prove.Modifies(groups, 0, groups.Length)
             Prove.Decreases(int64 (starts.Length - i))
 #endif
             if Solution.Misses(starts[i], finish) then
