@@ -72,7 +72,7 @@ sealed partial class Proof
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
             ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args) ?? CounterLoops(f)
             ?? RollingRows(f, args) ?? MonotoneSums(f, args) ?? SearchIntervals(f, args)
-            ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
+            ?? SuffixSearches(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary

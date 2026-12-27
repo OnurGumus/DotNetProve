@@ -140,6 +140,13 @@ arbitrary output position in the spec. Check both neighbors of the
 returned cut, or recover it by subtracting the stored suffix length
 from the searched array length.
 
+For the [first later match](https://onurgumus.github.io/DotNetProve/topics/loops.html#finding-the-first-later-match),
+choose a start and a second arbitrary index in the spec. Put the second
+index last. Check that a positive distance reaches a match in bounds and
+the second index cannot be a match before it. When the distance is zero,
+rule out a match at every later index. Keep both indices out of the
+solution's public signature.
+
 For a [search using a running total](https://onurgumus.github.io/DotNetProve/topics/loops.html#searching-with-a-running-total),
 try a separate spec with an arbitrary candidate and a 64-bit prefix
 table at that candidate. Include the initial zero, define each increment

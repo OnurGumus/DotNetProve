@@ -941,3 +941,38 @@ static class VolumeDiscount
         return Discount(new[] { 12, 16 }, 22) > 3;
     }
 }
+
+static class PriceDrops
+{
+    static int Delay(int[] prices, int start)
+    {
+        int next = start + 1;
+        while (next < prices.Length && prices[next] >= prices[start])
+            next++;
+        return next == prices.Length ? 0 : next - start;
+    }
+
+    static int[] Delays(int[] prices)
+    {
+        var result = new int[prices.Length];
+        for (int i = prices.Length - 1; i >= 0; i--)
+            result[i] = Delay(prices, i);
+        return result;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstLowerPrice(int[] prices, int i, int j)
+    {
+        Prove.Assume(prices != null && 0 <= i && i < prices.Length && 0 <= j && j < prices.Length);
+        int d = Delays(prices)[i];
+        return 0 <= d && d < prices.Length - i &&
+            (d == 0 || prices[i + d] < prices[i]) &&
+            (j <= i || d != 0 && i + d <= j || prices[j] >= prices[i]);
+    }
+
+    [ProveFails("returns false")]
+    static bool EqualPriceIsLower()
+    {
+        return Delays(new[] { 5, 5 })[0] == 1;
+    }
+}

@@ -507,13 +507,13 @@ The public wrapper sorts by end and copies the two columns into separate arrays.
 
 ### Daily Temperatures
 
-[739](https://leetcode.com/problems/daily-temperatures/) · **Open** (`FirstWarmer`) · [C# solution](../../examples/algorithms/DailyTemperatures/Solution.cs) · [C# proof](../../examples/algorithms/DailyTemperatures/Proof.cs) · [F# solution](../../examples/algorithms/DailyTemperatures/Solution.fs) · [F# proof](../../examples/algorithms/DailyTemperatures/Proof.fs) · [Tests](../../examples/algorithms/DailyTemperatures/Program.cs)
+[739](https://leetcode.com/problems/daily-temperatures/) · **Proved** · [C# solution](../../examples/algorithms/DailyTemperatures/Solution.cs) · [C# proof](../../examples/algorithms/DailyTemperatures/Proof.cs) · [F# solution](../../examples/algorithms/DailyTemperatures/Solution.fs) · [F# proof](../../examples/algorithms/DailyTemperatures/Proof.fs) · [Tests](../../examples/algorithms/DailyTemperatures/Program.cs)
 
 For [70, 69, 69, 72], a jump from either 69 lands on 72. If today is at least as warm as a later day, every position its jump bypasses is also too cold for today. The invariant follows one arbitrary challenger through the entire backwards scan. A zero answer must rule out every later day.
 
-The solution receives only the temperature array. The spec picks an arbitrary day `k`. For example, when day 0 jumps from day 1 to day 3, choosing `k = 2` asks whether the skipped day could have been warmer. The verifier still needs to establish this for every jump.
+The solution receives only the temperature array. The spec picks an arbitrary day `k`. For example, when day 0 jumps from day 1 to day 3, choosing `k = 2` asks whether the skipped day could have been warmer. The verifier checks this for every jump, including a jump to the end when the later day has no warmer successor.
 
-**Claim in `FirstWarmer`** — The output length matches the input. Each positive wait reaches a warmer day without passing an earlier warmer one. Each zero excludes all warmer successors.
+**Checked by `FirstWarmer`** — The output length matches the input. Each positive wait reaches a warmer day without passing an earlier warmer one. Each zero excludes all warmer successors.
 
 ### Online Stock Span
 

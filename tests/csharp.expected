@@ -882,6 +882,8 @@ ok   RetainedEntry (nint 64): proved
 ok   ReusedSlot (nint 64): fails, as it must: returns false at UndoLog::ReusedSlot
 ok   MinimumDiscount (nint 64): proved
 ok   RejectExactSpend (nint 64): fails, as it must: returns false at VolumeDiscount::RejectExactSpend
+ok   FirstLowerPrice (nint 64): proved
+ok   EqualPriceIsLower (nint 64): fails, as it must: returns false at PriceDrops::EqualPriceIsLower
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory

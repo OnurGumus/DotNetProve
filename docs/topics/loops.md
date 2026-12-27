@@ -1566,6 +1566,23 @@ See [the two-array example](../../tests/csharp/Loops.cs) and
 [Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
 The latter still uses a written argument about sorting a copy.
 
+## Finding the first later match
+
+Suppose a shop records prices of 8, 8, 6 and 5. The first price drops
+after two days. Checking only that the reported price is lower would
+also accept three days. The [price example](../../tests/csharp/Loops.cs)
+uses two arbitrary indices in the spec. One chooses the starting day.
+The other can challenge the result with any earlier day.
+
+For a backward loop filling an array of distances, the verifier can try
+the comparison in a forward helper's loop guard at each skipped position.
+It checks that a positive distance reaches the first match and that a
+zero rules out all later matches. The helper can advance one step or
+jump using previous answers, as in
+[Daily Temperatures](../leetcode/proof-steps.md#daily-temperatures).
+Every advance must preserve the comparison at the challenger's position
+if it was skipped. Neither index needs to be passed to the solution.
+
 ## Searching with a running total
 
 Suppose two items cost 12 and 16. How much must you discount each item
