@@ -318,6 +318,11 @@ type Prove =
     static member ComponentCount(graph: int[][]) : int =
         raise (NotSupportedException("Proof marker for ComponentCount"))
 
+    /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PostOrder<'T when 'T : not struct>(root: 'T) : seq<'T> =
+        raise (NotSupportedException("Proof marker for postorder traversal"))
+
     /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member TreeValues<'T when 'T : not struct>(root: 'T, key: string, order: TreeOrder) : int[] =

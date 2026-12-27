@@ -24,6 +24,10 @@ ok   BothGroups (nint 32): proved
 ok   BothGroups (nint 64): proved
 ok   WrongGroupOrder (nint 32): fails, as it must: chain of length 2: wrong node identity or order at ChainPartitions::Group IL_004e
 ok   WrongGroupOrder (nint 64): fails, as it must: chain of length 2: wrong node identity or order at ChainPartitions::Group IL_004e
+ok   FirstMarked (nint 32): proved
+ok   FirstMarked (nint 64): proved
+ok   ReversedChildren (nint 32): fails, as it must: preorder [x,p,_,_,q,_,_]: wrong first matching node at PostorderQueries::Scan IL_0023
+ok   ReversedChildren (nint 64): fails, as it must: preorder [x,p,_,_,q,_,_]: wrong first matching node at PostorderQueries::Scan IL_0023
 ok   PreservesTraversal (nint 32): proved
 ok   PreservesTraversal (nint 64): proved
 ok   MissingSibling (nint 32): fails, as it must: preorder [x,x,_,_,x,_,_]: wrong node identity or preorder at TraversalChecks::LoseSibling IL_0044

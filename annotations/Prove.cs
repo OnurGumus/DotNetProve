@@ -330,6 +330,10 @@ static class Prove
     public static int ComponentCount(int[][] graph) =>
         throw new NotSupportedException("Proof marker for ComponentCount");
 
+    /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
+    public static System.Collections.Generic.IEnumerable<T> PostOrder<T>(T? root) where T : class =>
+        throw new NotSupportedException("Proof marker for postorder traversal");
+
     /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
     public static int[] TreeValues<T>(T? root, string key, TreeOrder order) where T : class =>
         throw new NotSupportedException("Proof marker for tree values");

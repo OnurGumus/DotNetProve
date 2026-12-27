@@ -120,9 +120,9 @@ walkthrough for the part of the problem they cover.
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Lowest Common Ancestor](proof-steps.md#lowest-common-ancestor-of-a-binary-tree)
-  checks how a node combines the two child masks. The walkthrough explains
-  why the stack supplies the right masks before the parent uses them.
+  the whole algorithm. For example, [Dota2 Senate](proof-steps.md#dota2-senate)
+  checks turn arithmetic and ordering. The walkthrough explains why
+  banning the earliest opponent is optimal.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

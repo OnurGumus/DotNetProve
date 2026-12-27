@@ -106,16 +106,30 @@ sealed partial class Proof
         // both captured fields. The predicate itself runs on arbitrary items.
         Filter ReadFilter()
         {
-            if (code is not [.., { Code: Ldftn } fn, { Code: Newobj } create, { Code: ILOpCode.Call } count, { Code: Ret }] ||
-                ResolveWork(count) is not { ReferencedAssembly: "System.Linq", HasThis: false, MethodArgs: ["Int64"],
-                    Key: Linq + "Count(" + LinqSource + ",System.Func`2<!!0,Boolean>)Int32`1" } ||
-                ResolveWork(fn) is not { HasThis: true, Def: { } body, Sig.ParameterTypes: ["Int64"],
-                    Sig.ReturnType: "Boolean" } lambda || body.M != method.M || !proof.FoldMethod(lambda)) throw Bad(0);
-            Framework(create, "System.Func`2::.ctor(Object,IntPtr)Void", "Int64", "Boolean");
+            return ReadPairFilter("Int64", "Int64", "Int32",
+                Linq + "Count(" + LinqSource + ",System.Func`2<!!0,Boolean>)Int32`1");
+        }
+
+        Filter ReadPairFilter(string element, string first, string second, string operation, bool postorder = false)
+        {
+            if (code is not [.., { Code: Ldftn } fn, { Code: Newobj } create, { Code: ILOpCode.Call } call, { Code: Ret }] ||
+                !LinqOn(ResolveWork(call), operation, element) ||
+                ResolveWork(fn) is not { HasThis: true, Def: { } body, Sig.ParameterTypes: [var arg],
+                    Sig.ReturnType: "Boolean" } lambda || arg != element || body.M != method.M ||
+                !proof.FoldMethod(lambda)) throw Bad(0);
+            Framework(create, "System.Func`2::.ctor(Object,IntPtr)Void", element, "Boolean");
+            var source = code.Take(code.Count - 4).ToList();
+            if (postorder)
+            {
+                int at = source.FindIndex(x => x.Argument == 0) + 1;
+                if (at == 0 || at >= source.Count || source[at].Code != ILOpCode.Call ||
+                    !PostOrderOf(ResolveWork(source[at]), element)) throw Bad(0);
+                source.RemoveAt(at);
+            }
             int end, parameter;
-            if (code is [{ Code: Newobj } alloc, { StoresLocal: true } save, { LoadsLocal: true } load,
+            if (source is [{ Code: Newobj } alloc, { StoresLocal: true } save, { LoadsLocal: true } load,
                 { Argument: 1 }, { Code: Stfld } a, { LoadsLocal: true } reload, { Argument: 2 }, { Code: Stfld } b,
-                { Argument: 0 }, { LoadsLocal: true } receiver, _, _, _, _])
+                { Argument: 0 }, { LoadsLocal: true } receiver])
             {
                 var ctor = ResolveWork(alloc);
                 if (ctor.Def is not { } init || !IsCtor(init) || init.M != method.M || ctor.Sig.ParameterTypes.Length != 0 ||
@@ -124,11 +138,11 @@ sealed partial class Proof
                 proof.RequireEmptyConstructor(init);
                 (end, parameter) = (a.Operand, b.Operand);
             }
-            else if (code is [{ Argument: 0 }, { Argument: 1 }, { Argument: 2 }, { Code: Newobj } construct, _, _, _, _])
+            else if (source is [{ Argument: 0 }, { Argument: 1 }, { Argument: 2 }, { Code: Newobj } construct])
             {
                 var ctor = ResolveWork(construct);
                 if (ctor.Def is not { } init || !IsCtor(init) || init.M != method.M ||
-                    ctor.Sig.ParameterTypes is not ["Int64", "Int32"] || DeclaringType(init) != DeclaringType(body) ||
+                    !ctor.Sig.ParameterTypes.SequenceEqual([first, second]) || DeclaringType(init) != DeclaringType(body) ||
                     proof.NodeBody(init) is not [{ Argument: 0 }, { Argument: 1 }, { Code: Stfld } x,
                         { Argument: 0 }, { Argument: 2 }, { Code: Stfld } y, { Argument: 0 },
                         { Code: ILOpCode.Call } parent, { Code: Ret }]) throw Bad(0);
@@ -138,7 +152,7 @@ sealed partial class Proof
                 (end, parameter) = (x.Operand, y.Operand);
             }
             else throw Bad(0);
-            CaptureFields(DeclaringType(body), false, end, "Int64", parameter, "Int32");
+            CaptureFields(DeclaringType(body), false, end, first, parameter, second);
             return new(new(proof, body, proof.NodeBody(body), link, true), end, parameter);
         }
 

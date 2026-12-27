@@ -28,7 +28,7 @@ faults = [
      'counts[prefix] - 1', 'counts[prefix] + 1'),
     ('LongestZigZag', 'LongestAlternatingPath', 'Extend(right)', 'Extend(left)',
      'Solution.Extend right', 'Solution.Extend left'),
-    ('LowestCommonAncestor', 'PostorderSplit', 'isQ ? 2', 'isQ ? 1',
+    ('LowestCommonAncestor', 'FirstContainingSubtree', 'isQ ? 2', 'isQ ? 1',
      'isQ then 2', 'isQ then 1'),
     ('RightSideView', 'LastAtEachDepth',
      'if (node.left != null) queue.Enqueue(node.left);\n                if (node.right != null) queue.Enqueue(node.right);',

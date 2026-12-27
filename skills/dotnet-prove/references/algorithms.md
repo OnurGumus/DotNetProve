@@ -560,6 +560,15 @@ Match the initial one or two integer arguments from the root stack item.
 Test passing a stale value to only one child. An inconclusive induction
 is unresolved even if every short tree passes.
 
+For [postorder searches](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#finding-the-first-match-in-postorder),
+use `IsTree` with two links, bound `PostOrder(root).LongCount()`, and
+justify exact node types and ordinary identity equality. Establish that
+both targets occur and are distinct. Compare the public result by identity
+with `First` over `PostOrder` in a separate helper. Use `Contains` on
+each candidate's subtree. Test equal values, an ancestor target and
+reversed children. Report allocation assumptions and any unsupported
+schedule or unresolved state space.
+
 For [counting matches along a branch](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#counting-matches-along-a-branch),
 compare the tree query with a recursive reference using LINQ `Count`
 on an immutable history and `Append` for both children. Assume `IsTree`

@@ -25,5 +25,22 @@ static class Proof
             ((mask == 3) == ((isP && containsQ) || (isQ && containsP) ||
                 (left == 1 && right == 2) || (left == 2 && right == 1)));
     }
+
+    // Descendants precede their ancestors, so the first match is the lowest.
+    static TreeNode FirstMatch(TreeNode? root, TreeNode? p, TreeNode? q) =>
+        Prove.PostOrder(root).First(node =>
+            Prove.PostOrder(node).Contains(p) && Prove.PostOrder(node).Contains(q));
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstContainingSubtree(TreeNode? root, TreeNode? p, TreeNode? q)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+        Prove.Assume(Prove.PostOrder(root).LongCount() <= 100000);
+        Prove.Assume(Prove.PostOrder(root).All(node => node.GetType() == typeof(TreeNode)));
+        Prove.Assume(Prove.PostOrder(root).Contains(p));
+        Prove.Assume(Prove.PostOrder(root).Contains(q));
+        Prove.Assume(!ReferenceEquals(p, q));
+        return ReferenceEquals(new Solution().LowestCommonAncestor(root!, p!, q!), FirstMatch(root, p, q));
+    }
 }
 #endif

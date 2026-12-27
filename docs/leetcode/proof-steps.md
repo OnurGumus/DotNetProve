@@ -31,6 +31,7 @@ and leave the specification alone.
 | [Delete the Middle Node](#delete-the-middle-node-of-a-linked-list) | Set `slow.next` to null. | With A, B, C, removing B also loses C. |
 | [Odd Even Linked List](#odd-even-linked-list) | Set the last odd link to null. | A two-node list loses its second node. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
+| [Lowest Common Ancestor](#lowest-common-ancestor-of-a-binary-tree) | Give both targets the same bit. | When the root is one target and its child the other, the search exhausts the stack. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | With a root and two children all holding zero, target zero gives seven paths instead of five. |
 | [Combination Sum III](#combination-sum-iii) | Return the working buffer instead of copying it. | A later write changes a saved row. |
 | [Search Suggestions](#search-suggestions-system) | Cap the slice at two. | The third matching product goes missing. |
@@ -192,11 +193,11 @@ edges give 2 when the longest alternating path has only one edge.
 
 ### Lowest Common Ancestor of a Binary Tree
 
-[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Composed** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
+[236](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) · **Proved** · [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
 
-Treat a stack entry as either a request to visit a subtree or a request to finish its root. Popping a visit pushes the finish entry first, then the right visit and then the left visit for present children. By induction on subtree size, each child finishes before the parent unless a child has already returned the answer. No other visit needs that child's dictionary entry earlier. Each node produces just one visit and one finish.
+[`FirstContainingSubtree`](../topics/binary-trees.md#finding-the-first-match-in-postorder) compares the returned node by identity with the first node in postorder whose subtree contains both targets. All common ancestors lie on one path. Descendants come first, so the first match is the lowest. A target can itself be that match.
 
-`BothTargets` checks the complete mask. `PostorderSplit` checks the individual target bits and the first complete mask when neither child returned a winner. Null children supply zero. The node comparisons test identity, and the two targets are distinct. A complete mask here means either that the targets split across the children or that the current node is a target with the other below it. In both cases no proper descendant contains both. Otherwise storing the mask gives the parent exactly the membership information it needs. The root contains both targets by hypothesis, so the unsuccessful fallback is unreachable.
+`BothTargets` and `PostorderSplit` check the membership bits separately. The public proof checks the stack operations, child lookups, early exit and returned identity. It covers trees of up to 100,000 ordinary `TreeNode` instances with two distinct targets present. Values may repeat. The proof assumes successful allocation and ordinary framework collection behavior.
 
 ### Binary Tree Right Side View
 

@@ -14,6 +14,7 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [finding the first match in postorder](#finding-the-first-match-in-postorder) by node identity
 - [counting matches along a branch](#counting-matches-along-a-branch) with a dictionary
 - [comparing traversal values](#comparing-traversal-values) from one or two trees
 - [comparing a stack traversal with recursion](#comparing-a-stack-traversal-with-recursion)
@@ -72,6 +73,7 @@ and 3 on the right:
 | Marker | What it means | On this tree |
 | --- | --- | --- |
 | `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
+| `Prove.PostOrder(root)` | The nodes themselves, with each parent after its children. | Nodes 1, 3, 2 in that order. |
 | `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.PreOrder)` | Visit the node before its children. Keep duplicates. | `[2, 1, 3]` |
 | `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.Leaves)` | Keep only nodes with no children. | `[1, 3]` |
 | `Prove.TreeLevels(root, nameof(TreeNode.val))` | One row of values per depth in the child order given to `IsTree`. | `[[2], [1, 3]]` |
@@ -667,6 +669,69 @@ verifier checks that this maximum stays the same.
 Both specs assume a nonempty tree with the problem's node limit. The
 verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
 and the [negative tests](../../tests/csharp/StackComparisons.cs).
+
+## Finding the first match in postorder
+
+Suppose `p` and `q` have the same parent `a`, with another node `r` above it.
+
+```text
+    r
+   /
+  a
+ / \
+p   q
+```
+
+`Prove.PostOrder(r)` visits `p, q, a, r`. Both `a` and `r` contain both
+targets in their subtrees. Asking for the first such node gives `a`.
+If the targets are `a` and `q`, the answer is still `a` because a subtree
+includes its own root.
+
+The [C# spec](../../examples/algorithms/LowestCommonAncestor/Proof.cs)
+uses LINQ to state the question. The [F# spec](../../examples/algorithms/LowestCommonAncestor/Proof.fs)
+uses the same traversal and compares the result with `Object.ReferenceEquals`.
+
+```csharp
+// Descendants precede their ancestors, so the first match is the lowest.
+static TreeNode FirstMatch(TreeNode? root, TreeNode? p, TreeNode? q) =>
+    Prove.PostOrder(root).First(node =>
+        Prove.PostOrder(node).Contains(p) && Prove.PostOrder(node).Contains(q));
+
+[Prove, NoThrow, NoOverflow]
+static bool FirstContainingSubtree(TreeNode? root, TreeNode? p, TreeNode? q)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.PostOrder(root).LongCount() <= 100000);
+    Prove.Assume(Prove.PostOrder(root).All(node => node.GetType() == typeof(TreeNode)));
+    Prove.Assume(Prove.PostOrder(root).Contains(p));
+    Prove.Assume(Prove.PostOrder(root).Contains(q));
+    Prove.Assume(!ReferenceEquals(p, q));
+    return ReferenceEquals(new Solution().LowestCommonAncestor(root!, p!, q!), FirstMatch(root, p, q));
+}
+```
+
+The type check matters because the dictionary uses the default comparer.
+A derived class could override equality or hashing. With plain nodes,
+two nodes with the same value still have distinct identities.
+
+The implementation pushes a finish entry before pushing the children.
+The verifier executes both kinds of stack entry. It checks which child
+runs first and what the parent reads when it finishes. For each subtree
+it tracks which targets are present, whether one is the subtree root,
+and what the implementation stores or returns. It also tracks whether
+the returned node agrees with the first match in the spec.
+
+Starting with the empty subtree, the verifier combines every compatible
+pair of child states with each possible placement at the root. Once no
+new states appear, another level cannot change the set. Every state
+containing both targets must yield the same node as the spec. A failed
+comparison can report a tree using `p`, `q`, `x` for an unmarked node,
+and `_` for a missing child.
+
+Change `&&` to `||` and the spec asks for the first of the two targets in
+postorder. The [first marked node example](../../tests/node-traversal/PostorderQueries.cs)
+shows why child order matters for that question. See the
+[supported postorder searches](../reference/linked-structures.md#postorder-searches).
 
 ## Counting matches along a branch
 

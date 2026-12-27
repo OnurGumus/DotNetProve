@@ -614,6 +614,35 @@ must stay between zero and the subtree size. A maximum may also include
 the depth above that subtree. If these bounds or the reduction cannot be
 established, the proof remains open.
 
+### Postorder searches
+
+`Prove.PostOrder(root)` enumerates nodes by identity. A null subtree is
+empty. Visit the children in the field order given to `IsTree`, then
+the node itself. The marker is for separate optimized proof builds.
+
+For a [first-match query](../topics/binary-trees.md#finding-the-first-match-in-postorder),
+take three nullable nodes of the same type. Assume `IsTree` on the root,
+bound the traversal's `LongCount()` by a constant from 2 to 1,000,000,
+and use `All` to require the declared runtime type throughout. Use two
+`Contains` assumptions to establish membership, then require distinct
+target identities. Nodes must inherit ordinary object equality and
+hashing. Use a separate helper calling `First` with a predicate on
+the two targets' membership in the current subtree.
+
+The implementation uses a fresh dictionary from nodes to integers and
+a stack of node and Boolean pairs. A visit schedules one finish and one
+visit per present child. A finish can read results for present children,
+store an integer on the current node or select that node. C# can use
+`TryPop` and an early return. F# can wrap dictionary keys in `ValueSome`
+and stop the loop when the answer is non-null. The verifier checks the
+actual integer operations and the order of child visits.
+
+The check supports 32- and 64-bit targets under ordinary collection
+semantics and successful allocation. More than 64 distinct subtree
+states, an unrecognized schedule or a predicate without a guaranteed
+match leave the proof unresolved. The state limit is independent of the
+number of tree nodes.
+
 ### Branch frequencies
 
 A [branch frequency comparison](../topics/binary-trees.md#counting-matches-along-a-branch)
