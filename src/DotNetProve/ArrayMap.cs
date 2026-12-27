@@ -13,45 +13,43 @@ sealed partial class Proof
             ScanInstructions(f, args, allowText: true, allowLocalArray: true) is not { } code) return null;
         int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
         if (b < 4) return null;
-        int t = b - 4, h = code.FindIndex(x => x.Pc == code[b].Target);
-        bool outputBound = code[t + 1].LoadsLocal && f.LocalSlots[code[t + 1].Local] is { Type: "array", Elem: "Int32" };
-        int first = outputBound && h >= 3 && IntLiteral(code[h - 3]) == 1 ? 1 : 0;
-        if (h < 3 || t - h < 8 || code[h - 1].Code is not (Br or Br_s) || code[h - 1].Target != code[t].Pc ||
-            !CountedLoop(f, code, h - 1, code[b], out int countdown, first) || countdown >= 0 ||
-            code[t + 2].Code != Ldlen || code[t + 3].Code != Conv_i4)
-            return null;
-        int source = code[t + 1].Argument, i = code[t].Local;
-        if (code[t + 1].LoadsLocal && f.LocalSlots[code[t + 1].Local] is { Type: "array", Elem: "Char" })
-            return CharacterMap(f, code, h, t, b, i, code[t + 1].Local);
-        var dest = code[h];
-        int slot = dest.LoadsLocal ? dest.Local : dest.Argument;
-        if (outputBound)
-        {
-            if (!dest.LoadsLocal || dest.Local != code[t + 1].Local) return null;
-        }
-        else if ((uint)source >= args.Length || f.ArgSlots[source] is not { Type: "array", Elem: "Int32" }) return null;
-        if (slot < 0 || !code[h + 1].LoadsLocal || code[h + 1].Local != i) return null;
-        var target = (dest.LoadsLocal ? f.LocalSlots : f.ArgSlots)[slot];
-        int store = t - 5;
+        int h = code.FindIndex(x => x.Pc == code[b].Target);
+        if (h < 3 || code[h - 1].Code is not (Br or Br_s)) return null;
+        int t = code.FindIndex(x => x.Pc == code[h - 1].Target);
+        if (t - h < 8 || b - t is not (4 or 5) || code[b - 2].Code != Ldlen || code[b - 1].Code != Conv_i4 ||
+            ReadLoopLoad(f, code, t + 1) is not var (source, bound) || t + 3 + source.Size != b) return null;
+        // A bound, destination or operand may take two instructions
+        // (load closure, load field). Keep the original IL for execution.
+        int first = bound.Elem == "Int32" && IntLiteral(code[h - 3]) == 1 ? 1 : 0;
+        if (!CountedLoop(f, code, h - 1, code[b], out int countdown, first) || countdown >= 0) return null;
+        int i = code[t].Local;
+        if (source.Local && source.Field == null && bound is { Type: "array", Elem: "Char" })
+            return CharacterMap(f, code, h, t, b, i, source.Index);
+        if (bound is not { Type: "array", Elem: "Int32" } ||
+            ReadLoopLoad(f, code, h) is not var (dest, target)) return null;
+        bool outputBound = (source.Local || source.Field != null) && source == dest;
+        if (first == 1 && !outputBound) return null;
+        int start = h + dest.Size + 1, store = t - 5;
+        if (start >= store || !code[start - 1].LoadsLocal || code[start - 1].Local != i) return null;
         if (target.Type != "array" || (target.Elem, code[store].Code) is not
             (("Boolean", Stelem_i1) or ("Int32", Stelem_i4))) return null;
         if (code.Any(x => x.Code.IsBranch() && x != code[b] && (x.Target <= x.Pc ||
-            ControlFlow.EntersLoop(x.Target, dest.Pc, code[t].Pc, code[b].End)))) return null;
+            ControlFlow.EntersLoop(x.Target, code[h].Pc, code[t].Pc, code[b].End)))) return null;
 
         // A fresh destination can be shorter than its source. Replay the
         // actual index arithmetic for each earlier assignment, including
         // reflected indices and reads from an already computed prefix.
         // A final search or contracted scalar call suggests a relation
         // on the cell. Plain scalar helpers can run inside the expression.
-        MappedSearch? search = !outputBound && dest.LoadsLocal && target.Elem == "Int32" &&
+        MappedSearch? search = !outputBound && !source.Local && source.Field == null && dest.Local && target.Elem == "Int32" &&
             code[store - 1].Code == Call ? SearchResult(f, code[store - 1]) : null;
         // Small concrete maps are cheaper and give exact witnesses by
         // executing the stores, including searches on aliased inputs.
-        if (search != null && args[source].Span?.Length.K is <= 3) return null;
+        if (search != null && args[source.Index].Span?.Length.K is <= 3) return null;
         int end = search == null ? store : store - 1;
         bool hasHelper = false;
         Callee? summary = null;
-        for (int j = h + 2; j < end; j++)
+        for (int j = start; j < end; j++)
         {
             var x = code[j];
             if (x.Code == Call && MapScalar(f.Method.M, x, out var contract))
@@ -63,35 +61,45 @@ sealed partial class Proof
                 end = j;
                 break;
             }
-            if (outputBound && (x.Argument >= 0 && f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
-                first == 1 && x.LoadsLocal && x.Local == slot || x.Code is Ldelem_i4 or Ldlen or Conv_i4 or Shr)) continue;
-            if (!outputBound && x.Argument == source && j + 2 < end && code[j + 1].LoadsLocal &&
-                code[j + 1].Local == i && code[j + 2].Code == Ldelem_i4) { j += 2; continue; }
-            if (search != null && x.Argument >= 0 && (f.ArgSlots[x.Argument] is { Type: "array", Elem: "Int32" } ||
-                f.ArgSlots[x.Argument] == ScalarSlot("Int64"))) continue;
-            if (IntLiteral(x) != null || x.LoadsLocal && f.LocalSlots[x.Local] == ScalarSlot("Int32") ||
-                x.Argument >= 0 && f.ArgSlots[x.Argument] == ScalarSlot("Int32") ||
-                x.Code is Add or Sub or And or Or or Xor or Clt or Cgt or Ceq) continue;
+            if (ReadLoopLoad(f, code, j) is var (load, type))
+            {
+                int after = j + load.Size;
+                if (after > end) return null;
+                if (!outputBound && load == source && after + 1 < end && code[after].LoadsLocal &&
+                    code[after].Local == i && code[after + 1].Code == Ldelem_i4)
+                {
+                    j = after + 1;
+                    continue;
+                }
+                if (type == ScalarSlot("Int32") ||
+                    outputBound && type is { Type: "array", Elem: "Int32" } && (load != dest || first == 1) ||
+                    search != null && !load.Local && (type is { Type: "array", Elem: "Int32" } || type == ScalarSlot("Int64")))
+                {
+                    j = after - 1;
+                    continue;
+                }
+            }
+            if (outputBound && x.Code is Ldelem_i4 or Ldlen or Conv_i4 or Shr ||
+                IntLiteral(x) != null || x.Code is Add or Sub or And or Or or Xor or Clt or Cgt or Ceq) continue;
             return null;
         }
 
-        Val Destination(State st) => (dest.LoadsLocal ? st.Locals : st.Args)[slot];
         bool Applicable(State st) =>
             ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
-            st.Locals[i].K == (ulong)first && WholeArray(Destination(st)) is int dst &&
+            st.Locals[i].K == (ulong)first && WholeArray(dest.Read(st)) is int dst &&
             (outputBound || search != null ?
-                (outputBound || WholeArray(st.Args[source]) != null) &&
+                (outputBound || WholeArray(source.Read(st)) != null) &&
                 !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst) :
-                WholeArray(st.Args[source]) is int src &&
-                (src != dst || !code.Skip(h + 2).Take(store - h - 2).Any(x => x.Code == Ldelem_i4)));
+                WholeArray(source.Read(st)) is int src &&
+                (src != dst || !code.Skip(start).Take(store - start).Any(x => x.Code == Ldelem_i4)));
 
         Val? previous = null;
         Val Generate(LoopFacts facts)
         {
             State head = facts.Head;
-            var output = Destination(head).Span!;
+            var output = dest.Read(head).Span!;
             Val index = head.Locals[i];
-            Val length = outputBound ? output.Length : head.Args[source].Span!.Length;
+            Val length = outputBound ? output.Length : source.Read(head).Span!.Length;
             if (!outputBound) facts.Add(_s.Compare("=", length, output.Length));
             Val remaining = CounterFacts(facts, index, length, countdown);
             if (first == 1)
@@ -105,9 +113,9 @@ sealed partial class Proof
             }
             Cond Matches(Val k, Cond range)
             {
-                var path = head.Fork(code[h + 2].Pc, range);
+                var path = head.Fork(code[start].Pc, range);
                 path.Locals[i] = k;
-                for (int j = h + 2; j < end; j++)
+                for (int j = start; j < end; j++)
                 {
                     State? next = null;
                     Step(f.Method.M, f, path, s =>
@@ -153,13 +161,13 @@ sealed partial class Proof
             return remaining;
         }
 
-        var loop = new Loop(dest.Pc, code[h - 1], code[t].Pc, code[b].End, -1);
+        var loop = new Loop(code[h].Pc, code[h - 1], code[t].Pc, code[b].End, -1);
         if (summary != null)
             (_mapContractSites ??= []).Add((f.Method, code[end].Pc));
-        var candidate = new Inference(Generate, slot, Applicable, LocalDestination: dest.LoadsLocal);
+        var candidate = new Inference(Generate, Applicable: Applicable) { Output = dest };
         loop.Body.AddRange(code.GetRange(h, t - h));
         loop.Modified.Add((false, i));
-        bool track = hasHelper || outputBound || search != null;
+        bool track = source.Field != null || dest.Field != null || hasHelper || outputBound || search != null;
         if (track) _retryScanPrefix = true;
         return new() { [loop.Cut] = track ? TrackScan(loop, candidate) : loop with { Inferred = candidate } };
     }

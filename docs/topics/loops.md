@@ -287,10 +287,37 @@ cannot prove the exact fee. An inconclusive result leaves the claim open.
 This inference covers direct calls to simple static helpers in the same
 module with `int` parameters, arithmetic, comparisons and forward branches.
 A helper without a contract can return an `int` or `bool`. For an `int`
-helper with a result contract, store its return value directly. Keep the
-loop's arrays out of closures and avoid helpers that access mutable state.
-See the [C#](../../tests/csharp/MapHelpers.cs) and
-[F#](../../tests/fsharp/MapHelpers.fs) examples.
+helper with a result contract, store its return value directly. Avoid
+helpers that access mutable state.
+
+### When a lambda captures the arrays
+
+You can also put the loop and the result check in the same method.
+For example, this spec flags every value above a limit.
+
+```csharp
+[Prove, NoThrow]
+static bool CapturedFlags(int[] values, int limit)
+{
+    Prove.Assume(values.Length <= 100_000);
+    var flags = new bool[values.Length];
+    for (int i = 0; i < values.Length; i++)
+        flags[i] = values[i] > limit;
+    return Contract.ForAll(0, values.Length, i => flags[i] == (values[i] > limit));
+}
+```
+
+The lambda uses `values`, `flags` and `limit` from the enclosing method.
+C# can store all three in fields of a compiler-generated object. The
+verifier follows those fields to the original values. If two variables
+refer to the same array, a write through either one still has to respect
+`Prove.Modifies`.
+
+The loop can update array elements. Assigning a new array to the same
+captured variable a second time is unsupported. Keep the counter local
+to the loop. Compare the billing examples with and without a separate
+loop method in [C#](../../tests/csharp/MapHelpers.cs) and
+[F#](../../tests/fsharp/MapHelpers.fs).
 
 ## Rolling prefix totals
 

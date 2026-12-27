@@ -101,6 +101,12 @@ Check that each input meets its `Requires` and inspect the helper's own
 verdict. If the result rule is too weak to prove the caller's claim, a
 short replay alone cannot establish it.
 
+When [a lambda captures the arrays](https://onurgumus.github.io/DotNetProve/topics/loops.html#when-a-lambda-captures-the-arrays),
+a counted array loop can share a method with its `Contract.ForAll` check.
+Keep the index local. The loop can write elements of a captured array.
+Reassigning the captured reference is unsupported. Check write permissions
+on the underlying array even if the loop uses a different name for it.
+
 For [rolling prefix totals](https://onurgumus.github.io/DotNetProve/topics/loops.html#rolling-prefix-totals),
 build a fresh reference table in a separate checked helper taking one
 `int[]`. State its recurrence over completed slots. Call it before the

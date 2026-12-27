@@ -8,7 +8,43 @@ sealed partial class Proof
     // ProveLoop runs the original body and checks both induction steps.
     sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
         int? DictionaryDestination = null, bool LocalDestination = false, bool ReadOnly = false,
-        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null);
+        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null)
+    {
+        public LoopLoad? Output { get; init; } = Destination is int index ? new(index, LocalDestination) : null;
+    }
+
+    // A lambda may move an argument or local into a compiler-generated
+    // closure. The interpreter permits a single assignment to each field.
+    // Resolve the value from the actual state, including its array identity.
+    readonly record struct LoopLoad(int Index, bool Local, string? Field = null)
+    {
+        public int Size => Field == null ? 1 : 2;
+
+        public Val Read(State state)
+        {
+            var value = (Local ? state.Locals : state.Args)[Index];
+            if (Field == null) return value;
+            return value.Clo?.Fields.GetValueOrDefault(Field)
+                ?? throw new Unsupported("a captured variable read before it is set");
+        }
+    }
+
+    (LoopLoad Load, Slot Type)? ReadLoopLoad(Frame f, List<Instruction> code, int at)
+    {
+        var x = code[at];
+        int index = x.LoadsLocal ? x.Local : x.Argument;
+        var slots = x.LoadsLocal ? f.LocalSlots : f.ArgSlots;
+        if ((uint)index >= slots.Length) return null;
+        var slot = slots[index];
+        if (at + 1 >= code.Count || code[at + 1].Code != Ldfld)
+            return (new(index, x.LoadsLocal), slot);
+        if (slot is not { Kind: 'c', Type: { } type } || !ClosureModelled(type)) return null;
+        int token = code[at + 1].Operand;
+        string field = FieldName(f.Method.M, token);
+        if (FieldOwner(field) != type || FieldTypeOf(f.Method.M, token) is not { } name ||
+            TrySlotOf(name) is not { } fieldType) return null;
+        return (new(index, x.LoadsLocal, field), fieldType);
+    }
 
     // Optimized counted loops. The shape selects
     // candidates only. A write to the bound or counter still has to
