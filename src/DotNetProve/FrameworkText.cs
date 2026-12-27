@@ -21,11 +21,13 @@ sealed partial class Proof
     Val StringFromChars(Val array, Val? start, Val? requested, State st, Frame f, int pc)
     {
         Cond isNull = Smt.NullOf(array);
+        // Zero allocates even for an empty span (including a null char[]).
+        if (UsesZeroCore()) Allocates(st, "new System.String", f, pc);
         // Only the single-argument constructor accepts a null array.
         if (start != null)
             StringThrows(st, _s.Not(isNull), "copies a string from a null character array", f, pc,
                 "System.ArgumentNullException");
-        if (isNull.K == true) return LiteralString("");
+        if (isNull.K == true) return EmptyCharacterCopy();
         if (WholeArray(array) is not int region || _regions[region].ArrayOf != "Char")
             throw new Unsupported("String(char[]) requires a character array");
         if (_inInvariant > 0)
@@ -40,14 +42,33 @@ sealed partial class Proof
             StringThrows(st, fits, "copies a string outside the character array", f, pc,
                 "System.ArgumentOutOfRangeException");
         }
-        if (length.K == 0) return LiteralString("");
-        Allocates(st, "new System.String", f, pc, _s.Not(_s.NonZero(length)));
+        if (length.K == 0) return EmptyCharacterCopy();
+        if (!UsesZeroCore()) Allocates(st, "new System.String", f, pc, _s.Not(_s.NonZero(length)));
         StringThrows(st, _s.Compare("bvule", length, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32)),
             "makes a string longer than .NET allows", f, pc);
         string bytes = MemoryVersion(st.Mem, region);
         if (start != null && start.K != 0)
             bytes = _s.MemFn($"({bytes} (bvadd {ScaledBytes(start, 2).Smt} a))");
         return StringFromBytes("a string copied from a character array", length, bytes);
+    }
+
+    // Zero's FromChars always allocates. Share the empty literal's text
+    // class, but give each copy its own region and reference identity.
+    readonly List<Val> _emptyCharacterCopies = new();
+
+    Val EmptyCharacterCopy()
+    {
+        Val empty = LiteralString("");
+        if (!UsesZeroCore()) return empty;
+
+        Val literal = StringIdOf(empty)!;
+        Val id = _s.Fresh("emptyCopy" + _emptyCharacterCopies.Count, 32);
+        _s.Defs.Append($"(assert (and (not (= {id.Smt} (_ bv0 32))) (not (= {id.Smt} {literal.Smt}))))\n");
+        _s.Defs.Append($"(assert (= (str_cls {id.Smt}) (str_cls {literal.Smt})))\n");
+        foreach (Val previous in _emptyCharacterCopies)
+            _s.Defs.Append($"(assert (not (= {id.Smt} {previous.Smt})))\n");
+        _emptyCharacterCopies.Add(id);
+        return StringFromBytes("an empty character array copy", ZeroIndex, ZeroMem(), id);
     }
 
     Val StringFromBytes(string description, Val length, string bytes, Val? id = null)

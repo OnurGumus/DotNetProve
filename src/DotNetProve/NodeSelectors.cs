@@ -16,6 +16,10 @@ sealed partial class Proof
     const string ArraySnapshot = Linq + "ToArray(" + LinqSource + ")!!0[]`1";
 
     const string IndexedWhere = Linq + "Where(" + LinqSource + ",System.Func`3<!!0,Int32,Boolean>)" + LinqSource + "`1";
+    bool IndexedFilter(Callee call, string node) =>
+        call is { HasThis: false, Key: IndexedWhere, MethodArgs: [var item] } && item == node &&
+        (call.ReferencedAssembly == "System.Linq" || ZeroEnumerable(call));
+
     sealed record ChainStride(int Step, int Offset) : ChainOrder;
 
     // Check the cache initializer and its only use together. An indexed
@@ -32,8 +36,7 @@ sealed partial class Proof
             RequireFrameworkMember(ctorInfo);
             if (ctorInfo.Key != "System.Func`3::.ctor(Object,IntPtr)Void" ||
                 !ctorInfo.TypeArgs.SequenceEqual([node, "Int32", "Boolean"]) ||
-                Target(call) is not { ReferencedAssembly: "System.Linq", HasThis: false, Key: IndexedWhere,
-                    MethodArgs: [var element] } || element != node ||
+                !IndexedFilter(Target(call), node) ||
                 Target(fn) is not { HasThis: false, Def: { } method, MethodArgs: [],
                     Sig.ParameterTypes: [var first, "Int32"], Sig.ReturnType: "Boolean" } ||
                 first != node || method.M != m) throw BadNodeSpec();
@@ -59,8 +62,7 @@ sealed partial class Proof
         RequireFrameworkMember(constructor);
         if (!constructor.TypeArgs.SequenceEqual(indexed ? [node, "Int32", "Boolean"] : [node, "Boolean"]))
             throw BadNodeSpec();
-        if (indexed && (Target(consumer) is not { ReferencedAssembly: "System.Linq", HasThis: false,
-            Key: IndexedWhere, MethodArgs: [var type] } || type != node)) throw BadNodeSpec();
+        if (indexed && !IndexedFilter(Target(consumer), node)) throw BadNodeSpec();
         pos += initializer.Length;
         return lambda;
     }

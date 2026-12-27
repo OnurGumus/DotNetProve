@@ -18,6 +18,30 @@ sealed partial class Proof
             (assembly != "System.Private.CoreLib" || world.Types["System.Object"]?.M == owner);
     }
 
+    // Limit summaries to the primitive operations implemented by the selected
+    // Zero runtime. In particular a user-defined Equals can have side effects.
+    bool ZeroSpanQuery(Callee c) => !c.HasThis && c.Key switch
+    {
+        SpanCount or ReadOnlySpanCount => c.MethodArgs is ["Int32" or "Char"] && ZeroLoanMember(c, "BflatLib"),
+        ReadOnlySpanCountAny => c.MethodArgs is ["Char"] && ZeroLoanMember(c, "BflatLib"),
+        StringAsSpan or "System.MemoryExtensions::AsSpan(String,Int32)System.ReadOnlySpan`1<Char>"
+            or "System.MemoryExtensions::AsSpan(String,Int32,Int32)System.ReadOnlySpan`1<Char>" =>
+            ZeroLoanMember(c, "BflatLib"),
+        _ => false
+    };
+
+    bool ZeroEnumerable(Callee c) => !c.HasThis && c.ReferencedAssembly == "System.Private.CoreLib"
+        && c.Key.StartsWith(Linq, StringComparison.Ordinal) && ZeroLoanMember(c, "System.Private.CoreLib");
+
+    bool ZeroCharacterOperation(Callee c) => c.HasThis &&
+        c.Key is "System.String::ToCharArray()Char[]" or "System.String::Contains(Char)Boolean" &&
+        ZeroLoanMember(c, "System.Private.CoreLib");
+
+    bool ZeroCharConstructor(Callee c) => UsesZeroCore() && c.HasThis &&
+        c.ReferencedAssembly == "System.Private.CoreLib" && c.Def is { } def &&
+        def.M == world.Types["System.Object"]?.M && !world.AmbiguousStorage.Contains("System.String") &&
+        def.M.R.GetMethodDefinition(def.H).ImplAttributes.HasFlag(System.Reflection.MethodImplAttributes.InternalCall);
+
     // A string copied through a transient span uses the current allocator.
     // The span itself cannot be observed between these adjacent instructions.
     const string StringAsSpan = "System.MemoryExtensions::AsSpan(String)System.ReadOnlySpan`1<Char>";

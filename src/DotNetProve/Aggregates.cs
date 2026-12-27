@@ -131,7 +131,8 @@ sealed partial class Proof
     const string WithKey = "(" + LinqSource + ",System.Func`2<!!0,!!1>)!!0`2";
     const string WithTest = "(" + LinqSource + ",System.Func`2<!!0,Boolean>)";
 
-    static bool AggregateSelector(Callee c) => !c.HasThis && c.ReferencedAssembly == "System.Linq"
+    bool AggregateSelector(Callee c) => !c.HasThis &&
+        (c.ReferencedAssembly == "System.Linq" || c.Key == Linq + "Count" + WithTest + "Int32`1" && ZeroEnumerable(c))
         && c.Key is Linq + "MinBy" + WithKey or Linq + "MaxBy" + WithKey
             or Linq + "Min" + WithProjection + "Int32`1" or Linq + "Max" + WithProjection + "Int32`1"
             or Linq + "Average" + WithProjection + "Double`1"
@@ -170,7 +171,7 @@ sealed partial class Proof
         return result;
     }
 
-    static string? AggregateElement(Callee c, string[] types)
+    string? AggregateElement(Callee c, string[] types)
     {
         const string ints = "(System.Collections.Generic.IEnumerable`1<Int32>)";
         const string optional = "(System.Collections.Generic.IEnumerable`1<" + NullableInt + ">)";
@@ -197,6 +198,15 @@ sealed partial class Proof
             or "System.MemoryExtensions::Max" + span;
         bool callback = AggregateSelector(c);
         if (memory) RequireFrameworkMember(c);
+        else if (ZeroEnumerable(c))
+        {
+            // Only integer arrays. Zero may allocate an enumerator even for Max.
+            if (f.NoAlloc || TracksExceptions(f, pc) ||
+                c.Key != Linq + "Max(System.Collections.Generic.IEnumerable`1<Int32>)Int32" &&
+                c.Key != Linq + "Count" + WithTest + "Int32`1") return false;
+            if (WholeArray(st.Stack[callback ? ^2 : ^1]) is not int array ||
+                _regions[array].ArrayOf != ArrayElem("Int32")) return false;
+        }
         else if (c.ReferencedAssembly != "System.Linq" || !DefinedBy(c, "System.Linq")) return false;
         string? element = memory ? types[0] : AggregateElement(c, types);
         if (element == null) return false;
