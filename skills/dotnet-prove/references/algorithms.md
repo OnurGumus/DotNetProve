@@ -290,6 +290,15 @@ array predicate. The [reachability check](https://onurgumus.github.io/DotNetProv
 can try short input arrays before the full search. Report the full proof
 domain and treat an unresolved entry check as a skip.
 
+## Adjacent collisions
+
+For [ordered survivors](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#adjacent-collisions)
+use `SignedLine` only for nonzero signed inputs with justified length and
+magnitude limits. Compare the full public result with `CollisionSurvivors`.
+Use an indexed scan, a fresh list as a stack and pure direction and score
+helpers. Check an equal pair, a diverging pair and a surviving arrival
+that must retry against a second top. A skip leaves the scan unresolved.
+
 ## Linked lists
 
 For a [chain copied into an integer array](https://onurgumus.github.io/DotNetProve/reference/linked-structures.html#copying-chain-values),

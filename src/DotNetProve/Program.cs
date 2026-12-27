@@ -2766,7 +2766,7 @@ sealed partial class Proof
             captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
             !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
             !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute") &&
-            TryGraphSpec(self, sig.ParameterTypes))
+            (TryGraphSpec(self, sig.ParameterTypes) || TryCollisionSpec(self, sig.ParameterTypes)))
             return;
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes.Length == 2 &&
@@ -14012,6 +14012,7 @@ sealed partial class Proof
                     scanMeasure && o.What is "negative loop measure" or "loop measure does not decrease" ||
                     o.What.StartsWith("node induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("graph induction: ", StringComparison.Ordinal) ||
+                    o.What.StartsWith("collision induction: ", StringComparison.Ordinal) ||
                     o.What.StartsWith("grid induction: ", StringComparison.Ordinal))
                 {
                     uncertain ??= o.What + " at " + o.Where;

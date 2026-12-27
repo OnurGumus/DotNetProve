@@ -1,4 +1,4 @@
-"""Exercise public tree queries, their domain checks and traversal diagnostics."""
+"""Exercise public traversal queries, their domain checks and traversal diagnostics."""
 import json
 from pathlib import Path
 import shutil
@@ -11,6 +11,19 @@ algorithms = root / 'examples/algorithms'
 # Give every copy a distinct namespace and spec name. Keep each mutation
 # separate so failure on one edit cannot hide an unchecked second edit.
 cases = [
+    ('Survivors', 'AsteroidCollision', 'FinalSurvivors'),
+    ('IncomingSign', 'AsteroidCollision', 'FinalSurvivors', 'rock < 0', 'rock > 0', 'refuted'),
+    ('Tie', 'AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming', 'refuted'),
+    ('RemoveBottom', 'AsteroidCollision', 'FinalSurvivors', 'RemoveAt(stack.Count - 1)', 'RemoveAt(0)', 'skipped'),
+    ('ZeroMagnitude', 'AsteroidCollision', 'FinalSurvivors', '10000, 1000', '10000, 0', 'skipped'),
+    ('Rooms', 'KeysAndRooms', 'AllReachable'),
+    ('Cities', 'Provinces', 'CountComponents'),
+    ('Roads', 'ReorderRoutes', 'MinimumReversals'),
+    ('Fractions', 'EvaluateDivision', 'PathRatios'),
+    ('Boundary', 'NearestExit', 'ShortestExit'),
+    ('Spread', 'RottingOranges', 'InfectionTime'),
+    ('MissingDirection', 'NearestExit', 'ShortestExit', '(0, -1)', '(0, 1)', 'skipped'),
+    ('ReverseWeight', 'EvaluateDivision', 'PathRatios', 'edge[0], den, num', 'edge[0], num, den', 'refuted'),
     ('View', 'RightSideView', 'RightmostLevels'),
     ('Peak', 'MaxLevelSum', 'PeakLevel'),
     ('Paths', 'PathSum', 'MatchingPaths'),
@@ -33,7 +46,7 @@ with tempfile.TemporaryDirectory() as tmp:
     folder = Path(tmp)
     shutil.copy(root / 'annotations/Prove.cs', folder)
     shutil.copy(algorithms / 'NuGet.Config', folder)
-    (folder / 'Trees.csproj').write_text("""<Project Sdk="Microsoft.NET.Sdk">
+    (folder / 'Traversals.csproj').write_text("""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -55,7 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
         text = text.replace(method + '(', name + '(')
         (folder / f'{name}.cs').write_text(f'namespace Case{name};\n{text}')
     subprocess.run(['dotnet', 'build', folder, '-c', 'Release', '-o', folder / 'out', '-v:q'], check=True)
-    result = subprocess.run(['dotnet', sys.argv[1], folder / 'out/Trees.dll', '--widths', '32,64',
+    result = subprocess.run(['dotnet', sys.argv[1], folder / 'out/Traversals.dll', '--widths', '32,64',
                              '--report', 'json'], stdout=subprocess.PIPE, text=True)
 
 report = json.loads(result.stdout)
@@ -65,4 +78,4 @@ for check in report['checks']:
         sys.exit(check)
 if expected or report.get('error') or result.returncode != 1:
     sys.exit(f"Missing {expected}, error {report.get('error')}, exit {result.returncode}")
-print('ok   binary tree query domains, induction and counterexamples at both widths')
+print('ok   traversal query domains, induction and counterexamples at both widths')

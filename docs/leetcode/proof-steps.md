@@ -32,6 +32,7 @@ and leave the specification alone.
 | [Odd Even Linked List](#odd-even-linked-list) | Set the last odd link to null. | A two-node list loses its second node. |
 | [Kth Largest](#kth-largest-element-in-an-array) | Require strictly more than k hits to advance `low`. | Exactly k hits would move `high` to a feasible value, breaking its invariant. |
 | [Maximum Depth](#maximum-depth-of-binary-tree) | Read the left child twice. | A root with only a right child loses one level. |
+| [Asteroid Collision](#asteroid-collision) | Change the incoming sign test to `rock > 0`. | The pair `[1, -1]` survives when it should disappear. |
 | [Decode String](#decode-string) | Return the old offset after copying a block. | A nonempty copy must advance by the block length. |
 | [Evaluate Division](#evaluate-division) | Use the forward fraction in both directions. | With *a/b* = 2, asking for *b/a* gives 2 instead of 0.5. |
 | [Path Sum III](#path-sum-iii) | Increment the departing prefix instead of decrementing it. | A zero root and two zero children give seven paths instead of five for target zero. |
@@ -60,13 +61,13 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 ### Asteroid Collision
 
-[735](https://leetcode.com/problems/asteroid-collision/) · **Composed** · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
+[735](https://leetcode.com/problems/asteroid-collision/) · **Proved** · [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Tests](../../examples/algorithms/AsteroidCollision/Program.cs)
 
-In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. Why is it safe to settle the prefix first? Two possible collisions cannot share an asteroid. The shared asteroid would have to move in both directions. Disjoint collisions commute, and each collision shortens the list. Inducting on length therefore gives the same final survivors for every order of reductions.
+In `[8, 2, -5]`, the incoming asteroid destroys 2 and then meets 8. The survivors are `[8]`. `FinalSurvivors` checks the public result, including order and multiplicity, on [signed lines](../reference/arrays-and-spans.md#adjacent-collisions) of up to 10,000 nonzero values of magnitude at most 1,000.
 
-`CollisionOutcome` checks the magnitude comparison. `ExposedPair` checks when the top disappears, when the incoming asteroid survives and when its predecessor must fight next. The predecessor can have either sign.
+Start with a settled stack. Only the new last pair can collide. The checker executes the direction and magnitude helpers on symbolic inputs. If the newcomer wins, the loop removes the top and retries the same arrival against a shorter stack. A tie destroys both. If the top wins, the stack stays unchanged. A surviving arrival joins the stack only when its boundary is safe. The checker follows the actual list reads, removals, append and final array copy.
 
-Start with an empty, settled stack. Only the new last pair can violate that property. On a loss or tie the newcomer is gone, leaving either the old stack or its prefix. On a win, the loop removes just the top and retests the same newcomer against the shorter stack. With zero or one old entry, a pop leaves no predecessor to check. At a safe boundary the single append preserves order. Thus each iteration ends with the settled prefix, and every retry consumes an old entry. C# returns the occupied slice and F# copies the live list.
+Why does the order of collisions give the same result? Two possible collisions cannot share an asteroid. It would have to move both ways. Disjoint collisions commute. The prover checks that deleting the two blocks in either order maps each survivor to the same original position. Each collision shortens the line, so induction on length gives a unique final result. The independent runtime test resolves the rightmost collision first on all 65,536 length-eight lines over −2, −1, 1 and 2.
 
 ### Decode String
 

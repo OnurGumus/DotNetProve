@@ -13,7 +13,7 @@ import tempfile
 from check import build, here, root, tool
 
 faults = [
-    ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
+    ('AsteroidCollision', 'FinalSurvivors', 'rock < 0', 'rock > 0'),
     ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
     ('Dota2Senate', 'LiveWindow', 'r < d', 'r > d'),
     ('PathSum', 'MatchingPaths', 'counts[prefix] - 1', 'counts[prefix] + 1'),
@@ -40,6 +40,7 @@ faults = [
 # These changes invalidate the traversal shape. Require an explicit skip
 # from the traversal reader, never a proof or a fabricated counterexample.
 unsupported = [
+    ('AsteroidCollision', 'FinalSurvivors', 'RemoveAt(stack.Count - 1)', 'RemoveAt(0)'),
     ('PathSum', 'MatchingPaths', 'Visit(node.right,', 'Visit(node.left,'),
     ('LowestCommonAncestor', 'DeepestSharedNode', '(node.right, false)', '(node.left, false)'),
     ('RightSideView', 'RightmostLevels', 'Enqueue(node.right)', 'Enqueue(node.left)',
@@ -54,7 +55,8 @@ unsupported = [
      'grid[y][x] <- 2', 'grid[y][x] <- 1'),
 ]
 
-additional = [('MaxLevelSum', 'PeakLevel', 'sum > best', 'sum >= best'),
+additional = [('AsteroidCollision', 'FinalSurvivors', 'older + incoming', 'older - incoming'),
+              ('MaxLevelSum', 'PeakLevel', 'sum > best', 'sum >= best'),
               ('EvaluateDivision', 'PathRatios', 'comparison > 0', 'comparison >= 0')]
 
 

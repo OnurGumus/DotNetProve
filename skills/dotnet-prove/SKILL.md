@@ -10,7 +10,7 @@ description: >-
   concurrency, async loops, queue counts, awaits, races, deadlocks, collections,
   algorithm proofs, loop inference, sliding windows, linked lists, trees, tries,
   tree levels, path sums, common ancestors, graph traversal, shortest paths,
-  grids, C# unions, F# records, unions, active patterns, Choice, callback purity,
+  adjacent collisions, grids, C# unions, F# records, unions, active patterns, Choice, callback purity,
   higher-order functions, composition, partial application, list pipelines, folds,
   closures, computation expressions, FsToolkit.ErrorHandling taskResult and
   asyncResult, contract discovery and inference, equivalence, reachability, opaque

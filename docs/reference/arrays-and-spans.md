@@ -13,6 +13,7 @@ write a rule about an array, start with
 | Minimum, maximum, average and counts | [Empty inputs](#empty-inputs) |
 | Sums, folds and rules about every element | [Array predicates and invariants](#array-predicates-and-invariants) |
 | `new[] { 1, 2, 3 }` | [Array literals](#array-literals) |
+| Ordered survivors after neighboring pairs collide | [Adjacent collisions](#adjacent-collisions) |
 | Very large arrays, and 16- and 32-bit targets | [Allocation limits](#allocation-limits) |
 | Code shapes for tries, grids and graphs | [Array-backed prefix sets](#array-backed-prefix-sets), [Read-only square grids](#read-only-square-grids), [Binary grid traversals](#binary-grid-traversals), [Graph traversals](#graph-traversals) |
 
@@ -290,6 +291,39 @@ It skips the copy when:
 General field handles and ZeroCore initializers are also unsupported. See the
 [C# cases](../../tests/conversions/ConstantArrays.cs) and
 [F# cases](../../tests/fsharp/ArrayPredicates.fs).
+
+## Adjacent collisions
+
+A signed line is an array of nonzero Int32 values. Positive entries
+move right and negative entries move left. When a positive entry meets
+a negative one, keep the larger magnitude in its original direction.
+A tie removes both. Check the full survivor array in order.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool FinalSurvivors(int[] rocks)
+{
+    Prove.Assume(Prove.SignedLine(rocks, 10000, 1000));
+    return Prove.CollisionSurvivors(rocks, new Solution().AsteroidCollision(rocks));
+}
+```
+
+Use positive literal limits on length and magnitude. The maximum length
+must be between 2 and 268,435,455 to accommodate list growth. Empty and
+singleton inputs remain in the domain. See the [paired C# and F# example](../leetcode/proof-steps.md#asteroid-collision).
+
+The supported scan reads the array from left to right, using a fresh
+`List<int>` or F# `ResizeArray<int>` as a stack. Guard the top read with
+the arrival’s live flag and a positive stack count. Use separate pure
+static helpers for the collision test and the signed outcome. A positive
+score means the top wins, a negative score means the newcomer wins and
+zero means both disappear. Remove only the last entry and retest a live
+arrival after each removal. Append it if it survives and return `ToArray()`.
+
+The prover checks the helpers on arbitrary legal pairs and validates
+the compiled scan, including the retry branch and the final copy.
+It assumes standard list semantics and sufficient memory. A different
+stack representation or an unsupported helper can leave the check open.
 
 ## Allocation limits
 

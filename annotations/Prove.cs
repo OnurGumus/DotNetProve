@@ -401,6 +401,14 @@ static class Prove
     public static int MaxWindowCount(string text, int width, string characters) =>
         Max(Count(Windows(text, width), characters));
 
+    /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
+    public static bool SignedLine(int[] items, int maxLength, int maxMagnitude) =>
+        throw new NotSupportedException("Proof marker for SignedLine");
+
+    /// <summary>Ordered survivors after all adjacent positive-negative collisions. Only the larger magnitude survives a collision. Equal magnitudes destroy both.</summary>
+    public static bool CollisionSurvivors(int[] items, int[] result) =>
+        throw new NotSupportedException("Proof marker for CollisionSurvivors");
+
     /// <summary>Nonempty rectangular grid of '.' and '+' with a two-index entrance on an open cell.</summary>
     public static bool Maze(char[][] grid, int[] entrance, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for Maze");

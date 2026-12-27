@@ -116,9 +116,9 @@ walkthrough for the part of the problem they cover.
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Asteroid Collision](proof-steps.md#asteroid-collision)
-  checks how an adjacent pair collides. The walkthrough shows why settling
-  the prefix first gives the same survivors as any other collision order.
+  the whole algorithm. For example, [Decode String](proof-steps.md#decode-string)
+  checks how a block is copied. The walkthrough explains why closing nested
+  frames in stack order produces the requested text.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

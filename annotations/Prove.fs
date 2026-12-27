@@ -229,6 +229,16 @@ type Prove =
     static member TreeHeight<'T when 'T : not struct>(root: 'T) : int64 =
         raise (NotSupportedException("Proof marker for TreeHeight"))
 
+    /// <summary>At most maxLength nonzero signed entries, each of absolute value at most maxMagnitude.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SignedLine(items: int[], maxLength: int, maxMagnitude: int) : bool =
+        raise (NotSupportedException("Proof marker for SignedLine"))
+
+    /// <summary>Ordered survivors after all adjacent positive-negative collisions. Only the larger magnitude survives a collision. Equal magnitudes destroy both.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CollisionSurvivors(items: int[], result: int[]) : bool =
+        raise (NotSupportedException("Proof marker for CollisionSurvivors"))
+
     /// <summary>Nonempty rectangular grid of '.' and '+' with a two-index entrance on an open cell.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Maze(grid: char[][], entrance: int[], maxRows: int, maxColumns: int) : bool =

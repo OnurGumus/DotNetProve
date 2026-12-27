@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**67 proved · 6 composed · 2 exhaustive · 75 paired solutions**
+**68 proved · 5 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -73,7 +73,7 @@ and the runtime tests cover the public wrappers.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) |
-| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Composed](proof-steps.md#asteroid-collision) |
+| [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Proved](proof-steps.md#asteroid-collision) |
 | [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) |
 
 ## Queue
