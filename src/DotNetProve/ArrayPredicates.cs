@@ -27,8 +27,8 @@ sealed partial class Proof
         if (rva != 0 && Calls(m, m.Pe.GetMethodBody(rva).GetILReader())
             .Any(call => call.Target is { } target && LinqPredicate(target)))
             throw new Unsupported("nested collection predicates");
-        if (_unreadPredicateCalls.TryGetValue(method, out string? unread))
-            throw new Unsupported("a call to " + unread + ", not in the assemblies given");
+        if (_predicateWriteReasons.TryGetValue(method, out string? reason))
+            throw new Unsupported(reason);
         throw new Unsupported(writeDiagnostic);
     }
 

@@ -268,6 +268,9 @@ dotnet prove bin/proof/Specs.dll
   `message` and the [check profile](https://onurgumus.github.io/DotNetProve/reference/reports.html#investigating-slow-checks)
   when available. `profile.budgetExpired` identifies an interrupted check.
   Compare solver time and repeated instruction visits before retrying.
+  Check `profile.inlinedHelpers` for repeated expansions even when
+  `mostVisited` is null. Prove a useful `Ensures` on the helper, then
+  rerun the caller over its original domain.
   For unsupported code,
   consult the [supported model](https://onurgumus.github.io/DotNetProve/reference/support.html).
   Explain any bounds or simplifications introduced.

@@ -327,7 +327,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     bool infer = !m.HasAttribute(h, "AssumeContractAttribute") && ResultPolicy.Infer(options.Infer, trial == Trial.Contracts, mustFail, m == specs);
     var sw = Stopwatch.StartNew();
     if (!skipDeterminism)
-        solver.Profile = !options.Json ? null : previous?.Profile is { } prior ? prior with { } : new();
+        solver.Profile = previous?.Profile?.NextPass() ?? new();
     var profile = solver.Profile;
     string result;
     // Once for each way its inputs can be one another (the same object
@@ -847,6 +847,8 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
         result = !ok ? "should fail but " + result
                : result.StartsWith("skipped: ", StringComparison.Ordinal) ? "skipped, as it must: " + result["skipped: ".Length..]
                : "fails, as it must: " + result;
+    if (d.Profile is { } profile && (profile.BudgetExpired || d.HasUnknown))
+        result += profile.ContractHint();
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
@@ -8105,7 +8107,7 @@ sealed partial class Proof
     // static state or external effects such as console output. For purity
     // we also need to know whether the latter can occur independently.
     readonly Dictionary<(MethodRef, bool OutsideFrame), bool> _writes = new();
-    readonly Dictionary<MethodRef, string> _unreadPredicateCalls = new();
+    readonly Dictionary<MethodRef, string> _predicateWriteReasons = new();
     // A throw partway leaves no method marked as being worked out: that
     // mark means "writes nothing" to a later question.
     bool WritesMemory(MethodRef method, int depth = 0, bool outsideFrame = false, bool predicate = false)
@@ -8133,6 +8135,8 @@ sealed partial class Proof
         bool initializes = (md.Attributes & MethodAttributes.Static) != 0 || IsCtor(method)
             || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()));
         bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(DeclaringType(method), depth);
+        if (writes && md.RelativeVirtualAddress != 0 && m.IsFSharp)
+            _predicateWriteReasons[method] = "cannot rule out writes in the static constructor of " + DeclaringType(method);
         if (!writes)
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
@@ -8199,7 +8203,7 @@ sealed partial class Proof
                         writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !ConcreteListRead(callee) && !ListRead(callee)
                             && !DictionaryRead(callee) && !PureMapOperation(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
-                        if (writes && callee.Def == null) _unreadPredicateCalls[method] = callee.Key;
+                        if (writes && callee.Def == null) _predicateWriteReasons[method] = "a call to " + callee.Key + ", not in the assemblies given";
                         continue;
                     }
                     case ILOpCode.Call or ILOpCode.Newobj:
@@ -8233,9 +8237,9 @@ sealed partial class Proof
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
-                        if (callee.Def is null) _unreadPredicateCalls[method] = callee.Key;
-                        else if (writes && _unreadPredicateCalls.TryGetValue(callee.Def, out string? unread))
-                            _unreadPredicateCalls[method] = unread;
+                        if (callee.Def is null) _predicateWriteReasons[method] = "a call to " + callee.Key + ", not in the assemblies given";
+                        else if (writes && _predicateWriteReasons.TryGetValue(callee.Def, out string? unread))
+                            _predicateWriteReasons[method] = unread;
                         continue;
                     }
                     case ILOpCode.Switch:
@@ -8440,9 +8444,15 @@ sealed partial class Proof
         {
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             var landings = BranchTargets(il);
+            // Skip only a complete literal built in fresh storage. Still
+            // inspect the store to its owning field and all other effects.
+            var literals = cctor && m.IsFSharp && own.StartsWith("<StartupCode$", StringComparison.Ordinal)
+                && landings.Count == 0 && m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.Length == 0
+                ? StartupCollections(m, md.GetDeclaringType(), method.H, il) : null;
             int prev = 0;
             while (only && il.RemainingBytes > 0)
             {
+                if (literals != null && literals.TryGetValue(il.Offset, out int store)) il.Offset = store;
                 int at = il.Offset;
                 int op = il.ReadByte();
                 if (op == 0xFE)
@@ -10921,8 +10931,13 @@ sealed partial class Proof
             else if (TryLengthProof(callee, cargs, methodArgs, st, f, pc, out result))
                 return true;
             else
+            {
+                if (callee.Def.M == world.Specs && callee.Sig.ReturnType != "Void"
+                    && !IsGenerated(callee.Def) && !Contracts(callee.Def).Has)
+                    _solver.Profile?.Inline(callee.Def);
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true,
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
+            }
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported
