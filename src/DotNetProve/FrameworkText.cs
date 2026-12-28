@@ -139,7 +139,15 @@ sealed partial class Proof
         0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10
     }.Select(zero => (zero, zero + 9)).ToArray();
 
-    static bool TextKey(string key) => key is
+    const string RuneCategory = "System.Text.Rune::GetUnicodeCategory(System.Text.Rune)System.Globalization.UnicodeCategory";
+    const string XmlChar = "System.Xml.XmlConvert::IsXmlChar(Char)Boolean";
+    const string XmlPair = "System.Xml.XmlConvert::IsXmlSurrogatePair(Char,Char)Boolean";
+
+    bool XmlCharacterMember(Callee c) => c.Key is XmlChar or XmlPair && !UsesZeroCore() &&
+        !c.HasThis && c.ReferencedAssembly is "System.Xml.ReaderWriter" or "System.Xml" or "netstandard"
+        && c.Def == null && c.LocalOwner == null;
+
+    static bool TextKey(string key) => key is RuneCategory or
         "System.Char::IsAsciiDigit(Char)Boolean" or "System.Char::ToString(Char)String" or
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
@@ -153,36 +161,47 @@ sealed partial class Proof
         or "System.String::Trim(Char)String" or "System.String::TrimStart(Char)String" or "System.String::TrimEnd(Char)String"
         or "System.String::CompareOrdinal(String,String)Int32";
 
-    // Compress the host runtime's BMP table into runs, then binary-search
+    // Compress the host runtime's category table into runs, then binary-search
     // the run boundaries. Char classifies a single UTF-16 unit, including
     // surrogate halves. No arbitrary framework initializer is executed.
-    static readonly Lazy<string> CategoryTable = new(() =>
+    static readonly Lazy<string> CategoryTable = new(() => BuildCategoryTable(false));
+    static readonly Lazy<string> ScalarCategories = new(() => BuildCategoryTable(true));
+
+    static int Category(int i, bool rune) => rune && i > char.MaxValue
+        ? (int)System.Text.Rune.GetUnicodeCategory(new System.Text.Rune(i)) : (int)char.GetUnicodeCategory((char)i);
+
+    static string BuildCategoryTable(bool rune)
     {
         var runs = new List<(int Start, int Category)>();
-        for (int i = 0; i <= char.MaxValue; i++)
+        for (int i = 0; i <= (rune ? 0x10ffff : char.MaxValue); i++)
         {
-            int category = (int)char.GetUnicodeCategory((char)i);
+            int category = Category(i, rune);
             if (i == 0 || runs[^1].Category != category) runs.Add((i, category));
         }
         string Tree(int lo, int end)
         {
             if (end == lo + 1) return $"#x{runs[lo].Category:x2}";
             int mid = (lo + end) / 2;
-            return $"(ite (bvult c #x{runs[mid].Start:x4}) {Tree(lo, mid)} {Tree(mid, end)})";
+            string bound = runs[mid].Start.ToString(rune ? "x8" : "x4");
+            return $"(ite (bvult c #x{bound}) {Tree(lo, mid)} {Tree(mid, end)})";
         }
         return Tree(0, runs.Count);
-    });
+    }
 
-    bool _hasCategoryTable;
-    Val CharacterCategory(Val value)
+    bool _hasCategoryTable, _hasScalarTable;
+    Val CharacterCategory(Val value, bool rune = false)
     {
-        if (value.K is ulong k) return Smt.Const((ulong)char.GetUnicodeCategory((char)k), 32);
-        if (!_hasCategoryTable)
+        if (value.K is ulong k) return Smt.Const((ulong)Category((int)k, rune), 32);
+        int width = rune ? 32 : 16;
+        string name = rune ? "runeCategory" : "charCategory";
+        ref bool defined = ref (rune ? ref _hasScalarTable : ref _hasCategoryTable);
+        if (!defined)
         {
-            _s.Defs.AppendLine($"(define-fun charCategory ((c (_ BitVec 16))) (_ BitVec 8) {CategoryTable.Value})");
-            _hasCategoryTable = true;
+            string table = (rune ? ScalarCategories : CategoryTable).Value;
+            _s.Defs.AppendLine($"(define-fun {name} ((c (_ BitVec {width}))) (_ BitVec 8) {table})");
+            defined = true;
         }
-        return _s.Resize(_s.Name($"(charCategory {_s.Resize(value, 16, false)})", 8), 32, false);
+        return _s.Resize(_s.Name($"({name} {_s.Resize(value, width, false)})", 8), 32, false);
     }
 
     Cond InRanges(Val character, (int From, int To)[] ranges)
@@ -266,6 +285,15 @@ sealed partial class Proof
         string key = callee.Key;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (XmlCharacterMember(callee))
+        {
+            // The framework takes the low surrogate first.
+            Cond valid = key == XmlPair
+                ? _s.And(InRanges(Pop(), [(0xd800, 0xdbff)]), InRanges(Pop(), [(0xdc00, 0xdfff)]))
+                : InRanges(Pop(), [(9, 10), (13, 13), (0x20, 0xd7ff), (0xe000, 0xfffd)]);
+            stack.Add(_s.FromCond(valid));
+            return true;
+        }
         if (!TextKey(key))
         {
             // The two most common near misses have a direct replacement.
@@ -274,6 +302,12 @@ sealed partial class Proof
             return false;
         }
         RequireFrameworkMember(callee);
+        if (key == RuneCategory)
+        {
+            if (!FrameworkRune("System.Text.Rune")) throw new Unsupported("unrecognized Rune type");
+            stack.Add(CharacterCategory(DecodeRune(Pop()), rune: true));
+            return true;
+        }
         string name = MethodName(key);
         if (key.StartsWith("System.Char::", StringComparison.Ordinal))
         {

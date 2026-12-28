@@ -21,7 +21,7 @@ A string is a value that never changes. These work:
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
-| Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
+| Unicode | `Char.GetUnicodeCategory`, `Rune.GetUnicodeCategory`, `XmlConvert.IsXmlChar`, `XmlConvert.IsXmlSurrogatePair` and F# predicates over `string.EnumerateRunes()` |
 | Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
@@ -42,6 +42,13 @@ See [literals and length limits](#literals-and-length-limits).
 `Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode
 table of the runtime running the prover. A surrogate has category
 `Surrogate`, even when it belongs to a pair.
+
+Use `Rune.GetUnicodeCategory(r)` for a whole scalar, including values
+above U+FFFF. [XML checks](../../tests/validation-fsharp/Inputs.fs)
+can call `XmlConvert.IsXmlChar(c)` for one code unit or
+`XmlConvert.IsXmlSurrogatePair(low, high)` with the low surrogate first.
+These calls work inside sequence predicates. An unread library call can
+leave a predicate unresolved even if it has no visible stores.
 
 For a whole Unicode scalar, pass `s.EnumerateRunes()` to `Seq.exists` or
 `Seq.forall` and read `r.Value` in the callback. For example, the

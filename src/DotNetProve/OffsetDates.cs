@@ -69,15 +69,37 @@ sealed partial class Proof
     }
 
     const string ParseOffset = OffsetType + "::TryParseExact(String,String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset&)Boolean";
+    const string ParseOffsets = OffsetType + "::TryParseExact(String,String[],System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset&)Boolean";
     const string InvariantCulture = "System.Globalization.CultureInfo::get_InvariantCulture()System.Globalization.CultureInfo";
     // Only the exact framework getter can supply this opaque provider.
     static readonly Val InvariantProvider = Smt.Mixed with { Null = Cond.False };
     // Later parses of the same text must agree with these.
-    readonly List<(Val Input, Cond Path, Cond Success, Val Time)> _parses = [];
+    readonly List<(Val Input, string Format, Cond Path, Cond Success, Val Time)> _parses = [];
+
+    string ParseFormat(Val format, Val styles, State st, bool multiple)
+    {
+        const ulong universal = (ulong)System.Globalization.DateTimeStyles.AssumeUniversal;
+        const string seconds = "yyyy-MM-dd'T'HH:mm:ss";
+        const string fraction = seconds + ".FFFFFFF";
+        if (styles.K is not (0 or universal))
+            throw new Unsupported("TryParseExact with styles other than None or AssumeUniversal");
+        string Check(string? value) => value switch
+        {
+            seconds + "zzz" or fraction + "zzz" => value,
+            seconds + "'Z'" or fraction + "'Z'" when styles.K == universal => value,
+            _ => throw new Unsupported("TryParseExact outside the supported invariant offset formats")
+        };
+        if (!multiple) return Check(LiteralText(format));
+        if (format.Strings is not { Region: >= 0, Length.K: > 0 and var length } array ||
+            Smt.NullOf(format).K != false || !_literalSlots.TryGetValue(st.Mem[array.Region], out var literals) ||
+            (ulong)literals.Count != length)
+            throw new Unsupported("TryParseExact needs a nonempty array of literal formats");
+        return string.Join("|", literals.OrderBy(p => p.Key).Select(p => Check(p.Value)));
+    }
 
     bool ParseTime(Callee c, State st, Frame f, int pc)
     {
-        if (c.Key is not (InvariantCulture or ParseOffset) || UsesZeroCore()) return false;
+        if (c.Key is not (InvariantCulture or ParseOffset or ParseOffsets) || UsesZeroCore()) return false;
         if (c.Key == InvariantCulture)
         {
             RequireFrameworkMember(c);
@@ -89,14 +111,14 @@ sealed partial class Proof
         RequireFrameworkMember(c);
         var address = PopNumber(st).Ref ?? throw new Unsupported("unknown TryParseExact result address");
         Val styles = PopNumber(st), provider = PopNumber(st), format = PopNumber(st), input = PopNumber(st);
-        if (!ReferenceEquals(provider, InvariantProvider) || styles.K != 0 ||
-            LiteralText(format) != "yyyy-MM-dd'T'HH:mm:sszzz")
-            throw new Unsupported("TryParseExact outside the invariant offset format with DateTimeStyles.None");
+        if (!ReferenceEquals(provider, InvariantProvider))
+            throw new Unsupported("TryParseExact requires CultureInfo.InvariantCulture");
+        string key = styles.K + ":" + ParseFormat(format, styles, st, c.Key == ParseOffsets);
         if (f.NoAlloc || _indices.Count > 0 || _mapping != 0 || _constructing != 0)
             throw new Unsupported("TryParseExact in an allocation check, predicate or constructor replay");
         RequireExactWitness("date parsing");
         Slot slot = SlotOf(OffsetType);
-        var (success, time) = ParsedText(input, st, slot);
+        var (success, time) = ParsedText(input, st, slot, key);
         Cond ok = _s.And(_s.Not(Smt.NullOf(input)), success);
         // Every valid result is possible on success. Failure clears the
         // caller's out parameter, including any previous nonzero offset.
@@ -106,15 +128,15 @@ sealed partial class Proof
         return true;
     }
 
-    // Parsing is a function of the text. Equal strings can come from
+    // For fixed styles and formats, equal text must parse alike. It can come from
     // different objects, so compare contents wherever both calls run.
-    (Cond Success, Val Time) ParsedText(Val input, State st, Slot slot)
+    (Cond Success, Val Time) ParsedText(Val input, State st, Slot slot, string key)
     {
         if (input.IsNullLiteral) return (Cond.False, ZeroScalar(slot));
         SpanV text = Text(input, "TryParseExact");
         bool SameSource(Val earlier) => Text(earlier, "TryParseExact") is var other &&
             StorageLayout.SameSpan(text.Mem == other.Mem, text.Start.Smt == other.Start.Smt, text.Length.Smt == other.Length.Smt);
-        var known = _parses.Where(p => SameSource(p.Input)).ToList();
+        var known = _parses.Where(p => p.Format == key && SameSource(p.Input)).ToList();
         if (known.Any(p => p.Path.Smt == st.Path.Smt)) return (known[0].Success, known[0].Time);
         // Another branch may have parsed this string. Reuse its result, but
         // record this path too: facts said there do not hold here.
@@ -123,7 +145,7 @@ sealed partial class Proof
         Val time = known.Count != 0 ? known[0].Time : FreshScalar($"parsedUtc{n}", slot);
         foreach (var earlier in _parses)
         {
-            if (earlier.Success.Smt == success.Smt) continue;
+            if (earlier.Format != key || earlier.Success.Smt == success.Smt) continue;
             Cond both = _s.And(_s.And(st.Path, earlier.Path), _s.And(_s.Not(Smt.NullOf(input)), _s.Not(Smt.NullOf(earlier.Input))));
             if (both.K == false) continue;
             Cond same = _s.And(both, SameText(Text(earlier.Input, "TryParseExact"), text, st.Mem, both, indexed: false));
@@ -131,7 +153,7 @@ sealed partial class Proof
             _s.Defs.Append($"(assert (=> {same.Smt} (and (= {earlier.Success.Smt} {success.Smt}) (= {earlier.Time.Smt} {time.Smt}) " +
                 $"(= {OffsetOf(earlier.Time).Smt} {OffsetOf(time).Smt}))))\n");
         }
-        _parses.Add((input, st.Path, success, time));
+        _parses.Add((input, key, st.Path, success, time));
         return (success, time);
     }
 }

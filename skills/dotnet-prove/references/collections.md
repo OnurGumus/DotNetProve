@@ -70,6 +70,8 @@ directly with `=` or `<>`. Both the case and active payload must match.
 For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#options-and-results-in-fields),
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
+For tuple, fieldless union and optional union payloads, check the returned
+case and only the fields promised by the postcondition.
 For a record payload, pass `Contract.Result<Result<Order,string>>()` to
 a helper that matches both arms. Test the promised field at a caller.
 For a contracted list return, check the list and its elements separately.
@@ -536,7 +538,9 @@ so a proof that uses them stays unconditional:
 Use `Seq.forall` or `Seq.exists` directly over an inclusive F# integer
 range or [runes](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#unicode-categories-and-runes).
 Check an empty range and the last index. Distinguish a UTF-16 `char` category
-from a scalar's `Rune.Value`. Include paired and unpaired surrogates.
+from `Rune.GetUnicodeCategory` on a whole scalar. For XML, check
+`XmlConvert.IsXmlChar` and pass the low surrogate first to
+`XmlConvert.IsXmlSurrogatePair`. Include paired and unpaired surrogates.
 
 For [local enumerators](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#enumerating-an-integer-range-or-list)
 over F# integer ranges or indexed numeric lists, check `MoveNext()`
@@ -548,7 +552,9 @@ For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
 the UTC ticks and the offset in minutes. For `Deterministic`, equal instants
 can have different offsets. Use `UtcTicks` for an instant. Module-level
 constant dates and durations can be used directly. For [invariant parsing](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#checking-rules-after-parsing),
-check rules on the success path. The model allows any valid result there.
+use a literal or local array of literal formats. Use `AssumeUniversal` for
+a literal Z suffix and `.FFFFFFF` for optional fractions. Check rules on
+the success path. The model allows any valid result there.
 Confirm a parsing counterexample on the runtime before changing the rule.
 
 For [F# interpolated messages](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#f-interpolated-validation-messages),

@@ -533,6 +533,10 @@ Supported:
 
 - Integral payloads, strings and `unit`. Constructors, pattern matching and structural
   equality retain the case and payload.
+- A [result contract](../../tests/validation-fsharp/Inputs.fs) can inspect
+  a tuple such as `Ok (name, count)`, a fieldless union or an option of
+  that union. Callers can use the promised properties. For example, a
+  promise that the name is nonempty leaves the count unspecified.
 - Fieldless unions with generated equality in either arm of a `Result`.
   For example, [`okEquality`](../../tests/determinism-fsharp/Specs.fs) compares
   `take n = Ok Accepted`. Another success case and every error compare unequal.
@@ -773,10 +777,13 @@ still needs its own model. An invalid date blocks the initializer.
 ### Checking rules after parsing
 
 [The parsing checks](../../tests/validation-fsharp/Specs.fs) use
-`DateTimeOffset.TryParseExact` with `"yyyy-MM-dd'T'HH:mm:sszzz"`,
-`CultureInfo.InvariantCulture` and `DateTimeStyles.None`. A null string
-fails. For any other input the prover considers both failure with a default
-result and success with any valid offset date. Parsing equal strings always
+`DateTimeOffset.TryParseExact` with `CultureInfo.InvariantCulture`. Use
+`yyyy-MM-dd'T'HH:mm:sszzz` with `DateTimeStyles.None` or `AssumeUniversal`.
+The [format examples](../../tests/validation-fsharp/Inputs.fs) also show
+optional fractional seconds (`.FFFFFFF` before the offset) and a local
+array of literal formats. With `AssumeUniversal`, a format can end in
+`'Z'` instead of `zzz`. A null input string fails. For any other input the prover considers both failure with a default
+result and success with any valid offset date. With the same formats and styles, parsing equal strings always
 gives the same result, so a function that parses its argument can be
 `Deterministic`. This lets you prove a bound
 that your validator checks after parsing. It cannot establish which strings

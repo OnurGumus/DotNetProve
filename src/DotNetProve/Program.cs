@@ -477,6 +477,15 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (profile != null) profile.BudgetExpired = true;
         result = $"skipped: the {options.BudgetMs} ms --budget ended before this check finished";
     }
+    catch (Exception e) when (e is not (OperationCanceledException or OutOfMemoryException or
+        System.ComponentModel.Win32Exception or IOException))
+    {
+        // Discard the interrupted proof, including any partial counterexample.
+        // An internal error must fail even a spec expecting a skip or refutation.
+        return new(m.R.GetString(m.R.GetMethodDefinition(h).Name), width, id, false, null, false,
+            $"skipped: internal prover error ({e.GetType().Name}): {e.Message}",
+            [], [], sw.ElapsedMilliseconds, [], null, [], null, [], null) { Profile = profile };
+    }
     // A skipped comparison says nothing about the contract. Start over
     // with fresh proof state for every alias case, including all the usual
     // dependency, assumption, vacuity and recursive checks.
@@ -3137,20 +3146,22 @@ sealed partial class Proof
                     _aliases.Add($"{InputName(name)} is {InputName(inNames[j])}");
                     continue;
                 }
+                // FirstIds can append singleton regions for fields of this object.
+                int inputRegion = _regions.Count;
                 _regions.Add(new(name, Smt.Const((ulong)l.Size, 64), IsObject: true, Logical: true, Fields: l,
                     Exact: exact, PreExisting: true));
-                mem = mem.SetItem(_regions.Count - 1, _s.FreshMem(name + "_mem"));
+                mem = mem.SetItem(inputRegion, _s.FreshMem(name + "_mem"));
                 // A constructor's object is new: its fields zero (below), not
                 // objects there before.
                 if (!(instance && i == 0 && !l.IsValueType && m.R.GetString(md.Name) == ".ctor"))
-                    FirstIds(_regions.Count - 1, name + "_mem");
+                    FirstIds(inputRegion, name + "_mem");
                 // A class's constructor runs on the object new just made: its
                 // fields zero. (A call to it but through newobj is refused.)
                 if (instance && i == 0 && !l.IsValueType && m.R.GetString(md.Name) == ".ctor")
                     for (int k = 0; k < l.Size; k++)
                         _s.Defs.Append($"(assert (= ({name}_mem (_ bv{k} 64)) #x00))\n");
                 _objectInputs.Add((name, l));
-                args[i] = new("object", 0, null, Ref: new(_regions.Count - 1, Smt.Const(0, 64)), Null: mayBeNull ? NullInput(name) : null);
+                args[i] = new("object", 0, null, Ref: new(inputRegion, Smt.Const(0, 64)), Null: mayBeNull ? NullInput(name) : null);
                 continue;
             }
             if (slot.Kind == 't')
@@ -8089,6 +8100,7 @@ sealed partial class Proof
     // static state or external effects such as console output. For purity
     // we also need to know whether the latter can occur independently.
     readonly Dictionary<(MethodRef, bool OutsideFrame), bool> _writes = new();
+    readonly Dictionary<MethodRef, string> _unreadPredicateCalls = new();
     // A throw partway leaves no method marked as being worked out: that
     // mark means "writes nothing" to a later question.
     bool WritesMemory(MethodRef method, int depth = 0, bool outsideFrame = false, bool predicate = false)
@@ -8182,6 +8194,7 @@ sealed partial class Proof
                         writes = !ModelledStringMember(callee) && !TimeExpression(callee, code) && !ConcreteListRead(callee) && !ListRead(callee)
                             && !DictionaryRead(callee) && !PureMapOperation(callee) && (callee.Def is null
                             || Targets(callee) is not { } targets || targets.Any(t => WritesMemory(t, depth + 1, outsideFrame)));
+                        if (writes && callee.Def == null) _unreadPredicateCalls[method] = callee.Key;
                         continue;
                     }
                     case ILOpCode.Call or ILOpCode.Newobj:
@@ -8215,6 +8228,9 @@ sealed partial class Proof
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
+                        if (callee.Def is null) _unreadPredicateCalls[method] = callee.Key;
+                        else if (writes && _unreadPredicateCalls.TryGetValue(callee.Def, out string? unread))
+                            _unreadPredicateCalls[method] = unread;
                         continue;
                     }
                     case ILOpCode.Switch:
@@ -13058,7 +13074,8 @@ sealed partial class Proof
         }
         if (key.StartsWith("System.String::", StringComparison.Ordinal) && StringMember(callee, st, f, pc, out dies))
             return true;
-        if ((key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
+        if ((key is XmlChar or XmlPair or RuneCategory ||
+             key.StartsWith("System.String::", StringComparison.Ordinal) || key.StartsWith("System.Char::", StringComparison.Ordinal))
             && (!UsesZeroCore() || ZeroCharacterOperation(callee))
             && TextMember(callee, st, f, pc, out dies))
             return true;
@@ -13172,6 +13189,7 @@ sealed partial class Proof
     // they write no memory and reach none but their strings'.
     bool ModelledStringMember(Callee callee)
     {
+        if (XmlCharacterMember(callee)) return true;
         if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
             or "System.String::LastIndexOf(Char)Int32" or "System.String::LastIndexOf(Char,Int32)Int32"
             || (TextKey(callee.Key) || callee.Key == RuneValue) && !UsesZeroCore()

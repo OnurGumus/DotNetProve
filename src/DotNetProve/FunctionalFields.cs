@@ -53,7 +53,7 @@ sealed partial class Proof
         return FunctionalScalar(type);
     }
 
-    Slot CaseField(Slot slot, Module m, Func<int, byte> annotation, bool parameter = false)
+    Slot CaseField(Slot slot, Module m, Func<int, byte> annotation, bool parameter = false, bool result = false)
     {
         var types = FunctionalTypes(slot.RequireType());
         // Nullable metadata visits reference arguments in order. A primitive
@@ -108,6 +108,14 @@ sealed partial class Proof
         {
             try
             {
+                // Return contracts read the tuple components directly. A packed
+                // input or record field needs a separate storage layout.
+                if (result && ReferenceTuple(type))
+                {
+                    byte flag = annotation(index++);
+                    foreach (string item in FunctionalTypes(type)) ElementAnnotation(item);
+                    return new Slot(0, 32, false, 'P') { Type = type, Nullness = flag };
+                }
                 if (OpenName(type) is OptionType or ValueOptionType)
                 {
                     index++; // The wrapper consumes one metadata position, even for None.
@@ -153,7 +161,7 @@ sealed partial class Proof
         if (!types.Any(t => TrySlotOf(t)?.Kind is 'r' or 't' or 'u' ||
             slot.Kind == 'V' && OpenName(t) == OptionType ||
             types.Length == 2 && OpenName(t) is ListType or ValueOptionType)) return null;
-        return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i), parameter: true);
+        return CaseField(slot, method.M, i => method.M.Nullness(method.H, seq, argument: i), parameter: true, result: seq == 0);
     }
 
     // Decode the same return metadata for the method's obligations and its
