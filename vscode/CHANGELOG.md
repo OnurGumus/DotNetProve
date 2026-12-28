@@ -1,5 +1,12 @@
 # Release notes
 
+## 0.1.41
+
+- Bundle [DotNetProve 0.1.26](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.26), its MCP server and the updated agent skill.
+- Check F# `Result` postconditions with tuples, fieldless unions and optional fieldless unions. Identify unsupported calls inside sequence predicates.
+- Check constant spans, UTF-8 literals, checked integer conversions and `BitConverter.ToInt32`. Follow native-width atomic exchanges and volatile reads and writes.
+- Keep loop proofs in separate files and explore the [75 paired C# and F# examples](https://github.com/OnurGumus/DotNetProve/blob/v0.1.26/docs/leetcode/study-plan.md). The study plan lists 71 automated proofs, two proofs with a written step and two exhaustive runtime checks.
+
 ## 0.1.40
 
 - Bundle [DotNetProve 0.1.24](https://github.com/OnurGumus/DotNetProve/tree/v0.1.24), its MCP server and the updated agent skill.
