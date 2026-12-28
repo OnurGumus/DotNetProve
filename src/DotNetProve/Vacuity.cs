@@ -200,10 +200,10 @@ sealed partial class Proof
             (editedText || scannedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
-        // The string model includes UTF-16 storage and equality. Give
-        // the one-character query up to the normal first probe budget
-        // and subtract the extra time from the unrestricted retry.
-        if (tryArrays && singleString && budget > 2000)
+        // Even a short prefix table has quantified constraints on two
+        // related arrays. Like a text partition, it can exhaust the quick
+        // trial on a busy solver. Charge the longer probe to the same budget.
+        if (tryArrays && (singleString || _samplePrefixTable != null) && budget > 2000)
             trialBudget = QueryPlan.CoverageBudget(budget, quantified, sampled: false);
         if (trialBudget != 0)
         {
