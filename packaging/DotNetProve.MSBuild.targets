@@ -1,0 +1,20 @@
+<Project>
+  <!-- The outer build has already produced the ordinary runtime assembly.
+       A separate SDK build isolates generated files and project references. -->
+  <Target Name="DotNetProveVerify" AfterTargets="Build"
+          Condition="'$(Prove)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(DotNetProveInner)' != 'true'">
+    <PropertyGroup>
+      <_DnpRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'dotnet-prove'))</_DnpRoot>
+      <_DnpTool>$(_DnpRoot)tool/@VERSION@</_DnpTool>
+      <_DnpCommand>$(_DnpTool)/dotnet-prove</_DnpCommand>
+      <_DnpCommand Condition="'$(OS)' == 'Windows_NT'">$(_DnpCommand).cmd</_DnpCommand>
+      <_DnpConfig Condition="'$(DotNetProveNuGetConfig)' != ''">--configfile &quot;$(DotNetProveNuGetConfig)&quot;</_DnpConfig>
+    </PropertyGroup>
+    <Warning Condition="'$(DotNetProveAnnotationsVersion)' != '' and '$(DotNetProveAnnotationsVersion)' != '@VERSION@'"
+             Code="DNP001" Text="DotNetProve.Annotations $(DotNetProveAnnotationsVersion) differs from the pinned DotNetProve tool @VERSION@." />
+    <MakeDir Directories="$(_DnpRoot)" />
+    <Exec Condition="!Exists('$(_DnpCommand)')"
+          Command="dotnet tool install DotNetProve --version @VERSION@ --tool-path &quot;$(_DnpTool)&quot; $(_DnpConfig)" />
+    <Exec Command="dotnet build &quot;$(MSBuildProjectFullPath)&quot; --configuration &quot;$(Configuration)&quot; --framework &quot;$(TargetFramework)&quot; --artifacts-path &quot;$(_DnpRoot)artifacts&quot; -p:Prove=false -p:DotNetProveInner=true -p:ProofBuild=true -p:CustomAfterMicrosoftCommonTargets=&quot;$(MSBuildThisFileDirectory)../tools/Proof.targets&quot; -p:DotNetProveRootProject=&quot;$(MSBuildProjectFullPath)&quot; -p:DotNetProveCommand=&quot;$(_DnpCommand)&quot; --nologo" />
+  </Target>
+</Project>

@@ -35,6 +35,10 @@ sealed partial class Proof
 
     bool _quantifiedStringStore;
 
+    // Cache literal slots by the exact memory version. An unknown index,
+    // an alias write or a join cannot reuse facts from an older version.
+    readonly Dictionary<string, System.Collections.Immutable.ImmutableDictionary<ulong, string>> _literalSlots = new();
+
     // Preserve the text of a slice or concatenation stored in a list or
     // array. StringIdToStore already handles short constant lengths. For
     // other lengths relate the bytes only on this store's non-null path.
@@ -76,7 +80,14 @@ sealed partial class Proof
         else
         {
             CheckWrite(st, seq.Region, offset, _s.Binary("bvadd", offset, Smt.Const(StringIdBytes, 64)), f.Method, pc);
+            string before = st.Mem[seq.Region];
             st.Mem = StoreMem(st.Mem, seq.Region, offset, SequenceStringId(value, st, f), StringIdBytes);
+            if (index.K is ulong position && LiteralText(value) is { } text && Smt.NullOf(value).K == false)
+            {
+                var slots = _literalSlots.GetValueOrDefault(before) ??
+                    System.Collections.Immutable.ImmutableDictionary<ulong, string>.Empty;
+                _literalSlots[st.Mem[seq.Region]] = slots.SetItem(position, text);
+            }
         }
     }
 }

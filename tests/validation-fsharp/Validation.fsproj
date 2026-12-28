@@ -10,5 +10,6 @@
     <Compile Include="Times.fs" />
     <Compile Include="Rules.fs" />
     <Compile Include="Invalid.fs" />
+    <Compile Include="Inputs.fs" />
   </ItemGroup>
 </Project>

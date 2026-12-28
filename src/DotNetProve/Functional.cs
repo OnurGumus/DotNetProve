@@ -67,6 +67,8 @@ sealed partial class Proof
                 Val id = _s.Fresh(name + field, 32);
                 return StringOf(!report && declared?.Nullness == 1 ? _s.Ite(_s.NonZero(id), id, OneIndex) : id);
             }
+            if (!report && FSharpUnion(type) == type && Singletons(type) is not null)
+                return FreshResult(type, passed, declared) ?? throw new Unsupported("unknown union result");
             Slot s = FunctionalScalar(type);
             int bits = s.Type == "Boolean" ? 1 : s.Bits;
             Val v = _s.Fresh(name + field, bits);
@@ -83,6 +85,7 @@ sealed partial class Proof
             var id = _s.Fresh("optionId_" + name, 32);
             _s.Defs.Append($"(assert (= {nil.Smt} (= {id.Smt} (_ bv0 32))))\n");
             var payload = types[0] == FSharpUnit && value.IsNullLiteral ? Smt.Const(0, 8)
+                : value.Obj != null ? new Val(value.Smt, 32, value.K)
                 : value.Span?.Id ?? _s.Resize(value, FunctionalScalar(types[0]).Bits, false);
             AssumeOptionInput(id, types[0], payload, result: !report);
             return new Val("option", 0, null, Null: nil) { Option = new(id, value) };
@@ -101,6 +104,13 @@ sealed partial class Proof
                     return part.Kind == 'l' ? SymbolicList(part, symbol, input: false,
                         required: part.Nullness == 1, nonNullElements: part.NonNullElements)
                         : FunctionalInput(part, symbol, false, false, report: false);
+                }
+                if (!report && ReferenceTuple(type))
+                {
+                    var parts = FunctionalTypes(type);
+                    var items = parts.Select((t, i) => Input(arm + "Item" + i, t));
+                    Cond? nil = declared?.Nullness == 1 ? null : _s.FreshBool(name + arm + "_null");
+                    return new Val("pair", 0, null, Null: nil) { Items = TupleItems(items) };
                 }
                 if (!report && RecordState(type) && CasePayload(type).Kind == 'o')
                     return FreshResult(type, passed, declared) ?? throw new Unsupported("unknown record result");
@@ -207,6 +217,7 @@ sealed partial class Proof
     Val CaseZero(string type) => SlotOf(type).Kind switch
     {
         'u' or 'p' or 'l' or 'P' => NullLiteral,
+        _ when ReferenceTuple(type) || FSharpUnion(type) == type && Singletons(type) is not null => NullLiteral,
         'V' when OpenName(type) == ValueOptionType => DefaultCase(type),
         _ => CasePayload(type) is { Kind: 's' } scalar ? ZeroScalar(scalar) : NullLiteral
     };

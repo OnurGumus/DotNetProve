@@ -1,0 +1,18 @@
+<Project>
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <Target Name="DotNetProveCheckPaths" BeforeTargets="PrepareForBuild">
+    <PropertyGroup>
+      <_ProofRoot>$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)'))</_ProofRoot>
+      <_ProofObj>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_ProofObj>
+    </PropertyGroup>
+    <Error Condition="'$(ArtifactsPath)' == '' or !$(TargetPath.StartsWith('$(_ProofRoot)')) or !$(_ProofObj.StartsWith('$(_ProofRoot)'))"
+           Text="DotNetProve requires SDK output and intermediate paths inside the private artifacts directory." />
+  </Target>
+  <Target Name="DotNetProveCheckAssembly" AfterTargets="Build"
+          Condition="'$(MSBuildProjectFullPath)' == '$(DotNetProveRootProject)' and '$(IsCrossTargetingBuild)' != 'true'">
+    <Exec Command="&quot;$(DotNetProveCommand)&quot; &quot;$(TargetPath)&quot; --report msbuild" />
+  </Target>
+</Project>

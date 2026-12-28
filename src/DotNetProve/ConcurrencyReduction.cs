@@ -28,7 +28,7 @@ sealed partial class Proof
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
             // The byte-overlap proof only covers one- and four-byte accesses.
             // Keep both orders for 64-bit operations.
-            if (call.Sig.ReturnType == "Int64") return null;
+            if (call.Sig.ReturnType != "Int32") return null;
             int count = call.Sig.ParameterTypes.Length;
             string operation = WorkerRules.AtomicOperation(call.Key[InterlockedType.Length..]);
             int index = WorkerDispatch.AtomicField(operation, stack.Count, count);

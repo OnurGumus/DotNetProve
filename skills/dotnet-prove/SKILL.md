@@ -150,6 +150,10 @@ temporary check, which inherits the target's `Nullable` setting. Both tools
 build in Release. For conditional builds, pass the project’s MSBuild settings
 such as `"properties": {"ProofBuild": "true"}` to `prove_project` or either
 mutation tool. Read `buildWarnings` and confirm all expected checks appear.
+For [NuGet build integration](https://onurgumus.github.io/DotNetProve/how-to/specs.html#nuget-packages-for-c-and-f),
+use `DotNetProve.Annotations` in place of a local marker file. With
+`DotNetProve.MSBuild`, run `dotnet build -p:Prove=true` to check a separate
+proof build with the pinned tool. Keep both versions aligned.
 For local markers run `dotnet prove annotations fsharp`
 or `dotnet prove annotations csharp`. The command creates a new file.
 `dotnet prove skill` prints the packaged directory. Refresh any separate

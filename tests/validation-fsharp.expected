@@ -1,3 +1,55 @@
+ok   orderInput (nint 32): proved
+ok   orderInput (nint 64): proved
+ok   pair (nint 32): proved
+ok   pair (nint 64): proved
+ok   color (nint 32): proved
+ok   color (nint 64): proved
+ok   side (nint 32): proved
+ok   side (nint 64): proved
+ok   xmlChars (nint 32): proved
+ok   xmlChars (nint 64): proved
+ok   runeCategory (nint 32): proved
+ok   runeCategory (nint 64): proved
+ok   twoFormats (nint 32): proved
+ok   twoFormats (nint 64): proved
+ok   fraction (nint 32): proved
+ok   fraction (nint 64): proved
+ok   xmlChar (nint 32): proved
+ok   xmlChar (nint 64): proved
+ok   surrogatePair (nint 32): proved
+ok   surrogatePair (nint 64): proved
+ok   scalarCategory (nint 32): proved
+ok   scalarCategory (nint 64): proved
+ok   unread (nint 32): skipped, as it must: a call to System.Xml.XmlConvert::IsNCNameChar(Char)Boolean, not in the assemblies given
+ok   unread (nint 64): skipped, as it must: a call to System.Xml.XmlConvert::IsNCNameChar(Char)Boolean, not in the assemblies given
+ok   xmlBoundaries (nint 32): proved
+ok   xmlBoundaries (nint 64): proved
+ok   supplementary (nint 32): proved
+ok   supplementary (nint 64): proved
+ok   invalidXml (nint 32): fails, as it must: returns false at Inputs::invalidXml
+ok   invalidXml (nint 64): fails, as it must: returns false at Inputs::invalidXml
+ok   badPair (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badPair
+ok   badPair (nint 64): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badPair
+ok   badColor (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badColor
+ok   badColor (nint 64): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badColor
+ok   badSide (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badSide
+ok   badSide (nint 64): fails, as it must: breaks its Ensures (IL_000a) at Inputs::badSide
+ok   rightIsPossible (nint 32): fails, as it must: returns false at Inputs::rightIsPossible when o = { Name = null, Side = Some Right }
+ok   rightIsPossible (nint 64): fails, as it must: returns false at Inputs::rightIsPossible when o = { Name = null, Side = Some Right }
+ok   pairCaller (nint 32): proved (with the contracts of Inputs::pair)
+ok   pairCaller (nint 64): proved (with the contracts of Inputs::pair)
+ok   colorCaller (nint 32): proved (with the contracts of Inputs::color)
+ok   colorCaller (nint 64): proved (with the contracts of Inputs::color)
+ok   sideCaller (nint 32): proved (with the contracts of Inputs::side)
+ok   sideCaller (nint 64): proved (with the contracts of Inputs::side)
+ok   unspecifiedItem (nint 32): fails, as it must: returns false at Inputs::unspecifiedItem when s = null
+ok   unspecifiedItem (nint 64): fails, as it must: returns false at Inputs::unspecifiedItem when s = null
+ok   noFormatChange (nint 32): proved
+ok   noFormatChange (nint 64): proved
+ok   independentFormats (nint 32): fails, as it must: returns false at Inputs::independentFormats
+ok   independentFormats (nint 64): fails, as it must: returns false at Inputs::independentFormats
+ok   unknownFormats (nint 32): skipped, as it must: TryParseExact needs a nonempty array of literal formats
+ok   unknownFormats (nint 64): skipped, as it must: TryParseExact needs a nonempty array of literal formats
 ok   invalidDateIsRejected (nint 32): skipped, as it must: the static constructor of <StartupCode$Validation>.$Invalid (invalid arguments to System.DateTimeOffset::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)Void)
 ok   invalidDateIsRejected (nint 64): skipped, as it must: the static constructor of <StartupCode$Validation>.$Invalid (invalid arguments to System.DateTimeOffset::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)Void)
 ok   unrelated (nint 32): proved

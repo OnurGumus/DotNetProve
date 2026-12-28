@@ -27,6 +27,7 @@ sealed partial class Proof
     }
 
     const string InterlockedType = "System.Threading.Interlocked::";
+    const string VolatileType = "System.Threading.Volatile::";
     const string MonitorType = "System.Threading.Monitor::";
     const string EnterLock = MonitorType + "Enter(Object)Void";
     const string EnterTaken = MonitorType + "Enter(Object,Boolean&)Void";
@@ -37,6 +38,7 @@ sealed partial class Proof
 
     static bool SynchronizationCall(Instruction x) =>
         x.Call != null && (x.Call.StartsWith(InterlockedType, StringComparison.Ordinal) ||
+            x.Call.StartsWith(VolatileType, StringComparison.Ordinal) ||
             x.Call.StartsWith(MonitorType, StringComparison.Ordinal));
 
     static void CheckSynchronizationCall(Callee call)
@@ -59,6 +61,28 @@ sealed partial class Proof
             Fields: new("System.Object", 0, false, []), Exact: true));
         st.Mem = st.Mem.SetItem(region, ZeroMem());
         return new("object", 0, null, Ref: new(region, Smt.Const(0, 64)));
+    }
+
+    // Each call is one event. In particular another worker can run between
+    // a Volatile.Read and a later Volatile.Write of the same field.
+    Access VolatileAccess(Callee call, Frame f, State st, string id)
+    {
+        bool write = call.Sig.ReturnType == "Void";
+        string type = write && call.Sig.ParameterTypes.Length == 2 ? call.Sig.ParameterTypes[1] : call.Sig.ReturnType;
+        string member = write ? $"Write({type}&,{type})Void" : $"Read({type}&){type}";
+        if (type is not ("Int32" or "Int64" or "IntPtr") || call.Key != VolatileType + member)
+            throw new Unsupported("[ConcurrentProve] unsupported Volatile overload " + call.Key);
+        Val? value = write ? PopNumber(st) : null;
+        if (PopNumber(st) is not { Smt: "atomic field", Ref: { Offset.K: ulong offset } at })
+            throw new Unsupported("[ConcurrentProve] Volatile requires an instance field");
+        var field = _regions[at.Mem].RequireLayout().Fields.Single(x => (ulong)x.Offset == offset);
+        if (field.Slot != ScalarSlot(type))
+            throw new Unsupported("[ConcurrentProve] Volatile field width mismatch");
+        if (value == null)
+            st.Stack.Add(value = Load(st, at, field.Slot, f, st.Pc));
+        else
+            Store(st, at, value, field.Slot.Bits / 8, f, st.Pc, field.Slot);
+        return new($"{id} Volatile.{(write ? "Write" : "Read")}({FieldShown(field.Name)}) =", value);
     }
 
     // The field address can be computed long before the call. The read,
