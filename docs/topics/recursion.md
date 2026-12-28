@@ -191,6 +191,12 @@ empty, both return false. A caller can now use `SameParity(a, b)` and
 of `Odd(b)` describe the same answer. See [the C# caller](../../tests/determinism/Specs.cs)
 and [an F# example counting marks](../../tests/determinism-fsharp/Specs.fs).
 
+A query can also run a loop. In the [Senate proof](../leetcode/proof-steps.md#dota2-senate),
+`QueueWinner` runs the public method and `RadiantWins` recurses on the
+remaining seats. The proof evaluates `QueueWinner(next)` before calling
+`Agreement(next)`. The recursive postcondition then refers to that same
+answer. This connects the queue execution to the shorter game.
+
 This works for contracted static queries with one string argument and a
 Boolean or 32-bit signed integer result, marked `Deterministic` and
 `NoThrow`. Use the implicit string length measure on the query. The proof

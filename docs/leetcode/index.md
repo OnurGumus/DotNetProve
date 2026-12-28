@@ -120,12 +120,9 @@ walkthrough for the part of the problem they cover.
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
 - **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Dota2 Senate](proof-steps.md#dota2-senate)
-  proves that the public method agrees with a separate model that bans
-  the earliest opponent on every turn, for every legal seating. For either
-  party, a separate string model proves that replacing a winning ban by an
-  earlier ban preserves the win under greedy continuation. The written proof
-  links the two models and extends that comparison to optimal play.
+  the whole algorithm. For example, [Decode String](proof-steps.md#decode-string)
+  checks the digit update, buffer size and block copies. The written
+  argument explains how the stack of frames handles nested repetitions.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

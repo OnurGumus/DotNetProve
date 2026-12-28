@@ -110,6 +110,58 @@ let EarlierBan (seats: string) early late =
     let actor = seats[0] = 'R'
     radiantWins original <> actor || radiantWins improved = actor
 
+[<Deterministic; NoThrow; NoOverflow>]
+let private queueWinner (seats: string) =
+    Contract.Requires(1 <= seats.Length && seats.Length <= 10000)
+    Contract.Requires(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    let name = Solution().PredictPartyVictory(seats)
+    Contract.Assert(name = "Radiant" || name = "Dire")
+    name = "Radiant"
+
+[<Prove; NoThrow; NoOverflow>]
+let rec Agreement (seats: string) =
+    Contract.Requires(1 <= seats.Length && seats.Length <= 10000)
+    Contract.Requires(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    Contract.Ensures(queueWinner seats = radiantWins seats)
+
+    let before = queueWinner seats
+    let first = firstOpponent seats
+    if first >= 0 then
+        let next = afterBan seats first
+        Contract.Assert((before = queueWinner next))
+        Agreement next
+
+// The chosen party always bans the first opponent. The other side can
+// specify any legal target at each remaining length.
+[<NoThrow; NoOverflow>]
+let rec private play (seats: string) party (choices: int[]) =
+    Contract.Requires(1 <= seats.Length && seats.Length <= 10000)
+    Contract.Requires(choices.Length >= seats.Length - 1)
+    Contract.Requires(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    Contract.Ensures(radiantWins seats <> party || Contract.Result<bool>() = party)
+
+    let first = firstOpponent seats
+    let actor = seats[0] = 'R'
+    if first < 0 then actor
+    else
+        let pick = choices[seats.Length - 2]
+        let target =
+            if actor <> party && pick > 0 && pick < seats.Length && seats[pick] <> seats[0] then pick
+            else first
+        let next = afterBan seats target
+        if target <> first then
+            Delay next (afterBan seats first) (first - 1) (target - 2)
+        play next party choices
+
+[<Prove; NoThrow; NoOverflow>]
+let WinningStrategy (seats: string) (choices: int[]) =
+    Prove.Assume(1 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(choices.Length >= seats.Length - 1)
+    Prove.Assume(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    Agreement seats
+    let winner = queueWinner seats
+    play seats winner choices = winner
+
 // Issue the next unused ticket to the actor. All other survivors
 // keep their relative positions, regardless of the round number.
 let private firstPartyWins (seats: string) =

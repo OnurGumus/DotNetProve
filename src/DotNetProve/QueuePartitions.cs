@@ -123,8 +123,14 @@ sealed partial class Proof
                 var span = source.Read(facts.Entry).Span!;
                 var input = new PartitionInput(MemoryVersion(facts.Entry.Mem, span.Mem), span.Start.Smt, span.ElemBytes, op, literal);
                 bool positive = !InstructionSemantics.NegatesTest((int)test.Code);
-                _partitionVersions.Add(Version(taken), new(scan, positive, Cond.True, input));
-                _partitionVersions.Add(Version(fall), new(scan, !positive, Cond.True, input));
+                var snapshot = new State { Mem = facts.Entry.Mem, Path = Cond.True, Stack = [] };
+                Cond Label(Val k)
+                {
+                    var takenHere = TakesBranch(ElementOf(snapshot, span, k));
+                    return positive ? takenHere : _s.Not(takenHere);
+                }
+                _partitionVersions.Add(Version(taken), new(scan, positive, Cond.True, input, span, Label));
+                _partitionVersions.Add(Version(fall), new(scan, !positive, Cond.True, input, span, Label));
             }
             return measure;
         }
@@ -135,7 +141,7 @@ sealed partial class Proof
     // F# can join the scan with an empty range. Both sides must then
     // select their prefixes under the very same condition.
     sealed record PartitionInput(string Memory, string Offset, int Bytes, string Comparison, int? Literal);
-    sealed record PartitionSide(object Scan, bool Positive, Cond Present, PartitionInput Input);
+    sealed record PartitionSide(object Scan, bool Positive, Cond Present, PartitionInput Input, SpanV Source, Func<Val, Cond> Label);
     readonly Dictionary<string, PartitionSide> _partitionVersions = new();
 
     bool SamePartition(string a, string b) =>

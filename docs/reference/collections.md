@@ -414,13 +414,33 @@ and 2. A acts first, removing B at 1 and returning at 4. Then B at 2
 removes A at 3. B returns at 6 on the periodic clock and at 5 on the
 ticket clock. In both cases A at 4 acts next.
 
-The verifier compares the order of queue labels. Both scans must classify
-the same input snapshot with the same test. Each loop must remove one
+The verifier compares the order of queue labels. For two clocks, both scans
+classify the same input snapshot with the same test. Each loop must remove one
 front from each queue, put the earlier label after both old tails and
 stop with at least one queue empty. This preserves the same sequence of
 labels after each step, so the final counts agree. Timestamps can differ.
 Changing the input between scans or stopping one loop early can break
 the equality. See `ChangedInput` and `PrematureExit` in the same tests.
+
+You can also compare a schedule with its state **after one step**.
+In `AfterFirstPair`, the two queues hold positions of A and all other
+characters. For `AABy`, the first pair is at 0 and 2. Remove B and
+move the first A to the end. The remaining schedule is `AyA`.
+
+```csharp no-check reason="Excerpt from tests/csharp/QueueStackLoops.cs"
+string next = lanes.Remove(cut, 1).Substring(1) + lanes.Substring(0, 1);
+return PendingA(lanes) == PendingA(next);
+```
+
+The removal supplies a candidate position. The verifier checks that it
+has the opposite label to the first character and that every position
+before it has the first label. It compares the label at an arbitrary
+position of the shorter schedule with the corresponding original label,
+including the last position where the first job returns. Once these
+checks pass, the remaining labels occur in exactly the order produced by
+the first queue step. The final counts agree even if the clock changed.
+Removing a later job can change the count. In `ABAB`, removing the last
+B instead of the first leaves `BAA` and a single A survives instead of two.
 
 ### Draining a collection into an array
 

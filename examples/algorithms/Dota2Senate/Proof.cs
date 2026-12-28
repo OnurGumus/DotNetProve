@@ -37,6 +37,66 @@ static class Proof
                 earlier[k] == (k < start ? later[k] : Slide(later.Substring(start), late - early - 1, k - start)));
     }
 
+    [Deterministic, NoThrow, NoOverflow]
+    static bool QueueWinner(string seats)
+    {
+        Contract.Requires(1 <= seats.Length && seats.Length <= 10000);
+        Contract.Requires(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        string name = new Solution().PredictPartyVictory(seats);
+        Contract.Assert(name == "Radiant" || name == "Dire");
+        return name == "Radiant";
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool WinningStrategy(string seats, int[] choices)
+    {
+        Prove.Assume(1 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(choices.Length >= seats.Length - 1);
+        Prove.Assume(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        Agreement(seats);
+        bool winner = QueueWinner(seats);
+        return Play(seats, winner, choices) == winner;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static void Agreement(string seats)
+    {
+        Contract.Requires(1 <= seats.Length && seats.Length <= 10000);
+        Contract.Requires(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        Contract.Ensures(QueueWinner(seats) == RadiantWins(seats));
+
+        int first = FirstOpponent(seats);
+        if (first >= 0)
+        {
+            string next = AfterBan(seats, first);
+            // Expose the two queue executions for the induction step.
+            _ = QueueWinner(next);
+            Agreement(next);
+        }
+    }
+
+    // The chosen party always bans the first opponent. The other side can
+    // specify any legal target at each remaining length.
+    [NoThrow, NoOverflow]
+    static bool Play(string seats, bool party, int[] choices)
+    {
+        Contract.Requires(1 <= seats.Length && seats.Length <= 10000);
+        Contract.Requires(choices.Length >= seats.Length - 1);
+        Contract.Requires(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        Contract.Ensures(RadiantWins(seats) != party || Contract.Result<bool>() == party);
+
+        int first = FirstOpponent(seats);
+        bool actor = seats[0] == 'R';
+        if (first < 0) return actor;
+
+        int pick = choices[seats.Length - 2];
+        int target = actor != party && pick > 0 && pick < seats.Length && seats[pick] != seats[0] ? pick : first;
+        string next = AfterBan(seats, target);
+        if (target != first)
+            Delay(next, AfterBan(seats, first), first - 1, target - 2);
+        return Play(next, party, choices);
+    }
+
     // Both parties can replace a winning ban by any earlier legal ban.
     [Prove, NoThrow, NoOverflow]
     static bool EarlierBan(string seats, int early, int late)

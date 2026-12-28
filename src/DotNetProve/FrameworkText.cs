@@ -343,6 +343,7 @@ sealed partial class Proof
                 var result = StringFromBytes("a string after removal", length, bytes);
                 if (_indices.Count == 0 && count.K is ulong n)
                 {
+                    if (n == 1) _scheduleCuts.Add((text, start));
                     TextOffsets(result.Span!.Mem, text, 0, (uint)n);
                     foreach (var read in _textReads) _s.NoteAccess(read);
                     _textReads.Clear();

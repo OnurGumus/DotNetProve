@@ -391,6 +391,12 @@ test. Remove both fronts and give the earlier side a fresh ticket
 soon as either queue empties. Compare the final counts or the surviving
 side. Try a premature exit as a negative check.
 
+For a one-step comparison on strings, find the first index `cut` with a
+different queue label from position zero. Establish that the entire
+preceding prefix has the initial label. Compare the original schedule
+with `s.Remove(cut, 1).Substring(1) + s.Substring(0, 1)`. Both loops
+must preserve order. Try appending the removed label as a negative check.
+
 To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
 start each drain at zero and store one `Dequeue()` or `Pop()` result
 directly at each index. Keep existing helpers when the caller creates

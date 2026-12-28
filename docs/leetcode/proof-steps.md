@@ -85,7 +85,7 @@ With calls at 1, 100, 3001 and 3002 the answers are 1, 2, 3 and 3. At 3001 the f
 
 ### Dota2 Senate
 
-[649](https://leetcode.com/problems/dota2-senate/) · **Composed** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
+[649](https://leetcode.com/problems/dota2-senate/) · **Proved** · [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Tests](../../examples/algorithms/Dota2Senate/Program.cs)
 
 `SurvivingParty` checks the public method for every string of 1 to 10,000 R and D seats. Both loops terminate without throwing or overflowing, and the named party held at least one seat. This settles the winner for unanimous inputs. The [two-queue proof](../reference/collections.md#dividing-work-between-two-queues) tracks where each index goes and uses the total number of pending turns as the decreasing measure.
 
@@ -115,9 +115,11 @@ In `RDD`, the first R bans the first D. The second D acts at 2 before R returns 
 
 `EarlierBan` checks **every pair of distinct legal bans** for either acting party, through 10,000 seats. Removing the actor shifts the earlier target to `early - 1` in the continuation that banned the later target. In the other continuation the remaining opponent sits at `late - 2`. The proof checks the preconditions of `Delay` on these actual continuations. If the actor wins after the later ban with greedy play from there, it also wins after the earlier ban. Fewer than three seats cannot offer two distinct bans.
 
-**How the checks imply optimal play.** Two links remain written. First, read the model's tickets in increasing order as a string. Removing both heads and issuing the actor the last ticket deletes the first opponent and rotates the actor to the back, just as in `RadiantWins`.
+`Agreement` proves that the public queue algorithm returns the same winner as `RadiantWins`. With one party left, both return that party. Otherwise the [one-step comparison](../reference/collections.md#comparing-schedules) checks that the live queue labels after one ban match the shorter string from `AfterBan`. For example, `RDD` becomes `DR`. The recursive call proves agreement on that shorter game.
 
-Second, induct on the number of live turns. A unanimous game is settled. Otherwise assume greedy and optimal play agree in every shorter game. If any ban wins, the resulting shorter game also wins under greedy play. That ban is either already the first or `EarlierBan` shows that the first ban wins too. If no ban can win, the first ban loses like every other choice.
+`Play` gives the predicted winner a fixed strategy and lets the opponent choose **any legal ban**. With *m* senators left, the opponent can choose a target in `choices[m - 2]`. An invalid choice defaults to the first opponent. Exactly one senator leaves on each turn, so no two turns use the same slot. Every legal sequence of responses fits in this array, including responses chosen after seeing earlier moves.
+
+`WinningStrategy` takes the party named by the public method and checks that it wins for every such array. On that party's turn, taking the first opponent gives the next greedy game. On the other party's turn, `Delay` shows that choosing a later target cannot turn the predicted winner's win into a loss. Induction on the remaining seats finishes the proof. Neither side can force a different result against that strategy.
 
 The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
 

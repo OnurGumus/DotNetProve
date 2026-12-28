@@ -405,6 +405,52 @@ static class QueueStackLoops
         return PeriodicJobs(lanes) == TicketedJobs(lanes);
     }
 
+    static int PendingA(string lanes)
+    {
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; i++)
+            (lanes[i] == 'A' ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 0)
+        {
+            int x = a.Dequeue(), y = b.Dequeue();
+            if (x < y) a.Enqueue(x + lanes.Length);
+            else b.Enqueue(y + lanes.Length);
+        }
+        return a.Count;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool AfterFirstPair(string lanes, int cut)
+    {
+        Prove.Assume(2 <= lanes.Length && lanes.Length <= 20000);
+        Prove.Assume(0 < cut && cut < lanes.Length);
+        Prove.Assume((lanes[0] == 'A') != (lanes[cut] == 'A'));
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(1, cut,
+            i => (lanes[i] == 'A') == (lanes[0] == 'A')));
+        string next = lanes.Remove(cut, 1).Substring(1) + lanes.Substring(0, 1);
+        return PendingA(lanes) == PendingA(next);
+    }
+
+    // ABAB leaves two A jobs. Removing the last B gives BAA and only one.
+    [ProveFails("returns false")]
+    static bool AfterLaterPair()
+    {
+        const string lanes = "ABAB";
+        int last = lanes.Length - 1;
+        string next = lanes.Remove(last, 1).Substring(1) + lanes.Substring(0, 1);
+        return PendingA(lanes) == PendingA(next);
+    }
+
+    [ProveFails("returns false")]
+    static bool RequeueWrongSide(string lanes)
+    {
+        Prove.Assume(2 <= lanes.Length && lanes.Length <= 20000);
+        Prove.Assume(lanes[0] == 'A' && lanes[1] == 'B');
+        string next = lanes.Remove(1, 1).Substring(1) + lanes.Substring(1, 1);
+        return PendingA(lanes) == PendingA(next);
+    }
+
     [ProveFails("returns false")]
     static bool ChangedInput(int[] lanes)
     {

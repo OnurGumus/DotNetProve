@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**67 proved · 6 composed · 2 exhaustive · 75 paired solutions**
+**68 proved · 5 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -8,7 +8,7 @@ Each problem number opens LeetCode. Each linked verdict opens a walkthrough with
 
 The verdicts count problems. For **Composed**, the prover checks the named
 steps in both languages. The walkthrough supplies the remaining
-argument by hand, such as why a strategy is optimal. For **Exhaustive**, the runtime oracle
+argument by hand, such as how a stack handles nested repetitions. For **Exhaustive**, the runtime oracle
 also checks every input in the finite domain. Neither label represents
 an automated end-to-end proof of the public method.
 
@@ -76,7 +76,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | Problem | Goal | Proof |
 | --- | --- | --- |
 | [933](https://leetcode.com/problems/number-of-recent-calls/) | Count calls inside the inclusive time window | [Proved](proof-steps.md#number-of-recent-calls) |
-| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Composed](proof-steps.md#dota2-senate) |
+| [649](https://leetcode.com/problems/dota2-senate/) | Decide which party survives successive bans | [Proved](proof-steps.md#dota2-senate) |
 
 ## Linked List
 

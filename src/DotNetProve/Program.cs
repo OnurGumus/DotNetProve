@@ -10821,10 +10821,17 @@ sealed partial class Proof
                 {
                     if (!Recursive(callee.Def) && _quiet == 0 && !_unfolding && !KnownText(callee.Def, cargs[0]))
                     {
+                        int heads = _loopValues.Count;
                         _unfolding = true;
                         var inline = new Pass { Where = site, CheckInlineRequires = true };
                         try { crets = Run(callee.Def, cargs, methodArgs, path, mem0, inline, checks: f.ChecksAt(pc)); }
                         finally { _unfolding = false; }
+                        // A second loop execution would introduce independent
+                        // induction variables. Keep each guarded result for
+                        // later contracts. Straight-line code can be replayed
+                        // without depending on a determinism comparison.
+                        if (_loopValues.Count != heads && f.Pass?.After != true && !_secondCall)
+                            foreach (var ret in crets) _textCalls.Add((callee.Def, cargs[0], ret));
                     }
                     else
                     {
@@ -14422,7 +14429,10 @@ sealed partial class Proof
                     }
                     sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex,
                         byRange: _s.HasRangeAccesses && instances == Instances.Goals));
-                    if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
+                    // Keep the two scans' symbolic reads as functions.
+                    // Bit-blasting all pairs of indices is expensive here.
+                    if (_wordWitness > 0) tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
+                    else if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
             if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||

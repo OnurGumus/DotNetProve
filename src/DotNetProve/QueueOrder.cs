@@ -117,6 +117,56 @@ sealed partial class Proof
     // Only these counts are shared, never the times or the mutable queues.
     readonly Dictionary<PartitionInput, (Func<Val, Val> Yes, Func<Val, Val> No)> _scheduleCounts = new();
 
+    // A partitioned schedule is determined by the word of queue labels.
+    // Compare a second scan with the word after one step of the first.
+    // A candidate cut supplies only an index. The proof must rule out
+    // an earlier opposite label and every mismatched successor position.
+    readonly List<(SpanV Source, Val Cut)> _scheduleCuts = [];
+    sealed record ScheduleWord(PartitionSide Side, Val Length, Val Yes, Val No, Cond Path);
+    readonly List<ScheduleWord> _scheduleWords = [];
+    int _wordWitness;
+
+    Cond CompareScheduleWords(ScheduleWord word)
+    {
+        var relation = Cond.True;
+        foreach (var other in _scheduleWords)
+        {
+            if (other.Side.Input == word.Side.Input) continue;
+            foreach (var (source, cut) in _scheduleCuts)
+            {
+                if (source == other.Side.Source) Compare(other, word, cut);
+                if (source == word.Side.Source) Compare(word, other, cut);
+            }
+        }
+        _scheduleWords.Add(word);
+        return relation;
+
+        void Compare(ScheduleWord full, ScheduleWord rest, Val cut)
+        {
+            Cond Eq(Val x, Val y) => _s.Compare("=", x, y);
+            Cond Lt(Val x, Val y) => _s.Compare("bvult", x, y);
+            Val PlusOne(Val x) => _s.Binary("bvadd", x, OneIndex);
+            Cond First(Val k) => full.Side.Label(k);
+            Cond Same(Cond x, Cond y) => Eq(_s.FromCond(x), _s.FromCond(y));
+            var head = First(ZeroIndex);
+            var valid = _s.And(_s.And(_s.NonZero(cut), Lt(cut, full.Length)), Eq(full.Length, PlusOne(rest.Length)));
+            valid = _s.And(valid, _s.Not(Same(head, First(cut))));
+            // All labels before the cut must be the head label.
+            var i = _s.Fresh("prefixMismatch" + _wordWitness, 32);
+            _s.NoteAccess(i.Smt);
+            var earlier = _s.And(Lt(i, cut), _s.Not(Same(head, First(i))));
+            // Drop position zero and the cut, then append the head.
+            var j = _s.Fresh("orderMismatch" + _wordWitness++, 32);
+            var k = PlusOne(j);
+            var pos = _s.Ite(Eq(k, rest.Length), ZeroIndex, _s.Ite(Lt(k, cut), k, PlusOne(k)));
+            var mismatch = _s.And(Lt(j, rest.Length), _s.Not(Same(First(pos), rest.Side.Label(j))));
+            var agree = _s.And(Eq(full.Yes, rest.Yes), Eq(full.No, rest.No));
+            var both = _s.And(Active(full), Active(rest));
+            relation = _s.And(relation, _s.Or(_s.Not(_s.And(both, valid)), _s.Or(agree, _s.Or(earlier, mismatch))));
+        }
+        Cond Active(ScheduleWord s) => _s.And(s.Path, s.Side.Present);
+    }
+
     Action<State> ScheduleExit(State entry, int a, int b, PartitionSide side, MethodRef method, int pc)
     {
         Val Count(State st, int id) => _queues[st.Mem[id]].Count;
@@ -127,15 +177,18 @@ sealed partial class Proof
             counts = (QueueIndexMap(name + "_yes"), QueueIndexMap(name + "_no"));
             _scheduleCounts.Add(side.Input, counts);
         }
+        var yes = counts.Yes(length);
+        var no = counts.No(length);
+        var relation = CompareScheduleWords(new(side, length, yes, no, entry.Path));
         return st =>
         {
             var x = Count(st, a);
             var y = Count(st, b);
             Oblige(st, _s.Not(_s.And(_s.NonZero(x), _s.NonZero(y))),
                 "inferred loop invariant fails on exit", method, pc);
-            var same = _s.And(_s.Compare("=", side.Positive ? x : y, counts.Yes(length)),
-                _s.Compare("=", side.Positive ? y : x, counts.No(length)));
-            st.Path = _s.And(st.Path, same);
+            var same = _s.And(_s.Compare("=", side.Positive ? x : y, yes),
+                _s.Compare("=", side.Positive ? y : x, no));
+            st.Path = _s.And(st.Path, _s.And(same, relation));
         };
     }
 }
