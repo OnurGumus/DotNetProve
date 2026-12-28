@@ -45,12 +45,20 @@ def verify(project, assembly, widths, *options, method=None):
     checks = report['checks']
     methods = [method] if method else proof_methods(project)
     expected = {(m, w) for m in methods for w in widths}
-    # A selected spec can also check its constructor and the contracts
-    # it uses. Require each direct local proof dependency at the same
-    # width. Unrelated methods must still fail the selection check.
+    # Follow the actual proof graph from each selected root. A lemma can
+    # call another lemma or itself. An unrelated cycle is not a companion.
     prefix = f'LeetCode.{project.name}.' if method else 'Proof::'
-    dependencies = {(signature, c['width']) for c in checks if c['method'] in methods
-                    for signature in c['dependencies'] if signature.startswith(prefix)}
+    by_key = {(c['signature'], c['width']): c for c in checks}
+    pending = [c for c in checks if c['method'] in methods]
+    dependencies = set()
+    while pending:
+        caller = pending.pop()
+        for signature in caller['dependencies']:
+            key = (signature, caller['width'])
+            if signature.startswith(prefix) and key not in dependencies:
+                dependencies.add(key)
+                if key in by_key:
+                    pending.append(by_key[key])
 
     def companion(c):
         if c['method'] == '.ctor' and c['signature'].startswith(prefix):
@@ -64,7 +72,14 @@ def verify(project, assembly, widths, *options, method=None):
     if result.returncode or report.get('error') or not methods or missing or failures or (
             method and (actual != expected or len(named) != len(expected))):
         raise SystemExit(f'{project.name} failed, missing {missing}\n{result.stdout}')
+    if method:
+        # A proof already checked as a dependency at both widths needs
+        # no second solver run. Only count the example's own proof module.
+        methods += [name for name in proof_methods(project) if name != method and
+                    all(sum(c['signature'].startswith(prefix + 'Proof::' + name + '(') and
+                            c['width'] == w for c in checks) == 1 for w in widths)]
     print(f'{project.name} proved at {", ".join(map(str, widths))} bits — {", ".join(methods)}', flush=True)
+    return set(methods)
 
 
 def check(project):
@@ -86,8 +101,10 @@ def check_fsharp(project):
     twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (?:rec )?(\w+)\b', (project / 'Proof.fs').read_text())
     if not methods or sorted(twins) != sorted(methods):
         raise SystemExit(f'{name} proof names differ. C# {methods}, F# {twins}')
+    checked = set()
     for method in methods:
-        verify(project, folder / 'bin/Proof/net10.0/LeetCode.dll', (32, 64), method=method)
+        if method not in checked:
+            checked.update(verify(project, folder / 'bin/Proof/net10.0/LeetCode.dll', (32, 64), method=method))
 
 
 def check_zero(project, run):

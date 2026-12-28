@@ -79,4 +79,6 @@ ok   stableResult (nint 64): proved (deterministic)
 ok   resultField (nint 64): proved (deterministic)
 ok   response (nint 64): proved (deterministic)
 ok   allOutcomes (nint 64): proved
+ok   countMarks (nint 64): proved (deterministic) (with the contracts of Stable::countMarks)
+ok   sameMarks (nint 64): proved (with the contracts of Stable::countMarks, Stable::sameMarks)
 exit 1

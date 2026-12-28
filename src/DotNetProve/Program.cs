@@ -336,6 +336,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // adds an invariant or implements an interface with this method.
     var proof = new Proof(world, width) { RecursivePeers = peers };
     var relies = new HashSet<MethodRef>();
+    var determinate = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
     var assumed = new TrustedAssumes();
     var checkedReceivers = new HashSet<string>();
@@ -372,6 +373,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 opaque.UnionWith(proof.OpaqueAssumptions);
                 relies.UnionWith(proof.Relies);
+                determinate.UnionWith(proof.DeterminateCalls);
                 contractWarnings.UnionWith(proof.ContractWarnings);
                 checks.UnionWith(proof.InterfaceChecks);
                 checkedReceivers.UnionWith(proof.CheckedReceivers);
@@ -505,7 +507,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
+        { DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -746,12 +748,13 @@ static void ResolveDependencies(List<ProofResult> done)
             // Proved only for spans up to some length is not proved: a caller
             // may pass a longer one.
             int b = done.FindIndex(o => ProofRules.BlocksCaller(d.Width, o.Width,
-                o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
+                d.DeterminateCalls.Contains(o.Ref) ? o.ReportedResult : o.Result, d.Relies.Contains(o.Ref), d.Boundaries.Contains(o.Ref)));
             if (b < 0)
                 continue;
             var broken = done[b];
-            string reason = d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
-            done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.Result.StartsWith("proved") ? broken.Result : "not proved")}" };
+            string reason = d.DeterminateCalls.Contains(broken.Ref) && broken.DeterminismSkip != null ? "the determinism of " :
+                d.Relies.Contains(broken.Ref) ? "the contract of " : "the object checks in ";
+            done[i] = d with { Result = $"relies on {reason}{broken.Ref.Key[..broken.Ref.Key.IndexOf('(')]}, which is {(broken.ReportedResult.StartsWith("proved") ? broken.ReportedResult : "not proved")}" };
             changed = true;
         }
     }
@@ -979,8 +982,9 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
     public CheckProfile? Profile { get; init; }
-    // Result is the verdict callers depend on. The method's own report
-    // must still fail if only its contract could be established.
+    // A caller using equal results needs the comparison to pass too.
+    // Other callers can still rely on a separately established contract.
+    public HashSet<MethodRef> DeterminateCalls { get; init; } = [];
     public string? DeterminismSkip { get; init; }
     public string ReportedResult => DeterminismSkip != null && Result.StartsWith("proved") ? DeterminismSkip : Result;
     public string? ReachWitness { get; init; }
@@ -10777,6 +10781,7 @@ sealed partial class Proof
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
+                bool model = TextModel(callee, cargs);
                 var changed = AfterCall(callee.Def, cargs, pass, mem0, path, effects);
                 if (allocated.Count != 0) changed = changed.SetItems(allocated);
                 // RunSpec checks the same objects on both exits, except that
@@ -10812,6 +10817,23 @@ sealed partial class Proof
                         : ContractBlock(path, changed);
                 }
                 finally { _quiet--; }
+                if (model)
+                {
+                    if (!Recursive(callee.Def) && _quiet == 0 && !_unfolding && !KnownText(callee.Def, cargs[0]))
+                    {
+                        _unfolding = true;
+                        var inline = new Pass { Where = site, CheckInlineRequires = true };
+                        try { crets = Run(callee.Def, cargs, methodArgs, path, mem0, inline, checks: f.ChecksAt(pc)); }
+                        finally { _unfolding = false; }
+                    }
+                    else
+                    {
+                        if (_textCalls.Count == 0)
+                            foreach (var read in _textReads) _s.NoteAccess(read);
+                        _textSummaries.Add((pass.Result!.Smt, path));
+                        crets = crets.Select(ret => RelateResults(callee.Def, cargs[0], ret)).ToList();
+                    }
+                }
                 if (invariant != null || changed != mem0 && argumentInvariants.Count != 0)
                     crets = crets.Select(r => r with { Path = PreservedOnExit(r.Path, r.Mem, exceptional: false) }).ToList();
                 // An object it returns, of a type with an invariant, holds it:
@@ -13838,7 +13860,7 @@ sealed partial class Proof
                 if (_pairExtremum != null && pending.Any(i => _obligations[i].What.StartsWith(
                     "inferred loop invariant", StringComparison.Ordinal))) SearchShortInputs();
             }
-            if (pending.Count > 0 && !quick && SolverRules.LocalInstances(_s.TryLocalInstances(loop || _textOffsets.Count != 0) || _nestedDecimalScan != null,
+            if (pending.Count > 0 && !quick && SolverRules.LocalInstances(_s.TryLocalInstances(loop || HasTextIndices) || _nestedDecimalScan != null,
                 _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
             {
                 // For an edited string the local query contains the source
@@ -14085,6 +14107,8 @@ sealed partial class Proof
         HashSet<int>? ambiguousPriority = null;
         if (_priorityReads.Count != 0 && answers.Values.Any(a => a.Answer == "sat"))
             ambiguousPriority = ConfirmPriorityFailures(QuantifiedDefinitions(defs), answers, seconds, inputs);
+        var reachesTextSummary = _textSummaries.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
+            ? QuestionReach(QuantifiedDefinitions(defs), _textSummaries.Select(s => s.Result)) : null;
         bool inconclusiveComparison = false;
         // A grid spec is straight-line and admits one traversal. Only
         // obligations after that traversal can rely on its exit summary.
@@ -14191,6 +14215,22 @@ sealed partial class Proof
                 {
                     inconclusiveComparison = true;
                     continue;
+                }
+                // A partial contract can admit a result no execution
+                // returns. Retry without taking a summarized text call.
+                // Only a witness transfers from this restricted query.
+                if (reachesTextSummary?.Invoke(o) == true)
+                {
+                    var avoid = string.Concat(_textSummaries.Select(s => $"(assert (not {s.Path.Smt}))\n"));
+                    var retry = Ask(QuantifiedDefinitions(defs) + avoid, [index], "(check-sat)",
+                        Math.Min(seconds, 3), inputs, out var error);
+                    if (error != null) return error;
+                    if (retry[index].Answer != "sat")
+                    {
+                        uncertain ??= "deterministic string contract inconclusive: " + o.What + " at " + o.Where;
+                        continue;
+                    }
+                    model = retry[index].Model;
                 }
                 if (ComparesCalls(index))
                 {
@@ -14352,7 +14392,7 @@ sealed partial class Proof
                     path.UnionWith(goals);
                     PairInstances(sb, path, pairs);
                 }
-                else if (goals.Count > 0 || instances != Instances.Goals || (_s.HasRangeAccesses || _textOffsets.Count != 0) && path.Count > 0)
+                else if (goals.Count > 0 || instances != Instances.Goals || (_s.HasRangeAccesses || HasTextIndices) && path.Count > 0)
                 {
                     // An extremum is attained either at the previous
                     // witness or at the window just read. Instantiate the

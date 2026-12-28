@@ -331,3 +331,19 @@ let response (r: Response) = { Outcome = r.Outcome }
 [<Prove>]
 let allOutcomes (r: Result<Taken, Refused>) =
     r = Ok Accepted || r = Ok Repeat || r = Error Expired || r = Error Different
+
+[<Deterministic; NoThrow; NoOverflow>]
+let rec countMarks (text: string) =
+    Contract.Requires(not (isNull text) && text.Length <= 10000)
+    Contract.Ensures(0 <= Contract.Result<int>() && Contract.Result<int>() <= text.Length)
+    if text.Length = 0 then 0
+    else (if text[0] = '#' then 1 else 0) + countMarks (text.Substring 1)
+
+[<Prove; NoThrow; NoOverflow>]
+let rec sameMarks (a: string) (b: string) =
+    Contract.Requires(not (isNull a) && not (isNull b))
+    Prove.Decreases(int64 a.Length)
+    Contract.Requires(a.Length = b.Length && a.Length <= 10000)
+    Contract.Requires(Contract.ForAll(0, a.Length, fun i -> (a[i] = '#') = (b[i] = '#')))
+    Contract.Ensures(countMarks a = countMarks b)
+    if a.Length > 0 then sameMarks (a.Remove(0, 1)) (b.Remove(0, 1))

@@ -158,6 +158,50 @@ See [range removal](../reference/text-and-numbers.md#removing-a-range)
 and the [Senate exchange proof](../leetcode/proof-steps.md#dota2-senate)
 for a recursive step that removes a character in the middle.
 
+### Reusing a recursive result
+
+Suppose you want to show that replacing each character leaves the parity
+of a string's length unchanged. Start with a function that flips one bit
+for each character removed. Then state the relationship between two calls
+as a postcondition.
+
+```csharp no-check reason="Excerpt from tests/determinism/Specs.cs"
+[Deterministic, NoThrow]
+static bool Odd(string text)
+{
+    Contract.Requires(text.Length <= 10000);
+    return text.Length != 0 && !Odd(text.Substring(1));
+}
+
+[Prove, NoThrow]
+static void SameParity(string a, string b)
+{
+    Prove.Decreases(a.Length);
+    Contract.Requires(a.Length == b.Length && a.Length <= 10000);
+    Contract.Ensures(Odd(a) == Odd(b));
+    if (a.Length > 0) SameParity(a.Substring(1), b.Substring(1));
+}
+```
+
+For `"cat"` and `"dog"`, the recursive call proves that `Odd("at")`
+equals `Odd("og")`. The verifier reads one step of each original call.
+Both flip their suffix's result, so they agree. If both strings are
+empty, both return false. A caller can now use `SameParity(a, b)` and
+`SameParity(b, c)` to show that `Odd(a) == Odd(c)`. The two occurrences
+of `Odd(b)` describe the same answer. See [the C# caller](../../tests/determinism/Specs.cs)
+and [an F# example counting marks](../../tests/determinism-fsharp/Specs.fs).
+
+This works for contracted static queries with one string argument and a
+Boolean or 32-bit signed integer result, marked `Deterministic` and
+`NoThrow`. Use the implicit string length measure on the query. The proof
+comparing two strings can have its own explicit measure. The verifier
+checks the preconditions and the decrease before relying on the recursive
+result, and checks [determinism](side-effects.md#checking-determinism)
+separately. A skipped comparison leaves any caller relying on equal
+results unresolved. If a potential counterexample depends on an unknown
+recursive answer, the verifier tries to find one that avoids that call.
+An inconclusive result leaves the claim open.
+
 ### A saved counter
 
 ```csharp no-check reason="Excerpt from tests/csharp/Recursion.cs"

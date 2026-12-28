@@ -37,12 +37,34 @@ static class Proof
                 earlier[k] == (k < start ? later[k] : Slide(later.Substring(start), late - early - 1, k - start)));
     }
 
+    // Both parties can replace a winning ban by any earlier legal ban.
+    [Prove, NoThrow, NoOverflow]
+    static bool EarlierBan(string seats, int early, int late)
+    {
+        Prove.Assume(3 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(1 <= early && early < late && late < seats.Length);
+        Prove.Assume(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        Prove.Assume(seats[early] != seats[0] && seats[late] != seats[0]);
+        string old = AfterBan(seats, late), improved = AfterBan(seats, early);
+        Delay(old, improved, early - 1, late - 2);
+        bool actor = seats[0] == 'R';
+        return RadiantWins(old) != actor || RadiantWins(improved) == actor;
+    }
+
     static int FirstOpponent(string seats) => seats.IndexOf(seats[0] == 'R' ? 'D' : 'R');
+
+    [Deterministic, NoThrow, NoOverflow]
+    static bool RadiantWins(string seats)
+    {
+        Contract.Requires(1 <= seats.Length && seats.Length <= 10000);
+        int target = FirstOpponent(seats);
+        return target < 0 ? seats[0] == 'R' : RadiantWins(AfterBan(seats, target));
+    }
 
     // Change any subset of D turns to R. Stop once D wins the original
     // game or R wins the improved one. Either rules out a lost R win.
     [Prove, NoThrow, NoOverflow]
-    static bool MoreAllies(string old, string improved)
+    static void MoreAllies(string old, string improved)
     {
         Prove.Decreases(old.Length);
         Contract.Requires(1 <= old.Length && old.Length <= 10000 && improved.Length == old.Length);
@@ -50,16 +72,15 @@ static class Proof
             old[i] == 'D' && improved[i] == 'D' ||
             old[i] == 'R' && improved[i] == 'R' ||
             old[i] == 'D' && improved[i] == 'R'));
-        Contract.Ensures(Contract.Result<bool>());
+        Contract.Ensures(!RadiantWins(old) || RadiantWins(improved));
         int a = FirstOpponent(old), b = FirstOpponent(improved);
-        if (a < 0 || b < 0) return a < 0 && old[0] == 'D' || b < 0 && improved[0] == 'R';
-        return MoreAllies(AfterBan(old, a), AfterBan(improved, b));
+        if (a >= 0 && b >= 0) MoreAllies(AfterBan(old, a), AfterBan(improved, b));
     }
 
     // Move one R forward by a single turn. The same two senators
     // stay adjacent until one of them acts or is banned.
     [Prove, NoThrow, NoOverflow]
-    static bool EarlierAlly(string old, string improved, int pair)
+    static void EarlierAlly(string old, string improved, int pair)
     {
         Prove.Decreases(old.Length);
         Contract.Requires(2 <= old.Length && old.Length <= 10000 && improved.Length == old.Length);
@@ -68,11 +89,44 @@ static class Proof
         Contract.Requires(improved[pair] == 'R' && improved[pair + 1] == 'D');
         Contract.Requires(Contract.ForAll(0, old.Length, i =>
             i == pair || i == pair + 1 || (old[i] == 'R' || old[i] == 'D') && improved[i] == old[i]));
-        Contract.Ensures(Contract.Result<bool>());
+        Contract.Ensures(!RadiantWins(old) || RadiantWins(improved));
         int a = FirstOpponent(old), b = FirstOpponent(improved);
         string x = AfterBan(old, a), y = AfterBan(improved, b);
-        if (pair == 0 || a >= pair) return MoreAllies(x, y);
-        return EarlierAlly(x, y, pair - 2);
+        if (pair == 0 || a >= pair) MoreAllies(x, y);
+        else EarlierAlly(x, y, pair - 2);
+    }
+
+    // In both words the other seats keep their order. Follow the
+    // delayed turn one position at a time, for either party.
+    [Prove, NoThrow, NoOverflow]
+    static void Delay(string old, string improved, int first, int last)
+    {
+        Prove.Decreases((long)last - first);
+        Contract.Requires(1 <= old.Length && old.Length <= 10000 && improved.Length == old.Length);
+        Contract.Requires(0 <= first && first <= last && last < old.Length);
+        Contract.Requires(Contract.ForAll(0, old.Length, i => old[i] == 'R' || old[i] == 'D'));
+        Contract.Requires(improved[last] == old[first]);
+        Contract.Requires(Contract.ForAll(0, old.Length, i => i == last ||
+            improved[i] == old[i < first || i > last ? i : i + 1]));
+        Contract.Ensures(RadiantWins(old) == (old[first] == 'R') ||
+                         RadiantWins(improved) != (old[first] == 'R'));
+
+        if (first == last)
+        {
+            if (old[first] == 'D') MoreAllies(old, improved);
+            else MoreAllies(improved, old);
+        }
+        else
+        {
+            if (old[first] == old[first + 1]) Delay(old, improved, first + 1, last);
+            else
+            {
+                string next = old.Substring(0, first) + (old[first] == 'D' ? "RD" : "DR") + old.Substring(first + 2);
+                if (old[first] == 'D') EarlierAlly(old, next, first);
+                else EarlierAlly(next, old, first);
+                Delay(next, improved, first + 1, last);
+            }
+        }
     }
 
     // Model the live order with consecutive tickets. A turn removes

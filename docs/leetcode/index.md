@@ -122,9 +122,10 @@ walkthrough for the part of the problem they cover.
 - **Composed** combines machine-checked steps with a written argument for
   the whole algorithm. For example, [Dota2 Senate](proof-steps.md#dota2-senate)
   proves that the public method agrees with a separate model that bans
-  the earliest opponent on every turn, for every legal seating. A separate
-  check compares two greedy games when one ally acts earlier. The written
-  proof connects these checks to optimal play over all legal bans.
+  the earliest opponent on every turn, for every legal seating. For either
+  party, a separate string model proves that replacing a winning ban by an
+  earlier ban preserves the win under greedy continuation. The written proof
+  links the two models and extends that comparison to optimal play.
   Changes to the surrounding code can invalidate this argument while the
   named checks still pass.
 - **Exhaustive** adds a separate oracle over every legal input to the

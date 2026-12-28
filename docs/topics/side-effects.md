@@ -381,6 +381,11 @@ preconditions. The method still reports the skip and the run still fails
 for the missing guarantee. Check [the JSON report](../reference/reports.md)
 for `contractStatus` and any assumptions inherited by callers.
 
+A caller using [equal results of a recursive string query](recursion.md#reusing-a-recursive-result)
+needs the determinism comparison itself to pass. For instance, a method
+that tests reference identity can have a proved contract while the caller
+that needs equal answers for equal text remains unproved.
+
 You can also get an inconclusive result if a called method's contract, or a loop
 invariant (a fact that holds on every pass of a loop), allows more than one result. For
 example, a contract that doesn't say what the method returns leaves the result open. A precise

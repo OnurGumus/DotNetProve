@@ -187,4 +187,60 @@ sealed partial class Proof
         _obligations.RemoveRange(prior, _obligations.Count - prior);
         CompareReturns(first, second, resultType, Comparison.Deterministic, defined);
     }
+
+    // A checked deterministic query denotes a function of its input text.
+    // Expose one step in the caller. Recursive calls and uses in summaries
+    // only need congruence. The helper's own comparison proves that rule by
+    // induction on length, using it only for strictly shorter arguments.
+    public readonly HashSet<MethodRef> DeterminateCalls = [];
+    readonly List<(MethodRef Method, Val Text, Return Result)> _textCalls = [];
+    readonly List<(string Result, Cond Path)> _textSummaries = [];
+    bool _unfolding;
+
+    bool TextModel(Callee call, Val[] args)
+    {
+        var fn = call.RequireDefinition();
+        return !call.HasThis && call.Sig.ParameterTypes is ["String"] && call.Sig.ReturnType is "Boolean" or "Int32" &&
+            args is [{ Span: not null }] && _indices.Count == 0 && _machine == null && _rules == null &&
+            fn.M.HasAttribute(fn.H, "DeterministicAttribute") && fn.M.HasAttribute(fn.H, "NoThrowAttribute") &&
+            !TrustedContract(fn) && !_explicitMeasures.Contains(fn) && !_framedMethods.Contains(fn) &&
+            !(_self == fn && !_deterministic) && RecursivePeers?.Contains(fn) != true;
+    }
+
+    // Calls made by separate lemma summaries can share an argument.
+    // In particular, the output of one comparison can start the next.
+    bool KnownText(MethodRef fn, Val text) =>
+        _textCalls.Any(c => c.Method == fn && c.Text.Span == text.Span);
+
+    int _difference;
+    Return RelateResults(MethodRef fn, Val text, Return result)
+    {
+        if (fn == _self && _quiet != 0) return result;
+        Cond path = result.Path;
+        foreach (var old in _textCalls)
+        {
+            if (old.Method != fn || fn == _self && !_secondCall) continue;
+            var a = old.Text.Span!;
+            var b = text.Span!;
+            var same = _s.Compare("=", old.Result.RequireValue(), result.RequireValue());
+            // Only unfoldings need to compare independently built strings.
+            // Different results then require a differing UTF-16 unit or
+            // length. Keep that witness local to the consuming path.
+            if (a != b)
+            {
+                if (!_unfolding && fn != _self) continue;
+                var i = _s.Fresh("textPosition" + _difference++, 32);
+                var offset = _s.Binary("bvmul", _s.Resize(i, 64, false), Smt.Const(2, 64));
+                Val Read(SpanV s) => LoadMem(result.Mem, new(s.Mem, _s.Binary("bvadd", s.Start, offset)), 2);
+                var different = _s.And(_s.Compare("bvult", i, a.Length), _s.Not(_s.Compare("=", Read(a), Read(b))));
+                var equal = _s.And(_s.Compare("=", a.Length, b.Length), _s.Not(different));
+                same = _s.Or(same, _s.Not(equal));
+            }
+            var eitherNull = _s.Or(Smt.NullOf(text), Smt.NullOf(old.Text));
+            path = _s.And(path, _s.Or(_s.Not(old.Result.Path), _s.Or(eitherNull, same)));
+            DeterminateCalls.Add(fn);
+        }
+        if (!_unfolding && !_secondCall) _textCalls.Add((fn, text, result));
+        return result with { Path = path };
+    }
 }

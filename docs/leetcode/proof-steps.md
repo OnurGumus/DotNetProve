@@ -91,7 +91,7 @@ With calls at 1, 100, 3001 and 3002 the answers are 1, 2, 3 and 3. At 3001 the f
 
 `OpeningBloc` proves the winner for every allowed length when one party holds the first half of the seats, rounded up. The condition `i < seats.Length - i` selects exactly these positions. In `DDDRR`, for instance, D has three turns before the first R. Both R senators lose their turns before they can act. More generally, if there are *m* opponents, the first *m* turns precede all of them. The [queue order check](../reference/collections.md#repeating-appointments) preserves that lead after each ban. With the comparison reversed, even `RD` gives the wrong answer.
 
-`TurnOrder` checks the public result for **every** legal seating against a separate model. The model deletes the first opponent and moves the actor to the back by issuing consecutive tickets. The implementation schedules that actor one round later. The [schedule comparison](../reference/collections.md#comparing-schedules) checks that both clocks preserve the same turn order. The remaining question is whether choosing a later opponent could ever improve the outcome.
+`TurnOrder` checks the public result for **every** legal seating against a separate model. The model deletes the first opponent and moves the actor to the back by issuing consecutive tickets. The implementation schedules that actor one round later. The [schedule comparison](../reference/collections.md#comparing-schedules) checks that both clocks preserve the same turn order. To compare different bans, the next checks represent the live turns as a string.
 
 `BanExchange` compares the two possible next turns for any pair of opposing targets. In `RDRD`, banning the last D leaves `DRR` after the actor moves to the back. Banning the first D leaves `RDR`. The only change is that a D moves one position later. In `RDD` the targets are adjacent, so both choices leave `DR`.
 
@@ -101,6 +101,8 @@ The proof checks every position in both resulting strings. For distinct targets,
 
 In `RDD`, the first R bans the first D. The second D acts at 2 before R returns at 3. D gets time 5 in the implementation and ticket 4 in the model. Both return Dire. The initial queues partition the seat indices in increasing order. Their heads give the earliest actor and earliest opponent. `NextRound` and `LiveWindow` check the seat and ordering arithmetic, including a surviving ally ahead of the banned opponent. The new turn goes after every survivor and all live turns still span less than one round. There are at most *n* − 1 bans, so the largest new turn is below *n*², at most 100,000,000. The nonempty queue at termination identifies the sole surviving party.
 
+`RadiantWins` returns the greedy winner as a Boolean. It reads the actor at the front, removes the first opponent and puts the actor last. With no opponent left, it returns whether the actor is R. [Determinism and string induction](../topics/recursion.md#reusing-a-recursive-result) let the following proofs refer to this same result across calls.
+
 `MoreAllies` compares two greedy games of the same length, from 1 to 10,000 seats. The second game can change any D turns to R while keeping every R. If both games still have opponents, each actor bans its own first opponent. The proof checks that the shorter strings still satisfy the same relation, even when the actors or targets differ. When either game is unanimous, D has won the original game or R has won the improved game. Either result rules out an R win turning into a loss.
 
 `EarlierAlly` compares two games that differ only by changing an adjacent `DR` to `RD`. In `RRDDRD` and `RRDRDD`, the first R bans the D at index 2 in both games. That leaves `RDRDR` and `RRDDR`. The swapped pair has moved from index 3 to index 1. The proof checks three cases for every legal pair.
@@ -109,9 +111,13 @@ In `RDD`, the first R bans the first D. The second D acts at 2 before R returns 
 - If the actor bans a member of the pair, the same party survives in both strings and the continuations coincide.
 - If the pair starts at the front, `DRw` and `RDw` become `wD` and `wR`. This is exactly one change of ally. Both this case and equal continuations satisfy `MoreAllies`.
 
-**How the checks imply optimal play.** This last argument is written. Read the model's tickets in increasing order as a string. Removing both heads and issuing the actor the last ticket deletes the first opponent and rotates the actor to the back, just as in the paired games.
+`Delay` moves a turn any number of places later. Each recursive call crosses one neighbor. Equal parties leave the string unchanged. When D crosses R, `EarlierAlly` preserves an R win. When R crosses D, the same implication read backwards by contraposition preserves a D win. With no places left to cross, `MoreAllies` applies to the identical strings.
 
-Induct on the number of live turns. A unanimous game is settled. Otherwise assume greedy and optimal play agree in every shorter game. If R can win by banning any D, that shorter continuation also wins under greedy play. By `BanExchange`, choosing the first D instead moves a D later. Each crossing of an R is a swap covered by `EarlierAlly`, and crossing a D leaves the string unchanged. So the first ban wins too. If no ban can win, the first ban loses like every other choice. Exchanging R and D gives the same argument for a D actor.
+`EarlierBan` checks **every pair of distinct legal bans** for either acting party, through 10,000 seats. Removing the actor shifts the earlier target to `early - 1` in the continuation that banned the later target. In the other continuation the remaining opponent sits at `late - 2`. The proof checks the preconditions of `Delay` on these actual continuations. If the actor wins after the later ban with greedy play from there, it also wins after the earlier ban. Fewer than three seats cannot offer two distinct bans.
+
+**How the checks imply optimal play.** Two links remain written. First, read the model's tickets in increasing order as a string. Removing both heads and issuing the actor the last ticket deletes the first opponent and rotates the actor to the back, just as in `RadiantWins`.
+
+Second, induct on the number of live turns. A unanimous game is settled. Otherwise assume greedy and optimal play agree in every shorter game. If any ban wins, the resulting shorter game also wins under greedy play. That ban is either already the first or `EarlierBan` shows that the first ban wins too. If no ban can win, the first ban loses like every other choice.
 
 The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
 

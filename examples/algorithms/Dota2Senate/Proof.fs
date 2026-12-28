@@ -37,6 +37,12 @@ let BanExchange (seats: string) early late k =
 
 let private firstOpponent (seats: string) = seats.IndexOf(if seats[0] = 'R' then 'D' else 'R')
 
+[<Deterministic; NoThrow; NoOverflow>]
+let rec private radiantWins (seats: string) =
+    Contract.Requires(1 <= seats.Length && seats.Length <= 10000)
+    let target = firstOpponent seats
+    if target < 0 then seats[0] = 'R' else radiantWins (afterBan seats target)
+
 // Change any subset of D turns to R. Stop once D wins the original
 // game or R wins the improved one. Either rules out a lost R win.
 [<Prove; NoThrow; NoOverflow>]
@@ -47,10 +53,9 @@ let rec MoreAllies (original: string) (improved: string) =
         original[i] = 'D' && improved[i] = 'D' ||
         original[i] = 'R' && improved[i] = 'R' ||
         original[i] = 'D' && improved[i] = 'R'))
-    Contract.Ensures(Contract.Result<bool>())
+    Contract.Ensures(not (radiantWins original) || radiantWins improved)
     let a, b = firstOpponent original, firstOpponent improved
-    if a < 0 || b < 0 then a < 0 && original[0] = 'D' || b < 0 && improved[0] = 'R'
-    else MoreAllies (afterBan original a) (afterBan improved b)
+    if a >= 0 && b >= 0 then MoreAllies (afterBan original a) (afterBan improved b)
 
 // A swap behind the actor persists until the pair acts or loses a turn.
 [<Prove; NoThrow; NoOverflow>]
@@ -62,11 +67,48 @@ let rec EarlierAlly (original: string) (improved: string) pair =
     Contract.Requires(improved[pair] = 'R' && improved[pair + 1] = 'D')
     Contract.Requires(Contract.ForAll(0, original.Length, fun i ->
         i = pair || i = pair + 1 || (original[i] = 'R' || original[i] = 'D') && improved[i] = original[i]))
-    Contract.Ensures(Contract.Result<bool>())
+    Contract.Ensures(not (radiantWins original) || radiantWins improved)
     let a, b = firstOpponent original, firstOpponent improved
     let x, y = afterBan original a, afterBan improved b
     if pair = 0 || a >= pair then MoreAllies x y
     else EarlierAlly x y (pair - 2)
+
+// Follow one delayed turn, crossing a single seat at each recursive call.
+[<Prove; NoThrow; NoOverflow>]
+let rec Delay (original: string) (improved: string) first last =
+    Prove.Decreases(int64 last - int64 first)
+    Contract.Requires(1 <= original.Length && original.Length <= 10000 && improved.Length = original.Length)
+    Contract.Requires(0 <= first && first <= last && last < original.Length)
+    Contract.Requires(Contract.ForAll(0, original.Length, fun i -> original[i] = 'R' || original[i] = 'D'))
+    Contract.Requires(improved[last] = original[first])
+    Contract.Requires(Contract.ForAll(0, original.Length, fun i ->
+        i = last ||
+        improved[i] = original[if i < first || i > last then i else i + 1]))
+    Contract.Ensures(radiantWins original = (original[first] = 'R') ||
+                     radiantWins improved <> (original[first] = 'R'))
+
+    if first = last then
+        if original[first] = 'D' then MoreAllies original improved
+        else MoreAllies improved original
+    elif original[first] = original[first + 1] then Delay original improved (first + 1) last
+    else
+        let swap = if original[first] = 'D' then "RD" else "DR"
+        let next = original.Substring(0, first) + swap + original.Substring(first + 2)
+        if original[first] = 'D' then EarlierAlly original next first
+        else EarlierAlly next original first
+        Delay next improved (first + 1) last
+
+// Both parties can replace a winning ban by any earlier legal ban.
+[<Prove; NoThrow; NoOverflow>]
+let EarlierBan (seats: string) early late =
+    Prove.Assume(3 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(1 <= early && early < late && late < seats.Length)
+    Prove.Assume(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    Prove.Assume(seats[early] <> seats[0] && seats[late] <> seats[0])
+    let original, improved = afterBan seats late, afterBan seats early
+    Delay original improved (early - 1) (late - 2)
+    let actor = seats[0] = 'R'
+    radiantWins original <> actor || radiantWins improved = actor
 
 // Issue the next unused ticket to the actor. All other survivors
 // keep their relative positions, regardless of the round number.

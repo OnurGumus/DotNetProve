@@ -94,6 +94,14 @@ a temporary can cross a branch if every path to its use assigns it first.
 Check the base case against both outcomes. Report any separate argument
 connecting a paired simulation to the public method.
 
+To [compose recursive results](https://onurgumus.github.io/DotNetProve/topics/recursion.html#reusing-a-recursive-result),
+put `Deterministic` and `NoThrow` on a contracted static query from one
+string to `bool` or `int`. Let length supply its measure. Use a separate
+lemma whose `Ensures` relates the two query results. Check every dependency
+at the same width. A proved contract alone leaves a skipped determinism
+comparison open. Treat a failure that needs an unknown recursive result as
+inconclusive and replay concrete inputs where possible.
+
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 

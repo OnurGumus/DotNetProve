@@ -10,6 +10,7 @@ sealed partial class Proof
     // A cap bounds the work when many cuts could double the set each time.
     const int MaxTextOffsets = 8;
     readonly Dictionary<int, HashSet<uint>> _textOffsets = new();
+    bool HasTextIndices => _textOffsets.Count != 0 || _textCalls.Count != 0;
     readonly HashSet<string> _textReads = new();
     readonly HashSet<(string, uint)> _shiftedReads = new();
 
@@ -33,7 +34,7 @@ sealed partial class Proof
     {
         if (_indices.Count == 0)
         {
-            if (text.Id == null || _textOffsets.Count != 0) _s.NoteAccess(index.Smt);
+            if (text.Id == null || HasTextIndices) _s.NoteAccess(index.Smt);
             else if (_textReads.Count < Smt.MaxAccessIndices) _textReads.Add(index.Smt);
         }
         else if (_indices.Count == 1 && text.Start.K is ulong start &&
