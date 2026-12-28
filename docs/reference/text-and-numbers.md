@@ -65,6 +65,28 @@ other inputs it checks possible failures against concrete examples or paths
 that avoid the modeled calls. A failed search leaves the check inconclusive.
 Reference identity of transformed text is unsupported.
 
+### UTF-8 and Base64Url
+
+For non-null text of length `n`, `Encoding.UTF8.GetBytes(text)` returns
+between `n` and `3L * n` bytes. A lone surrogate becomes the replacement
+character. Null throws `ArgumentNullException`. The empty array can be
+shared. If the upper bound might exceed array capacity, check the
+`utf8` assumption in the report.
+
+The verifier encodes short literals directly. For symbolic text it uses
+the length bounds and gives equal input text the same bytes. A failure
+that depends on those bounds needs a concrete example. If the verifier
+cannot confirm one, the check remains inconclusive.
+
+`Base64Url.EncodeToString(ReadOnlySpan<byte>)` reads the bytes in the
+span at the call. It returns an unpadded string of length
+`(4L * n + 2L) / 3L` for `n` bytes. The arithmetic uses 64 bits so it
+cannot wrap for large spans. The result must fit in a .NET string.
+
+The [F# examples](../../tests/text-results-fsharp/Encoding.fs) combine
+the two operations. At most 100 UTF-16 code units give at most 300 bytes
+and then at most 400 URL-safe characters.
+
 ### Unicode categories and runes
 
 `Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode

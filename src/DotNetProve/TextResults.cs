@@ -143,12 +143,29 @@ sealed partial class Proof
     string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model)
     {
         var facts = new StringBuilder();
+        // The retry must also respect the restrictions on partial contracts.
+        foreach (var summary in _textSummaries)
+            facts.Append($"(assert (not {summary.Path.Smt}))\n");
         foreach (var call in _frameworkText)
+            Samples(call.Path, call.Key == ReplacePattern ? null : call.Input.Span?.Id?.Smt,
+                text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)));
+        foreach (var call in _utf8Results)
+            Samples(call.Path, call.Source, text =>
+            {
+                var bytes = Encoding.UTF8.GetBytes(text);
+                facts.Append($" (= {call.Length.Smt} (_ bv{bytes.Length} 32))");
+                for (int i = 0; i < bytes.Length; i++)
+                    facts.Append($" (= ({call.Bytes} (_ bv{i} 64)) (_ bv{bytes[i]} 8))");
+            });
+        var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
+            seconds == 0 ? 3 : Math.Min(seconds, 3), inputs, out var error);
+        if (error != null) throw new Unsupported(error);
+        return retry[index].Answer == "sat" ? retry[index].Model : null;
+
+        void Samples(Cond path, string? source, Action<string> output)
         {
-            string? source = call.Input.Span?.Id?.Smt;
-            string result = call.Output.Span!.Id!.Smt;
-            facts.Append($"(assert (or (not {call.Path.Smt})");
-            if (call.Key != ReplacePattern && source != null && _stringInputs.Contains(source))
+            facts.Append($"(assert (or (not {path.Smt})");
+            if (source != null && _stringInputs.Contains(source))
             {
                 var match = Regex.Match(model, $@"\(\(str_len\s+{Regex.Escape(source)}\)\s+(#x[0-9a-f]+|#b[01]+)\)");
                 if (match.Success && Literal(match.Groups[1].Value) is { } length && length >= 0 && length <= 32)
@@ -156,20 +173,15 @@ sealed partial class Proof
                     foreach (char c in new[] { '漢', 'A', '/', 'a' })
                     {
                         string text = new(c, (int)length);
-                        string transformed = TransformText(call.Key, text);
                         facts.Append(" (and ");
                         Exact(source, text);
-                        Exact(result, transformed);
+                        output(text);
                         facts.Append(')');
                     }
                 }
             }
             facts.Append("))\n");
         }
-        var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
-            seconds == 0 ? 3 : Math.Min(seconds, 3), inputs, out var error);
-        if (error != null) throw new Unsupported(error);
-        return retry[index].Answer == "sat" ? retry[index].Model : null;
 
         void Exact(string id, string text)
         {

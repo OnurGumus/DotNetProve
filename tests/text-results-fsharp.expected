@@ -1,3 +1,31 @@
+ok   bytes (nint 32): proved
+ok   bytes (nint 64): proved
+ok   token (nint 32): proved
+ok   token (nint 64): proved
+ok   combined (nint 32): proved
+ok   combined (nint 64): proved
+ok   exactLength (nint 32): proved
+ok   exactLength (nint 64): proved
+ok   sameToken (nint 32): proved
+ok   sameToken (nint 64): proved
+ok   underestimates (nint 32): fails, as it must: returns false at Encodings::underestimates when text = "\u6f22" (1 char)
+ok   underestimates (nint 64): fails, as it must: returns false at Encodings::underestimates when text = "\u6f22" (1 char)
+ok   padding (nint 32): fails, as it must: returns false at Encodings::padding
+ok   padding (nint 64): fails, as it must: returns false at Encodings::padding
+ok   alphabet (nint 32): proved
+ok   alphabet (nint 64): proved
+ok   empty (nint 32): proved
+ok   empty (nint 64): proved
+ok   nullText (nint 32): fails, as it must: Encoding.UTF8.GetBytes with null input at Encodings::nullText IL_0006
+ok   nullText (nint 64): fails, as it must: Encoding.UTF8.GetBytes with null input at Encodings::nullText IL_0006
+ok   unrestricted (nint 32): proved (conditional on the UTF-8 capacity in Encodings::unrestricted IL_0010)
+ok   unrestricted (nint 64): proved (conditional on the UTF-8 capacity in Encodings::unrestricted IL_0010)
+ok   snapshots (nint 32): proved
+ok   snapshots (nint 64): proved
+ok   literalBytes (nint 32): proved
+ok   literalBytes (nint 64): proved
+ok   noInventedBytes (nint 32): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
+ok   noInventedBytes (nint 64): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
 ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
