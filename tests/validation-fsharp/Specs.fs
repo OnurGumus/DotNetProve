@@ -231,3 +231,24 @@ type Word = { Runes: System.Text.Rune[] }
 let zeroRuneInField (word: Word) =
     Prove.Assume(not (isNull word.Runes) && word.Runes.Length = 1)
     Contract.ForAll(0, word.Runes.Length, fun i -> word.Runes[i].Value <> 0)
+
+// Each half of a pair is fine only beside the other.
+let private isText (s: string) i =
+    Xml.XmlConvert.IsXmlChar s[i] || (i > 0 && Xml.XmlConvert.IsXmlSurrogatePair(s[i], s[i - 1]))
+
+let private scanPairs (s: string) =
+    if seq { 0 .. s.Length - 1 } |> Seq.forall (fun i -> isText s i) then Ok s else Error "not text"
+
+[<Prove>]
+let pairScanKeepsText (s: string) =
+    Prove.Assume(not (isNull s))
+    match scanPairs s with
+    | Ok t -> t = s
+    | Error _ -> true
+
+[<ProveFails("returns false")>]
+let pairScanAcceptsText (s: string) =
+    Prove.Assume(not (isNull s))
+    match scanPairs s with
+    | Ok t -> t <> "@"
+    | Error _ -> true

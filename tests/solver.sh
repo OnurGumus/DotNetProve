@@ -315,6 +315,20 @@ check_retry coverage 12 1000 11000
 check_retry coverage 2147483647 1000 2147482647
 echo "ok   quantified retry cutoffs, unlimited time and remaining milliseconds"
 
+# A prefix table needs a witness for the recurrence. Make the sample
+# inconclusive for #1 and check that the unrestricted query still runs.
+check_prefix_budget() {
+    : > "$LOG"
+    TARGET=coverage dotnet "$tool" "$work/csharp/Specs.dll" --only MinimumDiscount --timeout "$1" \
+        --z3 "$work/solver/budget" > "$work/prefix-budget.out"
+    grep -q '^ok   MinimumDiscount ' "$work/prefix-budget.out"
+    printf '%s\n' "batch $2" "#1 $3" > "$work/prefix-budget.expected"
+    diff -u "$work/prefix-budget.expected" "$LOG"
+}
+check_prefix_budget 1 150 850
+check_prefix_budget 12 1000 1000
+echo "ok   prefix table probes leave time for an unrestricted retry"
+
 # Partition has enough quantified predicates to start with local instances.
 # An all-unsat answer finishes the proof on that pass. Check the actual
 # timeout sent to the solver, including a user budget below the local cap.
