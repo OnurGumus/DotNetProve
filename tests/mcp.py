@@ -786,7 +786,10 @@ let typo () = true
 """)
     scoped = {c["method"]: c for c in report["checks"]}
     assert scoped["scoped"]["status"] == "conditional", scoped
-    assert scoped["unmodelled"]["status"] == "skipped" and "System.Text.Encoding" in scoped["unmodelled"]["message"], scoped
+    # UTF-8 encoding is supported. The next call still requires the opt-in.
+    sibling = scoped["unmodelled"]
+    assert sibling["status"] == "skipped" and "SHA256" in sibling["message"], sibling
+    assert not sibling["opaqueAssumptions"], sibling
     assert scoped["noClock"]["status"] == "proved", scoped
     assert scoped["readsClock"]["status"] == "skipped" and "UtcNow" in scoped["readsClock"]["message"], scoped
     assert scoped["typo"]["status"] == "skipped" and "Rotation::missing" in scoped["typo"]["message"], scoped
