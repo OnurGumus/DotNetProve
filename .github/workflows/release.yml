@@ -32,6 +32,7 @@ jobs:
           echo "VERSION=$v" >> "$GITHUB_ENV"
       - run: scripts/fetch-z3.sh
       - run: dotnet pack src/DotNetProve -c Release -o packages
+      - run: python3 scripts/pack-integrations.py integrations
 
       - uses: NuGet/login@v1
         id: login
@@ -65,3 +66,23 @@ jobs:
       - env:
           NUGET_API_KEY: ${{ steps.login2.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "packages/DotNetProve.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+
+      # A consumer of the build targets needs the pinned tool on first use.
+      - name: Wait for the tool before publishing build packages
+        run: |
+          for i in $(seq 1 90); do
+            curl -fsI "https://api.nuget.org/v3-flatcontainer/dotnetprove/$VERSION/dotnetprove.$VERSION.nupkg" > /dev/null && break
+            [ "$i" = 90 ] && { echo "DotNetProve $VERSION is not available"; exit 1; }
+            sleep 60
+          done
+      - uses: NuGet/login@v1
+        id: build_login
+        with:
+          user: ReverseBlade
+      - name: Publish annotations and opt-in MSBuild integration
+        env:
+          NUGET_API_KEY: ${{ steps.build_login.outputs.NUGET_API_KEY }}
+        run: |
+          for name in DotNetProve.Annotations DotNetProve.MSBuild; do
+            dotnet nuget push "integrations/$name.$VERSION.nupkg" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          done

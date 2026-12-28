@@ -1,0 +1,12 @@
+<Project>
+  <!-- NuGet imports props before the project's Compile items, including F# files. -->
+  <PropertyGroup>
+    <DotNetProveAnnotationsVersion>@VERSION@</DotNetProveAnnotationsVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)../src/Prove.fs" Link="Prove.fs"
+             Condition="'$(MSBuildProjectExtension)' == '.fsproj'" />
+    <Compile Include="$(MSBuildThisFileDirectory)../src/Prove.cs" Link="Prove.cs"
+             Condition="'$(MSBuildProjectExtension)' == '.csproj'" />
+  </ItemGroup>
+</Project>

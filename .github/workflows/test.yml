@@ -47,6 +47,8 @@ jobs:
           dotnet-version: 10.0.x
       - run: scripts/fetch-z3.sh
       - run: dotnet pack src/DotNetProve -c Release -o packages
+      - run: python3 scripts/pack-integrations.py packages
+      - run: python3 tests/build-packages.py packages
       - uses: actions/upload-artifact@v4
         with:
           name: packages

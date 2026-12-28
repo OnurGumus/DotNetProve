@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Authors>Onur Gumus</Authors>
+    <DevelopmentDependency>true</DevelopmentDependency>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/OnurGumus/DotNetProve</RepositoryUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <Description Condition="'$(PackageId)' == 'DotNetProve.Annotations'">Source-only C# and F# proof annotations for DotNetProve.</Description>
+    <Description Condition="'$(PackageId)' == 'DotNetProve.MSBuild'">Opt in with Prove=true to run a pinned DotNetProve tool against a separate proof build.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+    <None Include="build/*" Pack="true" PackagePath="build/" />
+    <None Include="src/*" Pack="true" PackagePath="src/" />
+    <None Include="tools/*" Pack="true" PackagePath="tools/" />
+  </ItemGroup>
+</Project>
