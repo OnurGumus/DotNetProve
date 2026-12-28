@@ -16,21 +16,29 @@ sources = {
     "cs": """using System.Diagnostics.Contracts;
 public class Example
 {
-    [Prove] public static bool Square(int x) => (long)x * x >= 0;
+    [Prove] public static bool Increment(int x) => (long)x + 1 > x;
     public static int Constant()
     {
         Contract.Ensures(Contract.Result<int>() == 1);
+#if FAIL_CONSTANT
+        return 2;
+#else
         return 1;
+#endif
     }
 }
 """,
     "fs": """module Example
 open System.Diagnostics.Contracts
 [<Prove>]
-let square (x: int) = int64 x * int64 x >= 0L
+let increment (x: int) = int64 x + 1L > int64 x
 let constant () =
     Contract.Ensures(Contract.Result<int>() = 1)
+#if FAIL_CONSTANT
+    2
+#else
     1
+#endif
 """,
 }
 
@@ -40,7 +48,9 @@ for package in ("DotNetProve.Annotations", "DotNetProve.MSBuild"):
         assert not any(name.endswith(".dll") for name in z.namelist())
         if package.endswith(".Annotations"):
             for ext in sources:
-                assert z.read("src/Prove." + ext) == (root / "annotations" / ("Prove." + ext)).read_bytes()
+                # Windows can check out CRLF while the package was built on Linux.
+                shipped = z.read("src/Prove." + ext).replace(b"\r\n", b"\n")
+                assert shipped == (root / "annotations" / ("Prove." + ext)).read_bytes().replace(b"\r\n", b"\n")
 
 with tempfile.TemporaryDirectory(prefix="prove package ") as tmp:
     work = Path(tmp)
@@ -57,6 +67,7 @@ with tempfile.TemporaryDirectory(prefix="prove package ") as tmp:
         (project / ("Sample." + ext + "proj")).write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants Condition="'$(MyFeature)' == 'true'">$(DefineConstants);FAIL_CONSTANT</DefineConstants>
     <DotNetProveNuGetConfig>{escape(str(config))}</DotNetProveNuGetConfig>
   </PropertyGroup>
   <ItemGroup>
@@ -82,9 +93,8 @@ with tempfile.TemporaryDirectory(prefix="prove package ") as tmp:
         build("-p:Prove=true")
         assert assembly.read_bytes() == ordinary
         assert any(p.read_bytes() != ordinary for p in project.glob("obj/**/artifacts/bin/**/Sample.dll"))
-        source.write_text(good.replace("= 1", "= 2"))
-        build()
-        failure = build("-p:Prove=true", failure=True)
-        if not re.search(r'Example\.' + ext + r'\(\d+,\d+\): error PROVE', failure):
-            sys.exit(failure)
+        for switch in ("-p:MyFeature=true", "-p:DefineConstants=FAIL_CONSTANT"):
+            failure = build("-p:Prove=true", switch, failure=True)
+            if not re.search(r'Example\.' + ext + r'\(\d+,\d+\): error PROVE', failure):
+                sys.exit(failure)
         print(f"ok   {ext} annotation package, isolated build and proof diagnostic")

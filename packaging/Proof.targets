@@ -1,4 +1,5 @@
-<Project>
+<Project TreatAsLocalProperty="DefineConstants">
+  <Import Project="$(DotNetProveOriginalTargets)" Condition="'$(DotNetProveOriginalTargets)' != '' and Exists('$(DotNetProveOriginalTargets)')" />
   <PropertyGroup>
     <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
@@ -8,11 +9,12 @@
       <_ProofRoot>$([MSBuild]::NormalizeDirectory('$(ArtifactsPath)'))</_ProofRoot>
       <_ProofObj>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_ProofObj>
     </PropertyGroup>
+    <Error Condition="!$([System.String]::Copy(';$(DefineConstants);').Contains(';CONTRACTS_FULL;'))"
+           Text="DotNetProve could not enable CONTRACTS_FULL." />
     <Error Condition="'$(ArtifactsPath)' == '' or !$(TargetPath.StartsWith('$(_ProofRoot)')) or !$(_ProofObj.StartsWith('$(_ProofRoot)'))"
            Text="DotNetProve requires SDK output and intermediate paths inside the private artifacts directory." />
   </Target>
-  <Target Name="DotNetProveCheckAssembly" AfterTargets="Build"
-          Condition="'$(MSBuildProjectFullPath)' == '$(DotNetProveRootProject)' and '$(IsCrossTargetingBuild)' != 'true'">
+  <Target Name="DotNetProveCheckAssembly">
     <Exec Command="&quot;$(DotNetProveCommand)&quot; &quot;$(TargetPath)&quot; --report msbuild" />
   </Target>
 </Project>

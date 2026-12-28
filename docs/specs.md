@@ -320,6 +320,8 @@ directory on first use. Set `DotNetProveNuGetConfig` to a NuGet configuration
 file for that install. The target warns if the annotations package version
 differs. A separate SDK build under the intermediate directory sets
 `ProofBuild=true` and adds `CONTRACTS_FULL`, including for project references.
+The proof build inherits command-line properties such as `-p:MyFeature=true`
+and keeps symbols supplied with `-p:DefineConstants=...`.
 The verifier checks the selected project and reports failures as MSBuild
 errors with source locations when symbols are available. The ordinary
 assembly keeps its original compilation settings.
