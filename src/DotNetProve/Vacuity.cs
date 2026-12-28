@@ -192,14 +192,18 @@ sealed partial class Proof
         bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
         bool singleString = _partitionVersions.Count != 0 && _stringInputs.Count == 1 && _inputArrays.Count == 0;
         bool editedText = _textOffsets.Count != 0 && _stringInputs.Count != 0;
+        // A predicate over a whole string needs a model of every character.
+        // At a fixed length there are only a few to choose.
+        bool scannedText = !editedText && !singleString && _stringInputs.Count != 0 &&
+            _inputArrays.Count == 0 && _decimalLoads.Count == 0;
         bool tryArrays = quantified && (budget == 0 || budget > 250) &&
-            (editedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
+            (editedText || scannedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
-        // The string model includes UTF-16 storage and equality. Give
-        // the one-character query up to the normal first probe budget
-        // and subtract the extra time from the unrestricted retry.
-        if (tryArrays && singleString && budget > 2000)
+        // Even a short prefix table has quantified constraints on two
+        // related arrays. Like a text partition, it can exhaust the quick
+        // trial on a busy solver. Charge the longer probe to the same budget.
+        if (tryArrays && (singleString || _samplePrefixTable != null) && budget > 2000)
             trialBudget = QueryPlan.CoverageBudget(budget, quantified, sampled: false);
         if (trialBudget != 0)
         {
@@ -219,6 +223,8 @@ sealed partial class Proof
                 sample += string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
             else if (tryArrays && editedText && !singleString)
                 sample = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv4 32)))\n"));
+            else if (tryArrays && scannedText)
+                sample = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
             // One character can witness a nonempty partition. Only sat
             // transfers from this sample. Retry misses without the bound.
             else if (tryArrays && singleString)
