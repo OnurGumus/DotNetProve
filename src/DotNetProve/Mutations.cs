@@ -10,7 +10,7 @@ sealed partial class Proof
     // IL reader changes. Every invocation of the target sees the same edit.
     sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
         int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false,
-        bool? Branch = null, bool SwapResult = false);
+        bool? Branch = null, bool SwapResult = false, Strengthening? Scope = null);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
@@ -244,7 +244,8 @@ sealed partial class Proof
             proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
-                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
+                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase,
+                _strengtheningTrial = options.StrengthenContracts
             };
             proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
             assumed.UnionWith(proof.OpaqueAssumptions);
@@ -567,6 +568,11 @@ sealed partial class Proof
     {
         var m = world.Specs;
         var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
+        if (options.StrengthenContracts)
+        {
+            using var trials = new Solver(options.Z3) { Budget = budget };
+            return StrengthenContracts(options, trials, methods);
+        }
         var callers = new Dictionary<MethodRef, List<MethodRef>>();
         List<string> errors = [];
         foreach (var spec in methods)

@@ -15,6 +15,7 @@
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
 | Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
+| Could an existing postcondition be stronger? | Build with `CONTRACTS_FULL` and run `dotnet prove Rules.dll --strengthen-contracts --only cap --report json`. Inspect `strengthenings`. Each candidate holds independently. Check the intended contract before adopting a hint and reprove combined changes. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
 | Can mutable state, a clock or a generator change the result for equal arguments? | Use [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#checking-determinism). Callers can rely on its checked purity without adding `Pure`. It compares supported immutable F# records, options, `Result` inputs and outputs, strings and maps by value. Avoid reference identity tests. For [clock and generator reads](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values), compare the named readings and the two results. An unused clock reading can be harmless. A successful `Random.Shared.Next` advances the generator and violates purity even if discarded. Check invalid bounds separately. If the comparison is skipped, inspect `contractStatus` and the caller's assumptions. A proved contract leaves determinism unresolved. |
 | Can the method write existing state or allocate? | `Pure` checks writes. `NoAlloc` checks allocations. A fresh array can pass the first and fail the second. |
@@ -42,7 +43,7 @@ even when `expectationsMet` is false. An empty report leaves the question open.
 For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
 
-Use `--budget <ms>` for either CLI mutation mode. Treat `partial` reports and
+Use `--budget <ms>` for any CLI mutation mode. Treat `partial` reports and
 inconclusive rows as unresolved. For static methods returning integers,
 Booleans, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing

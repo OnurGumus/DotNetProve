@@ -6,8 +6,8 @@ Use this page to look up a field, a status or a code in DotNetProve's output.
   the [status table](#statuses), then [interpreting the verdict](#interpreting-the-verdict).
 - [Build diagnostics](#build-diagnostics): the `PROVE001` style codes in an
   editor or build.
-- [Mutation reports](#mutation-reports): the output of `--mutate` and
-  `--mutate-contracts`.
+- [Mutation reports](#mutation-reports): the output of `--mutate`,
+  `--strengthen-contracts` and `--mutate-contracts`.
 
 For what a result means and what to do next, see [read a proof
 result](../concepts/proof-results.md).
@@ -331,6 +331,22 @@ conditions in a state machine's transition, some fields differ:
 
 This analysis runs serially. It accepts text and JSON output and cannot be
 combined with shims, replay, inference, discovery or `--fsharp-purity`.
+
+### Stronger postconditions
+
+```sh
+dotnet prove Strengthen.dll --strengthen-contracts --only cap --report json
+```
+
+Read `strengthenings` for the original `method` and `clause`, the
+`expression` method and IL `site` of the trial, the `change`, `width` and
+`status`. A `candidate` proved on its own. A `refuted` change failed, and
+`inconclusive` leaves the question open. Check `opaqueAssumptions` before
+relying on a conditional result. Zero trials means no edit was tested.
+
+Candidates and refutations are informational and return exit 0. Errors,
+a partial run or an inconclusive trial return exit 1. Invalid options return
+exit 2. Run the ordinary proof separately.
 
 ### Changes to a contract
 

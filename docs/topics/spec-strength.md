@@ -14,6 +14,7 @@ touches your source files or your DLL.
 | --- | --- | --- |
 | Does this proof cover any input at all? | [Vacuous proofs](#checking-for-vacuous-proofs) | Automatic, with every proof |
 | Would my specs notice a mistake in the code? | [Mutations of the code](#checking-spec-strength-with-mutations) | `--mutate` |
+| Could this method promise more? | [Stronger postconditions](#could-the-method-promise-more) | `--strengthen-contracts` |
 | Which promises of a method do its callers rely on? | [Mutations of the contract](#which-guarantees-do-callers-need) | `--mutate-contracts` |
 
 ## Checking for vacuous proofs
@@ -368,6 +369,54 @@ What this check covers:
 - If several transitions share the name, a three-argument rule (before, command,
   after) selects its transition by the state and command types. A state-only
   rule needs a unique matching transition.
+
+## Could the method promise more?
+
+The [F# example](../../tests/strengthen-fsharp/Specs.fs) returns the smaller
+of `n` and 100. Its contract only promises one of the two bounds.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let cap (n: int) : int =
+    Contract.Ensures(Contract.Result<int>() <= 100 || Contract.Result<int>() <= n)
+    if n > 100 then 100 else n
+```
+
+Build with `CONTRACTS_FULL` and run the optional check on the implementation.
+
+```sh
+dotnet build tests/strengthen-fsharp -c Release -o out/strengthen
+dotnet prove out/strengthen/Strengthen.dll --strengthen-contracts --only cap
+```
+
+Look for `stronger contract also holds` and `|| -> &&`. Both bounds hold
+on every allowed input. If both are part of the intended guarantee, change
+the disjunction to a conjunction and run the ordinary proof again.
+
+Each hint is independent. For example, with the original `||`, either bound
+can also become an equality. Applying both equalities **and** changing the
+operator to `&&` would incorrectly require `n` to equal 100.
+
+The check tries these changes in supported compiled expressions.
+
+- Change a short-circuit OR to AND.
+- Tighten an integer `<=` or `>=` to a strict comparison or equality.
+- Replace a branch returning `true` with `false`. If the proof still holds,
+  check whether that case is unreachable.
+
+It follows a direct call to a static, non-generic Boolean predicate in the
+same assembly when the predicate supplies the clause result and has no
+contract of its own. Only that call in that postcondition changes during the
+trial. The implementation, preconditions and other uses stay fixed.
+An `Assume` in the method or a dependency makes these trials inconclusive.
+An edited loop must prove with its changed branches. A loop summary for
+the original expression cannot justify a hint.
+
+A hint describes the current implementation. A deliberately weaker public
+contract can be the right choice. No hints can also mean the compiler emitted
+an unrecognized expression. Read the [trial results](../reference/reports.md#stronger-postconditions)
+to distinguish refuted changes from inconclusive trials.
 
 ## Which guarantees do callers need?
 
