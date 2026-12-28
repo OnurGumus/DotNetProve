@@ -95,18 +95,25 @@ With calls at 1, 100, 3001 and 3002 the answers are 1, 2, 3 and 3. At 3001 the f
 
 `BanExchange` compares the two possible next turns for any pair of opposing targets. In `RDRD`, banning the last D leaves `DRR` after the actor moves to the back. Banning the first D leaves `RDR`. The only change is that a D moves one position later. In `RDD` the targets are adjacent, so both choices leave `DR`.
 
-The proof checks every position in both resulting strings. For distinct targets, the opposing turn moves across exactly `late - early - 1` positions. Each adjacent swap fixes the next character and leaves a shorter suffix to check. [String induction](../topics/recursion.md#string-induction) verifies this step in `Slide` and its F# counterpart. The remaining hand proof shows why moving an opponent later preserves a winning position.
+The proof checks every position in both resulting strings. For distinct targets, the opposing turn moves across exactly `late - early - 1` positions. Each adjacent swap fixes the next character and leaves a shorter suffix to check. [String induction](../topics/recursion.md#string-induction) verifies this step in `Slide` and its F# counterpart.
 
 `SmallSenate` checks the public method on all 30 seatings of one through four senators. At those sizes a majority wins and the first senator breaks a tie. The proof follows both [queue selections](../reference/collections.md#choosing-a-queue), first when assigning seats and again after a ban. The majority rule stops working at five seats. In `RRDDD`, the two R senators ban two D senators before D gets a turn, and R wins.
 
 In `RDD`, the first R bans the first D. The second D acts at 2 before R returns at 3. D gets time 5 in the implementation and ticket 4 in the model. Both return Dire. The initial queues partition the seat indices in increasing order. Their heads give the earliest actor and earliest opponent. `NextRound` and `LiveWindow` check the seat and ordering arithmetic, including a surviving ally ahead of the banned opponent. The new turn goes after every survivor and all live turns still span less than one round. There are at most *n* − 1 bans, so the largest new turn is below *n*², at most 100,000,000. The nonempty queue at termination identifies the sole surviving party.
 
-**Why banning the earliest opponent is optimal.** View the live turns as a word starting with the actor. A move deletes an opponent and rotates the actor to the end. By induction on word length, a win for R survives either inserting an R or swapping an adjacent DR to RD. By symmetry it also survives deleting a D if the word stays nonempty. A one-letter word gives the base case.
+`MoreAllies` compares two greedy games of the same length, from 1 to 10,000 seats. The second game can change any D turns to R while keeping every R. If both games still have opponents, each actor bans its own first opponent. The proof checks that the shorter strings still satisfy the same relation, even when the actors or targets differ. When either game is unanimous, D has won the original game or R has won the improved game. Either result rules out an R win turning into a loss.
 
-- For an insertion behind the head, an R head can make its old winning ban. Against a D head, any ban of an old R leaves the inserted R in the smaller game. If D bans the insertion, compare with banning any old R instead. The new continuation has that old R as an extra ally. Apply the induction hypothesis in each case. A new R at the head can ban a D and move to the end. This deletes a D from the original winning word and adds an R at the end, both operations on shorter words. A word with no D already wins.
-- For a swap behind the head, match moves by senator identity. If one of the pair is banned, the continuations coincide. Otherwise the swap persists in a shorter word. For a swap at the head, a winning `DRw` must survive D banning R, so `wD` wins for R. From `RDw`, R can ban D to leave `wR`, which wins by deleting D and inserting R. The case of empty `w` cannot satisfy the premise.
+`EarlierAlly` compares two games that differ only by changing an adjacent `DR` to `RD`. In `RRDDRD` and `RRDRDD`, the first R bans the D at index 2 in both games. That leaves `RDRDR` and `RRDDR`. The swapped pair has moved from index 3 to index 1. The proof checks three cases for every legal pair.
 
-By `BanExchange`, banning the first D instead of any later D moves the intervening R turns earlier relative to D. Crossing another D leaves the party order unchanged. The symmetric argument applies to D. The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
+- If the ban comes before the pair, removing the actor and the target shifts the pair two places toward the front. Repeat the comparison on the shorter strings.
+- If the actor bans a member of the pair, the same party survives in both strings and the continuations coincide.
+- If the pair starts at the front, `DRw` and `RDw` become `wD` and `wR`. This is exactly one change of ally. Both this case and equal continuations satisfy `MoreAllies`.
+
+**How the checks imply optimal play.** This last argument is written. Read the model's tickets in increasing order as a string. Removing both heads and issuing the actor the last ticket deletes the first opponent and rotates the actor to the back, just as in the paired games.
+
+Induct on the number of live turns. A unanimous game is settled. Otherwise assume greedy and optimal play agree in every shorter game. If R can win by banning any D, that shorter continuation also wins under greedy play. By `BanExchange`, choosing the first D instead moves a D later. Each crossing of an R is a swap covered by `EarlierAlly`, and crossing a D leaves the string unchanged. So the first ban wins too. If no ban can win, the first ban loses like every other choice. Exchanging R and D gives the same argument for a D actor.
+
+The runtime oracle independently solves the game by considering legal bans for every seating through length 12.
 
 ## Linked lists
 

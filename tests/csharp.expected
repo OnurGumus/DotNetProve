@@ -1944,6 +1944,9 @@ ok   RemoveBeforeStart (nint 64): proved
 ok   RemoveNegativeCount (nint 64): proved
 ok   RemoveWrappedEnd (nint 64): proved
 ok   RemoveNull (nint 64): proved
+ok   KeepLetters (nint 64): proved
+ok   PrefixAndCuts (nint 64): proved
+ok   WrongSuffix (nint 64): fails, as it must: returns false at StringEditPredicates::WrongSuffix when text = "XXXXXX" (6 chars)
 ok   StringArrayLength (nint 64): proved
 ok   StringArrayNullCheck (nint 64): proved
 ok   StringBuilderItems (nint 64): proved

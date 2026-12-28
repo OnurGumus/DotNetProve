@@ -86,6 +86,14 @@ zero characters to test termination and removing the wrong character
 to test the result. Use `Prove.Decreases` when another argument measures
 progress or there are multiple string inputs.
 
+For paired runs, state the relation between corresponding characters
+with `Contract.ForAll`. Check it again at the recursive call on the
+shorter strings. For a [fixed-size cut](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#removing-a-range)
+the prover tries the predicate on both sides of the cut. In optimized F#,
+a temporary can cross a branch if every path to its use assigns it first.
+Check the base case against both outcomes. Report any separate argument
+connecting a paired simulation to the public method.
+
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 

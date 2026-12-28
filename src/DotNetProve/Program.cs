@@ -2026,7 +2026,7 @@ sealed partial class Smt
     // Keep one extra entry to detect overflow. Even a partial set of indices
     // can help induction, since an interior loop index may be absent from
     // the shared witnesses and bounds.
-    const int MaxAccessIndices = 16;
+    public const int MaxAccessIndices = 16;
     readonly HashSet<string> _accessIndices = new();
     // Repeated reads of i + 1 can have different SMT names. Count a
     // repeated offset once so later loops still get instantiation points.
@@ -12954,9 +12954,7 @@ sealed partial class Proof
                 stack.Add(text.Length);
             else
             {
-                // A constructed string may retain a quantified property of
-                // the character array it copied. Try it at this read.
-                if (_indices.Count == 0 && text.Id == null) _s.NoteAccess(index.Smt);
+                TextRead(text, index);
                 StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc,
                     "System.IndexOutOfRangeException", stopsScan: _indices.Count == 0 ? null : _indices.Peek());
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
@@ -13372,6 +13370,14 @@ sealed partial class Proof
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn(body);
         _stringMem.Add(region);
+        if (_textOffsets.Count != 0)
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                ulong? from = k == 0 ? 0 : pieces[k - 1].End.K;
+                if (from == null) break;
+                if (_textOffsets.ContainsKey(pieces[k].Text.Mem))
+                    TextOffsets(region, pieces[k].Text, (uint)(from.Value / 2));
+            }
         return new("string", 0, null, Span: new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2));
     }
 
@@ -13832,10 +13838,14 @@ sealed partial class Proof
                 if (_pairExtremum != null && pending.Any(i => _obligations[i].What.StartsWith(
                     "inferred loop invariant", StringComparison.Ordinal))) SearchShortInputs();
             }
-            if (pending.Count > 0 && !quick && SolverRules.LocalInstances(_s.TryLocalInstances(loop) || _nestedDecimalScan != null,
+            if (pending.Count > 0 && !quick && SolverRules.LocalInstances(_s.TryLocalInstances(loop || _textOffsets.Count != 0) || _nestedDecimalScan != null,
                 _quantifiedStringStore, _s.SumIndices.Count, _s.ArrayIndices.Count, _foldNames.Count))
             {
-                int budget = QueryPlan.LocalSeconds(seconds);
+                // For an edited string the local query contains the source
+                // positions of the result witness. Give those instances time
+                // before the much larger general quantifier search.
+                int budget = _shiftedReads.Count == 0 ? QueryPlan.LocalSeconds(seconds)
+                    : SolverTimeout.FirstPass(seconds, 30, true);
                 var local = Ask(defs, pending, loop ? Smt.CheckInstances : "(check-sat)", budget, inputs, out var error, dependencies);
                 if (error != null) return error;
                 foreach (var answer in local) answers[answer.Key] = answer.Value;
@@ -14342,7 +14352,7 @@ sealed partial class Proof
                     path.UnionWith(goals);
                     PairInstances(sb, path, pairs);
                 }
-                else if (goals.Count > 0 || instances != Instances.Goals || _s.HasRangeAccesses && path.Count > 0)
+                else if (goals.Count > 0 || instances != Instances.Goals || (_s.HasRangeAccesses || _textOffsets.Count != 0) && path.Count > 0)
                 {
                     // An extremum is attained either at the previous
                     // witness or at the window just read. Instantiate the
@@ -14375,7 +14385,7 @@ sealed partial class Proof
                     if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if (tactic == Smt.CheckInstances && (_sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
+            if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
                 _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");

@@ -4,6 +4,50 @@ using System.Reflection.Metadata;
 // or vector instructions. Each rule states exactly what .NET returns.
 sealed partial class Proof
 {
+    // Reading position i after removing a range can require the original
+    // predicate at i or i + count. Compose these candidate offsets across
+    // slices and concatenations. They only select quantifier instances.
+    // A cap bounds the work when many cuts could double the set each time.
+    const int MaxTextOffsets = 8;
+    readonly Dictionary<int, HashSet<uint>> _textOffsets = new();
+    readonly HashSet<string> _textReads = new();
+    readonly HashSet<(string, uint)> _shiftedReads = new();
+
+    void TextOffsets(int region, SpanV source, uint from, uint removed = 0)
+    {
+        if (source.Start.K is not ulong start) return;
+        if (!_textOffsets.TryGetValue(region, out var offsets))
+            _textOffsets[region] = offsets = new();
+        uint shift = unchecked((uint)(start / 2) - from);
+        void Add(uint offset)
+        {
+            if (offsets.Count < MaxTextOffsets) offsets.Add(unchecked(shift + offset));
+            if (offsets.Count < MaxTextOffsets) offsets.Add(unchecked(shift + offset + removed));
+        }
+        if (_textOffsets.TryGetValue(source.Mem, out var previous))
+            foreach (var offset in previous) Add(offset);
+        else Add(0);
+    }
+
+    void TextRead(SpanV text, Val index)
+    {
+        if (_indices.Count == 0)
+        {
+            if (text.Id == null || _textOffsets.Count != 0) _s.NoteAccess(index.Smt);
+            else if (_textReads.Count < Smt.MaxAccessIndices) _textReads.Add(index.Smt);
+        }
+        else if (_indices.Count == 1 && text.Start.K is ulong start &&
+            _textOffsets.TryGetValue(text.Mem, out var offsets))
+        {
+            foreach (uint offset in offsets)
+            {
+                uint shift = unchecked((uint)(start / 2) + offset);
+                if (shift != 0 && _shiftedReads.Add((index.Smt, shift)))
+                    _predicateIndices.Add(_s.Binary("bvadd", index, Smt.Const(shift, 32)).Smt);
+            }
+        }
+    }
+
     // A slice can begin in the middle of its source. Read each branch at
     // its own offset and select length and bytes with the same condition.
     Val JoinStringText(Cond chooseLeft, SpanV left, SpanV right)
@@ -295,7 +339,15 @@ sealed partial class Proof
                 var skip = ScaledBytes(count, 2);
                 string offset = $"(ite (bvult a {cut.Smt}) a (bvadd a {skip.Smt}))";
                 string bytes = _s.MemFn($"({MemoryVersion(st.Mem, text.Mem)} (bvadd {text.Start.Smt} {offset}))");
-                stack.Add(StringFromBytes("a string after removal", length, bytes));
+                var result = StringFromBytes("a string after removal", length, bytes);
+                if (_indices.Count == 0 && count.K is ulong n)
+                {
+                    TextOffsets(result.Span!.Mem, text, 0, (uint)n);
+                    foreach (var read in _textReads) _s.NoteAccess(read);
+                    _textReads.Clear();
+                    _s.NoteAccess(start.Smt);
+                }
+                stack.Add(result);
             }
             return true;
         }

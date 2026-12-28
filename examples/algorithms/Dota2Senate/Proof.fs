@@ -35,6 +35,39 @@ let BanExchange (seats: string) early late k =
          else later[start] = seats[early] &&
               earlier[k] = (if k < start then later[k] else slide (later.Substring(start)) (late - early - 1) (k - start)))
 
+let private firstOpponent (seats: string) = seats.IndexOf(if seats[0] = 'R' then 'D' else 'R')
+
+// Change any subset of D turns to R. Stop once D wins the original
+// game or R wins the improved one. Either rules out a lost R win.
+[<Prove; NoThrow; NoOverflow>]
+let rec MoreAllies (original: string) (improved: string) =
+    Prove.Decreases(int64 original.Length)
+    Contract.Requires(1 <= original.Length && original.Length <= 10000 && improved.Length = original.Length)
+    Contract.Requires(Contract.ForAll(0, original.Length, fun i ->
+        original[i] = 'D' && improved[i] = 'D' ||
+        original[i] = 'R' && improved[i] = 'R' ||
+        original[i] = 'D' && improved[i] = 'R'))
+    Contract.Ensures(Contract.Result<bool>())
+    let a, b = firstOpponent original, firstOpponent improved
+    if a < 0 || b < 0 then a < 0 && original[0] = 'D' || b < 0 && improved[0] = 'R'
+    else MoreAllies (afterBan original a) (afterBan improved b)
+
+// A swap behind the actor persists until the pair acts or loses a turn.
+[<Prove; NoThrow; NoOverflow>]
+let rec EarlierAlly (original: string) (improved: string) pair =
+    Prove.Decreases(int64 original.Length)
+    Contract.Requires(2 <= original.Length && original.Length <= 10000 && improved.Length = original.Length)
+    Contract.Requires(0 <= pair && pair < original.Length - 1)
+    Contract.Requires(original[pair] = 'D' && original[pair + 1] = 'R')
+    Contract.Requires(improved[pair] = 'R' && improved[pair + 1] = 'D')
+    Contract.Requires(Contract.ForAll(0, original.Length, fun i ->
+        i = pair || i = pair + 1 || (original[i] = 'R' || original[i] = 'D') && improved[i] = original[i]))
+    Contract.Ensures(Contract.Result<bool>())
+    let a, b = firstOpponent original, firstOpponent improved
+    let x, y = afterBan original a, afterBan improved b
+    if pair = 0 || a >= pair then MoreAllies x y
+    else EarlierAlly x y (pair - 2)
+
 // Issue the next unused ticket to the actor. All other survivors
 // keep their relative positions, regardless of the round number.
 let private firstPartyWins (seats: string) =

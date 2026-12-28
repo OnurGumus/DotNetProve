@@ -752,3 +752,36 @@ public static class StringRemoval
     [MustThrow(typeof(NullReferenceException))]
     static string RemoveNull() => ((string)null!).Remove(0, 0);
 }
+
+public static class StringEditPredicates
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool KeepLetters(string text, int start)
+    {
+        Prove.Assume(3 <= text.Length && text.Length <= 20000);
+        Prove.Assume(0 <= start && start <= text.Length - 3);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => 'A' <= text[i] && text[i] <= 'Z'));
+        string result = text.Substring(1).Remove(start, 2) + "Z";
+        return Contract.ForAll(0, result.Length, i => 'A' <= result[i] && result[i] <= 'Z');
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool PrefixAndCuts(string text, int start)
+    {
+        Prove.Assume(3 <= text.Length && text.Length <= 20000);
+        Prove.Assume(0 <= start && start <= text.Length - 3);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => text[i] != '!'));
+        string result = "AB" + text.Remove(start, 2).Remove(0, 1);
+        return Contract.ForAll(0, result.Length, i => result[i] != '!');
+    }
+
+    // No short sample satisfies this precondition. Retry at full length.
+    [Prove, ProveFails("returns false"), NoThrow, NoOverflow]
+    static bool WrongSuffix(string text)
+    {
+        Prove.Assume(text.Length == 6);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => text[i] == 'X'));
+        string result = text.Remove(1, 3) + "A";
+        return Contract.ForAll(0, result.Length, i => result[i] == 'X');
+    }
+}

@@ -191,8 +191,9 @@ sealed partial class Proof
         bool scan = _inferredOrderState.Count != 0;
         bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
         bool singleString = _partitionVersions.Count != 0 && _stringInputs.Count == 1 && _inputArrays.Count == 0;
-        bool tryArrays = quantified && (_inputArrays.Count != 0 || singleString) && (budget == 0 || budget > 250) &&
-            (scan || _loopValues.Count != 0);
+        bool editedText = _textOffsets.Count != 0 && _stringInputs.Count != 0 && _inputArrays.Count == 0;
+        bool tryArrays = quantified && (budget == 0 || budget > 250) &&
+            (editedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         // The string model includes UTF-16 storage and equality. Give
@@ -212,9 +213,13 @@ sealed partial class Proof
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
+            // Try short strings for quantified edit relations. A cut can
+            // need more than one character, even for the smallest input.
+            if (tryArrays && editedText)
+                sample = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv4 32)))\n"));
             // One character can witness a nonempty partition. Only sat
             // transfers from this sample. Retry misses without the bound.
-            if (tryArrays && singleString)
+            else if (tryArrays && singleString)
             {
                 sample = $"(assert (= (str_len {_stringInputs[0]}) (_ bv1 32)))\n";
                 // Output strings can depend on several induction heads.

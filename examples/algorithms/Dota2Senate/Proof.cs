@@ -37,6 +37,44 @@ static class Proof
                 earlier[k] == (k < start ? later[k] : Slide(later.Substring(start), late - early - 1, k - start)));
     }
 
+    static int FirstOpponent(string seats) => seats.IndexOf(seats[0] == 'R' ? 'D' : 'R');
+
+    // Change any subset of D turns to R. Stop once D wins the original
+    // game or R wins the improved one. Either rules out a lost R win.
+    [Prove, NoThrow, NoOverflow]
+    static bool MoreAllies(string old, string improved)
+    {
+        Prove.Decreases(old.Length);
+        Contract.Requires(1 <= old.Length && old.Length <= 10000 && improved.Length == old.Length);
+        Contract.Requires(Contract.ForAll(0, old.Length, i =>
+            old[i] == 'D' && improved[i] == 'D' ||
+            old[i] == 'R' && improved[i] == 'R' ||
+            old[i] == 'D' && improved[i] == 'R'));
+        Contract.Ensures(Contract.Result<bool>());
+        int a = FirstOpponent(old), b = FirstOpponent(improved);
+        if (a < 0 || b < 0) return a < 0 && old[0] == 'D' || b < 0 && improved[0] == 'R';
+        return MoreAllies(AfterBan(old, a), AfterBan(improved, b));
+    }
+
+    // Move one R forward by a single turn. The same two senators
+    // stay adjacent until one of them acts or is banned.
+    [Prove, NoThrow, NoOverflow]
+    static bool EarlierAlly(string old, string improved, int pair)
+    {
+        Prove.Decreases(old.Length);
+        Contract.Requires(2 <= old.Length && old.Length <= 10000 && improved.Length == old.Length);
+        Contract.Requires(0 <= pair && pair < old.Length - 1);
+        Contract.Requires(old[pair] == 'D' && old[pair + 1] == 'R');
+        Contract.Requires(improved[pair] == 'R' && improved[pair + 1] == 'D');
+        Contract.Requires(Contract.ForAll(0, old.Length, i =>
+            i == pair || i == pair + 1 || (old[i] == 'R' || old[i] == 'D') && improved[i] == old[i]));
+        Contract.Ensures(Contract.Result<bool>());
+        int a = FirstOpponent(old), b = FirstOpponent(improved);
+        string x = AfterBan(old, a), y = AfterBan(improved, b);
+        if (pair == 0 || a >= pair) return MoreAllies(x, y);
+        return EarlierAlly(x, y, pair - 2);
+    }
+
     // Model the live order with consecutive tickets. A turn removes
     // the first member of each party. Only the actor joins the back.
     static bool FirstPartyWins(string seats)

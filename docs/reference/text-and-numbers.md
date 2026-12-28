@@ -232,6 +232,15 @@ everything needs no allocation. Other removals allocate a string.
 Use length and character checks when the count is symbolic, as with
 [computed substrings](#substrings-and-concatenation).
 
+A property of every character can survive an edit. Suppose
+`Contract.ForAll` says every character in `s` is uppercase ASCII.
+Then `s.Substring(1).Remove(start, 2) + "Z"` also has this property
+for any valid cut. Before the cut, result position `i` reads `s[i + 1]`.
+After the cut it reads `s[i + 3]`, except for the final literal `Z`.
+For a fixed removal size the prover tries the original predicate at
+these candidate positions, accounting for known slice and concatenation
+offsets. The solver still has to check the ranges and the result.
+
 See the [range tests](../../tests/csharp/Strings.cs) and
 [string induction](../topics/recursion.md#string-induction).
 

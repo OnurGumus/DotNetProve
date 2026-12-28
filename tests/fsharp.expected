@@ -311,6 +311,8 @@ ok   evenLength (nint 64): proved (with the contracts of Induction::oddLength)
 ok   oddLength (nint 64): proved (with the contracts of Induction::evenLength)
 ok   transfer (nint 64): proved (with the contracts of Induction::transfer)
 ok   ambiguous (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at Induction::ambiguous IL_002a when xs = [0], ys = []
+ok   countUnits (nint 64): proved (with the contracts of Induction::countUnits)
+ok   stalledTailBranch (nint 64): fails, as it must: calls itself with a string length that doesn't go down to a value >= 0 at Induction::stalledTailBranch IL_002b when text = "\u0000" (1 char)
 ok   assignmentPolicy (nint 64): proved
 ok   selfReference (nint 64): fails, as it must: returns false at Manager::selfReference when e = { Id = 0, Manager = Some e }
 ok   differentCopy (nint 64): fails, as it must: returns false at Manager::differentCopy when e = { Id = 0, Manager = Some Employee#1 }, Employee#1 = { Id = 0, Manager = Some Employee#1 }

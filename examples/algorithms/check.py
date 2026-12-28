@@ -83,7 +83,7 @@ def check_fsharp(project):
     build(folder / 'Runtime', 'Release', f'-p:Example={name}')
     subprocess.run(['dotnet', folder / f'Runtime/bin/Release/net10.0/{name}Tests.dll'], check=True)
     methods = proof_methods(project)
-    twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (\w+)\b', (project / 'Proof.fs').read_text())
+    twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (?:rec )?(\w+)\b', (project / 'Proof.fs').read_text())
     if not methods or sorted(twins) != sorted(methods):
         raise SystemExit(f'{name} proof names differ. C# {methods}, F# {twins}')
     for method in methods:

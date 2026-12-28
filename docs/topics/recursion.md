@@ -338,6 +338,10 @@ it has any of these:
 
 - a local or argument whose address is taken
 - a loop with `Prove.Invariant` or `Prove.Decreases` annotations
-- a switch
-- a local that is carried across basic blocks. A basic block is a run of
-  compiled instructions with no jumps into or out of the middle.
+- a switch, an exception handler or a backward jump to an interior instruction
+- a local that some path reads before assigning it in this invocation
+
+A local can cross a branch. For example, [`countUnits`](../../tests/fsharp/Induction.fs)
+binds `tail` before testing whether it is empty. Both the test and the recursive
+call use that local. Every path to either read passes through the assignment,
+so neither can pick up a value from the previous call.
