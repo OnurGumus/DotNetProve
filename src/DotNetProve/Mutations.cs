@@ -310,7 +310,10 @@ sealed partial class Proof
             assumed.UnionWith(proof.OpaqueAssumptions);
             if (proof.TrustedContracts.Any())
                 return Unresolved("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
-            var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant);
+            // A comparison also checks purity and safety. Those can fail on
+            // unchanged code and cannot witness a difference in results.
+            var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant
+                && (!compare || f.MutationDifference));
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
             // never establish that a clause is dispensable.

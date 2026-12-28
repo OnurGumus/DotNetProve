@@ -984,7 +984,7 @@ return expectationsMet ? 0 : 1;
 
 sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement,
     string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false, ConcurrentSchedule? Schedule = null,
-    string? Failure = null);
+    string? Failure = null, bool MutationDifference = false);
 
 sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
@@ -14449,7 +14449,8 @@ sealed partial class Proof
             if (!Found.Any(x => EvidenceRules.Duplicate(x.Text == problems[^1], options.Msbuild,
                 x.Caller == o.Caller, x.Requirement == requirement)))
             {
-                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What));
+                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What,
+                    IsComparison(index) && _comparisons![index] == Comparison.Mutation));
                 if (options.Replay && answer == "sat")
                     Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
             }
