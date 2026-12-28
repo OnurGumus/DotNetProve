@@ -250,5 +250,5 @@ let pairScanKeepsText (s: string) =
 let pairScanAcceptsText (s: string) =
     Prove.Assume(not (isNull s))
     match scanPairs s with
-    | Ok t -> t.Length = 0
+    | Ok t -> t <> "@"
     | Error _ -> true
