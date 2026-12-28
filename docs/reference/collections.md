@@ -306,6 +306,15 @@ model omits storage growth
 and resource exhaustion. See the [C#](../../tests/csharp/QueueStackLoops.cs)
 and [F#](../../tests/fsharp/QueueStackLoops.fs) tests.
 
+Local stacks also support C# `Stack<(string, int)>` and F#
+`Stack<string * int>` with `Push`, `Pop`, `Peek`, `Clear` and `Count`.
+The two fields travel together, so popping a saved position also restores
+its associated text. The prover follows explicit pushes and pops. It
+skips joins of incompatible stack contents, `Try` operations on pairs
+and general induction over an unknown stack of pairs. See the
+[C#](../../tests/csharp/RepeatedText.cs) and [F#](../../tests/fsharp/RepeatedText.fs)
+tests.
+
 ### Choosing a queue
 
 A dispatcher can select the queue before calling `Enqueue`. The

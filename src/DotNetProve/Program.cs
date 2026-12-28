@@ -2953,6 +2953,8 @@ sealed partial class Proof
             {
                 int seq = i + (instance ? 0 : 1);
                 string tableType = slot.RequireType();
+                if (QueueOrStack(tableType) && FunctionalTypes(tableType) is [TextReferencePair or TextValuePair])
+                    throw new Unsupported("a stack input with unknown contents");
                 if (tableType == StringRows) throw new Unsupported("a list of unknown string rows");
                 if (QueueModel.ForType(tableType) is { } queueModel)
                     throw new Unsupported($"a {queueModel.Name} input with unknown contents");
@@ -3594,6 +3596,10 @@ sealed partial class Proof
             _solver.Budget.ThrowIfCancellationRequested();
             var (pc, all) = pending.First();
             pending.Remove(pc);
+            // Keep concrete scalar fields of stacked pairs when another
+            // branch cannot reach this join. Unknown paths stay live.
+            if (_pairChecksLeft > 0 && all.Count > 1 && _indices.Count == 0)
+                all.RemoveAll(s => DeadPairPath(s));
             // Keep resolved objects on separate paths.
             var merged = all.Where(s => !s.Resolved).ToList();
             var states = all.Where(s => s.Resolved).ToList();
@@ -4428,8 +4434,12 @@ sealed partial class Proof
             return;
         UseSpan(st, from, method, pc, when);
         string src = st.Mem.TryGetValue(from.Mem, out string? m) ? m : Initial(from.Mem);
+        string? prior = _copyDestinations.Contains(to.Mem) && when.K == true && _stringMem.Contains(from.Mem)
+            ? MemoryVersion(st.Mem, to.Mem) : null;
         WriteSpan(st, to with { Length = from.Length }, method, pc, rel => $"({src} (bvadd {from.Start.Smt} {rel}))", when,
             sameRegionSource: from.Mem == to.Mem ? from.Start : null);
+        if (prior != null && MemoryVersion(st.Mem, to.Mem) is var next && next != prior)
+            _textCopies[next] = new(prior, from, to);
     }
 
     // A new array holding a span's elements (ToArray).
@@ -9986,6 +9996,8 @@ sealed partial class Proof
         if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>') &&
             ReferenceRecord(type[ListPrefix.Length..^1]))
             return new Slot(0, 0, false, 'r') { Type = type };
+        if (type == StackType + "<" + TextValuePair + ">" || type == StackType + "<" + TextReferencePair + ">")
+            return new(0, 0, false, 'D') { Type = type };
         if (type == StringRows || IsTable(type) || QueueModel.ForType(type) != null)
             return new(0, 0, false, 'D') { Type = type };
         if (IsFSharpList(type))
@@ -11579,6 +11591,13 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
+                if (callee.Key == "System.ValueTuple`2::.ctor(!0,!1)Void" && callee.TypeArgs is ["String", "Int32"])
+                {
+                    RequireFrameworkMember(callee);
+                    Val second = Pop(), first = Pop();
+                    Push(new Val("value pair", 0, null) { Items = TupleItems([first, second]) });
+                    Next(); return;
+                }
                 if (NewOrdinalValue(callee, st) || NewOpaqueField(callee, st, f, r) || NewQueue(callee, st, f, pc)
                     || TableConstructor(callee, st, f, pc))
                 {
@@ -12147,6 +12166,13 @@ sealed partial class Proof
             {
                 int fieldToken = r.ReadInt32();
                 string fieldName = FieldName(m, fieldToken);
+                if (code == ILOpCode.Ldfld && stack[^1] is { Smt: "value pair", Items: { } pair } &&
+                    fieldName is TextValuePair + "::Item1" or TextValuePair + "::Item2")
+                {
+                    Pop();
+                    Push(fieldName.EndsWith("Item1", StringComparison.Ordinal) ? pair.Peek() : pair.Pop().Peek());
+                    Next(); return;
+                }
                 if (ClosureModelled(fieldName[..fieldName.LastIndexOf("::", StringComparison.Ordinal)]))
                 {
                     // Only an immediate readonly token call may consume a captured
@@ -12800,6 +12826,7 @@ sealed partial class Proof
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (RepeatedTextMember(callee, methodArgs, st, f, pc)) return true;
         if (OrdinalMember(callee, typeArgs, methodArgs, st, f, pc)) return true;
         if (EnumFolderCall(callee, typeArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
@@ -13024,7 +13051,8 @@ sealed partial class Proof
                 StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc,
                     "System.IndexOutOfRangeException", stopsScan: _indices.Count == 0 ? null : _indices.Peek());
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
-                stack.Add(_s.Resize(LoadMem(st.Mem, at, 2), 32, false));
+                stack.Add(index.K is ulong position && ConstantUnit(text, position) is char unit
+                    ? Smt.Const(unit, 32) : _s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
             return true;
         }
@@ -13400,6 +13428,19 @@ sealed partial class Proof
     Val? IdOfText(SpanV sp)
         => sp.Id ?? (_madeIds.TryGetValue(sp, out var made) ? made.Id : null) ?? StringIdOf(new("string", 0, null, Span: sp));
 
+    // Preserve fixed punctuation in short interpolated/concatenated inputs
+    // so a parser need not explore every branch for each literal character.
+    readonly Dictionary<int, char?[]> _constantUnits = [];
+
+    char? ConstantUnit(SpanV span, ulong index)
+    {
+        if (span.Start.K is not ulong start || start % 2 != 0 || index >= span.Length.K) return null;
+        ulong at = start / 2 + index;
+        if (_texts.TryGetValue(span.Mem, out var literal) && at < (ulong)literal.Length)
+            return literal[(int)at];
+        return _constantUnits.TryGetValue(span.Mem, out var units) && at < (ulong)units.Length ? units[(int)at] : null;
+    }
+
     // A string made of others, one after another (null as empty): memory of
     // its own, read from theirs. (.NET throws OutOfMemoryException past its
     // longest string: reported.)
@@ -13447,6 +13488,18 @@ sealed partial class Proof
         int region = _regions.Count - 1;
         _constantMem[region] = _s.MemFn(body);
         _stringMem.Add(region);
+        if (chars.K is > 0 and <= 64 && pieces.All(p => p.End.K != null))
+        {
+            var units = new char?[chars.K.Value];
+            ulong first = 0;
+            foreach (var piece in pieces)
+            {
+                ulong end = piece.End.K!.Value / 2;
+                for (ulong k = first; k < end; k++) units[k] = ConstantUnit(piece.Text, k - first);
+                first = end;
+            }
+            _constantUnits.Add(region, units);
+        }
         if (_textOffsets.Count != 0)
             for (int k = 0; k < pieces.Count; k++)
             {

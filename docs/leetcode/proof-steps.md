@@ -67,11 +67,33 @@ For each legal input, start row zero empty. Scan each previous row backwards unt
 
 [394](https://leetcode.com/problems/decode-string/) · **Composed** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
 
-In `2[x3[ab]]`, the inner close produces `xababab` before the outer close doubles it. Maintain one frame per unmatched opening bracket. Each frame holds the decoded parent prefix and the pending repeat count. The active text holds all completed terms since the most recent opening bracket.
+In `2[x3[ab]]`, the inner close produces `xababab` before the outer
+close doubles it. Each unmatched opening bracket corresponds to a
+stack entry containing the parent text and the pending repeat count.
 
-`DecimalPlace` checks the digit update. Before another digit of a legal count through 300 the prefix is at most 30. A literal extends the active text. An opening bracket saves the pair, clears the text and resets the count. A valid closing bracket always has a matching opening bracket on top. Nested terms have already closed, so the popped count applies to the entire active text.
+Two checks call the public decoder directly.
 
-`FrameCapacity` checks the allocated length against wide arithmetic. `AppendBlock` checks the returned offset and every position inside and outside a copy. After copying the parent and then *j* children the offset is the parent length plus *j* child lengths. While *j* is below the count another child fits. The final offset fills the array exactly. The decoded output limit of 100,000 also bounds each intermediate text because repetitions are positive. Constructing the string copies this array. Valid input ends with no pending digits or frames, so the active text is the complete decoding.
+- `DecimalBlock` writes each integer from 1 to 300 as decimal digits,
+  attaches `[ab]` and compares the result with that many copies of `ab`.
+  `DecimalPlace` checks the digit update separately.
+- `NestedBlocks` checks `2[x3[y]]2[z]` for arbitrary lowercase letters
+  `x` and `y`. The expected result is two copies of `xyyy` followed by
+  `zz`. The nested block tests restoration of the saved parent. The
+  adjacent block tests reuse of the stack after it becomes empty.
+
+`ExpandFrame` checks the complete closing operation on arbitrary parent
+and child strings with a repeat count from 1 to 300 and combined output
+length at most 100,000. It compares the string made from the buffer
+with the parent followed by [repeated text](../reference/text-and-numbers.md#repeating-text).
+`FrameCapacity` checks the length calculation and `AppendBlock` checks
+one copy, including preservation of every position outside the write.
+
+**What remains composed.** The two input shapes leave the induction over
+all valid encodings open. The hand argument is that a literal extends the
+active text, an opening bracket saves that text and count and resets both,
+and a closing bracket applies the saved count to the complete child.
+Positive counts keep each intermediate text within the final size bound.
+At the end of a valid input no digits or frames remain pending.
 
 ## Queues
 

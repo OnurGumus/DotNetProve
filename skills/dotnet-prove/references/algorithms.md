@@ -377,6 +377,13 @@ and the preceding separator. Cover empty and separator-only inputs
 separately when legal. Try a countdown with a forward span copy directly
 in the body.
 
+For [repeated text](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#repeating-text),
+compare a constructed string against `string.Concat(Enumerable.Repeat(unit, count))`.
+Try a zero-based counted loop with a helper returning the cursor after
+`unit.AsSpan().CopyTo(buffer.AsSpan(cursor))`. Check zero and empty blocks
+when legal. A proof of one expansion or a fixed nesting shape still leaves
+general parsing open.
+
 For [span temporaries in annotated loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#span-temporaries),
 try the slice and member call directly in the loop body. Each load of a
 changed span local, including taking its address, must follow a store in

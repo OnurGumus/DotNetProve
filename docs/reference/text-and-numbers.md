@@ -20,9 +20,9 @@ A string is a value that never changes. These work:
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
-| Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
+| Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
 | Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
-| Building | `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
+| Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
 `Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
@@ -158,6 +158,41 @@ At the first difference, the result is the difference between the two characters
 When one text starts with the other, .NET versions return different numbers, so the
 prover knows only the sign. Test `CompareOrdinal(a, b) < 0`, and don't compare it
 with `-1`. A call inside a quantified predicate is skipped.
+
+### Repeating text
+
+Use `string.Concat(Enumerable.Repeat(unit, count))` in a spec to describe
+`count` consecutive copies. A negative count throws at `Repeat`. Zero copies
+produce the empty string. A null or empty string contributes no characters.
+The prover checks the total length using wide arithmetic.
+
+For a counted loop that fills a local `char[]`, use a helper that copies
+the same string into the buffer at the current position and returns the
+next position. For example, a caller can reserve one character on either
+side of a repeated block.
+
+```csharp
+static int Write(string unit, char[] buffer, int position)
+{
+    unit.AsSpan().CopyTo(buffer.AsSpan(position));
+    return position + unit.Length;
+}
+```
+
+The loop must start its counter at zero, increment by one and stop at
+a fixed nonnegative count. The initial cursor can be anywhere that leaves
+room for the full repetition. The prover checks the actual span copy,
+including its source, destination and offset, and the cursor increment.
+At each step the written interval grows by one copy. Bytes outside that
+interval retain their values from loop entry. A different write pattern
+can leave inference inconclusive.
+
+See the [padded buffer test](../../tests/csharp/RepeatedText.cs) and
+[Decode String](../leetcode/proof-steps.md#decode-string). For fixed
+syntax around symbolic payloads, build short pieces with two to four
+arguments to `Concat`. The prover tracks literal positions in concatenations
+of known length up to 64 UTF-16 code units. `char.ToString(c)` preserves
+one code unit and `char.IsAsciiDigit(c)` checks exactly `0` through `9`.
 
 ### Arrays and lists of strings
 

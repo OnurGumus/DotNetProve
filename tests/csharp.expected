@@ -1687,6 +1687,11 @@ ok   DistinctPrefix (nint 64): proved
 ok   StrictCompaction (nint 64): proved
 ok   IncorrectCount (nint 64): fails, as it must: returns false at Compaction::IncorrectCount when loop IL_001e local 1 = 1 (under invariant), loop IL_001e local 0 = 1 (under invariant), loop IL_001e memory (under invariant)
 ok   CopiesDuplicates (nint 64): skipped, as it must: inferred loop invariant is not preserved at Compaction::CopyEqual IL_001e
+ok   PaddedText (nint 64): proved
+ok   RepeatedNull (nint 64): proved
+ok   NegativeRepeat (nint 64): fails, as it must: repeats an element a negative number of times at RepeatedText::NegativeRepeat IL_0006
+ok   RestoreLocation (nint 64): proved
+ok   EmptyLocation (nint 64): fails, as it must: reads an empty stack at RepeatedText::EmptyLocation IL_0005
 ok   AlternatingXor (nint 64): proved
 ok   WrongXorStep (nint 64): fails, as it must: returns false at RollingPrefixChecks::WrongXorStep when input = 2 items [01 00 00 00 02 00 00 00]
 ok   PreviousRise (nint 64): proved

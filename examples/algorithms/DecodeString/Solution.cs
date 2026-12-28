@@ -15,7 +15,7 @@ public class Solution
         return start + block.Length;
     }
 
-    private static string Close(string parent, string child, int times)
+    internal static string Close(string parent, string child, int times)
     {
         var result = new char[Capacity(parent.Length, child.Length, times)];
         int start = Append(result, 0, parent);
@@ -43,7 +43,7 @@ public class Solution
                 var (parent, times) = frames.Pop();
                 text = Close(parent, text, times);
             }
-            else text += c;
+            else text += char.ToString(c);
         }
         return text;
     }

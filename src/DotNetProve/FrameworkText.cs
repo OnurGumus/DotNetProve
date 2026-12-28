@@ -140,6 +140,7 @@ sealed partial class Proof
     }.Select(zero => (zero, zero + 9)).ToArray();
 
     static bool TextKey(string key) => key is
+        "System.Char::IsAsciiDigit(Char)Boolean" or "System.Char::ToString(Char)String" or
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
@@ -276,6 +277,20 @@ sealed partial class Proof
         string name = MethodName(key);
         if (key.StartsWith("System.Char::", StringComparison.Ordinal))
         {
+            if (name == "IsAsciiDigit")
+            {
+                Val c = Pop();
+                stack.Add(_s.FromCond(_s.Compare("bvule", _s.Binary("bvsub", c, Smt.Const('0', 32)), Smt.Const(9, 32))));
+                return true;
+            }
+            if (name == "ToString")
+            {
+                if (f.NoAlloc) throw new Unsupported("allocation checks on character conversion");
+                Val c = Pop();
+                var bytes = _s.MemFn($"(ite (= a (_ bv0 64)) ((_ extract 7 0) {c.Smt}) ((_ extract 15 8) {c.Smt}))");
+                stack.Add(StringFromBytes("one character", OneIndex, bytes));
+                return true;
+            }
             stack.Add(name == "GetUnicodeCategory" ? CharacterCategory(Pop())
                 : _s.FromCond(InRanges(Pop(), name == "IsDigit" ? Digits : WhiteSpace)));
             return true;

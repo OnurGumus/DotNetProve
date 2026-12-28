@@ -357,6 +357,11 @@ A write or a getter through an interface can leave the predicate unresolved.
 
 ## Queues and stacks
 
+For a stack of text and position pairs, try `Stack<(string, int)>` in C#
+or `Stack<string * int>` in F#. Check both fields after successive pops.
+Keep the stack local and use explicit pushes and pops. Different stack
+contents at a branch join can cause a skip.
+
 For [local integer queues and stacks](https://onurgumus.github.io/DotNetProve/reference/collections.html#queues-and-stacks),
 use a separate result spec. A counted array loop can insert once per
 iteration and optionally remove one item when `Count > limit`. Keep the

@@ -18,11 +18,13 @@ type Solution() =
         block.AsSpan().CopyTo(buffer.AsSpan(start))
         start + block.Length
 
-    static member private Close(parent: string, child: string, times: int) =
+    static member internal Close(parent: string, child: string, times: int) =
         let result = Array.zeroCreate<char> (Solution.Capacity(parent.Length, child.Length, times))
         let mutable start = Solution.Append(result, 0, parent)
-        for _ = 1 to times do
+        let mutable i = 0
+        while i < times do
             start <- Solution.Append(result, start, child)
+            i <- i + 1
         String(result)
 
     /// Restore a parent only when all nested repetitions have been expanded.
@@ -31,14 +33,13 @@ type Solution() =
         let mutable text = ""
         let mutable count = 0
         for c in s do
-            match c with
-            | '[' ->
+            if Char.IsAsciiDigit(c) then count <- Solution.AppendDigit(count, c)
+            elif c = '[' then
                 frames.Push((text, count))
                 text <- ""
                 count <- 0
-            | ']' ->
+            elif c = ']' then
                 let parent, times = frames.Pop()
                 text <- Solution.Close(parent, text, times)
-            | _ when Char.IsAsciiDigit c -> count <- Solution.AppendDigit(count, c)
-            | _ -> text <- text + string c
+            else text <- text + Char.ToString(c)
         text

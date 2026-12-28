@@ -728,6 +728,9 @@ ok   emptyCall (nint 64): proved (with the contracts of ArrayFrames::clearSegmen
 ok   methodLoop (nint 64): proved
 ok   writeIfNonempty (nint 64): proved
 ok   emptyPermutation (nint 64): proved (with the contracts of ArrayFrames::writeIfNonempty)
+ok   restoreLocation (nint 64): proved
+ok   digitText (nint 64): proved
+ok   twiceRepeatedText (nint 64): proved
 ok   orderedPage (nint 64): proved
 ok   prefixLimit (nint 64): proved
 ok   earliestJob (nint 64): proved

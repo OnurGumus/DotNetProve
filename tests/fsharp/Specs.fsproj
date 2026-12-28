@@ -35,6 +35,7 @@
     <Compile Include="CounterComposition.fs" />
     <Compile Include="PriorityLoops.fs" />
     <Compile Include="OrdinalQueries.fs" />
+    <Compile Include="RepeatedText.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />
     <Compile Include="Unions.fs" />

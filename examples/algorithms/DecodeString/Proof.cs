@@ -24,6 +24,43 @@ static class Proof
             buffer[k] == (start <= k && k < next ? block[k - start] : old);
     }
 
+    /// <summary>Closing a frame preserves the parent and appends every copy in order.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool ExpandFrame(string parent, string child, int times)
+    {
+        Prove.Assume(1 <= times && times <= 300);
+        Prove.Assume(parent.Length + (long)times * child.Length <= 100000);
+        string result = Solution.Close(parent, child, times);
+        return result == parent + string.Concat(Enumerable.Repeat(child, times));
+    }
+
+    /// <summary>Exercise nested and adjacent frames with arbitrary lowercase payloads.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool NestedBlocks(char x, char y)
+    {
+        Prove.Assume('a' <= x && x <= 'z' && 'a' <= y && y <= 'z');
+        var a = char.ToString(x);
+        var b = char.ToString(y);
+        var opening = string.Concat("2[", a, "3[", b);
+        var input = opening + "]]2[z]";
+        var part = string.Concat(a, b, b, b);
+        return new Solution().DecodeString(input) == part + part + "zz";
+    }
+
+    /// <summary>Every legal count expands a two-character block, including counts with zero digits.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool DecimalBlock(int n)
+    {
+        Prove.Assume(1 <= n && n <= 300);
+        string expected = string.Concat(Enumerable.Repeat("ab", n));
+        string ones = char.ToString((char)('0' + n % 10));
+        if (n < 10) return new Solution().DecodeString(ones + "[ab]") == expected;
+        string tens = char.ToString((char)('0' + n / 10 % 10));
+        if (n < 100) return new Solution().DecodeString(tens + ones + "[ab]") == expected;
+        string hundreds = char.ToString((char)('0' + n / 100));
+        return new Solution().DecodeString(hundreds + tens + ones + "[ab]") == expected;
+    }
+
     /// <summary>Compute the complete frame size without truncating the repeat count or overflowing.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool FrameCapacity(int parent, int size, int times)

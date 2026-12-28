@@ -2,6 +2,8 @@ using System.Collections.Immutable;
 
 sealed partial class Proof
 {
+    const string TextValuePair = "System.ValueTuple`2<String,Int32>";
+    const string TextReferencePair = "System.Tuple`2<String,Int32>";
     const string PriorityQueueType = "System.Collections.Generic.PriorityQueue`2";
 
     // The same versioned collection and loop induction work for all three
@@ -10,6 +12,7 @@ sealed partial class Proof
     {
         public static readonly QueueModel Fifo = new(QueueType, "queue", "Enqueue(!0)Void", "Dequeue()!0", "TryDequeue(!0&)Boolean");
         public static readonly QueueModel Lifo = new(StackType, "stack", "Push(!0)Void", "Pop()!0", "TryPop(!0&)Boolean");
+        public static readonly QueueModel Pairs = new(StackType, "stack of pairs", "Push(!0)Void", "Pop()!0", "TryPop(!0&)Boolean");
         public static readonly QueueModel Priority = new(PriorityQueueType, "priority queue", "Enqueue(!0,!1)Void",
             "Dequeue()!0", "TryDequeue(!0&,!1&)Boolean");
         public string Methods { get; } = Type + "::";
@@ -27,6 +30,8 @@ sealed partial class Proof
         public static QueueModel? ForCall(string key, string[] types)
         {
             if (key.StartsWith(PriorityQueueType + "::", StringComparison.Ordinal)) return Priority;
+            if (key.StartsWith(StackType + "::", StringComparison.Ordinal) && types is [TextValuePair or TextReferencePair])
+                return Pairs;
             if (!QueueStackSite(key) || types is not [var element] || !Integer(element)) return null;
             return key.StartsWith(QueueType + "::", StringComparison.Ordinal) ? Fifo : Lifo;
         }
@@ -63,6 +68,8 @@ sealed partial class Proof
     {
         if (!_queues.TryGetValue(left, out var a) || !_queues.TryGetValue(right, out var b) || a.Model != b.Model)
             throw new Unsupported("a queue or stack after an unknown write");
+        if (a.Model == QueueModel.Pairs)
+            throw new Unsupported("different stack contents meet at a branch");
         QueueEntry Join(QueueEntry x, QueueEntry y) =>
             new(_s.Ite(c, x.Element, y.Element), _s.Ite(c, x.Priority, y.Priority),
                 _s.Or(_s.And(c, x.Live), _s.And(_s.Not(c), y.Live)));
@@ -143,9 +150,17 @@ sealed partial class Proof
     {
         RequireFrameworkMember(call);
         if (!call.HasThis || call.MethodArgs.Length != 0 || types.Length != (model.Keyed ? 2 : 1) ||
-            !QueueModel.Integer(types[0]) || model.Keyed && !QueueModel.Integer(types[1]) && types[1] != PairPriority)
+            model != QueueModel.Pairs && !QueueModel.Integer(types[0]) || model.Keyed && !QueueModel.Integer(types[1]) && types[1] != PairPriority)
             throw new Unsupported($"a {model.Name} without 32-bit or 64-bit integer elements" + (model.Keyed ? " and integer or Int32 pair priorities" : ""));
         if (_indices.Count != 0) throw new Unsupported($"a {model.Name} inside a quantified predicate");
+    }
+
+    int _pairChecksLeft;
+    bool DeadPairPath(State st)
+    {
+        if (st.Path.K != null || _pairChecksLeft <= 0) return false;
+        _pairChecksLeft--;
+        return Answer(st.Path, limitMs: 150) == "unsat";
     }
 
     bool NewQueue(Callee call, State st, Frame f, int pc)
@@ -161,6 +176,7 @@ sealed partial class Proof
         else if (call.Key != model.Methods + ".ctor()Void")
             throw new Unsupported(model.Keyed ? "a priority queue constructor with a comparer or source"
                 : $"a {model.Name} constructor with a source");
+        if (model == QueueModel.Pairs) _pairChecksLeft = 64;
         st.Stack.Add(MakeTable(QueueState(model, [], zero), true, ref st.Mem, exact: true));
         return true;
     }
@@ -194,6 +210,13 @@ sealed partial class Proof
             st.Mem = st.Mem.SetItem(table.Region, next);
             queue = _queues[next];
         }
+        // A symbolic token can appear to push or pop on a path excluded
+        // by the spec. Discard only proven dead paths before a later join.
+        if (model == QueueModel.Pairs && DeadPairPath(st))
+        {
+            st.Path = Cond.False;
+            return true;
+        }
         if (op == "get_Count()Int32")
         {
             st.Stack.Add(queue.Count);
@@ -214,6 +237,17 @@ sealed partial class Proof
         {
             if (f.NoAlloc) Allocates(st, "calls " + Short(call.Key), f, pc);
             Insert();
+            return true;
+        }
+        if (model == QueueModel.Pairs)
+        {
+            // No conditional entries or summaries for non-scalar elements.
+            if (attempt) throw new Unsupported("a stack of pairs with an out parameter");
+            NumericGuard(st, _s.NonZero(queue.Count), "reads an empty stack", f, pc, "System.InvalidOperationException");
+            if (st.Path.K == false) return true;
+            st.Stack.Add(queue.Entries[^1].Element);
+            if (op == model.Remove)
+                Write(queue.Entries.RemoveAt(queue.Entries.Length - 1), _s.Binary("bvsub", queue.Count, OneIndex), Cond.True);
             return true;
         }
         if (insertFirst) Insert();
