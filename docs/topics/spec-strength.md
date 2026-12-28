@@ -376,6 +376,8 @@ The [F# example](../../tests/strengthen-fsharp/Specs.fs) returns the smaller
 of `n` and 100. Its contract only promises one of the two bounds.
 
 ```fsharp
+open System.Diagnostics.Contracts
+
 let cap (n: int) : int =
     Contract.Ensures(Contract.Result<int>() <= 100 || Contract.Result<int>() <= n)
     if n > 100 then 100 else n
