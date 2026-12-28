@@ -1,0 +1,190 @@
+using System.Reflection.Metadata;
+using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+sealed partial class Proof
+{
+    const string EscapeData = "System.Uri::EscapeDataString(String)String";
+    const string ReplacePattern = "System.Text.RegularExpressions.Regex::Replace(String,String,String)String";
+    const string CamelGetter = "System.Text.Json.JsonNamingPolicy::get_CamelCase()System.Text.Json.JsonNamingPolicy";
+    const string ConvertName = "System.Text.Json.JsonNamingPolicy::ConvertName(String)String";
+    static readonly Val CamelPolicy = Smt.Mixed with { Null = Cond.False };
+    sealed record TextResult(string Key, string? Pattern, string? Replacement, Val Input, Val Output, Cond Path);
+    readonly List<TextResult> _frameworkText = [];
+    readonly HashSet<string> _transformIds = [];
+
+    static bool TextReference(Module m, EntityHandle target, Callee call)
+    {
+        if (target.Kind != HandleKind.MemberReference || call.HasThis != (call.Key == ConvertName)) return false;
+        var owner = m.R.GetMemberReference((MemberReferenceHandle)target).Parent;
+        if (owner.Kind != HandleKind.TypeReference) return false;
+        var scope = m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
+        if (scope.Kind != HandleKind.AssemblyReference) return false;
+        var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
+        var expected = call.Key switch
+        {
+            EscapeData => typeof(Uri),
+            ReplacePattern => typeof(Regex),
+            _ => typeof(JsonNamingPolicy)
+        };
+        var identity = expected.Assembly.GetName();
+        if (call.Def != null && !World.SatisfiesReference(call.Def.M.R.GetAssemblyDefinition().GetAssemblyName(), identity))
+            return false;
+        return assembly.Culture.IsNil && (call.Key == EscapeData && FrameworkTypeReference(m, owner, "System.Runtime")
+            || m.R.StringComparer.Equals(assembly.Name, identity.Name!) &&
+                assembly.GetAssemblyName().GetPublicKeyToken().AsSpan().SequenceEqual(identity.GetPublicKeyToken()));
+    }
+
+    bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
+    {
+        if (call.Key is not (EscapeData or ReplacePattern or CamelGetter or ConvertName) || UsesZeroCore()
+            || !TextReference(m, target, call)) return false;
+        var stack = st.Stack;
+        if (call.Key == ConvertName && !ReferenceEquals(stack[^2], CamelPolicy)) return false;
+        if (_indices.Count != 0 || _mapping != 0 || _constructing != 0 || f.NoAlloc || f.NoOverflow || _rules != null)
+            throw new Unsupported(Short(call.Key) + " in a repeated predicate, constructor, decision table or resource check");
+        if (call.Key == CamelGetter)
+        {
+            stack.Add(CamelPolicy);
+            return true;
+        }
+        Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        string? pattern = null, replacement = null;
+        if (call.Key == ReplacePattern)
+        {
+            var repl = Pop();
+            var pat = Pop();
+            if (pat.IsNullLiteral || repl.IsNullLiteral)
+            {
+                StringThrows(st, Cond.False, "null pattern or replacement", f, pc, "System.ArgumentNullException");
+                return true;
+            }
+            if (LiteralText(pat) is not { } p || LiteralText(repl) is not { } r)
+                throw new Unsupported("Regex.Replace requires literal pattern and replacement strings");
+            pattern = p;
+            replacement = r;
+            // Parse the pattern but never run the matcher on symbolic or user text.
+            try { _ = new Regex(p); }
+            catch (RegexParseException e)
+            {
+                StringThrows(st, Cond.False, "invalid pattern in Regex.Replace", f, pc, e.GetType().FullName!);
+                return true;
+            }
+        }
+        Val input = Pop();
+        Cond nil = Smt.NullOf(input);
+        if (call.Key == ConvertName)
+        {
+            Pop();
+            if (nil.K == true) { stack.Add(NullLiteral); return true; }
+        }
+        else
+        {
+            StringThrows(st, _s.Not(nil), Short(call.Key) + " with null input", f, pc, "System.ArgumentNullException");
+            if (nil.K == true) return true;
+        }
+        if (call.Key != ReplacePattern && LiteralText(input) is { } text && nil.K == false)
+        {
+            // A computed string may have the same contents as an interned
+            // literal without sharing its identity. Keep the literal's bytes
+            // but give the result its own symbol, including after a store.
+            var literal = LiteralString(TransformText(call.Key, text));
+            var literalId = StringIdOf(literal)!;
+            var computed = _s.Fresh("transformedLiteral" + _transformIds.Count, 32);
+            _transformIds.Add(computed.Smt);
+            _s.Defs.Append($"(assert (and (not (= {computed.Smt} (_ bv0 32))) (= (str_cls {computed.Smt}) (str_cls {literalId.Smt}))))\n");
+            stack.Add(literal with { Span = literal.Span! with { Id = computed } });
+            return true;
+        }
+        RequireExactWitness(Short(call.Key));
+        if (call.Key == ReplacePattern)
+            RuntimeContract(f, st, pc, "regex", "Regex.Replace contract",
+                "The match completes with a stable culture and the replacement fits in a string.");
+        var id = _s.Fresh("textResult" + _frameworkText.Count, 32);
+        _transformIds.Add(id.Smt);
+        var result = StringOf(id);
+        var path = _s.And(st.Path, _s.Not(nil));
+        _s.Defs.Append($"(assert (=> {st.Path.Smt} (= {Smt.NullOf(result).Smt} {nil.Smt})))\n");
+        var source = Text(input, call.Key);
+        var output = Text(result, call.Key);
+        if (call.Key == EscapeData)
+        {
+            // UTF-8 uses up to three bytes per UTF-16 unit, or four per
+            // surrogate pair. Percent encoding uses three ASCII units per byte.
+            Val upper = _s.Binary("bvmul", _s.Resize(source.Length, 64, false), Smt.Const(9, 64));
+            var fits = _s.Compare("bvule", upper, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 64));
+            RuntimeContract(f, st.Fork(pc, _s.And(path, _s.Not(fits))), pc, "uri", "Uri.EscapeDataString capacity",
+                "The escaped output fits in a .NET string.");
+            var bounded = _s.And(_s.Compare("bvule", source.Length, output.Length),
+                _s.Compare("bvule", _s.Resize(output.Length, 64, false), upper));
+            _s.Defs.Append($"(assert (=> {path.Smt} {bounded.Smt}))\n");
+            // Project an unconstrained byte into the URI alphabet. Every
+            // allowed ASCII character is a fixed point. The high byte of
+            // every UTF-16 code unit is zero, even for a symbolic index.
+            _constantMem[output.Mem] = _s.MemFn($"(let ((b (str_byte {id.Smt} a))) " +
+                "(ite (= ((_ extract 0 0) a) #b1) #x00 (ite (or (and (bvuge b #x30) (bvule b #x39)) " +
+                "(and (bvuge b #x41) (bvule b #x5a)) (and (bvuge b #x61) (bvule b #x7a)) " +
+                "(= b #x2d) (= b #x2e) (= b #x5f) (= b #x7e)) b #x25)))");
+        }
+        else if (call.Key == ConvertName)
+            _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
+        foreach (var earlier in _frameworkText)
+        {
+            if (earlier.Key != call.Key || earlier.Pattern != pattern || earlier.Replacement != replacement) continue;
+            var both = _s.And(path, earlier.Path);
+            var same = _s.And(both, StringsEqual(earlier.Input, input, st.Mem, both));
+            var equal = StringsEqual(earlier.Output, result, st.Mem, same);
+            _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
+        }
+        _frameworkText.Add(new(call.Key, pattern, replacement, input, result, path));
+        stack.Add(result);
+        return true;
+    }
+
+    static string TransformText(string key, string text) => key == EscapeData
+        ? Uri.EscapeDataString(text) : JsonNamingPolicy.CamelCase.ConvertName(text);
+
+    // A model of a length bound or of a non-null return need not be a
+    // real execution. Recheck against concrete input/output pairs or
+    // paths that avoid these calls. A miss cannot establish a proof.
+    string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model)
+    {
+        var facts = new StringBuilder();
+        foreach (var call in _frameworkText)
+        {
+            string? source = call.Input.Span?.Id?.Smt;
+            string result = call.Output.Span!.Id!.Smt;
+            facts.Append($"(assert (or (not {call.Path.Smt})");
+            if (call.Key != ReplacePattern && source != null && _stringInputs.Contains(source))
+            {
+                var match = Regex.Match(model, $@"\(\(str_len\s+{Regex.Escape(source)}\)\s+(#x[0-9a-f]+|#b[01]+)\)");
+                if (match.Success && Literal(match.Groups[1].Value) is { } length && length >= 0 && length <= 32)
+                {
+                    foreach (char c in new[] { '漢', 'A', '/', 'a' })
+                    {
+                        string text = new(c, (int)length);
+                        string transformed = TransformText(call.Key, text);
+                        facts.Append(" (and ");
+                        Exact(source, text);
+                        Exact(result, transformed);
+                        facts.Append(')');
+                    }
+                }
+            }
+            facts.Append("))\n");
+        }
+        var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
+            seconds == 0 ? 3 : Math.Min(seconds, 3), inputs, out var error);
+        if (error != null) throw new Unsupported(error);
+        return retry[index].Answer == "sat" ? retry[index].Model : null;
+
+        void Exact(string id, string text)
+        {
+            facts.Append($" (= (str_len {id}) (_ bv{text.Length} 32))");
+            int i = 0;
+            foreach (byte b in Encoding.Unicode.GetBytes(text))
+                facts.Append($" (= (str_byte {id} (_ bv{i++} 64)) (_ bv{b} 8))");
+        }
+    }
+}

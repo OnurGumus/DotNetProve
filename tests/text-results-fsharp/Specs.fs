@@ -1,0 +1,122 @@
+module Names
+open System
+open System.Text.Json
+open System.Text.RegularExpressions
+
+let tooLong (name: string) = (Uri.EscapeDataString name).Length > 90
+
+[<Prove>]
+let shortNamesFit (name: string) =
+    Prove.Assume(not (isNull name) && name.Length <= 10)
+    not (tooLong name)
+
+[<ProveFails("returns false")>]
+let elevenCanExpand (name: string) =
+    Prove.Assume(not (isNull name) && name.Length <= 11)
+    not (tooLong name)
+
+[<Prove>]
+let escapedSegment (name: string) =
+    Prove.Assume(not (isNull name))
+    let part = Uri.EscapeDataString name
+    part.Length >= name.Length && not (part.Contains '/')
+
+[<Prove>]
+let sameEscape (a: string) (b: string) =
+    Prove.Assume(not (isNull a) && not (isNull b) && a = b)
+    Uri.EscapeDataString a = Uri.EscapeDataString b
+
+[<Prove>]
+let literalEscape () = Uri.EscapeDataString("漢/") = "%E6%BC%A2%2F" && Uri.EscapeDataString("") = ""
+
+[<ProveFails("null")>]
+let nullEscape () = (Uri.EscapeDataString(null: string)).Length > 0
+
+[<Prove>]
+let cleaned (text: string) =
+    Prove.Assume(not (isNull text))
+    (Regex.Replace(text, "[0-9]+", "#")).Length >= 0
+
+[<Prove>]
+let consistent (text: string) =
+    Prove.Assume(not (isNull text))
+    Regex.Replace(text, "[0-9]+", "#") = Regex.Replace(text, "[0-9]+", "#")
+
+[<ProveFails("invalid pattern")>]
+let invalidPattern () = Regex.Replace("x", "[", "#") <> ""
+
+[<ProveFails("null")>]
+let nullText () = Regex.Replace(null, "[0-9]+", "#") <> ""
+
+[<ProveFails("skipped: Regex.Replace requires literal")>]
+let dynamicPattern (pattern: string) = Regex.Replace("123", pattern, "#") <> ""
+
+[<ProveFails("skipped: framework text result inconclusive")>]
+let unspecified (text: string) =
+    Prove.Assume(not (isNull text))
+    Regex.Replace(text, "[0-9]+", "#") = text
+
+let jsonName (name: string) = JsonNamingPolicy.CamelCase.ConvertName name
+
+[<Prove>]
+let present (name: string) =
+    Prove.Assume(not (isNull name))
+    not (isNull (jsonName name))
+
+[<Prove>]
+let sameName (name: string) = jsonName name = jsonName name
+
+[<Prove>]
+let camelExamples () = jsonName "Title" = "title" && isNull (jsonName null)
+
+[<ProveFails("returns false")>]
+let camelChanged (name: string) =
+    Prove.Assume(not (isNull name) && name.Length = 1)
+    jsonName name = name
+
+[<Throws(typeof<ArgumentNullException>)>]
+let escapeNullAllowed (text: string) = Uri.EscapeDataString text
+
+[<Prove>]
+let allowed (text: string) (i: int) =
+    Prove.Assume(not (isNull text) && text.Length <= 100)
+    let encoded = Uri.EscapeDataString text
+    if i >= 0 && i < encoded.Length then
+        let c = encoded[i]
+        ('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || ('A' <= c && c <= 'Z') ||
+            c = '-' || c = '.' || c = '_' || c = '~' || c = '%'
+    else true
+
+[<ProveFails("skipped: Regex.Replace requires literal")>]
+let dynamicReplacement (replacement: string) = Regex.Replace("123", "[0-9]+", replacement) <> ""
+
+[<ProveFails("skipped: framework text result inconclusive")>]
+let differentRules (text: string) =
+    Prove.Assume(not (isNull text))
+    Regex.Replace(text, "[0-9]+", "#") = Regex.Replace(text, "[0-9]+", "*")
+
+[<ProveFails("skipped: ambiguous element type System.Text.Json.JsonNamingPolicy")>]
+let otherPolicy (policy: JsonNamingPolicy) = policy.ConvertName("X") = "x"
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let notInterned () = obj.ReferenceEquals(Uri.EscapeDataString("/"), "%2F")
+
+[<Prove>]
+let unrelated (a: string) (b: string) =
+    let name = jsonName a
+    isNull name || obj.ReferenceEquals(a, b) = obj.ReferenceEquals(b, a)
+
+[<Prove>]
+let ordinaryLiteral () =
+    Uri.EscapeDataString("/") = "%2F" && obj.ReferenceEquals("%2F", "%2F")
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let resultIdentity (a: string) =
+    isNull a || obj.ReferenceEquals(jsonName a, a)
+
+type SavedName = { Name: string }
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let savedIdentity () =
+    let saved = { Name = Uri.EscapeDataString("/") }
+    obj.ReferenceEquals(saved.Name, "%2F")

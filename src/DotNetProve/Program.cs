@@ -10446,6 +10446,12 @@ sealed partial class Proof
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
             {
+                if (_transformIds.Count > 0)
+                {
+                    var transformed = ExpressionReach(_s.Defs.ToString(), _transformIds, includeAssertions: false);
+                    if (transformed(sa.Smt) || transformed(sb.Smt))
+                        throw new Unsupported("reference identity of a framework text result");
+                }
                 _stringIdentityTests++;
                 return op switch
                 {
@@ -11774,6 +11780,11 @@ sealed partial class Proof
                     target = MetadataTokens.EntityHandle(consumer);
                     callee = world.Resolve(m, target);
                     CheckContractName(callee, method, pc);
+                }
+                if (FrameworkStringResult(m, target, callee, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
                 }
                 if (InvariantNumber(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.TrustedInstance &&
@@ -14380,6 +14391,16 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
+                if (_frameworkText.Count > 0)
+                {
+                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model);
+                    if (confirmed == null)
+                    {
+                        uncertain ??= "framework text result inconclusive: " + o.What + " at " + o.Where;
+                        continue;
+                    }
+                    model = confirmed;
+                }
                 if (ComparesCalls(index))
                 {
                     // The two orders of a pair of return paths often yield
@@ -14445,6 +14466,15 @@ sealed partial class Proof
     // assertion made for all questions) depends on any of the given names.
     static Func<Obligation, bool> QuestionReach(string definitions, IEnumerable<string> names, ISet<string>? localFacts = null)
     {
+        var uses = ExpressionReach(definitions, names, includeAssertions: true, localFacts);
+        return o => uses(o.Path.Smt) || uses(o.Prop.Smt);
+    }
+
+    // A global assertion can affect satisfiability without making an
+    // unrelated expression depend on a particular returned value.
+    static Func<string, bool> ExpressionReach(string definitions, IEnumerable<string> names,
+        bool includeAssertions, ISet<string>? localFacts = null)
+    {
         // Each definition uses only names defined before it: one pass in
         // order gives every name's answer (no recursion: chains of memory
         // versions run thousands long).
@@ -14463,9 +14493,9 @@ sealed partial class Proof
                 if (Uses(line[(12 + name.Length)..]))
                     reaches.Add(name.Value);
             }
-            else if (line.StartsWith("(assert ", StringComparison.Ordinal) && !global && localFacts?.Contains(line) != true)
+            else if (includeAssertions && line.StartsWith("(assert ", StringComparison.Ordinal) && !global && localFacts?.Contains(line) != true)
                 global = Uses(line);
-        return o => global || Uses(o.Path.Smt) || Uses(o.Prop.Smt);
+        return text => global || Uses(text);
     }
 
     // Track the quantifier Booleans each expression reaches through the

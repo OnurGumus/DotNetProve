@@ -118,16 +118,16 @@ The `assumptions` array lists each opaque helper, each
 [trusted contract](../topics/trusted-contracts.md), including [receiver assumptions](../topics/ownership-transfers.md#trust-one-external-overload). [Shims](../topics/shims.md)
 stay in the top-level `shims` array.
 
-A `refuted` check can include `nativeRuntime` or `timeProvider` entries. These contracts supply
+A `refuted` check can include `nativeRuntime`, `timeProvider`, `uri` or `regex` entries. These contracts supply
 the modeled behavior behind the counterexample. Ordinary assumptions still
 appear only on proofs.
 
 | Field | Contents |
 | --- | --- |
-| `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `timeProvider`, `opaqueDeterministic`, `borrowedReceiver` or `trustedContract`. A `timeProvider` entry describes an [injected clock](../topics/side-effects.md#injected-clocks). A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
+| `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `timeProvider`, `uri`, `regex`, `opaqueDeterministic`, `borrowedReceiver` or `trustedContract`. The `uri` and `regex` entries give [text operation assumptions](text-and-numbers.md#uri-escaping-regex-replacement-and-json-names). A `timeProvider` entry describes an [injected clock](../topics/side-effects.md#injected-clocks). A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
 | `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
-| `contract` | For `nativeRuntime` or `timeProvider`, the name of the assumed guarantee. For `trustedContract`, the method that describes the real one. Its position is in `source`. |
-| `source`, `message` | For `assume`, `requires`, `timeProvider` and `nativeRuntime`, the source position and any message. For `borrowedReceiver`, the call site and trusted overload. |
+| `contract` | For `nativeRuntime`, `timeProvider`, `uri` or `regex`, the name of the assumed guarantee. For `trustedContract`, the method that describes the real one. Its position is in `source`. |
+| `source`, `message` | For `assume`, `requires`, `timeProvider`, `uri`, `regex` and `nativeRuntime`, the source position and any message. For `borrowedReceiver`, the call site and trusted overload. |
 | `origin` | For `assume` and `requires`: `written`, `inlined` for a copy of an F# helper's `Assume`, or `unknown` when the [F# source was not found or doesn't settle it](../topics/assumptions.md#copied-f-helpers). A `requires` entry always has an `unknown` origin. |
 
 ### Statuses
