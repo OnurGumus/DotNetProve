@@ -363,6 +363,11 @@ Read `contracts` for one entry per clause and width, including `site`, `source`,
 a weakened contract describes what that contract allows. The real implementation
 may never produce that behavior.
 
+A nonempty `trustedContracts` lists the `[AssumeContract]` declarations
+that the result depends on, including indirect dependencies. These are
+separate from `opaqueAssumptions`, which names helpers assumed to be pure,
+total and deterministic. Report both conditions when using the result.
+
 For an `uncovered` clause, read `uncheckedCallers`. Each entry has the direct
 `caller` found in the assembly and a `reason`, such as an unchecked async
 state machine. The prover reports the source method when it can match the

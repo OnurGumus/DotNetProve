@@ -580,7 +580,7 @@ sealed partial class Proof
                     throw new Unsupported($"{(i == 0 ? "Ok" : "Error")} payload of type {typeArgs[i]}: {e.Message}");
                 }
             }
-            if (_mutation is { SwapResult: true } edit && f.Method == edit.Method && pc == edit.Pc)
+            if (BodyEdit(f.Method, pc) is { SwapResult: true })
                 op = op == "NewOk" ? "NewError" : "NewOk";
             switch (op)
             {

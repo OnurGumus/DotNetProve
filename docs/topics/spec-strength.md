@@ -254,9 +254,9 @@ why it can't be checked.
 - an integer, Boolean, immutable F# reference record or `Result` with
   supported immutable payloads
 - no loops in the selected method. It can call ordinary static, non-generic
-  helpers in the same assembly directly. Supported reads include string length,
-  option values and simple field getters. Decimal operations and conversions
-  are supported.
+  helpers in the same assembly directly. The ordinary interpreter checks
+  library calls, including reads such as `DateTimeOffset.UtcTicks`. An
+  unmodeled operation can leave the trial inconclusive.
 
 A named predicate in `Requires` or `Ensures` stays fixed. For example,
 [`note`](../../tests/mutation-fsharp/Helpers.fs) promises that
@@ -310,17 +310,31 @@ can fall outside the search.
 - comparisons, including the boundary and direction of operators on
   `decimal`, `DateTime`, `DateTimeOffset` and `TimeSpan`
 - conditional branches
+- reads of neighboring fields of the same type in an F# record, including
+  swaps of adjacent reads from the same argument
+- simple call arguments replaced by up to two same-type parameters or
+  previously assigned locals, swaps of adjacent loads, and substitutions
+  of `None` for an option or `null` for a string
+- edits inside recognized compiler-generated lambdas, and exchanges between
+  F# `Seq.forall` and `Seq.exists` on supported sequences
 - `Ok` and `Error` swapped when both arms take the same payload type
 - integer addition, subtraction and multiplication
 - 32-bit constants outside the range −1 to 1, changed to a nearby value
 - a constant divisor, which can also double when the new value fits
+
+For example, [`copyFields`](../../tests/mutation-coverage/Specs.fs) promises
+only that three output fields are nonnegative. Swapping `First` and `Second`
+survives because both inputs must already be nonnegative. To catch that mistake,
+specify which input supplies each output. In the same project, `noTabs` promises
+the correct length on success. Replacing `Seq.forall` with `Seq.exists` can
+change which strings pass without breaking that promise.
 
 The report names compiled operations, which can differ from your source. A
 compiler may implement `<=` by negating `>`, or build a decimal from several
 integer constants. Review the reported location and the input before you change a
 spec.
 
-Use `--budget 30000` to give the whole run 30 seconds. Both mutation modes
+Use `--budget 30000` to give the whole run 30 seconds. All mutation modes
 keep finished rows and mark unfinished trials `inconclusive`. Check `partial`
 in JSON before interpreting the counts. The tool can still spend time listing
 the remaining sites after the deadline.
@@ -564,6 +578,12 @@ This mode considers:
   options and maps as well as integers, strings and enums. When a proof takes a
   type's objects as built by its constructors, those constructors are checked
   first.
+
+A proof using `[AssumeContract]` can still show which clauses a caller needs.
+For example, `twice` needs the length bound from `size`, whose proof relies on
+the [trusted escape contract](../../tests/mutation-coverage/Specs.fs). The
+report names that assumption even through intermediate calls. If removing a
+clause requires a new trusted contract, the result is inconclusive.
 
 The result can be inconclusive when methods depend on each other recursively.
 When two arguments of a caller can refer to the same object, the caller is

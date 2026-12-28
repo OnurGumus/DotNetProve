@@ -40,6 +40,8 @@ or `mutate_contracts` with the callee method. Start with one method to limit
 cost. Pass `widths: [32,64]` when both matter. If the tools are unavailable,
 use the matching CLI commands in the table. Check `errors` and the returned rows
 even when `expectationsMet` is false. An empty report leaves the question open.
+For `--mutate-contracts`, report any `trustedContracts` and `opaqueAssumptions`
+as conditions on the result, even for indirect calls.
 For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
 
@@ -49,7 +51,9 @@ Booleans, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its selected Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
-Rebuild and rerun both commands. A killed change has a failing spec. An
+For record copies, check which input supplies each output. Inspect field
+and argument swaps, null or None substitutions, lambda edits and changes
+between Seq.forall and Seq.exists. Rebuild and rerun both commands. A killed change has a failing spec. An
 equivalent change needs no distinguishing test. Report uncovered and
 inconclusive results separately. Check that the compiled assembly contains a
 call path from a `[Prove]` spec, especially with F# inlining. Body mutation
