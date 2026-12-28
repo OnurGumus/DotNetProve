@@ -42,4 +42,12 @@ ok   otherPolicy (nint 32): skipped, as it must: ambiguous element type System.T
 ok   otherPolicy (nint 64): skipped, as it must: ambiguous element type System.Text.Json.JsonNamingPolicy
 ok   notInterned (nint 32): skipped, as it must: reference identity of a framework text result
 ok   notInterned (nint 64): skipped, as it must: reference identity of a framework text result
+ok   unrelated (nint 32): proved
+ok   unrelated (nint 64): proved
+ok   ordinaryLiteral (nint 32): proved
+ok   ordinaryLiteral (nint 64): proved
+ok   resultIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   resultIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   savedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   savedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
 exit 0

@@ -12,7 +12,7 @@ sealed partial class Proof
     static readonly Val CamelPolicy = Smt.Mixed with { Null = Cond.False };
     sealed record TextResult(string Key, string? Pattern, string? Replacement, Val Input, Val Output, Cond Path);
     readonly List<TextResult> _frameworkText = [];
-    bool _hasTextTransform;
+    readonly HashSet<string> _transformIds = [];
 
     static bool TextReference(Module m, EntityHandle target, Callee call)
     {
@@ -49,7 +49,6 @@ sealed partial class Proof
             stack.Add(CamelPolicy);
             return true;
         }
-        _hasTextTransform = true;
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         string? pattern = null, replacement = null;
         if (call.Key == ReplacePattern)
@@ -87,7 +86,15 @@ sealed partial class Proof
         }
         if (call.Key != ReplacePattern && LiteralText(input) is { } text && nil.K == false)
         {
-            stack.Add(LiteralString(TransformText(call.Key, text)));
+            // A computed string may have the same contents as an interned
+            // literal without sharing its identity. Keep the literal's bytes
+            // but give the result its own symbol, including after a store.
+            var literal = LiteralString(TransformText(call.Key, text));
+            var literalId = StringIdOf(literal)!;
+            var computed = _s.Fresh("transformedLiteral" + _transformIds.Count, 32);
+            _transformIds.Add(computed.Smt);
+            _s.Defs.Append($"(assert (and (not (= {computed.Smt} (_ bv0 32))) (= (str_cls {computed.Smt}) (str_cls {literalId.Smt}))))\n");
+            stack.Add(literal with { Span = literal.Span! with { Id = computed } });
             return true;
         }
         RequireExactWitness(Short(call.Key));
@@ -95,6 +102,7 @@ sealed partial class Proof
             RuntimeContract(f, st, pc, "regex", "Regex.Replace contract",
                 "The match completes with a stable culture and the replacement fits in a string.");
         var id = _s.Fresh("textResult" + _frameworkText.Count, 32);
+        _transformIds.Add(id.Smt);
         var result = StringOf(id);
         var path = _s.And(st.Path, _s.Not(nil));
         _s.Defs.Append($"(assert (=> {st.Path.Smt} (= {Smt.NullOf(result).Smt} {nil.Smt})))\n");

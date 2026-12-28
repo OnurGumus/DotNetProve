@@ -100,3 +100,23 @@ let otherPolicy (policy: JsonNamingPolicy) = policy.ConvertName("X") = "x"
 
 [<ProveFails("skipped: reference identity of a framework text result")>]
 let notInterned () = obj.ReferenceEquals(Uri.EscapeDataString("/"), "%2F")
+
+[<Prove>]
+let unrelated (a: string) (b: string) =
+    let name = jsonName a
+    isNull name || obj.ReferenceEquals(a, b) = obj.ReferenceEquals(b, a)
+
+[<Prove>]
+let ordinaryLiteral () =
+    Uri.EscapeDataString("/") = "%2F" && obj.ReferenceEquals("%2F", "%2F")
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let resultIdentity (a: string) =
+    isNull a || obj.ReferenceEquals(jsonName a, a)
+
+type SavedName = { Name: string }
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let savedIdentity () =
+    let saved = { Name = Uri.EscapeDataString("/") }
+    obj.ReferenceEquals(saved.Name, "%2F")
