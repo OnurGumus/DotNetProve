@@ -3470,7 +3470,7 @@ sealed partial class Proof
         if (root && _mustThrow != null && f.PreconditionsEnd == 0) Admit(f, entry);
 
         if (pass is { After: false } && Recursive(method))
-            ListMeasure(f, args, entry);
+            SequenceMeasure(f, args, entry);
 
         // Arguments and locals whose address is taken live in memory of their own.
         var locals = InitialLocals(f);

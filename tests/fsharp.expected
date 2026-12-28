@@ -925,6 +925,8 @@ ok   drain (nint 64): proved (with the contracts of Recursion::drain)
 ok   usesDrain (nint 64): proved (with the contracts of Recursion::drain)
 ok   stalled (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at Recursion::stalled IL_003e when a = 1 items [01 00 00 00]
 ok   miscount (nint 64): fails, as it must: breaks its Ensures (IL_003f) at Recursion::miscount when a = 1 items [01 00 00 00]
+ok   lastUnit (nint 64): proved (with the contracts of Recursion::lastUnit)
+ok   stalledText (nint 64): fails, as it must: calls itself with a string length that doesn't go down to a value >= 0 at Recursion::stalledText IL_0017 when text = "" (0 chars)
 ok   nullIsZero (nint 64): proved
 ok   checkedFirst (nint 64): proved
 ok   neverNull (nint 64): fails, as it must: returns false at Nullable::neverNull when b = null

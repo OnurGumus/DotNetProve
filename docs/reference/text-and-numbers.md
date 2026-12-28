@@ -22,7 +22,7 @@ A string is a value that never changes. These work:
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
 | Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
-| Building | `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
+| Building | `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
 `Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
@@ -216,6 +216,24 @@ allocates and its length must fit the [string length limit](#literals-and-length
 See [Reverse Vowels](../leetcode/reverse-vowels-of-a-string.md) for a
 round trip through a writable copy and the
 [regression tests](../../tests/csharp/Strings.cs) for boundary cases.
+
+### Removing a range
+
+On managed .NET, `s.Remove(start, count)` removes `count` UTF-16 code
+units. The result has length `s.Length - count`. At each remaining index
+`i`, read `s[i]` before `start` and `s[i + count]` from `start` onward.
+For example, `"abcd".Substring(1).Remove(1, 1)` gives `"bd"`.
+
+Check `0 <= start && start <= s.Length` and then
+`0 <= count && count <= s.Length - start`. Adding the two arguments
+first can overflow. An invalid range throws `ArgumentOutOfRangeException`.
+A null receiver throws `NullReferenceException`. Removing nothing or
+everything needs no allocation. Other removals allocate a string.
+Use length and character checks when the count is symbolic, as with
+[computed substrings](#substrings-and-concatenation).
+
+See the [range tests](../../tests/csharp/Strings.cs) and
+[string induction](../topics/recursion.md#string-induction).
 
 ### Substrings and concatenation
 

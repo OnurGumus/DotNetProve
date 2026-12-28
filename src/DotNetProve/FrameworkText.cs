@@ -98,7 +98,7 @@ sealed partial class Proof
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
-        or "System.String::ToCharArray()Char[]"
+        or "System.String::ToCharArray()Char[]" or "System.String::Remove(Int32,Int32)String"
         or "System.String::StartsWith(Char)Boolean" or "System.String::EndsWith(Char)Boolean" or "System.String::Contains(Char)Boolean"
         or "System.String::Contains(String)Boolean" or "System.String::Contains(String,System.StringComparison)Boolean"
         or "System.String::StartsWith(String,System.StringComparison)Boolean" or "System.String::EndsWith(String,System.StringComparison)Boolean"
@@ -276,6 +276,29 @@ sealed partial class Proof
             return true;
         }
         SpanV text = Text(self, name);
+        if (name == "Remove")
+        {
+            Val start = args[0], count = args[1];
+            Cond valid = _s.And(_s.Compare("bvule", start, text.Length),
+                _s.Compare("bvule", count, _s.Binary("bvsub", text.Length, start)));
+            StringThrows(st, valid, "removes a range outside the string", f, pc, "System.ArgumentOutOfRangeException");
+            var length = _s.Binary("bvsub", text.Length, count);
+            if (count.K == 0) stack.Add(self with { Null = null });
+            else if (length.K == 0) stack.Add(LiteralString(""));
+            else
+            {
+                Allocates(st, "calls System.String::Remove", f, pc,
+                    _s.Not(_s.And(_s.NonZero(count), _s.NonZero(length))));
+                // Preserve both bytes of each UTF-16 code unit. The
+                // receiver itself may start partway through a string.
+                var cut = ScaledBytes(start, 2);
+                var skip = ScaledBytes(count, 2);
+                string offset = $"(ite (bvult a {cut.Smt}) a (bvadd a {skip.Smt}))";
+                string bytes = _s.MemFn($"({MemoryVersion(st.Mem, text.Mem)} (bvadd {text.Start.Smt} {offset}))");
+                stack.Add(StringFromBytes("a string after removal", length, bytes));
+            }
+            return true;
+        }
         if (name == "ToCharArray")
         {
             // Strings fit within Array.MaxLength. Copy the selected UTF-16

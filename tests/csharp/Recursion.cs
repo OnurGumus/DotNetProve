@@ -160,3 +160,53 @@ public static class SnapshotRecursion
         TwoSnapshots(a);
     }
 }
+
+#nullable enable
+public static class StringRecursion
+{
+    [NoThrow, NoOverflow]
+    public static char LastUnit(string text)
+    {
+        Contract.Requires(text.Length > 0);
+        Contract.Ensures(Contract.Result<char>() == text[text.Length - 1]);
+        return text.Length == 1 ? text[0] : LastUnit(text.Substring(1));
+    }
+
+    [ProveFails("string length that doesn't go down")]
+    static int StalledText(string text)
+    {
+        Contract.Ensures(Contract.Result<int>() == 42);
+        return StalledText(text.Remove(0, 0));
+    }
+
+    [ProveFails("no callee measure")]
+    static int NullStep(string? text)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return text == null ? 0 : NullStep(null);
+    }
+
+    [ProveFails("breaks its Ensures")]
+    static char WrongEnd(string text)
+    {
+        Contract.Requires(text.Length > 0);
+        Contract.Ensures(Contract.Result<char>() == text[text.Length - 1]);
+        return text.Length == 1 ? text[0] : WrongEnd(text.Remove(text.Length - 1, 1));
+    }
+
+    // Progress on a different argument is valid with an explicit measure.
+    static char FirstUnit(string text, int n)
+    {
+        Prove.Decreases(n);
+        Contract.Requires(text.Length > 0 && n >= 0);
+        Contract.Ensures(Contract.Result<char>() == text[0]);
+        return n == 0 ? text[0] : FirstUnit(text, n - 1);
+    }
+
+    [ProveFails("with no Prove.Decreases")]
+    static int AmbiguousLength(string left, string right)
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return AmbiguousLength(right, left);
+    }
+}

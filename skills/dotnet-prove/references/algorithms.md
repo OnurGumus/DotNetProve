@@ -79,6 +79,13 @@ measure. Check that every recursive call decreases it without going
 negative. Try omitting the update. Use `Prove.Decreases` for multiple
 snapshots or another measure. F# list parameters keep the list rules.
 
+For [string induction](https://onurgumus.github.io/DotNetProve/topics/recursion.html#string-induction),
+give a helper with one string parameter a postcondition. Check that
+every recursive call receives a shorter, non-null string. Try removing
+zero characters to test termination and removing the wrong character
+to test the result. Use `Prove.Decreases` when another argument measures
+progress or there are multiple string inputs.
+
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
 

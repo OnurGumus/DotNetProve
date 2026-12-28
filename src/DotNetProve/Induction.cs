@@ -32,16 +32,32 @@ sealed partial class Proof
     bool Recursive(MethodRef method) => method == _self || RecursivePeers?.Contains(method) == true;
     string StepName(MethodRef method) => method == _self ? "calls itself" : "recursively calls " + Short(method.Key);
 
-    // Use the same well-founded order at every call in a cycle. On a
-    // single immutable list the natural measure is its length. Multiple
-    // lists (or a filtered list without an index) need an explicit measure.
-    void ListMeasure(Frame f, Val[] args, Cond path)
+    // Always select the same parameter, independently of the call path.
+    // Keep the existing list and framed snapshot rules ahead of strings.
+    void SequenceMeasure(Frame f, Val[] args, Cond path)
     {
-        if (!f.Method.M.IsFSharp || _explicitMeasures.Contains(f.Method)) return;
+        if (_explicitMeasures.Contains(f.Method)) return;
         int i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 'l');
-        if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
-            || args[i].List is not { Keep: null } list) return;
-        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass ?? throw new Unsupported("missing induction context"), f.Method, "list length");
+        Val length;
+        string kind;
+        if (i >= 0)
+        {
+            if (!f.Method.M.IsFSharp || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
+                || args[i].List is not { Keep: null } list) return;
+            length = list.Length;
+            kind = "list length";
+        }
+        else
+        {
+            if (_framedMethods.Contains(f.Method)) return;
+            i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 't');
+            if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 't')
+                || args[i].Span is not { ElemBytes: 2 } text) return;
+            length = text.Length;
+            kind = "string length";
+        }
+        Measure(_s.Resize(length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))),
+            f.Pass ?? throw new Unsupported("missing induction context"), f.Method, kind);
     }
 
     // A framed operation often states its balance using a single snapshot.

@@ -45,13 +45,21 @@ def verify(project, assembly, widths, *options, method=None):
     checks = report['checks']
     methods = [method] if method else proof_methods(project)
     expected = {(m, w) for m in methods for w in widths}
-    # A stateful spec can also trigger a verification of its input type's
-    # constructor. Require both widths of the named method exactly once.
-    # Every extra constructor still has to prove without diagnostics.
-    named = [c for c in checks if not (method and c['method'] == '.ctor' and
-             c['signature'].startswith(f'LeetCode.{project.name}.'))]
+    # A selected spec can also check its constructor and the contracts
+    # it uses. Require each direct local proof dependency at the same
+    # width. Unrelated methods must still fail the selection check.
+    prefix = f'LeetCode.{project.name}.' if method else 'Proof::'
+    dependencies = {(signature, c['width']) for c in checks if c['method'] in methods
+                    for signature in c['dependencies'] if signature.startswith(prefix)}
+
+    def companion(c):
+        if c['method'] == '.ctor' and c['signature'].startswith(prefix):
+            return True
+        return c['method'] != method and (c['signature'], c['width']) in dependencies
+
+    named = [c for c in checks if not method or not companion(c)]
     actual = {(c['method'], c['width']) for c in named}
-    missing = expected - actual
+    missing = (expected - actual) | (dependencies - {(c['signature'], c['width']) for c in checks})
     failures = [c for c in checks if c['status'] != 'proved' or c['diagnostics'] or c['expectedFailure']]
     if result.returncode or report.get('error') or not methods or missing or failures or (
             method and (actual != expected or len(named) != len(expected))):

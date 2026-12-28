@@ -1643,6 +1643,12 @@ ok   DrainLong (nint 64): proved (with the contracts of SnapshotRecursion::Drain
 ok   BelowZero (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at SnapshotRecursion::BelowZero IL_0052 when a = 1 items [00 00 00 00]
 ok   ExplicitWins (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at SnapshotRecursion::ExplicitWins IL_0058 when a = 1 items [01 00 00 00]
 ok   TwoSnapshots (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at SnapshotRecursion::TwoSnapshots IL_004a when a = 2 items [01 00 00 00 00 00 00 00]
+ok   LastUnit (nint 64): proved (with the contracts of StringRecursion::LastUnit)
+ok   StalledText (nint 64): fails, as it must: calls itself with a string length that doesn't go down to a value >= 0 at StringRecursion::StalledText IL_0016 when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   NullStep (nint 64): fails, as it must: calls itself with no callee measure at StringRecursion::NullStep IL_0011 when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   WrongEnd (nint 64): fails, as it must: breaks its Ensures (IL_0023) at StringRecursion::WrongEnd when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870913 chars)
+ok   FirstUnit (nint 64): proved (with the contracts of StringRecursion::FirstUnit)
+ok   AmbiguousLength (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at StringRecursion::AmbiguousLength IL_000f when left = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), right = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   RecursiveOrderedNodes (nint 64): proved
 ok   KeepsDetachedHead (nint 64): proved
 ok   WrongRecursiveOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at RecursiveChains::Descending IL_002e
@@ -1928,6 +1934,16 @@ ok   WordBoundaries (nint 64): proved
 ok   MissingWordBoundary (nint 64): fails, as it must: returns false at WordScanChecks::MissingWordBoundary
 ok   MissingSeparatorCost (nint 64): fails, as it must: returns false at WordScanChecks::MissingSeparatorCost when text = "a" (1 char)
 ok   SuffixCost (nint 64): proved
+ok   RemoveSlice (nint 64): proved
+ok   RemoveNothing (nint 64): proved
+ok   RemoveEverything (nint 64): proved
+ok   RemoveCodeUnit (nint 64): proved
+ok   RemoveAllocates (nint 64): fails, as it must: allocates: calls System.String::Remove at StringRemoval::RemoveAllocates IL_0007
+ok   RemoveWrongEnd (nint 64): fails, as it must: returns false at StringRemoval::RemoveWrongEnd
+ok   RemoveBeforeStart (nint 64): proved
+ok   RemoveNegativeCount (nint 64): proved
+ok   RemoveWrappedEnd (nint 64): proved
+ok   RemoveNull (nint 64): proved
 ok   StringArrayLength (nint 64): proved
 ok   StringArrayNullCheck (nint 64): proved
 ok   StringBuilderItems (nint 64): proved

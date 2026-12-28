@@ -3,6 +3,40 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
+    // Swap the front with its neighbor, then work on the shorter
+    // suffix. Observe position k after moving that front by distance.
+    [NoThrow, NoOverflow]
+    static char Slide(string word, int distance, int k)
+    {
+        Contract.Requires(0 <= distance && distance < word.Length);
+        Contract.Requires(0 <= k && k < word.Length);
+        Contract.Ensures(Contract.Result<char>() == word[k < distance ? k + 1 : k == distance ? 0 : k]);
+        if (distance == 0) return word[k];
+        if (k == 0) return word[1];
+        return Slide(word.Remove(1, 1), distance - 1, k - 1);
+    }
+
+    static string AfterBan(string seats, int target) =>
+        seats.Remove(target, 1).Substring(1) + seats.Substring(0, 1);
+
+    /// <summary>Banning the earlier opponent only moves an opposing turn later.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool BanExchange(string seats, int early, int late, int k)
+    {
+        Prove.Assume(2 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(1 <= early && early <= late && late < seats.Length);
+        Prove.Assume(seats[early] != seats[0] && seats[early] == seats[late]);
+        Prove.Assume(0 <= k && k < seats.Length - 1);
+        string earlier = AfterBan(seats, early);
+        string later = AfterBan(seats, late);
+        // Only the seats strictly between the two targets are crossed.
+        int start = early - 1;
+        return earlier.Length == seats.Length - 1 && later.Length == earlier.Length &&
+            (early == late ? earlier[k] == later[k] :
+                later[start] == seats[early] &&
+                earlier[k] == (k < start ? later[k] : Slide(later.Substring(start), late - early - 1, k - start)));
+    }
+
     // Model the live order with consecutive tickets. A turn removes
     // the first member of each party. Only the actor joins the back.
     static bool FirstPartyWins(string seats)

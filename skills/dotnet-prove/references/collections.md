@@ -472,6 +472,10 @@ so a proof that uses them stays unconditional:
 - When a branch chooses a substring or a literal, check the selected length
   and each character. Include a nonzero starting offset. Choose the text
   outside a quantified predicate and quantify over its positions.
+- On managed .NET, [`text.Remove(start, count)`](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#removing-a-range)
+  removes UTF-16 code units. Check the start against the length, then
+  the count against `text.Length - start`. Check both sides of the cut
+  and include a zero-length removal at the end.
 - On managed .NET, `text.ToCharArray()` copies the current UTF-16 contents
   into a writable array. Check a substring with a nonzero start and verify
   that a write leaves the original text unchanged.

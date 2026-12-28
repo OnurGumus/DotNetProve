@@ -57,3 +57,15 @@ let rec miscount (a: int[]) : int =
     else
         a.[0] <- a.[0] - 1
         miscount a
+
+// Tail recursion still has to decrease the string length.
+[<NoThrow; NoOverflow>]
+let rec lastUnit (text: string) : char =
+    Contract.Requires(text.Length > 0)
+    Contract.Ensures(Contract.Result<char>() = text[text.Length - 1])
+    if text.Length = 1 then text[0] else lastUnit (text.Remove(0, 1))
+
+[<ProveFails("string length that doesn't go down")>]
+let rec stalledText (text: string) : int =
+    Contract.Ensures(Contract.Result<int>() = 42)
+    stalledText (text.Substring(0))

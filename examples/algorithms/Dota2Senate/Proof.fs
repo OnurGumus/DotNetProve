@@ -4,6 +4,37 @@ open System
 open System.Diagnostics.Contracts
 open System.Collections.Generic
 
+// Swap the front with its neighbor, then follow position k in the
+// shorter suffix until the front has moved by distance.
+[<NoThrow; NoOverflow>]
+let rec private slide (word: string) distance k : char =
+    Contract.Requires(0 <= distance && distance < word.Length)
+    Contract.Requires(0 <= k && k < word.Length)
+    Contract.Ensures(k >= distance || Contract.Result<char>() = word[k + 1])
+    Contract.Ensures(k <> distance || Contract.Result<char>() = word[0])
+    Contract.Ensures(k <= distance || Contract.Result<char>() = word[k])
+    if distance = 0 then word[k]
+    elif k = 0 then word[1]
+    else slide (word.Remove(1, 1)) (distance - 1) (k - 1)
+
+let private afterBan (seats: string) target =
+    seats.Remove(target, 1).Substring(1) + seats.Substring(0, 1)
+
+/// Banning the earlier opponent only moves an opposing turn later.
+[<Prove; NoThrow; NoOverflow>]
+let BanExchange (seats: string) early late k =
+    Prove.Assume(2 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(1 <= early && early <= late && late < seats.Length)
+    Prove.Assume(seats[early] <> seats[0] && seats[early] = seats[late])
+    Prove.Assume(0 <= k && k < seats.Length - 1)
+    let earlier, later = afterBan seats early, afterBan seats late
+    // Only the seats strictly between the two targets are crossed.
+    let start = early - 1
+    earlier.Length = seats.Length - 1 && later.Length = earlier.Length &&
+        (if early = late then earlier[k] = later[k]
+         else later[start] = seats[early] &&
+              earlier[k] = (if k < start then later[k] else slide (later.Substring(start)) (late - early - 1) (k - start)))
+
 // Issue the next unused ticket to the actor. All other survivors
 // keep their relative positions, regardless of the round number.
 let private firstPartyWins (seats: string) =
