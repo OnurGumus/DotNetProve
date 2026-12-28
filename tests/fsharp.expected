@@ -733,6 +733,8 @@ ok   unsignedDeadlines (nint 64): proved
 ok   highestScore (nint 64): proved
 ok   bestUnsigned (nint 64): proved
 ok   retainedRevenue (nint 64): proved
+ok   bestJobFees (nint 64): proved
+ok   jointBonus (nint 64): proved
 ok   enabledCells (nint 64): proved
 ok   countedWhenDisabled (nint 64): fails, as it must: returns false at CounterComposition::countedWhenDisabled when rows = 1 (0x1), columns = 2 (0x2), loop IL_0023 local 1 = 1 (under invariant), loop IL_0023 local 0 = 0 (under invariant), loop IL_0023 local 2 = 0 (under invariant)
 ok   limitedHelpers (nint 64): proved

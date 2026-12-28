@@ -2,6 +2,18 @@ using System.Diagnostics.Contracts;
 #if PROOF
 static class Proof
 {
+    [Prove, NoThrow, NoOverflow]
+    static bool BestSelection(int[] values, int[] weights, int k)
+    {
+        Prove.Assume(1 <= k && k <= values.Length && values.Length <= 100000);
+        Prove.Assume(values.Length == weights.Length);
+        Prove.Assume(Contract.ForAll(0, values.Length, i =>
+            0 <= values[i] && values[i] <= 100000 && 0 <= weights[i] && weights[i] <= 100000));
+        long best = new Solution().MaxScore(values, weights, k);
+        return best == Prove.MaxOverSubsets(values.Length, k, chosen =>
+            Prove.Sum(values, chosen) * Prove.Min(weights, chosen));
+    }
+
     // For every order of the paired inputs, check every full prefix.
     [Prove, NoThrow, NoOverflow]
     static bool PrefixScores(int[] values, int[] weights, int k)

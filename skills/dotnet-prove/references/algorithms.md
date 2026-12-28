@@ -181,6 +181,15 @@ Check shared inputs, repeated values and equality at the threshold.
 Report the framework copying and sorting assumptions. An inconclusive
 order check leaves the proof open.
 
+For [fixed-size selections](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#scoring-fixed-size-subsets),
+specify the result with `Prove.MaxOverSubsets(n, k, score)` on the original
+arrays. Require `1 <= k <= n` and length `n` for each column. Use the same
+choice for `Prove.Sum(values, chosen)` and `Prove.Min(weights, chosen)`.
+Keep the callback read-only and check overflow. Paired `Array.Sort` needs
+separate arrays, permits ties in any order and moves both columns together.
+Check that reversing or copying preserves the pairing. Include a case where
+maximizing each component independently would give an unattainable result.
+
 For a [binary search boundary](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-binary-search-boundary),
 specify the range and both immediate neighbors in the separate spec.
 Guard the first and last positions. When a search stops at adjacent

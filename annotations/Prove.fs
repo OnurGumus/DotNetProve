@@ -157,6 +157,10 @@ type ProveTextWindows = struct end
 [<Struct>]
 type ProveIntWindows = struct end
 
+/// <summary>A proof-only choice of distinct array positions.</summary>
+[<Struct>]
+type ProveSubset = struct end
+
 /// <summary>One symbolic integer per window, ready for a minimum or maximum.</summary>
 [<Struct>]
 type ProveScores = struct end
@@ -282,6 +286,22 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Cells(grid: char[][], value: char) : CellSet =
         raise (NotSupportedException("Proof marker for Cells"))
+
+    /// <summary>Largest score attained by choosing count distinct positions from [0, length).
+    /// The choice must be nonempty and fit the range.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member MaxOverSubsets(length: int, count: int, score: Func<ProveSubset, int64>) : int64 =
+        raise (NotSupportedException("Proof marker for subset scores"))
+
+    /// <summary>Sum the entries at the chosen positions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Sum(values: int[], choice: ProveSubset) : int64 =
+        raise (NotSupportedException("Proof marker for a subset sum"))
+
+    /// <summary>Least entry at the chosen positions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Min(values: int[], choice: ProveSubset) : int =
+        raise (NotSupportedException("Proof marker for a subset minimum"))
 
     /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
     /// Count equal entries separately. A nonpositive count gives zero.</summary>

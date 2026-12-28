@@ -499,6 +499,44 @@ and sorted reads to the same input snapshot. If these facts are too weak,
 the proof stays unresolved. An abstract assignment alone cannot establish
 a counterexample.
 
+### Sorting parallel arrays
+
+When two columns describe the same rows, `Array.Sort(keys, items)` applies
+one permutation to both. For example, sorting deadlines with job IDs keeps
+each ID with its deadline. Equal keys can appear in either order. Reversing
+both arrays with `Array.Reverse` preserves the pairs in descending key order.
+Reversing just one column can break the pairing.
+
+The model assumes the framework contracts for these operations on whole
+`int[]` arrays. Paired sorting requires distinct, non-null arrays of equal
+length. Sorting separate copies also works when the original inputs alias.
+The prover tracks reads through the permutation and checks that distinct
+sorted positions refer to distinct original rows. See
+[PairedJobs](../../tests/csharp/SortedArrays.cs).
+
+## Scoring fixed-size subsets
+
+Use `Prove.MaxOverSubsets(length, count, score)` in a separate spec to
+ask for the largest `long` score among all choices of exactly `count`
+distinct indices in `[0, length)`. Require `1 <= count <= length`.
+Pass a read-only scoring function. Within it, `Prove.Sum(values, chosen)`
+returns a `long` and `Prove.Min(bonuses, chosen)` returns an `int`. Both
+arrays must have the specified length. These markers throw at runtime.
+
+For example, choose two jobs with fees `[9, 7, 7]` and bonuses `[-2, 5, 3]`.
+The score is the sum of the fees plus the smaller bonus. Choosing the
+last two jobs gives 7 + 7 + 3 = 17. Either pair containing the first job
+scores 14. Adding the best fee sum to the best minimum bonus would give
+19, which no single pair earns. See the checks in
+[C#](../../tests/csharp/SortedArrays.cs) and [F#](../../tests/fsharp/PriorityLoops.fs).
+
+For constant lengths up to five and a constant count, the prover evaluates
+every choice. For symbolic sizes it bounds an arbitrary choice and compares
+it with a feasible candidate, such as the largest entries in one column.
+A paired descending scan can supply a prefix containing that candidate.
+The solver may leave a score unresolved if these bounds are insufficient.
+See [Maximum Subsequence Score](../leetcode/proof-steps.md#maximum-subsequence-score).
+
 ## Interval packing and covering
 
 Suppose two jobs run from 1 to 2 and from 2 to 3. Can you accept both?

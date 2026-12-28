@@ -45,7 +45,7 @@ faults = [
     ('NearestExit', 'MinimumDistance', 'Visit(r, c + 1, next)', 'Visit(r, c - 1, next)',
      'visit r (c + 1) next', 'visit r (c - 1) next'),
     ('RottingOranges', 'MaximumDistance', 'layer + 1', 'layer + 2'),
-    ('MaxScore', ('ThresholdRecord', 'PrefixScores'), 'sum * threshold', 'sum + threshold',
+    ('MaxScore', ('ThresholdRecord', 'PrefixScores', 'BestSelection'), 'sum * threshold', 'sum + threshold',
      'sum * int64 threshold', 'sum + int64 threshold'),
     ('TotalCost', 'DisjointWindows', 'lo > hi', 'lo >= hi'),
     ('LetterCombinations', 'KeyMapping', "digit > '7'", "digit >= '7'"),

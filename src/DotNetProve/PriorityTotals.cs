@@ -131,7 +131,11 @@ sealed partial class Proof
         var first = _s.Binary("bvsub", limit, OneIndex);
         Cond Eq(Val x, Val y) => _s.Compare("=", x, y);
         Cond Lt(Val x, Val y) => _s.Compare("bvult", x, y);
-        Val Read(SpanV a, Val pos) => _s.Resize(ElementOf(facts.Entry, a, pos), 64, true);
+        Val Read(SpanV a, Val pos)
+        {
+            ObserveRow(facts.Entry, a, pos);
+            return _s.Resize(ElementOf(facts.Entry, a, pos), 64, true);
+        }
         (Val Value, Cond Fits) Score(Val sum, Val j)
         {
             var factor = Read(factors, j);
@@ -164,19 +168,34 @@ sealed partial class Proof
             var empty = _s.Not(_s.NonZero(count));
             facts.Add(_s.Or(empty, _s.And(Lt(lo, i), Lt(hi, i))));
             facts.Add(_s.Or(empty, _s.And(_s.Compare("bvsle", Bound(lo), total), _s.Compare("bvsle", total, Bound(hi)))));
+            // For a sum times another input, three factors of at most
+            // 20 bits leave room in Int64 for a change to the total.
+            if (_columns.Count != 0)
+            {
+                Cond Small(Val x) => Lt(x, Smt.Const(1 << 20, x.Width));
+                var small = _s.And(Small(count), _s.And(Small(Read(array, lo)), Small(Read(array, hi))));
+                facts.Add(_s.Or(_s.Not(small), Lt(total, Smt.Const(1UL << 40, 64))));
+            }
             facts.Add(_s.Or(_s.Not(Lt(i, limit)), Eq(best, seed)));
 
             // The first full prefix establishes an attained maximum. Each
             // later step either keeps it or chooses the new prefix score.
             (Val Value, Cond Fits) At(Val j) =>
                 Score(LargestSum(facts.Entry, array, _s.Binary("bvadd", j, OneIndex), limit), j);
-            facts.Add(facts.All(first, i, j =>
+            var history = facts.All(first, i, j =>
             {
                 var score = At(j);
                 return _s.And(score.Fits, _s.Compare("bvsle", score.Value, best));
-            }));
+            });
+            _scoreHistory.Add(history.Smt);
+            facts.Add(history);
             var witness = _s.Fresh($"bestAt{_loopValues.Count}", 32);
             _s.NoteAccess(witness.Smt);
+            if (_columns.TryGetValue(MemoryVersion(facts.Entry.Mem, array.Mem), out var values) &&
+                _columns.TryGetValue(MemoryVersion(facts.Entry.Mem, factors.Mem), out var keys) &&
+                values is { Key: false, Descending: true } && keys is { Key: true, Descending: true } &&
+                ReferenceEquals(values.Order, keys.Order))
+                _prefixChoice = new(values.Order, array, factors, facts.Entry.Fork(facts.Entry.Pc, facts.Entry.Path), witness);
             var inRange = _s.And(_s.Not(Lt(witness, first)), Lt(witness, i));
             facts.Add(_s.Or(Lt(i, limit), _s.And(inRange, Eq(best, At(witness).Value))));
         }

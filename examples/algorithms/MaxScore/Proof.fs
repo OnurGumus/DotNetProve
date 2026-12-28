@@ -3,6 +3,16 @@ module LeetCode.MaxScore.Proof
 open System
 open System.Diagnostics.Contracts
 
+[<Prove; NoThrow; NoOverflow>]
+let BestSelection (values: int[]) (weights: int[]) (k: int) =
+    Prove.Assume(1 <= k && k <= values.Length && values.Length <= 100000)
+    Prove.Assume(values.Length = weights.Length)
+    Prove.Assume(Contract.ForAll(0, values.Length, fun i ->
+        0 <= values[i] && values[i] <= 100000 && 0 <= weights[i] && weights[i] <= 100000))
+    let best = Solution().MaxScore(values, weights, k)
+    best = Prove.MaxOverSubsets(values.Length, k, fun chosen ->
+        Prove.Sum(values, chosen) * int64 (Prove.Min(weights, chosen)))
+
 // For every order of the paired inputs, check every full prefix.
 [<Prove; NoThrow; NoOverflow>]
 let PrefixScores (values: int[]) (weights: int[]) (k: int) =

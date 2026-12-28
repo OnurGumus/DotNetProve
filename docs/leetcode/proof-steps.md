@@ -345,13 +345,27 @@ Start with every positive number present. Popping twice, restoring 1 twice and p
 
 ### Maximum Subsequence Score
 
-[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Composed** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
+[2542](https://leetcode.com/problems/maximum-subsequence-score/) · **Proved** · [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Tests](../../examples/algorithms/MaxScore/Program.cs)
 
-`PrefixScores` verifies the actual `Sweep` loop in both languages for every input order. For each prefix with at least *k* entries, multiply the sum of its *k* largest first values by its last second value. The returned result bounds every such product and equals one of them. The check includes queue operations, the running sum and overflow safety.
+`BestSelection` calls the public method and compares its result with
+`Prove.MaxOverSubsets` on the original arrays. The same *k* distinct
+indices supply the sum of the first values and the minimum of the second
+values. Both arrays have the same length from 1 to 100,000, every value
+is between 0 and 100,000 inclusive, and *k* ranges from 1 to the length.
 
-The remaining argument connects that result to the original selection problem. The public method sorts paired copies together, then reverses both arrays. This preserves every pair and gives descending order of the second value. Until the heap fills, it contains every first value seen. Thereafter, enqueue the new value with itself as priority and dequeue one minimum. `OptimalEviction` compares that removal with an arbitrary alternative. `TopPartition` checks that old discards cannot outrank a retained old value or a retained newcomer, and that the removed minimum is no larger than the surviving old values. If the newcomer survives, it is at least the old minimum. Ties can use either copy. Thus each full heap contains the largest *k* first values of its prefix, and its running sum is exact.
+The proof uses the framework contracts for copying, paired sorting and
+reversal. Each pair stays together, even for tied keys or aliased inputs.
+In descending order of the second value, the last member of any selection
+determines its minimum. At that position the heap holds the *k* largest
+first values seen so far. Their sum is at least the chosen sum. Multiplying
+by the nonnegative minimum shows that the scan covers every selection.
 
-`ThresholdRecord` checks that scoring keeps the greater of the previous best and the new product, including products up to 10¹⁵. At threshold *t* the heap's actual minimum second value is at least *t*. Nonnegative first values make the recorded product no greater than that feasible selection's score. Conversely, consider the last index of an optimal selection in sweep order. Its second value is the selection's minimum, even within a tie. The heap is full and its sum is at least that selection's sum. Since the threshold is nonnegative, this product is at least the optimum. Together the bounds force equality.
+Conversely, take a prefix where the scan attained its best product.
+The *k* largest first values in that prefix give a feasible selection.
+Its minimum second value is at least the prefix threshold. Since the sum
+is nonnegative, that selection scores at least the reported product.
+Together the bounds prove equality. `PrefixScores` also checks the sweep
+independently for any input order, including the running sum and overflow.
 
 ### Total Cost to Hire K Workers
 

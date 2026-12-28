@@ -302,6 +302,22 @@ static class Prove
     public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
         throw new NotSupportedException("Proof marker for Distances");
 
+    /// <summary>A proof-only choice of distinct array positions.</summary>
+    public sealed class Subset { internal Subset() { } }
+
+    /// <summary>Largest score attained by choosing count distinct positions from [0, length).
+    /// The choice must be nonempty and fit the range.</summary>
+    public static long MaxOverSubsets(int length, int count, Func<Subset, long> score) =>
+        throw new NotSupportedException("Proof marker for subset scores");
+
+    /// <summary>Sum the entries at the chosen positions.</summary>
+    public static long Sum(int[] values, Subset choice) =>
+        throw new NotSupportedException("Proof marker for a subset sum");
+
+    /// <summary>Least entry at the chosen positions.</summary>
+    public static int Min(int[] values, Subset choice) =>
+        throw new NotSupportedException("Proof marker for a subset minimum");
+
     /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
     /// Count equal entries separately. A nonpositive count gives zero.</summary>
     public static long SumLargest(int[] values, int length, int count) =>

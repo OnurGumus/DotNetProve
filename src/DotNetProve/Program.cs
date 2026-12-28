@@ -2393,6 +2393,13 @@ sealed partial class Smt
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
         if (a.Number == NumberKind.Decimal) return DecimalValue(expr);
         var result = Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
+        if (BoundWideProducts && a.Width == 64 && b.Width == 64)
+        {
+            var left = Adjustment(a);
+            var right = Adjustment(b);
+            if (left.Base == right.Base)
+                _adjustments[result.Smt] = (left.Base, Math.Max(left.Terms, right.Terms));
+        }
         if (a.Width is 32 or 64 && a.K != null && b.K != null)
             _constantChoices[result.Smt] = (c.Smt, a.Smt, b.Smt);
         return result;
@@ -2415,7 +2422,9 @@ sealed partial class Smt
             return Const(ConstantBits.ResizeWord(k, v.Width, w, signed), w);
         if (w < v.Width)
             return Name($"((_ extract {w - 1} 0) {v.Smt})", w);
-        return Name($"((_ {(signed ? "sign" : "zero")}_extend {w - v.Width}) {v.Smt})", w);
+        var result = Name($"((_ {(signed ? "sign" : "zero")}_extend {w - v.Width}) {v.Smt})", w);
+        if (BoundWideProducts && signed && v.Width == 32 && w == 64) _signedWords.Add(result.Smt);
+        return result;
     }
 
     // Keep only `bits` of v (sign- or zero-extended back): conv.i1, conv.u2 ...
@@ -2475,6 +2484,11 @@ sealed partial class Smt
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", body,
             abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
             variable ? op : null, w), w, null);
+        if (BoundWideProducts && w == 64 && op is "bvadd" or "bvsub" && _signedWords.Contains(b.Smt))
+        {
+            var delta = Adjustment(a);
+            if (delta.Terms < 4) _adjustments[result.Smt] = (delta.Base, delta.Terms + 1);
+        }
         if (w == 32 && b.K != null && op is "bvadd" or "bvsub" &&
             _accessIndices.Count <= MaxAccessIndices && _indexOffsets.Count < 256)
             _indexOffsets.TryAdd(result.Smt, body);
@@ -3688,7 +3702,7 @@ sealed partial class Proof
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
         : CollectionView(type)
         ? new Slot(0, 0, false, 'R') { Type = type }
-        : type is "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" or "ProveScores" or "ProveTextWindows" or "ProveIntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
+        : type is "Prove/Subset" or "ProveSubset" or "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" or "ProveScores" or "ProveTextWindows" or "ProveIntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
         : (type == RuneEnumerator || OpenName(type) == EnumerableType) && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
         : TrySlotOf(type) ?? (OpenName(type) is IteratorType or "System.IDisposable"
             ? new Slot(0, 0, false, 'I') { Type = type }
@@ -10941,6 +10955,7 @@ sealed partial class Proof
                 _predicateIndices.Add(index.Smt);
             if (_indices.Count == 0 && index.Width == 32)
                 _s.NoteAccess(index.Smt);
+            ObserveRow(st, a, index);
             if (_sortedVersions.Count != 0 && _indices.Count == 0 && index.Width == 32 &&
                 _sortedVersions.TryGetValue(MemoryVersion(st.Mem, a.Mem), out var order))
                 SortedRead(order, index);
@@ -12557,6 +12572,7 @@ sealed partial class Proof
             {
                 null => null,
                 WindowRange { Memory: null } => "Prove/TextWindows",
+                Subset => "Prove/Subset",
                 WindowRange => "Prove/IntWindows",
                 _ => "Prove/Scores"
             };
@@ -12907,7 +12923,12 @@ sealed partial class Proof
         // F# declares its score marker types at namespace scope.
         if (method.M.IsFSharp && key.StartsWith("Prove::", StringComparison.Ordinal))
             key = key.Replace("ProveIntWindows", "Prove/IntWindows").Replace("ProveTextWindows", "Prove/TextWindows")
-                .Replace("ProveScores", "Prove/Scores");
+                .Replace("ProveScores", "Prove/Scores").Replace("ProveSubset", "Prove/Subset");
+        if (key is MaxSubsets or SumSubset or MinSubset && !callee.HasThis && methodArgs.Length == 0 && !UsesZeroCore())
+        {
+            SubsetMarker(key, st, f, pc);
+            return true;
+        }
         if (key is WindowsMarker or CountWindowsMarker or IntWindowsMarker or SumWindowsMarker
             or MinScores or MaxScores or MaxWindowCount)
         {
@@ -13008,6 +13029,7 @@ sealed partial class Proof
             LargestSumSpec(st, f, pc);
             return true;
         }
+        if (ReorderArray(callee, methodArgs, st, f, pc, out dies)) return true;
         if (SortedArrayMember(callee, methodArgs, st, f, pc, out dies)) return true;
         if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
             && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
@@ -13018,7 +13040,12 @@ sealed partial class Proof
             var from = source.Span ?? throw new Unsupported("Array.copy on an unresolved array");
             Allocates(st, "calls Array.copy", f, pc, _s.Not(_s.NonZero(from.Length)));
             var copy = NewArray(st, copyType, from.Length, method, pc, shareEmpty: true);
-            CopySpan(st, from, copy.Span!, Cond.True, method, pc);
+            if (copyType == "Int32" && WholeArray(source) is int original && _regions[original].ArrayOf == "UInt32")
+            {
+                UseArray(st, original, method, pc);
+                st.Mem = st.Mem.SetItem(copy.Span!.Mem, MemoryVersion(st.Mem, original));
+            }
+            else CopySpan(st, from, copy.Span!, Cond.True, method, pc);
             stack.Add(copy);
             return true;
         }
@@ -13865,7 +13892,7 @@ sealed partial class Proof
                 // Exact products and remainders interpret these functions.
                 // Only unsat transfers. Retry every other result with exact
                 // arithmetic before reporting a failure or a counterexample.
-                int cap = _s.BoundWideProducts ? 12 : _sortedSnapshots.Count != 0 ? 4 : 1;
+                int cap = _columns.Count != 0 ? 30 : _s.BoundWideProducts ? 12 : _sortedSnapshots.Count != 0 ? 4 : 1;
                 var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
                     inputs, out var error, dependencies, Instances.All);
                 if (error != null) return error;
@@ -14464,11 +14491,24 @@ sealed partial class Proof
                         path.UnionWith(goals);
                         goals = path;
                     }
-                    sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex,
+                    IEnumerable<string>? reads = null;
+                    if (_rowReads.Count != 0 && _s.BoundWideProducts && goals.Count == 0 && o.Prop.K != false)
+                    {
+                        // Original row indices instantiate input bounds.
+                        // Only sorted positions instantiate the scan history.
+                        var history = path.Where(_scoreHistory.Contains).ToHashSet();
+                        path.ExceptWith(history);
+                        reads = i < _firstChoice ? _rowReads : _choiceReads;
+                        if (i >= _firstChoice && history.Count != 0)
+                            sb.Append(_s.QuantifierHints(path: history, goals: [], accesses: _choiceRanks));
+                    }
+                    sb.Append(_s.QuantifierHints(path: path, goals: goals, predicateIndex: o.PredicateIndex, accesses: reads,
                         byRange: _s.HasRangeAccesses && instances == Instances.Goals));
                     // Keep the two scans' symbolic reads as functions.
                     // Bit-blasting all pairs of indices is expensive here.
-                    if (_wordWitness > 0 || _s.BoundWideProducts) tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
+                    if (_columns.Count != 0)
+                        tactic = "(check-sat-using (then (using-params simplify :mul2concat true :bv-sort-ac true) propagate-values solve-eqs smt))";
+                    else if (_wordWitness > 0 || _s.BoundWideProducts) tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
                     else if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }

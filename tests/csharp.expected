@@ -1723,6 +1723,15 @@ ok   EqualPriorities (nint 64): proved
 ok   EditedBeforeSort (nint 64): fails, as it must: returns false at SortedArrays::EditedBeforeSort
 ok   EditedAfterSort (nint 64): fails, as it must: returns false at SortedArrays::EditedAfterSort
 ok   RankPastEnd (nint 64): fails, as it must: SortedIndex outside the array at SortedArrays::RankPastEnd IL_000f
+ok   PairedJobs (nint 64): proved
+ok   MissingJob (nint 64): fails, as it must: sort items shorter than keys at SortedArrays::MissingJob IL_0019
+ok   BestJobFees (nint 64): proved
+ok   JointBonus (nint 64): proved
+ok   IndependentBonus (nint 64): fails, as it must: returns false at SortedArrays::IndependentBonus
+ok   EmptySelection (nint 64): fails, as it must: subset size must be positive and fit the range at SortedArrays::EmptySelection IL_002b
+ok   MismatchedFees (nint 64): fails, as it must: subset score array length differs from the choice range at SortedArrays/<>c__DisplayClass12_0::<MismatchedFees>b__0 IL_0007 when fees = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   UndefinedFee (nint 64): fails, as it must: divides by zero at SortedArrays/<>c__DisplayClass13_0::<UndefinedFee>b__0 IL_000f when rate = 0 (0x0)
+ok   FilterOutLosses (nint 64): skipped, as it must: an assumption inside a quantified predicate
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []

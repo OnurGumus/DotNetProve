@@ -28,6 +28,14 @@ sealed partial class Smt
             _signedProducts.Add((x.Smt, y.Smt, product.Smt, fits.Smt, x.Width));
     }
 
+    // A short chain of signed Int32 additions/subtractions changes a
+    // wide total by at most 2^31 per term, on either side of a join.
+    readonly HashSet<string> _signedWords = [];
+    readonly Dictionary<string, (string Base, int Terms)> _adjustments = [];
+
+    (string Base, int Terms) Adjustment(Val value) =>
+        _adjustments.GetValueOrDefault(value.Smt, (value.Smt, 0));
+
     public bool BoundWideProducts;
 
     public bool HasWideProducts => _signedProducts.Any(p => p.Width == 64);
@@ -85,7 +93,14 @@ sealed partial class Smt
                 for (int bits = 8; bits <= 28; bits += 4)
                 {
                     trial.Append($"(assert (=> (and {Below(a.X, bits)} {Below(a.Y, bits)}) {Below(a.Product, 2 * bits)}))\n");
-                    trial.Append($"(assert (=> (and {Below(a.X, 63 - bits)} {Below(a.Y, bits)}) {a.Fits}))\n");
+                    // The total may also be negative after a removal.
+                    // -2^(63-bits) <= x < 2^(63-bits) and 0 <= y < 2^bits.
+                    string Signed(string x, int b) => $"(= {x} ((_ sign_extend {b}) ((_ extract {63 - b} 0) {x})))";
+                    trial.Append($"(assert (=> (and {Signed(a.X, bits)} {Below(a.Y, bits)}) {a.Fits}))\n");
+                    // One extra sign bit leaves at least 2^34 of slack
+                    // for all buckets here, more than four Int32 changes.
+                    if (_adjustments.TryGetValue(a.X, out var delta) && delta.Terms <= 4)
+                        trial.Append($"(assert (=> (and {Signed(delta.Base, bits + 1)} {Below(a.Y, bits)}) {a.Fits}))\n");
                 }
             }
             // For sorted observations compare the first product with
@@ -99,13 +114,14 @@ sealed partial class Smt
             }
             // Keep the linear fit facts for larger batches. Pairwise
             // monotonicity would dominate every check in a nested loop.
-            if (_signedProducts.Count > 8) continue;
+            if (_signedProducts.Count > 8 && !BoundWideProducts) continue;
             string zero = $"(_ bv0 {a.Width})";
             trial.Append($"(assert (=> (and {a.Fits} (bvsge {a.X} {zero}) (bvsge {a.Y} {zero})) " +
                 $"(bvsge {a.Product} {zero})))\n");
             foreach (var b in _signedProducts)
             {
-                if (a == b || a.Width != b.Width) continue;
+                if (a == b || a.Width != b.Width ||
+                    _signedProducts.Count > 8 && (a.Fits == "true" || b.Fits == "true")) continue;
                 trial.Append($"(assert (=> (and {a.Fits} {b.Fits} (bvsge {a.X} {zero}) (bvsge {a.Y} {zero}) " +
                     $"(bvsle {a.X} {b.X}) (bvsle {a.Y} {b.Y})) (bvsle {a.Product} {b.Product})))\n");
             }

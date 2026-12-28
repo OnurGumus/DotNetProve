@@ -71,3 +71,14 @@ let retainedRevenue (fees: int[]) (slots: int) =
         if jobs.Count > slots then revenue <- revenue - int64 (jobs.Dequeue())
         i <- i + 1
     revenue = Prove.SumLargest(fees, fees.Length, slots)
+
+[<Prove; NoThrow; NoOverflow>]
+let bestJobFees (fees: int[]) (slots: int) =
+    Prove.Assume(1 <= slots && slots <= fees.Length)
+    let best = Prove.MaxOverSubsets(fees.Length, slots, fun jobs -> Prove.Sum(fees, jobs))
+    best = Prove.SumLargest(fees, fees.Length, slots)
+
+[<Prove; NoThrow; NoOverflow>]
+let jointBonus () =
+    let fees, bonuses = [| 9; 7; 7 |], [| -2; 5; 3 |]
+    Prove.MaxOverSubsets(3, 2, fun jobs -> Prove.Sum(fees, jobs) + int64 (Prove.Min(bonuses, jobs))) = 17L
