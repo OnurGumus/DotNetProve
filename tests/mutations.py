@@ -57,7 +57,7 @@ def check(assembly, fs):
                 assert {r['status'] for r in rows(name)} == {'killed'}, rows(name)
             branch, swap = rows('checkedNote')
             assert branch['status'] == 'killed' and 'Requires of Notes::short' in branch['failure'], branch
-            assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['counterexample'], branch
+            assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['failure'], branch
             assert swap['change'] == 'Error -> Ok' and swap['status'] == 'survived', swap
             assert {r['status'] for r in rows('throughConstant')} == {'equivalent'}
             broken = rows('throughBroken')
@@ -168,6 +168,8 @@ def check(assembly, fs):
         broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
         assert {r['status'] for r in rows('AfterAmbiguous')} == {'killed'}, rows('AfterAmbiguous')
+        writes = rows('ThroughWrite')
+        assert writes and all(r['status'] == 'inconclusive' and 'writes' in r['message'] for r in writes), writes
         helper = ['OpaqueTrials::Hash(Int32)Int32']
         for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
                              ('MixedTrust', 'depends on [AssumeContract]'),
