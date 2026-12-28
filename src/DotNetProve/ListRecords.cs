@@ -90,13 +90,18 @@ sealed partial class Proof
     static Val ListRow(Layout layout, ImmutableDictionary<string, Val> fields) =>
         new Val("row", 0, null) { Row = new(layout, null, fields) };
 
+    bool MapRecordConstructor(Callee c, string type) =>
+        c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
+            ? UsesListRows(type)
+            : _machine == null && c.Sig.ParameterTypes.All(t => t is "String" or "Int32");
+
     // Only substitute the generated copying constructor. Use its actual
     // stfld operands, including the argument index, independent of field order.
     bool NewListRecord(Callee c, string type, Func<Val[]> arguments, State st, Frame f, int pc, out Val result)
     {
         result = null!;
-        if (!c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
-            || !RecordState(type) || !UsesListRows(type) || c.Def is not { } ctor) return false;
+        if (_mapping == 0 && !c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
+            || !RecordState(type) || !MapRecordConstructor(c, type) || c.Def is not { } ctor) return false;
         var layout = ListRecord(type);
         var copies = new Dictionary<string, int>();
         if (!CopiesArguments(ctor, c.Sig.ParameterTypes.Length, false, copies) || copies.Count != layout.Fields.Count

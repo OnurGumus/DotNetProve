@@ -46,7 +46,7 @@ sealed partial class Proof
             }
         var raw = _s.Name($"({view.Name} {id.Smt})", field.Slot.Bits);
         if (_scanFields.TryGetValue(id.Smt, out var fields)) fields.TryAdd(field, raw);
-        return ReadScalar(raw, field.Slot);
+        return field.Slot.Kind == 'z' ? StringOf(raw) : ReadScalar(raw, field.Slot);
     }
 
     // Only accept a total predicate on a non-null record: direct scalar

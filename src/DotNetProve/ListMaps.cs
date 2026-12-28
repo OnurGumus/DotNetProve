@@ -94,8 +94,9 @@ sealed partial class Proof
         if (source.Records is { } records)
         {
             layout = LayoutOf(records.Type);
-            if (output != "Int32" || layout.Fields.Any(field => field.Slot != ScalarSlot("Int32")))
-                throw new Unsupported("a record list map requires Int32 fields and result");
+            if (output is not ("Int32" or "String") && !RecordState(output)
+                || layout.Fields.Any(field => field.Slot.Kind != 'z' && field.Slot != ScalarSlot("Int32")))
+                throw new Unsupported("a record list map requires integer or text fields and an integer, text or record result");
         }
         Val Apply(Val i, Cond path, bool literal = false)
         {
@@ -200,8 +201,7 @@ sealed partial class Proof
             string type = DeclaringType(target);
             if (x.Code == ILOpCode.Newobj)
             {
-                if (FSharpUnion(type) != null || RecordState(type) &&
-                    call.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))) continue;
+                if (FSharpUnion(type) != null || RecordState(type) && MapRecordConstructor(call, type)) continue;
                 return false;
             }
             if (call.HasThis || !MapExpression(target, visiting)) return false;
