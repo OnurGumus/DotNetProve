@@ -64,6 +64,9 @@ sealed class ProofCoverage
 
 sealed partial class Proof
 {
+    (int Mem, int InputLength)? _samplePrefixTable;
+    readonly List<string> _sampleQueueCounts = new();
+
     // Only the initial pass through the method under proof contributes
     // sites. A caller's restrictions, inline helpers and the second pass
     // through Ensures must not influence a method's entry checks.
@@ -183,23 +186,63 @@ sealed partial class Proof
         // asking Z3 for an unbounded quantified witness. Only sat with
         // the actual predicates establishes reachability.
         // Retry every miss on the full domain, including an unsat sample.
-        bool fixedArrays = _inferredOrderState.Count != 0;
-        bool tryArrays = quantified && _inputArrays.Count != 0 && (budget == 0 || budget > 250) &&
-            (fixedArrays || _loopValues.Count != 0);
+        // A single-array scan may require a nonempty input. Two items
+        // can also witness rejection of an adjacent-element predicate.
+        bool scan = _inferredOrderState.Count != 0;
+        bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
+        bool singleString = _partitionVersions.Count != 0 && _stringInputs.Count == 1 && _inputArrays.Count == 0;
+        bool editedText = _textOffsets.Count != 0 && _stringInputs.Count != 0;
+        bool tryArrays = quantified && (budget == 0 || budget > 250) &&
+            (editedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
+        // The string model includes UTF-16 storage and equality. Give
+        // the one-character query up to the normal first probe budget
+        // and subtract the extra time from the unrestricted retry.
+        if (tryArrays && singleString && budget > 2000)
+            trialBudget = QueryPlan.CoverageBudget(budget, quantified, sampled: false);
         if (trialBudget != 0)
         {
-            // One item exercises the first recurrence step. Substitute
-            // that length before asking about the quantified table.
-            int length = _hasRollingPrefix ? 1 : 0;
+            // Try one step for sums, or the empty row for a padded table.
+            // Either prefix table needs a slot for the initial state.
+            int length = _samplePrefixTable?.InputLength ?? (_hasRollingPrefix ? 1 : 0);
+            int SampleLength(int r) => r == _samplePrefixTable?.Mem ? length + 1 : length;
             string sample = tryArrays
                 ? string.Concat(_inputArrays.Select(r => fixedArrays
-                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{length} 32)))\n"
+                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{SampleLength(r)} 32)))\n"
                     : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
-            string tactic = tryArrays && _hasRollingPrefix
+            // Try short strings for quantified edit relations. A cut can
+            // need more than one character, even for the smallest input.
+            if (tryArrays && editedText && _inputArrays.Count != 0)
+                sample += string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
+            else if (tryArrays && editedText && !singleString)
+                sample = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv4 32)))\n"));
+            // One character can witness a nonempty partition. Only sat
+            // transfers from this sample. Retry misses without the bound.
+            else if (tryArrays && singleString)
+            {
+                sample = $"(assert (= (str_len {_stringInputs[0]}) (_ bv1 32)))\n";
+                // Output strings can depend on several induction heads.
+                // Try zero for their fresh locals and queue sizes in
+                // this witness search only. No program input is fixed
+                // by these choices of auxiliary variables.
+                var locals = _loopValues.Where(v => v.Slot == ScalarSlot("Int32")).Select(v => v.Name);
+                sample += string.Concat(locals.Concat(_sampleQueueCounts)
+                    .Select(name => $"(assert (= {name} (_ bv0 32)))\n"));
+            }
+            // A reference table can have a large stride even on the smallest
+            // nontrivial inputs. Sample its dimensions instead of its storage.
+            // Only a witness for the original quantified predicates counts.
+            if (tryArrays && !fixedArrays && _inputArrays.Count == 1 && _s.Quantifiers.Count >= MaxPairedQuantifiers)
+            {
+                if (_stringInputs.Count == 2)
+                    sample = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
+                else if (_inputs.Count == 2 && _inputs.All(p => p.Bits == 32 && p.Slot == ScalarSlot("Int32")))
+                    sample = string.Concat(_inputs.Select(p => $"(assert (= {p.Name} (_ bv2 32)))\n"));
+            }
+            string tactic = tryArrays && (_hasRollingPrefix || _samplePrefixTable != null)
                 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))" : "(check-sat)";
             string trial = Script(indices, trialBudget, tactic, sample);
             var witnesses = Solve(trial, indices, null, out string? error);
@@ -212,7 +255,7 @@ sealed partial class Proof
             }
         }
         // Quantified probes split the remaining time across two attempts.
-        int available = tryArrays ? SolverProtocol.AfterTrial(budget) : budget;
+        int available = tryArrays && budget > 0 ? budget - trialBudget : budget;
         int firstPass = QueryPlan.CoverageBudget(available, quantified, sampled: trialBudget != 0);
         string check = quantified ? "(check-sat-using smt)" : "(check-sat)";
         var answers = Solve(Script(indices, firstPass, check), indices, "sat", out string? failure);

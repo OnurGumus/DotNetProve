@@ -1,6 +1,10 @@
 /// <summary>LeetCode 649. Schedule surviving senators one round after their current turn.</summary>
 public class Solution
 {
+    /// <summary>The earlier of the two heads gets to ban the other.</summary>
+    internal static bool RadiantActs(int r, int d) =>
+        r < d;
+
     /// <summary>Compare the two earliest opponents. Only the first gets another turn.</summary>
     public string PredictPartyVictory(string senate)
     {
@@ -11,7 +15,7 @@ public class Solution
         while (radiant.Count > 0 && dire.Count > 0)
         {
             int r = radiant.Dequeue(), d = dire.Dequeue();
-            (r < d ? radiant : dire).Enqueue(Next(r, d, senate.Length));
+            (RadiantActs(r, d) ? radiant : dire).Enqueue(Next(r, d, senate.Length));
         }
         return radiant.Count > 0 ? "Radiant" : "Dire";
     }

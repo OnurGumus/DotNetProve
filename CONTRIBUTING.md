@@ -214,6 +214,12 @@ Set `<Version>` in `src/DotNetProve/DotNetProve.csproj`, then push a tag `v<vers
 workflow runs the tests, packs every package and pushes it to nuget.org through trusted publishing.
 The nuget.org policy names this repository and `release.yml`, so no API key is stored.
 
+The same tag publishes `DotNetProve.Annotations` and `DotNetProve.MSBuild`
+after NuGet serves the matching tool. To check them locally, pack the tool
+into `packages`, run `python3 scripts/pack-integrations.py packages`, then
+`python3 tests/build-packages.py packages`. The test restores fresh C# and
+F# projects from the local feed and checks both passing and failing builds.
+
 ## Origin
 
 The engine began as `scripts/prove` in [zero-csharp](https://github.com/OnurGumus/zero-csharp),

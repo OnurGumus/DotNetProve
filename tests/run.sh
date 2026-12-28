@@ -48,7 +48,7 @@ status=0
 # broken, broken-fsharp and examples/expenses/failing hold what must be
 # reported: their expected reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions array-limits no-escape no-escape-fsharp csharp node-traversal fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
+for name in self conversions framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -62,6 +62,10 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
         [ ${#projs[@]} -eq 1 ] && [ -f "${projs[0]}" ] || { echo "$name: needs exactly one project"; exit 2; }
         proj=${projs[0]}
     fi
+    # Exercise the same unannotated F# loops with only the result specs.
+    if [ "$name" = examples/count ]; then
+        build=(-c Proof -p:DebugType=None -v quiet -nologo)
+    fi
     # Match the proof server's build, including the spec's own FSharp.Core.
     [[ "$name" = immutability-fsharp || "$name" = no-escape-fsharp ]] && build+=(-p:CopyLocalLockFileAssemblies=true)
     out="$work/${name//\//_}"
@@ -71,10 +75,11 @@ for name in self conversions array-limits no-escape no-escape-fsharp csharp node
     # diagnostics: every spec fails, each also as file(line,col): error.
     options=(--report text)
     [ "$name" = self ] && options=(--report json --widths 32,64)
+    [ "$name" = examples/count ] && options+=(--widths 32,64 --require-unconditional)
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = validation-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = concurrency || "$name" = framework-values || "$name" = span-escape || "$name" = validation-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;

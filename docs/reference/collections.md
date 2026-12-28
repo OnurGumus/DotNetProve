@@ -1,4 +1,4 @@
-# Lists, dictionaries, maps and sets
+# Lists, priority queues, dictionaries, maps and sets
 
 Use this page to look up which collection operations the prover can check, and what
 it assumes about them. For step-by-step guides, start with
@@ -10,6 +10,8 @@ it assumes about them. For step-by-step guides, start with
 | `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
 | `ResizeArray<Record>` | [F# record builders](#f-record-builders) |
 | `List<string>` | [Lists of strings](#lists-of-strings) |
+| `Queue<T>` and `Stack<T>` | [Queues and stacks](#queues-and-stacks) |
+| `PriorityQueue<TElement, TPriority>` | [Priority queues](#priority-queues) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
 | Union, intersection, subset | [HashSet algebra](#hashset-algebra), [F# set algebra](#f-set-algebra) |
 | Immutable F# lists | [F# lists](fsharp-lists.md) |
@@ -244,6 +246,519 @@ arbitrary unmanaged element types remain outside this model.
 
 To check both widths against real Zero assemblies, run this with the .NET 11 SDK:
 `python3 tests/zero-ownership/check.py path/to/DotNetProve.dll path/to/zero-libraries`.
+
+## Queues and stacks
+
+Suppose a display keeps the last two readings. After `[4, 7, 3]` arrive,
+the oldest visible reading should be `7`. Enqueue each reading and remove
+the oldest whenever the queue exceeds the display limit.
+
+```csharp
+static int Oldest(int[] values, int limit)
+{
+    var pending = new Queue<int>();
+    for (int i = 0; i < values.Length; i++)
+    {
+        pending.Enqueue(values[i]);
+        if (pending.Count > limit) pending.Dequeue();
+    }
+    return pending.TryPeek(out int first) ? first : -1;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool OldestRetained(int[] values, int limit)
+{
+    int first = Oldest(values, limit);
+    if (values.Length == 0 || limit <= 0) return first == -1;
+    return first == values[limit >= values.Length ? 0 : values.Length - limit];
+}
+```
+
+The spec works for any integer limit. When the limit is zero or
+negative, every insertion is immediately removed. Try changing
+`pending.Count > limit` to `pending.Count >= limit`. With a limit of
+one and input `[4]`, the queue loses the reading and returns `-1`.
+
+The verifier checks the same loop steps for three collections. It
+starts with an empty local collection, checks each insertion and
+optional removal, and proves which entries remain after each step.
+
+| Collection | Removed when over the limit | After inserting `4, 7, 3` with limit two, in removal order |
+| --- | --- | --- |
+| `Queue<int>` | Oldest | `7, 3` |
+| `Stack<int>` | Newest | `7, 4` |
+| [`PriorityQueue<int, int>`](#keeping-the-highest-scores) with each reading as its priority | Smallest | `4, 7` |
+
+Use a zero-based loop over an array with one `Enqueue` or `Push` per
+iteration. The element can be the index, an integer that stays fixed
+or an array element at that index. The optional removal tests
+`Count > limit` and ignores the result of `Dequeue` or `Pop`. The limit
+stays fixed. Later reads see the values at insertion time, even if
+the array has changed.
+
+Local queues and stacks support `int`, `uint`, `long` and `ulong`.
+Use the default constructor or an integer capacity. The model checks
+`Count`, `Clear`, `Peek`, insertion, removal and the corresponding
+`Try` reads, including the default output on an empty collection.
+It follows aliases. An incoming collection with unknown contents or
+construction from an enumerable falls outside this inference. The
+model omits storage growth
+and resource exhaustion. See the [C#](../../tests/csharp/QueueStackLoops.cs)
+and [F#](../../tests/fsharp/QueueStackLoops.fs) tests.
+
+Local stacks also support C# `Stack<(string, int)>` and F#
+`Stack<string * int>` with `Push`, `Pop`, `Peek`, `Clear` and `Count`.
+The two fields travel together, so popping a saved position also restores
+its associated text. The prover follows explicit pushes and pops. It
+skips joins of incompatible stack contents, `Try` operations on pairs
+and general induction over an unknown stack of pairs. See the
+[C#](../../tests/csharp/RepeatedText.cs) and [F#](../../tests/fsharp/RepeatedText.fs)
+tests.
+
+### Choosing a queue
+
+A dispatcher can select the queue before calling `Enqueue`. The
+verifier follows the selected reference, including when a helper
+returns it. Check both queues through their original names.
+
+```csharp
+[Prove, NoThrow]
+static bool RouteOrder(bool rush, int id)
+{
+    var express = new Queue<int>();
+    var regular = new Queue<int>();
+    (rush ? express : regular).Enqueue(id);
+    return rush ? regular.Count == 0 && express.Dequeue() == id
+                : express.Count == 0 && regular.Dequeue() == id;
+}
+```
+
+The [F# check](../../tests/fsharp/QueueStackLoops.fs) uses
+`(if rush then express else regular).Enqueue(id)`. If both names refer
+to the same queue, both observe the insertion. The
+[C# batch check](../../tests/csharp/QueueStackLoops.cs) covers both
+shared and distinct queues.
+
+### Dividing work between two queues
+
+A dispatcher can scan an input once and store each index in the queue
+for its class. The first rush order must come before the second, even
+if many regular orders separate them.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool DispatchIndices(string codes)
+{
+    var rush = new Queue<int>();
+    var regular = new Queue<int>();
+    for (int i = 0; i < codes.Length; i++)
+        (codes[i] == 'X' ? rush : regular).Enqueue(i);
+    if (rush.Count + regular.Count != codes.Length) return false;
+    if (codes.Length == 0) return true;
+    if ((codes[0] == 'X' ? rush : regular).Peek() != 0) return false;
+    if (rush.Count == 0) return true;
+    int first = rush.Dequeue();
+    return codes[first] == 'X' && (rush.Count == 0 || rush.Peek() > first);
+}
+```
+
+Use two distinct, initially empty `Queue<int>` instances. Start at zero,
+select the receiver with a flag or a comparison against an integer or
+character literal, and enqueue the index once. Supported sources include
+strings and arrays of `int`, `char` or `bool`. The verifier relates each
+processed index to its queue position and checks that the compiled step
+extends the right queue. The two counts add up to the number processed.
+Swapping the receivers fails on `"X"`. The [F# tests](../../tests/fsharp/QueueStackLoops.fs)
+cover both a string range and a while loop over flags.
+
+A subsequent loop can take work from both queues. For example, consume
+two entries and put one result back. DotNetProve checks that the total
+count strictly decreases, each count stays within its initial size and
+an initially nonempty pair keeps at least one entry. Returning both items
+fails the decrease check. This leaves termination unresolved.
+
+For `NoOverflow`, the verifier also tries a bound on each live value.
+With *m* pending items it checks that *m* is below 65,536 and every
+value is nonnegative and below 2³¹ − 32,768 × *m*. Each item removed
+from the total frees another 32,768 units of headroom. These are proof
+obligations on the initial state and the updates. If they fail, the
+candidate cannot establish safety.
+
+### Repeating appointments
+
+Suppose two queues hold appointments in time order. Compare their
+fronts, retire the later appointment and repeat the earlier one after a
+full period. For `AAB`, the initial times are `A = [0, 1]` and `B = [2]`.
+The next A queue is `[1, 3]`. Reusing time zero would give `[1, 0]` and
+break the ordering.
+
+The [scheduler tests](../../tests/csharp/QueueStackLoops.cs) start with a
+partition of input indices. The input length is the period. When the
+loop reads the length, removes two items and inserts one, the verifier
+tries to preserve the order. It checks the actual removals and that a
+new time comes after both old tails, at most one period after the earlier
+front. The remaining times stay strictly increasing in each queue and
+span less than a period. If this fails, the verifier can retry the spec
+using counts alone.
+
+There is also a useful consequence for a leading run. If B has *m*
+appointments and the first *m* slots all belong to A, then all *m*
+precede the first B. The verifier checks that A keeps its count while
+that lead applies. Taking one item from each side leaves *m* − 1 A
+appointments ahead of every remaining B. See the
+[opening bloc proof](../leetcode/proof-steps.md#dota2-senate) for a
+result that depends on this fact.
+
+### Comparing schedules
+
+Two schedules can make the same decisions with different clocks. In
+[`SamePendingCount`](../../tests/csharp/QueueStackLoops.cs), one clock
+adds the input length to the earlier time. The other issues consecutive
+tickets starting at the input length. Each step reduces the total count
+by one, so the number of tickets already issued is
+`length - (a.Count + b.Count)`.
+
+For input `ABBA`, both schedules start with A at 0 and 3 and B at 1
+and 2. A acts first, removing B at 1 and returning at 4. Then B at 2
+removes A at 3. B returns at 6 on the periodic clock and at 5 on the
+ticket clock. In both cases A at 4 acts next.
+
+The verifier compares the order of queue labels. For two clocks, both scans
+classify the same input snapshot with the same test. Each loop must remove one
+front from each queue, put the earlier label after both old tails and
+stop with at least one queue empty. This preserves the same sequence of
+labels after each step, so the final counts agree. Timestamps can differ.
+Changing the input between scans or stopping one loop early can break
+the equality. See `ChangedInput` and `PrematureExit` in the same tests.
+
+You can also compare a schedule with its state **after one step**.
+In `AfterFirstPair`, the two queues hold positions of A and all other
+characters. For `AABy`, the first pair is at 0 and 2. Remove B and
+move the first A to the end. The remaining schedule is `AyA`.
+
+```csharp no-check reason="Excerpt from tests/csharp/QueueStackLoops.cs"
+string next = lanes.Remove(cut, 1).Substring(1) + lanes.Substring(0, 1);
+return PendingA(lanes) == PendingA(next);
+```
+
+The removal supplies a candidate position. The verifier checks that it
+has the opposite label to the first character and that every position
+before it has the first label. It compares the label at an arbitrary
+position of the shorter schedule with the corresponding original label,
+including the last position where the first job returns. Once these
+checks pass, the remaining labels occur in exactly the order produced by
+the first queue step. The final counts agree even if the clock changed.
+Removing a later job can change the count. In `ABAB`, removing the last
+B instead of the first leaves `BAA` and a single A survives instead of two.
+
+### Draining a collection into an array
+
+A stack reverses its input when you pop every item into a new array.
+For example, pushing `[4, 7, 3]` and then popping three times gives
+`[3, 7, 4]`. This spec checks the length and every position, including
+the case where both arrays are empty.
+
+```csharp
+static void Fill(Stack<int> items, int[] input)
+{
+    for (int i = 0; i < input.Length; i++)
+        items.Push(input[i]);
+}
+
+static int[] Drain(Stack<int> items)
+{
+    var output = new int[items.Count];
+    for (int i = 0; i < output.Length; i++)
+        output[i] = items.Pop();
+    return output;
+}
+
+static int[] Reverse(int[] input)
+{
+    var items = new Stack<int>();
+    Fill(items, input);
+    return Drain(items);
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool ReverseOrder(int[] input)
+{
+    var output = Reverse(input);
+    return output.Length == input.Length &&
+        Contract.ForAll(0, output.Length, i => output[i] == input[input.Length - 1 - i]);
+}
+```
+
+Try replacing `Stack`, `Push` and `Pop` with `Queue`, `Enqueue` and
+`Dequeue`. On input `[1, 2]`, the first output is now `1`. The spec
+requires `2`.
+
+The verifier follows the stack from its creation in `Reverse` through
+both helpers. The loops can also live in one method. A separate counter
+loop or array map can run between them. For example, clearing the input
+array after `Fill` leaves the saved values intact. The spec above would
+then need to compare the output with the original values.
+
+Start each drain at index zero, write one removal directly to
+`output[i]` and increment the index by one. Choose the guard to match
+what should happen if the lengths differ.
+
+| Guard | If the array is shorter | If the array is longer |
+| --- | --- | --- |
+| `i < output.Length` | Stops with items left in the collection | Attempts to read an empty collection |
+| `items.Count > 0` | Attempts to write past the end | Stops after writing the available items |
+
+The verifier tracks how many entries remain and what each written
+position contains. For a [priority queue](#priority-queues), it tracks
+which insertion produced each output. When the elements are job IDs,
+check that the IDs are in range, distinct and in nondecreasing priority
+order. Equal priorities can appear in either order.
+
+See the [C# tests](../../tests/csharp/QueueDrains.cs) for a partial
+drain, a queue with a size limit and a job schedule. The
+[F# tests](../../tests/fsharp/QueueDrains.fs) cover copying a queue and
+ordering unsigned priorities.
+
+The [C# composition tests](../../tests/csharp/LoopComposition.cs) show
+how to drain a queue in two parts and how to use two collections in
+one method. The [F# examples](../../tests/fsharp/LoopComposition.fs)
+save an input value before clearing the array and pass a stack through
+two helpers. These proofs start with a locally created collection.
+A collection supplied by an unknown caller still has unknown contents.
+This inference covers separate loops, excluding nested fills and drains.
+
+## Priority queues
+
+A scheduler has two jobs. The smaller priority value wins. If the
+priorities match, either job is eligible. This spec checks that reading
+the next job leaves it available for removal and that one job remains.
+
+```csharp
+[Prove, NoThrow]
+static bool Schedule(int first, int second)
+{
+    var jobs = new PriorityQueue<int, int>();
+    jobs.Enqueue(1, first);
+    jobs.Enqueue(2, second);
+    int next = jobs.Peek();
+    return jobs.Dequeue() == next && jobs.Count == 1 &&
+        (first == second || next == (first < second ? 1 : 2));
+}
+```
+
+The [framework contract](https://learn.microsoft.com/en-us/dotnet/api/system.collections.generic.priorityqueue-2?view=net-10.0)
+leaves the order of tied jobs unspecified. DotNetProve checks the claim
+for every choice of minimum. Without a change to the queue, a second
+read sees the same choice. If a possible failure depends on a tie, the
+verifier looks for an input with a unique minimum. If it cannot confirm
+the failure, the claim stays open. To require a particular order,
+supply distinct priorities or prove a rule that handles a tie.
+
+| Operation | What the verifier checks |
+| --- | --- |
+| `new()`, `new(capacity)` | The queue starts empty. A negative capacity throws `ArgumentOutOfRangeException`. |
+| `Enqueue`, `Count`, `Clear` | Each insertion adds one entry, including duplicates. Clearing removes all entries. |
+| `Peek`, `Dequeue` | Read the minimum or remove it. Either throws `InvalidOperationException` on an empty queue. |
+| `TryPeek`, `TryDequeue` | Return the element and its priority together. An empty queue gives `false` and two zeros. |
+| `EnqueueDequeue` | Insert before choosing the minimum. On an empty queue this returns the new element. |
+| `DequeueEnqueue` | Remove the old minimum before inserting. This requires a nonempty queue. |
+
+Create the queue locally. Both type arguments can be `int`, `uint`,
+`long` or `ulong`. The priority can also be an `(int, int)` pair in C#
+or a `struct (int * int)` in F#. The default comparer orders signed
+first fields, then signed second fields. With `(deadline, index)` as
+the priority, the earlier index wins a deadline tie. Equal pairs
+still have no guaranteed order.
+
+Aliases share the same contents. The verifier tracks
+the entries added along each path. A queue supplied as an input, a
+constructor taking a comparer or a source, and an unknown set of entries
+after a loop or call are unsupported. The model omits backing storage,
+capacity growth and resource exhaustion. See the
+[C#](../../tests/csharp/PriorityQueues.cs) and
+[F#](../../tests/fsharp/PriorityQueues.fs) tests.
+
+### Filling a priority queue in a loop
+
+Suppose each job's position is its ID and the value at that position
+is its deadline. The scheduler should return `-1` if there are no jobs.
+Otherwise it should return a valid ID with the earliest deadline.
+Several jobs can share that deadline.
+
+```csharp
+static int NextJob(int[] deadlines)
+{
+    var jobs = new PriorityQueue<int, int>();
+    for (int i = 0; i < deadlines.Length; i++)
+        jobs.Enqueue(i, deadlines[i]);
+    return jobs.TryDequeue(out int job, out _) ? job : -1;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool EarliestJob(int[] deadlines)
+{
+    int job = NextJob(deadlines);
+    if (deadlines.Length == 0) return job == -1;
+    return 0 <= job && job < deadlines.Length &&
+        Contract.ForAll(0, deadlines.Length, i => deadlines[job] <= deadlines[i]);
+}
+```
+
+After `i` iterations, the queue contains one entry for each position
+from zero through `i - 1`. The verifier checks that it starts empty,
+that each call inserts the expected pair and that the index advances.
+It uses the values at insertion time, so changing the array afterwards
+leaves the queued priorities intact. A removal takes one entry, even
+when another entry has the same value and priority.
+
+Try changing the call to `jobs.Enqueue(i, i)`. With deadlines `[1, 0]`
+it selects job zero, although job one is due first.
+
+Use an empty local queue and a local counter that increases by one.
+An optimized loop can start at zero or a nonnegative array offset
+and stop before an exclusive integer bound or the array length. Each
+iteration must unconditionally enqueue one item. The element and each
+priority field may come from the index, a fixed integer or an array
+read at that index. For parallel arrays, make
+sure each read is in range. The verifier checks subsequent peeks,
+insertions and removals, including a second loop that
+[drains into an array](#draining-a-collection-into-an-array). The fill
+rule requires an insertion on every iteration.
+A short replay can confirm a suspected failure. If the replay cannot
+confirm it, the claim stays open.
+
+See the [C# tests](../../tests/csharp/PriorityLoops.cs) for parallel
+arrays, duplicate jobs and aliasing, and the
+[F# tests](../../tests/fsharp/PriorityLoops.fs) for the same scheduler
+and unsigned 64-bit deadlines.
+
+### Keeping the highest scores
+
+A queue removes the **smallest** priority first. To keep the highest
+score, enqueue the new job and then remove the minimum whenever there
+are two jobs. The surviving job has a score at least as high as every
+score seen so far. Either job may survive a tie.
+
+```csharp
+static int BestJob(int[] scores)
+{
+    var jobs = new PriorityQueue<int, int>();
+    for (int i = 0; i < scores.Length; i++)
+    {
+        jobs.Enqueue(i, scores[i]);
+        if (jobs.Count > 1) jobs.Dequeue();
+    }
+    return jobs.Count == 0 ? -1 : jobs.Peek();
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool HighestScore(int[] scores)
+{
+    int job = BestJob(scores);
+    if (scores.Length == 0) return job == -1;
+    return 0 <= job && job < scores.Length &&
+        Contract.ForAll(0, scores.Length, i => scores[i] <= scores[job]);
+}
+```
+
+Try changing the limit from one to two. For scores `[1, 0]` both jobs
+remain and `Peek()` returns job one, which has the lower score. Removing
+the previous job before inserting the next one also fails on this input.
+
+For a general limit, use the same counted loop and follow each enqueue
+with `if (jobs.Count > limit) jobs.Dequeue();`. The limit can be a
+constant or an integer that stays fixed during the loop. A nonpositive
+limit discards every job. A limit larger than the input keeps all jobs.
+The verifier checks that every retained priority is at least as high
+as every discarded priority. It tracks input positions separately, so
+equal scores still count as separate entries.
+
+The [C# tests](../../tests/csharp/PriorityLoops.cs) check the count for
+any integer limit and the two highest scores at distinct positions for
+a limit of two. The [F# tests](../../tests/fsharp/PriorityLoops.fs) also
+cover unsigned scores. Start with an empty local queue. Loops that use a
+removal to compute the next entry or vary the limit need a different argument.
+
+### Summing the largest entries
+
+Suppose each job pays a fee and there are only so many slots. Use
+`Prove.SumLargest(fees, length, slots)` to describe the total for the
+highest-paying jobs in the first `length` entries. The result is an
+`Int64`. Equal fees count separately. A nonpositive slot count gives zero
+and extra slots have no effect. The prefix must be within the array.
+
+```csharp no-check reason="Excerpt from tests/csharp/PriorityLoops.cs"
+static long JobRevenue(int[] fees, int slots)
+{
+    var jobs = new PriorityQueue<int, int>();
+    long revenue = 0;
+    for (int i = 0; i < fees.Length; i++)
+    {
+        jobs.Enqueue(fees[i], fees[i]);
+        revenue += fees[i];
+        if (jobs.Count > slots) revenue -= jobs.Dequeue();
+    }
+    return revenue;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool RetainedRevenue(int[] fees, int slots) =>
+    JobRevenue(fees, slots) == Prove.SumLargest(fees, fees.Length, slots);
+```
+
+Use the same signed `int` for the element and its priority. The verifier
+checks that the total starts at zero and that each step adds the new fee
+and subtracts the actual eviction, even when the new job loses immediately.
+For example, with one slot and fees `[3, 7]`, adding back the eviction
+would report 13 instead of 7.
+
+For arrays of up to four entries the verifier can also evaluate the
+specification by sorting the prefix directly. For larger inputs it relates
+the marker to a recognized scan over the same array contents. Arbitrary
+identities about the sorted entries may remain unresolved.
+
+A loop can also keep the maximum over full prefixes. In the
+[C#](../../examples/algorithms/MaxScore/Proof.cs) and
+[F#](../../examples/algorithms/MaxScore/Proof.fs) examples, `PrefixScores`
+checks that the returned score bounds every eligible prefix and is attained
+by one of them. Each score uses the retained total and the current weight.
+This check works for any ordering of the paired inputs.
+
+### Repeated minimum selection
+
+Use `Prove.SumOfRemovedMinima(values, count, eligible)` to check a
+sequence of choices. Each round removes the smallest eligible value.
+The earliest remaining position breaks a tie. The result is the
+`long` sum of the removed values. The marker is for separate proofs
+and throws at runtime.
+
+The predicate receives the numbers of remaining entries **before**
+and **after** the entry under consideration. For example, a dispatcher
+can choose among the two oldest jobs and the newest arrival with
+`(before, after) => before < 2 || after == 0`. An entry in both groups
+is eligible once. Recompute the ranks after each removal.
+
+Consider `[4, 1, 5, 4]` with just the two endpoints eligible. The
+first 4 wins the tie and exposes 1. Two removals therefore cost 5.
+Choosing the last 4 first would instead cost 8. See the
+[C#](../../tests/csharp/PriorityLoops.cs) and
+[F#](../../tests/fsharp/PriorityLoops.fs) checks.
+
+Use a read-only predicate, a whole `int[]` and a count between zero
+and the array length. There must be an eligible entry in each requested
+round. For a known length up to six the verifier simulates the choices
+directly, including rules that select interior positions.
+
+For symbolic sizes the verifier can check a counted loop with two
+priority queues of original indices keyed by `(value, index)`. Fill them
+from disjoint ranges at the ends of the array. The groups can have
+different sizes. Each round must remove a minimum, replenish that
+side if there is an unseen entry and add the selected value once.
+The verifier checks the initial groups, the transition on an arbitrary
+round, and agreement between the predicate and the eligible ranks.
+Other predicates or loop shapes may remain unresolved. A short replay
+can establish a counterexample only. See
+[Total Cost to Hire K Workers](../leetcode/proof-steps.md#total-cost-to-hire-k-workers).
 
 ## Dictionaries, maps and sets
 

@@ -20,9 +20,9 @@ A string is a value that never changes. These work:
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
-| Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace` and `char.IsDigit` |
-| Unicode | `char.GetUnicodeCategory(char)` and F# predicates over `string.EnumerateRunes()` |
-| Building | `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
+| Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
+| Unicode | `Char.GetUnicodeCategory`, `Rune.GetUnicodeCategory`, `XmlConvert.IsXmlChar`, `XmlConvert.IsXmlSurrogatePair` and F# predicates over `string.EnumerateRunes()` |
+| Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
 `Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
@@ -42,6 +42,13 @@ See [literals and length limits](#literals-and-length-limits).
 `Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode
 table of the runtime running the prover. A surrogate has category
 `Surrogate`, even when it belongs to a pair.
+
+Use `Rune.GetUnicodeCategory(r)` for a whole scalar, including values
+above U+FFFF. [XML checks](../../tests/validation-fsharp/Inputs.fs)
+can call `XmlConvert.IsXmlChar(c)` for one code unit or
+`XmlConvert.IsXmlSurrogatePair(low, high)` with the low surrogate first.
+These calls work inside sequence predicates. An unread library call can
+leave a predicate unresolved even if it has no visible stores.
 
 For a whole Unicode scalar, pass `s.EnumerateRunes()` to `Seq.exists` or
 `Seq.forall` and read `r.Value` in the callback. For example, the
@@ -159,15 +166,51 @@ When one text starts with the other, .NET versions return different numbers, so 
 prover knows only the sign. Test `CompareOrdinal(a, b) < 0`, and don't compare it
 with `-1`. A call inside a quantified predicate is skipped.
 
+### Repeating text
+
+Use `string.Concat(Enumerable.Repeat(unit, count))` in a spec to describe
+`count` consecutive copies. A negative count throws at `Repeat`. Zero copies
+produce the empty string. A null or empty string contributes no characters.
+The prover checks the total length using wide arithmetic.
+
+For a counted loop that fills a local `char[]`, use a helper that copies
+the same string into the buffer at the current position and returns the
+next position. For example, a caller can reserve one character on either
+side of a repeated block.
+
+```csharp
+static int Write(string unit, char[] buffer, int position)
+{
+    unit.AsSpan().CopyTo(buffer.AsSpan(position));
+    return position + unit.Length;
+}
+```
+
+The loop must start its counter at zero, increment by one and stop at
+a fixed nonnegative count. The initial cursor can be anywhere that leaves
+room for the full repetition. The prover checks the actual span copy,
+including its source, destination and offset, and the cursor increment.
+At each step the written interval grows by one copy. Bytes outside that
+interval retain their values from loop entry. A different write pattern
+can leave inference inconclusive.
+
+See the [padded buffer test](../../tests/csharp/RepeatedText.cs) and
+[Decode String](../leetcode/proof-steps.md#decode-string). For fixed
+syntax around symbolic payloads, build short pieces with two to four
+arguments to `Concat`. The prover tracks literal positions in concatenations
+of known length up to 64 UTF-16 code units. `char.ToString(c)` preserves
+one code unit and `char.IsAsciiDigit(c)` checks exactly `0` through `9`.
+
 ### Arrays and lists of strings
 
 - Fresh `string[]` arrays support length, reads and writes.
 - A list or array stores string references in the same way as a string field does,
   including nulls and duplicates.
-- For array inputs, and for arrays returned from calls with a contract, the prover
-  tracks only the length and whether the array is null. It skips reading elements
-  through those references, comparing the arrays by identity and converting them to
-  other array types.
+- For array inputs the prover tracks length and nullness and supports
+  [ordinal prefix queries](#ordinal-prefix-queries). Arrays returned by a
+  contracted call have only length and nullness. Direct element access,
+  identity comparisons and conversions to other array types are skipped
+  for both kinds of arrays.
 - `Contract.ForAll` and `Contract.Exists` can read elements of fresh string arrays
   and local string lists at the index they range over. They can test for null,
   compare text, and read lengths and characters.
@@ -178,6 +221,42 @@ with `-1`. A call inside a quantified predicate is skipped.
 
 See the [string sequence tests](../../tests/csharp/StringSequences.cs), and
 [lists of strings](collections.md#lists-of-strings) for the supported list methods.
+
+### Ordinal prefix queries
+
+Use a separate spec to check an arbitrary row of a progressively filtered
+string list. For example, after assuming a valid positive `depth` and a
+non-null array of non-null strings, compute the reference row first.
+
+```csharp
+Prove.Assume(!Enumerable.Contains(keys, null!));
+var prefix = word.Substring(0, depth);
+var expected = keys.Order(StringComparer.Ordinal)
+    .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+    .Take(limit).ToArray();
+var rows = Lookup(keys, word);
+return rows.Count == word.Length && rows[depth - 1].SequenceEqual(expected);
+```
+
+`Order` gives the same sequence of values each time it reads the same
+unchanged input. A prefix selects one contiguous block in this ordering.
+The empty prefix selects everything. Extending a prefix can only shrink
+the block. Inside the old block the next character determines membership,
+provided the string has another character. These facts use ordinal UTF-16
+comparison. Culture-sensitive and case-insensitive predicates are skipped.
+
+The prover can infer a forward character loop with two integer boundaries,
+a fresh list of string rows and separate read-only helpers that advance
+the left and retreat the right boundary. It checks the initial bounds,
+each scan, progress and the slice appended at every step. The C# range
+and F# `Array.sub` must copy from the ordered snapshot. The optional
+`Take` limit can vary between inputs. Equal values can occur at different
+positions, so different slice offsets alone cannot establish inequality.
+
+If induction fails, a short execution on a concrete sample can confirm
+a counterexample. An inconclusive retry leaves the claim open.
+See [Search Suggestions](../leetcode/proof-steps.md#search-suggestions-system)
+for both languages.
 
 ### Comparing text
 
@@ -217,6 +296,33 @@ See [Reverse Vowels](../leetcode/reverse-vowels-of-a-string.md) for a
 round trip through a writable copy and the
 [regression tests](../../tests/csharp/Strings.cs) for boundary cases.
 
+### Removing a range
+
+On managed .NET, `s.Remove(start, count)` removes `count` UTF-16 code
+units. The result has length `s.Length - count`. At each remaining index
+`i`, read `s[i]` before `start` and `s[i + count]` from `start` onward.
+For example, `"abcd".Substring(1).Remove(1, 1)` gives `"bd"`.
+
+Check `0 <= start && start <= s.Length` and then
+`0 <= count && count <= s.Length - start`. Adding the two arguments
+first can overflow. An invalid range throws `ArgumentOutOfRangeException`.
+A null receiver throws `NullReferenceException`. Removing nothing or
+everything needs no allocation. Other removals allocate a string.
+Use length and character checks when the count is symbolic, as with
+[computed substrings](#substrings-and-concatenation).
+
+A property of every character can survive an edit. Suppose
+`Contract.ForAll` says every character in `s` is uppercase ASCII.
+Then `s.Substring(1).Remove(start, 2) + "Z"` also has this property
+for any valid cut. Before the cut, result position `i` reads `s[i + 1]`.
+After the cut it reads `s[i + 3]`, except for the final literal `Z`.
+For a fixed removal size the prover tries the original predicate at
+these candidate positions, accounting for known slice and concatenation
+offsets. The solver still has to check the ranges and the result.
+
+See the [range tests](../../tests/csharp/Strings.cs) and
+[string induction](../topics/recursion.md#string-induction).
+
 ### Substrings and concatenation
 
 `Substring` and `Concat` give a new string, with two exceptions that match .NET.
@@ -251,6 +357,19 @@ The following limits also apply to strings built from character arrays, where re
   go past that fails with `makes a string longer than .NET allows`, in the same way as
   `new T[n]` fails when `n` is too big. Limit the lengths with a `Requires` or
   `Prove.Assume`.
+
+## Integer conversions and bits
+
+The [conversion checks](../../tests/framework-values/FrameworkValues.cs)
+treat integer overloads of `Convert.ToByte`, `Convert.ToInt32` and the
+other fixed-width integer conversions as checked casts. A value outside
+the destination range throws `OverflowException`. `BitConverter.ToInt32`
+reads four bytes in little-endian order. Check for a null array, an invalid
+start index and insufficient remaining bytes separately.
+
+For a `uint`, `BitOperations.LeadingZeroCount` and
+`BitOperations.TrailingZeroCount` both return 32 on zero.
+`BitOperations.Log2(0u)` returns zero.
 
 ## Floating point and decimal
 

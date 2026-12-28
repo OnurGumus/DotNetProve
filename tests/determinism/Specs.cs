@@ -251,3 +251,80 @@ public static class Fallback
         return data[0] == 0;
     }
 }
+
+#nullable enable
+public static class TextQueries
+{
+    [Deterministic, NoThrow]
+    static bool Odd(string text)
+    {
+        Contract.Requires(text.Length <= 10000);
+        return text.Length != 0 && !Odd(text.Substring(1));
+    }
+
+    [Prove, NoThrow]
+    static void SameParity(string a, string b)
+    {
+        Prove.Decreases(a.Length);
+        Contract.Requires(a.Length == b.Length && a.Length <= 10000);
+        Contract.Ensures(Odd(a) == Odd(b));
+        if (a.Length > 0) SameParity(a.Substring(1), b.Substring(1));
+    }
+
+    [Prove, NoThrow]
+    static bool Replace(string a, string b, string c)
+    {
+        Prove.Assume(a.Length == b.Length && b.Length == c.Length && a.Length <= 10000);
+        SameParity(a, b);
+        SameParity(b, c);
+        return Odd(a) == Odd(c);
+    }
+
+    [ProveFails("breaks the Requires"), NoThrow]
+    static bool TooLong(string text)
+    {
+        Prove.Assume(text.Length == 10001);
+        return Odd(text);
+    }
+
+    [Deterministic, NoThrow]
+    static bool Interned(string text)
+    {
+        Contract.Requires(text.Length > 0);
+        return (object)text == (object)"x";
+    }
+
+    [NoThrow]
+    static bool CopyQuery(string text)
+    {
+        Contract.Requires(text.Length > 0);
+        Contract.Ensures(Contract.Result<bool>() == Interned(text));
+        return Interned(text);
+    }
+
+    // Only the ordinary contract survives a skipped determinism check.
+    [Prove, NoThrow]
+    static bool NeedsDeterminism(string text)
+    {
+        Prove.Assume(text.Length > 0);
+        return CopyQuery(text) == CopyQuery(text);
+    }
+}
+
+public static class Witnesses
+{
+    [Deterministic, NoThrow]
+    static bool Never(string text)
+    {
+        Contract.Requires(text.Length < 100);
+        return text.Length > 0 && Never(text.Substring(1));
+    }
+
+    // One unfolding on a nonempty input exposes an unconstrained result.
+    // The recursive call cannot actually return true.
+    [ProveFails("skipped: deterministic string contract inconclusive")]
+    static bool NoInventedWitness() => !Never("abc");
+
+    [ProveFails("returns false")]
+    static bool ConcreteFailure() => Never("");
+}

@@ -14,6 +14,11 @@ check their order. It covers:
   [moving a subtree](#moving-a-subtree)
 - [flattening a tree in preorder](#flattening-a-tree-in-preorder)
 - [counting nodes and testing keys](#read-only-tree-aggregates) in an unordered tree
+- [finding the first match in postorder](#finding-the-first-match-in-postorder) by node identity
+- [counting matches along a branch](#counting-matches-along-a-branch) with a dictionary
+- [comparing traversal values](#comparing-traversal-values) from one or two trees
+- [comparing a stack traversal with recursion](#comparing-a-stack-traversal-with-recursion)
+- [comparing two recursive tree queries](#comparing-two-recursive-tree-queries) in C# or F#
 - [checking the key order](#strict-in-order-tree-keys) of a binary search tree
 - [preserving keys during a rotation](#preserving-keys-during-a-rotation)
 - [searching for and inserting keys](#searching-and-inserting-keys) in an ordered tree
@@ -68,6 +73,10 @@ and 3 on the right:
 | Marker | What it means | On this tree |
 | --- | --- | --- |
 | `Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right))` | The named fields form a finite tree, with exactly one path from the root to each node. Null counts as an empty tree. | True. It would be false if both fields of the root pointed to the same node, or if node 3 pointed back to the root. |
+| `Prove.PostOrder(root)` | The nodes themselves, with each parent after its children. | Nodes 1, 3, 2 in that order. |
+| `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.PreOrder)` | Visit the node before its children. Keep duplicates. | `[2, 1, 3]` |
+| `Prove.TreeValues(root, nameof(TreeNode.val), TreeOrder.Leaves)` | Keep only nodes with no children. | `[1, 3]` |
+| `Prove.TreeLevels(root, nameof(TreeNode.val))` | One row of values per depth in the child order given to `IsTree`. | `[[2], [1, 3]]` |
 | `Prove.TreeNodes(root)` | A snapshot of all the nodes and their child links at the moment of this call. Later changes don't affect it. | Three nodes: 2 with children 1 and 3, and two nodes without children. |
 | `Prove.SameTree(result, before)` | The same root, the same nodes and the same child links as in the snapshot. | True for a method that only reads the tree. |
 | `Prove.PermutedChildren(result, before, ChildOrder.Reverse)` | The same root and nodes, with the order of the children reversed at every node. | True if 3 is now on the left and 1 on the right. |
@@ -562,6 +571,318 @@ claim open. A counterexample lists keys in preorder with `_` for null.
 
 See the [specs](../../examples/algorithms/Transfer/Proof.cs) for threshold and
 branch predicates and the [supported operations](../reference/linked-structures.md#read-only-tree-aggregates).
+
+## Comparing two recursive tree queries
+
+A tree has a root and just one right leaf. Its depth is two. Suppose
+`MaxDepth` accidentally reads the left link twice. The arithmetic that
+combines two child heights is correct, yet the method returns one.
+
+Here is how the F# [solution](../../examples/algorithms/MaxDepth/Solution.fs)
+and [spec](../../examples/algorithms/MaxDepth/Proof.fs) fit together.
+The solution picks the longer branch, then adds one. The spec counts
+the root on each candidate path, then picks the longer path. This
+example leaves out the unused node value and extra constructors.
+
+```fsharp
+// Solution.fs
+[<AllowNullLiteral>]
+type TreeNode =
+    val mutable left: TreeNode
+    val mutable right: TreeNode
+    new(left, right) = { left = left; right = right }
+
+type Solution() =
+    static member internal Height(left: int, right: int) = 1 + max left right
+
+    member this.MaxDepth(root: TreeNode) : int =
+        if isNull root then 0
+        else Solution.Height(this.MaxDepth(root.left), this.MaxDepth(root.right))
+
+// Proof.fs
+let rec private longestPath (node: TreeNode) =
+    if isNull node then 0L
+    else
+        let left = 1L + longestPath node.left
+        let right = 1L + longestPath node.right
+        if left >= right then left else right
+
+[<Prove; NoThrow; NoOverflow>]
+let DepthMatchesLongestPath (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let expected = longestPath root
+    Prove.Assume(expected <= 10000L)
+    int64 (Solution().MaxDepth(root)) = expected
+```
+
+`IsTree` tells the verifier each child leads to a smaller, disjoint
+subtree. The verifier checks the empty case and each combination of
+present children. At a parent it can use the answer for a child only
+after checking that the recursive call goes to that child and that
+the child's answer is within the limit. The limit applies to the path
+length. It does not control how many recursive calls the verifier runs.
+
+For the two-node example, the child answers are zero and one. The reference
+chooses the larger of one and two. The faulty solution combines zero and
+zero and adds one. Run `python3 examples/algorithms/check.py --fsharp MaxDepth`
+to check the original. Use `--leetcode` for the [C# spec](../../examples/algorithms/MaxDepth/Proof.cs).
+
+The same comparison can check a [node count](../../tests/csharp/NodeTrees.cs)
+that visits the two children in the opposite order. See the
+[supported expressions and assumptions](../reference/linked-structures.md#recursive-tree-comparisons).
+
+## Comparing a stack traversal with recursion
+
+A good node has a value at least as large as every ancestor. Imagine a
+root with value 3, a left child with value 1 and a right child with value 3.
+Two nodes qualify. The left child falls below 3 and the right child ties it.
+
+The [F# spec](../../examples/algorithms/GoodNodes/Proof.fs) asks whether
+`Solution().GoodNodes(root) = count root Int32.MinValue`. The solution
+manages a stack. The spec uses recursion to count the current node and
+both subtrees independently. The second argument records the greatest
+value seen before the current node. Starting at the minimum integer
+allows the root to qualify.
+
+Here is what the verifier checks as the stack changes. The right child
+is on top because the loop pushes it last.
+
+| Just processed | Count so far | Nodes still pending, top first | Good nodes remaining | Total |
+| --- | ---: | --- | ---: | ---: |
+| Nothing | 0 | Root | 2 | 2 |
+| Root | 1 | Right, left | 1 | 2 |
+| Right | 2 | Left | 0 | 2 |
+| Left | 2 | Empty | 0 | 2 |
+
+For an arbitrary node, the verifier checks that the loop sends each
+child the same ancestor maximum as the recursive call. Adding the count
+so far to the counts for the pending subtrees must give the same total
+before and after the step. Each pop removes a node. Pushing its children
+puts back only the subtrees below it, so there is one fewer node left
+to visit. When the stack is empty the running count is the answer.
+
+The same reasoning works for a maximum. In [Longest ZigZag](../../examples/algorithms/LongestZigZag/Proof.cs)
+each pending node carries two lengths. Take the maximum of the best
+length seen so far and the best length in each pending subtree. The
+verifier checks that this maximum stays the same.
+
+Both specs assume a nonempty tree with the problem's node limit. The
+verifier checks the size function too. See the [supported stack operations](../reference/linked-structures.md#tree-traversals-with-a-stack)
+and the [negative tests](../../tests/csharp/StackComparisons.cs).
+
+## Finding the first match in postorder
+
+Suppose `p` and `q` have the same parent `a`, with another node `r` above it.
+
+```text
+    r
+   /
+  a
+ / \
+p   q
+```
+
+`Prove.PostOrder(r)` visits `p, q, a, r`. Both `a` and `r` contain both
+targets in their subtrees. Asking for the first such node gives `a`.
+If the targets are `a` and `q`, the answer is still `a` because a subtree
+includes its own root.
+
+The [C# spec](../../examples/algorithms/LowestCommonAncestor/Proof.cs)
+uses LINQ to state the question. The [F# spec](../../examples/algorithms/LowestCommonAncestor/Proof.fs)
+uses the same traversal and compares the result with `Object.ReferenceEquals`.
+
+```csharp
+// Descendants precede their ancestors, so the first match is the lowest.
+static TreeNode FirstMatch(TreeNode? root, TreeNode? p, TreeNode? q) =>
+    Prove.PostOrder(root).First(node =>
+        Prove.PostOrder(node).Contains(p) && Prove.PostOrder(node).Contains(q));
+
+[Prove, NoThrow, NoOverflow]
+static bool FirstContainingSubtree(TreeNode? root, TreeNode? p, TreeNode? q)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.PostOrder(root).LongCount() <= 100000);
+    Prove.Assume(Prove.PostOrder(root).All(node => node.GetType() == typeof(TreeNode)));
+    Prove.Assume(Prove.PostOrder(root).Contains(p));
+    Prove.Assume(Prove.PostOrder(root).Contains(q));
+    Prove.Assume(!ReferenceEquals(p, q));
+    return ReferenceEquals(new Solution().LowestCommonAncestor(root!, p!, q!), FirstMatch(root, p, q));
+}
+```
+
+The type check matters because the dictionary uses the default comparer.
+A derived class could override equality or hashing. With plain nodes,
+two nodes with the same value still have distinct identities.
+
+The implementation pushes a finish entry before pushing the children.
+The verifier executes both kinds of stack entry. It checks which child
+runs first and what the parent reads when it finishes. For each subtree
+it tracks which targets are present, whether one is the subtree root,
+and what the implementation stores or returns. It also tracks whether
+the returned node agrees with the first match in the spec.
+
+Starting with the empty subtree, the verifier combines every compatible
+pair of child states with each possible placement at the root. Once no
+new states appear, another level cannot change the set. Every state
+containing both targets must yield the same node as the spec. A failed
+comparison can report a tree using `p`, `q`, `x` for an unmarked node,
+and `_` for a missing child.
+
+Change `&&` to `||` and the spec asks for the first of the two targets in
+postorder. The [first marked node example](../../tests/node-traversal/PostorderQueries.cs)
+shows why child order matters for that question. See the
+[supported postorder searches](../reference/linked-structures.md#postorder-searches).
+
+## Counting matches along a branch
+
+A root with two children, all holding zero, has five nonempty downward
+paths whose sum is zero. Three start at the root and each child also
+has a one-node path. If the first child leaves its prefix in the
+dictionary, the other child sees an extra start.
+
+For [Path Sum III](../leetcode/proof-steps.md#path-sum-iii), specify the
+starts as a sequence of earlier running totals. A path ending here has
+the required sum when subtracting its starting prefix gives the target.
+The initial zero lets the path start at the root. Count matches before
+appending the current prefix to exclude an empty path.
+
+Here is the public check from the [C# proof](../../examples/algorithms/PathSum/Proof.cs).
+The [F# proof](../../examples/algorithms/PathSum/Proof.fs) uses the same
+reference calculation with `Linq.Enumerable.Count` and `Append`.
+
+```csharp
+static long Size(TreeNode? node) =>
+    node == null ? 0L : 1L + Size(node.left) + Size(node.right);
+
+static int Matches(IEnumerable<long> starts, long end, int target) =>
+    starts.Count(start => end - start == target);
+
+// Each earlier prefix gives one possible start for a nonempty path ending here.
+static int CountFrom(TreeNode? node, int target, long before, IEnumerable<long> starts)
+{
+    if (node == null) return 0;
+    long end = before + node.val;
+    var next = starts.Append(end);
+    return Matches(starts, end, target) +
+        CountFrom(node.left, target, end, next) +
+        CountFrom(node.right, target, end, next);
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool CountPaths(TreeNode? root, int target)
+{
+    Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Size(root) <= 1000);
+    return new Solution().PathSum(root, target) ==
+        CountFrom(root, target, 0L, new long[] { 0L });
+}
+```
+
+The two children receive the same sequence. The implementation shares a
+mutable dictionary between them. To compare these representations the
+verifier asks what any key `k` would return at each step.
+
+| Point in the visit | Expected frequency of `k` |
+| --- | --- |
+| On entry | Number of copies of `k` in `starts` |
+| Before each child | Entry count plus one if `k == end` |
+| On return | Entry count |
+
+A missing key counts as zero. For an arbitrary earlier value, the
+verifier checks that the filter accepts it exactly when it equals the
+lookup key. This accounts for repeated values. It checks the child
+arguments, result arithmetic and restoration for an arbitrary subtree.
+The node bound limits both the history length and the number of visits.
+
+The [ancestor pair example](../../tests/csharp/BranchFrequencies.cs)
+uses the same check to count pairs whose keys add to a target. It passes
+the current key to the children and visits them in reverse order.
+See [supported dictionary operations](../reference/linked-structures.md#branch-frequencies)
+for resource assumptions and limits.
+
+## Comparing traversal values
+
+Suppose one tree is just a leaf with value 0. The other has a root with
+value 1 and a single left child with value 0. Their preorder values are
+`[0]` and `[1, 0]`. Their leaf values are both `[0]`.
+
+Use `TreeValues` to specify the values you expect from a traversal.
+The [preorder example](../../tests/csharp/TreeSequences.cs) checks the
+array returned by one stack traversal. The following [C# spec](../../examples/algorithms/LeafSimilar/Proof.cs)
+checks a method that compares two traversals. The [F# version](../../examples/algorithms/LeafSimilar/Proof.fs)
+uses the same spec with a recursive implementation.
+
+```csharp
+static long Size(TreeNode? node) =>
+    node == null ? 0L : 1L + Size(node.left) + Size(node.right);
+
+[Prove, NoThrow, NoOverflow]
+static bool CompareTraversals(TreeNode? a, TreeNode? b)
+{
+    Prove.Assume(Prove.IsTree(a, nameof(TreeNode.left), nameof(TreeNode.right)));
+    Prove.Assume(Prove.IsTree(b, nameof(TreeNode.left), nameof(TreeNode.right)));
+    long n = Size(a);
+    Prove.Assume(n > 0);
+    Prove.Assume(n <= 200);
+    long m = Size(b);
+    Prove.Assume(m > 0);
+    Prove.Assume(m <= 200);
+    return new Solution().LeafSimilar(a!, b!) ==
+        Enumerable.SequenceEqual(
+            Prove.TreeValues(a, nameof(TreeNode.val), TreeOrder.Leaves),
+            Prove.TreeValues(b, nameof(TreeNode.val), TreeOrder.Leaves));
+}
+```
+
+For each combination of present children, the verifier checks what the
+compiled code appends. A leaf contributes its own value. An internal
+node contributes the left sequence followed by the right sequence.
+C# pushes right first so that left comes off the stack first. F# calls
+the visitor on the left before continuing with the right. Neither
+implementation writes to a node, so the two trees can share nodes.
+
+The verifier checks that the comparison rejects unequal lengths.
+Given an equal prefix of length `i`, it must advance exactly when the
+next two entries exist and match. Otherwise it must return whether
+the prefix covers the whole sequence.
+
+Try dropping the left child. The two trees above expose the bug because
+the second traversal now produces an empty array. Reversing both leaf
+sequences preserves equality, so a failure to prove the requested order
+alone gives no counterexample. See the [supported operations and limits](../reference/linked-structures.md#ordered-tree-values).
+
+## Reading a tree by level
+
+Suppose a root holds 4 and its children hold 1 and 3. The snapshot
+`Prove.TreeLevels(root, nameof(TreeNode.val))` gives `[[4], [1, 3]]`.
+The same rows answer several questions.
+
+| Question | Calculation | Answer |
+| --- | --- | --- |
+| What appears on the right? | Take the last value of each row. | `[4, 3]` |
+| What appears on the left? | Take the first value of each row. | `[4, 1]` |
+| Which level has the largest sum? | The sums are 4 and 4. Take the first maximum and count from one. | `1` |
+
+The [F# view proof](../../examples/algorithms/RightSideView/Proof.fs) assumes
+a tree with at most 100 nodes. Its final line compares the public result
+with `levels.Select(fun row -> row.Last())` using `SequenceEqual`.
+An empty tree has no rows, so the result must also be empty.
+
+The [C# sum proof](../../examples/algorithms/MaxLevelSum/Proof.cs) requires
+a nonempty tree and bounds the node values. It computes
+`levels.Select(row => row.Sum()).ToArray()` and compares the public
+result with `Array.IndexOf(sums, sums.Max()) + 1`. Changing the winner
+on a tie would give 2 for the tree above.
+
+Both solutions use a queue. Imagine that 1 has a child 8. Just before
+processing 1 the queue contains `[1, 3]`. After processing 1 it contains
+`[3, 8]`. Its length stayed the same, but only 3 belongs to this level.
+The verifier checks that the inner loop stops after the original number
+of parents. Each pop must append just that parent's non-null children in
+the declared order. It also checks the emitted value or the running sum
+and the decision to replace the winner. All these checks use the compiled
+solution. The [supported loop forms](../reference/linked-structures.md#tree-traversals-with-a-queue)
+include counting up and counting down.
 
 ## Strict in-order tree keys
 

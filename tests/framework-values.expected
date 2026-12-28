@@ -1,0 +1,43 @@
+ok   Bytes (nint 32): proved
+ok   Bytes (nint 64): proved
+ok   Length (nint 32): proved
+ok   Length (nint 64): proved
+ok   Literal (nint 32): proved
+ok   Literal (nint 64): proved
+ok   Numbers (nint 32): proved
+ok   Numbers (nint 64): proved
+ok   PlainArray (nint 32): proved
+ok   PlainArray (nint 64): proved
+ok   WrongEntry (nint 32): fails, as it must: returns false at FrameworkValues::WrongEntry
+ok   WrongEntry (nint 64): fails, as it must: returns false at FrameworkValues::WrongEntry
+ok   PastEnd (nint 32): fails, as it must: indexes a span out of range at FrameworkValues::PastEnd IL_0009
+ok   PastEnd (nint 64): fails, as it must: indexes a span out of range at FrameworkValues::PastEnd IL_0009
+ok   BitConv (nint 32): proved
+ok   BitConv (nint 64): proved
+ok   ToByte (nint 32): proved
+ok   ToByte (nint 64): proved
+ok   ToInt (nint 32): proved
+ok   ToInt (nint 64): proved
+ok   TooLarge (nint 32): fails, as it must: overflows (checked conversion) at FrameworkValues::TooLarge IL_0005
+ok   TooLarge (nint 64): fails, as it must: overflows (checked conversion) at FrameworkValues::TooLarge IL_0005
+ok   Negative (nint 32): fails, as it must: overflows (checked conversion) at FrameworkValues::Negative IL_0001
+ok   Negative (nint 64): fails, as it must: overflows (checked conversion) at FrameworkValues::Negative IL_0001
+ok   TooWide (nint 32): fails, as it must: overflows (checked conversion) at FrameworkValues::TooWide IL_0009
+ok   TooWide (nint 64): fails, as it must: overflows (checked conversion) at FrameworkValues::TooWide IL_0009
+ok   ShortBuffer (nint 32): fails, as it must: reads four bytes out of range at FrameworkValues::ShortBuffer IL_0007
+ok   ShortBuffer (nint 64): fails, as it must: reads four bytes out of range at FrameworkValues::ShortBuffer IL_0007
+ok   ByteOrder (nint 32): proved
+ok   ByteOrder (nint 64): proved
+ok   BitPositions (nint 32): proved
+ok   BitPositions (nint 64): proved
+ok   MissingBuffer (nint 32): fails, as it must: reads a null byte array at FrameworkValues::MissingBuffer IL_0002
+ok   MissingBuffer (nint 64): fails, as it must: reads a null byte array at FrameworkValues::MissingBuffer IL_0002
+ok   AnyByte (nint 32): fails, as it must: overflows (checked conversion) at FrameworkValues::AnyByte IL_0001 when x = -2067736576 (0x84C0D800)
+ok   AnyByte (nint 64): fails, as it must: overflows (checked conversion) at FrameworkValues::AnyByte IL_0001 when x = -2067736576 (0x84C0D800)
+ok   AnyInt (nint 32): fails, as it must: overflows (checked conversion) at FrameworkValues::AnyInt IL_0001 when x = 2147483648 (0x80000000)
+ok   AnyInt (nint 64): fails, as it must: overflows (checked conversion) at FrameworkValues::AnyInt IL_0001 when x = 2147483648 (0x80000000)
+ok   AnyBuffer (nint 32): fails, as it must: start index out of range at FrameworkValues::AnyBuffer IL_000b when b = 0 items []
+       reads four bytes out of range at FrameworkValues::AnyBuffer IL_000b when b = 1 items [00]
+ok   AnyBuffer (nint 64): fails, as it must: start index out of range at FrameworkValues::AnyBuffer IL_000b when b = 0 items []
+       reads four bytes out of range at FrameworkValues::AnyBuffer IL_000b when b = 1 items [00]
+exit 0

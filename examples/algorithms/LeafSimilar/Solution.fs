@@ -20,11 +20,6 @@ type Solution() =
         else
             let mutable i = 0
             while i < a.Length && a[i] = b[i] do
-#if PROOF
-                Prove.Invariant(0 <= i && i <= a.Length)
-                Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun k -> a[k] = b[k]))
-                Prove.Decreases(int64 (a.Length - i))
-#endif
                 i <- i + 1
             i = a.Length
 

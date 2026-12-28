@@ -792,6 +792,13 @@ Each runs in one step. Its arguments are evaluated before that step.
 | `Exchange`, `CompareExchange`, `And`, `Or` | The previous value |
 | `Read` (64-bit only) | The value at that step |
 
+`Interlocked.Exchange` and `CompareExchange` also accept `nint` fields
+at the selected native width. `Volatile.Read` and `Volatile.Write` on
+`int`, `long` and `nint` instance fields each take one step under sequential
+consistency. They do not make a read followed by a write atomic.
+In [SplitUpdate](../tests/concurrency/Native.cs) both workers can read zero
+and then both write one. Run with `--widths 32,64` to check both layouts.
+
 For a shared `long` field, use these atomic operations inside the workers.
 Ordinary concurrent `long` field reads and writes are unsupported. You can
 read the value directly after the workers join. Arithmetic wraps at the

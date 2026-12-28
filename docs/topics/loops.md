@@ -11,9 +11,196 @@ For optimized C# loops that [count matching elements](#counting-matching-element
 try a separate spec first. The prover can often work out what stays true
 on each iteration and check it against the loop.
 
-For other loops, you can state those facts in the loop body. To start
-with a broken loop and fix it, follow
+For simple arithmetic, start with [a result spec](#counting-two-items-per-row).
+For a walkthrough of a broken loop with a written invariant, see
 [Prove a loop for every length](../how-to/prove-a-loop.md).
+
+## Counting two items per row
+
+Three rows with two items each should give six items.
+The [app](../../examples/count/Program.fs) calls `Solution.countPairs 3`.
+The [proof](../../examples/count/Proof.fs) calls the same function with
+an arbitrary integer. Negative inputs give zero rows. Here are the two
+modules together. Only [Solution.fs](../../examples/count/Solution.fs)
+is needed by the app.
+
+```fsharp
+module Solution =
+    let countPairs (n: int) =
+        let mutable total = 0L
+        let mutable i = 0
+        while i < n do
+            let mutable j = 0
+            while j < 2 do
+                total <- total + 1L
+                j <- j + 1
+            i <- i + 1
+        total
+
+module Proof =
+    [<Prove; NoThrow; NoOverflow>]
+    let twoPerRow (n: int) =
+        Solution.countPairs n = 2L * int64 (max 0 n)
+```
+
+The prover follows that call into the compiled solution. Each trip through
+the inner loop adds one to both `j` and `total`. It proposes that the total
+is the value at the start of the row plus `j`. At the end of the row,
+`j = 2`. So after `i` complete rows, the expected total is `2 * i`. The prover checks both facts on entry and after each loop body.
+It also checks that the number of steps left decreases.
+
+| Point in the run | Complete rows `i` | Items in this row `j` | Total |
+| --- | --- | --- | --- |
+| Start of the second row | 1 | 0 | 2 |
+| Halfway through it | 1 | 1 | 3 |
+| End of the inner loop | 1 | 2 | 4 |
+| Start of the third row | 2 | 0 | 4 |
+
+Try the [example project](../../examples/count/Count.fsproj) from the
+repository root with the .NET 10 SDK and Z3 on PATH or in `Z3`.
+
+```sh
+dotnet run --project examples/count -c Release
+dotnet build examples/count -c Proof
+dotnet run --project src/DotNetProve -c Release -- examples/count/bin/Proof/net10.0/Count.dll --widths 32,64 --require-unconditional
+```
+
+The app prints 3 and 6. The proof build checks `endsAtN` and `twoPerRow`.
+Change `total + 1L` to `total + 2L` and rebuild. One row now gives four
+items, breaking the claim. Renaming `j` to `column` leaves the proof intact.
+
+This inference handles optimized zero-based signed 32-bit counters with a
+strict upper bound and a unit increment. The body can add or subtract
+constants from signed 32-bit or 64-bit locals. The bound can be a
+literal or an integer argument.
+
+### Counting rows of a caller-supplied width
+
+If a caller chooses the number of columns, each completed row adds
+`columns` cells when that number is positive. A zero or negative bound
+means the corresponding loop makes no visits.
+
+```csharp
+static long Cells(int rows, int columns)
+{
+    long count = 0;
+    for (int row = 0; row < rows; row++)
+        for (int column = 0; column < columns; column++)
+            count++;
+    return count;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool RectangleSize(int rows, int columns) =>
+    Cells(rows, columns) == (rows <= 0 || columns <= 0 ? 0L : (long)rows * columns);
+```
+
+After two rows of three columns, the total is six. Change `count++`
+to `count += 2` and the same input gives twelve. The proof checks the
+actual increment and both loop bounds. The cast to `long` happens
+before multiplication, so even the largest positive dimensions fit.
+
+A Boolean argument can choose between two constant updates or determine
+whether a whole inner loop runs. The [F# example](../../tests/fsharp/CounterComposition.fs)
+counts each cell only when counting is enabled. The
+[C# tests](../../tests/csharp/CounterComposition.cs) also put a nested
+counter between a queue fill and a drain. These loops need no annotations
+in the implementation. A condition that changes with the current cell
+falls outside this counter inference.
+
+For a data-dependent update, try a separate result spec first. If inference
+needs help and you maintain the implementation, you can write a short
+`Prove.Invariant` inside the loop. The [counted loop](#counted-loops)
+below shows when the prover can supply the range and termination check.
+The LeetCode examples keep all proof code in separate files.
+
+## Compare a loop with a reference table
+
+In [Min Cost Climbing Stairs](../leetcode/proof-steps.md#min-cost-climbing-stairs)
+the [solution](../../examples/algorithms/ClimbingCost/Solution.fs) remembers
+two costs. The [spec](../../examples/algorithms/ClimbingCost/Proof.fs)
+describes the cheapest cost of reaching every landing. Only the spec
+receives the table. Here are both files together. The last line calls
+the ordinary method.
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Solution() =
+    /// Only the two possible predecessors matter for the next landing.
+    member _.MinCostClimbingStairs(cost: int[]) =
+        let mutable a = 0
+        let mutable b = 0
+        let mutable i = 2
+        while i <= cost.Length do
+            let next = min (a + cost[i - 2]) (b + cost[i - 1])
+            a <- b
+            b <- next
+            i <- i + 1
+        b
+
+[<Prove; NoThrow; NoOverflow>]
+let LastJump (cost: int[]) (best: int[]) =
+    Prove.Assume(2 <= cost.Length && cost.Length <= 1000)
+    Prove.Assume(Contract.ForAll(0, cost.Length, fun i -> 0 <= cost[i] && cost[i] <= 999))
+    Prove.Assume(best.Length = cost.Length + 1 && best[0] = 0 && best[1] = 0)
+    Prove.Assume(Contract.ForAll(0, best.Length, fun i -> 0 <= best[i] && best[i] <= 999000))
+    Prove.Assume(Contract.ForAll(2, best.Length, fun i ->
+        best[i] = min (best[i - 1] + cost[i - 1]) (best[i - 2] + cost[i - 2])))
+    Solution().MinCostClimbingStairs(cost) = best[cost.Length]
+```
+
+For costs of 10, 15 and 20, the two starting positions are free. Reaching
+landing 2 costs the smaller of 10 and 15. Reaching landing 3 costs the
+smaller of 15 and 10 + 20.
+
+| Next landing | Two costs in the solution | Corresponding table entries |
+| --- | --- | --- |
+| 2 | 0, 0 | `best[0]`, `best[1]` |
+| 3 | 0, 10 | `best[1]`, `best[2]` |
+| Exit | 10, 15 | `best[2]`, `best[3]` |
+
+The prover tries this correspondence for an arbitrary landing. It checks
+the initial values, executes one iteration and checks that the two values
+now match the next pair. That connects the final return to the last
+table entry. The proof never needs to name either local.
+
+The table must exist for every allowed input. Give it starting values
+and a rule that determines every later entry. Justify any extra bounds.
+For example, even paying for all 1,000 stairs costs at most 999,000.
+An inconsistent table could exclude valid inputs.
+
+For an optimized forward scan with a unit increment, the prover can try
+one table for a sliding window or one per running value. It tries tables
+in parameter order. It checks each proposed equality, including when
+arrays share storage. A mismatch can leave the proof open. A short
+replay from the start can also show a concrete wrong result.
+
+## Tracking a surviving entry
+
+Consider a log where a negative number undoes the last entry. After
+`[7, -1, 9]`, the first slot holds 9. The log has used the same slot twice.
+An assertion that the first value stays there would fail.
+
+The [spec for this log](../../tests/csharp/Loops.cs) gives the live size
+after each step in a separate array. It starts at zero, grows by one for
+an entry and shrinks by one for an undo. The sizes are `[0, 1, 0, 1]`
+in this example. Requiring nonnegative sizes rules out an undo on an
+empty log. Every valid input determines exactly one such table.
+
+Pick an arbitrary input position `p`. Its slot is `sizes[p]`, the size
+just before the operation. Once the loop passes `p`, one of two things
+must hold.
+
+- Some later size is at most `sizes[p]`. The operation either removed
+  an entry itself or its slot was later released.
+- The slot is still live and contains the original value at `p`.
+
+The prover checks the size and these alternatives against the actual
+writes. When the size drops, the new size can serve as the witness
+for the first alternative. The same reasoning applies to a string
+copied into a character buffer in
+[Removing Stars](../leetcode/proof-steps.md#removing-stars-from-a-string).
 
 ## Counted loops
 
@@ -34,8 +221,19 @@ which comparison is correct.
 This works for simple straight-line assignments from an `int[]` argument
 to an equal-length `bool[]` or `int[]`, including loads of the current input,
 integer addition, subtraction and comparisons. It also covers filling an
-`int[]` with a constant or an integer argument. A value depending on a
-previous result usually needs a written invariant.
+`int[]` with a constant or an integer argument. For a fresh integer array, the
+loop can also use its own output length and read reflected input indices.
+When a loop starts at one and reads an earlier result, the prover tries
+to preserve slot zero and bound each completed value by its index.
+[Counting Bits](../leetcode/proof-steps.md#counting-bits) uses this bound
+to rule out overflow.
+
+For a search such as `while i < flags.Length && flags[i] do`, the prover
+can check that all earlier flags are set. A search may also store a
+stopping value before entering the loop. In
+[Number of Recent Calls](../leetcode/proof-steps.md#number-of-recent-calls)
+the verifier checks that the new timestamp stops the search and every
+earlier discarded timestamp lies outside the window.
 
 For a local `char[]`, a loop over `output.Length` can choose which string
 to read on each branch. Every path should assign `output[i]`. The prover
@@ -72,6 +270,89 @@ remaining house the second choice reaches `-1`. The guard guarantees a
 positive counter when the body runs. Supply the lower bound needed at
 exit, in this case `Prove.Invariant(-1 <= left)`. A step of zero on any
 reachable path fails the progress check.
+
+## Calling a helper for each element
+
+Suppose a billing loop adds five cents to every amount. Extracting the
+calculation into `ApplyFee` can leave both the loop and its proof unchanged
+apart from the call. The loop builds the array. A separate spec checks
+the length, each bill and the promise to leave the input alone.
+
+```csharp
+[NoThrow, NoOverflow]
+static int ApplyFee(int amount)
+{
+    Contract.Requires(0 <= amount && amount <= 1_000_000);
+    Contract.Ensures(Contract.Result<int>() == amount + 5);
+    return amount + 5;
+}
+
+static int[] Bill(int[] amounts)
+{
+    var result = new int[amounts.Length];
+    for (int i = 0; i < amounts.Length; i++)
+        result[i] = ApplyFee(amounts[i]);
+    return result;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool EachBill(int[] amounts)
+{
+    Prove.Assume(amounts.Length <= 100_000);
+    Prove.Assume(Contract.ForAll(0, amounts.Length, i => 0 <= amounts[i] && amounts[i] <= 1_000_000));
+    Prove.Modifies(amounts, 0, 0);
+    var result = Bill(amounts);
+    return result.Length == amounts.Length &&
+        Contract.ForAll(0, amounts.Length, i => result[i] == amounts[i] + 5);
+}
+```
+
+For example, after two iterations the prover needs to know that slots
+zero and one each contain their own input plus five. It reads the
+helper's `Ensures` with `Result` standing for the corresponding output
+slot. It checks that the next call meets `Requires` and that storing its
+result extends this rule by one slot. It also checks the helper separately.
+
+Try changing just the helper body to `return amount + 6;`. Its
+`Ensures` fails and the caller loses its proof. A different problem
+arises if the helper promises only `Result >= amount`. That permits many
+fees. A short replay can confirm a real failure, but a successful replay
+cannot prove the exact fee. An inconclusive result leaves the claim open.
+
+This inference covers direct calls to simple static helpers in the same
+module with `int` parameters, arithmetic, comparisons and forward branches.
+A helper without a contract can return an `int` or `bool`. For an `int`
+helper with a result contract, store its return value directly. Avoid
+helpers that access mutable state.
+
+### When a lambda captures the arrays
+
+You can also put the loop and the result check in the same method.
+For example, this spec flags every value above a limit.
+
+```csharp
+[Prove, NoThrow]
+static bool CapturedFlags(int[] values, int limit)
+{
+    Prove.Assume(values.Length <= 100_000);
+    var flags = new bool[values.Length];
+    for (int i = 0; i < values.Length; i++)
+        flags[i] = values[i] > limit;
+    return Contract.ForAll(0, values.Length, i => flags[i] == (values[i] > limit));
+}
+```
+
+The lambda uses `values`, `flags` and `limit` from the enclosing method.
+C# can store all three in fields of a compiler-generated object. The
+verifier follows those fields to the original values. If two variables
+refer to the same array, a write through either one still has to respect
+`Prove.Modifies`.
+
+The loop can update array elements. Assigning a new array to the same
+captured variable a second time is unsupported. Keep the counter local
+to the loop. Compare the billing examples with and without a separate
+loop method in [C#](../../tests/csharp/MapHelpers.cs) and
+[F#](../../tests/fsharp/MapHelpers.fs).
 
 ## Rolling prefix totals
 
@@ -700,6 +981,74 @@ an integer limit, such as a range that ends at `Int32.MaxValue`.
 The [F# tests](../../tests/fsharp/Loops.fs) include these ranges and the array
 proof with a mutable index.
 
+## Reusing one row in nested loops
+
+[Unique Paths](../leetcode/proof-steps.md#unique-paths) counts routes across
+a board. You can move right or down. Every cell gets the sum of its left
+and upper neighbors. The [F# implementation](../../examples/algorithms/UniquePaths/Solution.fs)
+keeps just one row. The [separate spec](../../examples/algorithms/UniquePaths/Proof.fs)
+describes the whole board.
+
+On a three-by-three board, the buffer contains `[1, 2, 3]` after the
+second row. Here is how the last row replaces it.
+
+| Next column, counting from zero | Buffer | Already on the last row | Still on the previous row |
+| --- | --- | --- | --- |
+| 1 | `[1, 2, 3]` | `[1]` | `[2, 3]` |
+| 2 | `[1, 3, 3]` | `[1, 3]` | `[3]` |
+| End | `[1, 3, 6]` | `[1, 3, 6]` | Empty |
+
+At column 2, the two threes come from different rows. The left three
+is the new value. The right three is the old value from above. The
+verifier checks this split for an arbitrary column. When the inner loop
+finishes, every cell belongs to the new row. That establishes the outer
+loop's invariant for the next iteration. The verifier checks progress
+in both loops and compares the returned value to the final table entry.
+
+For this inference, use an optimized forward scan over a fresh `int[]`.
+The outer and inner loops start at one and advance by one. A separate
+loop can initialize the first row from index zero. The spec supplies
+one flat integer table. Use a constant power of two as the distance
+between row starts and leave padding outside the grid unconstrained.
+For example, a distance of 128 accommodates all 100 permitted columns
+of Unique Paths. The prover tries a scale found in the spec's arithmetic
+and checks the bounds and correspondence. An ambiguous scale can leave
+the check open.
+
+[Edit Distance](../leetcode/proof-steps.md#edit-distance) also needs the
+cell diagonally above and to the left. The verifier can track one saved
+integer across columns and check that it still holds that old value.
+The solution never receives the reference table.
+
+## Checking a buffer that shrinks before a write
+
+Consider prices of 5, 8, 7 and 5. Keep a price until a strictly cheaper
+one arrives. The [solution and spec](../../tests/csharp/Loops.cs) in
+`RecentLows` show how to check a buffer that can lose several entries
+in one iteration.
+
+| Arrival | Entries before the inner loop | Number kept | Entries after the write |
+| --- | --- | --- | --- |
+| 5 | Empty | 0 | 5 |
+| 8 | 5 | 1 | 5, 8 |
+| 7 | 5, 8 | 1 | 5, 7 |
+| 5 | 5, 7 | 1 | 5, 5 |
+
+The last arrival removes 7. It leaves the earlier 5 in place because
+the prices are equal. The spec records the rows, their lengths and the
+number kept before each write. It states which entries must disappear
+and why the next entry can stay. The loop reads only the prices.
+
+The verifier checks that the occupied part of the buffer matches the
+current row. The inner loop can reduce the count down to the number
+kept. Each pass must decrease the count and preserve that lower bound.
+The actual exit test and write then have to establish the next row,
+including its length. Unused slots can contain old values.
+
+[Asteroid Collision](../leetcode/proof-steps.md#asteroid-collision)
+uses the same checks. Its boundary step can also discard the incoming
+item or remove one more entry in a tie.
+
 ## Nested loops
 
 Each loop needs its own progress argument. This example counts every cell in a
@@ -1327,6 +1676,87 @@ This works for optimized, read-only forward scans of an `int[]` with
 one conditional increment, including simple `for` loops. Extra updates
 or different control flow can require explicit invariants. See also the
 [limits on numeric aggregates](../reference/arrays-and-spans.md#empty-inputs).
+
+## Checking a binary search boundary
+
+Suppose a search moves `lo` to `mid + 1` when `values[mid] <= limit`
+and moves `hi` to `mid` otherwise. What can a separate spec say without
+assuming the array is sorted?
+
+```csharp
+int cut = Cut(values, limit);
+return 0 <= cut && cut <= values.Length &&
+    (cut == 0 || values[cut - 1] <= limit) &&
+    (cut == values.Length || values[cut] > limit);
+```
+
+When the lower bound moves, the element just tested becomes its left
+neighbor. When the upper bound moves, the tested element becomes the
+upper bound itself. The prover tries these two comparisons at the loop
+head. It checks them on entry and after each branch, along with the
+bounds and the decreasing distance. At exit the bounds coincide. An
+empty array needs neither comparison. To extend each comparison to
+a whole side of the cut, you still need an ordering argument.
+
+A search over *values* can stop with two adjacent candidates. In
+[Kth Largest](../leetcode/proof-steps.md#kth-largest-element-in-an-array)
+the tested expression counts how many array entries reach a candidate.
+The count at the lower candidate must reach the requested rank, and
+the count at the upper candidate must fall short. The prover checks the
+helper's loop and the actual endpoint updates against those conditions.
+
+If a loop stores a search result for each input, pass an arbitrary
+output index to the spec. The prover can track the boundary or its
+distance from the end once the loop has written that index. It checks
+the store at that iteration and that later stores preserve the result.
+See [the two-array example](../../tests/csharp/Loops.cs) and
+[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+When the search uses a sorted copy, pick another index in the original
+array. Save its [sorted position](../reference/arrays-and-spans.md#tracking-an-occurrence-through-sorting)
+before the call. Compare membership on the appropriate side of the cut
+with the original item's predicate. This checks the whole partition,
+including ties.
+
+## Finding the first later match
+
+Suppose a shop records prices of 8, 8, 6 and 5. The first price drops
+after two days. Checking only that the reported price is lower would
+also accept three days. The [price example](../../tests/csharp/Loops.cs)
+uses two arbitrary indices in the spec. One chooses the starting day.
+The other can challenge the result with any earlier day.
+
+For a backward loop filling an array of distances, the verifier can try
+the comparison in a forward helper's loop guard at each skipped position.
+It checks that a positive distance reaches the first match and that a
+zero rules out all later matches. The helper can advance one step or
+jump using previous answers, as in
+[Daily Temperatures](../leetcode/proof-steps.md#daily-temperatures).
+Every advance must preserve the comparison at the challenger's position
+if it was skipped. Neither index needs to be passed to the solution.
+
+## Searching with a running total
+
+Suppose two items cost 12 and 16. How much must you discount each item
+to spend at most 22? A discount of 2 leaves a total of 24. A discount
+of 3 gives 22, so the smallest acceptable discount is 3.
+
+The [discount example](../../tests/csharp/Loops.cs) searches the range
+0 through 8. It returns 8 if even the largest discount is insufficient.
+A separate spec picks an arbitrary candidate and records the cost of
+each prefix at that discount. For 3 the table is `[0, 9, 22]`. The
+extra entry records the cost before the first item.
+
+The verifier compares the running total at the search midpoint with
+the corresponding entry in the table. A larger discount should cost
+no more and a smaller one should cost no less. It checks these claims
+at zero and after adding each item. It also checks that the step at the
+candidate agrees with the spec's recurrence. The two totals then tell
+the outer loop which endpoint can move without losing a feasible
+candidate. Both loops must make progress.
+
+[The eating speed example](../leetcode/proof-steps.md#koko-eating-bananas)
+uses the same reasoning with rounded division. Its spec proves that the
+upper endpoint always meets the deadline, so no fallback case is needed.
 
 ## Read-only array searches
 

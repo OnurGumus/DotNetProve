@@ -71,4 +71,16 @@ FAIL Writes (nint 64): violates [Deterministic] purity: writes to pre-existing m
 tests/determinism/Specs.cs(242,9): error PROVE001: Writes (nint 64): violates [Deterministic] purity: writes to pre-existing memory at Fallback::Writes IL_0020 when data = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 FAIL ReliesOnWrites (nint 64): relies on the contract of Fallback::Writes, which is not proved
 tests/determinism/Specs.cs(249,9): error PROVE001: ReliesOnWrites (nint 64): relies on the contract of Fallback::Writes, which is not proved
+ok   Odd (nint 64): proved (deterministic) (with the contracts of TextQueries::Odd)
+ok   SameParity (nint 64): proved (with the contracts of TextQueries::Odd, TextQueries::SameParity)
+ok   Replace (nint 64): proved (with the contracts of TextQueries::Odd, TextQueries::SameParity)
+ok   TooLong (nint 64): fails, as it must: breaks the Requires of TextQueries::Odd at TextQueries::TooLong IL_0013 when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (10001 chars)
+FAIL Interned (nint 64): skipped: [Deterministic] cannot compare reference identity for equal input values (contract proved)
+tests/determinism/Specs.cs(293,9): error PROVE001: Interned (nint 64): skipped: [Deterministic] cannot compare reference identity for equal input values (contract proved)
+ok   CopyQuery (nint 64): proved (with the contracts of TextQueries::Interned)
+FAIL NeedsDeterminism (nint 64): relies on the determinism of TextQueries::Interned, which is not proved
+tests/determinism/Specs.cs(309,9): error PROVE001: NeedsDeterminism (nint 64): relies on the determinism of TextQueries::Interned, which is not proved
+ok   Never (nint 64): proved (deterministic) (with the contracts of Witnesses::Never)
+ok   NoInventedWitness (nint 64): skipped, as it must: deterministic string contract inconclusive: returns false at Witnesses::NoInventedWitness
+ok   ConcreteFailure (nint 64): fails, as it must: returns false at Witnesses::ConcreteFailure
 exit 1

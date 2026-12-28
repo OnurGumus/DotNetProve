@@ -710,3 +710,78 @@ public static class WordScanChecks
             CountSuffix(text, end) == 2 && CountSuffix(text, text.Length) == 0;
     }
 }
+
+public static class StringRemoval
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool RemoveSlice(string text, int offset, int start, int count, int i)
+    {
+        Prove.Assume(0 <= offset && offset <= text.Length);
+        string slice = text.Substring(offset);
+        Prove.Assume(0 <= start && start <= slice.Length);
+        Prove.Assume(0 <= count && count <= slice.Length - start);
+        string rest = slice.Remove(start, count);
+        return rest.Length == slice.Length - count &&
+            (i < 0 || i >= rest.Length || rest[i] == text[offset + i + (i < start ? 0 : count)]);
+    }
+
+    [Prove, NoThrow, NoAlloc]
+    static bool RemoveNothing(string s) => s.Remove(s.Length, 0) == s;
+
+    [Prove, NoThrow, NoAlloc]
+    static bool RemoveEverything(string s) => s.Remove(0, s.Length) == "";
+
+    [Prove]
+    static bool RemoveCodeUnit() => "A\ud800\udc00Z".Remove(1, 1) == "A\udc00Z";
+
+    [ProveFails("allocates: calls System.String::Remove"), NoAlloc]
+    static string RemoveAllocates() => "abc".Remove(1, 1);
+
+    [ProveFails("returns false")]
+    static bool RemoveWrongEnd() => "abc".Remove(1, 1) == "ab";
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string RemoveBeforeStart(string s) => s.Remove(-1, 0);
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string RemoveNegativeCount(string s) => s.Remove(0, -1);
+
+    [MustThrow(typeof(ArgumentOutOfRangeException))]
+    static string RemoveWrappedEnd(string s) => s.Remove(1, int.MaxValue);
+
+    [MustThrow(typeof(NullReferenceException))]
+    static string RemoveNull() => ((string)null!).Remove(0, 0);
+}
+
+public static class StringEditPredicates
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool KeepLetters(string text, int start)
+    {
+        Prove.Assume(3 <= text.Length && text.Length <= 20000);
+        Prove.Assume(0 <= start && start <= text.Length - 3);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => 'A' <= text[i] && text[i] <= 'Z'));
+        string result = text.Substring(1).Remove(start, 2) + "Z";
+        return Contract.ForAll(0, result.Length, i => 'A' <= result[i] && result[i] <= 'Z');
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool PrefixAndCuts(string text, int start)
+    {
+        Prove.Assume(3 <= text.Length && text.Length <= 20000);
+        Prove.Assume(0 <= start && start <= text.Length - 3);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => text[i] != '!'));
+        string result = "AB" + text.Remove(start, 2).Remove(0, 1);
+        return Contract.ForAll(0, result.Length, i => result[i] != '!');
+    }
+
+    // No short sample satisfies this precondition. Retry at full length.
+    [Prove, ProveFails("returns false"), NoThrow, NoOverflow]
+    static bool WrongSuffix(string text)
+    {
+        Prove.Assume(text.Length == 6);
+        Prove.Assume(Contract.ForAll(0, text.Length, i => text[i] == 'X'));
+        string result = text.Remove(1, 3) + "A";
+        return Contract.ForAll(0, result.Length, i => result[i] == 'X');
+    }
+}

@@ -5,6 +5,14 @@ open System.Collections.Generic
 
 /// LeetCode 994. Start all rotten cells at minute zero so their waves spread together.
 type Solution() =
+    /// Any remaining fresh cell precludes a finite completion time.
+    static member internal Finish(fresh: int, minutes: int) =
+        if fresh = 0 then minutes else -1
+
+    /// A first discovery crosses one edge from the current FIFO layer.
+    static member internal Arrival(layer: int) =
+        layer + 1
+
     /// Mark each infection when enqueuing the cell so it can be counted just once.
     static member internal Infect(row: int[], column: int) =
         if row[column] <> 1 then false
@@ -29,8 +37,9 @@ type Solution() =
                 queue.Enqueue((r, c, time))
         while queue.Count > 0 do
             let r, c, t = queue.Dequeue()
-            spread (r - 1) c (t + 1)
-            spread (r + 1) c (t + 1)
-            spread r (c - 1) (t + 1)
-            spread r (c + 1) (t + 1)
-        if fresh = 0 then minutes else -1
+            let next = Solution.Arrival t
+            spread (r - 1) c next
+            spread (r + 1) c next
+            spread r (c - 1) next
+            spread r (c + 1) next
+        Solution.Finish(fresh, minutes)

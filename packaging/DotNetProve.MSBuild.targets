@@ -1,0 +1,42 @@
+<Project>
+  <!-- The outer build has already produced the ordinary runtime assembly.
+       A separate SDK build isolates generated files and project references. -->
+  <Target Name="DotNetProveVerify" AfterTargets="Build"
+          Condition="'$(Prove)' == 'true' and '$(DesignTimeBuild)' != 'true' and '$(IsCrossTargetingBuild)' != 'true' and '$(DotNetProveInner)' != 'true'">
+    <PropertyGroup>
+      <_DnpRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'dotnet-prove'))</_DnpRoot>
+      <_DnpTool>$([MSBuild]::NormalizePath('$(_DnpRoot)', 'tool', '@VERSION@'))</_DnpTool>
+      <_DnpCommand>$([MSBuild]::NormalizePath('$(_DnpTool)', 'dotnet-prove'))</_DnpCommand>
+      <_DnpCommand Condition="'$(OS)' == 'Windows_NT'">$(_DnpCommand).cmd</_DnpCommand>
+      <_DnpConfig Condition="'$(DotNetProveNuGetConfig)' != ''">--configfile &quot;$(DotNetProveNuGetConfig)&quot;</_DnpConfig>
+    </PropertyGroup>
+    <Warning Condition="'$(DotNetProveAnnotationsVersion)' != '' and '$(DotNetProveAnnotationsVersion)' != '@VERSION@'"
+             Code="DNP001" Text="DotNetProve.Annotations $(DotNetProveAnnotationsVersion) differs from the pinned DotNetProve tool @VERSION@." />
+    <MakeDir Directories="$(_DnpRoot)" />
+    <Exec Condition="!Exists('$(_DnpCommand)') and !Exists('$(_DnpTool)/dotnet-prove.exe')"
+          Command="dotnet tool install DotNetProve --version @VERSION@ --tool-path &quot;$(_DnpTool)&quot; $(_DnpConfig)" />
+    <!-- MSBuild inherits command-line properties, including switches selecting
+         source files. A distinct restore instance forces re-evaluation with
+         the generated NuGet props and targets before compilation. -->
+    <PropertyGroup>
+      <!-- Platform-specific .NET 10 tool packages install a .cmd shim.
+           Also accept an SDK that generated an executable apphost. -->
+      <_DnpCommand Condition="'$(OS)' == 'Windows_NT' and !Exists('$(_DnpCommand)')">$(_DnpTool)\dotnet-prove.exe</_DnpCommand>
+      <_DnpProperties>
+        Configuration=$(Configuration);
+        TargetFramework=$(TargetFramework);
+        ArtifactsPath=$(_DnpRoot)artifacts;
+        Prove=false;
+        DotNetProveInner=true;
+        ProofBuild=true;
+        DotNetProveOriginalTargets=$(CustomAfterMicrosoftCommonTargets);
+        CustomAfterMicrosoftCommonTargets=$(MSBuildThisFileDirectory)../tools/Proof.targets;
+        DotNetProveCommand=$(_DnpCommand)
+      </_DnpProperties>
+    </PropertyGroup>
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Restore"
+             Properties="$(_DnpProperties);DotNetProveRestore=true" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build;DotNetProveCheckAssembly"
+             Properties="$(_DnpProperties)" />
+  </Target>
+</Project>

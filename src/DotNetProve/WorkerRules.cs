@@ -77,9 +77,9 @@ static class WorkerRules
     {
         Contract.Requires(result != null);
         Contract.Ensures(Contract.Result<bool>() == (!(methodArity != 0 || ownerArity != 0 || synchronized ||
-            !task && result != "Boolean" && result != "Int32" && result != "Int64" && result != "Void" && result != "Microsoft.FSharp.Core.Unit")));
+            !task && result != "Boolean" && result != "Int32" && result != "Int64" && result != "IntPtr" && result != "Void" && result != "Microsoft.FSharp.Core.Unit")));
         return methodArity == 0 && ownerArity == 0 && !synchronized
-            && (task || result is "Boolean" or "Int32" or "Int64" or "Void" or "Microsoft.FSharp.Core.Unit");
+            && (task || result is "Boolean" or "Int32" or "Int64" or "IntPtr" or "Void" or "Microsoft.FSharp.Core.Unit");
     }
 
     public static bool Complete(int paths, int obligations, int entries)
@@ -117,9 +117,9 @@ static class WorkerRules
         Contract.Ensures((Contract.Result<string>() == "Add") ==
             (name == "Add(Int32&,Int32)Int32" || name == "Add(Int64&,Int64)Int64"));
         Contract.Ensures((Contract.Result<string>() == "Exchange") ==
-            (name == "Exchange(Int32&,Int32)Int32" || name == "Exchange(Int64&,Int64)Int64"));
+            (name == "Exchange(Int32&,Int32)Int32" || name == "Exchange(Int64&,Int64)Int64" || name == "Exchange(IntPtr&,IntPtr)IntPtr"));
         Contract.Ensures((Contract.Result<string>() == "CompareExchange") ==
-            (name == "CompareExchange(Int32&,Int32,Int32)Int32" || name == "CompareExchange(Int64&,Int64,Int64)Int64"));
+            (name == "CompareExchange(Int32&,Int32,Int32)Int32" || name == "CompareExchange(Int64&,Int64,Int64)Int64" || name == "CompareExchange(IntPtr&,IntPtr,IntPtr)IntPtr"));
         Contract.Ensures((Contract.Result<string>() == "And") ==
             (name == "And(Int32&,Int32)Int32" || name == "And(Int64&,Int64)Int64"));
         Contract.Ensures((Contract.Result<string>() == "Or") ==
@@ -130,8 +130,8 @@ static class WorkerRules
             name != "Increment(Int32&)Int32" && name != "Increment(Int64&)Int64" &&
             name != "Decrement(Int32&)Int32" && name != "Decrement(Int64&)Int64" &&
             name != "Add(Int32&,Int32)Int32" && name != "Add(Int64&,Int64)Int64" &&
-            name != "Exchange(Int32&,Int32)Int32" && name != "Exchange(Int64&,Int64)Int64" &&
-            name != "CompareExchange(Int32&,Int32,Int32)Int32" && name != "CompareExchange(Int64&,Int64,Int64)Int64" &&
+            name != "Exchange(Int32&,Int32)Int32" && name != "Exchange(Int64&,Int64)Int64" && name != "Exchange(IntPtr&,IntPtr)IntPtr" &&
+            name != "CompareExchange(Int32&,Int32,Int32)Int32" && name != "CompareExchange(Int64&,Int64,Int64)Int64" && name != "CompareExchange(IntPtr&,IntPtr,IntPtr)IntPtr" &&
             name != "And(Int32&,Int32)Int32" && name != "And(Int64&,Int64)Int64" &&
             name != "Or(Int32&,Int32)Int32" && name != "Or(Int64&,Int64)Int64" &&
             name != "Read(Int64&)Int64"));
@@ -140,8 +140,8 @@ static class WorkerRules
             "Increment(Int32&)Int32" or "Increment(Int64&)Int64" => "Increment",
             "Decrement(Int32&)Int32" or "Decrement(Int64&)Int64" => "Decrement",
             "Add(Int32&,Int32)Int32" or "Add(Int64&,Int64)Int64" => "Add",
-            "Exchange(Int32&,Int32)Int32" or "Exchange(Int64&,Int64)Int64" => "Exchange",
-            "CompareExchange(Int32&,Int32,Int32)Int32" or "CompareExchange(Int64&,Int64,Int64)Int64" => "CompareExchange",
+            "Exchange(Int32&,Int32)Int32" or "Exchange(Int64&,Int64)Int64" or "Exchange(IntPtr&,IntPtr)IntPtr" => "Exchange",
+            "CompareExchange(Int32&,Int32,Int32)Int32" or "CompareExchange(Int64&,Int64,Int64)Int64" or "CompareExchange(IntPtr&,IntPtr,IntPtr)IntPtr" => "CompareExchange",
             "And(Int32&,Int32)Int32" or "And(Int64&,Int64)Int64" => "And",
             "Or(Int32&,Int32)Int32" or "Or(Int64&,Int64)Int64" => "Or",
             "Read(Int64&)Int64" => "Read",

@@ -27,6 +27,8 @@ sealed partial class Proof
         if (rva != 0 && Calls(m, m.Pe.GetMethodBody(rva).GetILReader())
             .Any(call => call.Target is { } target && LinqPredicate(target)))
             throw new Unsupported("nested collection predicates");
+        if (_unreadPredicateCalls.TryGetValue(method, out string? unread))
+            throw new Unsupported("a call to " + unread + ", not in the assemblies given");
         throw new Unsupported(writeDiagnostic);
     }
 
@@ -107,7 +109,7 @@ sealed partial class Proof
         if (consumer.RemainingBytes < 5 || consumer.ReadByte() != (byte)ILOpCode.Call) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
         if (!(ZeroRun(call) && address == (call.Key == CatchFunc) ||
-            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer ||
+            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer || call.Key == RemovedMinima ||
                 CleanupCallback(call)))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))

@@ -47,3 +47,35 @@ let strictThreshold (values: int[]) (limit: int) =
 let wrongThreshold (values: int[]) (limit: int) =
     Prove.Assume((limit = 0))
     countHigher values limit = values.Count(fun x -> x >= limit)
+
+// The comparison and the short-circuit false path join at a Boolean branch.
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private samePrefix (a: int[]) (b: int[]) =
+    let mutable cursor = 0
+    while cursor < a.Length && a[cursor] = b[cursor] do
+        cursor <- cursor + 1
+    cursor = a.Length
+
+[<Prove; NoThrow; NoOverflow>]
+let joinedComparison (a: int[]) (b: int[]) =
+    Prove.Assume(a.Length = b.Length)
+    samePrefix a b = System.Diagnostics.Contracts.Contract.ForAll(0, a.Length, fun i -> a[i] = b[i])
+
+[<ProveFails("returns false")>]
+let wrongJoinedComparison (a: int[]) (b: int[]) =
+    Prove.Assume(a.Length = 200 && b.Length = 200 && a[0] = 0 && b[0] = 1)
+    samePrefix a b
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private firstClear (flags: bool[]) =
+    let mutable i = 0
+    while i < flags.Length && flags[i] do
+        i <- i + 1
+    i
+
+[<Prove; NoThrow; NoOverflow>]
+let flagPrefix (flags: bool[]) =
+    let n = firstClear flags
+    0 <= n && n <= flags.Length &&
+        System.Diagnostics.Contracts.Contract.ForAll(0, n, fun i -> flags[i]) &&
+        (n = flags.Length || not flags[n])

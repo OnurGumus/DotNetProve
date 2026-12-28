@@ -39,7 +39,7 @@ sealed partial class Proof
         // Only the compiler's List<T>.Enumerator disposal is effect-free
         // here. Check its entire protected region, including the leave.
         // No other use of the enumerator local can observe the abstraction.
-        int? ChildEnumerator(string node, bool list)
+        int? ChildEnumerator(string node, bool list, int? resume = null)
         {
             var m = method.M;
             var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress);
@@ -51,7 +51,8 @@ sealed partial class Proof
                 code[header - 1].Pc != region.TryOffset || code[condition].Code is not (Brtrue or Brtrue_s) ||
                 code[condition + 1] is not { Code: Leave or Leave_s } leave ||
                 leave.End != region.TryOffset + region.TryLength || leave.End != region.HandlerOffset ||
-                leave.Target != region.HandlerOffset + region.HandlerLength || leave.Target != code[condition + 6].Pc ||
+                region.HandlerOffset + region.HandlerLength != code[condition + 6].Pc ||
+                leave.Target != (resume ?? code[condition + 6].Pc) ||
                 code[condition + 3] is not { Code: Constrained } constraint ||
                 m.TypeName(MetadataTokens.EntityHandle(constraint.Operand)) != $"{Iterator}<{node}>" ||
                 ChildMember(code[condition + 4]).Key != "System.IDisposable::Dispose()Void" ||
@@ -74,7 +75,7 @@ sealed partial class Proof
                 var x = code[i];
                 if (x.Local == slot && i != header - 2 && i != header && i != test && i != condition + 2)
                     throw Invalid();
-                if (x.Code.IsBranch() && x.Target >= store.Pc && x.Target < leave.Target &&
+                if (x.Code.IsBranch() && x.Target >= store.Pc && x.Target < code[condition + 6].Pc &&
                     i != header - 1 && i != condition && !(i >= header + 2 && i < test &&
                         x.Target > x.Pc && x.Target <= code[test].Pc)) throw Invalid();
             }

@@ -4,6 +4,51 @@ using System.Reflection.Metadata;
 // or vector instructions. Each rule states exactly what .NET returns.
 sealed partial class Proof
 {
+    // Reading position i after removing a range can require the original
+    // predicate at i or i + count. Compose these candidate offsets across
+    // slices and concatenations. They only select quantifier instances.
+    // A cap bounds the work when many cuts could double the set each time.
+    const int MaxTextOffsets = 8;
+    readonly Dictionary<int, HashSet<uint>> _textOffsets = new();
+    bool HasTextIndices => _textOffsets.Count != 0 || _textCalls.Count != 0;
+    readonly HashSet<string> _textReads = new();
+    readonly HashSet<(string, uint)> _shiftedReads = new();
+
+    void TextOffsets(int region, SpanV source, uint from, uint removed = 0)
+    {
+        if (source.Start.K is not ulong start) return;
+        if (!_textOffsets.TryGetValue(region, out var offsets))
+            _textOffsets[region] = offsets = new();
+        uint shift = unchecked((uint)(start / 2) - from);
+        void Add(uint offset)
+        {
+            if (offsets.Count < MaxTextOffsets) offsets.Add(unchecked(shift + offset));
+            if (offsets.Count < MaxTextOffsets) offsets.Add(unchecked(shift + offset + removed));
+        }
+        if (_textOffsets.TryGetValue(source.Mem, out var previous))
+            foreach (var offset in previous) Add(offset);
+        else Add(0);
+    }
+
+    void TextRead(SpanV text, Val index)
+    {
+        if (_indices.Count == 0)
+        {
+            if (text.Id == null || HasTextIndices) _s.NoteAccess(index.Smt);
+            else if (_textReads.Count < Smt.MaxAccessIndices) _textReads.Add(index.Smt);
+        }
+        else if (_indices.Count == 1 && text.Start.K is ulong start &&
+            _textOffsets.TryGetValue(text.Mem, out var offsets))
+        {
+            foreach (uint offset in offsets)
+            {
+                uint shift = unchecked((uint)(start / 2) + offset);
+                if (shift != 0 && _shiftedReads.Add((index.Smt, shift)))
+                    _predicateIndices.Add(_s.Binary("bvadd", index, Smt.Const(shift, 32)).Smt);
+            }
+        }
+    }
+
     // A slice can begin in the middle of its source. Read each branch at
     // its own offset and select length and bytes with the same condition.
     Val JoinStringText(Cond chooseLeft, SpanV left, SpanV right)
@@ -94,11 +139,20 @@ sealed partial class Proof
         0x1BB0, 0x1C40, 0x1C50, 0xA620, 0xA8D0, 0xA900, 0xA9D0, 0xA9F0, 0xAA50, 0xABF0, 0xFF10
     }.Select(zero => (zero, zero + 9)).ToArray();
 
-    static bool TextKey(string key) => key is
+    const string RuneCategory = "System.Text.Rune::GetUnicodeCategory(System.Text.Rune)System.Globalization.UnicodeCategory";
+    const string XmlChar = "System.Xml.XmlConvert::IsXmlChar(Char)Boolean";
+    const string XmlPair = "System.Xml.XmlConvert::IsXmlSurrogatePair(Char,Char)Boolean";
+
+    bool XmlCharacterMember(Callee c) => c.Key is XmlChar or XmlPair && !UsesZeroCore() &&
+        !c.HasThis && c.ReferencedAssembly is "System.Xml.ReaderWriter" or "System.Xml" or "netstandard"
+        && c.Def == null && c.LocalOwner == null;
+
+    static bool TextKey(string key) => key is RuneCategory or
+        "System.Char::IsAsciiDigit(Char)Boolean" or "System.Char::ToString(Char)String" or
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
-        or "System.String::ToCharArray()Char[]"
+        or "System.String::ToCharArray()Char[]" or "System.String::Remove(Int32,Int32)String"
         or "System.String::StartsWith(Char)Boolean" or "System.String::EndsWith(Char)Boolean" or "System.String::Contains(Char)Boolean"
         or "System.String::Contains(String)Boolean" or "System.String::Contains(String,System.StringComparison)Boolean"
         or "System.String::StartsWith(String,System.StringComparison)Boolean" or "System.String::EndsWith(String,System.StringComparison)Boolean"
@@ -107,36 +161,47 @@ sealed partial class Proof
         or "System.String::Trim(Char)String" or "System.String::TrimStart(Char)String" or "System.String::TrimEnd(Char)String"
         or "System.String::CompareOrdinal(String,String)Int32";
 
-    // Compress the host runtime's BMP table into runs, then binary-search
+    // Compress the host runtime's category table into runs, then binary-search
     // the run boundaries. Char classifies a single UTF-16 unit, including
     // surrogate halves. No arbitrary framework initializer is executed.
-    static readonly Lazy<string> CategoryTable = new(() =>
+    static readonly Lazy<string> CategoryTable = new(() => BuildCategoryTable(false));
+    static readonly Lazy<string> ScalarCategories = new(() => BuildCategoryTable(true));
+
+    static int Category(int i, bool rune) => rune && i > char.MaxValue
+        ? (int)System.Text.Rune.GetUnicodeCategory(new System.Text.Rune(i)) : (int)char.GetUnicodeCategory((char)i);
+
+    static string BuildCategoryTable(bool rune)
     {
         var runs = new List<(int Start, int Category)>();
-        for (int i = 0; i <= char.MaxValue; i++)
+        for (int i = 0; i <= (rune ? 0x10ffff : char.MaxValue); i++)
         {
-            int category = (int)char.GetUnicodeCategory((char)i);
+            int category = Category(i, rune);
             if (i == 0 || runs[^1].Category != category) runs.Add((i, category));
         }
         string Tree(int lo, int end)
         {
             if (end == lo + 1) return $"#x{runs[lo].Category:x2}";
             int mid = (lo + end) / 2;
-            return $"(ite (bvult c #x{runs[mid].Start:x4}) {Tree(lo, mid)} {Tree(mid, end)})";
+            string bound = runs[mid].Start.ToString(rune ? "x8" : "x4");
+            return $"(ite (bvult c #x{bound}) {Tree(lo, mid)} {Tree(mid, end)})";
         }
         return Tree(0, runs.Count);
-    });
+    }
 
-    bool _hasCategoryTable;
-    Val CharacterCategory(Val value)
+    bool _hasCategoryTable, _hasScalarTable;
+    Val CharacterCategory(Val value, bool rune = false)
     {
-        if (value.K is ulong k) return Smt.Const((ulong)char.GetUnicodeCategory((char)k), 32);
-        if (!_hasCategoryTable)
+        if (value.K is ulong k) return Smt.Const((ulong)Category((int)k, rune), 32);
+        int width = rune ? 32 : 16;
+        string name = rune ? "runeCategory" : "charCategory";
+        ref bool defined = ref (rune ? ref _hasScalarTable : ref _hasCategoryTable);
+        if (!defined)
         {
-            _s.Defs.AppendLine($"(define-fun charCategory ((c (_ BitVec 16))) (_ BitVec 8) {CategoryTable.Value})");
-            _hasCategoryTable = true;
+            string table = (rune ? ScalarCategories : CategoryTable).Value;
+            _s.Defs.AppendLine($"(define-fun {name} ((c (_ BitVec {width}))) (_ BitVec 8) {table})");
+            defined = true;
         }
-        return _s.Resize(_s.Name($"(charCategory {_s.Resize(value, 16, false)})", 8), 32, false);
+        return _s.Resize(_s.Name($"({name} {_s.Resize(value, width, false)})", 8), 32, false);
     }
 
     Cond InRanges(Val character, (int From, int To)[] ranges)
@@ -220,6 +285,15 @@ sealed partial class Proof
         string key = callee.Key;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (XmlCharacterMember(callee))
+        {
+            // The framework takes the low surrogate first.
+            Cond valid = key == XmlPair
+                ? _s.And(InRanges(Pop(), [(0xd800, 0xdbff)]), InRanges(Pop(), [(0xdc00, 0xdfff)]))
+                : InRanges(Pop(), [(9, 10), (13, 13), (0x20, 0xd7ff), (0xe000, 0xfffd)]);
+            stack.Add(_s.FromCond(valid));
+            return true;
+        }
         if (!TextKey(key))
         {
             // The two most common near misses have a direct replacement.
@@ -228,9 +302,29 @@ sealed partial class Proof
             return false;
         }
         RequireFrameworkMember(callee);
+        if (key == RuneCategory)
+        {
+            if (!FrameworkRune("System.Text.Rune")) throw new Unsupported("unrecognized Rune type");
+            stack.Add(CharacterCategory(DecodeRune(Pop()), rune: true));
+            return true;
+        }
         string name = MethodName(key);
         if (key.StartsWith("System.Char::", StringComparison.Ordinal))
         {
+            if (name == "IsAsciiDigit")
+            {
+                Val c = Pop();
+                stack.Add(_s.FromCond(_s.Compare("bvule", _s.Binary("bvsub", c, Smt.Const('0', 32)), Smt.Const(9, 32))));
+                return true;
+            }
+            if (name == "ToString")
+            {
+                if (f.NoAlloc) throw new Unsupported("allocation checks on character conversion");
+                Val c = Pop();
+                var bytes = _s.MemFn($"(ite (= a (_ bv0 64)) ((_ extract 7 0) {c.Smt}) ((_ extract 15 8) {c.Smt}))");
+                stack.Add(StringFromBytes("one character", OneIndex, bytes));
+                return true;
+            }
             stack.Add(name == "GetUnicodeCategory" ? CharacterCategory(Pop())
                 : _s.FromCond(InRanges(Pop(), name == "IsDigit" ? Digits : WhiteSpace)));
             return true;
@@ -276,6 +370,38 @@ sealed partial class Proof
             return true;
         }
         SpanV text = Text(self, name);
+        if (name == "Remove")
+        {
+            Val start = args[0], count = args[1];
+            Cond valid = _s.And(_s.Compare("bvule", start, text.Length),
+                _s.Compare("bvule", count, _s.Binary("bvsub", text.Length, start)));
+            StringThrows(st, valid, "removes a range outside the string", f, pc, "System.ArgumentOutOfRangeException");
+            var length = _s.Binary("bvsub", text.Length, count);
+            if (count.K == 0) stack.Add(self with { Null = null });
+            else if (length.K == 0) stack.Add(LiteralString(""));
+            else
+            {
+                Allocates(st, "calls System.String::Remove", f, pc,
+                    _s.Not(_s.And(_s.NonZero(count), _s.NonZero(length))));
+                // Preserve both bytes of each UTF-16 code unit. The
+                // receiver itself may start partway through a string.
+                var cut = ScaledBytes(start, 2);
+                var skip = ScaledBytes(count, 2);
+                string offset = $"(ite (bvult a {cut.Smt}) a (bvadd a {skip.Smt}))";
+                string bytes = _s.MemFn($"({MemoryVersion(st.Mem, text.Mem)} (bvadd {text.Start.Smt} {offset}))");
+                var result = StringFromBytes("a string after removal", length, bytes);
+                if (_indices.Count == 0 && count.K is ulong n)
+                {
+                    if (n == 1) _scheduleCuts.Add((text, start));
+                    TextOffsets(result.Span!.Mem, text, 0, (uint)n);
+                    foreach (var read in _textReads) _s.NoteAccess(read);
+                    _textReads.Clear();
+                    _s.NoteAccess(start.Smt);
+                }
+                stack.Add(result);
+            }
+            return true;
+        }
         if (name == "ToCharArray")
         {
             // Strings fit within Array.MaxLength. Copy the selected UTF-16

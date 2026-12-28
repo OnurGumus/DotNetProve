@@ -157,9 +157,32 @@ type ProveTextWindows = struct end
 [<Struct>]
 type ProveIntWindows = struct end
 
+/// <summary>A proof-only choice of distinct array positions.</summary>
+[<Struct>]
+type ProveSubset = struct end
+
 /// <summary>One symbolic integer per window, ready for a minimum or maximum.</summary>
 [<Struct>]
 type ProveScores = struct end
+
+/// <summary>Depth-first traversal in the child order declared by IsTree.</summary>
+type TreeOrder =
+    | PreOrder = 0
+    | Leaves = 1
+
+/// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
+type IntervalBounds =
+    | OpenClosed = 0
+    | Closed = 1
+
+/// <summary>How positions in a grid are connected.</summary>
+type Adjacency =
+    | Orthogonal = 0
+    | EightWay = 1
+
+/// <summary>A snapshot of positions in one grid.</summary>
+[<Sealed>]
+type CellSet internal () = class end
 
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
@@ -218,6 +241,139 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member StrictlyIncreasingInOrder<'T when 'T : not struct>(root: 'T, key: string) : bool =
         raise (NotSupportedException("Proof marker for StrictlyIncreasingInOrder"))
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rectangular(grid: char[][], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for Rectangular"))
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Rectangular(grid: int[][], maxRows: int, maxColumns: int) : bool =
+        raise (NotSupportedException("Proof marker for Rectangular"))
+
+    /// <summary>No two row positions refer to the same array.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member DisjointRows(grid: int[][]) : bool =
+        raise (NotSupportedException("Proof marker for DisjointRows"))
+
+    /// <summary>An in-bounds row and column pair holding the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsCell(grid: char[][], position: int[], value: char) : bool =
+        raise (NotSupportedException("Proof marker for IsCell"))
+
+    /// <summary>Select one position by its row and column.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cell(grid: char[][], position: int[]) : CellSet =
+        raise (NotSupportedException("Proof marker for Cell"))
+
+    /// <summary>Select all positions on the outer boundary.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Boundary(grid: char[][]) : CellSet =
+        raise (NotSupportedException("Proof marker for Boundary"))
+
+    /// <summary>Select every position with the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cells(grid: int[][], value: int) : CellSet =
+        raise (NotSupportedException("Proof marker for Cells"))
+
+    /// <summary>Shortest distance to each target in row order, starting at any source and entering only passable cells. Unreachable targets give -1.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Distances(sources: CellSet, passable: CellSet, targets: CellSet, adjacency: Adjacency) : int[] =
+        raise (NotSupportedException("Proof marker for Distances"))
+
+    /// <summary>Select every position with the given value.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Cells(grid: char[][], value: char) : CellSet =
+        raise (NotSupportedException("Proof marker for Cells"))
+
+    /// <summary>Sum the minima removed one at a time, breaking ties by position.
+    /// Eligibility receives the numbers of remaining entries before and after an entry.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SumOfRemovedMinima(values: int[], count: int, eligible: Func<int, int, bool>) : int64 =
+        raise (NotSupportedException("Proof marker for repeated selection"))
+
+    /// <summary>Largest score attained by choosing count distinct positions from [0, length).
+    /// The choice must be nonempty and fit the range.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member MaxOverSubsets(length: int, count: int, score: Func<ProveSubset, int64>) : int64 =
+        raise (NotSupportedException("Proof marker for subset scores"))
+
+    /// <summary>Sum the entries at the chosen positions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Sum(values: int[], choice: ProveSubset) : int64 =
+        raise (NotSupportedException("Proof marker for a subset sum"))
+
+    /// <summary>Least entry at the chosen positions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Min(values: int[], choice: ProveSubset) : int =
+        raise (NotSupportedException("Proof marker for a subset minimum"))
+
+    /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
+    /// Count equal entries separately. A nonpositive count gives zero.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SumLargest(values: int[], length: int, count: int) : int64 =
+        raise (NotSupportedException("Proof marker for SumLargest"))
+
+    /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SortedIndex(values: int[], index: int) : int =
+        raise (NotSupportedException("Proof marker for SortedIndex"))
+
+    /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Intervals(ranges: int[][], maxCount: int) : bool =
+        raise (NotSupportedException("Proof marker for Intervals"))
+
+    /// <summary>There are count pairwise disjoint intervals and count points that together meet every interval.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PackingAndCover(ranges: int[][], bounds: IntervalBounds, count: int) : bool =
+        raise (NotSupportedException("Proof marker for PackingAndCover"))
+
+    /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsAdjacencyList(graph: Collections.Generic.IList<Collections.Generic.IList<int>>, maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for IsAdjacencyList"))
+
+    /// <summary>Nonempty square symmetric matrix of zeros and ones with at most maxVertices rows.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsUndirectedMatrix(graph: int[][], maxVertices: int) : bool =
+        raise (NotSupportedException("Proof marker for IsUndirectedMatrix"))
+
+    /// <summary>Vertices reachable by directed paths, including the source itself.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ReachableFrom(graph: Collections.Generic.IList<Collections.Generic.IList<int>>, source: int) : Collections.Generic.HashSet<int> =
+        raise (NotSupportedException("Proof marker for ReachableFrom"))
+
+    /// <summary>Number of connected components of an undirected adjacency matrix.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ComponentCount(graph: int[][]) : int =
+        raise (NotSupportedException("Proof marker for ComponentCount"))
+
+    /// <summary>Pairs of vertices form a tree on 0..n-1 ignoring edge direction, with 1 &lt;= n &lt;= limit.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member IsTree(n: int, edges: int[][], limit: int) : bool =
+        raise (NotSupportedException("Proof marker for a tree edge list"))
+
+    /// <summary>Parent of each vertex in the undirected tree, with -1 at the root.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeParents(n: int, edges: int[][], root: int) : int[] =
+        raise (NotSupportedException("Proof marker for tree parents"))
+
+    /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PostOrder<'T when 'T : not struct>(root: 'T) : seq<'T> =
+        raise (NotSupportedException("Proof marker for postorder traversal"))
+
+    /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeValues<'T when 'T : not struct>(root: 'T, key: string, order: TreeOrder) : int[] =
+        raise (NotSupportedException("Proof marker for tree values"))
+
+    /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member TreeLevels<'T when 'T : not struct>(root: 'T, key: string) : int[][] =
+        raise (NotSupportedException("Proof marker for tree levels"))
 
     /// <summary>Snapshot the integer keys of a tree.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

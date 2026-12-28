@@ -1,3 +1,4 @@
+using System;
 using System.Diagnostics.Contracts;
 
 public static class Loops
@@ -698,5 +699,319 @@ public static class ProductLoops
             Prove.Decreases(2 - i);
             _ = checked(x * y);
         }
+    }
+}
+
+static class ImplicitCounters
+{
+    static int Count(int n)
+    {
+        int i = 0;
+        while (i < n) i++;
+        return i;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool CounterRange(int n) => Count(n) == (n < 0 ? 0 : n);
+
+    static long Balance(int n)
+    {
+        long result = 9;
+        for (int row = 0; row < n; row++)
+        {
+            result += 2;
+            for (int column = 0; column < 3; column++)
+                result -= 4;
+        }
+        return result;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool NestedBalance(int n) => Balance(n) == (n < 0 ? 9L : 9L - 10L * n);
+
+    [ProveFails("returns false")]
+    static bool WrongBalance(int n)
+    {
+        Prove.Assume(n == 1);
+        return Balance(n) == 0;
+    }
+
+    [Prove, NoThrow]
+    static bool WrapCounter(int n)
+    {
+        int value = int.MaxValue;
+        for (int i = 0; i < n; i++) value = unchecked(value + 3);
+        return value == (n <= 0 ? int.MaxValue : unchecked(int.MaxValue + n * 3));
+    }
+}
+
+static class ReferenceTables
+{
+    static int Fold(int n)
+    {
+        int value = 0;
+        for (int i = 0; i < n; i++) value = i - value;
+        return value;
+    }
+
+    [Prove, NoThrow]
+    static bool AlternatingFold(int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(1 <= table.Length && table.Length <= 10001 && table[0] == 0);
+        int n = table.Length - 1;
+        Prove.Assume(Contract.ForAll(0, n, i => table[i + 1] == i - table[i]));
+        return Fold(n) == table[n];
+    }
+
+    [ProveFails("returns false")]
+    static bool IncorrectTable(int n, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(n == 2 && table.Length == 3 && table[0] == 0);
+        Prove.Assume(Contract.ForAll(0, n, i => table[i + 1] == table[i] - i));
+        return Fold(n) == table[n];
+    }
+
+    static int[] Prefix(int n)
+    {
+        var values = new int[n + 1];
+        for (int k = 1; k < values.Length; k++)
+            values[k] = values[k - 1] + 1;
+        return values;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool PreviousCell(int n)
+    {
+        Prove.Assume(0 <= n && n <= 100000);
+        int[] a = Prefix(n);
+        return a[0] == 0 && Contract.ForAll(1, a.Length, i => a[i] == a[i - 1] + 1);
+    }
+}
+
+static class RollingBuffer
+{
+    // Column zero stays clear. Every other column toggles the bits
+    // set in the round number, reusing the same temporary buffer.
+    static int Last(int rounds, int width)
+    {
+        var cells = new int[width];
+        for (int r = 1; r < rounds; r++)
+            for (int column = 1; column < width; column++)
+                cells[column] ^= r;
+        return cells[width - 1];
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool ToggleRounds(int rounds, int width, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(1 <= rounds && rounds <= 100 && 1 <= width && width <= 8);
+        Prove.Assume(table.Length == 8 * (rounds - 1) + width);
+        Prove.Assume(Contract.ForAll(0, table.Length, k =>
+            k < 8 || (k & 7) == 0 ? table[k] == 0 : table[k] == (table[k - 8] ^ (k >> 3))));
+        return Last(rounds, width) == table[table.Length - 1];
+    }
+
+    [ProveFails("returns false")]
+    static bool MissingToggle(int rounds, int width, int[] table)
+    {
+        Prove.Assume(table != null);
+        Prove.Assume(rounds == 2 && width == 2 && table.Length == 8 * (rounds - 1) + width);
+        Prove.Assume(Contract.ForAll(0, table.Length, k => table[k] == 0));
+        return Last(rounds, width) == table[table.Length - 1];
+    }
+}
+
+static class BoundarySearch
+{
+    static int Cut(int[] values, int limit)
+    {
+        int lo = 0, hi = values.Length;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (values[mid] <= limit) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    static int[] Cuts(int[] values, int[] limits)
+    {
+        var result = new int[limits.Length];
+        for (int i = 0; i < limits.Length; i++)
+            result[i] = Cut(values, limits[i]);
+        return result;
+    }
+
+    // No ordering assumption. Only the two immediate neighbors are known.
+    [Prove, NoThrow, NoOverflow]
+    static bool NeighboringValues(int[] values, int[] limits, int j)
+    {
+        Prove.Assume(values != null && limits != null);
+        Prove.Assume(0 <= j && j < limits.Length);
+        int cut = Cuts(values, limits)[j];
+        return 0 <= cut && cut <= values.Length &&
+            (cut == 0 || values[cut - 1] <= limits[j]) &&
+            (cut == values.Length || values[cut] > limits[j]);
+    }
+
+    [ProveFails("returns false")]
+    static bool MisplacedEquality(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 1 && values[0] == 0);
+        return Cut(values, 0) == 0;
+    }
+}
+
+static class UndoLog
+{
+    // A negative entry cancels the last recorded value.
+    static int[] Record(int[] events)
+    {
+        var log = new int[events.Length];
+        int count = 0;
+        for (int i = 0; i < events.Length; i++)
+        {
+            if (events[i] < 0) count--;
+            else log[count++] = events[i];
+        }
+        return log;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RetainedEntry(int[] events, int[] sizes, int p)
+    {
+        Prove.Assume(events != null && sizes != null && events != sizes);
+        Prove.Assume(events.Length < 100000 && sizes.Length == events.Length + 1 && sizes[0] == 0);
+        Prove.Assume(0 <= p && p < events.Length);
+        Prove.Assume(Contract.ForAll(0, sizes.Length, j => 0 <= sizes[j] && sizes[j] <= j));
+        Prove.Assume(Contract.ForAll(0, events.Length, j =>
+            sizes[j + 1] == sizes[j] + (events[j] < 0 ? -1 : 1)));
+        int[] result = Record(events);
+        return Contract.Exists(p + 1, sizes.Length, j => sizes[j] <= sizes[p]) ||
+            result[sizes[p]] == events[p];
+    }
+
+    [ProveFails("returns false")]
+    static bool ReusedSlot()
+    {
+        return Record(new[] { 7, -1, 9 })[0] == 7;
+    }
+}
+
+static class VolumeDiscount
+{
+    // Find the smallest per-item discount that meets a spending limit,
+    // returning the cap if no discount is sufficient.
+    static int Discount(int[] prices, int limit)
+    {
+        int lo = 0, hi = 8;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            long total = 0;
+            for (int i = 0; i < prices.Length; i++)
+                total += prices[i] - mid;
+            if (total <= limit) hi = mid;
+            else lo = mid + 1;
+        }
+        return lo;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool MinimumDiscount(int[] prices, int limit, int candidate, long[] costs)
+    {
+        Prove.Assume(prices != null && costs != null && prices.Length <= 10000);
+        Prove.Assume(0 <= candidate && candidate <= 8 && limit >= 0);
+        Prove.Assume(Contract.ForAll(0, prices.Length, i => prices[i] >= 8));
+        Prove.Assume(costs.Length == prices.Length + 1 && costs[0] == 0);
+        Prove.Assume(Contract.ForAll(0, costs.Length, i => 0 <= costs[i] && costs[i] <= 21474836470000L));
+        Prove.Assume(Contract.ForAll(0, prices.Length, i =>
+            costs[i + 1] == costs[i] + (prices[i] - candidate)));
+        int discount = Discount(prices, limit);
+        return 0 <= discount && discount <= 8 &&
+            (discount <= candidate) == (candidate == 8 || costs[prices.Length] <= limit);
+    }
+
+    [ProveFails("returns false")]
+    static bool RejectExactSpend()
+    {
+        return Discount(new[] { 12, 16 }, 22) > 3;
+    }
+}
+
+static class PriceDrops
+{
+    static int Delay(int[] prices, int start)
+    {
+        int next = start + 1;
+        while (next < prices.Length && prices[next] >= prices[start])
+            next++;
+        return next == prices.Length ? 0 : next - start;
+    }
+
+    static int[] Delays(int[] prices)
+    {
+        var result = new int[prices.Length];
+        for (int i = prices.Length - 1; i >= 0; i--)
+            result[i] = Delay(prices, i);
+        return result;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstLowerPrice(int[] prices, int i, int j)
+    {
+        Prove.Assume(prices != null && 0 <= i && i < prices.Length && 0 <= j && j < prices.Length);
+        int d = Delays(prices)[i];
+        return 0 <= d && d < prices.Length - i &&
+            (d == 0 || prices[i + d] < prices[i]) &&
+            (j <= i || d != 0 && i + d <= j || prices[j] >= prices[i]);
+    }
+
+    [ProveFails("returns false")]
+    static bool EqualPriceIsLower()
+    {
+        return Delays(new[] { 5, 5 })[0] == 1;
+    }
+}
+
+static class RecentLows
+{
+    // Keep prices that have no strictly cheaper day after them.
+    static int[] Candidates(int[] prices)
+    {
+        var buffer = new int[prices.Length];
+        int count = 0;
+        for (int i = 0; i < prices.Length; i++)
+        {
+            int price = prices[i];
+            while (count > 0 && buffer[count - 1] > price)
+                count--;
+            buffer[count++] = price;
+        }
+        return buffer.AsSpan(0, count).ToArray();
+    }
+
+    [Prove, SeparateInputs, NoThrow, NoOverflow]
+    static bool RetainEqualPrices(int[] prices, int[] rows, int[] lengths, int[] keep, int k)
+    {
+        Prove.Assume(prices != null && rows != null && lengths != null && keep != null &&
+            prices.Length <= 100 && 0 <= k && k <= prices.Length &&
+            rows.Length == 128 * prices.Length + prices.Length &&
+            lengths.Length == prices.Length + 1 && lengths[0] == 0 && keep.Length == prices.Length &&
+            Contract.ForAll(0, prices.Length, i =>
+                0 <= keep[i] && keep[i] <= lengths[i] && lengths[i] <= i && lengths[i + 1] == keep[i] + 1) &&
+            Contract.ForAll(0, prices.Length, i =>
+                keep[i] == 0 || rows[128 * i + keep[i] - 1] <= prices[i]) &&
+            Contract.ForAll(0, 128 * prices.Length, x =>
+                (x & 127) < keep[x >> 7] || (x & 127) >= lengths[x >> 7] || rows[x] > prices[x >> 7]) &&
+            Contract.ForAll(0, rows.Length, x => x < 128 || (x & 127) >= lengths[x >> 7] ||
+                rows[x] == ((x & 127) == keep[(x >> 7) - 1] ? prices[(x >> 7) - 1] : rows[x - 128])));
+        var result = Candidates(prices);
+        return result.Length == lengths[prices.Length] &&
+            (k >= result.Length || result[k] == rows[128 * prices.Length + k]);
     }
 }

@@ -28,4 +28,11 @@ for (int n = 1; n <= 160; ++n)
         if (solution.LowestCommonAncestor(root, p, q) != expected) throw new Exception();
     }
 }
+// The chosen subtree and its sibling have identical values.
+var first = new TreeNode(7);
+var second = new TreeNode(7);
+var common = new TreeNode(7, first, second);
+var top = new TreeNode(7, new TreeNode(7), common);
+if (solution.LowestCommonAncestor(top, first, second) != common ||
+    solution.LowestCommonAncestor(top, first, common) != common) throw new Exception();
 Console.WriteLine("Lowest Common Ancestor of a Binary Tree passed.");

@@ -1,7 +1,6 @@
-# Prove prefix set and grid algorithms
+# Prove prefix set, grid and graph algorithms
 
-This page covers two well-known data structure problems, each with its own
-ready-made check:
+Choose a property to check in an optimized build.
 
 - **[Prefix sets](#prefix-sets).** You store words in a tree of characters,
   called a trie. Does it find exactly the words you inserted, and every prefix of
@@ -9,12 +8,18 @@ ready-made check:
 - **[Connected components](#counting-connected-components).** You count the
   islands in a grid of `'0'` and `'1'` cells. Does your search count each island
   exactly once?
+- **[Graphs](#searching-a-graph).** Does a search find everyone reachable from
+  one vertex or count every connected component?
+- **[Tree edges](#counting-edges-in-a-rooted-tree).** Which edges point
+  away from the root?
+- **[Grid distances](#shortest-distances-on-a-grid).** How far is each target
+  from its nearest starting point?
 
-In both cases your implementation stays as it is. The spec is a separate C#
-method that uses markers, which are calls that only the prover understands. Copy
-the matching [C# annotations](../../annotations/Prove.cs) into the build you
-check, and use an optimized build. The markers throw if they run, so don't call
-the specs yourself.
+Write the spec in a separate method. Its markers are calls that only the
+prover understands. Copy the [C# annotations](../../annotations/Prove.cs)
+into the proof build. The graph and distance examples also work with the
+[F# annotations](../../annotations/Prove.fs). The markers throw if they
+run, so don't call the specs yourself.
 
 The specs below carry two more attributes. `[NoThrow]` checks that no
 [exception can escape](exceptions.md#checking-for-exceptions), and `[NoOverflow]`
@@ -306,3 +311,131 @@ neighbours, progress and the counter arithmetic.
   step of the induction fails, the message starts with `grid induction`.
 - **Failed.** A wrong return value can fail the spec even when the traversal
   itself is correct, for example `CountRegions(grid) + 1`.
+
+## Searching a graph
+
+Suppose you start in room 0. Room 0 has keys to rooms 1 and 2. Room 1
+has another key to room 2, and room 2 has a key back to room 0. Room 3
+has a key to room 0. Can you get into all four rooms?
+
+| Room | Keys inside |
+| --- | --- |
+| 0 | 1, 2 |
+| 1 | 2 |
+| 2 | 0 |
+| 3 | 0 |
+
+You can only reach rooms 0, 1 and 2. The key inside room 3 works in
+the wrong direction to get you there. The [F# spec](../../examples/algorithms/KeysAndRooms/Proof.fs)
+compares the solution's answer with
+`Prove.ReachableFrom(graph, 0).Count = graph.Count`. The starting room
+counts even when it has no keys. You can also compare a method that returns
+an integer with the size of the reachable set, as in
+[AudienceSize](../../tests/csharp/GraphQueries.cs).
+
+The verifier checks that the stack starts with room 0 marked, then checks
+the loop on an arbitrary key. A first visit must mark the destination,
+schedule it exactly once and change the counter by one. A second key
+must leave the counter and stack alone. Each scheduled room is reachable
+because its key came from a reachable room. When the stack empties, every
+marked room has had its keys inspected. If any reachable room were missing,
+the first missing room on a path would have a key in a room already
+inspected. That step would have marked it.
+
+For **undirected** connections, a search from a new starting vertex
+covers one whole connected component. Take a matrix that connects cities
+0 and 1 to each other and leaves city 2 isolated. Starting at city 0 marks
+both 0 and 1. The outer loop skips city 1 and starts a second search at
+city 2. The [C# spec](../../examples/algorithms/Provinces/Proof.cs)
+compares the returned count with `Prove.ComponentCount(graph)`. Symmetry
+matters here because a connection must work in both directions.
+
+The [supported graph inputs and loops](../reference/arrays-and-spans.md#graph-traversals)
+describe the assumptions and what happens when a check cannot establish
+the result.
+
+## Counting edges in a rooted tree
+
+Consider three roads, `0 → 2`, `1 → 2` and `2 → 3`. Ignore the arrows
+for a moment. Starting at 0 gives each other city exactly one parent,
+the next city on its path to 0.
+
+| Road | Parent of the destination | Points away from 0? |
+| --- | --- | --- |
+| 0 → 2 | 0 | Yes |
+| 1 → 2 | 0 | No |
+| 2 → 3 | 2 | Yes |
+
+The two outward roads must change direction. Removing either one would
+cut off a whole subtree. Reversing both lets every city follow its
+parents to 0.
+
+The [C# spec](../../examples/algorithms/ReorderRoutes/Proof.cs) and
+[F# spec](../../examples/algorithms/ReorderRoutes/Proof.fs) get the
+parent array from the input. For this example it is `[-1, 2, 0, 2]`.
+The root has no parent, so its entry is −1.
+
+```csharp
+static int Outward(int[][] roads, int[] parent) =>
+    System.Linq.Enumerable.Count(roads, road => parent[road[1]] == road[0]);
+
+[Prove, NoThrow, NoOverflow]
+static bool CountOutwardEdges(int n, int[][] roads)
+{
+    Prove.Assume(Prove.IsTree(n, roads, 50000));
+    return new Solution().MinReorder(n, roads) == Outward(roads, Prove.TreeParents(n, roads, 0));
+}
+```
+
+The verifier checks that the implementation builds one list per city and
+adds each road at both ends. It tracks which endpoint each entry records.
+For a child, the loop must push the child with its actual parent and count
+the road exactly when the predicate holds. For the parent, the loop must
+leave the count and the stack unchanged. A tree has only one path from
+the root to each vertex, so each child is scheduled exactly once.
+
+Swapping the indices in the predicate counts roads pointing **toward**
+the root. The [inward example](../../tests/node-traversal/EdgeLists.cs)
+stores the destination in each list and checks this other direction.
+See the [supported edge lists](../reference/arrays-and-spans.md#tree-edge-lists).
+
+## Shortest distances on a grid
+
+Imagine a row of five cells. A signal starts at both ends and moves one
+cell per minute. How long does it take to reach the three relays?
+
+| Position | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| Role | Source | Relay | Relay | Relay | Source |
+| Distance from the nearer source | 0 | 1 | 2 | 1 | 0 |
+
+`Prove.Distances(sources, passable, targets, Adjacency.Orthogonal)`
+gives one distance per target. Each step enters a passable cell by crossing
+a shared side. The sources start at zero. Here the passable cells and
+the targets are both the relays, so the result is `[1, 2, 1]`.
+The last relay receives the signal after **two minutes**.
+
+For [Rotting Oranges](../../examples/algorithms/RottingOranges/Proof.fs),
+the sources are initially rotten cells and the targets are initially
+fresh cells. An unreachable target has distance −1. The spec checks
+for that value before taking the maximum. With no fresh cells, the
+answer is zero. The [relay test](../../tests/csharp/GridDistances.cs)
+uses different cell labels and tries the horizontal moves first.
+
+For [Nearest Exit](../../examples/algorithms/NearestExit/Proof.cs),
+the source is a single position, every open cell is passable and
+the targets are all boundary positions. The spec keeps distances
+greater than zero. This removes unreachable positions and the
+entrance itself if it lies on the boundary. The smallest remaining
+distance wins. With no qualifying positions, the answer is −1.
+
+Both searches use a first-in, first-out queue. When the front is at
+distance 3, all other pending positions are at distance 3 or 4. A new
+neighbour gets distance 4. Any route that could have reached it in
+three moves or fewer would have passed through a position at distance
+2 or less, whose neighbours have already been checked. This is why
+the first visit gives the shortest distance.
+
+The verifier checks the compiled queue operations, the four moves
+and the code that marks a cell on its first visit. The spec lives
+outside the solution. See the [input and loop requirements](../reference/arrays-and-spans.md#grid-distances).

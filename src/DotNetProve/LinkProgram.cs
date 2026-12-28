@@ -48,12 +48,13 @@ sealed partial class Proof
             public Cond ProbeFlipped = Cond.False;
             public Dictionary<int, Val> Slots = [];
             public List<Val> Stack = [];
+            public ImmutableStack<Val> Pending = ImmutableStack<Val>.Empty;
             public Val? Result;
             public int ReturnedAt, PausedAt;
             public bool Written;
             public Path Copy(Cond path) => new(path, Heap)
             {
-                Slots = new(Slots), Stack = new(Stack), Written = Written, Frame = Frame, Cut = Cut,
+                Slots = new(Slots), Stack = new(Stack), Pending = Pending, Written = Written, Frame = Frame, Cut = Cut,
                 Right = Right, Children = Children, View = View, OtherView = OtherView,
                 ReverseSlots = ReverseSlots, ProbeFlipped = ProbeFlipped,
                 Keys = Keys, Extreme = Extreme
@@ -78,7 +79,7 @@ sealed partial class Proof
         int sampleCalls;
 
         const int Second = -2;
-        bool paired, booleanQuery, treeQuery;
+        bool paired, booleanQuery, treeQuery, intervalQuery;
         int? ArgumentSlot(int index) => (index - (instance ? 1 : 0)) switch
         {
             0 => Input, 1 when paired || treeQuery => Second, 2 when treeQuery || childEdit is ChildEdit.Insert or ChildEdit.Replace or ChildEdit.Move => Third,
@@ -123,7 +124,7 @@ sealed partial class Proof
             }
             // Counted walks execute every iteration from the real entry.
             else if (!exact && (header >= 0 && !countedWalk || recursive || rightLink != null || booleanQuery))
-                why = "node induction: " + why;
+                why = (intervalQuery ? "interval induction: " : "node induction: ") + why;
             proof.Oblige(new State { Path = path, Stack = [] }, holds, why, method, code[at].Pc);
         }
 

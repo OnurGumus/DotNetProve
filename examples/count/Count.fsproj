@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Proof'">
+    <OutputType>Library</OutputType>
+    <Optimize>true</Optimize>
+    <DebugType>portable</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Solution.fs" />
+    <Compile Include="Program.fs" Condition="'$(Configuration)' != 'Proof'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Configuration)' == 'Proof'">
+    <Compile Include="../../annotations/Prove.fs" />
+    <Compile Include="Proof.fs" />
+  </ItemGroup>
+</Project>

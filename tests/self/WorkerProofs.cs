@@ -193,7 +193,7 @@ static partial class CallerProofs
         if (type is "Void" or task) return !copy && !result;
         if (!copy) return false;
         if (type == "Microsoft.FSharp.Core.Unit") return result == async;
-        return result == (type is "Boolean" or "Int32" || !async && type == "Int64");
+        return result == (type is "Boolean" or "Int32" || !async && type is "Int64" or "IntPtr");
     }
 
     // After suspension or completion neither builder action can run

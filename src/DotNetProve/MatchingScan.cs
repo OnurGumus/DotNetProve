@@ -54,7 +54,7 @@ sealed partial class Proof
         var arbitrary = _s.Fresh($"matchKey{_matchingKeys++}", 32);
         Val Generate(LoopFacts facts) => MatchingFacts(facts, probe, result.Local, arbitrary);
         return new() { [loop.Cut] = InferReadOnly(loop, new(Generate,
-            Applicable: Applicable, DictionaryDestination: map.Local)) };
+            Applicable: Applicable, CollectionDestinations: [new(map.Local, true)])) };
     }
 
     int _matchingKeys;

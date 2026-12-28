@@ -45,6 +45,9 @@ sealed partial class Proof
     {
         if (a == b || c.K == true) return a;
         if (c.K == false) return b;
+        if (_ordinalTrial && _sliceRows.TryGetValue(a, out var first) && _sliceRows.TryGetValue(b, out var second))
+            return JoinSampleRows(c, first, second);
+        if (_queues.ContainsKey(a) || _queues.ContainsKey(b)) return JoinQueues(c, a, b);
         Val x = TableCount(a), y = TableCount(b);
         int width = Math.Max(x.Width, y.Width);
         Val count = _s.Ite(c, _s.Resize(x, width, false), _s.Resize(y, width, false));

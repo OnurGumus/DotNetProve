@@ -3,7 +3,7 @@
 A recursive function calls itself. How can you check that it's right for every
 input, when each input leads to a different number of calls? This page shows how
 to prove a recursive C# or F# function, how to show that it always stops, and
-what F# lists let you leave out.
+when the prover can infer a measure from a string or an F# list.
 
 ## Start with a sum
 
@@ -87,7 +87,7 @@ calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0
 ```
 
 When a recursive function has a contract, the prover needs a measure.
-It can infer one for [a saved counter](#a-saved-counter) or
+It can infer one for [a string](#string-induction), [a saved counter](#a-saved-counter) or
 [an F# list](#f-list-induction). Otherwise, omitting `Prove.Decreases`
 produces this failure even if the function stops.
 
@@ -114,6 +114,99 @@ Look for the number that brings the function closer to its base case.
 
 Each measure is a single signed 64-bit integer. The last row combines two
 arguments into one number by adding them.
+
+### String induction
+
+Suppose a function returns the last UTF-16 code unit of any nonempty
+string. For a one-character string, read the first character. Otherwise,
+discard the first character and ask the same question about the rest.
+
+```csharp no-check reason="Excerpt from tests/csharp/Recursion.cs"
+[NoThrow, NoOverflow]
+public static char LastUnit(string text)
+{
+    Contract.Requires(text.Length > 0);
+    Contract.Ensures(Contract.Result<char>() == text[text.Length - 1]);
+    return text.Length == 1 ? text[0] : LastUnit(text.Substring(1));
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt from tests/fsharp/Recursion.fs"
+[<NoThrow; NoOverflow>]
+let rec lastUnit (text: string) : char =
+    Contract.Requires(text.Length > 0)
+    Contract.Ensures(Contract.Result<char>() = text[text.Length - 1])
+    if text.Length = 1 then text[0] else lastUnit (text.Remove(0, 1))
+```
+
+For `"cat"`, the recursive call sees `"at"`. Its last position, 1, reads
+position 2 of the original input. The verifier checks this index relation
+for every allowed length. It also checks that the recursive argument
+is nonempty and strictly shorter. Changing `Remove(0, 1)` to `Remove(0, 0)`
+fails the decrease check. Removing the last character instead makes
+progress but breaks the postcondition on inputs such as `"ab"`.
+
+This inference applies to a contracted method with one string parameter.
+The string must be non-null when a recursive call uses its length. Other
+scalar parameters may change. An explicit `Prove.Decreases` takes priority,
+and F# list inputs and method-level write frames keep their existing
+rules. For multiple strings, choose an explicit measure.
+
+See [range removal](../reference/text-and-numbers.md#removing-a-range)
+and the [Senate exchange proof](../leetcode/proof-steps.md#dota2-senate)
+for a recursive step that removes a character in the middle.
+
+### Reusing a recursive result
+
+Suppose you want to show that replacing each character leaves the parity
+of a string's length unchanged. Start with a function that flips one bit
+for each character removed. Then state the relationship between two calls
+as a postcondition.
+
+```csharp no-check reason="Excerpt from tests/determinism/Specs.cs"
+[Deterministic, NoThrow]
+static bool Odd(string text)
+{
+    Contract.Requires(text.Length <= 10000);
+    return text.Length != 0 && !Odd(text.Substring(1));
+}
+
+[Prove, NoThrow]
+static void SameParity(string a, string b)
+{
+    Prove.Decreases(a.Length);
+    Contract.Requires(a.Length == b.Length && a.Length <= 10000);
+    Contract.Ensures(Odd(a) == Odd(b));
+    if (a.Length > 0) SameParity(a.Substring(1), b.Substring(1));
+}
+```
+
+For `"cat"` and `"dog"`, the recursive call proves that `Odd("at")`
+equals `Odd("og")`. The verifier reads one step of each original call.
+Both flip their suffix's result, so they agree. If both strings are
+empty, both return false. A caller can now use `SameParity(a, b)` and
+`SameParity(b, c)` to show that `Odd(a) == Odd(c)`. The two occurrences
+of `Odd(b)` describe the same answer. See [the C# caller](../../tests/determinism/Specs.cs)
+and [an F# example counting marks](../../tests/determinism-fsharp/Specs.fs).
+
+A query can also run a loop. In the [Senate proof](../leetcode/proof-steps.md#dota2-senate),
+`QueueWinner` runs the public method and `RadiantWins` recurses on the
+remaining seats. The proof evaluates `QueueWinner(next)` before calling
+`Agreement(next)`. The recursive postcondition then refers to that same
+answer. This connects the queue execution to the shorter game.
+
+This works for contracted static queries with one string argument and a
+Boolean or 32-bit signed integer result, marked `Deterministic` and
+`NoThrow`. Use the implicit string length measure on the query. The proof
+comparing two strings can have its own explicit measure. The verifier
+checks the preconditions and the decrease before relying on the recursive
+result, and checks [determinism](side-effects.md#checking-determinism)
+separately. A skipped comparison leaves any caller relying on equal
+results unresolved. If a potential counterexample depends on an unknown
+recursive answer, the verifier tries to find one that avoids that call.
+An inconclusive result leaves the claim open.
 
 ### A saved counter
 
@@ -295,6 +388,10 @@ it has any of these:
 
 - a local or argument whose address is taken
 - a loop with `Prove.Invariant` or `Prove.Decreases` annotations
-- a switch
-- a local that is carried across basic blocks. A basic block is a run of
-  compiled instructions with no jumps into or out of the middle.
+- a switch, an exception handler or a backward jump to an interior instruction
+- a local that some path reads before assigning it in this invocation
+
+A local can cross a branch. For example, [`countUnits`](../../tests/fsharp/Induction.fs)
+binds `tail` before testing whether it is empty. Both the test and the recursive
+call use that local. Every path to either read passes through the assignment,
+so neither can pick up a value from the previous call.

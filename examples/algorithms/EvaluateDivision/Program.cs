@@ -17,4 +17,30 @@ for (int round = 0; round < 60; round++)
             throw new Exception($"Wrong ratio for {i}, {j}");
     }
 }
+
+// Exercise every legal exponent, including the subnormal range. One edge
+// must agree exactly with the original value and hardware division.
+var solver = new Solution();
+for (int exponent = -1074; exponent <= 4; ++exponent)
+{
+    double value = Math.ScaleB(1.25, exponent);
+    double[] pair = solver.CalcEquation([["a", "b"]], [value], [["a", "b"], ["b", "a"]]);
+    if (!pair.SequenceEqual(new[] { value, 1.0 / value }))
+        throw new Exception($"One-hop rounding at exponent {exponent}");
+}
+
+// A reciprocal can overflow, and a product can underflow, before cancellation.
+double tiny = double.Epsilon;
+double[] cancel = solver.CalcEquation([["x", "a"], ["x", "b"]], [tiny, tiny], [["a", "b"]]);
+if (cancel[0] != 1.0) throw new Exception("Intermediate reciprocal overflow");
+IList<string>[] path = [["a", "b"], ["b", "c"], ["d", "c"], ["e", "d"]];
+double[] answers = solver.CalcEquation(path, [tiny, tiny, tiny, tiny],
+    [["a", "e"], ["e", "a"], ["b", "d"], ["c", "a"], ["a", "c"]]);
+if (!answers.SequenceEqual(new[] { 1.0, 1.0, 1.0, double.PositiveInfinity, 0.0 }))
+    throw new Exception("Cancellation or final range limit");
+
+// Exactly halfway between adjacent values, select the even significand.
+IList<string>[] halves = [["a", "x"], ["a", "y"], ["a", "z"]];
+double[] rounded = solver.CalcEquation(halves, [2, tiny, 3 * tiny], [["x", "y"], ["x", "z"]]);
+if (!rounded.SequenceEqual(new[] { 0.0, 2 * tiny })) throw new Exception("Halfway rounding");
 Console.WriteLine("Evaluate Division passed.");

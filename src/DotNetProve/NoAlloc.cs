@@ -36,7 +36,8 @@ sealed partial class Proof
         }
         // Constructors modelled even when their assembly wasn't supplied.
         return IsDelegateCtor(ctor.Key) || TupleConstructor(ctor) || Short(ctor.Key) is CellType + "::.ctor" or "System.Collections.Generic.List`1::.ctor"
-            or MapType + "::.ctor" or SetType + "::.ctor" or DictionaryType + "::.ctor" or HashSetType + "::.ctor";
+            or MapType + "::.ctor" or SetType + "::.ctor" or DictionaryType + "::.ctor" or HashSetType + "::.ctor" or PriorityQueueType + "::.ctor"
+            or QueueType + "::.ctor" or StackType + "::.ctor";
     }
 
     static bool IsNativeAlloc(Callee callee)

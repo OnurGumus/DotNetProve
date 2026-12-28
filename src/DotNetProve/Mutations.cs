@@ -308,7 +308,7 @@ sealed partial class Proof
             // from the entry state in a fresh trial. A successful prefix can
             // never establish that a clause is dispensable.
             if (loopPrefixSites != null) return new("loop prefix only", failure) { Opaque = [.. assumed] };
-            if (omit != null && !proof._nestedLoops && failure == null && proof.Found.Count != 0)
+            if (omit != null && !proof.HasNestedLoops && failure == null && proof.Found.Count != 0)
             {
                 var sites = proof.Found.Where(f => f.Answer == "sat" && f.UnderInvariant)
                     .Select(f => (f.At, f.Pc, f.Failure)).ToHashSet();

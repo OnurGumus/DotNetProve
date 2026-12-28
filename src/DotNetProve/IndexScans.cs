@@ -90,7 +90,7 @@ sealed partial class Proof
             {
                 // Without a hit path, check that only the dictionary is written.
                 Inferred = new(facts => ScanFacts(scan, facts), Applicable: st => CanInfer(scan, st),
-                    DictionaryDestination: scan.Probe ? null : d)
+                    CollectionDestinations: scan.Probe ? null : [new(d, true)])
             };
             if (code.Any(x => (x.Pc < loop.Header || x.Pc >= loop.Exit) &&
                 ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))) continue;

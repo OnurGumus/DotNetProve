@@ -1,6 +1,10 @@
 /// <summary>LeetCode 547. Start one traversal for each city still outside all earlier components.</summary>
 public class Solution
 {
+    /// <summary>An unmarked seed represents one new component.</summary>
+    internal static int CountSeed(int groups, bool marked) =>
+        groups + (marked ? 0 : 1);
+
     /// <summary>Only an edge to an unseen city extends the current province.</summary>
     internal static bool Expand(int edge, bool visited) => edge == 1 && !visited;
 
@@ -12,8 +16,8 @@ public class Solution
         var work = new Stack<int>();
         for (int start = 0; start < n; start++)
         {
+            groups = CountSeed(groups, seen[start]);
             if (seen[start]) continue;
-            groups++;
             seen[start] = true;
             work.Push(start);
             while (work.TryPop(out int city))

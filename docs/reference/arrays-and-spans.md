@@ -273,6 +273,13 @@ the assembly and copy them into a fresh array with
 `RuntimeHelpers.InitializeArray`. The prover follows that copy for fixed-width
 integers, `bool`, `char`, `float` and `double`.
 
+For [constant spans](../../tests/framework-values/FrameworkValues.cs), the
+prover recognizes the compiler's byte and UTF-8 data constructors and
+`RuntimeHelpers.CreateSpan` for integral tables. The terminating zero of a
+`u8` literal lies outside the span. When a module also uses
+`Unsafe.AsRef` or `MemoryMarshal.GetReference`, the verifier conservatively
+skips these data fields and copies that could share their storage.
+
 Each array has its own storage, even when two literals use the same stored data.
 Assigning to an element later replaces the copied value.
 
@@ -458,6 +465,227 @@ When induction fails, the prover can run both methods from entry on
 squares of side one and two to confirm a false return or a bad index.
 Those small examples can only refute a claim. An inconclusive induction
 leaves the proof open.
+
+## Tracking an occurrence through sorting
+
+Use `Prove.SortedIndex(values, i)` to find the zero-based position of one
+occurrence in ascending signed integer order. The array must be non-null
+and `0 <= i && i < values.Length`. Equal values take consecutive positions
+in original index order. For example, consider priorities [7, −1, 7].
+
+| Original index | Priority | Sorted index |
+| --- | --- | --- |
+| 0 | 7 | 1 |
+| 1 | −1 | 0 |
+| 2 | 7 | 2 |
+
+The position counts smaller values plus equal values at earlier indices.
+This gives every occurrence a different slot. The tie rule names copies
+of the same integer and requires no stability guarantee from the sort.
+
+In a separate spec, save `values[i]` and `Prove.SortedIndex(values, i)`
+before calling code that might change the input. If the result is an
+ascending permutation, the saved position must contain the saved value.
+For a result that counts a matching suffix, check the count bounds and
+that `position >= values.Length - count` agrees with the predicate on
+the saved value. Use an arbitrary valid index to cover every occurrence.
+See [priority slots](../../tests/csharp/SortedArrays.cs) and
+[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+
+The model supports whole `int[]` arrays, C# `(int[])values.Clone()` and
+`Array.Sort(values)`, and F# `Array.sort values`. The C# sort changes
+the array seen by every alias. Cloning first or using the F# function
+keeps the input order. The verifier assumes the framework operations
+succeed and implement their copying and ascending permutation contracts.
+Custom comparers and sorting inside quantified predicates are unsupported.
+The marker is for proofs only and throws at runtime.
+
+For fixed lengths up to eight, the verifier computes each rank from
+pairwise comparisons. For general lengths it relates observed indices
+and sorted reads to the same input snapshot. If these facts are too weak,
+the proof stays unresolved. An abstract assignment alone cannot establish
+a counterexample.
+
+### Sorting parallel arrays
+
+When two columns describe the same rows, `Array.Sort(keys, items)` applies
+one permutation to both. For example, sorting deadlines with job IDs keeps
+each ID with its deadline. Equal keys can appear in either order. Reversing
+both arrays with `Array.Reverse` preserves the pairs in descending key order.
+Reversing just one column can break the pairing.
+
+The model assumes the framework contracts for these operations on whole
+`int[]` arrays. Paired sorting requires distinct, non-null arrays of equal
+length. Sorting separate copies also works when the original inputs alias.
+The prover tracks reads through the permutation and checks that distinct
+sorted positions refer to distinct original rows. See
+[PairedJobs](../../tests/csharp/SortedArrays.cs).
+
+## Scoring fixed-size subsets
+
+Use `Prove.MaxOverSubsets(length, count, score)` in a separate spec to
+ask for the largest `long` score among all choices of exactly `count`
+distinct indices in `[0, length)`. Require `1 <= count <= length`.
+Pass a read-only scoring function. Within it, `Prove.Sum(values, chosen)`
+returns a `long` and `Prove.Min(bonuses, chosen)` returns an `int`. Both
+arrays must have the specified length. These markers throw at runtime.
+
+For example, choose two jobs with fees `[9, 7, 7]` and bonuses `[-2, 5, 3]`.
+The score is the sum of the fees plus the smaller bonus. Choosing the
+last two jobs gives 7 + 7 + 3 = 17. Either pair containing the first job
+scores 14. Adding the best fee sum to the best minimum bonus would give
+19, which no single pair earns. See the checks in
+[C#](../../tests/csharp/SortedArrays.cs) and [F#](../../tests/fsharp/PriorityLoops.fs).
+
+For constant lengths up to five and a constant count, the prover evaluates
+every choice. For symbolic sizes it bounds an arbitrary choice and compares
+it with a feasible candidate, such as the largest entries in one column.
+A paired descending scan can supply a prefix containing that candidate.
+The solver may leave a score unresolved if these bounds are insufficient.
+See [Maximum Subsequence Score](../leetcode/proof-steps.md#maximum-subsequence-score).
+
+## Interval packing and covering
+
+Suppose two jobs run from 1 to 2 and from 2 to 3. Can you accept both?
+If one job can start when the other finishes, yes. If both jobs need the
+machine at time 2, only one fits. The two cases also differ in how many
+inspection times you need to see every job running.
+
+| Bounds | Is the start included? | Jobs that fit | Inspection times |
+| --- | --- | --- | --- |
+| `IntervalBounds.OpenClosed` | No | Both | 2 and 3 |
+| `IntervalBounds.Closed` | Yes | One | 2 |
+
+Use a separate C# or F# Boolean spec with one `int[][]` input. Start with
+`Prove.Assume(Prove.Intervals(jobs, 5000))` if the input contains 1 to
+5,000 non-null pairs with `start < end`. Choose a constant limit that
+covers the real input domain. Coordinates can be any signed 32-bit values.
+Repeated rows and equal finish times are allowed.
+
+Return `Prove.PackingAndCover(jobs, IntervalBounds.OpenClosed, Reserve(jobs))`.
+This checks two facts about the returned number k.
+
+1. You can choose k pairwise disjoint jobs.
+2. You can choose k points so every job contains at least one of them.
+
+A point can hit at most one member of any disjoint selection. The two
+facts together show that k is both the largest selection and the smallest
+number of points. If the method returns the number rejected, use
+`jobs.Length - Reserve(jobs)` as the last argument. For a method that
+returns the fewest inspection times with both endpoints included, use
+`IntervalBounds.Closed` and pass the result directly.
+
+The current verifier handles optimized methods that sort rows in place
+by their finish time, project the two columns, then call a static scan.
+It checks the C# `Array.Sort` comparison using `CompareTo` and both
+`Array.ConvertAll` selectors, or the F# `Array.sortInPlaceBy` key and
+both inlined `Array.map` loops. It assumes successful allocation and the
+framework contracts for sorting and mapping. Sorting may reorder the
+input. Every occurrence must survive in the same position in both columns.
+No particular tie order is required.
+
+The scan starts with the first finish time and a count of one. For each
+following row the verifier checks that the scan either keeps a point
+that hits the row or selects a disjoint row and adds its finish time.
+It checks progress, arithmetic and the return expression. A failed
+induction or an unsupported sort leaves the proof unresolved. The markers
+throw at runtime. See the [reservation checks](../../tests/csharp/IntervalQueries.cs)
+and the [two public methods](../leetcode/proof-steps.md#intervals).
+
+## Graph traversals
+
+Use a separate optimized C# or F# Boolean spec with one graph argument.
+Call the query on the original graph, either directly or on a fresh,
+fieldless receiver with an empty constructor. Give a positive constant
+vertex limit that covers all intended inputs.
+
+| Assumption | Input domain | Compare the query with |
+| --- | --- | --- |
+| `Prove.IsAdjacencyList(graph, limit)` | A nonempty `IList<IList<int>>` of at most `limit` rows. Each entry is a valid zero-based vertex index. | `Prove.ReachableFrom(graph, 0).Count` or its equality with `graph.Count` |
+| `Prove.IsUndirectedMatrix(graph, limit)` | A nonempty square symmetric `int[][]` with at most `limit` rows containing only zeros and ones. | `Prove.ComponentCount(graph)` |
+
+Lists and rows must be non-null, finite and stable. The list model assumes
+ordinary collection semantics. Count and valid indexing succeed, enumeration
+yields each entry in order and cleanup succeeds without side effects.
+Duplicate destinations and cycles are allowed. The matrix model interprets
+a one as an edge. A vertex with no edges forms its own component.
+
+The verifier recognizes a fresh Boolean mark array and a `Stack<int>`
+drained with `TryPop` or a positive count test followed by `Pop`.
+The list search starts at zero, enumerates the outgoing row and counts
+either reached or remaining vertices. The matrix search scans all seeds,
+counts each unmarked seed and scans every column of each popped row.
+The verifier checks marks, pushes, counter arithmetic, scalar helpers
+and the return expression. The proof assumes successful allocation
+on 32- and 64-bit targets.
+
+See the [walkthrough](../topics/prefix-sets-and-grids.md#searching-a-graph)
+and [regression tests](../../tests/csharp/GraphQueries.cs). A concrete
+failure shows the input rows. An unsupported source, loop shape or
+inconclusive induction leaves the comparison unresolved.
+
+### Tree edge lists
+
+`Prove.IsTree(n, edges, limit)` means that `1 <= n <= limit` and
+`edges` has exactly `n - 1` rows. Each row contains two distinct indices
+in `0..n-1`. Ignoring direction, these pairs form a connected tree.
+The arrays and rows are non-null. Edge order is arbitrary.
+`Prove.TreeParents(n, edges, root)` gives each vertex's parent when
+rooted at `root`, with −1 for the root itself.
+
+For a [direction count](../topics/prefix-sets-and-grids.md#counting-edges-in-a-rooted-tree),
+pass `n` and `edges` to the public query. Use the same inputs with root
+zero for the parent array. Compare the result with a separate helper
+using LINQ `Count` and either `parent[e[1]] == e[0]` or
+`parent[e[0]] == e[1]`. Choose a constant limit from 1 to 1,000,000.
+
+The query builds an array of fresh lists of integer pairs, one per
+vertex. Each edge adds an entry to each endpoint's list, storing the
+other endpoint and one of the two original indices. A stack of vertex
+and parent pairs starts at `(0, -1)`. The verifier checks the list
+enumeration, child scheduling and count updates, including scalar helpers.
+It assumes successful allocation and ordinary collection semantics at
+32 and 64 bits. Unrecognized adjacency construction or inconclusive
+induction leaves the claim open.
+
+## Grid distances
+
+Use an optimized C# or F# Boolean spec. Start with
+`Prove.Rectangular(grid, maxRows, maxColumns)` in an assumption.
+The grid and all its rows are non-null. Both dimensions are positive
+and bounded by the supplied constants. The verifier requires their
+product to be at most `int.MaxValue / 32` to allow for queue growth.
+It assumes successful allocation on 32- and 64-bit targets.
+
+`Prove.Distances(sources, passable, targets, Adjacency.Orthogonal)`
+takes three selections on the same input before mutation. It returns
+the shortest distances from any source to each target in row-major
+order, starting at zero and entering only passable positions. Each
+move crosses one shared side. Unreachable positions receive −1.
+The current verifier supports these two forms.
+
+- For a `char[][]` grid and an `int[]` coordinate, assume
+  `Prove.IsCell(grid, position, value)`. This requires exactly two
+  indices, row first, naming a valid cell with that character.
+  Use `Prove.Cell(grid, position)`, `Prove.Cells(grid, value)` and
+  `Prove.Boundary(grid)` as the three selections. Take the minimum
+  positive distance with −1 as the default.
+- For an `int[][]` grid, assume `Prove.DisjointRows(grid)`. Each row
+  must have its own storage because the search writes to the input.
+  Select the sources and passable positions with `Prove.Cells` using
+  two distinct integer constants. Use the passable positions as the
+  targets too. Return −1 if any distance is −1. Otherwise take the
+  maximum with zero as the default.
+
+Compare the public result with the saved answer. The recognized search
+uses a queue of row, column and distance triples. It marks cells at
+insertion, using a separate Boolean grid for a single starting position
+or writing the source value into a newly reached target. The latter
+form scans all starting positions before the first pop. The verifier
+checks each call to the shared neighbour function, including its captured
+arguments, the bounds checks and counter updates. See the
+[worked examples](../topics/prefix-sets-and-grids.md#shortest-distances-on-a-grid).
+An unrecognized shape or an inconclusive induction leaves the claim open.
 
 ## Binary grid traversals
 

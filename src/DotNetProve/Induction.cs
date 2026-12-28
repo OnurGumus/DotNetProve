@@ -32,16 +32,32 @@ sealed partial class Proof
     bool Recursive(MethodRef method) => method == _self || RecursivePeers?.Contains(method) == true;
     string StepName(MethodRef method) => method == _self ? "calls itself" : "recursively calls " + Short(method.Key);
 
-    // Use the same well-founded order at every call in a cycle. On a
-    // single immutable list the natural measure is its length. Multiple
-    // lists (or a filtered list without an index) need an explicit measure.
-    void ListMeasure(Frame f, Val[] args, Cond path)
+    // Always select the same parameter, independently of the call path.
+    // Keep the existing list and framed snapshot rules ahead of strings.
+    void SequenceMeasure(Frame f, Val[] args, Cond path)
     {
-        if (!f.Method.M.IsFSharp || _explicitMeasures.Contains(f.Method)) return;
+        if (_explicitMeasures.Contains(f.Method)) return;
         int i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 'l');
-        if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
-            || args[i].List is not { Keep: null } list) return;
-        Measure(_s.Resize(list.Length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))), f.Pass ?? throw new Unsupported("missing induction context"), f.Method, "list length");
+        Val length;
+        string kind;
+        if (i >= 0)
+        {
+            if (!f.Method.M.IsFSharp || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 'l')
+                || args[i].List is not { Keep: null } list) return;
+            length = list.Length;
+            kind = "list length";
+        }
+        else
+        {
+            if (_framedMethods.Contains(f.Method)) return;
+            i = Array.FindIndex(f.ArgSlots, slot => slot.Kind == 't');
+            if (i < 0 || i != Array.FindLastIndex(f.ArgSlots, slot => slot.Kind == 't')
+                || args[i].Span is not { ElemBytes: 2 } text) return;
+            length = text.Length;
+            kind = "string length";
+        }
+        Measure(_s.Resize(length, 64, true), _s.And(path, _s.Not(Smt.NullOf(args[i]))),
+            f.Pass ?? throw new Unsupported("missing induction context"), f.Method, kind);
     }
 
     // A framed operation often states its balance using a single snapshot.
@@ -61,8 +77,8 @@ sealed partial class Proof
 
     // Optimized F# updates its parameters and branches to the start.
     // Re-entering the contract there as a fresh call is valid only when
-    // locals cannot carry state into the next iteration. Require every
-    // local read to have a store in its own straight-line block.
+    // locals cannot carry state into the next iteration. A local read
+    // must follow a store on every path through this invocation.
     bool TailJump(MethodRef method, int pc)
     {
         var m = method.M;
@@ -70,19 +86,31 @@ sealed partial class Proof
         if (!m.IsFSharp || (md.Attributes & MethodAttributes.Static) == 0 || _loopMethods.Contains(method)
             || md.GetGenericParameters().Count != 0)
             return false;
-        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        if (body.ExceptionRegions.Length != 0) return false;
+        var il = body.GetILReader();
         if (AddressTaken(il).Count != 0) return false;
         var code = Instructions(new Frame { Method = method, Il = il }, annotated: false);
         if (code == null) return false;
-        var targets = code.Select(x => x.Target).ToHashSet();
-        var defined = new HashSet<int>();
+        // The entry is a fresh invocation. Other edges must go forward,
+        // so all predecessors are known when we reach a join.
+        var incoming = new Dictionary<int, ImmutableHashSet<int>>();
+        ImmutableHashSet<int>? defined = ImmutableHashSet<int>.Empty;
         foreach (var x in code)
         {
-            if (targets.Contains(x.Pc)) defined.Clear();
-            if (x.StoresLocal) defined.Add(x.Local);
+            if (incoming.Remove(x.Pc, out var from))
+                defined = defined == null ? from : defined.Intersect(from);
+            if (defined == null) continue;
             if (x.LoadsLocal && !defined.Contains(x.Local)) return false;
-            if (x.Code.IsBranch() || x.Code == ILOpCode.Ret) defined.Clear();
+            if (x.StoresLocal) defined = defined.Add(x.Local);
+            if (x.Code.IsBranch() && x.Target != 0)
+            {
+                if (x.Target <= x.Pc) return false;
+                incoming[x.Target] = incoming.TryGetValue(x.Target, out var other) ? other.Intersect(defined) : defined;
+            }
+            if (x.Code is ILOpCode.Br or ILOpCode.Br_s or ILOpCode.Ret or ILOpCode.Throw) defined = null;
         }
+        if (incoming.Count != 0) return false;
         _tailJumps.Add((method, pc));
         return true;
     }

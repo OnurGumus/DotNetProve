@@ -3,18 +3,13 @@ public class SmallestInfiniteSet
 {
     // Only 1,000 operations are allowed. At least one of the first 1,001 numbers remains.
     private readonly bool[] missing = new bool[1001];
-#if PROOF
     internal bool[] Missing => missing;
-#endif
 
     /// <summary>Slot zero represents one. False is the default state of every positive number.</summary>
     internal static int First(bool[] removed)
     {
         for (int i = 0; i < removed.Length; i++)
         {
-#if PROOF
-            Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, j => removed[j]));
-#endif
             if (!removed[i]) return i;
         }
         return removed.Length;

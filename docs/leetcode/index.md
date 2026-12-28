@@ -25,10 +25,12 @@ resulting integer counts.
 ## Explore the proofs
 
 The table below introduces 27 examples. [Proving a solution in steps](proof-steps.md)
-covers the next 27, from stacks through priority queues. Try the [binary search
+covers the other 48, including [binary search](proof-steps.md#binary-search),
+[dynamic programming](proof-steps.md#one-dimensional-dynamic-programming)
+and [monotonic stacks](proof-steps.md#monotonic-stacks). Try the [binary search
 tree lookup](proof-steps.md#search-in-a-binary-search-tree) to see how checking
 the returned reference catches a bug that a membership test would miss.
-The [study plan](study-plan.md) separates complete proofs from verified steps.
+The [study plan](study-plan.md) lists the verification method for each problem.
 
 | Problem | What you learn | Result |
 | --- | --- | --- |
@@ -85,6 +87,10 @@ comes from DotNetProve checking `Proof.cs` or `Proof.fs` against the correspondi
 compiled solution. The widths refer to the native integer size. An `int`
 remains 32 bits in both languages.
 
+The full collection commands below are strict. They stop at the first
+unresolved check. Use the [study plan](study-plan.md) to select a project
+by verdict. For example, append `Tribonacci FindPeak` to either command.
+
 ## Run the F# collection
 
 ```sh
@@ -98,7 +104,7 @@ proved verdict for every method at each width. A missing or skipped check fails 
 
 ## Run the C# collection
 
-Run the same 54 problems with the C# implementations.
+Run the same 75 problems with the C# implementations.
 
 ```sh
 python3 examples/algorithms/check.py --leetcode
@@ -113,11 +119,19 @@ walkthrough for the part of the problem they cover.
 
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
-- **Partial** means a smaller claim passed and the full problem is still open.
+- **Composed** combines machine-checked steps with a written argument for
+  the whole algorithm. For example, [Decode String](proof-steps.md#decode-string)
+  checks the digit update, buffer size and block copies. The written
+  argument explains how the stack of frames handles nested repetitions.
+  Changes to the surrounding code can invalidate this argument while the
+  named checks still pass.
+- **Exhaustive** adds a separate oracle over every legal input to the
+  machine-checked steps. See [Combination Sum III](proof-steps.md#combination-sum-iii).
+  This verifies the public output on the host runtime.
+- **Partial** means a smaller claim passed and the full argument is still open.
   See [how a partial proof became complete](prover-gaps.md#string-construction).
 - **Open** means a required check is missing, skipped, unsupported or timed out.
   A concrete counterexample instead refutes a claim. Keep the input so you can replay it.
-- **—** means there is no attempt recorded here.
 
 The [study plan](https://leetcode.com/studyplan/leetcode-75/) supplies the problems.
 These verdicts describe local DotNetProve checks. They make no claim about online judge submissions.

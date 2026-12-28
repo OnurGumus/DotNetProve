@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 
 sealed partial class Smt
 {
@@ -21,6 +22,45 @@ sealed partial class Smt
     // fact about one value can't be stated.
     public bool StateDivisionFacts = true;
 
+    readonly List<(Val Dividend, Val Divisor, Val Quotient)> _variableDivisions = [];
+
+    readonly StringBuilder _positiveDivisionFacts = new();
+
+    public bool HasVariableDivisions => _variableDivisions.Count > 0;
+
+    // Lifted predicate definitions and scalar reads must use the same
+    // function. Relax only definitions returning a signed Int32 quotient.
+    // Exact division is an interpretation of candidate, including at zero.
+    // Keep halving exact so a binary search can still shrink its interval.
+    public string AbstractDivisions(string definitions) =>
+        """
+        (declare-fun candidate ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))
+        (define-fun trialDiv ((x (_ BitVec 32)) (y (_ BitVec 32))) (_ BitVec 32)
+          (ite (= y #x00000002) (bvsdiv x #x00000002)
+            (ite (and (bvsge x #x00000000) (bvsgt y #x00000000) (bvugt (candidate x y) x))
+              x (candidate x y))))
+
+        """ + definitions.Replace("(_ BitVec 32) (bvsdiv ", "(_ BitVec 32) (trialDiv ", StringComparison.Ordinal) +
+        _positiveDivisionFacts;
+
+    // For a fixed nonnegative dividend, increasing a positive divisor
+    // can only decrease the truncated quotient. Guard both divisors,
+    // since signed division reverses this order for negative dividends.
+    void PositiveDivisions(Val x, Val by, Val result)
+    {
+        if (_variableDivisions.Count >= MaxDivisionPartners) return;
+        string zero = $"(_ bv0 {x.Width})";
+        string valid = $"(and (bvsge {x.Smt} {zero}) (bvsgt {by.Smt} {zero}))";
+        _positiveDivisionFacts.Append($"(assert (=> {valid} (and (bvsge {result.Smt} {zero}) (bvsle {result.Smt} {x.Smt}))))\n");
+        foreach (var (other, divisor, quotient) in _variableDivisions)
+        {
+            string both = $"(and {valid} (= {x.Smt} {other.Smt}) (bvsgt {divisor.Smt} {zero}))";
+            _positiveDivisionFacts.Append($"(assert (=> (and {both} (bvsle {by.Smt} {divisor.Smt})) (bvsge {result.Smt} {quotient.Smt})))\n")
+                .Append($"(assert (=> (and {both} (bvsge {by.Smt} {divisor.Smt})) (bvsle {result.Smt} {quotient.Smt})))\n");
+        }
+        _variableDivisions.Add((x, by, result));
+    }
+
     void RelateDivision(string op, Val x, Val by, Val result)
     {
         if (!StateDivisionFacts) return;
@@ -39,6 +79,8 @@ sealed partial class Smt
         bool signed = op is "bvsdiv" or "bvsrem";
         if (!signed && op is not ("bvudiv" or "bvurem")) return;
         int w = x.Width;
+        if (op == "bvsdiv" && w == 32 && by.K == null)
+            PositiveDivisions(x, by, result);
         // A power of two only moves bits. A negative divisor turns the order round.
         if (w is not (32 or 64) || x.K != null || by.K is not ulong k || k < 2 || BitOperations.IsPow2(k) ||
             signed && k >> (w - 1) != 0) return;

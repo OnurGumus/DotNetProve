@@ -295,6 +295,37 @@ A contract lives on the method it describes. `Contract.Requires` states what
 callers must supply. `Contract.Ensures` states what the method promises in return.
 DotNetProve also checks the methods with contracts in the assembly.
 
+### NuGet packages for C# and F#
+
+Starting with 0.1.26, SDK projects can reference two development packages
+independently. Use the .NET 10 SDK or newer.
+
+```xml
+<ItemGroup>
+  <PackageReference Include="DotNetProve.Annotations" Version="0.1.26" PrivateAssets="all" />
+  <PackageReference Include="DotNetProve.MSBuild" Version="0.1.26" PrivateAssets="all" />
+</ItemGroup>
+```
+
+**DotNetProve.Annotations** adds the marker source for your language. Remove
+the local copy of `Prove.cs` or `Prove.fs` before adding it. The F# file
+compiles before your own files. The package adds no runtime assembly.
+Keep `PrivateAssets="all"` so library consumers do not inherit the package.
+
+**DotNetProve.MSBuild** lets you run checks in CI with
+`dotnet build -c Release -p:Prove=true`. For every build, set
+`<Prove>true</Prove>` in the project. With the switch off the target does
+nothing. When enabled, it installs the matching tool under the intermediate
+directory on first use. Set `DotNetProveNuGetConfig` to a NuGet configuration
+file for that install. The target warns if the annotations package version
+differs. A separate SDK build under the intermediate directory sets
+`ProofBuild=true` and adds `CONTRACTS_FULL`, including for project references.
+The proof build inherits command-line properties such as `-p:MyFeature=true`
+and keeps symbols supplied with `-p:DefineConstants=...`.
+The verifier checks the selected project and reports failures as MSBuild
+errors with source locations when symbols are available. The ordinary
+assembly keeps its original compilation settings.
+
 ### Project settings
 
 Import `System.Diagnostics.Contracts` in your code, and check that your proof

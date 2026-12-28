@@ -177,6 +177,22 @@ enum ChildOrder
     Reverse = 1
 }
 
+/// <summary>Depth-first traversal in the child order declared by IsTree.</summary>
+enum TreeOrder
+{
+    /// <summary>Visit the root, then each child subtree.</summary>
+    PreOrder = 0,
+    /// <summary>Keep only nodes without children, in traversal order.</summary>
+    Leaves = 1
+}
+
+/// <summary>Whether the left endpoint is included. The right endpoint is always included.</summary>
+enum IntervalBounds
+{
+    OpenClosed = 0,
+    Closed = 1
+}
+
 /// <summary>Which pairs of cells share an edge in the connectivity graph?</summary>
 enum Adjacency
 {
@@ -253,6 +269,112 @@ static class Prove
     /// <summary>The Int32 keys visited left, root, right are strictly increasing. Empty trees qualify.</summary>
     public static bool StrictlyIncreasingInOrder<T>(T? root, string key) where T : class =>
         throw new NotSupportedException("Proof marker for in-order keys");
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    public static bool Rectangular(char[][] grid, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for Rectangular");
+
+    /// <summary>Nonempty rectangular grid within the two positive dimension limits.</summary>
+    public static bool Rectangular(int[][] grid, int maxRows, int maxColumns) =>
+        throw new NotSupportedException("Proof marker for Rectangular");
+
+    /// <summary>No two row positions refer to the same array.</summary>
+    public static bool DisjointRows(int[][] grid) =>
+        throw new NotSupportedException("Proof marker for DisjointRows");
+
+    /// <summary>An in-bounds row and column pair holding the given value.</summary>
+    public static bool IsCell(char[][] grid, int[] position, char value) =>
+        throw new NotSupportedException("Proof marker for IsCell");
+
+    /// <summary>Select one position by its row and column.</summary>
+    public static CellSet Cell(char[][] grid, int[] position) =>
+        throw new NotSupportedException("Proof marker for Cell");
+
+    /// <summary>Select all positions on the outer boundary.</summary>
+    public static CellSet Boundary(char[][] grid) =>
+        throw new NotSupportedException("Proof marker for Boundary");
+
+    /// <summary>Select every position with the given value.</summary>
+    public static CellSet Cells(int[][] grid, int value) =>
+        throw new NotSupportedException("Proof marker for Cells");
+
+    /// <summary>Shortest distance to each target in row order, starting at any source and entering only passable cells. Unreachable targets give -1.</summary>
+    public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
+        throw new NotSupportedException("Proof marker for Distances");
+
+    /// <summary>Sum the minima removed one at a time, breaking ties by position.
+    /// Eligibility receives the numbers of remaining entries before and after an entry.</summary>
+    public static long SumOfRemovedMinima(int[] values, int count, Func<int, int, bool> eligible) =>
+        throw new NotSupportedException("Proof marker for repeated selection");
+
+    /// <summary>A proof-only choice of distinct array positions.</summary>
+    public sealed class Subset { internal Subset() { } }
+
+    /// <summary>Largest score attained by choosing count distinct positions from [0, length).
+    /// The choice must be nonempty and fit the range.</summary>
+    public static long MaxOverSubsets(int length, int count, Func<Subset, long> score) =>
+        throw new NotSupportedException("Proof marker for subset scores");
+
+    /// <summary>Sum the entries at the chosen positions.</summary>
+    public static long Sum(int[] values, Subset choice) =>
+        throw new NotSupportedException("Proof marker for a subset sum");
+
+    /// <summary>Least entry at the chosen positions.</summary>
+    public static int Min(int[] values, Subset choice) =>
+        throw new NotSupportedException("Proof marker for a subset minimum");
+
+    /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
+    /// Count equal entries separately. A nonpositive count gives zero.</summary>
+    public static long SumLargest(int[] values, int length, int count) =>
+        throw new NotSupportedException("Proof marker for SumLargest");
+
+    /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
+    public static int SortedIndex(int[] values, int index) =>
+        throw new NotSupportedException("Proof marker for SortedIndex");
+
+    /// <summary>One to maxCount rows, each a pair of integer endpoints with start strictly below end.</summary>
+    public static bool Intervals(int[][] ranges, int maxCount) =>
+        throw new NotSupportedException("Proof marker for Intervals");
+
+    /// <summary>There are count pairwise disjoint intervals and count points that together meet every interval.</summary>
+    public static bool PackingAndCover(int[][] ranges, IntervalBounds bounds, int count) =>
+        throw new NotSupportedException("Proof marker for PackingAndCover");
+
+    /// <summary>Nonempty stable lists with at most maxVertices rows and valid zero-based destinations.</summary>
+    public static bool IsAdjacencyList(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for IsAdjacencyList");
+
+    /// <summary>Nonempty square symmetric matrix of zeros and ones with at most maxVertices rows.</summary>
+    public static bool IsUndirectedMatrix(int[][] graph, int maxVertices) =>
+        throw new NotSupportedException("Proof marker for IsUndirectedMatrix");
+
+    /// <summary>Vertices reachable by directed paths, including the source itself.</summary>
+    public static System.Collections.Generic.HashSet<int> ReachableFrom(System.Collections.Generic.IList<System.Collections.Generic.IList<int>> graph, int source) =>
+        throw new NotSupportedException("Proof marker for ReachableFrom");
+
+    /// <summary>Number of connected components of an undirected adjacency matrix.</summary>
+    public static int ComponentCount(int[][] graph) =>
+        throw new NotSupportedException("Proof marker for ComponentCount");
+
+    /// <summary>Pairs of vertices form a tree on 0..n-1 ignoring edge direction, with 1 &lt;= n &lt;= limit.</summary>
+    public static bool IsTree(int n, int[][] edges, int limit) =>
+        throw new NotSupportedException("Proof marker for a tree edge list");
+
+    /// <summary>Parent of each vertex in the undirected tree, with -1 at the root.</summary>
+    public static int[] TreeParents(int n, int[][] edges, int root) =>
+        throw new NotSupportedException("Proof marker for tree parents");
+
+    /// <summary>Visit each node after its children in the order declared by IsTree.</summary>
+    public static System.Collections.Generic.IEnumerable<T> PostOrder<T>(T? root) where T : class =>
+        throw new NotSupportedException("Proof marker for postorder traversal");
+
+    /// <summary>Snapshot Int32 keys in traversal order, preserving duplicates.</summary>
+    public static int[] TreeValues<T>(T? root, string key, TreeOrder order) where T : class =>
+        throw new NotSupportedException("Proof marker for tree values");
+
+    /// <summary>Snapshot integer values by depth, in the child order declared by IsTree.</summary>
+    public static int[][] TreeLevels<T>(T? root, string key) where T : class =>
+        throw new NotSupportedException("Proof marker for tree levels");
 
     /// <summary>Snapshot the set of Int32 keys reachable via the two links selected by IsTree.</summary>
     public static System.Collections.Generic.HashSet<int> TreeKeys<T>(T? root, string key) where T : class =>
@@ -357,10 +479,10 @@ static class Prove
     public static bool BinaryGrid(char[][] grid, int maxRows, int maxColumns) =>
         throw new NotSupportedException("Proof marker for binary grids");
 
-    /// <summary>A proof-only selection of positions in a binary grid.</summary>
+    /// <summary>A proof-only selection of positions in a grid.</summary>
     public sealed class CellSet { internal CellSet() { } }
 
-    /// <summary>Select every position containing the specified character, either '0' or '1'.</summary>
+    /// <summary>Select every position containing the specified character.</summary>
     public static CellSet Cells(char[][] grid, char value) =>
         throw new NotSupportedException("Proof marker for grid cells");
 

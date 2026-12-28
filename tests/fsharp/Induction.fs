@@ -148,3 +148,23 @@ let rec ambiguous (xs: int list) (ys: int list) =
     match xs with
     | [] -> 0
     | _ :: t -> 1 + ambiguous t ys
+
+// The recursive call reads a local assigned before the branch.
+[<NoThrow; NoOverflow>]
+let rec countUnits (text: string) acc =
+    Contract.Requires(0 <= acc && acc <= System.Int32.MaxValue - text.Length)
+    Contract.Ensures(Contract.Result<int>() = acc + text.Length)
+    if text.Length = 0 then acc
+    else
+        let tail = text.Remove(0, 1)
+        if tail.Length = 0 then acc + 1
+        else countUnits tail (acc + 1)
+
+[<ProveFails("doesn't go down")>]
+let rec stalledTailBranch (text: string) =
+    Contract.Ensures(Contract.Result<int>() = 0)
+    if text.Length = 0 then 0
+    else
+        let tail = text.Remove(0, 1)
+        if tail.Length = 0 then stalledTailBranch text
+        else stalledTailBranch tail

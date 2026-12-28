@@ -144,6 +144,27 @@ The prover can skip a valid implementation if it can't establish the segment
 boundaries it inferred. A skipped induction check doesn't mean that some
 execution fails.
 
+### Copying chain values
+
+A spec can call `Read(Build(values))` directly for a nonempty `int[]` on
+32- and 64-bit targets. The static builder starts with null and prepends
+`new Node(values[i], head)` while counting down from the last index to zero.
+The constructor must store the integer and the successor unchanged in
+instance fields. Keep the builder, node and reader in the same assembly.
+
+The reader starts with an empty `List<int>` (F# `ResizeArray<int>`) and a
+cursor at the head. The verifier checks the compiled guard and loop body
+for an arbitrary prefix. Each iteration must append the next input value
+once and advance the cursor. The reader returns `ToArray()` or passes it
+directly to a static helper whose result it returns. The helper goes through
+normal verification. See the [examples and negative cases](../../tests/csharp/ChainCopies.cs).
+
+The check requires enough address space for the growing buffer and its
+copy. A possibly empty array is unsupported because the runtime can share
+empty results. Use this representation only for finite chains whose
+behavior depends on the sequence of values. It does not check cycles,
+external aliases or preservation of node identities.
+
 ### Read-only walks with possible cycles
 
 This is for using [`Acyclic` as a Boolean answer](../topics/linked-lists.md#detecting-cycles-in-linked-lists).
@@ -540,6 +561,172 @@ reads through a child, arbitrary helper calls, checked addition and
 `[NoOverflow]` specs are unsupported. The proof assumes sufficient stack
 and successful allocation. A node count fits `long` because each distinct
 node occupies at least two reference slots in the address space.
+
+### Recursive tree comparisons
+
+Use an optimized C# or F# Boolean spec with one nullable root.
+After assuming `IsTree` on two links, save the result of a static
+recursive `Int64` reference function on the root. Assume that result
+is at most a nonnegative `Int32` constant. Compare the `Int32` query
+on the same root, widened to `Int64`, with the saved result.
+The query can be static or use a fresh fieldless receiver with an empty
+constructor. See [Maximum Depth](../topics/binary-trees.md#comparing-two-recursive-tree-queries).
+
+Both functions may test for null, read the current node's child links,
+recur on a child, branch on signed comparisons, add, subtract and use
+`Math.Min` or `Math.Max`. A static scalar helper taking two integers of
+the same type and returning that type may also perform these operations.
+The verifier checks the helper body. It checks signed overflow for
+checked arithmetic and for unchecked operations under `NoOverflow`.
+
+The verifier proves that the reference returns a nonnegative value
+no larger than the subtree's node count, hence zero on null. This check
+precedes the result bound. At every recursive query call, the verifier
+must establish that the child satisfies that bound. The proof assumes
+a finite tree, sufficient call stack and successful allocation. A failed
+induction step leaves the result unresolved unless a concrete example
+demonstrates the error.
+
+### Tree traversals with a stack
+
+Use a separate Boolean spec with one nullable root and `Prove.IsTree`
+on two child links. Save the result of a recursive `Int64` size function.
+Assume the size is positive and at most a justified constant in two
+separate calls. The verifier checks that the function counts all nodes.
+Compare the public query with a recursive `Int32` reference called on
+the same root with one or two constant integer arguments. The reference
+must return zero on null. See [the walkthrough](../topics/binary-trees.md#comparing-a-stack-traversal-with-recursion).
+
+The supported loop starts with one stack item containing the root and
+those initial arguments. Its integer accumulator starts at zero.
+Optimized C# can use `TryPop` with value tuples. F# can use `Count` and
+`Pop` with reference tuples. The body can read the current node's links
+and one integer field, branch, call scalar helpers and push each non-null
+child once. The return must be the final accumulator. The comparison
+supports 32- and 64-bit targets and assumes sufficient heap and call stack.
+
+Small trees can reveal a counterexample and suggest addition or maximum.
+For a proof the verifier checks every combination of present children and
+symbolic child results. Recursive calls and pushes must agree on each
+child's arguments. Zero-seeded arguments are checked as distances bounded
+by depth. Other arguments range over all signed 32-bit integers. A sum
+must stay between zero and the subtree size. A maximum may also include
+the depth above that subtree. If these bounds or the reduction cannot be
+established, the proof remains open.
+
+### Postorder searches
+
+`Prove.PostOrder(root)` enumerates nodes by identity. A null subtree is
+empty. Visit the children in the field order given to `IsTree`, then
+the node itself. The marker is for separate optimized proof builds.
+
+For a [first-match query](../topics/binary-trees.md#finding-the-first-match-in-postorder),
+take three nullable nodes of the same type. Assume `IsTree` on the root,
+bound the traversal's `LongCount()` by a constant from 2 to 1,000,000,
+and use `All` to require the declared runtime type throughout. Use two
+`Contains` assumptions to establish membership, then require distinct
+target identities. Nodes must inherit ordinary object equality and
+hashing. Use a separate helper calling `First` with a predicate on
+the two targets' membership in the current subtree.
+
+The implementation uses a fresh dictionary from nodes to integers and
+a stack of node and Boolean pairs. A visit schedules one finish and one
+visit per present child. A finish can read results for present children,
+store an integer on the current node or select that node. C# can use
+`TryPop` and an early return. F# can wrap dictionary keys in `ValueSome`
+and stop the loop when the answer is non-null. The verifier checks the
+actual integer operations and the order of child visits.
+
+The check supports 32- and 64-bit targets under ordinary collection
+semantics and successful allocation. More than 64 distinct subtree
+states, an unrecognized schedule or a predicate without a guaranteed
+match leave the proof unresolved. The state limit is independent of the
+number of tree nodes.
+
+### Branch frequencies
+
+A [branch frequency comparison](../topics/binary-trees.md#counting-matches-along-a-branch)
+uses a nullable binary tree and an `Int32` parameter. Assume `IsTree` and
+bound the recursive `Int64` node count by a positive constant up to 46,340.
+The empty tree is allowed. The node has one signed integer value field.
+Compare the public result with a recursive reference taking the same
+arguments, a zero `Int64` accumulator and an `IEnumerable<long>` containing
+one zero. No additional markers are required.
+
+The reference uses `Append` for child histories and one LINQ `Count` with
+a predicate on an earlier item and two captured scalar values. The
+implementation seeds a fresh default `Dictionary<long, int>` with one zero.
+The visitor can use a lookup helper returning zero on a miss, indexer
+reads of present keys, and up to two writes per node. Zero counts may
+remain in the table. Both visitors return zero on null. After the null
+test, use straight-line arithmetic and one recursive call per child.
+The verifier checks the actual operations, including helper bodies and
+captured arguments.
+
+For a limit of N nodes, at most N history items can match at each
+nonempty visit. The result bound uses N squared, which must fit in
+`Int32`. At depth d the accumulator magnitude must be at most d times
+2³¹. Appended values must have magnitude at most N times 2³¹.
+Use 32- or 64-bit targets. The proof assumes ordinary framework
+collection behavior, successful allocation and enough call stack.
+A failed induction without a concrete input remains unresolved.
+
+### Ordered tree values
+
+`Prove.TreeValues(root, key, order)` records an array of signed 32-bit
+field values, including repeats. `TreeOrder.PreOrder` emits the root
+before the children in `IsTree` order. `TreeOrder.Leaves` filters this
+sequence to nodes with no children. A null child contributes nothing.
+
+For [one or two trees](../topics/binary-trees.md#comparing-traversal-values),
+declare nullable inputs and assume `IsTree` for each with the same two
+links. Then save each recursive `Int64` node count in turn, assuming
+positive size and a common constant upper bound separately. The verifier
+checks the count function. Use `Enumerable.SequenceEqual` explicitly.
+For one tree compare the returned array to the snapshot. For two trees
+compare the Boolean result to equality of the two snapshots using the
+same field and order. The roots may coincide.
+
+The reader must create a fresh integer list and return its `ToArray()`.
+It may use a stack with `TryPop` or a recursive visitor that takes the
+list and a node. Branches can inspect child presence. The two-input
+method must apply the same static reader to each input and use LINQ
+sequence equality or a length check and an element comparison loop.
+Other consumers and data-dependent traversal orders are unsupported.
+The proof assumes ordinary framework collection behavior, successful
+allocation and enough call stack. Use 32- or 64-bit targets.
+
+### Tree traversals with a queue
+
+In an optimized C# or F# Boolean spec, assume `Prove.IsTree` on two
+child fields of a nullable root. Save `Prove.TreeLevels(root, key)`
+where `key` names an `Int32` field. The snapshot contains one nonempty
+array per depth, starting with the root. For each row, concatenate the
+children of its nodes in the order of the two fields, omitting nulls.
+This gives the next row. Equal values stay separate. A null root gives
+an empty array.
+
+The [level walkthrough](../topics/binary-trees.md#reading-a-tree-by-level)
+shows both supported comparisons. Supply a positive constant upper bound
+on the sum of row lengths using a signed 64-bit selector.
+
+- Compare an `IList<int>` to a LINQ selection of the first or last value
+  in each row using `SequenceEqual`.
+- For a one-based index, first assume a nonempty snapshot, then bound
+  the node count and the minimum and maximum keys in separate assumptions.
+  Save an array of row sums. Compare the result to one plus the first
+  index of its minimum or maximum. The bounds must keep every partial
+  sum within `Int32`.
+
+The query starts a fresh queue with the root if present. Each outer
+iteration takes the queue length before processing any children. The
+inner loop must dequeue one node per iteration and append its non-null
+children in order. Supported counters include C# increasing and decreasing
+loops and F# inclusive ranges. The verifier checks signed arithmetic,
+calls to scalar helpers and the loop boundaries. It assumes successful
+allocation on 32- and 64-bit targets. A different queue discipline or
+an unrecognized expression leaves the check unresolved. See the
+[first-value and minimum tests](../../tests/csharp/LevelQueries.cs).
 
 ### Tree membership
 

@@ -9,6 +9,10 @@ public class Solution
         return true;
     }
 
+    /// <summary>Return the remaining count. A change signals that the key must be scheduled.</summary>
+    internal static int Unlock(bool[] seen, int key, int left) =>
+        Discover(seen, key) ? left - 1 : left;
+
     /// <summary>Start with room zero unlocked and inspect each reachable key ring once.</summary>
     public bool CanVisitAllRooms(IList<IList<int>> rooms)
     {
@@ -19,11 +23,11 @@ public class Solution
         int left = rooms.Count - 1;
         while (work.TryPop(out int room))
             foreach (int key in rooms[room])
-                if (Discover(seen, key))
-                {
-                    work.Push(key);
-                    left--;
-                }
+            {
+                int remaining = Unlock(seen, key, left);
+                if (remaining != left) work.Push(key);
+                left = remaining;
+            }
         return left == 0;
     }
 }

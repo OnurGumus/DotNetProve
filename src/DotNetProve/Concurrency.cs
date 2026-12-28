@@ -414,6 +414,8 @@ sealed partial class Proof
                 {
                     if (callee.Key.StartsWith(InterlockedType, StringComparison.Ordinal))
                         trace = trace.Add(AtomicUpdate(callee, frame, st, id));
+                    else if (callee.Key.StartsWith(VolatileType, StringComparison.Ordinal))
+                        trace = trace.Add(VolatileAccess(callee, frame, st, id));
                     else if (!MonitorStep(callee, ref worker, st, workerIndex, LockName, ref locks, out var access))
                         return;
                     else
@@ -432,7 +434,7 @@ sealed partial class Proof
                 {
                     string type = callee.Sig.ParameterTypes[i];
                     int index = i + (callee.HasThis ? 1 : 0);
-                    if (type is "Boolean" or "Int32" or "Int64") args[index] = StoreTo(args[index], SlotOf(type));
+                    if (type is "Boolean" or "Int32" or "Int64" or "IntPtr") args[index] = StoreTo(args[index], SlotOf(type));
                     else if (type.EndsWith('&') || !KnownReceiver(args[index]))
                         throw new Unsupported("[ConcurrentProve] worker argument " + type);
                 }
@@ -472,7 +474,7 @@ sealed partial class Proof
             {
                 var receiver = st.Stack[^1];
                 var (_, offset, slot) = Field(m, x.Operand);
-                if ((slot != ScalarSlot("Int32") && slot != ScalarSlot("Int64")) || !KnownReceiver(receiver) || receiver.Ref is not { } obj)
+                if ((slot != ScalarSlot("Int32") && slot != ScalarSlot("Int64") && slot != ScalarSlot("IntPtr")) || !KnownReceiver(receiver) || receiver.Ref is not { } obj)
                     throw new Unsupported("[ConcurrentProve] needs an int or long instance field for Interlocked");
                 st.Stack[^1] = new Val("atomic field", 0, null, Ref: new(obj.Mem, Smt.Const((ulong)offset, 64)));
                 Next();

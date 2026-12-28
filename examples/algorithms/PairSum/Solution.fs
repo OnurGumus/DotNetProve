@@ -17,9 +17,6 @@ type Solution() =
         let sums = Array.zeroCreate<int> (values.Length / 2)
         let mutable i = 0
         while i < sums.Length do
-#if PROOF
-            Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> int64 sums[j] = int64 values[j] + int64 values[values.Length - 1 - j]))
-#endif
             sums[i] <- values[i] + values[values.Length - 1 - i]
             i <- i + 1
         System.Linq.Enumerable.Max(sums)

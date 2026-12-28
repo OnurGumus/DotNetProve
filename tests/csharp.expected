@@ -190,6 +190,9 @@ ok   UnboundedDecimal (nint 64): skipped, as it must: decimal sum without a prov
 ok   KnownInvoice (nint 64): proved
 ok   AssumesFixedPrice (nint 64): skipped, as it must: integer sum bounds inconclusive: returns false at ArraySums::AssumesFixedPrice
 ok   IndependentFailure (nint 64): fails, as it must: divides by zero at ArraySums::IndependentFailure IL_0013 when rate = 0 (0x0)
+ok   AncestorPairs (nint 64): proved
+ok   SiblingLeak (nint 64): fails, as it must: preorder [0,0,_,_,0,_,_], parameter 0: wrong recursive count (expected 5, returned 6) at BranchFrequencies::Leak IL_0000
+ok   UnbalancedBranch (nint 64): skipped, as it must: node induction: dictionary not restored at BranchFrequencies::RareLeak IL_0000
 ok   ValidInvoice (nint 64): proved
 ok   HasInvalidLine (nint 64): proved
 ok   PaymentBalance (nint 64): proved
@@ -287,6 +290,10 @@ ok   CatchAfterInvariant (nint 64): proved (with the contracts of ProtectedBalan
 ok   WrongCatchAfterInvariant (nint 64): fails, as it must: returns false at ProtectedBalance::WrongCatchAfterInvariant when balance = { Value = 0 }
 ok   .ctor (nint 64): proved
 ok   Namesake (nint 64): proved
+ok   FreshChainCopy (nint 64): proved
+ok   LastChainItem (nint 64): proved
+ok   StalledChainCopy (nint 64): skipped, as it must: cannot establish the ordered chain copy invariant
+ok   DuplicateChainCopy (nint 64): skipped, as it must: multiple appends in a chain copy iteration
 ok   LaterMiddle (nint 64): proved
 ok   EarlierMiddle (nint 64): proved
 ok   ReverseIndex (nint 64): proved
@@ -410,6 +417,15 @@ ok   ChooseSnapshot (nint 64): proved
 ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
 ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
 ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
+ok   RectangleSize (nint 64): proved
+ok   WrongRectangle (nint 64): fails, as it must: returns false at CounterComposition::WrongRectangle when rows = 2 (0x2), columns = 3 (0x3), loop IL_001c local 1 = 2 (under invariant), loop IL_001c local 0 = 6 (under invariant), loop IL_001c local 2 = 0 (under invariant)
+ok   ConditionalBalance (nint 64): proved
+ok   RateTimesCount (nint 64): proved
+ok   CountTimesRate (nint 64): proved
+ok   WrongDebit (nint 64): fails, as it must: returns false at CounterComposition::WrongDebit when n = 1 (0x1), credit = false, loop IL_001a local 1 = 1 (under invariant), loop IL_001a local 0 = 5 (under invariant)
+ok   CountBetweenScans (nint 64): proved
+ok   CheckedCounter (nint 64): fails, as it must: overflows (checked arithmetic) at CounterComposition::CheckedCounter IL_001e when n = 2 (0x2), enabled = true, loop IL_0024 local 1 = 1 (under invariant), loop IL_0024 local 0 = 2147483647 (under invariant)
+ok   WrappedCells (nint 64): proved
 ok   CountsExactly (nint 64): proved
 ok   IncludesTies (nint 64): fails, as it must: returns false at CountScans::IncludesTies when limit = 536977696 (0x2001A120), a = 1 items [20 A1 01 20]
 ok   MatchesInEitherOrder (nint 64): proved
@@ -427,6 +443,12 @@ ok   UnsignedDivision32 (nint 64): proved
 ok   UnsignedDivision64 (nint 64): proved
 ok   MixedDivision (nint 64): fails, as it must: returns false at Division::MixedDivision when a = 2046 (0x7FE), b = -2147483522 (0x8000007E)
 ok   CrossedRemainders (nint 64): fails, as it must: returns false at Division::CrossedRemainders when a = 1610612736 (0x60000000), b = 2147483647 (0x7FFFFFFF)
+ok   WidenedProduct (nint 64): proved
+ok   NegativeFactor (nint 64): fails, as it must: returns false at Division::NegativeFactor when a = 1 (0x1), b = 2 (0x2), factor = -3 (0xFFFFFFFD)
+ok   PositiveDivisorOrder (nint 64): proved
+ok   NegativeDividendOrder (nint 64): fails, as it must: returns false at Division::NegativeDividendOrder when low = 3 (0x3), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [F4 FF FF FF]
+ok   NegativeDivisorOrder (nint 64): fails, as it must: returns false at Division::NegativeDivisorOrder when low = -3 (0xFFFFFFFD), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
+ok   DifferentDividendOrder (nint 64): fails, as it must: returns false at Division::DifferentDividendOrder when low = 3 (0x3), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
 ok   RemaindersOnly (nint 64): proved
 ok   Minimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::Minimum IL_000a when values = 0 items []
 ok   Maximum (nint 64): fails, as it must: calls System.Linq.Enumerable::Max on an empty collection at EmptyInputs::Maximum IL_000a when values = 0 items []
@@ -661,6 +683,10 @@ ok   MissingHistogramSlot (nint 64): fails, as it must: reads an array out of ra
        writes outside loop Prove.Modifies at Frequencies::Fill IL_0011 when input = 1 items [08 00 00 00]
 ok   DoubleIncrement (nint 64): fails, as it must: returns false at Frequencies::DoubleIncrement when input = 1 items [00 00 00 00]
 ok   Overcount (nint 64): fails, as it must: returns false at Frequencies::Overcount when value = 7 (0x7), input = 1 items [07 00 00 00]
+ok   AudienceSize (nint 64): proved
+ok   DifferentSource (nint 64): skipped, as it must: expected a search starting at vertex zero
+ok   LimitedCount (nint 64): skipped, as it must: node induction: wrong graph result at GraphQueries::Capped IL_0070
+ok   AbsentEdges (nint 64): fails, as it must: graph [[1,1,0],[1,1,1],[0,1,1]]: wrong graph result, expected 1, returned 2 at GraphQueries::Complement IL_0078
 ok   CountsPositiveCells (nint 64): proved
 ok   CountsTwice (nint 64): fails, as it must: returns false at GridTraversal::CountsTwice when grid[0][0] = 2 (0x2)
 ok   RowsInsteadOfColumns (nint 64): fails, as it must: returns false at GridTraversal::RowsInsteadOfColumns when grid[0][0] = 0 (0x0), grid[0][1] = 16777216 (0x1000000), grid[1][0] = 0 (0x0), grid[1][1] = 0 (0x0)
@@ -682,6 +708,9 @@ ok   CountsWaterInstead (nint 64): skipped, as it must: grid induction: seed tes
 ok   ExtraComponent (nint 64): fails, as it must: returns false at GridTraversal::ExtraComponent
 ok   OffsetTraversal (nint 64): skipped, as it must: grid induction: incorrect initial count at GridTraversal::CountFromOne IL_006b
 ok   UnprovedGridExit (nint 64): skipped, as it must: grid induction: seed test may count a cell incorrectly at GridTraversal::CountRegions IL_006b
+ok   RelayDelay (nint 64): proved
+ok   ReversedSources (nint 64): fails, as it must: grid 1x3 [-3,9,9]: wrong distance, expected 2, returned 1 at GridDistances::Coverage IL_0116
+ok   SharedRelayRows (nint 64): skipped, as it must: unsupported distance comparison in GridDistances::SharedRelayRows at IL_0012
 ok   OnlyEligible (nint 64): proved
 ok   UnionMember (nint 64): proved
 ok   UnionCount (nint 64): proved
@@ -719,6 +748,15 @@ ok   PossiblyEmpty (nint 64): skipped, as it must: identity test on a possibly e
 ok   DuplicatedChild (nint 64): fails, as it must: preorder [0,-1,_,_,_], remove -2: shared or cyclic result at HeapFrameChecks::Share IL_0058
 ok   SingletonPart (nint 64): proved
 ok   UncheckedPart (nint 64): skipped, as it must: node induction: unsorted chain part passed to helper at HeapFrameChecks::SkipTail IL_0053
+ok   Reservations (nint 64): proved
+ok   SharedEndpoint (nint 64): fails, as it must: intervals [[-1,0],[0,2]]: wrong packing or cover size at IntervalQueries::Choose IL_0023
+ok   WrongEndpointOrder (nint 64): skipped, as it must: interval packing needs nondecreasing right endpoints
+ok   LostStarts (nint 64): fails, as it must: intervals [[-1,0],[-1,2]]: wrong packing or cover size at IntervalQueries::Choose IL_0023
+ok   LimitedReservations (nint 64): skipped, as it must: interval induction: fails to preserve disjoint members and covering points at IntervalQueries::Capped IL_0020
+ok   FirstPerRow (nint 64): proved
+ok   ReversedFieldOrder (nint 64): fails, as it must: preorder [1,0,_,_,2,_,_]: wrong level values, expected [1,0], returned [1,2] at LevelQueries::LeadingKeys IL_006f
+ok   FirstMinimumRowCost (nint 64): proved
+ok   UnboundedCosts (nint 64): skipped, as it must: tree level total can exceed Int32
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -809,6 +847,13 @@ ok   ReplaceRow (nint 64): proved
 ok   ReversedRows (nint 64): fails, as it must: returns false at ListViewSpecs::ReversedRows
 ok   PastRows (nint 64): proved
 ok   UnknownRow (nint 64): skipped, as it must: a symbolic index into an array of lists
+ok   HelperCopy (nint 64): proved
+ok   WrongHelperOrder (nint 64): fails, as it must: returns false at LoopComposition::WrongHelperOrder when input = 2 items [01 00 00 00 02 00 00 00]
+ok   IndependentCollections (nint 64): proved
+ok   SplitDrain (nint 64): proved
+ok   HelperPriorities (nint 64): proved
+ok   WrongHelperReceiver (nint 64): fails, as it must: returns false at LoopComposition::WrongHelperReceiver when input = 1 items [00 00 00 00]
+ok   MapAndCount (nint 64): proved
 ok   CountTo (nint 64): proved
 ok   ClearLoop (nint 64): proved
 ok   Down (nint 64): proved
@@ -861,6 +906,41 @@ ok   WrappedProductOrder (nint 64): fails, as it must: overflows (unchecked mul,
 ok   StoredProducts (nint 64): proved
 ok   NeedsArithmetic (nint 64): proved
 ok   CheckedProductOverflow (nint 64): fails, as it must: overflows (checked arithmetic) at ProductLoops::CheckedProductOverflow IL_003a when x = 65536 (0x10000), y = 65536 (0x10000), loop IL_0040 local 0 = 0 (under invariant)
+ok   CounterRange (nint 64): proved
+ok   NestedBalance (nint 64): proved
+ok   WrongBalance (nint 64): fails, as it must: returns false at ImplicitCounters::WrongBalance when n = 1 (0x1), loop IL_0022 local 1 = 1 (under invariant), loop IL_0022 local 0 = -1 (under invariant), loop IL_0022 local 2 = 0 (under invariant)
+ok   WrapCounter (nint 64): proved
+ok   AlternatingFold (nint 64): proved
+ok   IncorrectTable (nint 64): fails, as it must: returns false at ReferenceTables::IncorrectTable when n = 2 (0x2), table = 3 items [00 00 00 00 00 00 00 00 FF FF FF FF]
+ok   PreviousCell (nint 64): proved
+ok   ToggleRounds (nint 64): proved
+ok   MissingToggle (nint 64): fails, as it must: returns false at RollingBuffer::MissingToggle when rounds = 2 (0x2), width = 2 (0x2), table = 10 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   NeighboringValues (nint 64): proved
+ok   MisplacedEquality (nint 64): fails, as it must: returns false at BoundarySearch::MisplacedEquality when values = 1 items [00 00 00 00]
+ok   RetainedEntry (nint 64): proved
+ok   ReusedSlot (nint 64): fails, as it must: returns false at UndoLog::ReusedSlot
+ok   MinimumDiscount (nint 64): proved
+ok   RejectExactSpend (nint 64): fails, as it must: returns false at VolumeDiscount::RejectExactSpend
+ok   FirstLowerPrice (nint 64): proved
+ok   EqualPriceIsLower (nint 64): fails, as it must: returns false at PriceDrops::EqualPriceIsLower
+ok   RetainEqualPrices (nint 64): proved
+ok   ApplyFee (nint 64): proved
+ok   EachBill (nint 64): proved (with the contracts of MapHelpers::ApplyFee)
+ok   InvalidAmount (nint 64): fails, as it must: breaks the Requires of MapHelpers::ApplyFee at MapHelpers::Bill IL_0012 when amounts = 1 items [FF FF FF FF]
+ok   CappedValues (nint 64): proved
+ok   BrokenAdjustment (nint 64): fails, as it must: breaks its Ensures (IL_000a) at MapHelpers::BrokenAdjustment when amount = -4 (0xFFFFFFFC)
+ok   UsesBrokenAdjustment (nint 64): fails, as it must: relies on the contract of MapHelpers::BrokenAdjustment, which is not proved
+ok   Nondecreasing (nint 64): proved
+ok   WeakAdjustmentContract (nint 64): skipped, as it must: array map contract inconclusive: returns false at MapHelpers::WeakAdjustmentContract
+ok   ChangedNegativeValue (nint 64): fails, as it must: returns false at MapHelpers::ChangedNegativeValue when values = 1 items [FF FF FF FF]
+ok   OverflowInMap (nint 64): fails, as it must: overflows (checked arithmetic) at MapHelpers::AddOne IL_0002 when values = 1 items [FF FF FF 7F]
+ok   CapturedBill (nint 64): proved (with the contracts of MapHelpers::ApplyFee)
+ok   CapturedCap (nint 64): proved
+ok   CapturedOutputLength (nint 64): proved
+ok   CapturedFlags (nint 64): proved
+ok   CapturedWrongFee (nint 64): fails, as it must: returns false at MapHelpers::CapturedWrongFee when amounts = 1 items [02 00 00 00]
+ok   CapturedAlias (nint 64): fails, as it must: writes outside Prove.Modifies at MapHelpers::CapturedAlias IL_0050 when input = 1 items [07 00 00 00]
+ok   CapturedReassigned (nint 64): skipped, as it must: a captured variable written twice, or on two paths (MapHelpers/<>c__DisplayClass20_0::output): not modelled
 ok   DisjointXor (nint 64): proved
 ok   ReusedPartner (nint 64): fails, as it must: returns false at MatchingChecks::ReusedPartner when values = 3 items [02 00 00 00 03 00 00 00 03 00 00 00]
 ok   RejectWritingCounter (nint 64): skipped, as it must: a Contract.ForAll whose lambda writes memory
@@ -1023,6 +1103,12 @@ ok   InvertsSubtrees (nint 64): proved
 ok   VisitPreservesTree (nint 64): proved
 ok   OnlySwapsRoot (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null), node 2 children [0,4]: node 2 expected [4,0], got [0,4] at TreeOperations::Shallow IL_0022
 ok   ReusesChild (nint 64): fails, as it must: root 1, child IDs [2,0] (0 is null): node 1 expected [0,2], got [0,0] at TreeOperations::Wrong IL_0028
+ok   CountInReverseOrder (nint 64): proved
+ok   CountsOneSideTwice (nint 64): fails, as it must: preorder [0,_,1,_,_]: wrong recursive result (expected 2, returned 1) at TreeCounts::Twice IL_0000
+ok   CountAtLimit (nint 64): proved
+ok   CountBeyondLimit (nint 64): skipped, as it must: node induction: wrong recursive result at TreeCounts::Capped IL_0000
+ok   StaysAtRoot (nint 64): skipped, as it must: a recursive comparison must descend to a child
+ok   IntermediateOverflow (nint 64): fails, as it must: preorder [0,_,_]: overflows in a tree fold at TreeCounts::Wrap IL_0015
 ok   IsNegative (nint 64): proved
 ok   BoundedTotal (nint 64): proved
 ok   LargeTotal (nint 64): fails, as it must: overflows (unchecked mul, Int32) at OverflowChecks::LargeTotal IL_001a when price = 46341 (0xB505), quantity = 46341 (0xB505)
@@ -1298,6 +1384,9 @@ ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::Unn
 ok   SparseStates (nint 64): proved
 ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   InlineCommands (nint 64): proved
+ok   OrderedPage (nint 64): proved
+ok   FoldedPrefix (nint 64): skipped, as it must: expected an ordinal StartsWith predicate over a captured non-null prefix
+ok   PossiblyNullEntries (nint 64): skipped, as it must: ordering strings requires non-null entries
 ok   SecondLargestEntry (nint 64): proved
 ok   SecondSmallestEntry (nint 64): proved
 ok   BothPairBounds (nint 64): proved
@@ -1357,6 +1446,51 @@ ok   Discount (nint 64): proved
 ok   DiscountNeverExceedsTotal (nint 64): proved (with the contracts of Pricing::Discount)
 ok   NegativeTotal (nint 64): fails, as it must: breaks the Requires of Pricing::Discount at Pricing::NegativeTotal IL_0007 when total = -2147483648 (0x80000000)
 ok   GoldBeatsSilver (nint 64): fails, as it must: returns false at Pricing::GoldBeatsSilver when total = 2147483646 (0x7FFFFFFE)
+ok   EarliestJob (nint 64): proved
+ok   QueuePrefix (nint 64): proved
+ok   FirstTwoJobs (nint 64): proved
+ok   MatchPayload (nint 64): proved
+ok   WrongJob (nint 64): fails, as it must: returns false at PriorityLoops::WrongJob when deadlines = 2 items [01 00 00 00 00 00 00 00]
+ok   EmptyJobQueue (nint 64): fails, as it must: reads an empty priority queue at PriorityLoops::EmptyJobQueue IL_001f when deadlines = 0 items []
+ok   RepeatedJobs (nint 64): proved
+ok   SavedDeadlines (nint 64): proved
+ok   ExtraJob (nint 64): proved
+ok   ConditionalRemoval (nint 64): proved
+ok   TiesAreNotFifo (nint 64): skipped, as it must: priority queue loop inconclusive: returns false at PriorityLoops::TiesAreNotFifo
+ok   HighestScore (nint 64): proved
+ok   RetainedCount (nint 64): proved
+ok   RetainedRevenue (nint 64): proved
+ok   RevenueExamples (nint 64): proved
+ok   InvalidRevenuePrefix (nint 64): fails, as it must: SumLargest outside the array at PriorityLoops::InvalidRevenuePrefix IL_0008
+ok   WrongRefund (nint 64): fails, as it must: returns false at PriorityLoops::WrongRefund when fees = 2 items [03 00 00 00 07 00 00 00]
+ok   HighestPair (nint 64): proved
+ok   RetainedPayload (nint 64): proved
+ok   KeepTooMany (nint 64): fails, as it must: returns false at PriorityLoops::KeepTooMany when scores = 2 items [01 00 00 00 00 00 00 00]
+ok   DropEveryJob (nint 64): fails, as it must: reads an empty priority queue at PriorityLoops::DropEveryJob IL_003a when scores = 1 items [00 00 00 00]
+ok   NextAppointment (nint 64): proved
+ok   DispatchTotal (nint 64): proved
+ok   InteriorJobs (nint 64): proved
+ok   MissingPosition (nint 64): fails, as it must: no eligible position for removal at PriorityLoops::MissingPosition IL_0031
+ok   LaterOnTie (nint 64): fails, as it must: returns false at PriorityLoops::LaterOnTie
+ok   Schedule (nint 64): proved
+ok   Drain (nint 64): proved
+ok   TiedJobs (nint 64): proved
+ok   OptionalJob (nint 64): proved
+ok   ResetQueue (nint 64): proved
+ok   EmptyPriorityQueue (nint 64): proved
+ok   PeekEmptyQueue (nint 64): fails, as it must: reads an empty priority queue at PriorityQueues::PeekEmptyQueue IL_0005
+ok   WrongPriorityOrder (nint 64): fails, as it must: returns false at PriorityQueues::WrongPriorityOrder
+ok   AssumesFifo (nint 64): skipped, as it must: priority queue tie order is unspecified at PriorityQueues::AssumesFifo
+ok   ReplaceMinimum (nint 64): proved
+ok   ReplaceEmpty (nint 64): proved
+ok   NegativePriorityCapacity (nint 64): proved
+ok   AllocatingQueue (nint 64): fails, as it must: allocates: new System.Collections.Generic.PriorityQueue`2 at PriorityQueues::AllocatingQueue IL_0000
+ok   UnknownQueue (nint 64): skipped, as it must: a priority queue input with unknown contents
+ok   ExplicitPriorityComparer (nint 64): skipped, as it must: a priority queue constructor with a comparer or source
+ok   PriorityCounterexample (nint 64): fails, as it must: returns false at PriorityQueues::PriorityCounterexample when key = 1 (0x1)
+ok   PeekAcrossBranch (nint 64): proved
+ok   SignedDeadlines (nint 64): proved
+ok   IgnoreSecondField (nint 64): fails, as it must: returns false at PriorityQueues::IgnoreSecondField
 ok   ExclusiveProducts (nint 64): proved
 ok   ReusedFactor (nint 64): fails, as it must: returns false at ProductScanChecks::ReusedFactor when values = 2 items [02 00 00 00 03 00 00 00]
 ok   StaleProduct (nint 64): fails, as it must: returns false at ProductScanChecks::StaleProduct when values = 1 items [03 00 00 00]
@@ -1412,6 +1546,54 @@ ok   StopsEarly (nint 64): proved
 ok   ChangesList (nint 64): skipped, as it must: a collection predicate that writes memory
 ok   CannotHideListItem (nint 64): skipped, as it must: Prove.UpTo inside a quantified predicate
 ok   SharedPredicate (nint 64): skipped, as it must: a list may share its backing array with an array input or field
+ok   ReverseOrder (nint 64): proved
+ok   RecentValues (nint 64): proved
+ok   ScheduledOrder (nint 64): proved
+ok   DistinctJobs (nint 64): proved
+ok   OldestFirst (nint 64): proved
+ok   WrongDrainOrder (nint 64): fails, as it must: returns false at QueueDrains::WrongDrainOrder when values = 2 items [01 00 00 00 02 00 00 00]
+ok   TooManyReads (nint 64): fails, as it must: reads an empty queue at QueueDrains::TooManyReads IL_003d when values = 1 items [00 00 00 00]
+ok   PartialDrain (nint 64): proved
+ok   ShortDestination (nint 64): fails, as it must: writes an array out of range at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+       writes outside its memory at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+       writes outside loop Prove.Modifies at QueueDrains::ShortDestination IL_003b when input = 1 items [00 00 00 00]
+ok   WrongDrainPriority (nint 64): fails, as it must: returns false at QueueDrains::WrongDrainPriority when scores = 2 items [01 00 00 00 00 00 00 00]
+ok   FirstEntries (nint 64): proved
+ok   OldestRetained (nint 64): proved
+ok   StackLimit (nint 64): proved
+ok   QueueHistory (nint 64): proved
+ok   StackHistory (nint 64): proved
+ok   QueueWindow (nint 64): proved
+ok   ResetStack (nint 64): proved
+ok   ReversedQueue (nint 64): fails, as it must: returns false at QueueStackLoops::ReversedQueue when values = 2 items [01 00 00 00 02 00 00 00]
+ok   EmptyStack (nint 64): fails, as it must: reads an empty stack at QueueStackLoops::EmptyStack IL_0028 when values = 0 items []
+ok   NegativeStackCapacity (nint 64): proved
+ok   EmptyFifo (nint 64): proved
+ok   AllocatingFifo (nint 64): fails, as it must: allocates: new System.Collections.Generic.Queue`1 at QueueStackLoops::AllocatingFifo IL_0000
+ok   UnknownStack (nint 64): skipped, as it must: a stack input with unknown contents
+ok   MergedQueue (nint 64): proved
+ok   RouteOrder (nint 64): proved
+ok   SelectedBatch (nint 64): proved
+ok   MisroutedOrder (nint 64): fails, as it must: returns false at QueueStackLoops::MisroutedOrder when rush = false
+ok   ReadUnselectedBatch (nint 64): fails, as it must: reads an empty queue at QueueStackLoops::ReadUnselectedBatch IL_001b when rush = false
+ok   SelectJob (nint 64): proved
+ok   SelectLedger (nint 64): proved
+ok   DispatchIndices (nint 64): proved
+ok   SplitReadings (nint 64): proved
+ok   SharedDispatch (nint 64): proved
+ok   WrongDispatch (nint 64): fails, as it must: returns false at QueueStackLoops::WrongDispatch when codes = "X" (1 char)
+ok   RemainingOrders (nint 64): proved
+ok   LostOrder (nint 64): fails, as it must: returns false at QueueStackLoops::LostOrder when orders = "BS" (2 chars)
+ok   StalledQueues (nint 64): skipped, as it must: loop measure does not decrease at QueueStackLoops::StalledQueues IL_0032
+ok   AppointmentOrder (nint 64): proved
+ok   StaleAppointment (nint 64): fails, as it must: returns false at QueueStackLoops::StaleAppointment when lanes = "AAB" (3 chars)
+ok   UnorderedWork (nint 64): proved
+ok   SamePendingCount (nint 64): proved
+ok   AfterFirstPair (nint 64): proved
+ok   AfterLaterPair (nint 64): fails, as it must: returns false at QueueStackLoops::AfterLaterPair
+ok   RequeueWrongSide (nint 64): fails, as it must: returns false at QueueStackLoops::RequeueWrongSide when lanes = "AB" (2 chars)
+ok   ChangedInput (nint 64): fails, as it must: returns false at QueueStackLoops::ChangedInput when lanes = 2 items [00 00 00 00 01 00 00 00]
+ok   PrematureExit (nint 64): fails, as it must: returns false at QueueStackLoops::PrematureExit when lanes = 2 items [00 00 00 00 01 00 00 00]
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved
@@ -1478,6 +1660,12 @@ ok   DrainLong (nint 64): proved (with the contracts of SnapshotRecursion::Drain
 ok   BelowZero (nint 64): fails, as it must: calls itself with a Contract.OldValue measure that doesn't go down to a value >= 0 at SnapshotRecursion::BelowZero IL_0052 when a = 1 items [00 00 00 00]
 ok   ExplicitWins (nint 64): fails, as it must: calls itself with a Prove.Decreases measure that doesn't go down to a value >= 0 at SnapshotRecursion::ExplicitWins IL_0058 when a = 1 items [01 00 00 00]
 ok   TwoSnapshots (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at SnapshotRecursion::TwoSnapshots IL_004a when a = 2 items [01 00 00 00 00 00 00 00]
+ok   LastUnit (nint 64): proved (with the contracts of StringRecursion::LastUnit)
+ok   StalledText (nint 64): fails, as it must: calls itself with a string length that doesn't go down to a value >= 0 at StringRecursion::StalledText IL_0016 when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   NullStep (nint 64): fails, as it must: calls itself with no callee measure at StringRecursion::NullStep IL_0011 when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   WrongEnd (nint 64): fails, as it must: breaks its Ensures (IL_0023) at StringRecursion::WrongEnd when text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870913 chars)
+ok   FirstUnit (nint 64): proved (with the contracts of StringRecursion::FirstUnit)
+ok   AmbiguousLength (nint 64): fails, as it must: calls itself, with no Prove.Decreases to show the recursion ends at StringRecursion::AmbiguousLength IL_000f when left = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars), right = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
 ok   RecursiveOrderedNodes (nint 64): proved
 ok   KeepsDetachedHead (nint 64): proved
 ok   WrongRecursiveOrder (nint 64): fails, as it must: keys [0], [-1]: keys out of order at RecursiveChains::Descending IL_002e
@@ -1499,6 +1687,11 @@ ok   DistinctPrefix (nint 64): proved
 ok   StrictCompaction (nint 64): proved
 ok   IncorrectCount (nint 64): fails, as it must: returns false at Compaction::IncorrectCount when loop IL_001e local 1 = 1 (under invariant), loop IL_001e local 0 = 1 (under invariant), loop IL_001e memory (under invariant)
 ok   CopiesDuplicates (nint 64): skipped, as it must: inferred loop invariant is not preserved at Compaction::CopyEqual IL_001e
+ok   PaddedText (nint 64): proved
+ok   RepeatedNull (nint 64): proved
+ok   NegativeRepeat (nint 64): fails, as it must: repeats an element a negative number of times at RepeatedText::NegativeRepeat IL_0006
+ok   RestoreLocation (nint 64): proved
+ok   EmptyLocation (nint 64): fails, as it must: reads an empty stack at RepeatedText::EmptyLocation IL_0005
 ok   AlternatingXor (nint 64): proved
 ok   WrongXorStep (nint 64): fails, as it must: returns false at RollingPrefixChecks::WrongXorStep when input = 2 items [01 00 00 00 02 00 00 00]
 ok   PreviousRise (nint 64): proved
@@ -1539,6 +1732,21 @@ ok   FourSharedNodes (nint 64): fails, as it must: wrong node identity at PairQu
 ok   SharedIsNotExclusive (nint 64): fails, as it must: private lengths 0, 0, shared length 1: wrong node identity at PairQueries::OtherOrder IL_0027
 ok   CutsInput (nint 64): skipped, as it must: two-chain queries require read-only pointer operations
 ok   UsesValueEquality (nint 64): skipped, as it must: expected a LINQ query over Nodes with reference equality and FirstOrDefault or LastOrDefault
+ok   PrioritySlots (nint 64): proved
+ok   OrderedThroughAlias (nint 64): proved
+ok   EqualPriorities (nint 64): proved
+ok   EditedBeforeSort (nint 64): fails, as it must: returns false at SortedArrays::EditedBeforeSort
+ok   EditedAfterSort (nint 64): fails, as it must: returns false at SortedArrays::EditedAfterSort
+ok   RankPastEnd (nint 64): fails, as it must: SortedIndex outside the array at SortedArrays::RankPastEnd IL_000f
+ok   PairedJobs (nint 64): proved
+ok   MissingJob (nint 64): fails, as it must: sort items shorter than keys at SortedArrays::MissingJob IL_0019
+ok   BestJobFees (nint 64): proved
+ok   JointBonus (nint 64): proved
+ok   IndependentBonus (nint 64): fails, as it must: returns false at SortedArrays::IndependentBonus
+ok   EmptySelection (nint 64): fails, as it must: subset size must be positive and fit the range at SortedArrays::EmptySelection IL_002b
+ok   MismatchedFees (nint 64): fails, as it must: subset score array length differs from the choice range at SortedArrays/<>c__DisplayClass12_0::<MismatchedFees>b__0 IL_0007 when fees = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   UndefinedFee (nint 64): fails, as it must: divides by zero at SortedArrays/<>c__DisplayClass13_0::<UndefinedFee>b__0 IL_000f when rate = 0 (0x0)
+ok   FilterOutLosses (nint 64): skipped, as it must: an assumption inside a quantified predicate
 ok   AsSpanWrites (nint 64): proved
 ok   AsSpanFrom (nint 64): proved
 ok   AsSpanPast (nint 64): fails, as it must: makes a span out of range at SpanMemberSpecs::AsSpanPast IL_0002 when a = 0 items []
@@ -1591,6 +1799,10 @@ ok   SelfCopyOutsideFrame (nint 64): fails, as it must: writes outside Prove.Mod
 ok   ReversePermutation (nint 64): proved
 ok   GenericSpanLength (nint 64): proved
 ok   ArrayCopyRange (nint 64): proved
+ok   MaximumBranchFrequency (nint 64): proved
+ok   WrongBranchFrequency (nint 64): fails, as it must: preorder [3,2,1,_,_,_,_]: wrong stack result (expected 2, returned 1) at StackComparisons::LostAncestor IL_0087
+ok   CappedBranchFrequency (nint 64): skipped, as it must: node induction: wrong child context at StackComparisons::CappedScan IL_0020
+ok   MostRightTurns (nint 64): proved
 ok   .ctor (nint 64): proved
 ok   LenNonNeg (nint 64): proved
 ok   MaybeNull (nint 64): proved
@@ -1753,6 +1965,19 @@ ok   WordBoundaries (nint 64): proved
 ok   MissingWordBoundary (nint 64): fails, as it must: returns false at WordScanChecks::MissingWordBoundary
 ok   MissingSeparatorCost (nint 64): fails, as it must: returns false at WordScanChecks::MissingSeparatorCost when text = "a" (1 char)
 ok   SuffixCost (nint 64): proved
+ok   RemoveSlice (nint 64): proved
+ok   RemoveNothing (nint 64): proved
+ok   RemoveEverything (nint 64): proved
+ok   RemoveCodeUnit (nint 64): proved
+ok   RemoveAllocates (nint 64): fails, as it must: allocates: calls System.String::Remove at StringRemoval::RemoveAllocates IL_0007
+ok   RemoveWrongEnd (nint 64): fails, as it must: returns false at StringRemoval::RemoveWrongEnd
+ok   RemoveBeforeStart (nint 64): proved
+ok   RemoveNegativeCount (nint 64): proved
+ok   RemoveWrappedEnd (nint 64): proved
+ok   RemoveNull (nint 64): proved
+ok   KeepLetters (nint 64): proved
+ok   PrefixAndCuts (nint 64): proved
+ok   WrongSuffix (nint 64): fails, as it must: returns false at StringEditPredicates::WrongSuffix when text = "XXXXXX" (6 chars)
 ok   StringArrayLength (nint 64): proved
 ok   StringArrayNullCheck (nint 64): proved
 ok   StringBuilderItems (nint 64): proved
@@ -1852,6 +2077,11 @@ ok   SkipsLeft (nint 64): fails, as it must: preorder [0,0,_,_,_]: wrong tree pr
 ok   RecursiveTreeStall (nint 64): fails, as it must: preorder [0,_,_]: repeats a recursive call without progress at TreePredicates::Repeat IL_0006
 ok   WritesKey (nint 64): skipped, as it must: unsupported link operation in TreePredicates::Mutates at IL_0005
 ok   RareTreeExit (nint 64): skipped, as it must: node induction: wrong tree predicate at TreePredicates::Special IL_0008
+ok   PreorderKeys (nint 64): proved
+ok   ReversedPreorder (nint 64): fails, as it must: preorder [1,0,_,_,1,_,_]: wrong traversal values at TreeSequences::Keys IL_0059
+ok   SamePreorderKeys (nint 64): proved
+ok   InternalKeysIncluded (nint 64): fails, as it must: preorder [0,_,_] and [1,0,_,_,_]: wrong sequence comparison at TreeSequences::EqualKeys IL_000c
+ok   RejectEqualElements (nint 64): skipped, as it must: node induction: wrong sequence equality result at TreeSequences::WrongComparison IL_0017
 ok   PreservesOtherKeys (nint 64): proved
 ok   UsesPredecessor (nint 64): proved
 ok   LeavesDuplicate (nint 64): fails, as it must: preorder [0,-1,_,_,1,_,_], remove 0: expected [-1,1], returned [-1,1,1] in order at TreeKeyChanges::Duplicate IL_0094

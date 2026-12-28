@@ -7,13 +7,49 @@ sealed partial class Proof
     // annotation block. Generate returns the candidate decreasing measure.
     // ProveLoop runs the original body and checks both induction steps.
     sealed record Inference(Func<LoopFacts, Val> Generate, int? Destination = null, Func<State, bool>? Applicable = null,
-        int? DictionaryDestination = null, bool LocalDestination = false, bool ReadOnly = false,
-        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null);
+        LoopLoad[]? CollectionDestinations = null, bool LocalDestination = false, bool ReadOnly = false,
+        Action<State>? OnExit = null, Action<LoopFacts>? Replay = null, bool CheckRangeExit = false)
+    {
+        public LoopLoad? Output { get; init; } = Destination is int index ? new(index, LocalDestination) : null;
+    }
+
+    // A lambda may move an argument or local into a compiler-generated
+    // closure. The interpreter permits a single assignment to each field.
+    // Resolve the value from the actual state, including its array identity.
+    readonly record struct LoopLoad(int Index, bool Local, string? Field = null)
+    {
+        public int Size => Field == null ? 1 : 2;
+
+        public Val Read(State state)
+        {
+            var value = (Local ? state.Locals : state.Args)[Index];
+            if (Field == null) return value;
+            return value.Clo?.Fields.GetValueOrDefault(Field)
+                ?? throw new Unsupported("a captured variable read before it is set");
+        }
+    }
+
+    (LoopLoad Load, Slot Type)? ReadLoopLoad(Frame f, List<Instruction> code, int at)
+    {
+        var x = code[at];
+        int index = x.LoadsLocal ? x.Local : x.Argument;
+        var slots = x.LoadsLocal ? f.LocalSlots : f.ArgSlots;
+        if ((uint)index >= slots.Length) return null;
+        var slot = slots[index];
+        if (at + 1 >= code.Count || code[at + 1].Code != Ldfld)
+            return (new(index, x.LoadsLocal), slot);
+        if (slot is not { Kind: 'c', Type: { } type } || !ClosureModelled(type)) return null;
+        int token = code[at + 1].Operand;
+        string field = FieldName(f.Method.M, token);
+        if (FieldOwner(field) != type || FieldTypeOf(f.Method.M, token) is not { } name ||
+            TrySlotOf(name) is not { } fieldType) return null;
+        return (new(index, x.LoadsLocal, field), fieldType);
+    }
 
     // Optimized counted loops. The shape selects
     // candidates only. A write to the bound or counter still has to
     // preserve the range and strictly decrease the remaining distance.
-    bool CountedLoop(Frame f, List<Instruction> code, int jump, Instruction back, out int countdown)
+    bool CountedLoop(Frame f, List<Instruction> code, int jump, Instruction back, out int countdown, int? initialIndex = 0)
     {
         countdown = -1;
         int t = code.FindIndex(x => x.Pc == code[jump].Target);
@@ -35,7 +71,8 @@ sealed partial class Proof
             while (init >= 1 && code[init].StoresLocal && code[init].Local != i &&
                 IntLiteral(code[init - 1]) != null) init -= 2;
         if (init < 1 || t < jump + 5 || back.Code is not (Blt or Blt_s) ||
-            IntLiteral(code[init - 1]) != 0 || !code[init].StoresLocal || code[init].Local != i ||
+            initialIndex != null && IntLiteral(code[init - 1]) != initialIndex ||
+            !code[init].StoresLocal || code[init].Local != i ||
             !code[t - 4].LoadsLocal || code[t - 4].Local != i || IntLiteral(code[t - 3]) != 1 ||
             code[t - 2].Code is not (Add or Add_ovf) || !code[t - 1].StoresLocal || code[t - 1].Local != i)
             return false;
@@ -67,10 +104,58 @@ sealed partial class Proof
         if (!ProofRules.LoopContext(0, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil)) return null;
         if (f.Root && f.ArgSlots.Any(x => x.Kind == 't') && f.ArgSlots.Contains(ScalarSlot("Int32")))
             _searchBound = SearchBound(f, args);
-        return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
+        return OrdinalScans(f, args) ?? GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args)
+            ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
-            ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args) ?? ArrayScans(f, args) ?? ArrayMap(f, args);
+            ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args)
+            ?? ArrayScans(f, args) ?? IndependentLoops(f, args)
+            ?? RollingRows(f, args) ?? MonotoneSums(f, args) ?? SearchIntervals(f, args)
+            ?? SuffixSearches(f, args) ?? PrefixRows(f, args) ?? LivePrefix(f, args) ?? ReferenceScan(f, args) ?? SentinelScan(f);
+    }
+
+    // Discover independent loops by back edge. A candidate describes one
+    // loop and its write frame. Only execution can tell which collection
+    // version or array reaches the cut, including across helper calls.
+    Dictionary<int, Loop>? IndependentLoops(Frame f, Val[] args)
+    {
+        if (Bound != null || f.LocalSlots.Length == 0 || Instructions(f, false) is not { } code) return null;
+        var edges = new List<int>();
+        for (int b = 0; b < code.Count; b++)
+        {
+            var back = code[b];
+            if (back.Target < 0 || back.Target > back.Pc) continue;
+            if (back.Target == back.Pc) return null;
+            edges.Add(b);
+        }
+        if (edges.Count == 0) return null;
+
+        bool maps = CanScan(f, args, allowText: true, allowLocalArray: true);
+        var loops = new Dictionary<int, Loop>();
+        var counters = new List<int>();
+        for (int j = 0; j < edges.Count; j++)
+        {
+            int b = edges[j];
+            // Keep overlapping edges together for bottom-up counter
+            // inference. Disjoint scans still get their own write frames.
+            if (j > 0 && code[b].Target <= code[edges[j - 1]].Pc ||
+                code.Any(x => x.Pc > code[b].Pc && x.Target >= 0 && x.Target <= code[b].Pc))
+            {
+                counters.Add(b);
+                continue;
+            }
+            var loop = RepeatedCopy(f, code, b) ?? QueueFill(f, code, b) ?? QueueDrain(f, code, b) ?? QueuePartition(f, code, b) ??
+                QueueReduction(f, code, b) ?? PrioritySelection(f, code, b) ??
+                (maps ? ArrayMap(f, args, code, b) : null);
+            if (loop == null) counters.Add(b);
+            else loops.Add(loop.Cut, loop);
+        }
+        if (counters.Count != 0)
+        {
+            if (CounterLoops(f, code, counters) is not { } scalar) return null;
+            foreach (var (cut, loop) in scalar) loops.Add(cut, loop);
+        }
+        return loops;
     }
 
     // Instantiate a prefix count's defining step only at the arbitrary
@@ -132,7 +217,7 @@ sealed partial class Proof
 
     HashSet<(MethodRef Method, int Pc, string? What)>? _inferredFailureSites;
 
-    bool _rollingTrial;
+    bool _rollingTrial, _retryScanPrefix, _twoStepTrial, _singletonTrial;
 
     // On a counterexample retry each bounded predicate can be evaluated
     // in full. Extra bounds restrict only this fresh proof. Each predicate
@@ -141,8 +226,8 @@ sealed partial class Proof
     {
         if (hi.K == 0) return exists ? Cond.False : Cond.True;
         if (hi.K > 32) return null;
-        int end = (int)(hi.K ?? 3);
-        if (hi.K == null) _s.Defs.Append($"(assert (bvule {hi.Smt} (_ bv3 32)))\n");
+        int end = hi.K is ulong fixedEnd ? (int)fixedEnd : ShortArrayLimit;
+        if (hi.K == null) _s.Defs.Append($"(assert (bvule {hi.Smt} (_ bv{end} 32)))\n");
         var terms = Enumerable.Range(0, end).Select(j => $"(each_{q} (_ bv{j} 32))");
         return _s.Name($"({(exists ? "or" : "and")} {string.Join(" ", terms)})");
     }
@@ -157,6 +242,8 @@ sealed partial class Proof
 
     public (Proof Proof, string Result)? RetryInferredResult(Func<Proof, string> run)
     {
+        if ((_rollingRows || _prefixStep != null) && !Refuted && _loopPrefixSites == null)
+            return ConfirmInferredFailure(run);
         if ((!HasTextScan && !HasAggregateSpec) || Refuted || _loopPrefixSites != null || Found.Count == 0) return null;
         if (HasThreeStepScan || _hasVariableWindow || _hasFilteredReversal) return ConfirmInferredFailure(run);
         // A failed pair or prefix update may leave only an inconclusive induction
@@ -178,11 +265,11 @@ sealed partial class Proof
     {
         if (_pairPredicate != null && _canUnrollArrays && ShortInputRun != null && Found.Count == 0)
             return ConfirmPairFailure(run);
-        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec) return null;
+        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec && !_rollingRows && _prefixStep == null) return null;
         // A bad rolling update may fail only the proposed invariant.
         // Replay observable checks, including overflow. An overly small
         // candidate bound can fail before the first overflowing addition.
-        if ((HasThreeStepScan || _hasVariableWindow || _hasFilteredReversal) && _loopPrefixSites == null)
+        if ((_prefixStep != null || HasThreeStepScan || _retryScanPrefix || _hasVariableWindow || _hasFilteredReversal) && _loopPrefixSites == null)
         {
             _inferredFailureSites ??= [];
             foreach (var o in _obligations)
@@ -198,19 +285,35 @@ sealed partial class Proof
                 .Select(o => (o.AtMethod, o.AtPc, (string?)o.What)).ToHashSet();
         }
         if (_inferredFailureSites == null || _inferredFailureSites.Count == 0) return null;
-        var prefix = new Proof(world, nativeWidth)
+        // Multiple schedules and score comparisons multiply the number
+        // of possible paths. A single item already exercises a score
+        // formula. Try two items for an eviction, then the longer search.
+        if ((_orderedSchedules > 1 || _priorityUpdates.Count != 0 || _removals.Count != 0) && TryPrefix(true) is { } small) return small;
+        return TryPrefix(false);
+
+        (Proof Proof, string Result)? TryPrefix(bool shorter)
         {
-            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
-            _frequencyTrial = _frequencies.Count != 0, _rollingTrial = HasThreeStepScan
-        };
-        try
-        {
-            string result = run(prefix);
-            if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
-                return (prefix, result);
+            var prefix = new Proof(world, nativeWidth)
+            {
+                AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
+                _ordinalTrial = _prefixStep != null,
+                _removalTrial = _removals.Count != 0,
+                _frequencyTrial = _frequencies.Count != 0,
+                _singletonTrial = shorter && _s.BoundWideProducts,
+                _twoStepTrial = shorter && !_s.BoundWideProducts,
+                // Padded tables can be large even for a two-column run.
+                // Bound row iterations without truncating quantified tables.
+                _rollingTrial = !shorter && !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
+            };
+            try
+            {
+                string result = run(prefix);
+                if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
+                    return (prefix, result);
+            }
+            catch (Exception e) when (e is Unsupported or PossibleEscape) { }
+            return null;
         }
-        catch (Exception e) when (e is Unsupported or PossibleEscape) { }
-        return null;
     }
 
     static bool IntegerArithmetic(Instruction x) => x.Code is Mul or Mul_ovf ||
@@ -219,7 +322,7 @@ sealed partial class Proof
     // Derive loop boundaries and the entire write set before proposing
     // invariants. A caller accepting stores via extraBody must also
     // supply a checked write frame for the destination.
-    static (Loop Loop, int Test, int Back)? ReadOnlyScan(List<Instruction> code, Func<Instruction, bool>? extraBody = null)
+    static (Loop Loop, int Test, int Back)? ReadOnlyScan(List<Instruction> code, Func<Instruction, bool>? extraBody = null, bool flags = false)
     {
         int b = code.FindIndex(x => x.Target >= 0 && x.Target <= x.Pc);
         if (b < 0) return null;
@@ -248,9 +351,9 @@ sealed partial class Proof
                 if (i >= t ? x.Target != loop.Exit :
                     x.Target > loop.Test || !code.Any(j => j.Pc == x.Target)) return null;
             }
-            else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null &&
+            else if (!x.LoadsLocal && x.Argument < 0 && IntLiteral(x) == null && !(flags && x.Code == Ldelem_u1) &&
                 x.Code is not (Nop or Ldelem_i4 or Add or Sub or Add_ovf or Sub_ovf or Div or Shr or Ret
-                    or Ldlen or Conv_i4 or Dup or And or Or or Xor) &&
+                    or Ldlen or Conv_i4 or Dup or Neg or And or Or or Xor) &&
                 !((i < t || x.Call == "System.String::get_Length()Int32") && extraBody?.Invoke(x) == true)) return null;
         }
         if (!loop.Modified.Contains((false, code[t].Local))) return null;
@@ -258,13 +361,14 @@ sealed partial class Proof
         return (loop, t, b);
     }
 
-    List<Instruction>? ScanInstructions(Frame f, Val[] args, bool allowText = false)
-    {
-        if (f.LocalSlots.Length == 0 || f.LocalRegion.Any(r => r >= 0) || f.ArgRegion.Any(r => r >= 0) ||
-            !args.Any(a => a.Span is { ElemBytes: 4, Length.K: null }) &&
-            !(allowText && f.ArgSlots.Any(x => x.Kind == 't'))) return null;
-        return Instructions(f, annotated: false);
-    }
+    List<Instruction>? ScanInstructions(Frame f, Val[] args, bool allowText = false, bool allowLocalArray = false)
+        => CanScan(f, args, allowText, allowLocalArray) ? Instructions(f, annotated: false) : null;
+
+    static bool CanScan(Frame f, Val[] args, bool allowText, bool allowLocalArray) =>
+        f.LocalSlots.Length != 0 && !f.LocalRegion.Any(r => r >= 0) && !f.ArgRegion.Any(r => r >= 0) &&
+        (args.Any(a => a.Span is { ElemBytes: 4, Length.K: null }) ||
+         allowText && f.ArgSlots.Any(x => x.Kind == 't') ||
+         allowLocalArray && f.LocalSlots.Any(x => x is { Type: "array", Elem: "Int32" }));
 
     bool WritesOnlyInt32Locals(Frame f, Loop loop) =>
         loop.Modified.All(x => !x.Arg && (uint)x.Slot < f.LocalSlots.Length &&
@@ -272,8 +376,21 @@ sealed partial class Proof
 
     Dictionary<int, Loop>? ArrayScans(Frame f, Val[] args)
     {
+        if (args.Any(x => x.Span is { ElemBytes: 1 }) && Bound == null &&
+            !f.LocalRegion.Any(r => r >= 0) && !f.ArgRegion.Any(r => r >= 0) &&
+            Instructions(f, false) is { } flags && flags.Any(x => x.Code == Ldelem_u1))
+        {
+            if (f.Method.M.IsFSharp) flags = JoinedComparison(flags) ?? flags;
+            if (ReadOnlyScan(flags, flags: true) is { } flagScan && WritesOnlyInt32Locals(f, flagScan.Loop) &&
+                ScanPredicate(f, flagScan.Loop, flags, flagScan.Test, flagScan.Back, flags: true) is { } flagFacts)
+                return new() { [flagScan.Loop.Cut] = InferReadOnly(flagScan.Loop, flagFacts) };
+        }
         if (ScanInstructions(f, args) is not { } code) return null;
         if (Bound == null && ProductScans(f, code) is { } products) return products;
+        if (f.Method.M.IsFSharp && JoinedComparison(code) is { } joined &&
+            ReadOnlyScan(joined) is { } guard && WritesOnlyInt32Locals(f, guard.Loop) &&
+            ScanPredicate(f, guard.Loop, joined, guard.Test, guard.Back) is { } predicate)
+            return new() { [guard.Loop.Cut] = InferReadOnly(guard.Loop, predicate) };
         if (ReadOnlyScan(code) is not { } scan) return PairScans(f, code) ?? WindowScans(f, code);
         var (loop, t, b) = scan;
         if (!WritesOnlyInt32Locals(f, loop)) return null;
@@ -286,7 +403,11 @@ sealed partial class Proof
 
     readonly HashSet<(MethodRef Method, int Pc)> _inferredOrderMeasures = new();
 
-    Loop InferReadOnly(Loop loop, Inference candidate)
+    Loop InferReadOnly(Loop loop, Inference candidate) => TrackScan(loop, candidate);
+
+    // Retry failures from entry with the original frame, including any
+    // writable destination. A failed induction alone is inconclusive.
+    Loop TrackScan(Loop loop, Inference candidate)
     {
         Val Generate(LoopFacts facts)
         {

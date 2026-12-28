@@ -5,6 +5,86 @@ using System.Text;
 
 sealed partial class Proof
 {
+    // Roslyn emits ldsflda, a constant length and the pointer constructor
+    // for byte spans. No writable address is placed on the symbolic stack.
+    static bool LiteralSpanConstructor(Module m, ref BlobReader r, out int length)
+    {
+        length = -1;
+        if (r.RemainingBytes < 6) return false;
+        var op = (ILOpCode)r.ReadByte();
+        length = op switch
+        {
+            >= ILOpCode.Ldc_i4_0 and <= ILOpCode.Ldc_i4_8 => InstructionStream.ImplicitInt((int)op),
+            ILOpCode.Ldc_i4_s => r.ReadSByte(),
+            ILOpCode.Ldc_i4 => r.ReadInt32(),
+            _ => -1
+        };
+        if (length < 0 || r.RemainingBytes < 5 || r.ReadByte() != (byte)ILOpCode.Newobj ||
+            MetadataTokens.EntityHandle(r.ReadInt32()) is not { Kind: HandleKind.MemberReference } token)
+            return false;
+        var ctor = m.R.GetMemberReference((MemberReferenceHandle)token);
+        if (ctor.Parent.Kind != HandleKind.TypeSpecification || !m.R.StringComparer.Equals(ctor.Name, ".ctor") ||
+            m.TypeName(ctor.Parent) is not ("System.ReadOnlySpan`1<Byte>" or "System.ReadOnlySpan`1<SByte>")) return false;
+        var type = m.R.GetBlobReader(m.R.GetTypeSpecification((TypeSpecificationHandle)ctor.Parent).Signature);
+        if (type.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance ||
+            type.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle ||
+            !FrameworkTypeReference(m, type.ReadTypeHandle(), "System.Runtime")) return false;
+        var sig = ctor.DecodeMethodSignature(new TypeText(m), null);
+        return sig.Header.IsInstance && sig.ParameterTypes is ["Void*", "Int32"] && sig.ReturnType == "Void";
+    }
+
+    readonly Dictionary<(Module, FieldDefinitionHandle), int> _spanData = new();
+
+    Val? LiteralSpan(Module m, Frame f, int pc, int token, bool address, ref BlobReader rest)
+    {
+        if (UsesZeroCore() || MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.FieldDefinition } h)
+            return null;
+        var field = (FieldDefinitionHandle)h;
+        var fd = m.R.GetFieldDefinition(field);
+        if ((fd.Attributes & FieldAttributes.HasFieldRVA) == 0) return null;
+        if (!InitializerRules.DataField((int)fd.Attributes, false) || DataFieldSize(m, fd) is not (> 0 and var size))
+            throw new Unsupported("invalid constant span field");
+        var r = rest;
+        int length, stride = 1;
+        if (address)
+        {
+            if (!LiteralSpanConstructor(m, ref r, out length) || length > size)
+                throw new Unsupported("an escaping static data address");
+        }
+        else
+        {
+            if (r.RemainingBytes < 5 || r.ReadByte() != (byte)ILOpCode.Call) return null;
+            var target = MetadataTokens.EntityHandle(r.ReadInt32());
+            if (!FrameworkStaticMember(m, target, "System.Runtime.CompilerServices.RuntimeHelpers", "CreateSpan", "System.Runtime"))
+                return null;
+            var call = world.Resolve(m, target);
+            RequireFrameworkMember(call);
+            if (call.HasThis || call.MethodArgs is not [var element] ||
+                call.Sig.ParameterTypes is not ["System.RuntimeFieldHandle"] ||
+                call.Sig.ReturnType != "System.ReadOnlySpan`1<!!0>" ||
+                !PrimitiveRules.DecimalInteger(element, true))
+                throw new Unsupported("unsupported RuntimeHelpers.CreateSpan signature");
+            CheckElementName(element);
+            stride = PrimitiveRules.FixedBytes(element);
+            if (size % stride != 0 || fd.GetRelativeVirtualAddress() % stride != 0)
+                throw new Unsupported("unaligned span initializer");
+            length = size / stride;
+        }
+        int end = r.Offset;
+        if (BranchTargets(f.Il).Any(at => at > pc && at < end))
+            throw new Unsupported("a branch into a span initializer");
+        if (!_spanData.TryGetValue((m, field), out int region))
+        {
+            string memory = InitializerMemory(m, field, size, false);
+            region = _regions.Count;
+            _regions.Add(new("constant span", Smt.Const((ulong)size, 64)));
+            _constantMem[region] = memory;
+            _spanData[(m, field)] = region;
+        }
+        rest.Offset = end;
+        return new("span", 0, null, Span: new(region, Smt.Const(0, 64), Smt.Const((ulong)length, 32), stride));
+    }
+
     // Recognize only newarr; dup; ldtoken field; call InitializeArray.
     // NewArray has already checked allocation and created fresh mutable
     // storage. No general field handle or arbitrary call is modeled here.
@@ -60,7 +140,13 @@ sealed partial class Proof
             throw new Unsupported("invalid array initializer storage type");
         if (!StorageLayout.CopyFits(count, span.ElemBytes, size))
             throw new Unsupported("an array initializer with a different storage size");
+        st.Mem = st.Mem.SetItem(span.Mem, InitializerMemory(m, field, size, type == "System.Boolean"));
+    }
+
+    string InitializerMemory(Module m, FieldDefinitionHandle field, int size, bool boolean)
+    {
         CheckArrayDataFields(m);
+        var fd = m.R.GetFieldDefinition(field);
         int rva = fd.GetRelativeVirtualAddress();
         int index = rva <= 0 ? -1 : m.Pe.PEHeaders.GetContainingSectionIndex(rva);
         if (index < 0)
@@ -70,7 +156,7 @@ sealed partial class Proof
         if (!ByteRanges.CanRead(rva, section.VirtualAddress, section.SizeOfRawData, block.Length, size))
             throw new Unsupported("truncated array initializer data");
         var bytes = block.GetContent(0, size);
-        if (type == "System.Boolean" && bytes.Any(b => b > 1))
+        if (boolean && bytes.Any(b => b > 1))
             throw new Unsupported("noncanonical Boolean array data");
 
         // The memory model uses byte addresses in little-endian order.
@@ -93,7 +179,7 @@ sealed partial class Proof
         body.Append($"(ite (bvult a (_ bv{size} 64)) ");
         Bytes(0, size);
         body.Append(" #x00)");
-        st.Mem = st.Mem.SetItem(span.Mem, _s.MemFn(body.ToString()));
+        return _s.MemFn(body.ToString());
     }
 
     bool FrameworkType(Module m, EntityHandle h, string name)
@@ -147,6 +233,25 @@ sealed partial class Proof
     void CheckArrayDataFields(Module m)
     {
         if (_checkedArrayData.Contains(m)) return;
+        // ReadOnlySpan itself cannot write. If this module can discard
+        // readonly through a byref helper, even an ordinary array copy may
+        // share that blob. Refuse it until the alias can be excluded.
+        bool exposesSpan = false, writable = false;
+        foreach (var memberHandle in m.R.MemberReferences)
+        {
+            var member = m.R.GetMemberReference(memberHandle);
+            if (member.GetKind() != MemberReferenceKind.Method) continue;
+            string name = m.R.GetString(member.Name);
+            if (name is not (".ctor" or "CreateSpan" or "GetReference" or "AsRef")) continue;
+            string owner = m.TypeName(member.Parent);
+            exposesSpan |= name == "CreateSpan" && owner == "System.Runtime.CompilerServices.RuntimeHelpers"
+                || name == ".ctor" && owner.StartsWith("System.ReadOnlySpan`1<", StringComparison.Ordinal)
+                && member.DecodeMethodSignature(new TypeText(m), null).ParameterTypes is ["Void*", "Int32"];
+            writable |= name == "GetReference" && owner == "System.Runtime.InteropServices.MemoryMarshal"
+                || name == "AsRef" && owner == "System.Runtime.CompilerServices.Unsafe";
+        }
+        if (exposesSpan && writable)
+            throw new Unsupported("potentially writable array initializer data");
         foreach (var h in m.R.FieldDefinitions)
         {
             var fd = m.R.GetFieldDefinition(h);

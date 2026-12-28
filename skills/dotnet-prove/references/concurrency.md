@@ -11,6 +11,8 @@
    Synchronous workers can return `long`. Use `Interlocked` for shared signed
    64-bit instance fields. A synchronous worker without handlers must finish
    within 32 backward branches per invocation.
+   Check `nint` exchange and compare-exchange at both widths. Treat each
+   volatile read and write as a separate step under sequential consistency.
    Check [supported synchronization](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#supported-synchronization)
    and [async coverage](https://onurgumus.github.io/DotNetProve/how-to/concurrency.html#async-coverage). A delay,
    external I/O or overlapping child tasks cannot be modeled by silently

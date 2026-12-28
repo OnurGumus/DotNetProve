@@ -14,7 +14,7 @@ static class Proof
         Prove.Assume(Contract.ForAll(0, s.Length, j =>
             depth[j + 1] == (long)depth[j] + (s[j] == '*' ? -1 : 1)));
 
-        var result = new Solution().RemoveStars(s, depth, p);
+        var result = new Solution().RemoveStars(s);
         if (result.Length != depth[s.Length]) return false;
         return s[p] == '*' || Contract.Exists(p + 1, depth.Length, j => depth[j] <= depth[p]) ||
             result[depth[p]] == s[p];

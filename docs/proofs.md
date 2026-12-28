@@ -87,6 +87,8 @@ prover to trust you: it checks the added fact as well. See
 | --- | --- |
 | A function eventually returns | [Recursion](topics/recursion.md) or [F# list induction](topics/recursion.md#f-list-induction) |
 | Every element meets a rule | [Quantifiers](topics/arrays.md#quantifiers) and [array predicates](topics/arrays.md#array-predicates) |
+| A search reaches every vertex or counts connected components | [Graph traversal](topics/prefix-sets-and-grids.md#searching-a-graph) |
+| A queue search finds shortest distances from one or more sources | [Grid distances](topics/prefix-sets-and-grids.md#shortest-distances-on-a-grid) |
 | A flood fill counts each connected region once | [Binary grids](topics/prefix-sets-and-grids.md#counting-connected-components) |
 | A running total stays valid | [Invoice totals](topics/totals.md#invoice-totals), [array folds](topics/totals.md#folds-over-arrays), [list folds](topics/list-pipelines.md) or [record accumulators](topics/totals.md#record-accumulators) |
 | A sequence of commands obeys policy | [Order state machines](topics/state-machines.md) |

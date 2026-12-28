@@ -1,0 +1,7 @@
+ok   SharedBytes (nint 32): skipped, as it must: potentially writable array initializer data
+ok   SharedBytes (nint 64): skipped, as it must: potentially writable array initializer data
+ok   SharedWords (nint 32): skipped, as it must: potentially writable array initializer data
+ok   SharedWords (nint 64): skipped, as it must: potentially writable array initializer data
+ok   SharedArray (nint 32): skipped, as it must: potentially writable array initializer data
+ok   SharedArray (nint 64): skipped, as it must: potentially writable array initializer data
+exit 0

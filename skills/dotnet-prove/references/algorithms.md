@@ -1,5 +1,19 @@
 # Loops and data structures
 
+## Constant-step counters
+
+For optimized C# and F# loops, try a separate result spec first. Start
+the signed 32-bit index at zero and increment it once while it is below
+an integer bound. The prover can infer constant additions or subtractions
+on scalar locals. For [nested counters](https://onurgumus.github.io/DotNetProve/topics/loops.html#counting-rows-of-a-caller-supplied-width),
+each bound can be a literal or a signed 32-bit argument. A Boolean
+argument can select between constant updates or guard an inner loop.
+Keep the inputs arbitrary. Check both flag values, zero and negative
+bounds, overflow and a wrong increment. Cast before multiplying when
+the count needs 64 bits. Missing
+inference or a loop still running at the exploration limit leaves the
+claim open.
+
 ## F# algorithm proofs
 
 From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.
@@ -18,6 +32,43 @@ and annotations from the same version.
   try `while not found && i < nums.Length do`. On a flag change the prover
   checks that the compiled guard exits. Check the returned answer on that
   path as well as exhaustion. Try a mismatch on the first or last item.
+- **Reference tables.** For an optimized forward scan with a unit increment,
+  try a [table in the spec](https://onurgumus.github.io/DotNetProve/topics/loops.html#compare-a-loop-with-a-reference-table).
+  Supply one integer array for a sliding window or one per running value
+  in order. Define the length, seeds and every transition. Explain why
+  every allowed input admits a table within any stated bounds. Pass only
+  ordinary inputs to the solution and compare its result with the last
+  entry. The prover checks the initial values and the compiled updates.
+- **Growing and shrinking buffers.** For a counted scan into a fresh
+  character or integer array, give the spec the live size after each
+  operation, including the initial zero. At an arbitrary input index,
+  check that [the corresponding entry survives](https://onurgumus.github.io/DotNetProve/topics/loops.html#tracking-a-surviving-entry)
+  unless a later size drops to or below its slot. Justify why the table
+  exists for all allowed inputs. Test cancellation followed by slot reuse.
+- **Rolling rows.** For [two nested forward loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#reusing-one-row-in-nested-loops)
+  reusing a fresh integer buffer, put a flat reference table in the
+  spec. Use one power-of-two row stride, specify the edges and every
+  interior transition, and leave padding free. Check that the stride
+  covers the widest row and every legal input admits a table. For
+  unit increments from index one, the prover can infer a current prefix,
+  a previous suffix and one saved diagonal. Check both widths.
+- **Shrinking intervals.** For a read-only search with two moving integer
+  bounds, compare the final answer to a single target in the spec. If
+  the target reaches the search indirectly, the prover can try keeping
+  it between the bounds and checking that their distance decreases.
+- **Ordinal string ranges.** For a [prefix query](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#ordinal-prefix-queries),
+  exclude null entries and compute an arbitrary expected row before calling
+  the implementation. Use `Order(StringComparer.Ordinal)`, a captured prefix
+  with `StartsWith(prefix, StringComparison.Ordinal)` and optional `Take`.
+  Check the row count and `SequenceEqual`. Keep the two endpoint scans in
+  separate helpers. A failed invariant alone leaves the result open.
+- **Search and fill.** Try a direct prefix claim for a Boolean scan or
+  an integer search with a stored stopping value. For a backward search
+  that jumps over blocks, observe an arbitrary index in the spec. Check
+  the threshold across each block and the entire skipped suffix at that
+  same index, including ties. For a fresh integer
+  output filled from index one, inference can check the unchanged first
+  cell, earlier assignments and the bound `0 <= output[i] <= i`.
 - **Reference helpers.** When a proof builds a table before a rolling scan,
   keep the helper separate with `[<MethodImpl(MethodImplOptions.NoInlining)>]`
   from `System.Runtime.CompilerServices`. Prove the table recurrence and
@@ -33,6 +84,31 @@ a method-level `Prove.Modifies` and a single signed 32-bit or 64-bit
 measure. Check that every recursive call decreases it without going
 negative. Try omitting the update. Use `Prove.Decreases` for multiple
 snapshots or another measure. F# list parameters keep the list rules.
+
+For [string induction](https://onurgumus.github.io/DotNetProve/topics/recursion.html#string-induction),
+give a helper with one string parameter a postcondition. Check that
+every recursive call receives a shorter, non-null string. Try removing
+zero characters to test termination and removing the wrong character
+to test the result. Use `Prove.Decreases` when another argument measures
+progress or there are multiple string inputs.
+
+For paired runs, state the relation between corresponding characters
+with `Contract.ForAll`. Check it again at the recursive call on the
+shorter strings. For a [fixed-size cut](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#removing-a-range)
+the prover tries the predicate on both sides of the cut. In optimized F#,
+a temporary can cross a branch if every path to its use assigns it first.
+Check the base case against both outcomes. Report any separate argument
+connecting a paired simulation to the public method.
+
+To [compose recursive results](https://onurgumus.github.io/DotNetProve/topics/recursion.html#reusing-a-recursive-result),
+put `Deterministic` and `NoThrow` on a contracted static query from one
+string to `bool` or `int`. Let length supply its measure. Use a separate
+lemma whose `Ensures` relates the two query results. To connect a loop
+execution to a recursive lemma, evaluate the query on the shorter string
+before applying the lemma to that same string. Check every dependency
+at the same width. A proved contract alone leaves a skipped determinism
+comparison open. Treat a failure that needs an unknown recursive result as
+inconclusive and replay concrete inputs where possible.
 
 For C# `Prove.UpTo`, supply a nonnegative constant. A bound of zero still
 checks empty inputs. Report the bound with the result.
@@ -51,6 +127,20 @@ decrease on every back edge, including branches with different strides.
 State the lower bound you need at exit. A step can cross zero.
 For compound tests or an unsupported loop shape, supply
 both the range invariant and `Prove.Decreases` explicitly.
+
+For a [helper called on each element](https://onurgumus.github.io/DotNetProve/topics/loops.html#calling-a-helper-for-each-element)
+in C# or F#, keep the array loop in the implementation and check the result
+in a separate spec. Try a simple static helper with `int` arguments in
+the same module. For a helper with `Ensures`, store its `int` result directly.
+Check that each input meets its `Requires` and inspect the helper's own
+verdict. If the result rule is too weak to prove the caller's claim, a
+short replay alone cannot establish it.
+
+When [a lambda captures the arrays](https://onurgumus.github.io/DotNetProve/topics/loops.html#when-a-lambda-captures-the-arrays),
+a counted array loop can share a method with its `Contract.ForAll` check.
+Keep the index local. The loop can write elements of a captured array.
+Reassigning the captured reference is unsupported. Check write permissions
+on the underlying array even if the loop uses a different name for it.
 
 For [rolling prefix totals](https://onurgumus.github.io/DotNetProve/topics/loops.html#rolling-prefix-totals),
 build a fresh reference table in a separate checked helper taking one
@@ -87,6 +177,58 @@ the same module. Use a direct helper returning `int` with local counters,
 no writes to the array and no calls. For a rank search, check both
 `Above(nums, low - 1) >= k` and `Above(nums, high - 1) < k`, then compare
 the final rank with LINQ counts including and excluding ties.
+
+To [track an integer through sorting](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#tracking-an-occurrence-through-sorting),
+save `Prove.SortedIndex(values, k)` and `values[k]` before the call for
+an arbitrary valid original index. Equal values take separate positions
+in original order. For a suffix of length `count`, check its bounds and
+compare `position >= values.Length - count` with the original predicate.
+Check shared inputs, repeated values and equality at the threshold.
+Report the framework copying and sorting assumptions. An inconclusive
+order check leaves the proof open.
+
+For [fixed-size selections](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#scoring-fixed-size-subsets),
+specify the result with `Prove.MaxOverSubsets(n, k, score)` on the original
+arrays. Require `1 <= k <= n` and length `n` for each column. Use the same
+choice for `Prove.Sum(values, chosen)` and `Prove.Min(weights, chosen)`.
+Keep the callback read-only and check overflow. Paired `Array.Sort` needs
+separate arrays, permits ties in any order and moves both columns together.
+Check that reversing or copying preserves the pairing. Include a case where
+maximizing each component independently would give an unattainable result.
+
+For a [binary search boundary](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-binary-search-boundary),
+specify the range and both immediate neighbors in the separate spec.
+Guard the first and last positions. When a search stops at adjacent
+values, compare both counts with the requested rank. The prover can
+infer these comparisons from a read-only pivot test. Establish ordering
+separately before claiming anything about more distant positions.
+For a loop mapping searches into a fresh integer array, observe one
+arbitrary output position in the spec. Check both neighbors of the
+returned cut, or recover it by subtracting the stored suffix length
+from the searched array length.
+
+For a [buffer that shrinks before a write](https://onurgumus.github.io/DotNetProve/topics/loops.html#checking-a-buffer-that-shrinks-before-a-write),
+try three integer arrays in the spec, in order. Give the flat rows with
+a constant power-of-two stride, the occupied length after each prefix
+and the number kept after each inner scan. State the empty row, which
+suffix is discarded, why the scan stops and how the next row is formed.
+Check the result length and an arbitrary occupied slot. Explain why
+the reference rows exist for every allowed input.
+
+For the [first later match](https://onurgumus.github.io/DotNetProve/topics/loops.html#finding-the-first-later-match),
+choose a start and a second arbitrary index in the spec. Put the second
+index last. Check that a positive distance reaches a match in bounds and
+the second index cannot be a match before it. When the distance is zero,
+rule out a match at every later index. Keep both indices out of the
+solution's public signature.
+
+For a [search using a running total](https://onurgumus.github.io/DotNetProve/topics/loops.html#searching-with-a-running-total),
+try a separate spec with an arbitrary candidate and a 64-bit prefix
+table at that candidate. Include the initial zero, define each increment
+and justify the bounds on the totals. The verifier can compare a
+nonnegative running sum at the midpoint with this table when increasing
+the candidate decreases the cost. Check the upper endpoint separately
+if the algorithm must always return a feasible result.
 
 For [read-only array searches](https://onurgumus.github.io/DotNetProve/topics/loops.html#read-only-array-searches),
 try optimized C# without annotations for forward or backward element
@@ -235,6 +377,13 @@ and the preceding separator. Cover empty and separator-only inputs
 separately when legal. Try a countdown with a forward span copy directly
 in the body.
 
+For [repeated text](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#repeating-text),
+compare a constructed string against `string.Concat(Enumerable.Repeat(unit, count))`.
+Try a zero-based counted loop with a helper returning the cursor after
+`unit.AsSpan().CopyTo(buffer.AsSpan(cursor))`. Check zero and empty blocks
+when legal. A proof of one expansion or a fixed nesting shape still leaves
+general parsing open.
+
 For [span temporaries in annotated loops](https://onurgumus.github.io/DotNetProve/topics/loops.html#span-temporaries),
 try the slice and member call directly in the loop body. Each load of a
 changed span local, including taking its address, must follow a store in
@@ -291,6 +440,13 @@ can try short input arrays before the full search. Report the full proof
 domain and treat an unresolved entry check as a skip.
 
 ## Linked lists
+
+For a [chain copied into a list buffer](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#copying-values-in-order),
+build the chain in the spec by prepending each input value in reverse index
+order. Call the public reader directly on that builder and compare its result
+with the original array. This covers nonempty finite chains of integers on
+32- and 64-bit targets. Keep empty cases when allowed and report them as
+unresolved if necessary. Use node snapshots for identity claims.
 
 For [mutable linked nodes](https://onurgumus.github.io/DotNetProve/topics/linked-lists.html#linked-node-identity-and-order),
 use `Prove.Assume(Prove.Acyclic(head, nameof(Node.Next)))` only for a justified
@@ -453,6 +609,59 @@ Check the empty case and one-sided trees. Recursive calls must descend
 and preserve the threshold. Report stack and allocation assumptions.
 A failed induction without a concrete tree leaves the claim open.
 
+For [two recursive tree queries](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-two-recursive-tree-queries),
+keep the `Int64` reference in the spec file. After `IsTree`, save the
+reference result on the same nullable root, assume a justified constant
+upper bound on it and compare the widened public `Int32` result with it.
+The reference must return zero on null and stay between zero and the
+subtree size. Every recursive call must descend to a child. Test a
+one-sided tree and a repeated child call. State the stack assumption.
+
+For [a stack traversal](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-a-stack-traversal-with-recursion),
+compare the public method to a recursive sum or maximum in a separate spec.
+Use `IsTree`, a recursive `Int64` node count and separate justified lower
+and upper bounds on the count. The current check needs a nonempty tree.
+Match the initial one or two integer arguments from the root stack item.
+Test passing a stale value to only one child. An inconclusive induction
+is unresolved even if every short tree passes.
+
+For [postorder searches](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#finding-the-first-match-in-postorder),
+use `IsTree` with two links, bound `PostOrder(root).LongCount()`, and
+justify exact node types and ordinary identity equality. Establish that
+both targets occur and are distinct. Compare the public result by identity
+with `First` over `PostOrder` in a separate helper. Use `Contains` on
+each candidate's subtree. Test equal values, an ancestor target and
+reversed children. Report allocation assumptions and any unsupported
+schedule or unresolved state space.
+
+For [counting matches along a branch](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#counting-matches-along-a-branch),
+compare the tree query with a recursive reference using LINQ `Count`
+on an immutable history and `Append` for both children. Assume `IsTree`
+and a justified upper bound on the recursive `Int64` size. Start the
+reference with zero and a singleton zero history. Check the actual
+dictionary lookup, updates and restoration through the public method.
+Test duplicate keys and a missing decrement between siblings. Report
+stack and allocation assumptions and any unresolved induction.
+
+For [ordered traversal values](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#comparing-traversal-values),
+use `IsTree` for each nullable root, then a verified recursive `Int64`
+count with separate positive and upper bounds for each tree. Compare a
+returned array to `Prove.TreeValues(root, key, TreeOrder.PreOrder)` or
+`TreeOrder.Leaves` using `Enumerable.SequenceEqual`. For a Boolean
+comparison of two trees, compare the result with sequence equality of
+the snapshots. Allow shared nodes between trees. Test a missing child
+and duplicate keys. Reversing both sequences preserves equality. Report
+heap and stack assumptions and any unresolved ordering checks.
+
+For [a queue traversal by level](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#reading-a-tree-by-level),
+assume `IsTree` with both child links in traversal order. Save
+`TreeLevels(root, key)` and bound the sum of row lengths using a 64-bit
+selector. Compare the public list with the first or last value per row.
+For the earliest minimum or maximum row sum, assume nonempty rows before
+the count bound, then bound the values and use `Array.IndexOf` plus one.
+Justify all bounds. Try reversing child order or changing a strict
+comparison on ties. Report the allocation assumption.
+
 For [membership in an unordered tree](https://onurgumus.github.io/DotNetProve/topics/binary-trees.html#searching-an-unordered-tree),
 assume only `IsTree`. Compare the read-only query with `TreeKeys` membership
 computed before the call. Direct recursive calls must keep the key and
@@ -560,6 +769,40 @@ predicate and compute the expected sum before the implementation call.
 Inference checks both the reference addition and a conditional increment.
 The side must be provably at most 46,340. A small-square retry can find
 a bug but cannot establish the general claim.
+
+For [interval packing and covering](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#interval-packing-and-covering),
+start with `Prove.Assume(Prove.Intervals(rows, limit))` for one to
+`limit` pairs with strictly increasing endpoints within each pair.
+Use `Prove.PackingAndCover(rows, bounds, count)` with the public call
+or its complement in the row count. Use `IntervalBounds.OpenClosed`
+when touching intervals are disjoint and `IntervalBounds.Closed`
+when they intersect. Check duplicates, ties and a shared endpoint.
+Report the framework sorting, mapping and allocation assumptions.
+A skipped induction leaves optimality unresolved.
+
+For [graph traversal](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#searching-a-graph),
+use `IsAdjacencyList(graph, limit)` for directed lists. Compare with
+`ReachableFrom(graph, 0).Count` or its equality with the vertex count.
+Use `IsUndirectedMatrix(graph, limit)` and `ComponentCount(graph)` for
+symmetric binary matrices. Justify the positive vertex limit. Report the
+stable collection and allocation assumptions. Check cycles, repeated
+edges, isolated vertices and an edge pointing the wrong way. A skipped
+induction leaves the claim open even if the short graphs all pass.
+
+For [tree edge lists](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-edges-in-a-rooted-tree),
+justify `IsTree(n, edges, limit)` on the undirected input. Compare the
+query with a separate LINQ count using `TreeParents(n, edges, 0)`.
+Check both directions on a single edge and shuffle vertex labels and
+rows. A general graph with cycles needs a different argument.
+
+For [grid distances](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#shortest-distances-on-a-grid),
+justify the positive `Rectangular` limits and take the `Distances` snapshot
+before calling the method. Use orthogonal adjacency. For a character
+grid assume `IsCell` and take the least positive boundary distance.
+For an integer grid justify `DisjointRows`, select the initial sources
+and targets with `Cells`, and check for −1 before taking the maximum.
+Test an isolated target, an empty target set and a missing direction.
+Report the allocation and row independence assumptions.
 
 For [connected components](https://onurgumus.github.io/DotNetProve/topics/prefix-sets-and-grids.html#counting-connected-components),
 start a single-input C# spec with `Prove.Assume(Prove.BinaryGrid(grid, maxRows, maxColumns))`.

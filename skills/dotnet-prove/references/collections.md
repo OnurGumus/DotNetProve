@@ -70,6 +70,8 @@ directly with `=` or `<>`. Both the case and active payload must match.
 For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#options-and-results-in-fields),
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
+For tuple, fieldless union and optional union payloads, check the returned
+case and only the fields promised by the postcondition.
 For a record payload, pass `Contract.Result<Result<Order,string>>()` to
 a helper that matches both arms. Test the promised field at a caller.
 For a contracted list return, check the list and its elements separately.
@@ -355,6 +357,112 @@ directly on a [numeric list](https://onurgumus.github.io/DotNetProve/reference/c
 Use the current count as the exclusive upper bound and check empty lists.
 A write or a getter through an interface can leave the predicate unresolved.
 
+## Queues and stacks
+
+For a stack of text and position pairs, try `Stack<(string, int)>` in C#
+or `Stack<string * int>` in F#. Check both fields after successive pops.
+Keep the stack local and use explicit pushes and pops. Different stack
+contents at a branch join can cause a skip.
+
+For [local integer queues and stacks](https://onurgumus.github.io/DotNetProve/reference/collections.html#queues-and-stacks),
+use a separate result spec. A counted array loop can insert once per
+iteration and optionally remove one item when `Count > limit`. Keep the
+limit fixed and ignore the removed value. A queue keeps the last inputs
+and a stack keeps the first. Check the order of two successive removals,
+zero and oversized limits, and empty `Try` reads. A queue supplied as an
+input has unknown contents and leaves the claim open.
+
+When [a branch chooses a queue](https://onurgumus.github.io/DotNetProve/reference/collections.html#choosing-a-queue),
+keep the selection in the implementation. Check the inserted item through
+the original reference and the other queue's count. If both names can
+refer to the same queue, check that both observe the same change.
+
+For [a partition into two queues](https://onurgumus.github.io/DotNetProve/reference/collections.html#dividing-work-between-two-queues),
+start with distinct empty integer queues. Select one with a flag or a
+comparison against a literal, then enqueue the input index. Check both
+counts, the classification and the order. For a following reduction,
+check that the total decreases and the result comes from a nonempty
+input class. A safety proof alone leaves the exact winner open.
+
+For [repeating appointments](https://onurgumus.github.io/DotNetProve/reference/collections.html#repeating-appointments),
+compare the first two remaining times and check that their difference
+is less than the period. Start with a partition of indices, remove one
+from each queue and put the earlier time back one input length later.
+Try returning it at its old time. Check a leading run separately from
+an arbitrary interleaving.
+
+To [compare schedules](https://onurgumus.github.io/DotNetProve/reference/collections.html#comparing-schedules),
+write a separate helper that partitions the same input with the same
+test. Remove both fronts and give the earlier side a fresh ticket
+`n + (n - a.Count - b.Count)`, computed before the removals. Stop as
+soon as either queue empties. Compare the final counts or the surviving
+side. Try a premature exit as a negative check.
+
+For a one-step comparison on strings, find the first index `cut` with a
+different queue label from position zero. Establish that the entire
+preceding prefix has the initial label. Compare the original schedule
+with `s.Remove(cut, 1).Substring(1) + s.Substring(0, 1)`. Both loops
+must preserve order. Try appending the removed label as a negative check.
+
+To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
+start each drain at zero and store one `Dequeue()` or `Pop()` result
+directly at each index. Keep existing helpers when the caller creates
+the collection and passes it to them. A supported counter loop or array
+map may run between the fill and drain. Check the length and all
+positions against the values at insertion time. For a partial drain,
+check what remains. Try a short destination with `Count > 0`
+and a long one with `i < output.Length`. For a priority queue of
+indices, check distinctness as well as order and range. Permit ties.
+
+## Priority queues
+
+For [PriorityQueue](https://onurgumus.github.io/DotNetProve/reference/collections.html#priority-queues),
+start with a locally constructed queue using the default comparer and
+32-bit or 64-bit integer elements and priorities. Check that the smallest
+priority wins, that `Peek` agrees with the next removal if nothing changes,
+and that duplicate entries survive individually. Allow any minimum on
+ties. A skipped tie-order check leaves the claim unresolved. Test the
+empty queue and distinguish `EnqueueDequeue` from `DequeueEnqueue`.
+
+For ties resolved by position, use `(value, index)` in C# or
+`struct (value, index)` in F#. The two fields are signed Int32s. Test
+an equal first field and different second fields. The fill can start
+at a nonnegative index and stop before an exclusive integer bound.
+
+For [repeated minimum selection](https://onurgumus.github.io/DotNetProve/reference/collections.html#repeated-minimum-selection),
+compare the returned sum with `Prove.SumOfRemovedMinima(values, count, eligible)`.
+Write the predicate in terms of the numbers of remaining entries before
+and after a position. Use a read-only predicate and check that a winner
+exists every round. Symbolic proofs support two groups at the ends of
+the remaining sequence. Check overlap, the last unseen item, exhaustion
+of either group and a tie that changes the next available item.
+
+For [a priority queue filled in a loop](https://onurgumus.github.io/DotNetProve/reference/collections.html#filling-a-priority-queue-in-a-loop),
+try a separate spec with an empty local queue in the implementation.
+Use a zero-based counted scan over an array and one unconditional
+`Enqueue` per iteration. Check the empty case separately. For a returned
+index, prove that it is in range and its priority is minimal over all
+inputs. A subsequent removal should consume exactly one entry. A skipped
+loop check leaves the claim open even if a short replay finds no failure.
+
+To [keep the highest scores](https://onurgumus.github.io/DotNetProve/reference/collections.html#keeping-the-highest-scores),
+follow each insertion with a single removal when `Count > limit`.
+Keep the limit fixed. Check the count
+for zero and oversized limits. For a limit of one, prove that the
+returned job has a maximum score. For two, also check that the jobs
+come from distinct positions, even when scores tie. Try reversing
+the insertion and removal order on a descending pair.
+
+For [a running total](https://onurgumus.github.io/DotNetProve/reference/collections.html#summing-the-largest-entries),
+enqueue each signed Int32 as both value and priority. Add it to an
+Int64 accumulator and subtract the actual dequeue result on eviction.
+Compare the result in a separate spec to
+`Prove.SumLargest(values, values.Length, limit)`. Ties count separately,
+a nonpositive limit gives zero, and an oversized limit keeps every entry.
+For a maximum over full prefixes, use `i + 1` for the prefix length and
+check both an upper bound and an attained score. Keep the arithmetic
+bounds needed for `NoOverflow`.
+
 ## Dictionaries and sets
 
 For [C# dictionaries](https://onurgumus.github.io/DotNetProve/reference/collections.html#dictionaries-maps-and-sets),
@@ -392,6 +500,11 @@ overlap and empty inputs. Algebra supports up to ten input sets per key
 type. Replay a concrete failure with sets built from literals when a
 reported input count leaves the keys unknown.
 
+For [constant spans](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#array-literals)
+check the last valid index and the first invalid one. A writable alias can
+prevent use of the compiler's data. For [integer conversions](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#integer-conversions-and-bits)
+check both ends of the destination range and the exception just outside it.
+
 ## Text, dates and IDs
 
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
@@ -400,6 +513,10 @@ so a proof that uses them stays unconditional:
 - When a branch chooses a substring or a literal, check the selected length
   and each character. Include a nonzero starting offset. Choose the text
   outside a quantified predicate and quantify over its positions.
+- On managed .NET, [`text.Remove(start, count)`](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#removing-a-range)
+  removes UTF-16 code units. Check the start against the length, then
+  the count against `text.Length - start`. Check both sides of the cut
+  and include a zero-length removal at the end.
 - On managed .NET, `text.ToCharArray()` copies the current UTF-16 contents
   into a writable array. Check a substring with a nonzero start and verify
   that a write leaves the original text unchanged.
@@ -426,7 +543,9 @@ so a proof that uses them stays unconditional:
 Use `Seq.forall` or `Seq.exists` directly over an inclusive F# integer
 range or [runes](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#unicode-categories-and-runes).
 Check an empty range and the last index. Distinguish a UTF-16 `char` category
-from a scalar's `Rune.Value`. Include paired and unpaired surrogates.
+from `Rune.GetUnicodeCategory` on a whole scalar. For XML, check
+`XmlConvert.IsXmlChar` and pass the low surrogate first to
+`XmlConvert.IsXmlSurrogatePair`. Include paired and unpaired surrogates.
 
 For [local enumerators](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#enumerating-an-integer-range-or-list)
 over F# integer ranges or indexed numeric lists, check `MoveNext()`
@@ -438,7 +557,9 @@ For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
 the UTC ticks and the offset in minutes. For `Deterministic`, equal instants
 can have different offsets. Use `UtcTicks` for an instant. Module-level
 constant dates and durations can be used directly. For [invariant parsing](https://onurgumus.github.io/DotNetProve/reference/fsharp.html#checking-rules-after-parsing),
-check rules on the success path. The model allows any valid result there.
+use a literal or local array of literal formats. Use `AssumeUniversal` for
+a literal Z suffix and `.FFFFFFF` for optional fractions. Check rules on
+the success path. The model allows any valid result there.
 Confirm a parsing counterexample on the runtime before changing the rule.
 
 For [F# interpolated messages](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#f-interpolated-validation-messages),

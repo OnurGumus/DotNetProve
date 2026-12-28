@@ -2,7 +2,7 @@
 
 For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
-These 69 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. The proof build can add loop invariants and extra data for checking the result. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
+These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. In the LeetCode examples, result specifications and reference data live in the proof files. The prover infers loop facts from compiled code. The solution signatures stay the same in both builds. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
@@ -27,16 +27,27 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 ## LeetCode examples
 
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
-linked lists, trees, graphs, grids and selection. A **Partial** result proves
-the named step. The accompanying argument explains where the remaining work
-lies. Each runtime harness exercises the public solution in both languages.
+linked lists, trees, graphs, grids, selection, binary search, backtracking,
+dynamic programming, bits, prefixes, intervals and monotonic stacks.
+The [verdicts](../../docs/leetcode/index.md#read-the-results) identify where
+a written induction connects the machine-checked steps and where an independent
+oracle covers the entire finite input domain. Each runtime harness exercises
+the public solution in both languages.
 
-Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
+The full collections include open claims and stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
+
+After checking the originals in both languages, run
+`python3 -B examples/algorithms/check-steps.py` to exercise selected examples
+with one deliberate fault each, including a tie in Daily Temperatures. This changes
+only temporary copies of the solutions. The named check must refute the
+fault in C# and F# at both widths. A skip, timeout or missing width fails
+the run. These checks target the verified steps. A change to the surrounding
+loop still requires reviewing its induction argument.
 
 ## F# LeetCode examples
 
-All 54 LeetCode examples include a standalone implementation in `Solution.fs` and
+All 75 LeetCode examples include a standalone implementation in `Solution.fs` and
 a specification in `Proof.fs`. The [F# project](FSharp/LeetCode.fsproj) includes
 only implementations in Release. In Proof it also compiles the
 [F# annotations](../../annotations/Prove.fs) and the specifications.

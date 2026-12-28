@@ -7,19 +7,12 @@ open System.Collections.Generic
 type SmallestInfiniteSet() =
     // The first 1,001 values cannot all disappear during 1,000 calls.
     let missing = Array.zeroCreate<bool> 1001
-#if PROOF
     member internal _.Missing = missing
-#endif
 
     /// Return the first available slot, or the length if every slot is absent.
     static member internal First(removed: bool[]) =
         let mutable i = 0
         while i < removed.Length && removed[i] do
-#if PROOF
-            Prove.Invariant(0 <= i && i <= removed.Length)
-            Prove.Invariant(System.Diagnostics.Contracts.Contract.ForAll(0, i, fun j -> removed[j]))
-            Prove.Decreases(int64 (removed.Length - i))
-#endif
             i <- i + 1
         i
 

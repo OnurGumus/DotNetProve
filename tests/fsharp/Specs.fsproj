@@ -16,6 +16,7 @@
     <Compile Include="StructContents.fs" />
     <Compile Include="Nullable.fs" />
     <Compile Include="Recursion.fs" />
+    <Compile Include="StackTree.fs" />
     <Compile Include="ForAll.fs" />
     <Compile Include="PoolCopies.fs" />
     <Compile Include="ArrayPredicates.fs" />
@@ -26,6 +27,15 @@
     <Compile Include="BusinessArrays.fs" />
     <Compile Include="ArraySums.fs" />
     <Compile Include="Loops.fs" />
+    <Compile Include="MapHelpers.fs" />
+    <Compile Include="PriorityQueues.fs" />
+    <Compile Include="QueueStackLoops.fs" />
+    <Compile Include="QueueDrains.fs" />
+    <Compile Include="LoopComposition.fs" />
+    <Compile Include="CounterComposition.fs" />
+    <Compile Include="PriorityLoops.fs" />
+    <Compile Include="OrdinalQueries.fs" />
+    <Compile Include="RepeatedText.fs" />
     <Compile Include="Modifies.fs" />
     <Compile Include="NestedLoops.fs" />
     <Compile Include="Unions.fs" />

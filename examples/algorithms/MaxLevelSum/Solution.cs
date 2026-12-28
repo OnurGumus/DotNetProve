@@ -15,6 +15,10 @@ public class TreeNode
 /// <summary>LeetCode 1161. Compare complete levels in ascending order so earlier ties survive.</summary>
 public class Solution
 {
+    /// <summary>Accumulate only nodes from the frozen queue segment.</summary>
+    internal static int Accumulate(int sum, int value) =>
+        sum + value;
+
     /// <summary>Replace a winner only for a strict improvement.</summary>
     internal static bool Better(int sum, int best) => sum > best;
 
@@ -31,7 +35,7 @@ public class Solution
             for (int remaining = queue.Count; remaining > 0; remaining--)
             {
                 var node = queue.Dequeue();
-                sum += node.val;
+                sum = Accumulate(sum, node.val);
                 if (node.left != null) queue.Enqueue(node.left);
                 if (node.right != null) queue.Enqueue(node.right);
             }

@@ -421,18 +421,18 @@ sealed partial class Proof
         // including paths that never execute the body.
         // A loop frame protects entry memory, including arrays allocated
         // earlier in this method. Address-taken scalar slots stay arbitrary.
-        int? inferredDestination = loop.Inferred?.Destination;
-        int? dictionary = loop.Inferred?.DictionaryDestination;
+        var inferredDestination = loop.Inferred?.Output;
+        var collections = loop.Inferred?.CollectionDestinations;
         WriteFrame? writes = null;
-        if (loop.Frames.Count != 0 || inferredDestination != null || dictionary != null || loop.Inferred?.ReadOnly == true)
+        if (loop.Frames.Count != 0 || inferredDestination != null || collections != null || loop.Inferred?.ReadOnly == true)
             writes = new WriteFrame(initial.Mem.RemoveRange(f.ArgRegion.Concat(f.LocalRegion)), loop: true)
             {
-                Receiver = dictionary is int map ? initial.Locals[map].Table!.Region : -1
+                Receivers = collections?.Select(load => load.Read(initial).Table!.Region).ToArray() ?? []
             };
-        if (inferredDestination is int argument)
+        if (inferredDestination is { } output)
         {
             // Check every write against the candidate destination segment.
-            var destination = loop.Inferred!.LocalDestination ? initial.Locals[argument] : initial.Args[argument];
+            var destination = output.Read(initial);
             initial.Stack.AddRange([destination, Smt.Const(0, 32), destination.Span!.Length]);
             DeclareSegment(writes!, initial, f, loop.Cut);
         }
@@ -447,12 +447,12 @@ sealed partial class Proof
             // cursor or an element established by the first step.
             // Allow two iterations and the final test for a window departure,
             // a move across a gap, or two inward steps on three entries.
-            bool twoSteps = HasTextScan || _windowScan != null || _prefixCounts.Count != 0 ||
+            bool twoSteps = _twoStepTrial || HasTextScan || _windowScan != null || _prefixCounts.Count != 0 ||
                 _fullCounts.Count != 0 || _sliceCounts.Count != 0 || _pairExtremum != null || _prefixMatches != null;
             // Three steps can reuse an updated older value in a recurrence
             // or extend a pair with a third item. Include the final test too.
             // A three-element pair scan visits three rows, including the empty last row.
-            bool threeSteps = _rollingTrial || _pairExtremum != null && loop.Children.Count != 0;
+            bool threeSteps = _rollingTrial || _rollingRows || _pairExtremum != null && loop.Children.Count != 0;
             Header(initial.Fork(loop.Header, initial.Path), true, null, threeSteps ? 4 : twoSteps ? 3 : 2);
             if (writes is not null) _frames.Pop();
             return;
@@ -606,11 +606,19 @@ sealed partial class Proof
                         });
                 }
                 else if (tail.Pc == loop.Cut) Header(tail, false, measure, steps - 1);
-                else exit(tail); // break or the last iteration of an inclusive range
+                else
+                {
+                    // The last step of an inclusive range bypasses its
+                    // header. Check the same update before exporting a
+                    // summary that a later loop may depend on.
+                    if (loop.RangeGuard >= 0 && tail.Pc == loop.Exit && loop.Inferred is { CheckRangeExit: true } range)
+                        range.Generate(new LoopFacts(this, f, initial, tail, loop.Cut, "loop invariant fails on exit", beforeStep));
+                    exit(tail);
+                }
             });
         }
 
-        // Except for verified constant-trip inner loops, each segment is
+        // Except for separately verified inner loops, each segment is
         // acyclic. Use the ordinary IL interpreter, including its bounds
         // checks, call contracts, path splitting and returns.
         void Walk(State seed, int stop, string? check, Action<State> finish)

@@ -24,7 +24,7 @@ sealed partial class Proof
 
     // Check the cache initializer and its only use together. An indexed
     // filter must consume the original snapshot and the actual index.
-    MethodRef ReadNodePredicate(MethodRef spec, string node, List<Instruction> code, ref int pos, bool indexed)
+    MethodRef ReadNodePredicate(MethodRef spec, string node, List<Instruction> code, ref int pos, bool indexed, string consumerKey = LongCountPredicate)
     {
         var m = spec.M;
         Callee Target(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
@@ -53,7 +53,7 @@ sealed partial class Proof
         var reader = m.Pe.GetMethodBody(m.R.GetMethodDefinition(spec.H).RelativeVirtualAddress).GetILReader();
         reader.Offset = cache.End;
         if (!CachedDelegate(spec, cache.Pc, cache.Operand, ref reader, out var predicate,
-                indexed ? IndexedWhere : LongCountPredicate) ||
+                indexed ? IndexedWhere : consumerKey) ||
             reader.Offset != consumer.Pc || predicate.Del is not { Target: not null, Fn: var lambda } ||
             lambda.M != m || Target(function) is not { HasThis: true, Def: var definition, MethodArgs: [],
                 Sig.ParameterTypes: var parameters, Sig.ReturnType: "Boolean" } ||
