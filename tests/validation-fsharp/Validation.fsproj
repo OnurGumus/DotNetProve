@@ -11,5 +11,6 @@
     <Compile Include="Rules.fs" />
     <Compile Include="Invalid.fs" />
     <Compile Include="Inputs.fs" />
+    <Compile Include="Composition.fs" />
   </ItemGroup>
 </Project>

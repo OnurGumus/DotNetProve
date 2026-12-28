@@ -154,6 +154,49 @@ for name in self conversions framework-values span-escape array-limits no-escape
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
         done
     fi
+    if [ "$name" = validation-fsharp ]; then
+        # F# can inline half's precondition into the task state machine.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Validation.dll" --check-callers --only handler \
+            --widths 32,64 --report json > "$work/clock.json" || code=$?
+        [ "$code" = 1 ]
+        python3 - "$work/clock.json" <<'PYTHON'
+import json, sys
+checks = json.load(open(sys.argv[1]))["checks"]
+assert sorted(c["width"] for c in checks if c["method"] == "handler") == [32, 64], checks
+for c in checks:
+    if c["method"] != "handler": continue
+    assert c["status"] == "refuted" and "Requires" in c["message"] and "n = -" in c["message"], c
+    assert any(a["kind"] == "timeProvider" for a in c["assumptions"]), c
+PYTHON
+        dotnet "$work/tool/DotNetProve.dll" "$out/Validation.dll" --check-callers --only guardedHandler \
+            --widths 32,64 --report text > "$work/guarded.txt"
+        for width in 32 64; do
+            grep -Fq "guardedHandler (nint $width): proved (conditional on the TimeProvider.GetUtcNow contract" "$work/guarded.txt"
+        done
+        echo "ok   clock reads in F# task callers"
+    fi
+    if [ "$name" = determinism-fsharp ]; then
+        helper="$root/tests/reinterpret-helpers"
+        dotnet build "$helper" -c Release -o "$out" -v quiet
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/safe-cast.txt"
+        dotnet build "$helper" -c Release -o "$out" -v quiet -p:OrderDll="$out/Specs.dll"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/record-cast.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -Fq "addOne (nint $width): proved (deterministic)" "$work/safe-cast.txt"
+            grep -Fq "addOne (nint $width): skipped: [Deterministic] Helpers::Bits may reinterpret Stable/Order" "$work/record-cast.txt"
+        done
+        dotnet build "$helper" -c Release -o "$out" -v quiet -p:DefineConstants=OPEN_CAST
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/open-cast.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -Fq "addOne (nint $width): skipped: [Deterministic] Helpers::Bits may reinterpret Stable/Order" "$work/open-cast.txt"
+        done
+        echo "ok   generic casts in neighboring assemblies"
+    fi
     if [ "$name" = hierarchy ]; then
         for spec in Unguarded Guarded GuardedLocal; do
             code=0

@@ -443,7 +443,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 unvisited.ExceptWith(proof.Interpreted);
             }
             else if (proof.Refuted)
-                proof.CollectAssumes(assumed, nativeOnly: true);
+                proof.CollectAssumes(assumed, runtimeOnly: true);
             CollectDependencies();
             if (result != "proved" && proof.AliasNote is string note)
                 result += $" (when {note})";
@@ -1004,10 +1004,10 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public HashSet<MethodRef> Trusted { get; init; } = [];
     public HashSet<TrustedAssume> Assumed { get; init; } = [];
     public HashSet<TrustedAssume> HiddenAssumes { get; init; } = [];
-    // Ordinary assumptions exclude executions. Native contracts also
+    // Ordinary assumptions exclude executions. Runtime contracts also
     // determine the behavior of the execution witnessing a counterexample.
     public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal)
-        ? Assumed : Refuted ? Assumed.Where(a => a.Native).ToArray() : [];
+        ? Assumed : Refuted ? Assumed.Where(a => a.RuntimeKind != null).ToArray() : [];
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
@@ -1550,7 +1550,7 @@ sealed partial class World
     public readonly HashSet<string> AutoInitFields = new();
     // Types exposed through raw pointers, Unsafe or MemoryMarshal:
     // their bytes may be written as another type's.
-    public readonly HashSet<string> Reinterpreted = new();
+    public readonly Dictionary<string, string?> Reinterpreted = new();
 
     // Enum types by name, with their underlying type ("Int32"), and the
     // names of their values (for counterexamples).
@@ -1777,13 +1777,15 @@ sealed partial class World
                 var handle = body.LocalSignature;
                 if (!handle.IsNil && !localTypes.TryGetValue(handle, out locals))
                     localTypes[handle] = locals = m.R.GetStandaloneSignature(handle).DecodeLocalSignature(types, null);
-                Reinterpreted.UnionWith(Proof.Reinterpreted(m, body.GetILReader(), owner, sig, locals, pointers));
+                foreach (string target in Proof.Reinterpreted(m, body.GetILReader(), owner, sig, locals, pointers))
+                    foreach (string actual in Proof.ReinterpretTargets(m, h, target))
+                        Reinterpreted.TryAdd(actual, owner + "::" + name);
             }
             // CoreLib has open T* signatures independent of the specs. Keep
             // concrete targets everywhere and open ones in application code.
             foreach (string target in pointers)
                 if (m != core || m == Specs || !target.Contains('!'))
-                    Reinterpreted.Add(target);
+                    Reinterpreted.TryAdd(target, null);
         }
         ReadTrustedContracts();
     }
@@ -5219,7 +5221,7 @@ sealed partial class Proof
     }
 
     // An unresolved type parameter could stand for any of the inputs.
-    bool MayReinterpret(string type) => world.Reinterpreted.Any(t => t.Contains('!') || Holds(t, type));
+    bool MayReinterpret(string type) => world.Reinterpreted.Keys.Any(t => t.Contains('!') || Holds(t, type));
 
     // Is `inner` the struct `outer`, or among its fields at any depth?
     bool Holds(string outer, string inner, int depth = 0)
@@ -11948,6 +11950,13 @@ sealed partial class Proof
                     Val self = stack[^(callee.Sig.ParameterTypes.Length + 1)];
                     if (self.Ref is { } at && at.Mem != EmptyRegion() && _regions[at.Mem] is { IsObject: true, Exact: true } exact)
                         callee = Override(callee, exact.RequireLayout().Type);
+                    else if (key == ProviderUtcNow && callee.HasThis && FrameworkTime(OffsetType))
+                    {
+                        RequireFrameworkMember(callee);
+                        if (!NotNull(Pop(), "calls GetUtcNow")) return;
+                        Push(ProviderRead(st, f, pc));
+                        Next(); return;
+                    }
                     else if (!self.IsNullLiteral && !(self.Ref is { } e && e.Mem == EmptyRegion()))
                         throw new Unsupported("a virtual call to " + Short(key));
                 }

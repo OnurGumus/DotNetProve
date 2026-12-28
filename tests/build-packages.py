@@ -93,6 +93,10 @@ with tempfile.TemporaryDirectory(prefix="prove package ") as tmp:
         build("-p:Prove=true")
         assert assembly.read_bytes() == ordinary
         assert any(p.read_bytes() != ordinary for p in project.glob("obj/**/artifacts/bin/**/Sample.dll"))
+        selected = "Increment" if ext == "cs" else "increment"
+        build("-p:Prove=true", "-p:MyFeature=true", "-p:DotNetProveArguments=--no-neighbours --only " + selected)
+        invalid = build("-p:Prove=true", "-p:DotNetProveArguments=--only *", failure=True)
+        assert "DotNetProveArguments accepts" in invalid, invalid
         for switch in ("-p:MyFeature=true", "-p:DefineConstants=FAIL_CONSTANT"):
             failure = build("-p:Prove=true", switch, failure=True)
             if not re.search(r'Example\.' + ext + r'\(\d+,\d+\): error PROVE', failure):

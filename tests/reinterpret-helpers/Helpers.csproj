@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DefineConstants Condition="'$(OrderDll)' != ''">$(DefineConstants);RECORD_CAST</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(OrderDll)' != ''">
+    <Reference Include="Specs" HintPath="$(OrderDll)" Private="false" />
+  </ItemGroup>
+</Project>

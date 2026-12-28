@@ -15,6 +15,9 @@
            Text="DotNetProve requires SDK output and intermediate paths inside the private artifacts directory." />
   </Target>
   <Target Name="DotNetProveCheckAssembly">
-    <Exec Command="&quot;$(DotNetProveCommand)&quot; &quot;$(TargetPath)&quot; --report msbuild" />
+    <!-- Only simple arguments go through the Exec shell. -->
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(DotNetProveArguments)', '^[a-zA-Z0-9_.,= /:-]*\z'))"
+           Text="DotNetProveArguments accepts simple space-separated flags and values." />
+    <Exec Command="&quot;$(DotNetProveCommand)&quot; &quot;$(TargetPath)&quot; --report msbuild $(DotNetProveArguments)" />
   </Target>
 </Project>

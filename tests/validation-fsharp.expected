@@ -1,3 +1,33 @@
+ok   options (nint 32): proved
+ok   options (nint 64): proved
+ok   record (nint 32): proved
+ok   record (nint 64): proved
+ok   inRecord (nint 32): proved
+ok   inRecord (nint 64): proved
+ok   half (nint 32): proved
+ok   half (nint 64): proved
+ok   optionsCaller (nint 32): proved (with the contracts of Composition::options)
+ok   optionsCaller (nint 64): proved (with the contracts of Composition::options)
+ok   recordCaller (nint 32): proved (with the contracts of Composition::record)
+ok   recordCaller (nint 64): proved (with the contracts of Composition::record)
+ok   fields (nint 32): proved
+ok   fields (nint 64): proved
+ok   fieldsCaller (nint 32): proved (with the contracts of Composition::fields)
+ok   fieldsCaller (nint 64): proved (with the contracts of Composition::fields)
+ok   badFields (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Composition::badFields
+ok   badFields (nint 64): fails, as it must: breaks its Ensures (IL_000a) at Composition::badFields
+ok   unspecifiedOption (nint 32): fails, as it must: returns false at Composition::unspecifiedOption
+ok   unspecifiedOption (nint 64): fails, as it must: returns false at Composition::unspecifiedOption
+ok   utcOffset (nint 32): proved (conditional on the TimeProvider.GetUtcNow contract in Composition::utcOffset IL_000b)
+ok   utcOffset (nint 64): proved (conditional on the TimeProvider.GetUtcNow contract in Composition::utcOffset IL_000b)
+ok   independentReads (nint 32): fails, as it must: returns false at Composition::independentReads when first call TimeProvider.GetUtcNow = 3155378975999999999, first call TimeProvider.GetUtcNow #2 = 1456307042427387904, time = { } (conditional on the TimeProvider.GetUtcNow contract in Composition::independentReads IL_000b, Composition::independentReads IL_0019)
+ok   independentReads (nint 64): fails, as it must: returns false at Composition::independentReads when first call TimeProvider.GetUtcNow = 3155378975999999999, first call TimeProvider.GetUtcNow #2 = 1456307042427387904, time = { } (conditional on the TimeProvider.GetUtcNow contract in Composition::independentReads IL_000b, Composition::independentReads IL_0019)
+ok   missingClock (nint 32): fails, as it must: calls GetUtcNow of null at Composition::missingClock IL_0001
+ok   missingClock (nint 64): fails, as it must: calls GetUtcNow of null at Composition::missingClock IL_0001
+ok   knownOverride (nint 32): proved
+ok   knownOverride (nint 64): proved
+ok   independentItems (nint 32): fails, as it must: returns false at Composition::independentItems
+ok   independentItems (nint 64): fails, as it must: returns false at Composition::independentItems
 ok   orderInput (nint 32): proved
 ok   orderInput (nint 64): proved
 ok   pair (nint 32): proved

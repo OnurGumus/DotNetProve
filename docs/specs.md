@@ -326,6 +326,11 @@ The verifier checks the selected project and reports failures as MSBuild
 errors with source locations when symbols are available. The ordinary
 assembly keeps its original compilation settings.
 
+Set `DotNetProveArguments` to pass simple space-separated options to the
+verifier, for example `<DotNetProveArguments>--no-neighbours</DotNetProveArguments>`.
+This disables automatic reference discovery. Check the report for missing
+assemblies and skipped checks. Quoting and shell operators are unsupported.
+
 ### Project settings
 
 Import `System.Diagnostics.Contracts` in your code, and check that your proof
