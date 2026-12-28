@@ -75,6 +75,9 @@ jobs:
         with:
           name: packages
           path: packages
+      - name: Check opt-in C# and F# builds with the Windows tool shim
+        if: matrix.os == 'windows-latest'
+        run: python tests/build-packages.py packages
       # Only the packages just made: nuget.org may hold one of this version.
       - run: |
           cat > local.config <<'XML'
