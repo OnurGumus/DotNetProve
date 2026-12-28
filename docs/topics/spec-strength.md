@@ -423,6 +423,9 @@ It follows a direct call to a static, non-generic Boolean predicate in the
 same assembly when the predicate supplies the clause result and has no
 contract of its own. Only that call in that postcondition changes during the
 trial. The implementation, preconditions and other uses stay fixed.
+An `Assume` in the method or a dependency makes these trials inconclusive.
+An edited loop must prove with its changed branches. A loop summary for
+the original expression cannot justify a hint.
 
 A hint describes the current implementation. A deliberately weaker public
 contract can be the right choice. No hints can also mean the compiler emitted

@@ -251,7 +251,8 @@ sealed partial class Proof
             proof = new Proof(world, width)
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
-                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase
+                _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase,
+                _strengtheningTrial = options.StrengthenContracts
             };
             proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
             assumed.UnionWith(proof.OpaqueAssumptions);
