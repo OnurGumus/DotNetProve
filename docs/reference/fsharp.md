@@ -537,6 +537,10 @@ Supported:
   a tuple such as `Ok (name, count)`, a fieldless union or an option of
   that union. Callers can use the promised properties. For example, a
   promise that the name is nonempty leaves the count unspecified.
+  [Tuple items](../../tests/validation-fsharp/Composition.fs) can also be
+  options or reference records. For `Result<Key * string option, string>`,
+  match `Ok (key, Some text)` to promise `key.Code = text`. That promise
+  still allows `Ok (key, None)`.
 - Fieldless unions with generated equality in either arm of a `Result`.
   For example, [`okEquality`](../../tests/determinism-fsharp/Specs.fs) compares
   `take n = Ok Accepted`. Another success case and every error compare unequal.

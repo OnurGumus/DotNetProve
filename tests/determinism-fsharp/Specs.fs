@@ -347,3 +347,8 @@ let rec sameMarks (a: string) (b: string) =
     Contract.Requires(Contract.ForAll(0, a.Length, fun i -> (a[i] = '#') = (b[i] = '#')))
     Contract.Ensures(countMarks a = countMarks b)
     if a.Length > 0 then sameMarks (a.Remove(0, 1)) (b.Remove(0, 1))
+
+type Order = { Id: string; Count: int }
+
+[<Deterministic>]
+let addOne (order: Order) = { order with Count = order.Count + 1 }

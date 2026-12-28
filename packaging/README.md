@@ -19,5 +19,8 @@ directory on first use. Set `DotNetProveNuGetConfig` to a NuGet.config path
 to select sources for the tool. The separate proof build defines
 `CONTRACTS_FULL` and sets `ProofBuild=true`. Proof failures appear as build
 errors. The ordinary output keeps its original compilation settings.
+Use `DotNetProveArguments` for simple space-separated options such as
+`--no-neighbours`. Disabling automatic reference discovery may leave checks
+unresolved.
 
 [Writing a spec](https://onurgumus.github.io/DotNetProve/how-to/specs.html)

@@ -71,7 +71,9 @@ For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/f
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
 For tuple, fieldless union and optional union payloads, check the returned
-case and only the fields promised by the postcondition.
+case and only the fields promised by the postcondition. A tuple can
+contain options and reference records. Test the `None` branch separately
+when a promise applies only to `Some`.
 For a record payload, pass `Contract.Result<Result<Order,string>>()` to
 a helper that matches both arms. Test the promised field at a caller.
 For a contracted list return, check the list and its elements separately.
@@ -577,6 +579,10 @@ report the condition.
 [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values)
 models each `DateTime.UtcNow` or `Guid.NewGuid()` read independently. For other
 checks, pass the time or ID as an argument so the proof covers every value.
+
+For [injected clocks](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#injected-clocks),
+report the `timeProvider` assumption when a call to `GetUtcNow()` has an
+unknown implementation. Reads can differ and null still needs a guard.
 
 ## F# song selection
 

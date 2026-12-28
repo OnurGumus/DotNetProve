@@ -316,7 +316,7 @@ The comparison supports these .NET sources.
 For a decision you need to replay, pass the recorded time, draw or ID as an
 argument. Both calls then see the same value.
 
-These source models apply only to determinism checks. Reads inside quantified
+These static source models apply only to determinism checks. Reads inside quantified
 predicates, mappings or constructor replay can still be skipped. A check that
 also requires `NoAlloc` needs allocation details these models do not provide.
 
@@ -350,6 +350,16 @@ arguments, the comparison can be skipped. Equal values could have different
 sharing arrangements. A newly allocated result can still prove equal by
 its fields.
 
+### Injected clocks
+
+For [a handler that takes a TimeProvider](../../tests/validation-fsharp/Composition.fs),
+`--check-callers` follows branches that depend on `time.GetUtcNow().Year`.
+Each read can produce any valid UTC instant. There is no ordering guarantee.
+If the concrete provider is known, the prover follows the override.
+Otherwise, proofs and counterexamples depend on the provider returning
+normally with a zero offset and no observable writes. The JSON report lists
+this assumption as `timeProvider`. A null receiver can still fail.
+
 ### What determinism checks support
 
 - Static, non-generic methods and F# module functions.
@@ -371,6 +381,13 @@ its fields.
 - `Guid` arguments and results compare by value.
 - Mutable static fields that hold a single number or Boolean and that the prover can
   model.
+
+A neighboring assembly can affect the immutability check if it reinterprets
+record storage through `Unsafe` or `MemoryMarshal`. A parameter constrained
+to `struct, Enum` cannot be a record. For a private helper on a non-generic
+type the verifier checks the type arguments at its compiled call sites.
+An unresolved type argument can still block the proof. The diagnostic names
+the helper when it can identify the cast.
 
 An unsupported external call can leave the proof skipped.
 

@@ -33,9 +33,7 @@ sealed partial class Proof
             _loopMethods.Contains(f.Method) || f.NoAlloc || _purity != null || _deterministic)
             throw new Unsupported("native resource contracts require a sequential check");
         RequireCleanupHooks();
-        var site = new TrustedAssume(f.Method, st.Pc, message, Clause: clause) { Native = true };
-        var path = _s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.False)).Item1, st.Path);
-        _assumes[site] = (path, path);
+        RuntimeContract(f, st, st.Pc, "nativeRuntime", clause, message);
     }
 
     List<Instruction> CleanupBody(MethodRef method)

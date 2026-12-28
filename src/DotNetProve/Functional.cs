@@ -103,12 +103,14 @@ sealed partial class Proof
                     string symbol = name + "$2e$" + arm;
                     return part.Kind == 'l' ? SymbolicList(part, symbol, input: false,
                         required: part.Nullness == 1, nonNullElements: part.NonNullElements)
-                        : FunctionalInput(part, symbol, false, false, report: false);
+                        : FunctionalInput(part, symbol, false, false, report: false, passed: passed);
                 }
                 if (!report && ReferenceTuple(type))
                 {
                     var parts = FunctionalTypes(type);
-                    var items = parts.Select((t, i) => Input(arm + "Item" + i, t));
+                    // Each component has its own value and may itself be a
+                    // wrapper. Only the tuple's nullness is checked at return.
+                    var items = parts.Select((t, i) => Arm(arm + "Item" + i, t, null));
                     Cond? nil = declared?.Nullness == 1 ? null : _s.FreshBool(name + arm + "_null");
                     return new Val("pair", 0, null, Null: nil) { Items = TupleItems(items) };
                 }
