@@ -8683,6 +8683,7 @@ sealed partial class Proof
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_compareMutation) throw new Unsupported("an Assume can restrict the mutation comparison");
         if (_interfaceEntries.Count != 0 && f.Pass is not { After: true } and not { CallSite: not null })
             Oblige(st, _s.Or(_s.Not(_interfaceDomain), c), "an Assume restricts interface inputs", f.Method, st.Pc);
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
@@ -10650,10 +10651,14 @@ sealed partial class Proof
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
                             $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
             }
-            else if (callee.Def == _inlineMutationTarget)
+            else if (callee.Def == _inlineMutationTarget
+                || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)
+                    && Contracts(callee.Def) is { Has: true, GuardEnd: 0, BlockEnd: > 0 })
             {
-                // A summary would hide the changed implementation from
-                // the spec. Execute the body but still check its Requires.
+                // Specs must see the edited target. Comparisons also need
+                // concrete helper returns, since two independent results
+                // satisfying a weak summary can differ for identical calls.
+                // Both uses still check the callee's Requires.
                 var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
             }

@@ -146,6 +146,12 @@ sealed partial class Proof
             && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType));
     }
 
+    bool MutationHelper(Callee call, MethodRef target) =>
+        !call.HasThis && call.Def is { } helper && helper.M == target.M && helper != target
+        && DirectHelper(call) && DeclaringType(helper) != "Prove"
+        && !ExcludedMutationTrial(helper) && !helper.M.HasAttribute(helper.H, "ProveAttribute")
+        && !TrustedContract(helper);
+
     List<Mutation> MutationSites(MethodRef method)
     {
         var m = method.M;
@@ -157,7 +163,7 @@ sealed partial class Proof
             || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute") || m.HasOwnership(method.H))
             throw new Unsupported("expected a static scalar, immutable record or Result implementation without incompatible proof markers");
 
-        // Restrict edits to ordinary leaf bodies. In particular an edit must
+        // Restrict edits to the implementation. In particular an edit must
         // never alter an assumption, a contract or the loop induction domain.
         var body = MutationBody(method, false);
         var contract = Contracts(method);
@@ -169,10 +175,11 @@ sealed partial class Proof
                 throw new Unsupported("loop in mutation target");
             if (ins.Code is Call or Callvirt or Newobj)
             {
+                // The ordinary proof interpreter checks the contract, including
+                // named predicates. Nothing in that block is an edit site.
+                if (ins.Pc < contract.BlockEnd) continue;
                 var c = world.Resolve(m, MetadataTokens.EntityHandle(ins.Operand));
-                if (ins.Pc < contract.BlockEnd && Short(c.Key) is ContractType + "Requires" or ContractType + "Ensures"
-                    or ContractType + "Result" or ContractType + "OldValue" or ContractType + "EndContractBlock")
-                    continue;
+                if (ins.Code == Call && MutationHelper(c, method)) continue;
                 if (c.Key.StartsWith("System.Decimal::", StringComparison.Ordinal) || ConvertsIntegerToDecimal(c))
                     continue;
                 if (ins.Code == Newobj && c.Def is { } ctor && RecordState(DeclaringType(ctor)) && PlainSentinelCtor(m, c))
@@ -446,19 +453,19 @@ sealed partial class Proof
                 yield return Row("equivalent", "same result for every input");
                 continue;
             }
-            if (comparison.Failure is not { } witness)
-            {
-                yield return Row("inconclusive", comparison.Message);
-                continue;
-            }
+            // A helper summary may suffice to check the specs even when
+            // comparing concrete bodies was inconclusive. A survivor still
+            // needs an input that distinguishes the two implementations.
+            var witness = comparison.Failure;
+            string detail = witness?.Text ?? comparison.Message;
             if (inline != null)
             {
                 var own = Trial(MutationTrial(options, solver, method, width, edit));
                 if (!own.Proved)
                 {
                     yield return own.Failure is { } violation
-                        ? Row("killed", witness.Text, witness, method, violation.Text)
-                        : Row("inconclusive", witness.Text, witness, failure: own.Message);
+                        ? Row("killed", detail, witness ?? violation, method, violation.Text)
+                        : Row("inconclusive", detail, witness, failure: own.Message);
                     continue;
                 }
             }
@@ -479,7 +486,7 @@ sealed partial class Proof
                     }
                     if (_partialMutations)
                     {
-                        unresolved = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
+                        unresolved = Row("inconclusive", detail, witness, failure: spec.Key + " " + check.Message);
                         return false;
                     }
                     excludedSpecs.Add(new(method.Key, spec.Key, $"original failed (nint {width}): {check.Message}"));
@@ -492,17 +499,18 @@ sealed partial class Proof
                 var check = Trial(MutationTrial(options, solver, spec, width, edit, inline: inline));
                 if (check.Failure is { } failure)
                 {
-                    killed = Row("killed", witness.Text, witness, spec, failure.Text);
+                    killed = Row("killed", detail, witness ?? failure, spec, failure.Text);
                     break;
                 }
                 // A spec that never runs the edit still proves with it.
                 if (!check.Proved && check.Message != NotApplied)
-                    unresolved = Row("inconclusive", witness.Text, witness, failure: spec.Key + " " + check.Message);
+                    unresolved = Row("inconclusive", detail, witness, failure: spec.Key + " " + check.Message);
             }
             // A later baseline can exclude a spec that this row still lists.
             unresolved = unresolved is null ? null : unresolved with { specs = callers.Concat(untried).Select(s => s.Key).ToArray() };
             var outcome = killed ?? unresolved
-                ?? Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", witness.Text, witness);
+                ?? (witness == null ? Row("inconclusive", detail)
+                    : Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", detail, witness));
             if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")
                 outcome = outcome with { message = outcome.message +
                     ". Only compiled calls were checked. For inlined helpers, rebuild with [<NoCompilerInlining>]." };

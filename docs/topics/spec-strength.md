@@ -252,9 +252,23 @@ why it can't be checked.
   records and options
 - an integer, Boolean, immutable F# reference record or `Result` with
   supported immutable payloads
-- no loops or arbitrary helper calls. Supported reads include string length,
+- no loops in the selected method. It can call ordinary static, non-generic
+  helpers in the same assembly directly. Supported reads include string length,
   option values and simple field getters. Decimal operations and conversions
   are supported.
+
+A named predicate in `Requires` or `Ensures` stays fixed. For example,
+[`note`](../../tests/mutation-fsharp/Helpers.fs) promises that
+`fits` holds for its result. Running `--mutate --only note` reverses the
+branch in one trial and leaves `fits` alone. The change survives because
+`fits` allows blank text in an `Ok` result.
+
+When the body calls a helper, specs can use its verified contract. To compare
+results, DotNetProve runs the helper body on both sides and checks its
+preconditions. This avoids treating two possible results of the same weak
+promise as evidence of a difference. If the comparison is inconclusive,
+a previously proved spec or the method's own contract can still kill the edit.
+Otherwise the edit stays inconclusive.
 
 For [F# examples](../../tests/mutation-fsharp/Specs.fs), see `bump` and
 `judge`. A change to `bump` affects the returned record's `Version`. A change
