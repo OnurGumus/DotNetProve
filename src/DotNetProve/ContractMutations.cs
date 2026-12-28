@@ -83,7 +83,7 @@ sealed partial class Proof
     sealed record CallerEffect(string caller, string status, string message);
     sealed record GuaranteeResult(string method, int width, string site, SourceSpan? source,
         string status, string message, List<CallerEffect> callers, List<string>? opaqueAssumptions = null,
-        List<UncheckedCaller>? uncheckedCallers = null);
+        List<UncheckedCaller>? uncheckedCallers = null, List<string>? trustedContracts = null);
 
     GuaranteeResult CheckGuarantee(Options options, Solver solver, OmittedEnsures omit, int width,
         List<MethodRef> callers)
@@ -92,14 +92,16 @@ sealed partial class Proof
         int pc = omit.Pc;
         List<CallerEffect> effects = [];
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
+        var trusted = new SortedSet<string>(StringComparer.Ordinal);
         GuaranteeResult Result(string status, string message) =>
             new(target.Key, width, $"IL_{pc:x4}", target.M.SpanAt(target.H, pc), status, message, effects,
-                assumed.Count == 0 ? null : [.. assumed]);
+                assumed.Count == 0 ? null : [.. assumed], trustedContracts: trusted.Count == 0 ? null : [.. trusted]);
         try
         {
             solver.Budget.ThrowIfCancellationRequested();
             var original = ContractBaseline(options, solver, target, width);
             assumed.UnionWith(original.Opaque);
+            trusted.UnionWith(original.Trusted);
             if (!original.Proved) return Result("inconclusive", "original failed: " + original.Message);
             if (callers.Count == 0) return Result("uncovered", "no direct checked callers");
             foreach (var caller in callers)
@@ -107,6 +109,7 @@ sealed partial class Proof
                 solver.Budget.ThrowIfCancellationRequested();
                 var baseline = ContractBaseline(options, solver, caller, width);
                 assumed.UnionWith(baseline.Opaque);
+                trusted.UnionWith(baseline.Trusted);
                 if (!baseline.Proved)
                 {
                     effects.Add(new(caller.Key, "inconclusive", "original failed: " + baseline.Message));
@@ -114,9 +117,12 @@ sealed partial class Proof
                 }
                 var weakened = MutationTrial(options, solver, caller, width, omit: omit);
                 assumed.UnionWith(weakened.Opaque);
+                trusted.UnionWith(weakened.Trusted);
                 // A solver model can choose any result allowed by the remaining
                 // guarantees. It is not a concrete trace of the unchanged code.
-                if (weakened.Proved)
+                if (weakened.Trusted.Except(baseline.Trusted).Any())
+                    effects.Add(new(caller.Key, "inconclusive", "omitting the clause requires another trusted contract"));
+                else if (weakened.Proved)
                     effects.Add(new(caller.Key, "preserved", "still proved without this clause"));
                 else if (weakened.Failure is { } problem)
                     effects.Add(new(caller.Key, "required", "under weakened contract: " + problem.Text));
@@ -178,6 +184,8 @@ sealed partial class Proof
                     Console.WriteLine($"    {effect.status}  {effect.caller}  {effect.message}");
                 foreach (var site in row.uncheckedCallers ?? [])
                     Console.WriteLine($"    unchecked  {site.caller}: {site.reason}");
+                if (row.trustedContracts != null)
+                    Console.WriteLine("    conditional on [AssumeContract] " + string.Join(", ", row.trustedContracts));
                 if (row.opaqueAssumptions != null)
                     Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", row.opaqueAssumptions));
             }

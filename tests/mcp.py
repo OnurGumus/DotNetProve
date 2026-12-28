@@ -615,7 +615,7 @@ static class Specs {
     report = call("mutate_project", project=rules, method="exact", widths=[32, 64])
     assert report["expectationsMet"] and report["counts"] == {"killed": 8}, report
     assert all("cutoff" in r["detectedBy"] for r in report["mutations"]), report
-    for target, counts in [("note", {"survived": 6}), ("checkedNote", {"killed": 2, "survived": 2})]:
+    for target, counts in [("note", {"survived": 8, "killed": 2}), ("checkedNote", {"killed": 4, "survived": 4})]:
         report = call("mutate_project", project=rules, method=target, widths=[32, 64])
         assert not report["errors"] and not report["partial"] and report["counts"] == counts, report
     report = call("mutate_project", project=rules)

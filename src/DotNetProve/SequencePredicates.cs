@@ -58,6 +58,8 @@ sealed partial class Proof
         if (CallbackBody(d.Fn) == CallbackEffect.Unknown)
             RequireReadOnlyPredicate(d.Fn, "a sequence predicate that writes memory");
         bool exists = MethodName(c.Key) == "Exists";
+        if (BodyEdit(f.Method, pc) is { SwapQuantifier: true })
+            exists = !exists;
         // Complementing a descending range preserves the scan order even
         // at Int32.MinValue. Unsigned distances cover the full 32-bit span.
         Cond descending = _s.Compare("bvslt", source.Step, ZeroIndex);

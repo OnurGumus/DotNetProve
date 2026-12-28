@@ -7888,8 +7888,13 @@ sealed partial class Proof
             // in the body. The body cannot jump back into the block.
             bool Follows(int local, int at)
             {
+                // A compiler can reuse a Result temporary for a second match
+                // in the body. A store on the straight entry path dominates
+                // both arms even when the read follows a later branch.
                 if (at >= blockEnd)
-                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at));
+                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at &&
+                        (Straight(st.At, at) || Straight(blockEnd, st.At) &&
+                            m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty));
                 var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
                     (Straight(st.At, at) || Straight(own.From, st.At)));
@@ -10226,8 +10231,7 @@ sealed partial class Proof
         int op = r.ReadByte();
         if (op == 0xFE)
             op = 0xFE00 | r.ReadByte();
-        var edit = _mutation?.Scope is { } scope ? ClauseEdit(f, pc, scope)
-            : _mutation is { } mutationSite && pc == mutationSite.Pc && method == mutationSite.Method ? mutationSite : null;
+        var edit = _mutation?.Scope is { } scope ? ClauseEdit(f, pc, scope) : BodyEdit(method, pc);
         if (edit != null)
         {
             if (edit.ComparisonOperator == null) _mutationApplied = true;
@@ -10541,6 +10545,12 @@ sealed partial class Proof
 
         Val LoadSlot(bool isArg, int i)
         {
+            if (edit?.Slot is { } replacement)
+            {
+                if (replacement.Index < 0) return NullLiteral;
+                isArg = replacement.Argument;
+                i = replacement.Index;
+            }
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             Slot slot = isArg ? argSlots[i] : locals[i];
             Val value = region < 0 ? (isArg ? st.Args[i] : Use(st.Locals[i]))
@@ -12222,6 +12232,7 @@ sealed partial class Proof
             case ILOpCode.Ldfld or ILOpCode.Ldflda or ILOpCode.Stfld:
             {
                 int fieldToken = r.ReadInt32();
+                if (edit?.FieldToken is int replacementField) fieldToken = replacementField;
                 string fieldName = FieldName(m, fieldToken);
                 if (code == ILOpCode.Ldfld && stack[^1] is { Smt: "value pair", Items: { } pair } &&
                     fieldName is TextValuePair + "::Item1" or TextValuePair + "::Item2")

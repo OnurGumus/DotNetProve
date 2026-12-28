@@ -48,14 +48,16 @@ def check(assembly, fs):
             return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
 
         if fs:
-            # Named predicates stay fixed. Only the branch and Result factories change.
+            # Named predicates stay fixed. Null substitutions affect only the body.
             note = rows('note')
-            assert len(note) == 3 and all(r['status'] == 'survived' and r['counterexample'] for r in note), note
+            assert Counter(r['status'] for r in note) == {'survived': 4, 'killed': 1}, note
+            assert all(r['counterexample'] for r in note if r['status'] == 'survived'), note
+            assert sum(r['change'].endswith('-> null') for r in note) == 2
             assert any(r['change'].startswith('negate') for r in note), note
             assert Counter(r['change'] for r in rows('addThree')) == Counter(['3 -> 2', '3 -> 4', 'Add -> Sub'])
             for name in ('addThree', 'aboveThree'):
                 assert {r['status'] for r in rows(name)} == {'killed'}, rows(name)
-            branch, swap = rows('checkedNote')
+            branch, swap = [r for r in rows('checkedNote') if not r['change'].endswith('-> null')]
             assert branch['status'] == 'killed' and 'Requires of Notes::short' in branch['failure'], branch
             assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['failure'], branch
             assert swap['change'] == 'Error -> Ok' and swap['status'] == 'survived', swap
@@ -172,11 +174,13 @@ def check(assembly, fs):
         assert writes and all(r['status'] == 'inconclusive' and 'writes' in r['message'] for r in writes), writes
         helper = ['OpaqueTrials::Hash(Int32)Int32']
         for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
-                             ('MixedTrust', 'depends on [AssumeContract]'),
                              ('UnsupportedAfterHash', 'skipped:')]:
             row, = rows(name, contracts=True)
             assert row['status'] == 'inconclusive' and reason in row['message'], row
             assert row['opaqueAssumptions'] == helper, row
+        mixed, = rows('MixedTrust', contracts=True)
+        assert mixed['status'] == 'uncovered' and mixed['opaqueAssumptions'] == helper, mixed
+        assert mixed['trustedContracts'] == ['OpaqueTrials::TrustedValue(Int32)Int32'], mixed
         initialized = rows('LabelLength', contracts=True)
         assert len(initialized) == 2 and all(r['opaqueAssumptions'] == helper for r in initialized), initialized
         survivors = rows('Positive')
@@ -293,7 +297,50 @@ def strengthen(assembly, fs):
     assert assembly.read_bytes() == before
 
 
+def coverage(assembly):
+    for name in ['size', 'twice']:
+        result = report(assembly, '--only', name, contracts=True, code=0)
+        assert result['counts'] == {'required': 2}, result
+        assert all(row['trustedContracts'] == ['Notes::escaped(String)String'] and not row['opaqueAssumptions']
+                   for row in result['contracts']), result
+    assert 'conditional on [AssumeContract] Notes::escaped' in run(
+        assembly, '--only', 'size', mode='--mutate-contracts', code=0)
+
+    for method, code, verdict in [('three', 0, 'proved'), ('twoMatches', 1, 'breaks its Ensures')]:
+        proof = subprocess.run(
+            ['dotnet', tool, assembly, '--only', method, '--widths', '32,64'], capture_output=True, text=True, timeout=60)
+        assert proof.returncode == code and proof.stdout.count(verdict) == 2 and 'skipped' not in proof.stdout, proof
+
+    for name in ['copyFields', 'pack', 'localArgs', 'isPresent', 'isMissing', 'isBefore', 'noTabs']:
+        result = report(assembly, '--only', name, '--timeout', '30', timeout=420,
+                        code=0 if name in ('isPresent', 'isMissing') else 1)
+        assert not result['errors'] and not result['partial'], result
+        for width in (32, 64):
+            edits = {r['change']: r['status'] for r in result['mutations'] if r['width'] == width}
+            if name == 'copyFields':
+                assert len(edits) == 6 and set(edits.values()) == {'survived'}, edits
+                assert {'Second -> First', 'First <-> Second', 'Second <-> Third'} <= edits.keys()
+            elif name == 'pack':
+                assert edits['arg 0 <-> arg 1'] == 'killed' and edits['arg 1 <-> arg 2'] == 'survived', edits
+            elif name == 'localArgs':
+                assert edits['arg 0 -> local 0'] == 'uncovered', edits
+            elif name == 'isPresent':
+                assert edits == {'arg 0 -> None': 'killed'}, edits
+            elif name == 'isMissing':
+                assert edits == {'arg 0 -> null': 'killed'}, edits
+            elif name == 'isBefore':
+                assert set(edits.values()) == {'survived', 'killed'}, edits
+            else:
+                assert edits['Seq.forall -> Seq.exists'] == 'survived', edits
+                assert edits['lambda: 9 -> 8'] == 'survived', edits
+    print('ok   conditional contracts, reused locals, field and argument edits and sequence predicates at both widths')
+
+
 with tempfile.TemporaryDirectory() as work:
+    out = Path(work) / 'mutation-coverage'
+    subprocess.run(['dotnet', 'build', tests / 'mutation-coverage', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    coverage(out / 'Coverage.dll')
+
     for name in ['strengthen', 'strengthen-fsharp']:
         out = Path(work) / name
         subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
