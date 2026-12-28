@@ -1,0 +1,21 @@
+ok   callsWriter (nint 32): skipped, as it must: cannot rule out writes in the static constructor of Shop.Writes
+ok   callsWriter (nint 64): skipped, as it must: cannot rule out writes in the static constructor of Shop.Writes
+ok   externalWrite (nint 32): skipped, as it must: the static constructor of Shop.Writes (the static constructor of <StartupCode$Startup>.$Writes (a call Shop.External::get_values()String[]))
+ok   externalWrite (nint 64): skipped, as it must: the static constructor of Shop.Writes (the static constructor of <StartupCode$Startup>.$Writes (a call Shop.External::get_values()String[]))
+ok   invalidCalendar (nint 32): skipped, as it must: the static constructor of Shop.Invalid (the static constructor of <StartupCode$Startup>.$Invalid (invalid arguments to System.DateTime::.ctor(Int32,Int32,Int32)Void))
+ok   invalidCalendar (nint 64): skipped, as it must: the static constructor of Shop.Invalid (the static constructor of <StartupCode$Startup>.$Invalid (invalid arguments to System.DateTime::.ctor(Int32,Int32,Int32)Void))
+ok   addsUpDates (nint 32): proved
+ok   addsUpDates (nint 64): proved
+ok   scansDates (nint 32): proved
+ok   scansDates (nint 64): proved
+ok   addsUpStrings (nint 32): proved
+ok   addsUpStrings (nint 64): proved
+ok   scansStrings (nint 32): proved
+ok   scansStrings (nint 64): proved
+ok   addsUpRules (nint 32): proved
+ok   addsUpRules (nint 64): proved
+ok   scansRules (nint 32): proved
+ok   scansRules (nint 64): proved
+ok   readsTable (nint 32): skipped, as it must: reading a collection initialized in F# startup code: <StartupCode$Startup>.$Rules::steps@9
+ok   readsTable (nint 64): skipped, as it must: reading a collection initialized in F# startup code: <StartupCode$Startup>.$Rules::steps@9
+exit 0

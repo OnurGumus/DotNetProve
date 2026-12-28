@@ -111,6 +111,16 @@ single invocation. It is null when no instruction was revisited.
 instruction after merging. A high visit count can help locate loop
 unrolling. It does not establish nontermination.
 
+`inlinedHelpers` lists up to three value-returning helpers from the checked
+assembly whose bodies were expanded more than once without a contract.
+Each entry gives the full `method` signature and the symbolic expansion
+`count` across the check. Larger bodies come first on ties. Even if
+`mostVisited` is null, several call sites can expand the same definition.
+When the budget expires or the solver answers `unknown`, check these
+helpers for an `Ensures` that would let callers use only the promised result.
+Prove the helper contract and rerun the original check. The counts alone
+cannot identify which helper caused the timeout.
+
 ### Assumptions
 
 The `assumptions` array lists each opaque helper, each
