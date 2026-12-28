@@ -417,6 +417,19 @@ and that duplicate entries survive individually. Allow any minimum on
 ties. A skipped tie-order check leaves the claim unresolved. Test the
 empty queue and distinguish `EnqueueDequeue` from `DequeueEnqueue`.
 
+For ties resolved by position, use `(value, index)` in C# or
+`struct (value, index)` in F#. The two fields are signed Int32s. Test
+an equal first field and different second fields. The fill can start
+at a nonnegative index and stop before an exclusive integer bound.
+
+For [repeated minimum selection](https://onurgumus.github.io/DotNetProve/reference/collections.html#repeated-minimum-selection),
+compare the returned sum with `Prove.SumOfRemovedMinima(values, count, eligible)`.
+Write the predicate in terms of the numbers of remaining entries before
+and after a position. Use a read-only predicate and check that a winner
+exists every round. Symbolic proofs support two groups at the ends of
+the remaining sequence. Check overlap, the last unseen item, exhaustion
+of either group and a tie that changes the next available item.
+
 For [a priority queue filled in a loop](https://onurgumus.github.io/DotNetProve/reference/collections.html#filling-a-priority-queue-in-a-loop),
 try a separate spec with an empty local queue in the implementation.
 Use a zero-based counted scan over an array and one unconditional

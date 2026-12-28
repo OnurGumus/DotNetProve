@@ -1,5 +1,18 @@
 sealed partial class Proof
 {
+    const string PairPriority = "System.ValueTuple`2<Int32,Int32>";
+
+    // A packed tuple has Item1 in its low word. Swap the words and
+    // flip each sign bit so unsigned comparisons implement the default
+    // lexicographic order on signed fields. This is its own inverse.
+    Val PairKey(Val tuple)
+    {
+        if (tuple.Width != 64) throw new Unsupported("a malformed pair priority");
+        return _s.Name($"(bvxor (concat ((_ extract 31 0) {tuple.Smt}) ((_ extract 63 32) {tuple.Smt})) #x8000000080000000)", 64);
+    }
+
+    Slot PrioritySlot(string type) => SlotOf(type == PairPriority ? "UInt64" : type);
+
     readonly List<(string Choice, string Unique)> _priorityReads = new();
 
     (Val Element, Val Priority, Val Index) Minimum(QueueVersion queue, Slot element, Slot priority, Cond path)

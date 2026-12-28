@@ -3213,9 +3213,9 @@ sealed partial class Proof
         if (_singletonTrial)
             foreach (int region in _inputArrays)
                 _s.Defs.Append($"(assert (= {_regions[region].ArrayLen!.Smt} (_ bv1 32)))\n");
-        if (_shortInputs || _frequencyTrial && _rollingTrial)
+        if (_shortInputs || _removalTrial || _frequencyTrial && _rollingTrial)
             foreach (int region in _inputArrays)
-                _s.Defs.Append($"(assert (bvule {_regions[region].ArrayLen!.Smt} (_ bv3 32)))\n");
+                _s.Defs.Append($"(assert (bvule {_regions[region].ArrayLen!.Smt} (_ bv{ShortArrayLimit} 32)))\n");
         if (_valueInputs) ConstrainDeterministicInputs(args, mem);
         // Direct arguments of an exact class have the same readonly facts
         // as objects reached through fields. Replay once per alias group,
@@ -8885,7 +8885,7 @@ sealed partial class Proof
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
         if (filter && lift != null && !exists && body.K == true) return Cond.True;
-        if ((_frequencyTrial || _rollingTrial) && !allWords && !inclusive && lo.K is 0 or 1 && _indices.Count == 0 &&
+        if ((_frequencyTrial || _rollingTrial || _removalTrial) && !allWords && !inclusive && lo.K is 0 or 1 && _indices.Count == 0 &&
             ShortRangePredicate(hi, q, exists) is { } exact) return exact;
         string real = $"({(exists ? "exists" : "forall")} (({q} (_ BitVec 32))) (each_{q} {q}))";
         // Hint generation uses the predecessor of the exclusive end.
@@ -12924,6 +12924,11 @@ sealed partial class Proof
         if (method.M.IsFSharp && key.StartsWith("Prove::", StringComparison.Ordinal))
             key = key.Replace("ProveIntWindows", "Prove/IntWindows").Replace("ProveTextWindows", "Prove/TextWindows")
                 .Replace("ProveScores", "Prove/Scores").Replace("ProveSubset", "Prove/Subset");
+        if (key == RemovedMinima && !callee.HasThis && methodArgs.Length == 0 && !UsesZeroCore())
+        {
+            RemovalMarker(st, f, pc);
+            return true;
+        }
         if (key is MaxSubsets or SumSubset or MinSubset && !callee.HasThis && methodArgs.Length == 0 && !UsesZeroCore())
         {
             SubsetMarker(key, st, f, pc);
@@ -13731,7 +13736,8 @@ sealed partial class Proof
         // A mutation retry only needs witnesses for the original failed
         // checks. Keep obligation indices stable for diagnostics and models.
         if (_loopPrefixSites is { } sites)
-            all = all.Where(i => sites.Contains((_obligations[i].AtMethod, _obligations[i].AtPc, _obligations[i].What)));
+            all = all.Where(i => sites.Contains((_obligations[i].AtMethod, _obligations[i].AtPc, _obligations[i].What)) ||
+                _removalTrial && _obligations[i].What == "returns false");
         var answers = all.ToDictionary(i => i, _ => (Answer: "unknown", Model: ""));
         // A history repeats the transition's checks at every command, and most
         // hold for simple reasons. Z3's default solver settles those much faster
@@ -13980,10 +13986,10 @@ sealed partial class Proof
                 // A bad recurrence breaks induction. A wrong comparison
                 // after the scan can instead fail only at the return.
                 // Replay from entry before a large quantified retry.
-                if ((_hasRollingPrefix || _hasVariableWindow || _orderedReduction) &&
+                if ((_hasRollingPrefix || _hasVariableWindow || _orderedReduction || _removals.Count != 0) &&
                     (_orderedReduction ? QueueReplay : ShortInputRun) is { } run && remaining.Any(i =>
                     _obligations[i].What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
-                    (_hasRollingPrefix || _orderedReduction) && _obligations[i].What == "returns false") &&
+                    (_hasRollingPrefix || _orderedReduction || _removals.Count != 0) && _obligations[i].What == "returns false") &&
                     ConfirmInferredFailure(run) is { } witness)
                     throw new ShortInputWitness(witness.Proof, witness.Result);
                 // A failed local instance is only a hint. Try to reach a

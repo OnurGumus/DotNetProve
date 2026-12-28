@@ -287,6 +287,12 @@ type Prove =
     static member Cells(grid: char[][], value: char) : CellSet =
         raise (NotSupportedException("Proof marker for Cells"))
 
+    /// <summary>Sum the minima removed one at a time, breaking ties by position.
+    /// Eligibility receives the numbers of remaining entries before and after an entry.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SumOfRemovedMinima(values: int[], count: int, eligible: Func<int, int, bool>) : int64 =
+        raise (NotSupportedException("Proof marker for repeated selection"))
+
     /// <summary>Largest score attained by choosing count distinct positions from [0, length).
     /// The choice must be nonempty and fit the range.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

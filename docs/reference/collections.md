@@ -555,7 +555,13 @@ supply distinct priorities or prove a rule that handles a tie.
 | `DequeueEnqueue` | Remove the old minimum before inserting. This requires a nonempty queue. |
 
 Create the queue locally. Both type arguments can be `int`, `uint`,
-`long` or `ulong`. Aliases share the same contents. The verifier tracks
+`long` or `ulong`. The priority can also be an `(int, int)` pair in C#
+or a `struct (int * int)` in F#. The default comparer orders signed
+first fields, then signed second fields. With `(deadline, index)` as
+the priority, the earlier index wins a deadline tie. Equal pairs
+still have no guaranteed order.
+
+Aliases share the same contents. The verifier tracks
 the entries added along each path. A queue supplied as an input, a
 constructor taking a comparer or a source, and an unknown set of entries
 after a loop or call are unsupported. The model omits backing storage,
@@ -599,10 +605,12 @@ when another entry has the same value and priority.
 Try changing the call to `jobs.Enqueue(i, i)`. With deadlines `[1, 0]`
 it selects job zero, although job one is due first.
 
-Use an empty local queue and an optimized zero-based loop with a local
-counter, an array length bound and one unconditional `Enqueue` per
-iteration. The element and priority may each come from the index, a
-fixed integer or an array read at that index. For parallel arrays, make
+Use an empty local queue and a local counter that increases by one.
+An optimized loop can start at zero or a nonnegative array offset
+and stop before an exclusive integer bound or the array length. Each
+iteration must unconditionally enqueue one item. The element and each
+priority field may come from the index, a fixed integer or an array
+read at that index. For parallel arrays, make
 sure each read is in range. The verifier checks subsequent peeks,
 insertions and removals, including a second loop that
 [drains into an array](#draining-a-collection-into-an-array). The fill
@@ -706,6 +714,42 @@ A loop can also keep the maximum over full prefixes. In the
 checks that the returned score bounds every eligible prefix and is attained
 by one of them. Each score uses the retained total and the current weight.
 This check works for any ordering of the paired inputs.
+
+### Repeated minimum selection
+
+Use `Prove.SumOfRemovedMinima(values, count, eligible)` to check a
+sequence of choices. Each round removes the smallest eligible value.
+The earliest remaining position breaks a tie. The result is the
+`long` sum of the removed values. The marker is for separate proofs
+and throws at runtime.
+
+The predicate receives the numbers of remaining entries **before**
+and **after** the entry under consideration. For example, a dispatcher
+can choose among the two oldest jobs and the newest arrival with
+`(before, after) => before < 2 || after == 0`. An entry in both groups
+is eligible once. Recompute the ranks after each removal.
+
+Consider `[4, 1, 5, 4]` with just the two endpoints eligible. The
+first 4 wins the tie and exposes 1. Two removals therefore cost 5.
+Choosing the last 4 first would instead cost 8. See the
+[C#](../../tests/csharp/PriorityLoops.cs) and
+[F#](../../tests/fsharp/PriorityLoops.fs) checks.
+
+Use a read-only predicate, a whole `int[]` and a count between zero
+and the array length. There must be an eligible entry in each requested
+round. For a known length up to six the verifier simulates the choices
+directly, including rules that select interior positions.
+
+For symbolic sizes the verifier can check a counted loop with two
+priority queues of original indices keyed by `(value, index)`. Fill them
+from disjoint ranges at the ends of the array. The groups can have
+different sizes. Each round must remove a minimum, replenish that
+side if there is an unseen entry and add the selected value once.
+The verifier checks the initial groups, the transition on an arbitrary
+round, and agreement between the predicate and the eligible ranks.
+Other predicates or loop shapes may remain unresolved. A short replay
+can establish a counterexample only. See
+[Total Cost to Hire K Workers](../leetcode/proof-steps.md#total-cost-to-hire-k-workers).
 
 ## Dictionaries, maps and sets
 

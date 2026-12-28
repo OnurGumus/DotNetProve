@@ -369,13 +369,31 @@ independently for any input order, including the running sum and overflow.
 
 ### Total Cost to Hire K Workers
 
-[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Composed** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
+[2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) · **Proved** · [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Tests](../../examples/algorithms/TotalCost/Program.cs)
 
-At every round the remaining workers in original order consist of the left heap's indices, the unseen interval and the right heap's indices. `DisjointWindows` checks the transfer of an arbitrary index when filling either side, including an empty interval. The two initial fills therefore admit each worker at most once. While any unseen worker remains, both windows are full. Once the interval empties the two heaps together contain every remaining worker, exactly the union required when candidate windows meet or overlap.
+`HiringCost` calls the public method for every legal hire count and
+window size. The array has 1 to 100,000 entries and each cost is between
+1 and 100,000 inclusive. The proof compares the total with
+[repeated minimum selection](../reference/collections.md#repeated-minimum-selection)
+on the original array. A worker is eligible if fewer than `candidates`
+workers remain before or after that worker. The earlier position wins a tie.
 
-Each priority is the pair (cost, original index). The default tuple comparison is lexicographic, and the priority queue exposes a minimum. Removing workers preserves the relative order of original indices. `EarlierWorker` checks cross-window ties. `GlobalMinimum` compares the selected head with an arbitrary candidate from either side. With just one nonempty side its head wins directly. At least one side is nonempty before each requested hire.
+The initial queues cover the first and last groups without duplicating
+workers where they overlap. At each round the remaining workers in
+original order consist of the left group, the unseen interval and the
+right group. Removing an entry preserves the relative order of survivors.
+The framework priority queue orders each group by cost and original
+index. The proof checks that the selected worker beats both heads.
 
-The chosen heap loses one worker. Filling that same side restores its window if unseen workers remain and otherwise leaves every remaining worker eligible. This proves the partition for the next round. Adding the selected cost once per round gives the specified total, at most 10¹⁰.
+The loop removes exactly that worker, leaves the other entries intact
+and adds the worker's cost once. If the unseen interval is nonempty,
+the winning side gains exactly its nearest unseen worker. Otherwise
+all remaining workers are already eligible. The number of rounds left
+decreases by one. The final sum fits in `long` even at 10¹⁰.
+
+`FirstHire` checks the first price independently against all eligible
+costs. `WindowWinner` checks the actual removal and refill with an
+arbitrary competing index, including cases where one queue is empty.
 
 ## Binary search
 

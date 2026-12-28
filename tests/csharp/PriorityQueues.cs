@@ -140,4 +140,28 @@ static class PriorityQueues
         if (insert) jobs.Enqueue(3, -1);
         return jobs.Dequeue() == (insert ? 3 : first);
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SignedDeadlines(int day, int hour, int otherDay, int otherHour)
+    {
+        var jobs = new PriorityQueue<int, (int Day, int Hour)>();
+        jobs.Enqueue(1, (day, hour));
+        jobs.Enqueue(2, (otherDay, otherHour));
+        if (!jobs.TryDequeue(out int job, out var due)) return false;
+        bool first = job == 1;
+        return (first || job == 2) && jobs.Dequeue() == (first ? 2 : 1) &&
+            due.Day == (first ? day : otherDay) && due.Hour == (first ? hour : otherHour) &&
+            (due.Day < day || due.Day == day && due.Hour <= hour) &&
+            (due.Day < otherDay || due.Day == otherDay && due.Hour <= otherHour) &&
+            !jobs.TryPeek(out _, out var empty) && empty.Day == 0 && empty.Hour == 0;
+    }
+
+    [ProveFails("returns false")]
+    static bool IgnoreSecondField()
+    {
+        var jobs = new PriorityQueue<int, (int, int)>();
+        jobs.Enqueue(1, (0, int.MaxValue));
+        jobs.Enqueue(2, (0, int.MinValue));
+        return jobs.Dequeue() == 1;
+    }
 }

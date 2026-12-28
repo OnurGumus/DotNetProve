@@ -302,6 +302,11 @@ static class Prove
     public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
         throw new NotSupportedException("Proof marker for Distances");
 
+    /// <summary>Sum the minima removed one at a time, breaking ties by position.
+    /// Eligibility receives the numbers of remaining entries before and after an entry.</summary>
+    public static long SumOfRemovedMinima(int[] values, int count, Func<int, int, bool> eligible) =>
+        throw new NotSupportedException("Proof marker for repeated selection");
+
     /// <summary>A proof-only choice of distinct array positions.</summary>
     public sealed class Subset { internal Subset() { } }
 

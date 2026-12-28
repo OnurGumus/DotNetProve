@@ -1,3 +1,5 @@
+using Window = System.Collections.Generic.PriorityQueue<int, (int Cost, int Index)>;
+
 /// <summary>LeetCode 2462. Split eligible workers into two disjoint queues and replenish only the winning side.</summary>
 public class Solution
 {
@@ -8,28 +10,43 @@ public class Solution
     /// <summary>All remaining left indices precede every right index. A tied cost favors the left.</summary>
     internal static bool PickLeft(int left, int right) => left <= right;
 
-    /// <summary>Order each side by cost and original index. The unseen interval prevents duplicates.</summary>
+    /// <summary>Queue a half-open range by cost and then by original position.</summary>
+    internal static Window Candidates(int[] costs, int start, int end)
+    {
+        var window = new Window();
+        for (int i = start; i < end; i++)
+            window.Enqueue(i, (costs[i], i));
+        return window;
+    }
+
+    /// <summary>Remove the cheapest eligible worker and replenish the winning side.</summary>
+    internal static int Hire(int[] costs, Window left, Window right, int lo, int hi)
+    {
+        bool front = right.Count == 0 || left.Count > 0 &&
+            PickLeft(costs[left.Peek()], costs[right.Peek()]);
+        var window = front ? left : right;
+        int worker = window.Dequeue();
+        int next = Refill(lo, hi, front);
+        if (next >= 0) window.Enqueue(next, (costs[next], next));
+        return worker;
+    }
+
+    /// <summary>Only the interval between the two windows is still unseen.</summary>
     public long TotalCost(int[] costs, int k, int candidates)
     {
-        var left = new PriorityQueue<int, (int, int)>();
-        var right = new PriorityQueue<int, (int, int)>();
-        int lo = 0, hi = costs.Length - 1;
-        void Fill(bool front)
-        {
-            int i = Refill(lo, hi, front);
-            if (i < 0) return;
-            if (front) lo++; else hi--;
-            (front ? left : right).Enqueue(i, (costs[i], i));
-        }
-        for (int i = 0; i < candidates; i++) Fill(true);
-        for (int i = 0; i < candidates; i++) Fill(false);
+        int lo = candidates, hi = Math.Max(lo, costs.Length - candidates) - 1;
+        var left = Candidates(costs, 0, lo);
+        var right = Candidates(costs, hi + 1, costs.Length);
         long total = 0;
         for (int round = 0; round < k; round++)
         {
-            bool front = right.Count == 0 || left.Count > 0 &&
-                PickLeft(costs[left.Peek()], costs[right.Peek()]);
-            total += costs[(front ? left : right).Dequeue()];
-            Fill(front);
+            int worker = Hire(costs, left, right, lo, hi);
+            total += costs[worker];
+            if (lo <= hi)
+            {
+                if (worker < lo) lo++;
+                else hi--;
+            }
         }
         return total;
     }

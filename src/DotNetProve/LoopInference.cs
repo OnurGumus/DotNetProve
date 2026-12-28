@@ -49,7 +49,7 @@ sealed partial class Proof
     // Optimized counted loops. The shape selects
     // candidates only. A write to the bound or counter still has to
     // preserve the range and strictly decrease the remaining distance.
-    bool CountedLoop(Frame f, List<Instruction> code, int jump, Instruction back, out int countdown, int initialIndex = 0)
+    bool CountedLoop(Frame f, List<Instruction> code, int jump, Instruction back, out int countdown, int? initialIndex = 0)
     {
         countdown = -1;
         int t = code.FindIndex(x => x.Pc == code[jump].Target);
@@ -71,7 +71,8 @@ sealed partial class Proof
             while (init >= 1 && code[init].StoresLocal && code[init].Local != i &&
                 IntLiteral(code[init - 1]) != null) init -= 2;
         if (init < 1 || t < jump + 5 || back.Code is not (Blt or Blt_s) ||
-            IntLiteral(code[init - 1]) != initialIndex || !code[init].StoresLocal || code[init].Local != i ||
+            initialIndex != null && IntLiteral(code[init - 1]) != initialIndex ||
+            !code[init].StoresLocal || code[init].Local != i ||
             !code[t - 4].LoadsLocal || code[t - 4].Local != i || IntLiteral(code[t - 3]) != 1 ||
             code[t - 2].Code is not (Add or Add_ovf) || !code[t - 1].StoresLocal || code[t - 1].Local != i)
             return false;
@@ -143,7 +144,7 @@ sealed partial class Proof
                 continue;
             }
             var loop = QueueFill(f, code, b) ?? QueueDrain(f, code, b) ?? QueuePartition(f, code, b) ??
-                QueueReduction(f, code, b) ??
+                QueueReduction(f, code, b) ?? PrioritySelection(f, code, b) ??
                 (maps ? ArrayMap(f, args, code, b) : null);
             if (loop == null) counters.Add(b);
             else loops.Add(loop.Cut, loop);
@@ -224,8 +225,8 @@ sealed partial class Proof
     {
         if (hi.K == 0) return exists ? Cond.False : Cond.True;
         if (hi.K > 32) return null;
-        int end = (int)(hi.K ?? 3);
-        if (hi.K == null) _s.Defs.Append($"(assert (bvule {hi.Smt} (_ bv3 32)))\n");
+        int end = hi.K is ulong fixedEnd ? (int)fixedEnd : ShortArrayLimit;
+        if (hi.K == null) _s.Defs.Append($"(assert (bvule {hi.Smt} (_ bv{end} 32)))\n");
         var terms = Enumerable.Range(0, end).Select(j => $"(each_{q} (_ bv{j} 32))");
         return _s.Name($"({(exists ? "or" : "and")} {string.Join(" ", terms)})");
     }
@@ -286,7 +287,7 @@ sealed partial class Proof
         // Multiple schedules and score comparisons multiply the number
         // of possible paths. A single item already exercises a score
         // formula. Try two items for an eviction, then the longer search.
-        if ((_orderedSchedules > 1 || _priorityUpdates.Count != 0) && TryPrefix(true) is { } small) return small;
+        if ((_orderedSchedules > 1 || _priorityUpdates.Count != 0 || _removals.Count != 0) && TryPrefix(true) is { } small) return small;
         return TryPrefix(false);
 
         (Proof Proof, string Result)? TryPrefix(bool shorter)
@@ -294,6 +295,7 @@ sealed partial class Proof
             var prefix = new Proof(world, nativeWidth)
             {
                 AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
+                _removalTrial = _removals.Count != 0,
                 _frequencyTrial = _frequencies.Count != 0,
                 _singletonTrial = shorter && _s.BoundWideProducts,
                 _twoStepTrial = shorter && !_s.BoundWideProducts,

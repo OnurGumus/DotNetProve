@@ -92,7 +92,7 @@ sealed partial class Proof
                         throw new Unsupported("a priority drain without a recorded removal");
                     positions = AppendRemoval(order, before[i], prefix.Removed);
                 }
-                PriorityDrainFacts(facts, source, prefix, positions, output, written, SlotOf(remove.TypeArgs[1]));
+                PriorityDrainFacts(facts, source, prefix, positions, output, written, PrioritySlot(remove.TypeArgs[1]));
             }
             else
             {

@@ -35,13 +35,16 @@ sealed partial class Proof
         int h = code.FindIndex(x => x.Pc == code[b].Target);
         if (h < 3 || code[h - 1].Code is not (Br or Br_s)) return null;
         int t = code.FindIndex(x => x.Pc == code[h - 1].Target);
-        if (t - h < 8 || b - t is not (4 or 5) || code[b - 2].Code != Ldlen || code[b - 1].Code != Conv_i4 ||
-            !CountedLoop(f, code, h - 1, code[b], out int countdown) || countdown >= 0 ||
-            ReadLoopLoad(f, code, t + 1) is not (var source, { Type: "array" }) || t + 3 + source.Size != b ||
-            QueueReceiver(f, code, h) is not (var queue, var model)) return null;
+        if (t - h < 8 || t + 1 >= b || QueueReceiver(f, code, h) is not (var queue, var model) ||
+            ReadLoopLoad(f, code, t + 1) is not (var source, var bound)) return null;
+        bool byLength = bound.Type == "array" && t + 3 + source.Size == b &&
+            code[b - 2].Code == Ldlen && code[b - 1].Code == Conv_i4;
+        if (!byLength && (!model.Keyed || bound != ScalarSlot("Int32") || t + 1 + source.Size != b)) return null;
+        bool range = model.Keyed && (!byLength || IntLiteral(code[h - 3]) != 0);
+        if (!CountedLoop(f, code, h - 1, code[b], out int countdown, range ? null : 0) || countdown >= 0) return null;
         int cursor = code[t].Local;
         bool Addressed(LoopLoad load) => (load.Local ? f.LocalRegion : f.ArgRegion)[load.Index] >= 0;
-        if (Addressed(source) || f.LocalRegion[cursor] >= 0) return null;
+        if (Addressed(source) || f.LocalRegion[cursor] >= 0 || source.Local && source.Index == cursor) return null;
         int enqueue = code.FindIndex(h + 1, t - h - 4, x => x.Code == Callvirt);
         if (enqueue < 0) return null;
         var call = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(code[enqueue].Operand));
@@ -51,7 +54,7 @@ sealed partial class Proof
         // Read the element and optional priority independently. Check
         // the candidate against the actual call at the back edge.
         int p = h + 1;
-        List<LoopLoad> arrays = [source];
+        List<LoopLoad> arrays = byLength ? [source] : [];
         Func<State, Val, Val>? Operand(string type)
         {
             if (p >= enqueue) return null;
@@ -75,11 +78,24 @@ sealed partial class Proof
         }
         var values = ReadLoopLoad(f, code, p)?.Load;
         var item = Operand(call.TypeArgs[0]);
-        var priority = model.Keyed ? Operand(call.TypeArgs[1]) : null;
+        Func<State, Val, Val>? Priority()
+        {
+            if (!model.Keyed) return null;
+            if (call.TypeArgs[1] != PairPriority) return Operand(call.TypeArgs[1]);
+            var first = Operand("Int32");
+            var second = Operand("Int32");
+            if (first == null || second == null || p >= enqueue || code[p].Code != Newobj) return null;
+            var ctor = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(code[p++].Operand));
+            if (ctor.Key != "System.ValueTuple`2::.ctor(!0,!1)Void" || ctor.TypeArgs is not ["Int32", "Int32"]) return null;
+            RequireFrameworkMember(ctor);
+            return (state, k) => PairKey(_s.Name($"(concat {second(state, k).Smt} {first(state, k).Smt})", 64));
+        }
+        var priority = Priority();
         if (item == null || model.Keyed && priority == null || p != enqueue) return null;
         QueueEviction? eviction = null;
         if (enqueue != t - 5)
         {
+            if (range) return null;
             eviction = ReadQueueEviction(model, f, code, h, enqueue, t, b, queue, cursor);
             if (eviction == null) return null;
             if (eviction.Total >= 0 && (call.TypeArgs is not ["Int32", "Int32"] ||
@@ -93,7 +109,7 @@ sealed partial class Proof
             ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))) return null;
 
         bool Applicable(State state) =>
-            state.Locals[cursor].K == 0 && arrays.All(a => WholeArray(a.Read(state)) != null) &&
+            (range || state.Locals[cursor].K == 0) && arrays.All(a => WholeArray(a.Read(state)) != null) &&
             (eviction?.Record is not { } score || WholeArray(score.Factors.Read(state)) != null) &&
             queue.Read(state).Table is { Region: var region } &&
             state.Mem.TryGetValue(region, out string? name) && _queues.TryGetValue(name, out var initial) &&
@@ -104,11 +120,24 @@ sealed partial class Proof
         Val Generate(LoopFacts facts)
         {
             State head = facts.Head;
-            Val i = head.Locals[cursor], length = source.Read(head).Span!.Length;
-            Val remaining = CounterFacts(facts, i, length, countdown);
+            Val i = head.Locals[cursor], limit = source.Read(head);
+            if (byLength) limit = limit.Span!.Length;
+            Val start = facts.Entry.Locals[cursor];
+            Val remaining;
+            if (range)
+            {
+                // Keep original array positions as identities. Positions
+                // before start were never enqueued, even if their keys tie.
+                var end = _s.Ite(_s.Compare("bvslt", limit, start), start, limit);
+                facts.Add(_s.Compare("bvsge", start, ZeroIndex));
+                facts.Add(_s.And(_s.Compare("bvsle", start, i), _s.Compare("bvsle", i, end)));
+                remaining = _s.Binary("bvsub", _s.Resize(end, 64, true), _s.Resize(i, 64, true));
+            }
+            else remaining = CounterFacts(facts, i, limit, countdown);
             int region = queue.Read(head).Table!.Region;
-            QueueEntry At(Val k) => new(item(facts.Entry, k), priority?.Invoke(facts.Entry, k) ?? ZeroIndex, Cond.True);
-            Val count = i;
+            QueueEntry At(Val k) => new(item(facts.Entry, k), priority?.Invoke(facts.Entry, k) ?? ZeroIndex,
+                range ? _s.Compare("bvule", start, k) : Cond.True);
+            Val count = range ? _s.Binary("bvsub", i, start) : i;
             if (eviction != null)
             {
                 Val bound = eviction.Limit(facts.Entry);
@@ -125,7 +154,7 @@ sealed partial class Proof
                 var prefix = new QueuePrefix(i, count, At);
                 if (model.Keyed && eviction != null)
                 {
-                    retained = RetainEntries(facts, i, count, At, SlotOf(call.TypeArgs[1]));
+                    retained = RetainEntries(facts, i, count, At, PrioritySlot(call.TypeArgs[1]));
                     prefix = retained.Prefix;
                 }
                 head.Mem = head.Mem.SetItem(region, QueueState(model, [], count, prefix: prefix));

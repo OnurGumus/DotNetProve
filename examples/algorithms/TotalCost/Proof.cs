@@ -1,6 +1,44 @@
+using System.Diagnostics.Contracts;
 #if PROOF
 static class Proof
 {
+    [Prove, NoThrow, NoOverflow]
+    static bool HiringCost(int[] costs, int k, int candidates)
+    {
+        Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000);
+        Prove.Assume(1 <= k && k <= costs.Length);
+        Prove.Assume(Contract.ForAll(0, costs.Length, i => 1 <= costs[i] && costs[i] <= 100000));
+        long total = new Solution().TotalCost(costs, k, candidates);
+        return total == Prove.SumOfRemovedMinima(costs, k, (before, after) =>
+            before < candidates || after < candidates);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool WindowWinner(int[] costs, int lo, int hi, int j)
+    {
+        Prove.Assume(0 <= lo && lo <= hi + 1L && hi < costs.Length);
+        Prove.Assume(0 <= j && j < costs.Length && (j < lo || j > hi));
+        var left = Solution.Candidates(costs, 0, lo);
+        var right = Solution.Candidates(costs, hi + 1, costs.Length);
+        int w = Solution.Hire(costs, left, right, lo, hi);
+        return 0 <= w && w < costs.Length && (w < lo || w > hi) &&
+            (costs[w] < costs[j] || costs[w] == costs[j] && w <= j) &&
+            left.Count == lo - (w < lo && lo > hi ? 1 : 0) &&
+            right.Count == costs.Length - (hi + 1) - (w > hi && lo > hi ? 1 : 0);
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool FirstHire(int[] costs, int candidates)
+    {
+        Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000);
+        Prove.Assume(Contract.ForAll(0, costs.Length, j => 1 <= costs[j] && costs[j] <= 100000));
+        long price = new Solution().TotalCost(costs, 1, candidates);
+        return Contract.ForAll(0, costs.Length, j =>
+                (candidates <= j && j < costs.Length - candidates) || price <= costs[j]) &&
+            Contract.Exists(0, costs.Length, j =>
+                (j < candidates || j >= costs.Length - candidates) && price == costs[j]);
+    }
+
     /// <summary>For disjoint ordered sides the cheaper head wins and the earlier index resolves equal costs.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool EarlierWorker(int left, int right, int i, int j)

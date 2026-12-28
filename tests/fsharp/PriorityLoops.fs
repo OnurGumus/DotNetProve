@@ -82,3 +82,21 @@ let bestJobFees (fees: int[]) (slots: int) =
 let jointBonus () =
     let fees, bonuses = [| 9; 7; 7 |], [| -2; 5; 3 |]
     Prove.MaxOverSubsets(3, 2, fun jobs -> Prove.Sum(fees, jobs) + int64 (Prove.Min(bonuses, jobs))) = 17L
+
+[<Prove; NoThrow; NoOverflow>]
+let nextAppointment (deadlines: int[]) (start: int) (finish: int) (j: int) =
+    Prove.Assume(0 <= start && start <= j && j < finish && finish <= deadlines.Length)
+    let jobs = PriorityQueue<int, struct (int * int)>()
+    let mutable i = start
+    while i < finish do
+        jobs.Enqueue(i, struct (deadlines[i], i))
+        i <- i + 1
+    let next = jobs.Peek()
+    jobs.Dequeue() = next && jobs.Count = finish - start - 1 &&
+        start <= next && next < finish &&
+        (deadlines[next] < deadlines[j] || deadlines[next] = deadlines[j] && next <= j)
+
+[<Prove; NoThrow; NoOverflow>]
+let earlierOnTie () =
+    let times = [| 4; 1; 5; 4 |]
+    Prove.SumOfRemovedMinima(times, 2, fun before after -> before = 0 || after = 0) = 5L

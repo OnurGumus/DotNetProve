@@ -1,6 +1,38 @@
 module LeetCode.TotalCost.Proof
 
 open System
+open System.Diagnostics.Contracts
+
+[<Prove; NoThrow; NoOverflow>]
+let HiringCost (costs: int[]) (k: int) (candidates: int) =
+    Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000)
+    Prove.Assume(1 <= k && k <= costs.Length)
+    Prove.Assume(Contract.ForAll(0, costs.Length, fun i -> 1 <= costs[i] && costs[i] <= 100000))
+    let total = Solution().TotalCost(costs, k, candidates)
+    total = Prove.SumOfRemovedMinima(costs, k, fun before after ->
+        before < candidates || after < candidates)
+
+[<Prove; NoThrow; NoOverflow>]
+let WindowWinner (costs: int[]) (lo: int) (hi: int) (j: int) =
+    Prove.Assume(0 <= lo && int64 lo <= int64 hi + 1L && hi < costs.Length)
+    Prove.Assume(0 <= j && j < costs.Length && (j < lo || j > hi))
+    let left = Solution.Candidates(costs, 0, lo)
+    let right = Solution.Candidates(costs, hi + 1, costs.Length)
+    let w = Solution.Hire(costs, left, right, lo, hi)
+    0 <= w && w < costs.Length && (w < lo || w > hi) &&
+        (costs[w] < costs[j] || costs[w] = costs[j] && w <= j) &&
+        left.Count = lo - (if w < lo && lo > hi then 1 else 0) &&
+        right.Count = costs.Length - (hi + 1) - (if w > hi && lo > hi then 1 else 0)
+
+[<Prove; NoThrow; NoOverflow>]
+let FirstHire (costs: int[]) (candidates: int) =
+    Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000)
+    Prove.Assume(Contract.ForAll(0, costs.Length, fun j -> 1 <= costs[j] && costs[j] <= 100000))
+    let price = Solution().TotalCost(costs, 1, candidates)
+    Contract.ForAll(0, costs.Length, fun j ->
+        (candidates <= j && j < costs.Length - candidates) || price <= int64 costs[j]) &&
+        Contract.Exists(0, costs.Length, fun j ->
+            (j < candidates || j >= costs.Length - candidates) && price = int64 costs[j])
 
 /// For disjoint ordered sides the cheaper head wins and the earlier index resolves equal costs.
 [<Prove; NoThrow; NoOverflow>]

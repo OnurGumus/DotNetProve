@@ -275,4 +275,84 @@ static class PriorityLoops
         }
         return jobs.Peek();
     }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool NextAppointment(int[] deadlines, int start, int end, int j)
+    {
+        Prove.Assume(0 <= start && start <= j && j < end && end <= deadlines.Length);
+        var jobs = new PriorityQueue<int, (int, int)>();
+        for (int i = start; i < end; i++)
+            jobs.Enqueue(i, (deadlines[i], i));
+        int next = jobs.Peek();
+        return jobs.Dequeue() == next && jobs.Count == end - start - 1 &&
+            start <= next && next < end &&
+            (deadlines[next] < deadlines[j] || deadlines[next] == deadlines[j] && next <= j);
+    }
+
+    // Run the shortest of the two oldest jobs and the newest arrival.
+    // A tie favors the earlier job. The two groups have different sizes.
+    static long Dispatch(int[] times, int count)
+    {
+        int lo = 2, hi = times.Length - 2;
+        var oldest = new PriorityQueue<int, (int, int)>();
+        var newest = new PriorityQueue<int, (int, int)>();
+        for (int i = 0; i < lo; i++) oldest.Enqueue(i, (times[i], i));
+        for (int i = hi + 1; i < times.Length; i++) newest.Enqueue(i, (times[i], i));
+        long total = 0;
+        for (int r = 0; r < count; r++)
+        {
+            int job;
+            if (newest.Count == 0 || oldest.Count > 0 && times[oldest.Peek()] <= times[newest.Peek()])
+            {
+                job = oldest.Dequeue();
+                if (lo <= hi)
+                {
+                    oldest.Enqueue(lo, (times[lo], lo));
+                    lo++;
+                }
+            }
+            else
+            {
+                job = newest.Dequeue();
+                if (lo <= hi)
+                {
+                    newest.Enqueue(hi, (times[hi], hi));
+                    hi--;
+                }
+            }
+            total += times[job];
+        }
+        return total;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool DispatchTotal(int[] times, int count)
+    {
+        Prove.Assume(times.Length >= 3 && 0 <= count && count <= times.Length);
+        return Dispatch(times, count) ==
+            Prove.SumOfRemovedMinima(times, count, (before, after) => before < 2 || after == 0);
+    }
+
+    // Only the middle entries are eligible. After removing -3 the
+    // next minimum is 5. Neither endpoint is ever selected.
+    [Prove, NoThrow, NoOverflow]
+    static bool InteriorJobs()
+    {
+        int[] times = [-10, 7, -3, 5, -20];
+        return Prove.SumOfRemovedMinima(times, 2, (before, after) => before > 0 && after > 0) == 2;
+    }
+
+    [ProveFails("no eligible position for removal")]
+    static bool MissingPosition()
+    {
+        int[] times = [3, 5, 1];
+        return Prove.SumOfRemovedMinima(times, 2, (before, after) => before > 0 && after > 0) == 5;
+    }
+
+    [ProveFails("returns false")]
+    static bool LaterOnTie()
+    {
+        int[] times = [4, 1, 5, 4];
+        return Prove.SumOfRemovedMinima(times, 2, (before, after) => before == 0 || after == 0) == 8;
+    }
 }

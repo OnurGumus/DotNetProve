@@ -1,6 +1,6 @@
 # LeetCode 75 study plan
 
-**69 proved · 4 composed · 2 exhaustive · 75 paired solutions**
+**70 proved · 3 composed · 2 exhaustive · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Each problem number opens LeetCode. Each linked verdict opens a walkthrough with C# and F# solutions and proofs.
@@ -135,7 +135,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | [215](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Select the kth largest value including duplicates | [Proved](proof-steps.md#kth-largest-element-in-an-array) |
 | [2336](https://leetcode.com/problems/smallest-number-in-infinite-set/) | Track the smallest available positive integer after removals and returns | [Proved](proof-steps.md#smallest-number-in-infinite-set) |
 | [2542](https://leetcode.com/problems/maximum-subsequence-score/) | Maximize a subsequence sum times its paired minimum | [Proved](proof-steps.md#maximum-subsequence-score) |
-| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Composed](proof-steps.md#total-cost-to-hire-k-workers) |
+| [2462](https://leetcode.com/problems/total-cost-to-hire-k-workers/) | Apply the hiring rule with the correct tie break | [Proved](proof-steps.md#total-cost-to-hire-k-workers) |
 
 ## Binary Search
 

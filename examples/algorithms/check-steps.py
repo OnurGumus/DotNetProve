@@ -47,7 +47,7 @@ faults = [
     ('RottingOranges', 'MaximumDistance', 'layer + 1', 'layer + 2'),
     ('MaxScore', ('ThresholdRecord', 'PrefixScores', 'BestSelection'), 'sum * threshold', 'sum + threshold',
      'sum * int64 threshold', 'sum + int64 threshold'),
-    ('TotalCost', 'DisjointWindows', 'lo > hi', 'lo >= hi'),
+    ('TotalCost', ('DisjointWindows', 'HiringCost'), 'lo > hi', 'lo >= hi'),
     ('LetterCombinations', 'KeyMapping', "digit > '7'", "digit >= '7'"),
     ('CombinationSum', 'IndependentRow', 'digits.AsSpan().ToArray()', 'digits'),
     ('EraseOverlap', 'FewestRemovals', 'start >= end', 'start > end',

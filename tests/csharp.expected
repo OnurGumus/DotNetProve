@@ -1464,6 +1464,11 @@ ok   HighestPair (nint 64): proved
 ok   RetainedPayload (nint 64): proved
 ok   KeepTooMany (nint 64): fails, as it must: returns false at PriorityLoops::KeepTooMany when scores = 2 items [01 00 00 00 00 00 00 00]
 ok   DropEveryJob (nint 64): fails, as it must: reads an empty priority queue at PriorityLoops::DropEveryJob IL_003a when scores = 1 items [00 00 00 00]
+ok   NextAppointment (nint 64): proved
+ok   DispatchTotal (nint 64): proved
+ok   InteriorJobs (nint 64): proved
+ok   MissingPosition (nint 64): fails, as it must: no eligible position for removal at PriorityLoops::MissingPosition IL_0031
+ok   LaterOnTie (nint 64): fails, as it must: returns false at PriorityLoops::LaterOnTie
 ok   Schedule (nint 64): proved
 ok   Drain (nint 64): proved
 ok   TiedJobs (nint 64): proved
@@ -1481,6 +1486,8 @@ ok   UnknownQueue (nint 64): skipped, as it must: a priority queue input with un
 ok   ExplicitPriorityComparer (nint 64): skipped, as it must: a priority queue constructor with a comparer or source
 ok   PriorityCounterexample (nint 64): fails, as it must: returns false at PriorityQueues::PriorityCounterexample when key = 1 (0x1)
 ok   PeekAcrossBranch (nint 64): proved
+ok   SignedDeadlines (nint 64): proved
+ok   IgnoreSecondField (nint 64): fails, as it must: returns false at PriorityQueues::IgnoreSecondField
 ok   ExclusiveProducts (nint 64): proved
 ok   ReusedFactor (nint 64): fails, as it must: returns false at ProductScanChecks::ReusedFactor when values = 2 items [02 00 00 00 03 00 00 00]
 ok   StaleProduct (nint 64): fails, as it must: returns false at ProductScanChecks::StaleProduct when values = 1 items [03 00 00 00]

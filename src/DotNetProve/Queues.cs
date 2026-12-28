@@ -143,8 +143,8 @@ sealed partial class Proof
     {
         RequireFrameworkMember(call);
         if (!call.HasThis || call.MethodArgs.Length != 0 || types.Length != (model.Keyed ? 2 : 1) ||
-            !types.All(QueueModel.Integer))
-            throw new Unsupported($"a {model.Name} without 32-bit or 64-bit integer elements" + (model.Keyed ? " and priorities" : ""));
+            !QueueModel.Integer(types[0]) || model.Keyed && !QueueModel.Integer(types[1]) && types[1] != PairPriority)
+            throw new Unsupported($"a {model.Name} without 32-bit or 64-bit integer elements" + (model.Keyed ? " and integer or Int32 pair priorities" : ""));
         if (_indices.Count != 0) throw new Unsupported($"a {model.Name} inside a quantified predicate");
     }
 
@@ -177,6 +177,7 @@ sealed partial class Proof
         if (!enqueue && !attempt && op != model.Remove && op is not ("Peek()!0" or "get_Count()Int32" or "Clear()Void"))
             throw new Unsupported(model.Name + " member " + op);
         Val? second = model.Keyed && (enqueue || attempt) ? PopNumber(st) : null;
+        if (model.Keyed && enqueue && types[1] == PairPriority) second = PairKey(second!);
         Val? first = enqueue || attempt ? PopNumber(st) : null;
         var receiver = PopNumber(st);
         NumericGuard(st, _s.Not(Smt.NullOf(receiver)), $"calls a null {model.Name}", f, pc, "System.NullReferenceException");
@@ -223,7 +224,7 @@ sealed partial class Proof
         if (st.Path.K == false) return true;
         var prefix = queue.Prefix;
         var (item, key, index) = model.Keyed
-            ? PriorityHead(queue, element, SlotOf(types[1]), st, f)
+            ? PriorityHead(queue, element, PrioritySlot(types[1]), st, f)
             : OrderedHead(queue, element);
         if (insertFirst || removeFirst || op == model.Remove || op == model.TryRemove)
         {
@@ -257,6 +258,7 @@ sealed partial class Proof
             {
                 if (second!.Ref is not { } rank) throw new Unsupported("a priority queue lookup without two out addresses");
                 Slot priority = SlotOf(types[1]);
+                if (types[1] == PairPriority) key = _s.Ite(found, PairKey(key), Smt.Const(0, 64));
                 Store(st, rank, key, priority.Bits / 8, f, pc, priority);
             }
             st.Stack.Add(_s.FromCond(found));
