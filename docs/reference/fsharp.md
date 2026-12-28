@@ -785,9 +785,12 @@ offset zero, then call `ToOffset` with the reported offset.
 `TimeSpan` and a `DateTimeOffset` in module-level bindings. Use literal
 ticks or hours, minutes and seconds for the duration. A constant offset
 date takes ticks or six calendar components followed by a constant duration.
-The file initializer must be safe. An unrelated literal character set or
-string array can initialize alongside those values. Reading those collections
-still needs its own model. An invalid date blocks the initializer.
+The file initializer must be safe. A [module with a literal](../../tests/startup-fsharp/Rules.fs)
+can also initialize a constant `DateTime`, a literal character set, or a fresh
+array of strings or 32-bit integers filled by individual literal stores.
+Unrelated checks and read-only predicates can run in the same module.
+Reading these collections still needs its own model. An invalid date or
+an outside write can block the initializer.
 
 ### Checking rules after parsing
 

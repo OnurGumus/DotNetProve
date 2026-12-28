@@ -75,6 +75,7 @@ assert run.returncode == 1 and time.monotonic() - begin < 20, text
 rows = [line for line in text.splitlines() if line.startswith(("ok  ", "FAIL"))]
 assert [r.split()[:2] for r in rows] == [["ok", "first"], ["FAIL", "stuck"], ["ok", "last"], ["ok", "wrong"]], text
 assert "skipped: the 8000 ms --budget ended before this check finished" in rows[1], text
+assert "Specs::square (2 times)" in rows[1] and "Ensures" in rows[1], text
 solvers_stopped()
 run = start("--budget", "8000", "--report", "json")
 text, _ = run.communicate(timeout=60)
@@ -83,6 +84,8 @@ assert not report["expectationsMet"] and statuses(report) == {"first": "proved",
 profiles = {c["method"]: c["profile"] for c in report["checks"]}
 assert {name for name, profile in profiles.items() if profile["budgetExpired"]} == {"stuck"}, profiles
 assert profiles["stuck"]["solverCalls"] > 0 and profiles["stuck"]["solverMs"] > 0, profiles
+assert profiles["stuck"]["inlinedHelpers"] == [{"method": "Specs::square(Int32)Int32", "count": 2}], profiles
+assert profiles["first"]["inlinedHelpers"] == [], profiles
 for c in report["checks"]:
     p = c["profile"]
     assert 0 <= p["symbolicMs"] + p["loopInferenceMs"] + p["solverMs"] < c["elapsedMs"] + 2, c
@@ -132,7 +135,9 @@ for mode in ("--infer", "--suggest"):
     run.send_signal(signal.SIGTERM)
     report = json.loads(run.communicate(timeout=20)[0])
     assert report["partial"] and not report["expectationsMet"], report
-    assert mode == "--suggest" or statuses(report) == {"first": "proved", "last": "proved", "wrong": "refuted"}, report
+    # --infer also selects the unannotated scalar helper.
+    assert mode == "--suggest" or statuses(report) == {
+        "first": "proved", "square": "proved", "last": "proved", "wrong": "refuted"}, report
     solvers_stopped()
 
 # Z3 stops with the wrapper that started it.

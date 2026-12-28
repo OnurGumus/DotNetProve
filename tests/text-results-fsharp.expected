@@ -1,0 +1,53 @@
+ok   shortNamesFit (nint 32): proved
+ok   shortNamesFit (nint 64): proved
+ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
+ok   elevenCanExpand (nint 64): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
+ok   escapedSegment (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
+ok   escapedSegment (nint 64): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
+ok   sameEscape (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::sameEscape IL_002b, Names::sameEscape IL_0031)
+ok   sameEscape (nint 64): proved (conditional on the Uri.EscapeDataString capacity in Names::sameEscape IL_002b, Names::sameEscape IL_0031)
+ok   literalEscape (nint 32): proved
+ok   literalEscape (nint 64): proved
+ok   nullEscape (nint 32): fails, as it must: System.Uri::EscapeDataString with null input at Names::nullEscape IL_0001
+ok   nullEscape (nint 64): fails, as it must: System.Uri::EscapeDataString with null input at Names::nullEscape IL_0001
+ok   cleaned (nint 32): proved (conditional on the Regex.Replace contract in Names::cleaned IL_001f)
+ok   cleaned (nint 64): proved (conditional on the Regex.Replace contract in Names::cleaned IL_001f)
+ok   consistent (nint 32): proved (conditional on the Regex.Replace contract in Names::consistent IL_001f, Names::consistent IL_002f)
+ok   consistent (nint 64): proved (conditional on the Regex.Replace contract in Names::consistent IL_001f, Names::consistent IL_002f)
+ok   invalidPattern (nint 32): fails, as it must: invalid pattern in Regex.Replace at Names::invalidPattern IL_000f
+ok   invalidPattern (nint 64): fails, as it must: invalid pattern in Regex.Replace at Names::invalidPattern IL_000f
+ok   nullText (nint 32): fails, as it must: System.Text.RegularExpressions.Regex::Replace with null input at Names::nullText IL_000b
+ok   nullText (nint 64): fails, as it must: System.Text.RegularExpressions.Regex::Replace with null input at Names::nullText IL_000b
+ok   dynamicPattern (nint 32): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
+ok   dynamicPattern (nint 64): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
+ok   unspecified (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::unspecified
+ok   unspecified (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::unspecified
+ok   present (nint 32): proved
+ok   present (nint 64): proved
+ok   sameName (nint 32): proved
+ok   sameName (nint 64): proved
+ok   camelExamples (nint 32): proved
+ok   camelExamples (nint 64): proved
+ok   camelChanged (nint 32): fails, as it must: returns false at Names::camelChanged when name = "A" (1 char)
+ok   camelChanged (nint 64): fails, as it must: returns false at Names::camelChanged when name = "A" (1 char)
+ok   escapeNullAllowed (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::escapeNullAllowed IL_0001)
+ok   escapeNullAllowed (nint 64): proved (conditional on the Uri.EscapeDataString capacity in Names::escapeNullAllowed IL_0001)
+ok   allowed (nint 32): proved
+ok   allowed (nint 64): proved
+ok   dynamicReplacement (nint 32): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
+ok   dynamicReplacement (nint 64): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
+ok   differentRules (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::differentRules
+ok   differentRules (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::differentRules
+ok   otherPolicy (nint 32): skipped, as it must: ambiguous element type System.Text.Json.JsonNamingPolicy
+ok   otherPolicy (nint 64): skipped, as it must: ambiguous element type System.Text.Json.JsonNamingPolicy
+ok   notInterned (nint 32): skipped, as it must: reference identity of a framework text result
+ok   notInterned (nint 64): skipped, as it must: reference identity of a framework text result
+ok   unrelated (nint 32): proved
+ok   unrelated (nint 64): proved
+ok   ordinaryLiteral (nint 32): proved
+ok   ordinaryLiteral (nint 64): proved
+ok   resultIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   resultIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   savedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   savedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+exit 0

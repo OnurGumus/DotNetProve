@@ -219,6 +219,13 @@ sealed partial class Proof
         (call.Key.StartsWith("System.DateTime", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
         && TimeKey(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);
 
+    static long CalendarDate(Val[] args)
+    {
+        int[] n = args.Select(a => (int)a.K!.Value).ToArray();
+        return n.Length == 3 ? new DateTime(n[0], n[1], n[2]).Ticks
+            : new DateTime(n[0], n[1], n[2], n[3], n[4], n[5], n.Length == 7 ? (DateTimeKind)n[6] : DateTimeKind.Unspecified).Ticks;
+    }
+
     static long TicksPer(string op) =>
         op.EndsWith("Days", StringComparison.Ordinal) ? PerDay
         : op.EndsWith("Hours", StringComparison.Ordinal) || op.EndsWith("Hour", StringComparison.Ordinal) ? PerHour
@@ -287,10 +294,8 @@ sealed partial class Proof
             case ".ctor":
             {
                 if (!args.All(a => a.K is not null)) throw new Unsupported("a DateTime made from a calendar date that isn't constant");
-                int[] n = args.Select(a => (int)a.K!.Value).ToArray();
                 // Without a Kind of its own, an invalid one still throws.
-                try { return Long(n.Length == 3 ? new DateTime(n[0], n[1], n[2]).Ticks
-                    : new DateTime(n[0], n[1], n[2], n[3], n[4], n[5], n.Length == 7 ? (DateTimeKind)n[6] : DateTimeKind.Unspecified).Ticks); }
+                try { return Long(CalendarDate(args)); }
                 catch (ArgumentOutOfRangeException) { Check(Cond.False, "makes a date out of range", OutOfRange); return Long(0); }
                 catch (ArgumentException) { Check(Cond.False, "makes a date of an unknown kind", "System.ArgumentException"); return Long(0); }
             }

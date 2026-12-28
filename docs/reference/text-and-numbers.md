@@ -37,6 +37,34 @@ For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is prove
 The assumption is there because `a + b` could otherwise be longer than .NET allows.
 See [literals and length limits](#literals-and-length-limits).
 
+### URI escaping, regex replacement and JSON names
+
+[The F# checks](../../tests/text-results-fsharp/Specs.fs) illustrate what you can
+conclude from these managed .NET calls.
+
+- `Uri.EscapeDataString(string)` returns a non-null string. Its length is
+  between the input length and nine times that length in UTF-16 units.
+  A three-byte UTF-8 character like `漢` expands to nine characters.
+  The output uses ASCII letters, digits and `-._~%`. Null throws
+  `ArgumentNullException`. If the upper bound might exceed string capacity,
+  the result depends on the output fitting. The report lists this as `uri`.
+- For `Regex.Replace(input, pattern, replacement)`, supply literal pattern
+  and replacement strings. The verifier parses the pattern and checks for
+  null arguments. It treats the result as unknown non-null text. A proof
+  depends on a stable culture, successful completion without a match timeout
+  and space for the result. The report lists this as `regex`. A malformed
+  pattern can throw `RegexParseException`. Computed patterns and replacements
+  are unsupported.
+- `JsonNamingPolicy.CamelCase.ConvertName(name)` preserves null and length.
+  The rule applies only to the policy returned by the framework getter.
+  It does not cover arbitrary policy overrides.
+
+Equal input text gives equal output text for the same operation and options.
+The verifier evaluates literal URI and camel-case inputs directly. For
+other inputs it checks possible failures against concrete examples or paths
+that avoid the modeled calls. A failed search leaves the check inconclusive.
+Reference identity of transformed text is unsupported.
+
 ### Unicode categories and runes
 
 `Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode
