@@ -509,6 +509,11 @@ check both ends of the destination range and the exception just outside it.
 
 ## Text, dates and IDs
 
+For [UTF-8 and Base64Url](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-8-and-base64url),
+bound the UTF-16 length before encoding. UTF-8 uses one to three bytes per
+unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
+characters. Report any `utf8` capacity assumption.
+
 For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
 check URI bounds in UTF-16 units, use literal regex patterns and replacements,
 and distinguish the built-in camel-case policy from custom policies.

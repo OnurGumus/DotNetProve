@@ -11804,6 +11804,11 @@ sealed partial class Proof
                     r.Offset = end;
                     Next(); return;
                 }
+                if (EncodingMember(m, target, callee, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 if (callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
                     && callee.ReferencedAssembly == "FSharp.Core" && UnusedComparer(m, r))
                 {
@@ -14391,7 +14396,7 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
-                if (_frameworkText.Count > 0)
+                if (_frameworkText.Count > 0 || _utf8Results.Count > 0)
                 {
                     var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model);
                     if (confirmed == null)
