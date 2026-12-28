@@ -48,7 +48,7 @@ status=0
 # broken, broken-fsharp and examples/expenses/failing hold what must be
 # reported: their expected reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp startup-fsharp validation-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
+for name in self conversions framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp startup-fsharp validation-fsharp text-results-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -79,7 +79,7 @@ for name in self conversions framework-values span-escape array-limits no-escape
     [ "$name" = fsharp-purity ] && options+=(--fsharp-purity)
     [ "$name" = conversions ] && options+=(--widths 16,32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
-    [[ "$name" = concurrency || "$name" = framework-values || "$name" = span-escape || "$name" = startup-fsharp || "$name" = validation-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    [[ "$name" = concurrency || "$name" = framework-values || "$name" = span-escape || "$name" = startup-fsharp || "$name" = validation-fsharp || "$name" = text-results-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
@@ -153,6 +153,49 @@ for name in self conversions framework-values span-escape array-limits no-escape
         for width in 32 64; do
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
         done
+    fi
+    if [ "$name" = validation-fsharp ]; then
+        # F# can inline half's precondition into the task state machine.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Validation.dll" --check-callers --only handler \
+            --widths 32,64 --report json > "$work/clock.json" || code=$?
+        [ "$code" = 1 ]
+        python3 - "$work/clock.json" <<'PYTHON'
+import json, sys
+checks = json.load(open(sys.argv[1]))["checks"]
+assert sorted(c["width"] for c in checks if c["method"] == "handler") == [32, 64], checks
+for c in checks:
+    if c["method"] != "handler": continue
+    assert c["status"] == "refuted" and "Requires" in c["message"] and "n = -" in c["message"], c
+    assert any(a["kind"] == "timeProvider" for a in c["assumptions"]), c
+PYTHON
+        dotnet "$work/tool/DotNetProve.dll" "$out/Validation.dll" --check-callers --only guardedHandler \
+            --widths 32,64 --report text > "$work/guarded.txt"
+        for width in 32 64; do
+            grep -Fq "guardedHandler (nint $width): proved (conditional on the TimeProvider.GetUtcNow contract" "$work/guarded.txt"
+        done
+        echo "ok   clock reads in F# task callers"
+    fi
+    if [ "$name" = determinism-fsharp ]; then
+        helper="$root/tests/reinterpret-helpers"
+        dotnet build "$helper" -c Release -o "$out" -v quiet
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/safe-cast.txt"
+        dotnet build "$helper" -c Release -o "$out" -v quiet -p:OrderDll="$out/Specs.dll"
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/record-cast.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -Fq "addOne (nint $width): proved (deterministic)" "$work/safe-cast.txt"
+            grep -Fq "addOne (nint $width): skipped: [Deterministic] Helpers::Bits may reinterpret Stable/Order" "$work/record-cast.txt"
+        done
+        dotnet build "$helper" -c Release -o "$out" -v quiet -p:DefineConstants=OPEN_CAST
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/open-cast.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -Fq "addOne (nint $width): skipped: [Deterministic] Helpers::Bits may reinterpret Stable/Order" "$work/open-cast.txt"
+        done
+        echo "ok   generic casts in neighboring assemblies"
     fi
     if [ "$name" = hierarchy ]; then
         for spec in Unguarded Guarded GuardedLocal; do

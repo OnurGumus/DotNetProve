@@ -11,7 +11,20 @@ sealed partial class Proof
         string label = $"{(_secondCall ? "second" : "first")} call {source}";
         string name = "rd_" + SmtName(n == 1 ? label : $"{label} #{n}");
         if (path.K != true) _readPaths.Add(name, path);
-        return ScalarInput(name, SlotOf(type), utcClock: source == "DateTimeOffset.UtcNow");
+        return ScalarInput(name, SlotOf(type), utcClock: source is "DateTimeOffset.UtcNow" or "TimeProvider.GetUtcNow");
+    }
+
+    const string ProviderUtcNow = "System.TimeProvider::GetUtcNow()System.DateTimeOffset";
+
+    // A known override is dispatched normally. For an unknown provider,
+    // expose the assumption behind both proofs and counterexamples.
+    Val ProviderRead(State st, Frame f, int pc)
+    {
+        if (_indices.Count != 0 || _mapping != 0 || _constructing != 0 || f.NoAlloc || f.NoOverflow)
+            throw new Unsupported("TimeProvider.GetUtcNow in a repeated predicate, constructor or resource check");
+        RuntimeContract(f, st, pc, "timeProvider", "TimeProvider.GetUtcNow contract",
+            "GetUtcNow returns a UTC time normally without observable writes.");
+        return ReadInput("TimeProvider.GetUtcNow", OffsetType, st.Path);
     }
 
     // An opaque non-null receiver. Only the exact value from the framework

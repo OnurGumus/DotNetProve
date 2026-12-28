@@ -81,4 +81,5 @@ ok   response (nint 64): proved (deterministic)
 ok   allOutcomes (nint 64): proved
 ok   countMarks (nint 64): proved (deterministic) (with the contracts of Stable::countMarks)
 ok   sameMarks (nint 64): proved (with the contracts of Stable::countMarks, Stable::sameMarks)
+ok   addOne (nint 64): proved (deterministic)
 exit 1

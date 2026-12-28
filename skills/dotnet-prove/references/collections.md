@@ -71,7 +71,9 @@ For [nested Result payloads](https://onurgumus.github.io/DotNetProve/reference/f
 check `Ok None`, `Ok (Some value)` and `Error errors` separately. For an
 error list, check its shape and the relevant fields of each record.
 For tuple, fieldless union and optional union payloads, check the returned
-case and only the fields promised by the postcondition.
+case and only the fields promised by the postcondition. A tuple can
+contain options and reference records. Test the `None` branch separately
+when a promise applies only to `Some`.
 For a record payload, pass `Contract.Result<Result<Order,string>>()` to
 a helper that matches both arms. Test the promised field at a caller.
 For a contracted list return, check the list and its elements separately.
@@ -507,6 +509,12 @@ check both ends of the destination range and the exception just outside it.
 
 ## Text, dates and IDs
 
+For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
+check URI bounds in UTF-16 units, use literal regex patterns and replacements,
+and distinguish the built-in camel-case policy from custom policies.
+Report `uri` capacity and `regex` assumptions. An inconclusive result leaves
+the claim open. Never infer specific regex matches from a non-null return.
+
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
 so a proof that uses them stays unconditional:
 
@@ -577,6 +585,10 @@ report the condition.
 [Deterministic](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#clock-readings-and-generated-values)
 models each `DateTime.UtcNow` or `Guid.NewGuid()` read independently. For other
 checks, pass the time or ID as an argument so the proof covers every value.
+
+For [injected clocks](https://onurgumus.github.io/DotNetProve/topics/side-effects.html#injected-clocks),
+report the `timeProvider` assumption when a call to `GetUtcNow()` has an
+unknown implementation. Reads can differ and null still needs a guard.
 
 ## F# song selection
 

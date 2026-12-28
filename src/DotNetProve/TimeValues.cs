@@ -125,7 +125,13 @@ sealed partial class Proof
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         Val Receiver()
         {
-            var address = Pop().Ref ?? throw new Unsupported("unknown time receiver");
+            var receiver = Pop();
+            // Async state machines keep addressed temporaries in the worker's
+            // local slots. Read the current value, including its UTC offset.
+            if (receiver is { Smt: "async local", Held: { IsArg: false } local }
+                && frame.LocalSlots[local.Index].Type == type && frame.LocalRegion[local.Index] < 0)
+                return Use(st.Locals[local.Index]);
+            var address = receiver.Ref ?? throw new Unsupported("unknown time receiver");
             return Load(st, address, SlotOf(type), frame, pc);
         }
         if (call.HasThis && call.Sig.ParameterTypes.Length == 0 &&

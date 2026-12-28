@@ -2,7 +2,7 @@
 // too when nobody can tell whether the spec states it or F# copied it.
 sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrigin Origin = ClauseOrigin.Written, string Clause = "Assume")
 {
-    public bool Native { get; init; }
+    public string? RuntimeKind { get; init; }
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
         ClauseOrigin.Inlined => " inlined from a helper",
@@ -101,11 +101,20 @@ sealed partial class Proof
         _assumes[site] = (_s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.True)).Item1, st.Path), Cond.True);
     }
 
-    // Ask only after a proof. A path already includes the assumptions before
-    // it, so one implied by an earlier trusted assumption adds nothing.
-    public void CollectAssumes(TrustedAssumes trusted, bool nativeOnly = false)
+    // Unlike an input restriction, a runtime contract can also supply the
+    // behavior observed in a counterexample. Record only reachable calls.
+    void RuntimeContract(Frame f, State st, int pc, string kind, string clause, string message)
     {
-        if (!nativeOnly)
+        var site = new TrustedAssume(f.Method, pc, message, Clause: clause) { RuntimeKind = kind };
+        var path = _s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.False)).Item1, st.Path);
+        _assumes[site] = (path, path);
+    }
+
+    // For ordinary assumptions, ask only after a proof. A path already includes the assumptions
+    // before it, so one implied by an earlier trusted assumption adds nothing.
+    public void CollectAssumes(TrustedAssumes trusted, bool runtimeOnly = false)
+    {
+        if (!runtimeOnly)
             foreach (var site in _receiverAssumptions) trusted.Include(site, possible: true);
         if (_assumes.Count == 0) return;
         string hints = _s.QuantifierHints();
@@ -116,7 +125,7 @@ sealed partial class Proof
             quantified != null && Answer(path, AssumeLimitMs, hints, quantified) == "unsat";
         foreach (var (site, (broken, kept)) in _assumes)
         {
-            if (nativeOnly && !site.Native) continue;
+            if (runtimeOnly && site.RuntimeKind == null) continue;
             if (Impossible(broken)) continue;
             if (_hiddenAssumes.Contains(site)) trusted.Hidden.Add(site);
             else trusted.Include(site, !Impossible(kept));

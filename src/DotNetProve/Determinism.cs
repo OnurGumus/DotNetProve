@@ -29,7 +29,12 @@ sealed partial class Proof
                 if ((field.Attributes & System.Reflection.FieldAttributes.Static) == 0)
                     CheckDeterministicType(field.DecodeSignature(new TypeText(m), null), active);
         }
-        else throw new Unsupported("[Deterministic] unsupported or mutable type " + type);
+        else
+        {
+            if (RecordState(type) && ReinterpretSite(type) is { } site)
+                throw new Unsupported($"[Deterministic] {site} may reinterpret {type}");
+            throw new Unsupported("[Deterministic] unsupported or mutable type " + type);
+        }
         active.Remove(type);
     }
 
