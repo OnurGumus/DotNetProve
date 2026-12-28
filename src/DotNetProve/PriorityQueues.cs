@@ -68,6 +68,8 @@ sealed partial class Proof
             return _s.Or(_s.Not(other.Live), _s.Compare(priority.Signed ? "bvsle" : "bvule",
                 winner.Priority, other.Priority));
         });
+        _priorityPositions.Add(position.Smt);
+        _priorityPredicates.Add(minimal.Smt);
         st.Path = _s.And(st.Path, _s.Or(_s.Not(present), _s.And(valid, minimal)));
         return winner with { Live = present };
     }

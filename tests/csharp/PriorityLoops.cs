@@ -168,6 +168,54 @@ static class PriorityLoops
         return jobs.Count == expected;
     }
 
+    // Total fees of the highest-paying jobs that fit, including ties.
+    static long JobRevenue(int[] fees, int slots)
+    {
+        var jobs = new PriorityQueue<int, int>();
+        long revenue = 0;
+        for (int i = 0; i < fees.Length; i++)
+        {
+            jobs.Enqueue(fees[i], fees[i]);
+            revenue += fees[i];
+            if (jobs.Count > slots) revenue -= jobs.Dequeue();
+        }
+        return revenue;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RetainedRevenue(int[] fees, int slots) =>
+        JobRevenue(fees, slots) == Prove.SumLargest(fees, fees.Length, slots);
+
+    [Prove, NoThrow, NoOverflow]
+    static bool RevenueExamples()
+    {
+        int[] fees = [-7, -3, -3, 100];
+        return Prove.SumLargest(fees, 3, 2) == -6 &&
+            Prove.SumLargest(fees, 3, 5) == -13 &&
+            Prove.SumLargest(fees, 4, -1) == 0 &&
+            Prove.SumLargest(fees, 0, 1) == 0 &&
+            JobRevenue(fees, 2) == 97;
+    }
+
+    [ProveFails("SumLargest outside the array")]
+    static bool InvalidRevenuePrefix() =>
+        Prove.SumLargest(new int[0], -1, 0) == 0;
+
+    [ProveFails("returns false")]
+    static bool WrongRefund(int[] fees)
+    {
+        Prove.Assume(fees.Length >= 2 && fees[0] == 3 && fees[1] == 7);
+        var jobs = new PriorityQueue<int, int>();
+        long revenue = 0;
+        for (int i = 0; i < fees.Length; i++)
+        {
+            jobs.Enqueue(fees[i], fees[i]);
+            revenue += fees[i];
+            if (jobs.Count > 1) revenue += jobs.Dequeue();
+        }
+        return revenue == Prove.SumLargest(fees, fees.Length, 1);
+    }
+
     [Prove, NoThrow, NoOverflow]
     static bool HighestPair(int[] scores)
     {

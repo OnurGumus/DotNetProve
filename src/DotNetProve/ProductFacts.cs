@@ -6,14 +6,29 @@ sealed partial class Smt
     // a loop with just that fact, leaving address scaling exact.
     readonly List<(int Offset, string Operation, int Width)> _variableOperations = [];
 
+    // Preserve the product abstraction when a predicate is rewritten as
+    // a function of its index. Otherwise the same expression in the loop
+    // and the predicate can receive unrelated values in the trial.
+    public void LiftProduct(string rest, int offset)
+    {
+        const string sort = " (_ BitVec ";
+        if (!rest.StartsWith(sort, StringComparison.Ordinal) || rest.Contains("(_ bv", StringComparison.Ordinal)) return;
+        int end = rest.IndexOf(')');
+        if (end <= sort.Length || !int.TryParse(rest.AsSpan(sort.Length, end - sort.Length), out int width) ||
+            width is not (64 or 128) || !rest.AsSpan(end + 1).StartsWith(" (bvmul ", StringComparison.Ordinal)) return;
+        _variableOperations.Add((offset + end + 2, "bvmul", width));
+    }
+
     // Ground terms only. Bound the number of pairwise comparisons in the trial.
     readonly List<(string X, string Y, string Product, string Fits, int Width)> _signedProducts = [];
 
     public void TrackSignedProduct(Val x, Val y, Val product, Cond fits)
     {
-        if (_signedProducts.Count < (x.Width == 64 ? 32 : 8) && x.K == null && y.K == null && fits.K == null)
+        if (_signedProducts.Count < (x.Width == 64 ? 32 : 8) && x.K == null && y.K == null && (fits.K == null || BoundWideProducts && fits.K == true))
             _signedProducts.Add((x.Smt, y.Smt, product.Smt, fits.Smt, x.Width));
     }
+
+    public bool BoundWideProducts;
 
     public bool HasWideProducts => _signedProducts.Any(p => p.Width == 64);
 
@@ -61,6 +76,18 @@ sealed partial class Smt
                 trial.Append($"(assert (=> (and {Widened(a.X)} {Widened(a.Y)}) {a.Fits}))\n");
             }
             else trial.Append($"(assert (=> (smallProduct {a.X} {a.Y}) {a.Fits}))\n");
+            // Bound products of nonnegative factors by their combined
+            // bit lengths. This also covers a running total wider than
+            // Int32 multiplied by a smaller weight.
+            if (a.Width == 64 && BoundWideProducts)
+            {
+                string Below(string value, int bits) => $"(bvult {value} (_ bv{1UL << bits} 64))";
+                for (int bits = 8; bits <= 28; bits += 4)
+                {
+                    trial.Append($"(assert (=> (and {Below(a.X, bits)} {Below(a.Y, bits)}) {Below(a.Product, 2 * bits)}))\n");
+                    trial.Append($"(assert (=> (and {Below(a.X, 63 - bits)} {Below(a.Y, bits)}) {a.Fits}))\n");
+                }
+            }
             // For sorted observations compare the first product with
             // each subsequent one. A common nonnegative factor preserves
             // signed order, including when the other operand is negative.

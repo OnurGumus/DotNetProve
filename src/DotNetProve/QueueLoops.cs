@@ -1,5 +1,6 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
@@ -72,6 +73,7 @@ sealed partial class Proof
             if (load.Local && load.Index == cursor) return (_, k) => k;
             return (state, _) => load.Read(state);
         }
+        var values = ReadLoopLoad(f, code, p)?.Load;
         var item = Operand(call.TypeArgs[0]);
         var priority = model.Keyed ? Operand(call.TypeArgs[1]) : null;
         if (item == null || model.Keyed && priority == null || p != enqueue) return null;
@@ -80,18 +82,23 @@ sealed partial class Proof
         {
             eviction = ReadQueueEviction(model, f, code, h, enqueue, t, b, queue, cursor);
             if (eviction == null) return null;
+            if (eviction.Total >= 0 && (call.TypeArgs is not ["Int32", "Int32"] ||
+                values != source || arrays.Count != 3 || arrays[1] != source || arrays[2] != source)) return null;
         }
-        // Only the branch around a removal and the F# join for the
-        // ignored result may enter the middle of the body.
+        // The only internal branches are the recognized eviction and
+        // score guards and the joins emitted for them by F#.
         var loop = new Loop(code[h].Pc, code[h - 1], code[t].Pc, code[b].End, -1);
         if (code.Any(x => x.Code.IsBranch() && x != code[b] && x.Pc != eviction?.Skip && x.Pc != eviction?.Join &&
+            x.Pc != eviction?.Record?.Skip && x.Pc != eviction?.Record?.Join &&
             ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))) return null;
 
         bool Applicable(State state) =>
             state.Locals[cursor].K == 0 && arrays.All(a => WholeArray(a.Read(state)) != null) &&
+            (eviction?.Record is not { } score || WholeArray(score.Factors.Read(state)) != null) &&
             queue.Read(state).Table is { Region: var region } &&
             state.Mem.TryGetValue(region, out string? name) && _queues.TryGetValue(name, out var initial) &&
-            initial.Model == model && initial is { Prefix: null, Count.K: 0 } && initial.Entries.IsEmpty;
+            initial.Model == model && initial is { Prefix: null, Count.K: 0 } && initial.Entries.IsEmpty &&
+            (eviction is not { Total: >= 0 } || !ShortPriorityInput(state, source.Read(state).Span!));
 
         RetainedQueue? retained = null;
         Val Generate(LoopFacts facts)
@@ -143,15 +150,20 @@ sealed partial class Proof
                     facts.Add(_s.Compare("=", added.Priority, expected.Priority));
                 }
             }
+            if (eviction is { Total: >= 0 } total)
+                CheckRetainedTotal(facts, total, source, i, retained, _queues[head.Mem[region]]);
             return remaining;
         }
         loop.Modified.Add((false, cursor));
         if (eviction is { Temporary: >= 0 }) loop.Modified.Add((false, eviction.Temporary));
+        if (eviction is { Total: >= 0 }) loop.Modified.Add((false, eviction.Total));
+        if (eviction?.Record is { } record) loop.Modified.Add((false, record.Best));
         loop.Body.AddRange(code.GetRange(h, t - h));
         return TrackScan(loop, new(Generate, Applicable: Applicable, CollectionDestinations: [queue]));
     }
 
-    sealed record QueueEviction(Func<State, Val> Limit, int Skip, int Join, int Temporary);
+    sealed record QueueEviction(Func<State, Val> Limit, int Skip, int Join, int Temporary, int Total, PriorityRecord? Record);
+    sealed record PriorityRecord(int Best, LoopLoad Factors, string Operation, int Skip, int Join);
 
     QueueEviction? ReadQueueEviction(QueueModel model, Frame f, List<Instruction> code, int h, int enqueue, int t, int b, LoopLoad queue, int cursor)
     {
@@ -165,6 +177,21 @@ sealed partial class Proof
             return true;
         }
         int p = enqueue + 1;
+        int total = -1;
+        // A running total can consume the removal. Only identify the
+        // accumulator and its write set here. Check both updates in IL.
+        if (model.Keyed && p + 7 <= t - 4 && code[p].LoadsLocal &&
+            f.LocalSlots[code[p].Local] == ScalarSlot("Int64") && f.LocalRegion[code[p].Local] < 0)
+        {
+            total = code[p++].Local;
+            if (ReadLoopLoad(f, code, p) is not (var load, { Type: "array", Elem: "Int32" })) return null;
+            p += load.Size;
+            if (p + 5 > t - 4 || !code[p].LoadsLocal || code[p].Local != cursor ||
+                code[p + 1].Code != Ldelem_i4 || code[p + 2].Code != Conv_i8 ||
+                code[p + 3].Code is not (Add or Add_ovf or Sub or Sub_ovf) ||
+                !code[p + 4].StoresLocal || code[p + 4].Local != total) return null;
+            p += 5;
+        }
         Func<State, Val> limit;
         if (p + 7 > t - 4 || !Receiver(p) || !Member(p + 1, "get_Count()Int32")) return null;
         p += 2;
@@ -180,25 +207,119 @@ sealed partial class Proof
             p += bound.Size;
         }
         else return null;
-        if (p + 4 > t - 4 || code[p].Code is not (Ble or Ble_s) ||
-            !Receiver(p + 1) || !Member(p + 2, model.Remove)) return null;
-        int skip = code[p].Pc, join = -1;
-        int target = code[p].Target;
-        p += 3;
-        var discard = code[p++];
-        // F# can store the ignored return in a scalar local and reuse it
-        // after the loop. Forget its value at the header and check that no
-        // operation in the loop (including the guard) observes that local.
-        if (discard.Code != Pop && !(discard.StoresLocal && f.LocalRegion[discard.Local] < 0 &&
-            code.GetRange(h, b - h).Count(x => x.Local == discard.Local) == 1)) return null;
-        if (p + 3 == t - 4 && code[p].Code == Nop && code[p + 1].Code is Br or Br_s &&
-            code[p + 1].Target == code[t - 4].Pc && code[p + 2].Code == Nop)
+        if (p + 4 > t - 4 || code[p].Code is not (Ble or Ble_s)) return null;
+        int skip = code[p].Pc, temp = -1;
+        int target = code[p++].Target;
+        bool save = total >= 0 && Receiver(p);
+        if (total >= 0 && !save)
         {
-            join = code[p + 1].Pc;
-            p += 2;
+            if (p + 5 > t - 4 || !code[p].LoadsLocal || code[p].Local != total) return null;
+            ++p;
         }
-        if (target != code[p].Pc || p + (join < 0 ? 0 : 1) != t - 4) return null;
-        return new(limit, skip, join, discard.StoresLocal ? discard.Local : -1);
+        if (!Receiver(p) || !Member(p + 1, model.Remove)) return null;
+        p += 2;
+        if (total >= 0)
+        {
+            if (save)
+            {
+                // F# can bind the evicted value before loading the sum.
+                if (p + 6 > t - 4 || !code[p].StoresLocal || !code[p + 1].LoadsLocal ||
+                    code[p + 1].Local != total || !code[p + 2].LoadsLocal || code[p + 2].Local != code[p].Local)
+                    return null;
+                temp = code[p].Local;
+                if (f.LocalRegion[temp] >= 0 || code.GetRange(h, b - h).Count(x => x.Local == temp) != 2) return null;
+                p += 3;
+            }
+            if (code[p].Code == ILOpCode.Call)
+            {
+                if (!ArithmeticHelper(code[p++], false, out _)) return null;
+            }
+            else
+            {
+                if (p + 3 > t - 4 || code[p].Code != Conv_i8 ||
+                    code[p + 1].Code is not (Sub or Sub_ovf or Add or Add_ovf)) return null;
+                p += 2;
+            }
+            if (!code[p].StoresLocal || code[p++].Local != total) return null;
+        }
+        else
+        {
+            // F# may save the ignored removal. No guard or body may read it.
+            var discard = code[p++];
+            if (discard.Code != Pop)
+            {
+                if (!discard.StoresLocal || f.LocalRegion[discard.Local] >= 0 ||
+                    code.GetRange(h, b - h).Count(x => x.Local == discard.Local) != 1) return null;
+                temp = discard.Local;
+            }
+        }
+        bool Join(int targetPc, out int jump)
+        {
+            jump = -1;
+            if (p + 3 <= t - 4 && code[p].Code == Nop && code[p + 1].Code is Br or Br_s &&
+                code[p + 1].Target == code[p + 3].Pc && code[p + 2].Code == Nop)
+            {
+                jump = code[p + 1].Pc;
+                p += 3;
+                return targetPc == code[p - 1].Pc;
+            }
+            return targetPc == code[p].Pc;
+        }
+        if (!Join(target, out int join)) return null;
+        PriorityRecord? record = null;
+        if (p != t - 4)
+        {
+            // Optional reduction of full prefixes. The helper suggests a
+            // score expression. Its outputs still have to prove the maximum
+            // recurrence on every path, including the first full prefix.
+            if (total < 0 || p + 11 > t - 4 || !Receiver(p) || !Member(p + 1, "get_Count()Int32") ||
+                !code[p + 2].LoadsLocal && code[p + 2].Argument < 0 && IntLiteral(code[p + 2]) == null ||
+                code[p + 3].Code is not (Bne_un or Bne_un_s) || !code[p + 4].LoadsLocal ||
+                !code[p + 5].LoadsLocal || code[p + 5].Local != total ||
+                ReadLoopLoad(f, code, p + 6) is not (var factors, { Type: "array", Elem: "Int32" })) return null;
+            int best = code[p + 4].Local;
+            var branch = code[p + 3];
+            p += 6 + factors.Size;
+            if (best == total || f.LocalRegion[best] >= 0 || f.LocalSlots[best] != ScalarSlot("Int64") ||
+                p + 4 > t - 4 || !code[p].LoadsLocal || code[p].Local != cursor ||
+                code[p + 1].Code != Ldelem_i4 || code[p + 2].Code != ILOpCode.Call ||
+                !ArithmeticHelper(code[p + 2], true, out var op) || !code[p + 3].StoresLocal ||
+                code[p + 3].Local != best) return null;
+            p += 4;
+            if (!Join(branch.Target, out int end) || p != t - 4) return null;
+            record = new(best, factors, op, branch.Pc, end);
+        }
+        return new(limit, skip, join, temp, total, record);
+
+        bool ArithmeticHelper(Instruction instruction, bool reduce, out string op)
+        {
+            op = "";
+            var call = world.Resolve(f.Method.M, MetadataTokens.EntityHandle(instruction.Operand));
+            if (call.HasThis || call.Sig.ReturnType != "Int64" || call.Def is not { } fn ||
+                (reduce ? call.Sig.ParameterTypes is not ["Int64", "Int64", "Int32"] :
+                    call.Sig.ParameterTypes is not ["Int64", "Int32"])) return false;
+            var method = fn.M.R.GetMethodDefinition(fn.H);
+            if (method.RelativeVirtualAddress == 0) return false;
+            var body = fn.M.Pe.GetMethodBody(method.RelativeVirtualAddress);
+            if (body.ExceptionRegions.Length != 0 ||
+                Instructions(new Frame { Method = fn, Il = body.GetILReader() }, false) is not { Count: > 0 } code) return false;
+            foreach (var x in code)
+            {
+                if (x.Argument >= 0 || x.LoadsLocal || x.StoresLocal || IntLiteral(x) != null ||
+                    x.Code is Conv_i8 or Ret or Nop || x.Code.IsBranch() && x.Target > x.Pc) continue;
+                if (x.Code == ILOpCode.Call && world.Resolve(fn.M, MetadataTokens.EntityHandle(x.Operand)).Key == "System.Math::Max(Int64,Int64)Int64")
+                {
+                    RequireFrameworkMember(world.Resolve(fn.M, MetadataTokens.EntityHandle(x.Operand)));
+                    continue;
+                }
+                op = x.Code switch
+                {
+                    Mul or Mul_ovf => "bvmul", Add or Add_ovf => "bvadd", Sub or Sub_ovf => "bvsub", _ => ""
+                };
+                if (op == "") return false;
+            }
+            return !reduce || op != "";
+        }
     }
 
     void CheckOrderedRange(LoopFacts facts, QueueModel model, QueuePrefix old, QueueEntry added, Val count)

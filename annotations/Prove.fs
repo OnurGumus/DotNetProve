@@ -283,6 +283,12 @@ type Prove =
     static member Cells(grid: char[][], value: char) : CellSet =
         raise (NotSupportedException("Proof marker for Cells"))
 
+    /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
+    /// Count equal entries separately. A nonpositive count gives zero.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SumLargest(values: int[], length: int, count: int) : int64 =
+        raise (NotSupportedException("Proof marker for SumLargest"))
+
     /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member SortedIndex(values: int[], index: int) : int =

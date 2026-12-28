@@ -59,3 +59,15 @@ let bestUnsigned (scores: uint64[]) =
     let best = jobs.Dequeue()
     Contract.ForAll(0, scores.Length, fun j -> scores[j] <= best) &&
     Contract.Exists(0, scores.Length, fun j -> scores[j] = best)
+
+[<Prove; NoThrow; NoOverflow>]
+let retainedRevenue (fees: int[]) (slots: int) =
+    let jobs = PriorityQueue<int, int>()
+    let mutable revenue = 0L
+    let mutable i = 0
+    while i < fees.Length do
+        jobs.Enqueue(fees[i], fees[i])
+        revenue <- revenue + int64 fees[i]
+        if jobs.Count > slots then revenue <- revenue - int64 (jobs.Dequeue())
+        i <- i + 1
+    revenue = Prove.SumLargest(fees, fees.Length, slots)

@@ -659,9 +659,53 @@ equal scores still count as separate entries.
 The [C# tests](../../tests/csharp/PriorityLoops.cs) check the count for
 any integer limit and the two highest scores at distinct positions for
 a limit of two. The [F# tests](../../tests/fsharp/PriorityLoops.fs) also
-cover unsigned scores. This inference starts with an empty local queue
-and ignores the removed value. Loops that use it to compute the next
-entry or vary the limit need a different argument.
+cover unsigned scores. Start with an empty local queue. Loops that use a
+removal to compute the next entry or vary the limit need a different argument.
+
+### Summing the largest entries
+
+Suppose each job pays a fee and there are only so many slots. Use
+`Prove.SumLargest(fees, length, slots)` to describe the total for the
+highest-paying jobs in the first `length` entries. The result is an
+`Int64`. Equal fees count separately. A nonpositive slot count gives zero
+and extra slots have no effect. The prefix must be within the array.
+
+```csharp no-check reason="Excerpt from tests/csharp/PriorityLoops.cs"
+static long JobRevenue(int[] fees, int slots)
+{
+    var jobs = new PriorityQueue<int, int>();
+    long revenue = 0;
+    for (int i = 0; i < fees.Length; i++)
+    {
+        jobs.Enqueue(fees[i], fees[i]);
+        revenue += fees[i];
+        if (jobs.Count > slots) revenue -= jobs.Dequeue();
+    }
+    return revenue;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool RetainedRevenue(int[] fees, int slots) =>
+    JobRevenue(fees, slots) == Prove.SumLargest(fees, fees.Length, slots);
+```
+
+Use the same signed `int` for the element and its priority. The verifier
+checks that the total starts at zero and that each step adds the new fee
+and subtracts the actual eviction, even when the new job loses immediately.
+For example, with one slot and fees `[3, 7]`, adding back the eviction
+would report 13 instead of 7.
+
+For arrays of up to four entries the verifier can also evaluate the
+specification by sorting the prefix directly. For larger inputs it relates
+the marker to a recognized scan over the same array contents. Arbitrary
+identities about the sorted entries may remain unresolved.
+
+A loop can also keep the maximum over full prefixes. In the
+[C#](../../examples/algorithms/MaxScore/Proof.cs) and
+[F#](../../examples/algorithms/MaxScore/Proof.fs) examples, `PrefixScores`
+checks that the returned score bounds every eligible prefix and is attained
+by one of them. Each score uses the retained total and the current weight.
+This check works for any ordering of the paired inputs.
 
 ## Dictionaries, maps and sets
 

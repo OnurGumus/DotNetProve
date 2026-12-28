@@ -1,6 +1,18 @@
 module LeetCode.MaxScore.Proof
 
 open System
+open System.Diagnostics.Contracts
+
+// For every order of the paired inputs, check every full prefix.
+[<Prove; NoThrow; NoOverflow>]
+let PrefixScores (values: int[]) (weights: int[]) (k: int) =
+    Prove.Assume(1 <= k && k <= values.Length && values.Length <= 100000)
+    Prove.Assume(values.Length = weights.Length)
+    Prove.Assume(Contract.ForAll(0, values.Length, fun i ->
+        0 <= values[i] && values[i] <= 100000 && 0 <= weights[i] && weights[i] <= 100000))
+    let best = Solution.Sweep(values, weights, k)
+    Contract.ForAll(k - 1, values.Length, fun i -> best >= Prove.SumLargest(values, i + 1, k) * int64 weights[i]) &&
+    Contract.Exists(k - 1, values.Length, fun i -> best = Prove.SumLargest(values, i + 1, k) * int64 weights[i])
 
 /// Removing a minimum preserves at least as much sum as removing any other entry.
 [<Prove; NoThrow; NoOverflow>]

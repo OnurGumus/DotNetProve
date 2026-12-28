@@ -1,6 +1,20 @@
+using System.Diagnostics.Contracts;
 #if PROOF
 static class Proof
 {
+    // For every order of the paired inputs, check every full prefix.
+    [Prove, NoThrow, NoOverflow]
+    static bool PrefixScores(int[] values, int[] weights, int k)
+    {
+        Prove.Assume(1 <= k && k <= values.Length && values.Length <= 100000);
+        Prove.Assume(values.Length == weights.Length);
+        Prove.Assume(Contract.ForAll(0, values.Length, i =>
+            0 <= values[i] && values[i] <= 100000 && 0 <= weights[i] && weights[i] <= 100000));
+        long best = Solution.Sweep(values, weights, k);
+        return Contract.ForAll(k - 1, values.Length, i => best >= Prove.SumLargest(values, i + 1, k) * weights[i]) &&
+            Contract.Exists(k - 1, values.Length, i => best == Prove.SumLargest(values, i + 1, k) * weights[i]);
+    }
+
     /// <summary>Removing a minimum preserves at least as much sum as removing any other entry.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool OptimalEviction(long sum, int minimum, int other)

@@ -215,7 +215,7 @@ sealed partial class Proof
 
     HashSet<(MethodRef Method, int Pc, string? What)>? _inferredFailureSites;
 
-    bool _rollingTrial, _retryScanPrefix, _twoStepTrial;
+    bool _rollingTrial, _retryScanPrefix, _twoStepTrial, _singletonTrial;
 
     // On a counterexample retry each bounded predicate can be evaluated
     // in full. Extra bounds restrict only this fresh proof. Each predicate
@@ -283,21 +283,23 @@ sealed partial class Proof
                 .Select(o => (o.AtMethod, o.AtPc, (string?)o.What)).ToHashSet();
         }
         if (_inferredFailureSites == null || _inferredFailureSites.Count == 0) return null;
-        // Two schedules multiply the number of possible paths in a
-        // concrete replay. Look for the smallest distinguishing pair
-        // first, then retain the ordinary longer search on a miss.
-        if (_orderedSchedules > 1 && TryPrefix(true) is { } small) return small;
+        // Multiple schedules and score comparisons multiply the number
+        // of possible paths. A single item already exercises a score
+        // formula. Try two items for an eviction, then the longer search.
+        if ((_orderedSchedules > 1 || _priorityUpdates.Count != 0) && TryPrefix(true) is { } small) return small;
         return TryPrefix(false);
 
-        (Proof Proof, string Result)? TryPrefix(bool twoSteps)
+        (Proof Proof, string Result)? TryPrefix(bool shorter)
         {
             var prefix = new Proof(world, nativeWidth)
             {
                 AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
-                _frequencyTrial = _frequencies.Count != 0, _twoStepTrial = twoSteps,
+                _frequencyTrial = _frequencies.Count != 0,
+                _singletonTrial = shorter && _s.BoundWideProducts,
+                _twoStepTrial = shorter && !_s.BoundWideProducts,
                 // Padded tables can be large even for a two-column run.
                 // Bound row iterations without truncating quantified tables.
-                _rollingTrial = !twoSteps && !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
+                _rollingTrial = !shorter && !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
             };
             try
             {

@@ -302,6 +302,11 @@ static class Prove
     public static int[] Distances(CellSet sources, CellSet passable, CellSet targets, Adjacency adjacency) =>
         throw new NotSupportedException("Proof marker for Distances");
 
+    /// <summary>Sum the largest min(length, count) entries of the first length Int32s.
+    /// Count equal entries separately. A nonpositive count gives zero.</summary>
+    public static long SumLargest(int[] values, int length, int count) =>
+        throw new NotSupportedException("Proof marker for SumLargest");
+
     /// <summary>Zero-based position in ascending order, breaking ties by original index.</summary>
     public static int SortedIndex(int[] values, int index) =>
         throw new NotSupportedException("Proof marker for SortedIndex");

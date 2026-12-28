@@ -1456,6 +1456,10 @@ ok   ConditionalRemoval (nint 64): proved
 ok   TiesAreNotFifo (nint 64): skipped, as it must: priority queue loop inconclusive: returns false at PriorityLoops::TiesAreNotFifo
 ok   HighestScore (nint 64): proved
 ok   RetainedCount (nint 64): proved
+ok   RetainedRevenue (nint 64): proved
+ok   RevenueExamples (nint 64): proved
+ok   InvalidRevenuePrefix (nint 64): fails, as it must: SumLargest outside the array at PriorityLoops::InvalidRevenuePrefix IL_0008
+ok   WrongRefund (nint 64): fails, as it must: returns false at PriorityLoops::WrongRefund when fees = 2 items [03 00 00 00 07 00 00 00]
 ok   HighestPair (nint 64): proved
 ok   RetainedPayload (nint 64): proved
 ok   KeepTooMany (nint 64): fails, as it must: returns false at PriorityLoops::KeepTooMany when scores = 2 items [01 00 00 00 00 00 00 00]

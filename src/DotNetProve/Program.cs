@@ -2059,7 +2059,8 @@ sealed partial class Smt
     public readonly List<string> SumIndices = new();
     public readonly List<string> ArrayIndices = new();
     public readonly List<string> ExtremumIndices = new();
-    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null, bool byRange = false)
+    public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null, bool byRange = false,
+        IEnumerable<string>? accesses = null)
     {
         // For a single obligation, try just the witnesses of the predicates
         // being checked. Instantiate the path's predicates at these indices,
@@ -2072,7 +2073,7 @@ sealed partial class Smt
                 .Distinct().ToList()
             : witnesses.Select(x => $"w_{x.Q}")
                 .Concat(WitnessIndices.Where(i => witnesses.Any(x => x.Q == i.Q)).Select(i => i.Term))
-                .Concat(byRange ? [] : _accessIndices.Take(MaxAccessIndices)).Distinct().ToList();
+                .Concat(accesses ?? (byRange ? [] : _accessIndices.Take(MaxAccessIndices))).Distinct().ToList();
         // Safety of a predicate body is checked at its own arbitrary
         // index, independently of the witness for a false universal.
         if (predicateIndex != null)
@@ -3195,6 +3196,9 @@ sealed partial class Proof
             foreach (var arg in args)
                 if (arg.List is { } input)
                     _s.Defs.Append($"(assert (bvule {input.Length.Smt} (_ bv2 32)))\n");
+        if (_singletonTrial)
+            foreach (int region in _inputArrays)
+                _s.Defs.Append($"(assert (= {_regions[region].ArrayLen!.Smt} (_ bv1 32)))\n");
         if (_shortInputs || _frequencyTrial && _rollingTrial)
             foreach (int region in _inputArrays)
                 _s.Defs.Append($"(assert (bvule {_regions[region].ArrayLen!.Smt} (_ bv3 32)))\n");
@@ -8993,7 +8997,9 @@ sealed partial class Proof
             }
             string parms = line[(p0 + 1)..p1];  // inside the parentheses
             string rest = Rewrite(line[(p1 + 1)..]);
-            sb.Append($"(define-fun {name}_{q} (({q} (_ BitVec 32)){(parms.Length > 0 ? " " + parms : "")}){rest}\n");
+            sb.Append($"(define-fun {name}_{q} (({q} (_ BitVec 32)){(parms.Length > 0 ? " " + parms : "")})");
+            if (_s.BoundWideProducts) _s.LiftProduct(rest, _s.Defs.Length + sb.Length);
+            sb.Append(rest).Append('\n');
             deps[name] = parms.Length > 0;
             // At a witness w for a predicate reading a[i-1] and a[i], the
             // frame and value bounds also matter at w-1. Instantiate them
@@ -12997,6 +13003,11 @@ sealed partial class Proof
             && (!UsesZeroCore() || ZeroCharacterOperation(callee))
             && TextMember(callee, st, f, pc, out dies))
             return true;
+        if (key == "Prove::SumLargest(Int32[],Int32,Int32)Int64" && !callee.HasThis && methodArgs.Length == 0)
+        {
+            LargestSumSpec(st, f, pc);
+            return true;
+        }
         if (SortedArrayMember(callee, methodArgs, st, f, pc, out dies)) return true;
         if (callee.Key == ArrayModule + "Copy(!!0[])!!0[]`1" && !callee.HasThis && FSharpMember(callee)
             && methodArgs is [var copyType] && PackedListElement(copyType) && !UsesZeroCore())
@@ -13854,13 +13865,19 @@ sealed partial class Proof
                 // Exact products and remainders interpret these functions.
                 // Only unsat transfers. Retry every other result with exact
                 // arithmetic before reporting a failure or a counterexample.
-                int cap = _sortedSnapshots.Count != 0 ? 4 : 1;
+                int cap = _s.BoundWideProducts ? 12 : _sortedSnapshots.Count != 0 ? 4 : 1;
                 var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
                     inputs, out var error, dependencies, Instances.All);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
                 pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                // A score formula can disagree with the spec even if the
+                // implementation maintains its own maximum correctly.
+                if (_s.BoundWideProducts && QueueReplay is { } scoreReplay &&
+                    pending.Any(i => trial[i].Answer == "sat" && _obligations[i].What == "returns false") &&
+                    ConfirmInferredFailure(scoreReplay) is { } failure)
+                    throw new ShortInputWitness(failure.Proof, failure.Result);
                 // A faulty update can break induction while the inferred
                 // exit still implies the postcondition. Try the actual loop
                 // on short arrays before expanding variable products.
@@ -14081,7 +14098,7 @@ sealed partial class Proof
         var reachesGroup = _groupSymbols.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
             ? QuestionReach(defs, _groupSymbols, _groupFacts) : null;
         var reachesOrderScan = _inferredOrderState.Count > 0 && answers.Values.Any(a => a.Answer == "sat")
-            ? QuestionReach(HasAggregateSpec ? QuantifiedDefinitions(defs) : defs, _inferredOrderState) : null;
+            ? QuestionReach(HasAggregateSpec || _largestSums.Count != 0 ? QuantifiedDefinitions(defs) : defs, _inferredOrderState) : null;
         Dictionary<int, string> exactFolds = new();
         if (reachesFold != null && _decimalSums.Count + _shortAggregates.Count == _foldNames.Count)
         {
@@ -14399,6 +14416,20 @@ sealed partial class Proof
                     path.UnionWith(goals);
                     PairInstances(sb, path, pairs);
                 }
+                else if (_priorityUpdates.Contains(o.Prop.Smt))
+                {
+                    // The total must balance regardless of the relative order
+                    // of the entries. It needs no quantified comparisons.
+                    tactic = "(check-sat-using qfaufbv)";
+                }
+                else if (_s.BoundWideProducts && _priorityPredicates.Contains(o.Prop.Smt))
+                {
+                    // Keep unrelated score and array-bound predicates out of
+                    // this local trial. Only an unsat answer discharges it.
+                    path.IntersectWith(_priorityPredicates);
+                    sb.Append(_s.QuantifierHints(path: path, goals: goals, accesses: _priorityPositions));
+                    tactic = "(check-sat-using qfaufbv)";
+                }
                 else if (goals.Count > 0 || instances != Instances.Goals || (_s.HasRangeAccesses || HasTextIndices) && path.Count > 0)
                 {
                     // An extremum is attained either at the previous
@@ -14417,6 +14448,12 @@ sealed partial class Proof
                     // In (forall P) == (forall Q), either side may be false.
                     // Instantiate each at the other's witness, including any
                     // such comparison in the path. Bound the quadratic cost.
+                    else if (_s.BoundWideProducts && goals.Count == 0 && o.Prop.K != false)
+                    {
+                        // Bound a score using the input ranges. Instantiating
+                        // queue order at every score witness is unnecessary.
+                        path.ExceptWith(_priorityPredicates);
+                    }
                     else if (instances is Instances.All or Instances.Focused && path.Count + goals.Count <= MaxPairedQuantifiers)
                     {
                         // Membership often needs no adjacent-element facts.
@@ -14431,7 +14468,7 @@ sealed partial class Proof
                         byRange: _s.HasRangeAccesses && instances == Instances.Goals));
                     // Keep the two scans' symbolic reads as functions.
                     // Bit-blasting all pairs of indices is expensive here.
-                    if (_wordWitness > 0) tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
+                    if (_wordWitness > 0 || _s.BoundWideProducts) tactic = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
                     else if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }

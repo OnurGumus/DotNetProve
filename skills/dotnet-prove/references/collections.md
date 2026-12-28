@@ -427,11 +427,21 @@ loop check leaves the claim open even if a short replay finds no failure.
 
 To [keep the highest scores](https://onurgumus.github.io/DotNetProve/reference/collections.html#keeping-the-highest-scores),
 follow each insertion with a single removal when `Count > limit`.
-Keep the limit fixed and ignore the removed value. Check the count
+Keep the limit fixed. Check the count
 for zero and oversized limits. For a limit of one, prove that the
 returned job has a maximum score. For two, also check that the jobs
 come from distinct positions, even when scores tie. Try reversing
 the insertion and removal order on a descending pair.
+
+For [a running total](https://onurgumus.github.io/DotNetProve/reference/collections.html#summing-the-largest-entries),
+enqueue each signed Int32 as both value and priority. Add it to an
+Int64 accumulator and subtract the actual dequeue result on eviction.
+Compare the result in a separate spec to
+`Prove.SumLargest(values, values.Length, limit)`. Ties count separately,
+a nonpositive limit gives zero, and an oversized limit keeps every entry.
+For a maximum over full prefixes, use `i + 1` for the prefix length and
+check both an upper bound and an attained score. Keep the arithmetic
+bounds needed for `NoOverflow`.
 
 ## Dictionaries and sets
 

@@ -1,5 +1,10 @@
 sealed partial class Proof
 {
+    // A retention step needs only the earlier partition and the minimum
+    // comparison at the evicted position and the goal's arbitrary index.
+    readonly HashSet<string> _priorityPredicates = [];
+    readonly HashSet<string> _priorityPositions = [];
+
     // A slot identifies one surviving enqueue, including when both the
     // payload and the key are duplicated. The inverse prevents two live
     // indices from claiming the same slot. The cutoff separates discarded
@@ -24,7 +29,7 @@ sealed partial class Proof
     {
         string le = state.Priority.Signed ? "bvsle" : "bvule";
         var prefix = state.Prefix;
-        facts.Add(facts.All(ZeroIndex, prefix.Length, k =>
+        var partition = facts.All(ZeroIndex, prefix.Length, k =>
         {
             var entry = prefix.At(k);
             var slot = state.SlotAt(k);
@@ -33,7 +38,9 @@ sealed partial class Proof
             return _s.Or(
                 _s.And(entry.Live, _s.And(kept, _s.Compare(le, state.Cutoff, entry.Priority))),
                 _s.And(_s.Not(entry.Live), _s.And(discarded, _s.Compare(le, entry.Priority, state.Cutoff))));
-        }));
+        });
+        _priorityPredicates.Add(partition.Smt);
+        facts.Add(partition);
     }
 
     void CheckRetention(LoopFacts facts, RetainedQueue before, QueuePrefix after, QueueEntry added, Val length, Val count)
