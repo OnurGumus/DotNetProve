@@ -19,6 +19,11 @@ implementation first. See [F# algorithm proofs](algorithms.md#f-algorithm-proofs
 for counted loops, early exits, window scores and mutable nodes. Keep the
 matching portable PDB beside the assembly so the prover can locate assumptions.
 
+For a returned pair, write `Contract.Ensures(fst (Contract.Result<int * int>()) = n)`
+to give callers the first item. Specify the second separately if callers need it.
+When checking the length of a mapped list of records, keep the mapper total
+and read-only. It can project a text field or copy it into an immutable record.
+
 For fieldless unions use `=`, `<>` or pattern matching. To assume a helper
 is pure, total and deterministic without editing its project, put
 `[<Prove; OpaqueDeterministic("Rotation::fingerprint")>]` on the spec.

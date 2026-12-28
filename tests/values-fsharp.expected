@@ -1,0 +1,29 @@
+ok   onlyFailedHasACode (nint 32): proved
+ok   onlyFailedHasACode (nint 64): proved
+ok   pair (nint 32): proved
+ok   pair (nint 64): proved
+ok   records (nint 32): proved
+ok   records (nint 64): proved
+ok   texts (nint 32): proved
+ok   texts (nint 64): proved
+ok   numbers (nint 32): proved
+ok   numbers (nint 64): proved
+ok   pairCaller (nint 32): proved (with the contracts of Values::pair)
+ok   pairCaller (nint 64): proved (with the contracts of Values::pair)
+ok   triple (nint 32): proved
+ok   triple (nint 64): proved
+ok   tripleCaller (nint 32): proved (with the contracts of Values::triple)
+ok   tripleCaller (nint 64): proved (with the contracts of Values::triple)
+ok   wrongPair (nint 32): fails, as it must: breaks its Ensures (IL_000d) at Values::wrongPair when n = 0 (0x0)
+ok   wrongPair (nint 64): fails, as it must: breaks its Ensures (IL_000d) at Values::wrongPair when n = 0 (0x0)
+ok   unspecified (nint 32): fails, as it must: returns false at Values::unspecified
+ok   unspecified (nint 64): fails, as it must: returns false at Values::unspecified
+ok   wrongCount (nint 32): fails, as it must: returns false at Values::wrongCount when all.Length = 0 (0x0)
+ok   wrongCount (nint 64): fails, as it must: returns false at Values::wrongCount when all.Length = 0 (0x0)
+ok   firstCode (nint 32): proved
+ok   firstCode (nint 64): proved
+ok   unsafeMap (nint 32): skipped, as it must: record list map with a safety obligation
+ok   unsafeMap (nint 64): skipped, as it must: record list map with a safety obligation
+ok   writingMap (nint 32): skipped, as it must: List.map requires a read-only element function
+ok   writingMap (nint 64): skipped, as it must: List.map requires a read-only element function
+exit 0

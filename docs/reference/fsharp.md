@@ -658,6 +658,17 @@ You can also compare two records with `=` or `<>`. The prover runs the equality 
 that the F# compiler generated, including for records inside records. For custom
 equality, compare the fields that matter in the spec.
 
+Use `fst (Contract.Result<int * int>())` in an `Ensures` to constrain the
+first item of a returned pair. A caller can use that guarantee. To rely on
+the second item too, specify it with `snd`. You can also destructure the
+result and check text items individually. See the [tuple and list
+checks](../../tests/values-fsharp/Specs.fs).
+
+For a list of records with `int` and `string` fields, `List.map` can project a
+field or construct a new immutable record from those fields. The prover
+checks the mapper even if the spec only reads the length. A write or a
+safety check it cannot discharge can prevent the proof.
+
 An ordinary F# tuple can have two to seven items too. `<`, `<=`, `>`, `>=` and `=`
 compare tuples item by item when every item is an integer, a Boolean, a `char`,
 an enum, a `float32` or a `float`. Text items remain unsupported.

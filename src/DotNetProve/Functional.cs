@@ -120,6 +120,7 @@ sealed partial class Proof
             }
             catch (Unsupported e) { throw new Unsupported($"{arm} payload of type {type}: {e.Message}"); }
         }
+        if (!report && slot.Kind == 'P') return Arm("Tuple", slot.RequireType(), slot);
         Cond second = _s.NonZero(Input("Tag", "Boolean"));
         return types.Length == 1
             ? Case(second, null, Input("Value", types[0], slot.Cases?.Other))

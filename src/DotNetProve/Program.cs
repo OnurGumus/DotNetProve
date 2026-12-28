@@ -1504,7 +1504,7 @@ sealed partial class World
     readonly Dictionary<string, MethodRef> _byKey = new();
     // Keys more than one assembly defines: a reference to one can't be told
     // apart by name, so it isn't followed.
-    readonly HashSet<string> _ambiguous = new();
+    readonly Dictionary<string, HashSet<string>> _ambiguous = new();
     readonly Dictionary<(Module, string), MethodRef?> _taskDefinitions = new();
     public readonly List<Module> Modules;
     // Cli appends the specs after all references. The --raw form also
@@ -1771,7 +1771,11 @@ sealed partial class World
                     || owner.StartsWith("System.Runtime.CompilerServices.YieldAwaitable", StringComparison.Ordinal))
                     if (!_taskDefinitions.TryAdd((m, key), new(m, h, key))) _taskDefinitions[(m, key)] = null;
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
-                    _ambiguous.Add(key);
+                {
+                    if (!_ambiguous.TryGetValue(key, out var owners))
+                        _ambiguous[key] = owners = [_byKey[key].M.Name];
+                    owners.Add(m.Name);
+                }
                 if (md.RelativeVirtualAddress == 0)
                     continue;
                 var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -1795,9 +1799,9 @@ sealed partial class World
     public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
 
     public List<MethodRef> Overloads(string name) => _byKey
-        .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.Contains(k.Key)).Select(k => k.Value).ToList();
+        .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.ContainsKey(k.Key)).Select(k => k.Value).ToList();
 
-    public MethodRef? ByKey(string key) => _ambiguous.Contains(key) ? null : _byKey.GetValueOrDefault(key);
+    public MethodRef? ByKey(string key) => _ambiguous.ContainsKey(key) ? null : _byKey.GetValueOrDefault(key);
 
     public static string Key(string type, string name, MethodSignature<string> sig)
         => $"{type}::{name}({string.Join(",", sig.ParameterTypes)}){sig.ReturnType}"
@@ -1867,7 +1871,7 @@ sealed partial class World
         string key = Key(type, name, sig);
         if (local is { } own)
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
-        if (_ambiguous.Contains(key))
+        if (_ambiguous.TryGetValue(key, out var owners))
         {
             // The Zero SDK ships its own task implementation alongside CoreLib.
             // Only resolve duplicates with an explicit, unique SDK owner.
@@ -1883,7 +1887,7 @@ sealed partial class World
                 if (owner != null && TaskDefinition(owner, key) is { } task)
                     return new(task, key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
             }
-            throw new Unsupported("a call to " + key + ", which more than one assembly defines");
+            throw new Unsupported($"a call to {key}, which more than one assembly defines ({string.Join(", ", owners.Order(StringComparer.Ordinal))})");
         }
         return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
     }
@@ -3340,7 +3344,7 @@ sealed partial class Proof
         // DateTimeOffset equality compares instants, but Ensures can also
         // observe the offset on this particular return path.
         bool useReturnedValue = pass?.Result is { } model && (model.OffsetTicks != null ||
-            model.Option != null || model.Case != null ||
+            model.Option != null || model.Case != null || model.Items != null ||
             model.Strings != null || model.Obj != null || model.Span?.Id != null || model.List != null);
         void CheckReceiver(Return exit, bool exceptional)
         {
@@ -3383,7 +3387,7 @@ sealed partial class Proof
             Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace);
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
-            if (ret.Value is { } rv && (rv.Choice != null || rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
+            if (ret.Value is { } rv && (rv.Items != null || rv.Choice != null || rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
                 && DeclaredNonNull(self, 0, sig.ReturnType) && Smt.NullOf(rv) is { K: not false } retNull)
                 _obligations.Add(new(_s.And(ret.Path, retNull), Cond.False, $"returns null, but its return type {TypeShort(sig.ReturnType)} says it can't", where, self, -1));
             if (ret.Value is { Choice: not null } result && IsChoiceType(sig.ReturnType))
@@ -5444,11 +5448,13 @@ sealed partial class Proof
             // A struct that implements it is one too, boxed: not laid out
             // as the hierarchy's classes are.
             // An unresolved interface chain may hide an implementation.
-            // For a closed class only ambiguous names matter (see below).
+            // For a closed class we see every direct subclass, even
+            // when its name collides. Reject that subclass itself, including
+            // abstract bases, before descendants could be lost to ambiguity.
             // Look at each candidate by definition, since the compiler's
             // embedded attributes can have the same names in many assemblies.
             bool? isA = IsA(mm, t, type);
-            if (isA is null && (isInterface || NamesTwice(mm, t)))
+            if (isA is null && isInterface || isA == true && world.Types[name] == null)
                 return null;
             if (IsValueType(mm, t))
             {
@@ -5499,26 +5505,6 @@ sealed partial class Proof
                 unknown = true;
         }
         return unknown ? null : false;
-    }
-
-    // Does a base or interface of this type (or of those) have a name that
-    // more than one type read has?
-    bool NamesTwice(Module m, TypeDefinition t, int depth = 0)
-    {
-        if (depth > 32)
-            return true;
-        var names = t.GetInterfaceImplementations().Select(ih => m.TypeName(m.R.GetInterfaceImplementation(ih).Interface)).ToList();
-        if (!t.BaseType.IsNil)
-            names.Add(m.TypeName(t.BaseType));
-        foreach (string n in names)
-        {
-            string open = n.IndexOf('<') is >= 0 and int lt ? n[..lt] : n;
-            if (!world.Types.TryGetValue(open, out var d))
-                continue;
-            if (d is not var (dm, dh) || NamesTwice(dm, dm.R.GetTypeDefinition(dh), depth + 1))
-                return true;
-        }
-        return false;
     }
 
     // (An assembly not read with [IgnoresAccessChecksTo] naming this one
@@ -8626,6 +8612,11 @@ sealed partial class Proof
             if (passed is not null && _regions.Any(r => !r.PreExisting
                 && (r.ArrayOf is not null || passed.Length > 0 && r.IsObject)))
                 _escapedAll = true;
+        }
+        if (ReferenceTuple(type) && (_execution?.Method.M ?? _code).IsFSharp)
+        {
+            var tuple = new Slot(0, 0, false, 'P') { Type = type };
+            return FunctionalInput(tuple, $"out{_results++}", false, false, report: false, passed: passed);
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'r', Type: not null } obj && !type.EndsWith('&') && obj.Type != "array")
         {
