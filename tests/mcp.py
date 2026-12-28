@@ -615,6 +615,9 @@ static class Specs {
     report = call("mutate_project", project=rules, method="exact", widths=[32, 64])
     assert report["expectationsMet"] and report["counts"] == {"killed": 8}, report
     assert all("cutoff" in r["detectedBy"] for r in report["mutations"]), report
+    for target, counts in [("note", {"survived": 6}), ("checkedNote", {"killed": 2, "survived": 2})]:
+        report = call("mutate_project", project=rules, method=target, widths=[32, 64])
+        assert not report["errors"] and not report["partial"] and report["counts"] == counts, report
     report = call("mutate_project", project=rules)
     assert {r["method"].split("(")[0] for r in report["mutations"]} >= {"Rules::eligible", "Rules::exact"}, report
 
@@ -631,13 +634,16 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 6, "uncovered": 2}, report
+    assert report["counts"] == {"required": 6, "uncovered": 6, "inconclusive": 1}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
+        ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::addThree", "uncovered"),
+        ("Notes::alwaysZero", "uncovered"), ("Notes::broken", "inconclusive"),
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
         ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),
     ], report
-    assert any(c["caller"].startswith("Rules::sendLater(") for c in report["contracts"][1]["uncheckedCallers"]), report
+    exact, = [r for r in report["contracts"] if r["method"].startswith("Rules::exactDiscount(")]
+    assert any(c["caller"].startswith("Rules::sendLater(") for c in exact["uncheckedCallers"]), report
     report = call("mutate_contracts", project=rules, method="eligible")
     assert not report["expectationsMet"] and not report["contracts"] and "no Ensures clause" in report["errors"][0] and "CONTRACTS_FULL" not in report["errors"][0], report
     report = call("mutate_project", project=rules, method="Missing")
@@ -864,6 +870,7 @@ with tempfile.TemporaryDirectory() as tmp:
                  "tests/mutation/Mutation.csproj", "tests/mutation/Discounts.cs", "tests/mutation/Rules.cs",
                  "tests/radio/Radio.fsproj", "tests/radio/Radio.fs", "tests/radio/Rotation.fs", "tests/radio/RotationChecks.fs",
                  "tests/mutation-fsharp/Mutation.fsproj", "tests/mutation-fsharp/Specs.fs",
+                 "tests/mutation-fsharp/Helpers.fs",
                  "tests/decisions/Specs.cs", "tests/histories-identities/Specs.fsproj", "tests/histories-identities/Orders.fs",
                  "tests/concurrency/Specs.csproj", "tests/concurrency/Async.cs", "tests/concurrency/Symbolic.cs",
                  "tests/concurrency/Synchronization.cs", "tests/concurrency-fsharp/Specs.fsproj", "tests/concurrency-fsharp/Races.fs"):
