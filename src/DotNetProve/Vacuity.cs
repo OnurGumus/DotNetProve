@@ -192,8 +192,12 @@ sealed partial class Proof
         bool fixedArrays = scan && (_inputArrays.Count > 1 || _hasRollingPrefix);
         bool singleString = _partitionVersions.Count != 0 && _stringInputs.Count == 1 && _inputArrays.Count == 0;
         bool editedText = _textOffsets.Count != 0 && _stringInputs.Count != 0;
+        // A predicate over a whole string needs a model of every character.
+        // At a fixed length there are only a few to choose.
+        bool scannedText = !editedText && !singleString && _stringInputs.Count != 0 &&
+            _inputArrays.Count == 0 && _decimalLoads.Count == 0;
         bool tryArrays = quantified && (budget == 0 || budget > 250) &&
-            (editedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
+            (editedText || scannedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
         int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         // The string model includes UTF-16 storage and equality. Give
@@ -219,6 +223,8 @@ sealed partial class Proof
                 sample += string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
             else if (tryArrays && editedText && !singleString)
                 sample = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv4 32)))\n"));
+            else if (tryArrays && scannedText)
+                sample = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
             // One character can witness a nonempty partition. Only sat
             // transfers from this sample. Retry misses without the bound.
             else if (tryArrays && singleString)
