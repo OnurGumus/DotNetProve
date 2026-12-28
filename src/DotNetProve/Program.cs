@@ -13839,6 +13839,14 @@ sealed partial class Proof
                 var local = Ask(defs, pending, loop ? Smt.CheckInstances : "(check-sat)", budget, inputs, out var error, dependencies);
                 if (error != null) return error;
                 foreach (var answer in local) answers[answer.Key] = answer.Value;
+                // A disagreement between schedules often takes just two
+                // items. Try a concrete replay before multiplying the
+                // quantified instances of both loops. Only a real failure
+                // can replace the original check.
+                if (_orderedSchedules > 1 && QueueReplay is { } replay && pending.Any(i =>
+                    answers[i].Answer == "sat" && _obligations[i].What is "returns false" or "inferred loop invariant fails on exit") &&
+                    ConfirmInferredFailure(replay) is { } failure)
+                    throw new ShortInputWitness(failure.Proof, failure.Result);
                 // Retry open scalar checks at actual access indices. An
                 // equivalence can also need witnesses in both directions.
                 if (loop && dependencies != null)
@@ -13892,7 +13900,7 @@ sealed partial class Proof
                 if ((_hasRollingPrefix || _hasVariableWindow || _orderedReduction) &&
                     (_orderedReduction ? QueueReplay : ShortInputRun) is { } run && remaining.Any(i =>
                     _obligations[i].What.StartsWith("inferred loop invariant", StringComparison.Ordinal) ||
-                    _hasRollingPrefix && _obligations[i].What == "returns false") &&
+                    (_hasRollingPrefix || _orderedReduction) && _obligations[i].What == "returns false") &&
                     ConfirmInferredFailure(run) is { } witness)
                     throw new ShortInputWitness(witness.Proof, witness.Result);
                 // A failed local instance is only a hint. Try to reach a

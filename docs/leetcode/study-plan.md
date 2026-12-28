@@ -7,8 +7,8 @@ Each problem number opens LeetCode. Each linked verdict opens a walkthrough with
 [How to read a verdict](index.md#read-the-results).
 
 The verdicts count problems. For **Composed**, the prover checks the named
-steps in both languages. The walkthrough supplies the induction over the
-actual loop or recursion by hand. For **Exhaustive**, the runtime oracle
+steps in both languages. The walkthrough supplies the remaining
+argument by hand, such as why a strategy is optimal. For **Exhaustive**, the runtime oracle
 also checks every input in the finite domain. Neither label represents
 an automated end-to-end proof of the public method.
 

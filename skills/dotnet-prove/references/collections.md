@@ -384,6 +384,13 @@ from each queue and put the earlier time back one input length later.
 Try returning it at its old time. Check a leading run separately from
 an arbitrary interleaving.
 
+To [compare schedules](https://onurgumus.github.io/DotNetProve/reference/collections.html#comparing-schedules),
+write a separate helper that partitions the same input with the same
+test. Remove both fronts and give the earlier side a fresh ticket
+`n + (n - a.Count - b.Count)`, computed before the removals. Stop as
+soon as either queue empties. Compare the final counts or the surviving
+side. Try a premature exit as a negative check.
+
 To [drain a collection into an array](https://onurgumus.github.io/DotNetProve/reference/collections.html#draining-a-collection-into-an-array),
 start each drain at zero and store one `Dequeue()` or `Pop()` result
 directly at each index. Keep existing helpers when the caller creates

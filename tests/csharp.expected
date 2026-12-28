@@ -1574,6 +1574,9 @@ ok   StalledQueues (nint 64): skipped, as it must: loop measure does not decreas
 ok   AppointmentOrder (nint 64): proved
 ok   StaleAppointment (nint 64): fails, as it must: returns false at QueueStackLoops::StaleAppointment when lanes = "AAB" (3 chars)
 ok   UnorderedWork (nint 64): proved
+ok   SamePendingCount (nint 64): proved
+ok   ChangedInput (nint 64): fails, as it must: returns false at QueueStackLoops::ChangedInput when lanes = 2 items [00 00 00 00 01 00 00 00]
+ok   PrematureExit (nint 64): fails, as it must: returns false at QueueStackLoops::PrematureExit when lanes = 2 items [00 00 00 00 01 00 00 00]
 ok   Sort (nint 64): proved (with the contracts of QuickSort::SortBetween)
 ok   SortBetween (nint 64): proved (with the contracts of QuickSort::Partition, QuickSort::SortBetween)
 ok   Partition (nint 64): proved

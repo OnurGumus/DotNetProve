@@ -215,7 +215,7 @@ sealed partial class Proof
 
     HashSet<(MethodRef Method, int Pc, string? What)>? _inferredFailureSites;
 
-    bool _rollingTrial, _retryScanPrefix;
+    bool _rollingTrial, _retryScanPrefix, _twoStepTrial;
 
     // On a counterexample retry each bounded predicate can be evaluated
     // in full. Extra bounds restrict only this fresh proof. Each predicate
@@ -283,22 +283,31 @@ sealed partial class Proof
                 .Select(o => (o.AtMethod, o.AtPc, (string?)o.What)).ToHashSet();
         }
         if (_inferredFailureSites == null || _inferredFailureSites.Count == 0) return null;
-        var prefix = new Proof(world, nativeWidth)
+        // Two schedules multiply the number of possible paths in a
+        // concrete replay. Look for the smallest distinguishing pair
+        // first, then retain the ordinary longer search on a miss.
+        if (_orderedSchedules > 1 && TryPrefix(true) is { } small) return small;
+        return TryPrefix(false);
+
+        (Proof Proof, string Result)? TryPrefix(bool twoSteps)
         {
-            AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
-            _frequencyTrial = _frequencies.Count != 0,
-            // Padded tables can be large even for a two-column run.
-            // Bound row iterations without truncating quantified tables.
-            _rollingTrial = !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
-        };
-        try
-        {
-            string result = run(prefix);
-            if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
-                return (prefix, result);
+            var prefix = new Proof(world, nativeWidth)
+            {
+                AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
+                _frequencyTrial = _frequencies.Count != 0, _twoStepTrial = twoSteps,
+                // Padded tables can be large even for a two-column run.
+                // Bound row iterations without truncating quantified tables.
+                _rollingTrial = !twoSteps && !_rollingRows && (HasThreeStepScan || _retryScanPrefix)
+            };
+            try
+            {
+                string result = run(prefix);
+                if (prefix.Refuted && prefix.Found.All(f => f.Answer == "sat" && !f.UnderInvariant))
+                    return (prefix, result);
+            }
+            catch (Exception e) when (e is Unsupported or PossibleEscape) { }
+            return null;
         }
-        catch (Exception e) when (e is Unsupported or PossibleEscape) { }
-        return null;
     }
 
     static bool IntegerArithmetic(Instruction x) => x.Code is Mul or Mul_ovf ||

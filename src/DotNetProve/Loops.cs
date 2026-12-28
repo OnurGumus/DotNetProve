@@ -447,7 +447,7 @@ sealed partial class Proof
             // cursor or an element established by the first step.
             // Allow two iterations and the final test for a window departure,
             // a move across a gap, or two inward steps on three entries.
-            bool twoSteps = HasTextScan || _windowScan != null || _prefixCounts.Count != 0 ||
+            bool twoSteps = _twoStepTrial || HasTextScan || _windowScan != null || _prefixCounts.Count != 0 ||
                 _fullCounts.Count != 0 || _sliceCounts.Count != 0 || _pairExtremum != null || _prefixMatches != null;
             // Three steps can reuse an updated older value in a recurrence
             // or extend a pair with a third item. Include the final test too.

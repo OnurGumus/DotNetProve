@@ -20,7 +20,7 @@ faults = [
     ('DailyTemperatures', 'FirstWarmer', 't[next] <= t[day]', 't[next] < t[day]'),
     ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
     ('DecodeString', 'AppendBlock', 'start + block.Length', 'start'),
-    ('Dota2Senate', ('LiveWindow', 'SmallSenate', 'OpeningBloc'), 'r < d', 'r > d'),
+    ('Dota2Senate', ('LiveWindow', 'SmallSenate', 'OpeningBloc', 'TurnOrder'), 'r < d', 'r > d'),
     ('PairSum', 'TwinMaximum', '+ values[values.Length - 1 - i]', '- values[values.Length - 1 - i]'),
     ('MaxDepth', 'DepthMatchesLongestPath', 'MaxDepth(root.right)', 'MaxDepth(root.left)'),
     ('GoodNodes', 'CountMatchesPaths', 'node.left, peak', 'node.left, previous'),

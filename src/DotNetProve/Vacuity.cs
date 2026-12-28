@@ -65,6 +65,7 @@ sealed class ProofCoverage
 sealed partial class Proof
 {
     (int Mem, int InputLength)? _samplePrefixTable;
+    readonly List<string> _sampleQueueCounts = new();
 
     // Only the initial pass through the method under proof contributes
     // sites. A caller's restrictions, inline helpers and the second pass
@@ -214,7 +215,16 @@ sealed partial class Proof
             // One character can witness a nonempty partition. Only sat
             // transfers from this sample. Retry misses without the bound.
             if (tryArrays && singleString)
+            {
                 sample = $"(assert (= (str_len {_stringInputs[0]}) (_ bv1 32)))\n";
+                // Output strings can depend on several induction heads.
+                // Try zero for their fresh locals and queue sizes in
+                // this witness search only. No program input is fixed
+                // by these choices of auxiliary variables.
+                var locals = _loopValues.Where(v => v.Slot == ScalarSlot("Int32")).Select(v => v.Name);
+                sample += string.Concat(locals.Concat(_sampleQueueCounts)
+                    .Select(name => $"(assert (= {name} (_ bv0 32)))\n"));
+            }
             // A reference table can have a large stride even on the smallest
             // nontrivial inputs. Sample its dimensions instead of its storage.
             // Only a witness for the original quantified predicates counts.

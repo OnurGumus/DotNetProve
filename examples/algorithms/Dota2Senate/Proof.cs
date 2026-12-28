@@ -3,6 +3,34 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
+    // Model the live order with consecutive tickets. A turn removes
+    // the first member of each party. Only the actor joins the back.
+    static bool FirstPartyWins(string seats)
+    {
+        var first = new Queue<int>();
+        var second = new Queue<int>();
+        for (int i = 0; i < seats.Length; i++)
+            (seats[i] == 'R' ? first : second).Enqueue(i);
+        while (first.Count > 0 && second.Count > 0)
+        {
+            int ticket = seats.Length + (seats.Length - first.Count - second.Count);
+            int x = first.Dequeue(), y = second.Dequeue();
+            if (y < x) second.Enqueue(ticket);
+            else first.Enqueue(ticket);
+        }
+        return second.Count == 0;
+    }
+
+    /// <summary>Every seating agrees with removing the first opponent and rotating the actor.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool TurnOrder(string seats)
+    {
+        Prove.Assume(1 <= seats.Length && seats.Length <= 10000);
+        Prove.Assume(Contract.ForAll(0, seats.Length, i => seats[i] == 'R' || seats[i] == 'D'));
+        bool radiant = FirstPartyWins(seats);
+        return new Solution().PredictPartyVictory(seats) == (radiant ? "Radiant" : "Dire");
+    }
+
     /// <summary>The simulation terminates safely and names a party that held a seat.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool SurvivingParty(string seats)

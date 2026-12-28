@@ -365,4 +365,72 @@ static class QueueStackLoops
         }
         return a.Count + b.Count <= jobs.Length;
     }
+
+    // Compare queue lengths, not just which lane remains. The clock
+    // values can differ even when both policies make the same choices.
+    static int PeriodicJobs(int[] lanes)
+    {
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; i++)
+            (lanes[i] == 1 ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 0)
+        {
+            int x = a.Dequeue(), y = b.Dequeue();
+            if (x < y) a.Enqueue(x + lanes.Length);
+            else b.Enqueue(y + lanes.Length);
+        }
+        return a.Count;
+    }
+
+    static int TicketedJobs(int[] lanes)
+    {
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; i++)
+            (lanes[i] == 1 ? a : b).Enqueue(i);
+        while (b.Count > 0 && a.Count > 0)
+        {
+            int ticket = lanes.Length + lanes.Length - (a.Count + b.Count);
+            int y = b.Dequeue(), x = a.Dequeue();
+            (y > x ? a : b).Enqueue(ticket);
+        }
+        return a.Count;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool SamePendingCount(int[] lanes)
+    {
+        Prove.Assume(lanes.Length <= 20000);
+        return PeriodicJobs(lanes) == TicketedJobs(lanes);
+    }
+
+    [ProveFails("returns false")]
+    static bool ChangedInput(int[] lanes)
+    {
+        Prove.Assume(lanes.Length > 0 && lanes.Length <= 20000);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, lanes.Length, i => (uint)lanes[i] <= 1));
+        int before = PeriodicJobs(lanes);
+        lanes[0] = lanes[0] == 1 ? 0 : 1;
+        return before == TicketedJobs(lanes);
+    }
+
+    [ProveFails("returns false")]
+    static bool PrematureExit(int[] lanes)
+    {
+        Prove.Assume(lanes.Length <= 20000);
+        Prove.Assume(System.Diagnostics.Contracts.Contract.ForAll(0, lanes.Length, i => (uint)lanes[i] <= 1));
+        int expected = PeriodicJobs(lanes);
+        var a = new Queue<int>();
+        var b = new Queue<int>();
+        for (int i = 0; i < lanes.Length; i++)
+            (lanes[i] == 1 ? a : b).Enqueue(i);
+        while (a.Count > 0 && b.Count > 1)
+        {
+            int ticket = lanes.Length + lanes.Length - (a.Count + b.Count);
+            int x = a.Dequeue(), y = b.Dequeue();
+            (x < y ? a : b).Enqueue(ticket);
+        }
+        return a.Count == expected;
+    }
 }

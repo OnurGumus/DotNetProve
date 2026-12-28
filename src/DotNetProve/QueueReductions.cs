@@ -19,7 +19,7 @@ sealed partial class Proof
         var loop = new Loop(back.Target, code[h - 1], code[t].Pc, back.End, -1);
         var queues = new HashSet<LoopLoad>();
         int removes = 0, inserts = 0;
-        bool usesLength = false;
+        bool usesLength = false, readsPending = false;
         for (int j = h; j <= b; j++)
         {
             var x = code[j];
@@ -61,6 +61,7 @@ sealed partial class Proof
             if (call.TypeArgs is not ["Int32"] || call.Key != fifo.Methods + "get_Count()Int32" &&
                 (!body || call.Key != fifo.Methods + fifo.Remove && call.Key != fifo.Methods + fifo.Insert)) return null;
             RequireFrameworkMember(call);
+            if (body && call.Key == fifo.Methods + "get_Count()Int32") readsPending = true;
             if (call.Key == fifo.Methods + fifo.Remove) removes++;
             if (call.Key == fifo.Methods + fifo.Insert) inserts++;
         }
@@ -72,16 +73,23 @@ sealed partial class Proof
             inputs.All(q => st.Mem.TryGetValue(Region(st, q), out var key) &&
                 _queues.TryGetValue(key, out var queue) && queue.Model == QueueModel.Fifo &&
                 (_loopPrefixSites != null || queue.Prefix != null));
+        Action<State>? finish = null;
         Val Generate(LoopFacts facts)
         {
             int a = Region(facts.Entry, inputs[0]), b = Region(facts.Entry, inputs[1]);
             var measure = ReductionFacts(facts, a, b, f.NoOverflow);
+            // The same cut can be reached with different incoming versions.
+            if (facts.Assuming) finish = null;
             string left = facts.Entry.Mem[a], right = facts.Entry.Mem[b];
-            if (usesLength && removes == 2 && inserts == 1 && !_skipQueueOrder && SamePartition(left, right))
-                OrderedReduction(facts, a, b);
+            if (usesLength && removes == 2 && inserts is 1 or 2 && !_skipQueueOrder && SamePartition(left, right))
+            {
+                OrderedReduction(facts, a, b, readsPending);
+                if (facts.Assuming)
+                    finish = ScheduleExit(facts.Entry, a, b, _partitionVersions[left], f.Method, loop.Test);
+            }
             return measure;
         }
-        return TrackScan(loop, new(Generate, Applicable: Ready, CollectionDestinations: inputs));
+        return TrackScan(loop, new(Generate, Applicable: Ready, CollectionDestinations: inputs, OnExit: st => finish?.Invoke(st)));
     }
 
     Val ReductionFacts(LoopFacts facts, int a, int b, bool checkGrowth)
@@ -106,6 +114,7 @@ sealed partial class Proof
             {
                 var count = _s.Fresh($"reduce{_queues.Count}_size{region}", 32);
                 _inferredOrderState.Add(count.Smt);
+                _sampleQueueCounts.Add(count.Smt);
                 return count;
             }
             var left = Size(a);

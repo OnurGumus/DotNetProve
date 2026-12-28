@@ -400,6 +400,28 @@ appointments ahead of every remaining B. See the
 [opening bloc proof](../leetcode/proof-steps.md#dota2-senate) for a
 result that depends on this fact.
 
+### Comparing schedules
+
+Two schedules can make the same decisions with different clocks. In
+[`SamePendingCount`](../../tests/csharp/QueueStackLoops.cs), one clock
+adds the input length to the earlier time. The other issues consecutive
+tickets starting at the input length. Each step reduces the total count
+by one, so the number of tickets already issued is
+`length - (a.Count + b.Count)`.
+
+For input `ABBA`, both schedules start with A at 0 and 3 and B at 1
+and 2. A acts first, removing B at 1 and returning at 4. Then B at 2
+removes A at 3. B returns at 6 on the periodic clock and at 5 on the
+ticket clock. In both cases A at 4 acts next.
+
+The verifier compares the order of queue labels. Both scans must classify
+the same input snapshot with the same test. Each loop must remove one
+front from each queue, put the earlier label after both old tails and
+stop with at least one queue empty. This preserves the same sequence of
+labels after each step, so the final counts agree. Timestamps can differ.
+Changing the input between scans or stopping one loop early can break
+the equality. See `ChangedInput` and `PrematureExit` in the same tests.
+
 ### Draining a collection into an array
 
 A stack reverses its input when you pop every item into a new array.

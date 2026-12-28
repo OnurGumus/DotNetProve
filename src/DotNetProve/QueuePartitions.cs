@@ -120,8 +120,11 @@ sealed partial class Proof
             {
                 var scan = new object();
                 string Version(LoopLoad q) => facts.Head.Mem[q.Read(facts.Head).Table!.Region];
-                _partitionVersions.Add(Version(taken), new(scan, true, Cond.True));
-                _partitionVersions.Add(Version(fall), new(scan, false, Cond.True));
+                var span = source.Read(facts.Entry).Span!;
+                var input = new PartitionInput(MemoryVersion(facts.Entry.Mem, span.Mem), span.Start.Smt, span.ElemBytes, op, literal);
+                bool positive = !InstructionSemantics.NegatesTest((int)test.Code);
+                _partitionVersions.Add(Version(taken), new(scan, positive, Cond.True, input));
+                _partitionVersions.Add(Version(fall), new(scan, !positive, Cond.True, input));
             }
             return measure;
         }
@@ -131,12 +134,13 @@ sealed partial class Proof
     // Only unmodified versions of the same scan form a partition.
     // F# can join the scan with an empty range. Both sides must then
     // select their prefixes under the very same condition.
-    sealed record PartitionSide(object Scan, bool Left, Cond Present);
+    sealed record PartitionInput(string Memory, string Offset, int Bytes, string Comparison, int? Literal);
+    sealed record PartitionSide(object Scan, bool Positive, Cond Present, PartitionInput Input);
     readonly Dictionary<string, PartitionSide> _partitionVersions = new();
 
     bool SamePartition(string a, string b) =>
         _partitionVersions.TryGetValue(a, out var x) && _partitionVersions.TryGetValue(b, out var y) &&
-        x.Scan == y.Scan && x.Left != y.Left && x.Present == y.Present;
+        x.Scan == y.Scan && x.Positive != y.Positive && x.Present == y.Present;
 
     Val PartitionFacts(LoopFacts facts, int cursor, LoopLoad input, LoopLoad taken, LoopLoad fall, Func<Val, Cond> choose)
     {
@@ -156,6 +160,7 @@ sealed partial class Proof
             string name = $"partition{_queues.Count}";
             var count = _s.Fresh(name + "_count", 32);
             _inferredOrderState.Add(count.Smt);
+            _sampleQueueCounts.Add(count.Smt);
             var slot = QueueIndexMap(name + "_slot");
             void Install(LoopLoad q, Val size, string suffix, bool left)
             {

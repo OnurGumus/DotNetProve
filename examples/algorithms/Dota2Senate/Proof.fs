@@ -2,6 +2,28 @@ module LeetCode.Dota2Senate.Proof
 
 open System
 open System.Diagnostics.Contracts
+open System.Collections.Generic
+
+// Issue the next unused ticket to the actor. All other survivors
+// keep their relative positions, regardless of the round number.
+let private firstPartyWins (seats: string) =
+    let first, second = Queue<int>(), Queue<int>()
+    for i in 0 .. seats.Length - 1 do
+        (if seats[i] = 'R' then first else second).Enqueue i
+    while first.Count > 0 && second.Count > 0 do
+        let ticket = seats.Length + (seats.Length - first.Count - second.Count)
+        let x, y = first.Dequeue(), second.Dequeue()
+        if y < x then second.Enqueue ticket
+        else first.Enqueue ticket
+    second.Count = 0
+
+/// Every seating agrees with removing the first opponent and rotating the actor.
+[<Prove; NoThrow; NoOverflow>]
+let TurnOrder (seats: string) =
+    Prove.Assume(1 <= seats.Length && seats.Length <= 10000)
+    Prove.Assume(Contract.ForAll(0, seats.Length, fun i -> seats[i] = 'R' || seats[i] = 'D'))
+    let radiant = firstPartyWins seats
+    Solution().PredictPartyVictory(seats) = (if radiant then "Radiant" else "Dire")
 
 /// The simulation terminates safely and names a party that held a seat.
 [<Prove; NoThrow; NoOverflow>]
