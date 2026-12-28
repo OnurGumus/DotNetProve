@@ -3531,16 +3531,21 @@ sealed partial class Proof
 
         if (root) RememberReferences(f, args);
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
-        var watched = _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
+        // Scan shortcuts recognize the original IL. A changed predicate
+        // must execute its own branches, including the loop header.
+        bool editedPredicate = strengthenPredicate || _mutation?.Scope is { Call: null } scope &&
+            method == scope.Clause.Method && pass is { After: true, CallSite: null };
+        if (editedPredicate && loops != null) throw new Unsupported("induction inside an edited predicate");
+        var watched = !editedPredicate && _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
         State? previousVisit = null;
         if (_shortInputs && loops != null)
             throw new Unsupported("explicit induction in a short input search");
-        if (!_shortInputs && loops is null && handlers.Length == 0 && pass is not { BlockOnly: true })
+        if (!editedPredicate && !_shortInputs && loops is null && handlers.Length == 0 && pass is not { BlockOnly: true })
         {
             using var measurement = _solver.Profile?.Measure(CheckProfile.Phase.LoopInference);
             loops = InferLoops(f, args);
         }
-        var code = handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
+        var code = !editedPredicate && handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
         var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
         var aggregates = code is null ? null : AggregateLoops(f, code);
         var reductions = code is null ? null : ReductionLoops(f, code);
@@ -8686,8 +8691,8 @@ sealed partial class Proof
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
         if (_compareMutation) throw new Unsupported("an Assume can restrict the mutation comparison");
-        if (_mutation?.Scope != null && !f.Root)
-            throw new Unsupported("an Assume in a helper can restrict a stronger contract trial");
+        if (_strengtheningTrial)
+            throw new Unsupported("an Assume can restrict a stronger contract trial");
         if (_interfaceEntries.Count != 0 && f.Pass is not { After: true } and not { CallSite: not null })
             Oblige(st, _s.Or(_s.Not(_interfaceDomain), c), "an Assume restricts interface inputs", f.Method, st.Pc);
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");

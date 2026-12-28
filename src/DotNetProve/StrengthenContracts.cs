@@ -6,7 +6,8 @@ sealed partial class Proof
 {
     // Call identifies one use of a predicate, even if Requires, the body or
     // another Ensures calls the very same method.
-    sealed record Strengthening(OmittedEnsures Clause, int? Call = null, int? TrueArm = null);
+    sealed record Strengthening(OmittedEnsures Clause, int? Call = null, int? TrueArm = null, int? Guard = null);
+    bool _strengtheningTrial;
 
     bool CheckingClause(Frame f, Strengthening scope) =>
         f.Method == scope.Clause.Method && _calls.Count == 1 && f.Pass is { After: true, CallSite: null };
@@ -15,10 +16,9 @@ sealed partial class Proof
     {
         if (f.Method != _mutation!.Method || !(scope.Call == null ? CheckingClause(f, scope) : f.StrengthenPredicate))
             return null;
-        // An unreachable true arm is itself useful evidence. Count the
-        // enclosing expression even if execution never enters that arm.
-        if (scope.Call != null || pc >= scope.Clause.Start && pc <= scope.Clause.Pc)
-            _mutationApplied = true;
+        // A true arm can be unreachable. Its actual controlling branch
+        // must have been evaluated before we can credit that fact.
+        if (scope.Guard == pc) _mutationApplied = true;
         if (scope.TrueArm == pc) return new(f.Method, pc, _mutation.Change, Constant: 0);
         return pc == _mutation.Pc ? _mutation : null;
     }
@@ -51,6 +51,18 @@ sealed partial class Proof
             yield return new(method, pc, op + " -> " + op[0], Test: prefix + (upper ? "lt" : "gt"),
                 Negate: negate, Scope: scope);
             yield return new(method, pc, op + " -> =", Test: "=", Negate: negate, Scope: scope);
+        }
+
+        int? Guard(int arm)
+        {
+            for (int i = arm - 1; i >= 0; i--)
+            {
+                var branch = code[i];
+                if (branch.Code is not (>= Brfalse_s and <= Blt_un_s or >= Brfalse and <= Blt_un)) continue;
+                if (branch.Target == code[arm].Pc || i + 1 == arm ||
+                    code[i + 1].Code is Br or Br_s && code[i + 1].Target == code[arm].Pc) return branch.Pc;
+            }
+            return null;
         }
 
         var shortCircuits = new HashSet<int>();
@@ -109,7 +121,7 @@ sealed partial class Proof
         }
         for (int i = 0; i < code.Count; i++)
             if (code[i].Code == Ldc_i4_1 && !shortCircuits.Contains(i) && Terminal(i + 1))
-                yield return new(method, code[i].Pc, "true -> false", Constant: 0, Scope: scope);
+                yield return new(method, code[i].Pc, "true -> false", Constant: 0, Scope: scope with { Guard = Guard(i) });
     }
 
     sealed record StrengtheningResult(string method, int width, string clause, string expression,
@@ -142,7 +154,7 @@ sealed partial class Proof
                         : trial.Failure != null ? "refuted" : "inconclusive";
                     rows.Add(new(method.Key, width, $"IL_{clause.Pc:x4}", edit.Method.Key, $"IL_{edit.Pc:x4}",
                         edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change,
-                        status, !original.Proved ? "original failed: " + original.Message : trial.Failure?.Text ?? trial.Message,
+                        status, !original.Proved ? "original check: " + original.Message : trial.Failure?.Text ?? trial.Message,
                         original.Opaque.Union(trial.Opaque).ToArray()));
                 }
             }

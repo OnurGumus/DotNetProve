@@ -280,6 +280,13 @@ def strengthen(assembly, fs):
             assert changes('alwaysOk') == {'true -> false': 1} and not changes('sometimesError')
             assert any(r['change'] == 'true -> false' for r in rows('sometimesError', 'refuted'))
             assert not changes('negated')
+            for method in ('rootAssume', 'callsRestricted'):
+                blocked = rows(method, 'inconclusive')
+                assert len(blocked) == 2 and all('Assume' in r['message'] for r in blocked), blocked
+            # The index reaches the exact length. An unchanged scan summary
+            # would incorrectly validate both other loop-header mutations.
+            assert changes('singleton') == {'>= -> =': 1}, rows('singleton')
+            assert {r['change'] for r in rows('singleton', 'refuted')} == {'|| -> &&', '>= -> >'}
             for method in ('broken', 'impossible', 'unsafeHint'):
                 assert not changes(method) and len(rows(method, 'inconclusive')) == 2
         else:
