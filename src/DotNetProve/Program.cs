@@ -10446,6 +10446,7 @@ sealed partial class Proof
             // Two strings with ids (literals get theirs): by id.
             if (a.Span is { ElemBytes: 2 } && b.Span is { ElemBytes: 2 } && StringIdOf(a) is { } sa && StringIdOf(b) is { } sb)
             {
+                if (_hasTextTransform) throw new Unsupported("reference identity of a framework text result");
                 _stringIdentityTests++;
                 return op switch
                 {
@@ -11774,6 +11775,11 @@ sealed partial class Proof
                     target = MetadataTokens.EntityHandle(consumer);
                     callee = world.Resolve(m, target);
                     CheckContractName(callee, method, pc);
+                }
+                if (FrameworkStringResult(m, target, callee, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
                 }
                 if (InvariantNumber(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.TrustedInstance &&
@@ -14379,6 +14385,16 @@ sealed partial class Proof
                         continue;
                     }
                     model = retry[index].Model;
+                }
+                if (_frameworkText.Count > 0)
+                {
+                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model);
+                    if (confirmed == null)
+                    {
+                        uncertain ??= "framework text result inconclusive: " + o.What + " at " + o.Where;
+                        continue;
+                    }
+                    model = confirmed;
                 }
                 if (ComparesCalls(index))
                 {
