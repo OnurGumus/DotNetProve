@@ -56,6 +56,12 @@ and annotations from the same version.
   bounds, compare the final answer to a single target in the spec. If
   the target reaches the search indirectly, the prover can try keeping
   it between the bounds and checking that their distance decreases.
+- **Ordinal string ranges.** For a [prefix query](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#ordinal-prefix-queries),
+  exclude null entries and compute an arbitrary expected row before calling
+  the implementation. Use `Order(StringComparer.Ordinal)`, a captured prefix
+  with `StartsWith(prefix, StringComparison.Ordinal)` and optional `Take`.
+  Check the row count and `SequenceEqual`. Keep the two endpoint scans in
+  separate helpers. A failed invariant alone leaves the result open.
 - **Search and fill.** Try a direct prefix claim for a Boolean scan or
   an integer search with a stored stopping value. For a backward search
   that jumps over blocks, observe an arbitrary index in the spec. Check

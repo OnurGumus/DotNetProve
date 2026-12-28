@@ -58,7 +58,7 @@ faults = [
      ' * int64 spell < success', ' * int64 spell <= success'),
     ('LeafSimilar', 'CompareTraversals', 'if (node.left != null) work.Push(node.left);', '',
      'visit node.left', 'visit node.right'),
-    ('SearchSuggestions', 'FirstThree', 'left + 3', 'left + 2'),
+    ('SearchSuggestions', ('FirstThree', 'PrefixResults'), 'left + 3', 'left + 2'),
 ]
 
 

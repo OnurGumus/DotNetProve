@@ -565,11 +565,25 @@ For input bits 1 and 1 with target 0, both ones must clear. Counting mismatching
 
 ### Search Suggestions System
 
-[1268](https://leetcode.com/problems/search-suggestions-system/) · **Composed** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
+[1268](https://leetcode.com/problems/search-suggestions-system/) · **Proved** · [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Tests](../../examples/algorithms/SearchSuggestions/Program.cs)
 
-After the ordinal sort the full half-open interval matches the empty prefix. Inside the interval for the previous prefix, compare the next characters, assigning an ended product a value below any letter. This sequence is nondecreasing because the earlier characters are identical. `ExtendPrefix` checks that the single-character comparison decides membership in the extended prefix, including products that just ended.
+`PrefixResults` calls the public method and checks the number of rows and
+the contents of an arbitrary row. For a prefix of length `depth`, the
+reference query sorts the original products in ordinal order, keeps
+strings starting with that prefix and takes the first three. The spec
+allows 1 to 1,000 non-null products and 1 to 1,000 UTF-16 code units in
+the search word. Duplicate products and empty product names are allowed.
 
-`TrimRange` checks that removing either mismatching endpoint decreases the width without removing a match. Both loops guard against an empty interval. If any interval remains, the two endpoints now match. `FirstThree` checks that every intervening character also matches by order, and that the exclusive slice end includes exactly the available first three positions. A discarded product cannot match any longer prefix. The copied slice thus answers this prefix, and the entire surviving interval, including matches beyond the first three, is available for the next character.
+The solution sorts a copy. Products sharing a prefix form a contiguous
+[ordinal range](../reference/text-and-numbers.md#ordinal-prefix-queries).
+The prover checks that the two scans discard exactly the nonmatches,
+including names that ended at the previous character. When no match
+remains, later rows stay empty. Each iteration copies at most three
+entries into the result and retains the full range for the next scan.
+
+For example, with `["ma", "mb", "mc", "md"]` the first row for `"md"` ends
+at `"mc"`. The second row contains `"md"`, which would be lost if the limit
+were applied to the next search range.
 
 ## Intervals
 

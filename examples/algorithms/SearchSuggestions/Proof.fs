@@ -2,6 +2,19 @@ module LeetCode.SearchSuggestions.Proof
 
 open System
 open System.Diagnostics.Contracts
+open System.Linq
+
+/// Compare an arbitrary row with an independent ordinal prefix query.
+[<Prove; NoThrow; NoOverflow>]
+let PrefixResults (products: string[]) (word: string) (depth: int) =
+    Prove.Assume(1 <= products.Length && products.Length <= 1000 && not (products.Contains(Unchecked.defaultof<string>)))
+    Prove.Assume(1 <= word.Length && word.Length <= 1000 && 1 <= depth && depth <= word.Length)
+    let prefix = word.Substring(0, depth)
+    let expected =
+        products.Order(StringComparer.Ordinal)
+            .Where(fun p -> p.StartsWith(prefix, StringComparison.Ordinal)).Take(3).ToArray()
+    let rows = Solution().SuggestedProducts(products, word)
+    rows.Count = word.Length && rows[depth - 1].SequenceEqual(expected)
 
 /// When the earlier prefix agrees, testing one more character decides the entire extended prefix.
 [<Prove; NoThrow; NoOverflow>]

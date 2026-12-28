@@ -104,7 +104,8 @@ sealed partial class Proof
         if (!ProofRules.LoopContext(0, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil)) return null;
         if (f.Root && f.ArgSlots.Any(x => x.Kind == 't') && f.ArgSlots.Contains(ScalarSlot("Int32")))
             _searchBound = SearchBound(f, args);
-        return GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args) ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
+        return OrdinalScans(f, args) ?? GuardedScans(f, args) ?? PairReduction(f, args) ?? PairExtremumScan(f, args)
+            ?? WordScan(f, args) ?? RunScan(f, args) ?? FilteredReversal(f, args)
             ?? ReachablePrefixes(f, args) ?? PrefixScans(f) ?? TextSearch(f, args)
             ?? SquareScans(f, args) ?? RollingPrefix(f, args)
             ?? MatchingScan(f, args) ?? IndexScans(f) ?? MergeLoops(f, args) ?? DedupLoops(f, args)
@@ -241,7 +242,7 @@ sealed partial class Proof
 
     public (Proof Proof, string Result)? RetryInferredResult(Func<Proof, string> run)
     {
-        if (_rollingRows && !Refuted && _loopPrefixSites == null)
+        if ((_rollingRows || _prefixStep != null) && !Refuted && _loopPrefixSites == null)
             return ConfirmInferredFailure(run);
         if ((!HasTextScan && !HasAggregateSpec) || Refuted || _loopPrefixSites != null || Found.Count == 0) return null;
         if (HasThreeStepScan || _hasVariableWindow || _hasFilteredReversal) return ConfirmInferredFailure(run);
@@ -264,11 +265,11 @@ sealed partial class Proof
     {
         if (_pairPredicate != null && _canUnrollArrays && ShortInputRun != null && Found.Count == 0)
             return ConfirmPairFailure(run);
-        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec && !_rollingRows) return null;
+        if (_nestedLoops || _machine != null || Found.Count != 0 && !HasTextScan && !HasAggregateSpec && !_rollingRows && _prefixStep == null) return null;
         // A bad rolling update may fail only the proposed invariant.
         // Replay observable checks, including overflow. An overly small
         // candidate bound can fail before the first overflowing addition.
-        if ((HasThreeStepScan || _retryScanPrefix || _hasVariableWindow || _hasFilteredReversal) && _loopPrefixSites == null)
+        if ((_prefixStep != null || HasThreeStepScan || _retryScanPrefix || _hasVariableWindow || _hasFilteredReversal) && _loopPrefixSites == null)
         {
             _inferredFailureSites ??= [];
             foreach (var o in _obligations)
@@ -295,6 +296,7 @@ sealed partial class Proof
             var prefix = new Proof(world, nativeWidth)
             {
                 AliasCase = AliasCase, RecursivePeers = RecursivePeers, _loopPrefixSites = _inferredFailureSites,
+                _ordinalTrial = _prefixStep != null,
                 _removalTrial = _removals.Count != 0,
                 _frequencyTrial = _frequencies.Count != 0,
                 _singletonTrial = shorter && _s.BoundWideProducts,

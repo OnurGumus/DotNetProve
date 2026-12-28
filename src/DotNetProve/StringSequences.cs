@@ -1,7 +1,8 @@
 // A null Length denotes a list, whose Count lives at offset zero.
 // An array of unknown origin can alias other inputs. Only its immutable
 // length is available, and its Region is -1.
-sealed record StringSequence(int Region, Val? Length);
+sealed record StringSequence(int Region, Val? Length, OrdinalSlice? Slice = null);
+sealed record OrdinalSlice(StringSequence Input, Val Start, Val Count);
 
 sealed partial class Proof
 {
@@ -54,6 +55,11 @@ sealed partial class Proof
 
     void StringElement(State st, Frame f, int pc, Val array, Val index, Val? value)
     {
+        if (value == null && array.Strings?.Slice is { } slice)
+        {
+            ReadOrdinal(st, f, pc, slice, index);
+            return;
+        }
         if (array.Strings is not { Length: { } length, Region: >= 0 } seq)
             throw new Unsupported("reference element access outside a fresh string array");
         if (index.Width is not (32 or 64))

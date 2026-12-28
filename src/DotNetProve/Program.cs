@@ -2917,6 +2917,7 @@ sealed partial class Proof
                     throw new Unsupported("a List<string> input");
                 int seq = i + (instance ? 0 : 1);
                 args[i] = UnknownStringArray(name, DeclaredNonNull(self, seq, slot.RequireType()) ? null : NullInput(name));
+                _inputStringArrays.Add(args[i].Strings!);
                 _inputs.Add((args[i].Strings!.Length!.Smt, ScalarSlot("Int32"), 32));
                 continue;
             }
@@ -2952,6 +2953,7 @@ sealed partial class Proof
             {
                 int seq = i + (instance ? 0 : 1);
                 string tableType = slot.RequireType();
+                if (tableType == StringRows) throw new Unsupported("a list of unknown string rows");
                 if (QueueModel.ForType(tableType) is { } queueModel)
                     throw new Unsupported($"a {queueModel.Name} input with unknown contents");
                 if (MutableTable(tableType) && !md.GetParameters().Select(m.R.GetParameter)
@@ -3700,6 +3702,7 @@ sealed partial class Proof
 
     Slot LocalSlot(string type, bool initializedFSharp = false) =>
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
+        : type == StringRowsInterface ? new Slot(0, 0, false, 'D') { Type = type }
         : CollectionView(type)
         ? new Slot(0, 0, false, 'R') { Type = type }
         : type is "Prove/Subset" or "ProveSubset" or "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" or "ProveScores" or "ProveTextWindows" or "ProveIntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
@@ -9983,7 +9986,7 @@ sealed partial class Proof
         if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>') &&
             ReferenceRecord(type[ListPrefix.Length..^1]))
             return new Slot(0, 0, false, 'r') { Type = type };
-        if (IsTable(type) || QueueModel.ForType(type) != null)
+        if (type == StringRows || IsTable(type) || QueueModel.ForType(type) != null)
             return new(0, 0, false, 'D') { Type = type };
         if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
@@ -11183,13 +11186,14 @@ sealed partial class Proof
                 Push(_s.Resize(length, nativeWidth, false));
                 Next(); return;
             }
+            case ILOpCode.Ldelem when stack[^2].Strings?.Slice != null:
             case ILOpCode.Ldelem_ref when stack[^2].Strings != null:
             case ILOpCode.Stelem_ref when stack[^3].Strings != null:
             case ILOpCode.Stelem when stack[^3].Strings != null:
             {
-                if (code == ILOpCode.Stelem && !FrameworkType(m, MetadataTokens.EntityHandle(r.ReadInt32()), "System.String"))
-                    throw new Unsupported("a string array store with a different element type");
-                Val? value = code == ILOpCode.Ldelem_ref ? null : Pop();
+                if (code is ILOpCode.Ldelem or ILOpCode.Stelem && !FrameworkType(m, MetadataTokens.EntityHandle(r.ReadInt32()), "System.String"))
+                    throw new Unsupported("a string array access with a different element type");
+                Val? value = code is ILOpCode.Ldelem_ref or ILOpCode.Ldelem ? null : Pop();
                 Val index = Pop(), array = Pop();
                 if (!NotNull(array, value is null ? "reads an element" : "writes an element")) return;
                 UseArray(st, array.Strings!.Region, method, pc);
@@ -11575,7 +11579,7 @@ sealed partial class Proof
                     Push(NewCell(st, Subst(item, f.TypeArgs), Pop(), f, pc));
                     Next(); return;
                 }
-                if (NewOpaqueField(callee, st, f, r) || NewQueue(callee, st, f, pc)
+                if (NewOrdinalValue(callee, st) || NewOpaqueField(callee, st, f, r) || NewQueue(callee, st, f, pc)
                     || TableConstructor(callee, st, f, pc))
                 {
                     Next(); return;
@@ -12796,6 +12800,7 @@ sealed partial class Proof
         dies = false;
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
+        if (OrdinalMember(callee, typeArgs, methodArgs, st, f, pc)) return true;
         if (EnumFolderCall(callee, typeArgs, st, f, pc, out dies)
             || FunctionalMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
@@ -14675,7 +14680,9 @@ sealed partial class Proof
             {
                 string array = name[..^4];
                 if (!nulls.Contains(array))
-                    parts.Add($"{InputName(array)}.Length = {k}");
+                    parts.Add(_ordinalTrial && _nullEntries.Keys.Any(input => input.Length?.Smt == name)
+                        ? $"{InputName(array)} = {System.Text.Json.JsonSerializer.Serialize(OrdinalSample)}"
+                        : $"{InputName(array)}.Length = {k}");
                 continue;
             }
             if (_tableInputs.TryGetValue(name, out var table))

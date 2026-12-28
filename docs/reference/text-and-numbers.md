@@ -164,10 +164,11 @@ with `-1`. A call inside a quantified predicate is skipped.
 - Fresh `string[]` arrays support length, reads and writes.
 - A list or array stores string references in the same way as a string field does,
   including nulls and duplicates.
-- For array inputs, and for arrays returned from calls with a contract, the prover
-  tracks only the length and whether the array is null. It skips reading elements
-  through those references, comparing the arrays by identity and converting them to
-  other array types.
+- For array inputs the prover tracks length and nullness and supports
+  [ordinal prefix queries](#ordinal-prefix-queries). Arrays returned by a
+  contracted call have only length and nullness. Direct element access,
+  identity comparisons and conversions to other array types are skipped
+  for both kinds of arrays.
 - `Contract.ForAll` and `Contract.Exists` can read elements of fresh string arrays
   and local string lists at the index they range over. They can test for null,
   compare text, and read lengths and characters.
@@ -178,6 +179,42 @@ with `-1`. A call inside a quantified predicate is skipped.
 
 See the [string sequence tests](../../tests/csharp/StringSequences.cs), and
 [lists of strings](collections.md#lists-of-strings) for the supported list methods.
+
+### Ordinal prefix queries
+
+Use a separate spec to check an arbitrary row of a progressively filtered
+string list. For example, after assuming a valid positive `depth` and a
+non-null array of non-null strings, compute the reference row first.
+
+```csharp
+Prove.Assume(!Enumerable.Contains(keys, null!));
+var prefix = word.Substring(0, depth);
+var expected = keys.Order(StringComparer.Ordinal)
+    .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+    .Take(limit).ToArray();
+var rows = Lookup(keys, word);
+return rows.Count == word.Length && rows[depth - 1].SequenceEqual(expected);
+```
+
+`Order` gives the same sequence of values each time it reads the same
+unchanged input. A prefix selects one contiguous block in this ordering.
+The empty prefix selects everything. Extending a prefix can only shrink
+the block. Inside the old block the next character determines membership,
+provided the string has another character. These facts use ordinal UTF-16
+comparison. Culture-sensitive and case-insensitive predicates are skipped.
+
+The prover can infer a forward character loop with two integer boundaries,
+a fresh list of string rows and separate read-only helpers that advance
+the left and retreat the right boundary. It checks the initial bounds,
+each scan, progress and the slice appended at every step. The C# range
+and F# `Array.sub` must copy from the ordered snapshot. The optional
+`Take` limit can vary between inputs. Equal values can occur at different
+positions, so different slice offsets alone cannot establish inequality.
+
+If induction fails, a short execution on a concrete sample can confirm
+a counterexample. An inconclusive retry leaves the claim open.
+See [Search Suggestions](../leetcode/proof-steps.md#search-suggestions-system)
+for both languages.
 
 ### Comparing text
 

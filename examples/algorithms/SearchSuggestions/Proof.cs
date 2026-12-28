@@ -3,6 +3,19 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
+    /// <summary>Compare an arbitrary row with an independent ordinal prefix query.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool PrefixResults(string[] products, string word, int depth)
+    {
+        Prove.Assume(1 <= products.Length && products.Length <= 1000 && !Enumerable.Contains(products, null!));
+        Prove.Assume(1 <= word.Length && word.Length <= 1000 && 1 <= depth && depth <= word.Length);
+        var prefix = word.Substring(0, depth);
+        var expected = products.Order(StringComparer.Ordinal)
+            .Where(p => p.StartsWith(prefix, StringComparison.Ordinal)).Take(3).ToArray();
+        var rows = new Solution().SuggestedProducts(products, word);
+        return rows.Count == word.Length && rows[depth - 1].SequenceEqual(expected);
+    }
+
     /// <summary>When the earlier prefix agrees, testing one more character decides the entire extended prefix.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool ExtendPrefix(string product, string word, int next)

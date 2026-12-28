@@ -1384,6 +1384,9 @@ ok   UnnamedSeed (nint 64): fails, as it must: returns false at OrderStates::Unn
 ok   SparseStates (nint 64): proved
 ok   CannotAssumeAwayShipment (nint 64): skipped, as it must: fold requires a read-only accumulator function
 ok   InlineCommands (nint 64): proved
+ok   OrderedPage (nint 64): proved
+ok   FoldedPrefix (nint 64): skipped, as it must: expected an ordinal StartsWith predicate over a captured non-null prefix
+ok   PossiblyNullEntries (nint 64): skipped, as it must: ordering strings requires non-null entries
 ok   SecondLargestEntry (nint 64): proved
 ok   SecondSmallestEntry (nint 64): proved
 ok   BothPairBounds (nint 64): proved
