@@ -48,6 +48,25 @@ def check(assembly, fs):
             return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
 
         if fs:
+            # Named predicates stay fixed. Only the branch and Result factories change.
+            note = rows('note')
+            assert len(note) == 3 and all(r['status'] == 'survived' and r['counterexample'] for r in note), note
+            assert any(r['change'].startswith('negate') for r in note), note
+            assert Counter(r['change'] for r in rows('addThree')) == Counter(['3 -> 2', '3 -> 4', 'Add -> Sub'])
+            for name in ('addThree', 'aboveThree'):
+                assert {r['status'] for r in rows(name)} == {'killed'}, rows(name)
+            branch, swap = rows('checkedNote')
+            assert branch['status'] == 'killed' and 'Requires of Notes::short' in branch['failure'], branch
+            assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['failure'], branch
+            assert swap['change'] == 'Error -> Ok' and swap['status'] == 'survived', swap
+            assert {r['status'] for r in rows('throughConstant')} == {'equivalent'}
+            broken = rows('throughBroken')
+            assert broken and all(r['status'] == 'inconclusive' and 'unchecked dependency Notes::broken' in
+                                  r['message'] for r in broken), broken
+            # An assumption blocks comparison. A failing spec still detects an edit.
+            uncertain = {r['change']: r for r in rows('throughAssumption')}
+            assert uncertain['3 -> 2']['status'] == 'killed', uncertain
+            assert uncertain['3 -> 4']['status'] == 'inconclusive' and 'Assume' in uncertain['3 -> 4']['message']
             for name in ("bump", "judge", "chooseCase", "approve"):
                 assert {r["status"] for r in rows(name)} == {"killed"}, rows(name)
             assert {"Ok -> Error", "Error -> Ok"} <= {r["change"] for r in rows("chooseCase")}
@@ -149,6 +168,8 @@ def check(assembly, fs):
         broken, = [r for r in rows('Active') if r['change'].endswith('-> <')]
         assert broken['status'] == 'inconclusive' and 'unchecked dependency DependencyCases::AlreadyBroken' in broken['failure'], broken
         assert {r['status'] for r in rows('AfterAmbiguous')} == {'killed'}, rows('AfterAmbiguous')
+        writes = rows('ThroughWrite')
+        assert writes and all(r['status'] == 'inconclusive' and 'writes' in r['message'] for r in writes), writes
         helper = ['OpaqueTrials::Hash(Int32)Int32']
         for name, reason in [('UsesBrokenHash', 'unchecked dependency OpaqueTrials::BrokenHash'),
                              ('MixedTrust', 'depends on [AssumeContract]'),

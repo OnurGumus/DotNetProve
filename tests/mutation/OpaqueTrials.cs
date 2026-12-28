@@ -5,6 +5,19 @@ static class OpaqueTrials
 {
     [OpaqueDeterministic] static int Hash(int n) => n * 31;
 
+    static int WriteZero(int[] data, int unused)
+    {
+        if (data.Length > 0) data[0] = 0;
+        return 0;
+    }
+
+    static int ThroughWrite(int[] data, int n)
+    {
+        Contract.Requires(data != null);
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return WriteZero(data!, n + 3);
+    }
+
     sealed class Item
     {
         public string Label;

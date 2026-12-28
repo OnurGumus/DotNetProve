@@ -43,7 +43,7 @@ For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for either CLI mutation mode. Treat `partial` reports and
-inconclusive rows as unresolved. For static leaf methods returning integers,
+inconclusive rows as unresolved. For static methods returning integers,
 Booleans, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its selected Boolean specs still prove. Check that input
@@ -52,7 +52,10 @@ Rebuild and rerun both commands. A killed change has a failing spec. An
 equivalent change needs no distinguishing test. Report uncovered and
 inconclusive results separately. Check that the compiled assembly contains a
 call path from a `[Prove]` spec, especially with F# inlining. Body mutation
-follows resolved calls through helpers in the same assembly. Check
+follows resolved calls through helpers in the same assembly. The target can
+call static, non-generic helpers directly. Named predicates in `Requires`
+and `Ensures` stay fixed. If the helper bodies cannot be compared, a failing
+spec can still kill the edit. A passing spec alone leaves it inconclusive. Check
 `excludedSpecs` for callers that cannot participate in a trial, such as a
 unit-returning assertion or an indirect spec whose `original failed`.
 Fix that spec before relying on it. Delegate calls and specs in other assemblies can

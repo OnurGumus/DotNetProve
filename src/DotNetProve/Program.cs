@@ -986,7 +986,7 @@ return expectationsMet ? 0 : 1;
 
 sealed record Finding(string Text, MethodRef At, int Pc, ProofCaller? Caller, Requirement? Requirement,
     string? Answer = null, List<string>? Inputs = null, bool UnderInvariant = false, ConcurrentSchedule? Schedule = null,
-    string? Failure = null);
+    string? Failure = null, bool MutationDifference = false);
 
 sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool MustFail, string? Reason, bool Refuted,
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
@@ -8684,6 +8684,7 @@ sealed partial class Proof
     // mustn't narrow on it unasked.
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
+        if (_compareMutation) throw new Unsupported("an Assume can restrict the mutation comparison");
         if (_interfaceEntries.Count != 0 && f.Pass is not { After: true } and not { CallSite: not null })
             Oblige(st, _s.Or(_s.Not(_interfaceDomain), c), "an Assume restricts interface inputs", f.Method, st.Pc);
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
@@ -10651,10 +10652,14 @@ sealed partial class Proof
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
                             $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
             }
-            else if (callee.Def == _inlineMutationTarget)
+            else if (callee.Def == _inlineMutationTarget
+                || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)
+                    && Contracts(callee.Def) is { Has: true, GuardEnd: 0, BlockEnd: > 0 })
             {
-                // A summary would hide the changed implementation from
-                // the spec. Execute the body but still check its Requires.
+                // Specs must see the edited target. Comparisons also need
+                // concrete helper returns, since two independent results
+                // satisfying a weak summary can differ for identical calls.
+                // Both uses still check the callee's Requires.
                 var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
             }
@@ -14480,7 +14485,8 @@ sealed partial class Proof
             if (!Found.Any(x => EvidenceRules.Duplicate(x.Text == problems[^1], options.Msbuild,
                 x.Caller == o.Caller, x.Requirement == requirement)))
             {
-                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What));
+                Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What,
+                    IsComparison(index) && _comparisons![index] == Comparison.Mutation));
                 if (options.Replay && answer == "sat")
                     Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
             }
