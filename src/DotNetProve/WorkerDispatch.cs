@@ -14,8 +14,8 @@ static class WorkerDispatch
 
     public static bool WorkerResult(string type, bool async, bool unit)
     {
-        Contract.Ensures(!Contract.Result<bool>() == (type != "Boolean" && type != "Int32" && (type != "Int64" || async) && (!async || !unit)));
-        return type is "Boolean" or "Int32" || !async && type == "Int64" || async && unit;
+        Contract.Ensures(!Contract.Result<bool>() == (type != "Boolean" && type != "Int32" && (type != "Int64" && type != "IntPtr" || async) && (!async || !unit)));
+        return type is "Boolean" or "Int32" || !async && type is "Int64" or "IntPtr" || async && unit;
     }
 
     public static int AtomicField(string operation, int stack, int count)

@@ -18,6 +18,11 @@ FAIL AsyncInspectPending (nint 64): skipped: [ConcurrentProve] await or return t
 FAIL AsyncProbeThenYield (nint 64): skipped: [ConcurrentProve] await or return the worker task directly
 ok   AsyncNestedResult (nint 64): proved (all interleavings, 2 workers, sequential consistency)
 FAIL AsyncWrongMarker (nint 64): skipped: [ConcurrentProve] use Prove.ConcurrentAsync for task workers
+ok   NativeOne (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   NativeExchange (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   VolatileRead (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+ok   VolatileWrite (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL SplitUpdate (nint 64): returns false at NativeChecks::SplitUpdate when schedule = [A Volatile.Read(I) = 0, B Volatile.Read(I) = 0, A Volatile.Write(I) = 1, B Volatile.Write(I) = 1]
 FAIL CannotOversell (nint 64): returns false at Races::CannotOversell when schedule = [A reads Stock = 1, A reads Stock = 1, B reads Stock = 1, A writes Stock = 0, A returns true, B reads Stock = 0, B writes Stock = -1, B returns true]
 FAIL LostUpdate (nint 64): returns false at Races::LostUpdate when schedule = [A reads Stock = 1, B reads Stock = 1, A writes Stock = 2, B writes Stock = 2]
 FAIL SingleClaim (nint 64): returns false at Races::SingleClaim when schedule = [A reads Claimed = false, B reads Claimed = false, A writes Claimed = true, A returns true, B writes Claimed = true, B returns true]

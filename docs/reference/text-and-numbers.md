@@ -358,6 +358,19 @@ The following limits also apply to strings built from character arrays, where re
   `new T[n]` fails when `n` is too big. Limit the lengths with a `Requires` or
   `Prove.Assume`.
 
+## Integer conversions and bits
+
+The [conversion checks](../../tests/framework-values/FrameworkValues.cs)
+treat integer overloads of `Convert.ToByte`, `Convert.ToInt32` and the
+other fixed-width integer conversions as checked casts. A value outside
+the destination range throws `OverflowException`. `BitConverter.ToInt32`
+reads four bytes in little-endian order. Check for a null array, an invalid
+start index and insufficient remaining bytes separately.
+
+For a `uint`, `BitOperations.LeadingZeroCount` and
+`BitOperations.TrailingZeroCount` both return 32 on zero.
+`BitOperations.Log2(0u)` returns zero.
+
 ## Floating point and decimal
 
 `float`, `double` and `System.Half` inputs cover every value: subnormals (the tiny

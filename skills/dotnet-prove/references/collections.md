@@ -500,6 +500,11 @@ overlap and empty inputs. Algebra supports up to ten input sets per key
 type. Replay a concrete failure with sets built from literals when a
 reported input count leaves the keys unknown.
 
+For [constant spans](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#array-literals)
+check the last valid index and the first invalid one. A writable alias can
+prevent use of the compiler's data. For [integer conversions](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#integer-conversions-and-bits)
+check both ends of the destination range and the exception just outside it.
+
 ## Text, dates and IDs
 
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),

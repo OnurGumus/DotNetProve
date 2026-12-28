@@ -273,6 +273,13 @@ the assembly and copy them into a fresh array with
 `RuntimeHelpers.InitializeArray`. The prover follows that copy for fixed-width
 integers, `bool`, `char`, `float` and `double`.
 
+For [constant spans](../../tests/framework-values/FrameworkValues.cs), the
+prover recognizes the compiler's byte and UTF-8 data constructors and
+`RuntimeHelpers.CreateSpan` for integral tables. The terminating zero of a
+`u8` literal lies outside the span. When a module also uses
+`Unsafe.AsRef` or `MemoryMarshal.GetReference`, the verifier conservatively
+skips these data fields and copies that could share their storage.
+
 Each array has its own storage, even when two literals use the same stored data.
 Assigning to an element later replaces the copied value.
 

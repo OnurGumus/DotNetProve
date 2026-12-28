@@ -6111,7 +6111,12 @@ sealed partial class Proof
             }
             else if (code == ILOpCode.Ldsflda)
             {
-                string field = FieldName(m, il.ReadInt32());
+                int token = il.ReadInt32();
+                string field = FieldName(m, token);
+                var rest = il;
+                if (MetadataTokens.EntityHandle(token) is { Kind: HandleKind.FieldDefinition } data &&
+                    (m.R.GetFieldDefinition((FieldDefinitionHandle)data).Attributes & FieldAttributes.HasFieldRVA) != 0 &&
+                    LiteralSpanConstructor(m, ref rest, out _)) continue;
                 if (!OnlyReads(m, il))
                     found.Add((field, -1, -1));
             }
@@ -11117,9 +11122,16 @@ sealed partial class Proof
                     st.CctorStores = st.CctorStores.SetItem(name, value);
                 Next(); return;
             }
+            case ILOpCode.Ldtoken:
             case ILOpCode.Ldsflda:
             {
                 int token = r.ReadInt32();
+                if (LiteralSpan(m, f, pc, token, code == ILOpCode.Ldsflda, ref r) is { } data)
+                {
+                    Push(data);
+                    Next(); return;
+                }
+                if (code == ILOpCode.Ldtoken) throw new Unsupported("IL Ldtoken in " + Short(method.Key));
                 Slot slot = StaticField(m, token, out string name, out var statics);
                 if (slot.Kind != 's')
                     throw new Unsupported("the address of a static field that isn't a number");
@@ -11473,14 +11485,7 @@ sealed partial class Proof
                     Push(FloatToInteger(v, bits, toSigned, stackWidth, st, f, pc, true));
                     Next(); return;
                 }
-                // The target's bits: v cut down, or v extended as the source reads it.
-                Val target = bits < v.Width ? _s.Resize(v, bits, false) : _s.Resize(v, bits, fromSigned);
-                int wide = OverflowMath.ComparisonBits(v.Width, bits);
-                Val asIs = _s.Resize(v, wide, fromSigned);
-                Val asTarget = _s.Resize(target, wide, toSigned);
-                NumericGuard(st, _s.Compare("=", asIs, asTarget), "overflows (checked conversion)", f, pc, "System.OverflowException");
-                Val converted = _s.Resize(target, stackWidth, toSigned);
-                Push(f.NoOverflow ? converted with { View = OverflowMath.StackView(bits, stackWidth, toSigned) } : converted);
+                Push(CheckedInteger(v, fromSigned, toSigned, bits, stackWidth, st, f, pc));
                 Next(); return;
             }
             case >= ILOpCode.Ceq and <= ILOpCode.Clt_un:
@@ -11815,7 +11820,7 @@ sealed partial class Proof
                     if (st.Path.K != false) Next();
                     return;
                 }
-                if (ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
+                if (IntegerMember(callee, st, f, pc) || ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
                 {
                     Next(); return;
                 }
@@ -13135,7 +13140,7 @@ sealed partial class Proof
                 stack.Add(NewArray(st, methodArgs[0], Pop(), method, pc, shareEmpty: true));
             return true;
         }
-        if (EmptyInputText(callee))
+        if (EmptyInputText(callee) || ExceptionResource(callee))
         {
             dies = Allocates(st, "an error message", f, pc);
             if (!dies) stack.Add(UnknownText());
@@ -13175,6 +13180,7 @@ sealed partial class Proof
         {
             Val of = Pop();
             SpanV span = of.Span ?? throw new Unsupported("GetReference of something not a span");
+            if (_spanData.ContainsValue(span.Mem)) throw new Unsupported("a writable reference to constant span data");
             if (Smt.NullOf(of).K != false)
                 throw new Unsupported("GetReference of a span of an array that may be null");
             stack.Add(new("ref", 0, null, Ref: new(span.Mem, span.Start)));

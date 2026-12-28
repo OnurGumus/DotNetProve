@@ -7,6 +7,13 @@ sealed partial class Proof
         && c.Key is "Microsoft.FSharp.Core.LanguagePrimitives/ErrorStrings::get_InputArrayEmptyString()String"
             or "Microsoft.FSharp.Core.LanguagePrimitives/ErrorStrings::get_InputSequenceEmptyString()String";
 
+    // Framework exception paths load a localized resource before throwing.
+    // Keep the constructor and throw in the IL. Only the message is opaque.
+    bool ExceptionResource(Callee call) => !call.HasThis && call.Sig.ParameterTypes.Length == 0 &&
+        call.Sig.ReturnType == "String" && call.Key.StartsWith("System.SR::get_", StringComparison.Ordinal) &&
+        call.LocalOwner is { } owner && call.Def?.M == owner &&
+        world.Types.GetValueOrDefault("System.Object")?.M == owner && DefinedBy(call, "System.Private.CoreLib");
+
     readonly HashSet<string> _resourceIds = new();
 
     // The text comes from a resource and varies with the culture. Say only
