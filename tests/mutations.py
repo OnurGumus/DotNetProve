@@ -245,7 +245,59 @@ def check(assembly, fs):
     assert assembly.read_bytes() == original
 
 
+def strengthen(assembly, fs):
+    before = assembly.read_bytes()
+    mode = '--strengthen-contracts'
+    def trials(*args, code=0):
+        result = json.loads(run(assembly, '--report', 'json', '--widths', '32,64', *args, mode=mode, code=code))
+        assert result['expectationsMet'] == (code == 0) and not result['errors'], result
+        assert Counter(r['status'] for r in result['strengthenings']) == result['counts'], result
+        return result
+
+    name = 'cap' if fs else 'Cap'
+    text = run(assembly, '--only', name, mode=mode, code=0)
+    assert 'stronger contract also holds' in text and '|| -> &&' in text, text
+    full = trials(code=1 if fs else 0)
+    assert not full['partial']
+    for width in (32, 64):
+        def rows(method, status='candidate'):
+            return [r for r in full['strengthenings'] if r['width'] == width and r['status'] == status
+                    and '::' + method + '(' in r['method']]
+        def changes(method):
+            return Counter(r['change'] for r in rows(method))
+
+        assert changes(name) == {'|| -> &&': 1, '<= -> <': 2, '<= -> =': 2}, rows(name)
+        assert all(r['source']['line'] > 0 and r['site'].startswith('IL_') for r in rows(name))
+        if fs:
+            assert changes('capped') == changes(name)
+            assert all('::fits(' in r['expression'] for r in rows('capped'))
+            # Tightening the same call in Requires would hide the counterexample.
+            assert any(r['change'] == '|| -> &&' for r in rows('same', 'refuted'))
+            assert changes('strict') == {'>= -> =': 1} and changes('higher') == {'>= -> >': 1}
+            assert changes('smaller') == {'<= -> <': 1}
+            assert changes('alwaysOk') == {'true -> false': 1} and not changes('sometimesError')
+            assert any(r['change'] == 'true -> false' for r in rows('sometimesError', 'refuted'))
+            assert not changes('negated')
+            for method in ('broken', 'impossible', 'unsafeHint'):
+                assert not changes(method) and len(rows(method, 'inconclusive')) == 2
+        else:
+            assert changes('Floor') == {'|| -> &&': 1, '>= -> >': 2, '>= -> =': 2}
+            assert changes('Both') == {'<= -> =': 1, '>= -> =': 1}
+            assert len({r['clause'] for r in rows('Both')}) == 2
+    stopped = trials('--budget', '1', code=1)
+    assert stopped['partial'] and set(stopped['counts']) == {'inconclusive'}, stopped
+    for flag in ['--mutate', '--mutate-contracts', '--suggest', '--check-callers']:
+        run(assembly, flag, code=2, mode=mode)
+    assert assembly.read_bytes() == before
+
+
 with tempfile.TemporaryDirectory() as work:
+    for name in ['strengthen', 'strengthen-fsharp']:
+        out = Path(work) / name
+        subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
+        strengthen(out / 'Strengthen.dll', name == 'strengthen-fsharp')
+        print(f'ok   {name} at both widths')
+
     for name in ['mutation', 'mutation-fsharp']:
         out = Path(work) / name
         subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)

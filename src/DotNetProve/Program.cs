@@ -2567,6 +2567,7 @@ sealed class Frame
 {
     public ImmutableArray<ExceptionRegion> Regions;
     public bool CatchResults;
+    public bool StrengthenPredicate;
     public required MethodRef Method;
     public BlobReader Il;
     public Slot[] ArgSlots = [], LocalSlots = [];
@@ -3492,7 +3493,7 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, bool strengthenPredicate = false)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3502,6 +3503,7 @@ sealed partial class Proof
         Interpreted.Add(method);
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
+        f.StrengthenPredicate = strengthenPredicate;
         var handlers = ReadHandlers(f);
         if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))
             return CheckGridTraversal(f, args, entry, mem);
@@ -8684,6 +8686,8 @@ sealed partial class Proof
     void AssumeIn(State st, Cond c, Frame f, string text)
     {
         if (_compareMutation) throw new Unsupported("an Assume can restrict the mutation comparison");
+        if (_mutation?.Scope != null && !f.Root)
+            throw new Unsupported("an Assume in a helper can restrict a stronger contract trial");
         if (_interfaceEntries.Count != 0 && f.Pass is not { After: true } and not { CallSite: not null })
             Oblige(st, _s.Or(_s.Not(_interfaceDomain), c), "an Assume restricts interface inputs", f.Method, st.Pc);
         if (_machine != null) throw new Unsupported("[StateMachine] cannot restrict histories with Assume");
@@ -10222,7 +10226,8 @@ sealed partial class Proof
         int op = r.ReadByte();
         if (op == 0xFE)
             op = 0xFE00 | r.ReadByte();
-        var edit = _mutation is { } mutationSite && pc == mutationSite.Pc && method == mutationSite.Method ? mutationSite : null;
+        var edit = _mutation?.Scope is { } scope ? ClauseEdit(f, pc, scope)
+            : _mutation is { } mutationSite && pc == mutationSite.Pc && method == mutationSite.Method ? mutationSite : null;
         if (edit != null)
         {
             if (edit.ComparisonOperator == null) _mutationApplied = true;
@@ -10935,6 +10940,7 @@ sealed partial class Proof
                 return true;
             else
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true,
+                    strengthenPredicate: _mutation?.Scope is { } site && site.Call == pc && CheckingClause(f, site),
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
             result = null;
             if (crets.Count == 0)

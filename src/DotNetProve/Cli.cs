@@ -18,6 +18,7 @@
 //                      package ships, then z3 on PATH)
 //   --only <name>      one spec (and the contracts it relies on)
 //   --mutate           compare implementation changes and check reachable [Prove] callers
+//   --strengthen-contracts try stronger Ensures without changing the implementation
 //   --mutate-contracts remove one Ensures at a time from direct caller proofs
 //   --suggest          discover contracts and attributes without changing source
 //   --suggest-null-checks  include standalone null checks in discovery
@@ -59,13 +60,14 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public int? BudgetMs { get; init; }
     public bool CheckCallers { get; init; }
     public bool Mutate { get; init; }
+    public bool StrengthenContracts { get; init; }
     public bool MutateContracts { get; init; }
     public IReadOnlyList<Shim> Shims { get; init; } = [];
 }
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -102,7 +104,7 @@ static class Cli
         int? budget = null, runBudget = null;
         int objectLimit = Options.DefaultObjectLimit;
         bool zeroPromotionOom = false;
-        bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false;
+        bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false, strengthen = false;
         string? initial = null;
         bool checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
@@ -113,6 +115,7 @@ static class Cli
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
             switch (a)
             {
+                case "--strengthen-contracts": strengthen = true; break;
                 case "--mutate-contracts": mutateContracts = true; break;
                 case "--mutate": mutate = true; break;
                 case "--allow-assumption":
@@ -192,6 +195,8 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (strengthen && (mutate || mutateContracts)) return Fail("choose one mutation mode");
+        mutateContracts |= strengthen;
         if (checkCallers && (mutate || mutateContracts || suggest))
             return Fail("--check-callers cannot be combined with mutation analysis or --suggest");
         if (allowed.Count != 0 && !requireUnconditional) return Fail("--allow-assumption requires --require-unconditional");
@@ -265,7 +270,7 @@ static class Cli
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
-            ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, Mutate = mutate, MutateContracts = mutateContracts };
+            ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
