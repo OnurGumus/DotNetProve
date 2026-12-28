@@ -11819,6 +11819,11 @@ sealed partial class Proof
                     r.Offset = end;
                     Next(); return;
                 }
+                if (EncodingMember(m, target, callee, st, f, pc))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 if (callee.Key == "Microsoft.FSharp.Core.LanguagePrimitives::get_GenericEqualityComparer()System.Collections.IEqualityComparer"
                     && callee.ReferencedAssembly == "FSharp.Core" && UnusedComparer(m, r))
                 {
@@ -14192,6 +14197,36 @@ sealed partial class Proof
                     foreach (var (index, result) in witnesses) answers[index] = result;
                     again.RemoveAll(witnesses.ContainsKey);
                 }
+                // Substituting equalities first can discharge a question that
+                // stalls the default solver. Keep only unsat, as for local
+                // instances. The full budget still covers every other answer.
+                // Keep the original solver sequence for array proofs.
+                // Even an inconclusive extra query can change the next
+                // model or prevent Z3 finding a sorted-array witness.
+                var stalled = _stringInputs.Count != 0 && _inputArrays.Count == 0
+                    ? again.Where(i => answers[i].Answer == "unknown").ToList() : [];
+                if (stalled.Count > 0)
+                {
+                    var solved = Ask(quantified, stalled, "(check-sat-using (then simplify propagate-values solve-eqs smt))",
+                        SolverTimeout.FirstPass(seconds, 1, true), inputs, out var error);
+                    if (error != null) return error;
+                    foreach (var (i, result) in solved)
+                        if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+                    again.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                    // One character often shows that a claim about a whole
+                    // string is wrong. Only sat transfers from this sample.
+                    stalled.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                    if (stalled.Count > 0)
+                    {
+                        string single = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
+                        var sampled = Ask(real + single, stalled, "(check-sat)",
+                            SolverTimeout.FirstPass(seconds, 1, true), inputs, out error);
+                        if (error != null) return error;
+                        foreach (var (i, result) in sampled)
+                            if (result.Answer == "sat") answers[i] = result;
+                        again.RemoveAll(i => sampled.TryGetValue(i, out var a) && a.Answer == "sat");
+                    }
+                }
                 // Quantifier instantiations from earlier questions can stall a
                 // later one. Reserve the rest of its budget for a clean solver.
                 int first = SolverProtocol.QuantifiedSeconds(seconds, again.Count);
@@ -14406,7 +14441,7 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
-                if (_frameworkText.Count > 0)
+                if (_frameworkText.Count > 0 || _utf8Results.Count > 0)
                 {
                     var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model);
                     if (confirmed == null)
