@@ -819,6 +819,19 @@ PYTHON
     fi
     if [ "$name" = fstoolkit-fsharp ]; then
         dotnet fsi --reference:"$out/FsToolkit.ErrorHandling.dll" --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
+        # A three-field form has fewer than ten quantifiers. It should
+        # share its string constraints just like a larger form.
+        mkdir "$work/address-queries"
+        TMPDIR="$work/address-queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" \
+            --only readAddress --widths 64 --report text > "$work/address.txt" 2>&1 \
+            || { cat "$work/address.txt"; exit 1; }
+        awk '
+            FNR == 1 { form = checks = 0 }
+            /^\(declare-fun in_form_mem / { form = 1 }
+            form && $0 == "(check-sat)" && ++checks >= 8 { found = 1 }
+            END { exit !found }
+        ' "$work/address-queries"/*.smt2 || { echo "Missing incremental checks for readAddress"; exit 1; }
+        echo "ok   three-field validation shares string constraints"
         # Guard the query shape rather than wall-clock time. Repeating
         # ackermannize_bv per obligation made an eight-field form take seconds.
         mkdir "$work/validation-queries"

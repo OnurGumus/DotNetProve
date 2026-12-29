@@ -282,6 +282,7 @@ dotnet prove bin/proof/Specs.dll
   must match a nonempty alternative separated by `|`. Use a failure description
   or a specific assignment such as `n = 5`. A solver `unknown` alongside a
   counterexample still fails the test. See the [examples](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#what-makes-an-expected-failure-pass).
+  Treat “could not decide” as unresolved. An unknown answer can have causes other than a timeout.
   Keep warnings visible.
 
 Report which contracts and attributes were added or recommended, what each

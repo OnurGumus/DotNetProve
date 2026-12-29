@@ -1,3 +1,7 @@
+ok   required (nint 32): proved
+ok   required (nint 64): proved
+ok   readAddress (nint 32): proved (with the contracts of AddressValidation::required)
+ok   readAddress (nint 64): proved (with the contracts of AddressValidation::required)
 ok   guardedName (nint 32): proved
 ok   guardedName (nint 64): proved
 ok   nullCases (nint 32): proved

@@ -9,5 +9,6 @@
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
     <Compile Include="Validation.fs" />
+    <Compile Include="Address.fs" />
   </ItemGroup>
 </Project>
