@@ -832,6 +832,44 @@ PYTHON
             exit 1
         fi
         echo "ok   multi-field validation reuses string constraints"
+        dotnet build "$root/tests/parsed-texts" -c Release -o "$work/parsed-texts" -v quiet
+        # An assumption can use the same tactic without an obligation marker.
+        # A quantified retry uses a shorter timeout.
+        has_text_pass() {
+            awk -v require_quantifier="${2:-0}" '
+                FNR == 1 { budget = marker = quantified = 0 }
+                index($0, "(forall ") { quantified = 1 }
+                $0 == "(set-option :timeout 30000)" { budget = 1 }
+                /^\(echo "#[0-9]+"\)$/ { marker = 1 }
+                /^\(check-sat/ {
+                    if (budget && marker && (!require_quantifier || quantified) &&
+                        $0 == "(check-sat-using (then simplify propagate-values solve-eqs smt))") found = 1
+                    marker = 0
+                }
+                END { exit !found }
+            ' "$1"/*.smt2
+        }
+        # Expanding quantified string loops here made SplitArgs take minutes.
+        mkdir "$work/split-queries"
+        TMPDIR="$work/split-queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll" \
+            --only SplitArgs --widths 64 --timeout 30 > "$work/split.txt" 2>&1 || { cat "$work/split.txt"; exit 1; }
+        grep -Fq 'ok   SplitArgs (nint 64): proved' "$work/split.txt"
+        if has_text_pass "$work/split-queries"; then
+            echo "Unexpected text result pass on a quantified string loop"
+            exit 1
+        fi
+        for width in 32 64; do
+            queries="$work/parsed-queries-$width"
+            mkdir "$queries"
+            TMPDIR="$queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$work/parsed-texts/Specs.dll" \
+                --widths "$width" --timeout 30 --report text > "$work/parsed.txt" 2>&1 || { cat "$work/parsed.txt"; exit 1; }
+            has_text_pass "$queries" 1 || { echo "Missing quantified parsed text obligation pass at $width bits"; exit 1; }
+            for method in readTimes copyTimes; do
+                grep -F "ok   $method (nint $width): proved" "$work/parsed.txt" | grep -q 'Regex.Replace contract'
+            done
+            grep -Fq "ok   swapped (nint $width): skipped, as it must: framework text result inconclusive" "$work/parsed.txt"
+        done
+        echo "ok   parsed text retries preserve regex assumptions at both widths"
         # Release inlines the option builder. Debug exercises its base constructor.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-fstoolkit" -v quiet -nologo \
             > "$work/debug-fstoolkit.log" 2>&1 || { cat "$work/debug-fstoolkit.log"; exit 2; }
