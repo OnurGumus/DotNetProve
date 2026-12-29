@@ -12719,6 +12719,9 @@ sealed partial class Proof
                         {
                             'D' => PackMapField(v, slot),
                             'l' => PackListField(v, slot),
+                            // The two runs allocate distinct storage. Compare the
+                            // actual characters of computed record fields.
+                            _ when _compareMutation || _deterministic => SequenceStringId(v, st, f),
                             _ => StringIdToStore(v, st.Path)
                         };
                         Store(st, field, bits, size, f, pc);

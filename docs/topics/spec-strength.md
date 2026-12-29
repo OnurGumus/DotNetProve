@@ -343,6 +343,15 @@ is skipped before any change. The reason starts with `original failed`. A spec
 that calls the method directly must prove first. Until it does, every change to
 that method is `inconclusive`.
 
+A helper without a contract may fail on its own even though its callers
+supply safe inputs. For example, a spec can pass a short label to a helper
+that appends text and could overflow the string length limit for longer
+labels. When the prover finds such a failure in the helper, it still tries
+the proving callers. Look for `Standalone original failed` in the report.
+A survivor needs a distinguishing input where both versions run safely.
+The prover does not report equivalence in this case. Run the ordinary
+proof separately to investigate the standalone failure.
+
 A spec may also rely on the contracts of other methods. Each of those methods
 is proved again with the same change. If one no longer keeps its contract, the
 change counts as detected, as it would be in a proof run.

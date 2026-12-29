@@ -39,8 +39,8 @@ sealed partial class Proof
     // an alias write or a join cannot reuse facts from an older version.
     readonly Dictionary<string, System.Collections.Immutable.ImmutableDictionary<ulong, string>> _literalSlots = new();
 
-    // Preserve the text of a slice or concatenation stored in a list or
-    // array. StringIdToStore already handles short constant lengths. For
+    // Preserve the text of a slice or concatenation stored in a field or
+    // collection. StringIdToStore already handles short constant lengths. For
     // other lengths relate the bytes only on this store's non-null path.
     Val SequenceStringId(Val value, State st, Frame f)
     {

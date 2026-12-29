@@ -77,6 +77,10 @@ unit-returning assertion or an indirect spec whose `original failed`.
 Fix that spec before relying on it. Delegate calls and specs in other assemblies can
 fall outside the search.
 
+If a mutation reports `Standalone original failed`, a spec can still detect
+the edit on safe inputs. Check the helper separately. A killed edit does
+not establish safety for all inputs.
+
 When `PROVE013` says a method never returns `Ok`, `Some` or another case,
 check whether the implementation rejects every intended success. The proof
 still holds. Check an intended success and an intended rejection separately.

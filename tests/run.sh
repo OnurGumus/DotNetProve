@@ -1087,6 +1087,7 @@ PYTHON
 done
 if [ "$mode" != "--self" ]; then
     python3 "$root/tests/mutations.py" "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll"
+    python3 "$root/tests/mutation-records/check.py" "$work/tool/DotNetProve.dll"
     python3 "$root/tests/finite/check.py" "$work/tool/DotNetProve.dll"
     dotnet build "$root/tests/quantified-callers" -c Release -o "$work/quantified-callers" -v quiet
     code=0

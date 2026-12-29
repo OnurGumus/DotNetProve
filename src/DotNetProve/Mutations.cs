@@ -450,16 +450,24 @@ sealed partial class Proof
         var original = new SortedSet<string>(StringComparer.Ordinal);
         var baseline = MutationTrial(options, solver, method, width);
         original.UnionWith(baseline.Opaque);
+        // A caller can establish safety on a smaller domain than an
+        // uncontracted helper. Still require every direct spec to prove.
+        bool restricted = inline == null && baseline.Failure?.At == method &&
+            (direct.Count != 0 || indirect.Count != 0);
         foreach (var spec in direct)
         {
-            if (!baseline.Proved) break;
+            if (!baseline.Proved && !restricted) break;
             var check = MutationTrial(options, solver, spec, width, inline: inline);
             original.UnionWith(check.Opaque);
-            if (!check.Proved) baseline = new(spec.Key + " " + check.Message);
+            if (!check.Proved)
+            {
+                restricted = false;
+                baseline = new(spec.Key + " " + check.Message);
+            }
         }
         var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
         if (workers == 1 || !baseline.Proved)
-            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, original);
+            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, original, restricted);
 
         // Each worker owns a solver and all mutable proof/dependency state.
         // Only the verified baseline and deadline are shared. Collect results
@@ -486,7 +494,7 @@ sealed partial class Proof
 
     IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
-        TrialResult baseline, SortedSet<string> original)
+        TrialResult baseline, SortedSet<string> original, bool restricted = false)
     {
         var inline = Contracts(method).Has ? method : null;
         var indirectChecks = new Dictionary<MethodRef, TrialResult>();
@@ -504,15 +512,16 @@ sealed partial class Proof
             }
             MutationRow Row(string status, string detail, Finding? witness = null, MethodRef? detector = null, string? failure = null)
                 => new(method.Key, width, (edit.LambdaOwner == null ? "" : Short(edit.Method.Key) + " ") + $"IL_{edit.Pc:x4}",
-                    edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change, status, detail,
+                    edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change, status,
+                    restricted ? detail + ". Standalone original failed: " + baseline.Message : detail,
                     witness?.Inputs, callers.Concat(untried).Select(s => s.Key).ToArray(), detector?.Key, failure, opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed]);
-            if (!baseline.Proved)
+            if (!baseline.Proved && !restricted)
             {
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
                 continue;
             }
             var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
-            if (comparison.Proved)
+            if (comparison.Proved && !restricted)
             {
                 yield return Row("equivalent", "same result for every input");
                 continue;
@@ -574,7 +583,7 @@ sealed partial class Proof
             // A later baseline can exclude a spec that this row still lists.
             unresolved = unresolved is null ? null : unresolved with { specs = callers.Concat(untried).Select(s => s.Key).ToArray() };
             var outcome = killed ?? unresolved
-                ?? (witness == null ? Row("inconclusive", detail)
+                ?? (witness == null || restricted && callers.Count == 0 ? Row("inconclusive", detail)
                     : Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", detail, witness));
             if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")
                 outcome = outcome with { message = outcome.message +
