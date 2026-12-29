@@ -370,7 +370,9 @@ this assumption as `timeProvider`. A null receiver can still fail.
   keys and values. Options compare the case and any present value, including
   nested option parameters. A [`Result` input or return value](../../tests/determinism-fsharp/Specs.fs)
   requires two supported immutable payload types. The check compares the case
-  and only its active payload. Maps compare bindings, so insertion order can differ.
+  and only its active payload. A returned value can contain a short F# list
+  of known length, including a list of immutable records in `Error`. The
+  comparison checks length, order and each element. Maps compare bindings, so insertion order can differ.
   Record and option map values, mutable children and recursive records are unsupported.
 - Supported time operations on `DateTime`, `TimeSpan` and `DateTimeOffset`.
   Two `DateTimeOffset` values compare by UTC instant. The two calls can

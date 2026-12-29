@@ -267,6 +267,7 @@ All codes:
 | `PROVE010` | Warning | The results are conditional on [proof shims](../topics/shims.md). |
 | `PROVE011` | Warning | No execution reaching this [trusted `Assume`](../topics/assumptions.md) can satisfy it. |
 | `PROVE012` | Warning | A matching [trusted contract](../topics/trusted-contracts.md#include-the-namespace) omitted the namespace and did not apply to this call, or `AssumeBorrowedReceiver` could not match the specified overload. |
+| `PROVE013` | Warning | An `Ensures` reads a `Result`, option or value option, but no allowed input returns one of its cases. The proof still passes. |
 
 Codes 004 to 009 come from the [vacuous proof checks](../topics/spec-strength.md#checking-for-vacuous-proofs),
 which run automatically. A vacuous proof is one that would pass only because its

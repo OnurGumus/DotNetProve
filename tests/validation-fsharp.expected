@@ -11,7 +11,9 @@ ok   optionsCaller (nint 64): proved (with the contracts of Composition::options
 ok   recordCaller (nint 32): proved (with the contracts of Composition::record)
 ok   recordCaller (nint 64): proved (with the contracts of Composition::record)
 ok   fields (nint 32): proved
+WARN PROVE013: fields (nint 32): never returns Error: no allowed input exercises this case in Ensures (IL_0000)
 ok   fields (nint 64): proved
+WARN PROVE013: fields (nint 64): never returns Error: no allowed input exercises this case in Ensures (IL_0000)
 ok   fieldsCaller (nint 32): proved (with the contracts of Composition::fields)
 ok   fieldsCaller (nint 64): proved (with the contracts of Composition::fields)
 ok   badFields (nint 32): fails, as it must: breaks its Ensures (IL_000a) at Composition::badFields

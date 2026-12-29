@@ -3,7 +3,7 @@ using System.Text;
 // Keep feasibility separate from the ordinary proof obligations. A witness
 // in any alias case is enough for reachability. Only unanimous unsat can
 // establish that an entry, assertion or rejection of a condition is impossible.
-enum ProbeKind { Body, Accept, Reject, Assertion, Rule }
+enum ProbeKind { Body, Accept, Reject, Assertion, Rule, Ok, Error, Some, None, ValueSome, ValueNone }
 readonly record struct Probe(ProbeKind Kind, int Pc, int Receiver = -1);
 sealed record ProofDiagnostic(string Code, int Pc, string Message, MethodRef? Site = null)
 {
@@ -14,6 +14,7 @@ sealed class ProofCoverage
 {
     readonly Dictionary<Probe, Reachability> _answers = new();
     readonly Dictionary<int, string> _names = new();
+    public int? ResultSite { get; set; }
     public void NameRule(int pc, string name)
     {
         if (_names.TryGetValue(pc, out string? previous) && previous != name)
@@ -53,6 +54,10 @@ sealed class ProofCoverage
                     : new("PROVE009", probe.Pc, $"skipped: could not establish reachability of decision rule {row}"));
             }
             if (answer != Reachability.Impossible) continue;
+            if (ResultSite is int site && probe.Kind is ProbeKind.Ok or ProbeKind.Error or ProbeKind.Some or ProbeKind.None
+                or ProbeKind.ValueSome or ProbeKind.ValueNone)
+                diagnostics.Add(new("PROVE013", site,
+                    $"never returns {probe.Kind}: no allowed input exercises this case in Ensures"));
             if (probe.Kind == ProbeKind.Assertion)
                 diagnostics.Add(new("PROVE006", probe.Pc, "unreachable assertion: no allowed input reaches this assertion"));
             if (probe.Kind == ProbeKind.Reject && ProofRules.Redundant(answer, _answers[new(ProbeKind.Accept, probe.Pc)]))
@@ -76,6 +81,38 @@ sealed partial class Proof
     readonly Dictionary<int, List<(Cond Path, Cond Condition)>> _clauses = new();
     readonly Dictionary<int, List<Cond>> _assertions = new();
     readonly List<Cond> _bodyPaths = new();
+    int? _resultSite, _firstEnsures;
+    bool _checkingResult;
+    string? _caseReturnType;
+    List<Return>? _normalReturns;
+
+    // Query the implementation paths before assuming anything from Ensures.
+    // Use raw terms here so the extra questions never change a proof witness.
+    void ReturnCases(Action<Probe, IEnumerable<string>> ask)
+    {
+        if (_firstEnsures == null || _normalReturns is not { Count: > 0 } returns || _caseReturnType == null) return;
+        var kind = OpenName(_caseReturnType);
+        if (kind is not (ResultType or OptionType or ValueOptionType)) return;
+        var (first, second) = kind switch
+        {
+            ResultType => (ProbeKind.Ok, ProbeKind.Error),
+            ValueOptionType => (ProbeKind.ValueNone, ProbeKind.ValueSome),
+            _ => (ProbeKind.Some, ProbeKind.None)
+        };
+        var left = new List<string>();
+        var right = new List<string>();
+        foreach (var ret in returns)
+        {
+            if (ret.Value is not { } value ||
+                (kind == OptionType ? Smt.NullOf(value) : value.Case?.Second) is not { } tag) return;
+            if (tag.K != true) left.Add(tag.K == false ? ret.Path.Smt : $"(and {ret.Path.Smt} (not {tag.Smt}))");
+            if (tag.K != false) right.Add(tag.K == true ? ret.Path.Smt : $"(and {ret.Path.Smt} {tag.Smt})");
+        }
+        // Reachability is method-wide, independent of which read of
+        // Contract.Result happens to supply the diagnostic location.
+        ask(new(first, -1), left);
+        ask(new(second, -1), right);
+    }
 
     // Record sites before exploring branches. One input arrangement may
     // bypass an Assume completely while another reaches it and is ruled out.
@@ -117,7 +154,7 @@ sealed partial class Proof
     // requires a witness for every query in the identical batch.
     public void CheckCoverage(ProofCoverage coverage, int receiver)
     {
-        if (_entrySites.Count == 0 && _assertions.Count == 0 && _rules == null && _interfaceEntries.Count == 0) return;
+        if (_normalReturns == null && _entrySites.Count == 0 && _assertions.Count == 0 && _rules == null && _interfaceEntries.Count == 0) return;
         var queries = new Dictionary<string, List<Probe>>();
         void AskIf(Probe probe, IEnumerable<string> paths)
         {
@@ -158,6 +195,8 @@ sealed partial class Proof
                 if (rule.Name != null) coverage.NameRule(pc, rule.Name);
                 AskIf(new(ProbeKind.Rule, pc), [rule.Matches.Smt]);
             }
+        coverage.ResultSite ??= _resultSite;
+        ReturnCases(AskIf);
         if (queries.Count == 0) return;
 
         // A sat answer must use the actual predicates, not the weaker

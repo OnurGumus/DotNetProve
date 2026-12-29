@@ -992,6 +992,21 @@ PYTHON
 done
 if [ "$mode" != "--self" ]; then
     python3 "$root/tests/mutations.py" "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll"
+    dotnet build "$root/tests/result-cases" -c Release -o "$work/result-cases" -v quiet
+    dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 > "$work/cases.txt" || {
+        cat "$work/cases.txt"
+        exit 1
+    }
+    [ "$(grep -c '^WARN PROVE013:' "$work/cases.txt")" = 10 ]
+    for width in 32 64; do
+        for pair in quantified:Some readOrder:Ok accepted:Error absent:Some present:None; do
+            grep -Fq "WARN PROVE013: ${pair%:*} (nint $width): never returns ${pair#*:}:" "$work/cases.txt"
+        done
+        for name in longPartial readList readStrings correctOrder sometimes aliasChoice guardedAlias; do
+            grep -Fq "ok   $name (nint $width): proved" "$work/cases.txt"
+        done
+    done
+    echo "ok   returned cases, deterministic lists and captured predicates at both widths"
     python3 "$root/tests/concurrency-enumeration.py" "$work"
     python3 "$root/tests/inference-roundtrip.py" "$work"
     python3 "$root/tests/discovery.py" "$work"

@@ -548,18 +548,22 @@ ok   resultReversed (nint 64): proved
 ok   resultForall (nint 64): proved
 ok   accountScan (nint 64): proved
 ok   wrapString (nint 64): proved
+WARN PROVE013: wrapString (nint 64): never returns Error: no allowed input exercises this case in Ensures (IL_0000)
 ok   readWrappedString (nint 64): proved (with the contracts of Functional::wrapString)
 ok   optionalText (nint 64): proved
 ok   readOptionalText (nint 64): proved (with the contracts of Functional::optionalText)
 ok   nullableText (nint 64): proved
+WARN PROVE013: nullableText (nint 64): never returns Error: no allowed input exercises this case in Ensures (IL_0000)
 ok   missingText (nint 64): fails, as it must: returns false at Functional::missingText
 ok   invalidSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidSome
 ok   invalidValueSome (nint 64): fails, as it must: returns a null Result payload at Functional::invalidValueSome
 ok   stringFailure (nint 64): proved
+WARN PROVE013: stringFailure (nint 64): never returns Ok: no allowed input exercises this case in Ensures (IL_0000)
 ok   readStringFailure (nint 64): proved (with the contracts of Functional::stringFailure)
 ok   checkedLists (nint 64): proved
 ok   readCheckedLists (nint 64): proved (with the contracts of Functional::checkedLists)
 ok   nullableMessages (nint 64): proved
+WARN PROVE013: nullableMessages (nint 64): never returns Ok: no allowed input exercises this case in Ensures (IL_0000)
 ok   missingMessage (nint 64): fails, as it must: returns false at Functional::missingMessage
 ok   invalidMessages (nint 64): fails, as it must: returns a Result list with a null element at Functional::invalidMessages
 ok   invalidList (nint 64): fails, as it must: returns a null Result list at Functional::invalidList

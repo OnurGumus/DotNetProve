@@ -19,8 +19,9 @@ sealed partial class Proof
         if (kind == Comparison.Deterministic)
         {
             if (!comparable) throw new Unsupported("[Deterministic] needs a static, non-generic method");
-            foreach (string type in signature.ParameterTypes.Append(signature.ReturnType))
+            foreach (string type in signature.ParameterTypes)
                 CheckDeterministicType(type, []);
+            CheckDeterministicType(signature.ReturnType, [], result: true);
             _valueInputs = signature.ParameterTypes.Any(t => SlotOf(t).Kind != 's');
             return;
         }

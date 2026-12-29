@@ -53,7 +53,7 @@ sealed partial class Proof
     // loads, constants, stable captures and comparisons. This makes the
     // result independent of how early the scan stops.
     Func<Val, Cond>? RecordTest(Callee call, string type, ImmutableDictionary<int, string> memory,
-        Val[] args, RecordLoop? loop, out bool readsRecord)
+        Val[] args, RecordLoop? loop, out bool readsRecord, Func<DelegateV, Func<Val, Cond>>? checkedBody = null)
     {
         readsRecord = false;
         if ((loop == null && args[0].Clo?.Bound != null) || !DirectHelper(call) || call.Def is not { } method) return null;
@@ -87,6 +87,13 @@ sealed partial class Proof
             {
                 var target = FunctionTarget(args[0], [type, "Boolean"]);
                 var test = RecordTest(target, type, memory, [args[0]], null, out readsRecord);
+                // A partially applied predicate may need the full read-only
+                // interpreter, for example when it reads a nested struct.
+                if (test == null && !loop.Find && checkedBody != null)
+                {
+                    readsRecord = true;
+                    test = checkedBody(new(args[0], target.RequireDefinition()));
+                }
                 return test == null || loop.InvertBranch == InstructionSemantics.NegatesTest((int)branch.Code)
                     ? test : x => _s.Not(test(x));
             }
@@ -110,7 +117,7 @@ sealed partial class Proof
                 int token = code[++i].Operand;
                 if (args[0].Clo is not { } closure || !ClosureModelled(closure.Type) ||
                     !closure.Fields.TryGetValue(FieldName(m, token), out var captured) ||
-                    captured is not { Width: 32, Number: NumberKind.Bits }) return null;
+                    captured is not { Width: 32 or 64, Number: NumberKind.Bits }) return null;
                 stack.Push(_ => captured);
             }
             else if ((loop == null ? op.Code == (call.HasThis ? ILOpCode.Ldarg_1 : ILOpCode.Ldarg_0)
