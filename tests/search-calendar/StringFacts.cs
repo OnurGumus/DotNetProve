@@ -57,4 +57,38 @@ static class StringFacts
     [ProveFails("breaks the Requires")] static bool BadArgument() => new Account(-1).Read() == -1;
     [ProveFails("returns false")] static bool WrongRead() => new Account(5).Read() == 6;
     [Prove] static bool Unchanged(Account a) { int old = a.Value; _ = new Account(5); return old == a.Value; }
+
+    const string LongText = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789abcdef";
+
+    [Prove] static bool LiteralInBody(string s)
+    {
+        Contract.Requires(s.Length > 0);
+        string t = s.Substring(1);
+        return Contract.ForAll(0, 1, i => t == LongText) == (t == LongText);
+    }
+
+    [Prove] static bool LiteralIdInBody(string s)
+    {
+        Contract.Requires(s.Length > 0);
+        string t = s.Substring(1);
+        string u = LongText;
+        return Contract.ForAll(0, 1, i => t == u) == (t == u);
+    }
+
+    sealed class Named
+    {
+        string? name;
+        int count;
+        [ContractInvariantMethod] void Invariant() => Contract.Invariant(count >= 0);
+        public Named(string text, int n) { Contract.Requires(n >= 0); name = text; count = n; }
+        [NoThrow] public Named(string text) { name = text; }
+        public string? Name => name;
+    }
+
+    [ProveFails("passes null")] static bool NullName() => new Named(null!, 5).Name == null;
+    [Prove] static bool Protected()
+    {
+        try { _ = new Named("ok"); return true; }
+        catch (System.ArgumentException) { return false; }
+    }
 }

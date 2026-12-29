@@ -24,6 +24,8 @@ static class JsonReport
         witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
         checkedReceivers = d.Result == "proved" && d.CheckedReceivers.Count > 0 ? d.CheckedReceivers.Order(StringComparer.Ordinal).ToArray() : null,
         uncheckedReceivers = d.Result == "proved" && d.UncheckedReceivers.Count > 0 ? d.UncheckedReceivers.Order(StringComparer.Ordinal).ToArray() : null,
+        usedBodies = d.Result == "proved" ? d.BodyMethods : null,
+        weakContracts = d.Result == "proved" ? null : d.BodyMethods,
         opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
         assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, contract = (string?)null, message = (string?)null, origin = (string?)null, source = (object?)null })
             .Concat(d.Trusted.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => new
