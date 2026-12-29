@@ -413,7 +413,7 @@ public static class StringSearchSpecs
         }
     }
 
-    [ProveFails("skipped: String.IndexOf inside a quantified predicate")]
+    [Prove]
     static bool QuantifiedSearch(string text) => Contract.ForAll(0, text.Length, i => text.IndexOf(text[i]) <= i);
 
     [Prove, NoThrow, NoOverflow]
@@ -436,7 +436,7 @@ public static class StringSearchSpecs
     static int LastBeforeStart() => "abc".LastIndexOf('a', -1);
     [ProveFails("starts LastIndexOf out of range")]
     static int LastAfterEnd() => "abc".LastIndexOf('a', 3);
-    [ProveFails("skipped: String.LastIndexOf inside a quantified predicate")]
+    [Prove]
     static bool QuantifiedLast(string text) =>
         Contract.ForAll(0, text.Length, i => text.LastIndexOf(text[i]) >= i);
 }

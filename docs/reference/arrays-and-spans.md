@@ -35,6 +35,7 @@ is reported: a range past the end, a destination that is too short, or null.
 | Count a value | `span.Count(value)` for `int` and `char` |
 | Count selected characters | `ReadOnlySpan<char>.CountAny("?#".AsSpan())` with a literal set |
 | Compare and search | `SequenceEqual`, `StartsWith`, and `IndexOf` and `Contains` for integers and chars |
+| First or last match | `LastIndexOf(value)`, `IndexOfAny`, `IndexOfAnyExcept` and their `Last` variants on integer and character spans, with individual values or a span of values |
 | Arrays | `Array.Copy` between arrays of one element type |
 
 Limits:

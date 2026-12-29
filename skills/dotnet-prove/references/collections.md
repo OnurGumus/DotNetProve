@@ -566,6 +566,13 @@ before each `Current`. Include empty inputs, descending steps, integer
 limits and repeated moves after exhaustion. Copies of the reference
 share a position. External enumerators and use after disposal are unsupported.
 
+For `DateTime(year, month, day)` or `DateOnly(year, month, day)`, test
+invalid days and the Gregorian century rule. Read `Year`, `Month` and `Day`
+to limit the domain. For span searches, check both a miss and the absence
+of earlier matches. For a linked list or sorted dictionary field write,
+look for the conditional normal return and check the scope of the change
+before relying on a proof about other fields.
+
 For `DateTimeOffset` arithmetic, check local and UTC bounds. Replay both
 the UTC ticks and the offset in minutes. For `Deterministic`, equal instants
 can have different offsets. Use `UtcTicks` for an instant. Module-level

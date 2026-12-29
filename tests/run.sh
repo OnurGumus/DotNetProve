@@ -995,6 +995,21 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
     python3 "$root/examples/algorithms/Validation/test_reporting.py"
+    dotnet build "$root/tests/search-calendar" -c Release -o "$work/search-calendar" -v quiet
+    dotnet "$work/tool/DotNetProve.dll" "$work/search-calendar/Specs.dll" --widths 32,64 > "$work/search-calendar.txt" || {
+        cat "$work/search-calendar.txt"
+        exit 1
+    }
+    for method in AddKeepsTotal AddSorted; do
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$work/search-calendar/Specs.dll" --widths 32,64 --only "$method" \
+            --require-unconditional > "$work/conditional-write.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -F "FAIL $method (nint $width): requires an unconditional proof" "$work/conditional-write.txt" | grep -q 'changes confined to the collection'
+        done
+    done
+    echo "ok   searches, calendar dates and conditional collection writes at both widths"
     python3 "$root/tests/framework-calls/check.py" "$work"
     bash "$root/tests/solver.sh" "$work"
     python3 "$root/tests/assumptions.py" "$work"

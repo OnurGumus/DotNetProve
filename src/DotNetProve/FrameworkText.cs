@@ -234,7 +234,14 @@ sealed partial class Proof
             else lo = start;
         }
 
-        Val result = _s.Fresh($"char_index{_sameSpans++}", 32);
+        int site = _sameSpans++;
+        Val result;
+        if (_indices.TryPeek(out var index))
+        {
+            _s.Defs.Append($"(declare-fun char_at_{site} ((_ BitVec 32)) (_ BitVec 32))\n");
+            result = new($"(char_at_{site} {index})", 32, null);
+        }
+        else result = _s.Fresh($"char_index{site}", 32);
         Cond missing = _s.Compare("=", result, Smt.Const(uint.MaxValue, 32));
         Cond Matches(Val i) => _s.Compare("=", ElementOf(st, text, i), needle);
         Cond hit = _s.And(_s.Compare("bvule", lo, result),
@@ -244,7 +251,14 @@ sealed partial class Proof
         else hi = _s.Ite(missing, text.Length, result);
         Cond nearest = Quantify(lo, hi, st, f, false, false, (i, _) => _s.Not(Matches(i)));
         Cond search = _s.And(_s.Or(missing, hit), nearest);
-        st.Path = _s.And(st.Path, search);
+        if (index != null)
+        {
+            // Lift the constraint along with its input index. Conjoining
+            // this only to the predicate path would permit a false miss.
+            _s.Defs.Append($"(define-fun search_fact_{site} () Bool (=> {st.Path.Smt} {search.Smt}))\n");
+            _s.Nested = true;
+        }
+        else st.Path = _s.And(st.Path, search);
         if (start != null && f.Method == _self && _constructing == 0)
             ObserveSearch(text, needle, start, backward, backward ? lo : hi, search, st);
         return result;

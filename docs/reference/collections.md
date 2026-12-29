@@ -167,6 +167,18 @@ This model requires a locally constructed builder. It skips incoming
 builders, records with writable properties or type invariants, and
 equality searches such as `Contains`. It gives no ownership guarantee.
 
+### Writes to other collections
+
+A method can update a running total and append a line to a
+`LinkedList<string>` field. A proof about the total is conditional on the
+append returning normally and changing only the collection. The report
+names this assumption. Use `--require-unconditional` to reject it.
+
+This covers `AddFirst` and `AddLast` when the node is discarded, and
+`SortedDictionary.Add` and indexer writes to a readonly field initialized
+with the default constructor. Use strings or built-in integers. A custom
+comparer, mutable items and queries about the contents remain unsupported.
+
 ### Lists of strings
 
 For a `List<string>` constructed locally, the prover supports empty and capacity

@@ -51,6 +51,11 @@ sealed partial class Proof
         if (local.K is ulong k && k <= (ulong)DateTime.MaxValue.Ticks)
             return Smt.Const((ulong)new DateTime((long)k).Year, 32);
         Val days = _s.Resize(_s.Binary("bvudiv", local, Smt.Const(PerDay, 64)), 32, false);
+        return CalendarPart(days, "get_Year");
+    }
+
+    Val CalendarPart(Val days, string part)
+    {
         Val year = OneIndex;
         void Cycle(uint length, uint years, bool cap)
         {
@@ -65,7 +70,53 @@ sealed partial class Proof
         Cycle(36524, 100, true);
         Cycle(1461, 4, false);
         Cycle(365, 1, true);
-        return year;
+        if (part == "get_Year") return year;
+        var leap = GregorianLeap(year);
+        var month = OneIndex;
+        var start = ZeroIndex;
+        for (uint m = 2; m <= 12; m++)
+        {
+            var offset = MonthOffset(m, leap);
+            var reached = _s.Compare("bvuge", days, offset);
+            month = _s.Ite(reached, Smt.Const(m, 32), month);
+            start = _s.Ite(reached, offset, start);
+        }
+        return part == "get_Month" ? month : _s.Binary("bvadd", OneIndex, _s.Binary("bvsub", days, start));
+    }
+
+    Cond GregorianLeap(Val year)
+    {
+        Cond Divides(uint divisor) => _s.Compare("=", _s.Binary("bvurem", year, Smt.Const(divisor, 32)), ZeroIndex);
+        return _s.And(Divides(4), _s.Or(_s.Not(Divides(100)), Divides(400)));
+    }
+
+    // Month 13 is the start of the following year.
+    Val MonthOffset(uint month, Cond leap)
+    {
+        uint days = month == 13 ? 365u : (uint)new DateOnly(1, (int)month, 1).DayNumber;
+        var start = Smt.Const(days, 32);
+        return month < 3 ? start : _s.Ite(leap, Smt.Const(days + 1, 32), start);
+    }
+
+    (Val Day, Cond Valid) GregorianDay(Val year, Val month, Val day)
+    {
+        var y = _s.Binary("bvsub", year, OneIndex);
+        var leap = GregorianLeap(year);
+        Val Div(uint n) => _s.Binary("bvudiv", y, Smt.Const(n, 32));
+        var before = _s.Binary("bvadd", _s.Binary("bvmul", y, Smt.Const(365, 32)),
+            _s.Binary("bvadd", _s.Binary("bvsub", Div(4), Div(100)), Div(400)));
+        Val start = ZeroIndex, end = ZeroIndex;
+        for (uint m = 1; m <= 12; m++)
+        {
+            var chosen = _s.Compare("=", month, Smt.Const(m, 32));
+            start = _s.Ite(chosen, MonthOffset(m, leap), start);
+            end = _s.Ite(chosen, MonthOffset(m + 1, leap), end);
+        }
+        var index = _s.Binary("bvsub", day, OneIndex);
+        // An unknown month has an empty interval. Unsigned tests reject zero and negatives.
+        var valid = _s.And(_s.Compare("bvult", y, Smt.Const(9999, 32)),
+            _s.Compare("bvult", index, _s.Binary("bvsub", end, start)));
+        return (_s.Binary("bvadd", before, _s.Binary("bvadd", start, index)), valid);
     }
 
     const string ParseOffset = OffsetType + "::TryParseExact(String,String,System.IFormatProvider,System.Globalization.DateTimeStyles,System.DateTimeOffset&)Boolean";
