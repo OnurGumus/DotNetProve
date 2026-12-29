@@ -10,8 +10,8 @@ let private rank (nums: int[]) limit = nums.Count(fun x -> x > limit)
 [<Prove; NoThrow; NoOverflow>]
 let ThresholdRank (nums: int[]) (k: int) =
     Prove.Assume(1 <= k && k <= nums.Length && nums.Length <= 100000)
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> -10000 <= nums[i] && nums[i] <= 10000))
-    Prove.Modifies(nums, 0, 0)
+    Prove.Assume(Prove.AllBetween(nums, -10000, 10000))
+    Prove.ReadOnly(nums)
     let value = Solution().FindKthLargest(nums, k)
     -10000 <= value && value <= 10000 &&
         rank nums value < k && rank nums (value - 1) >= k

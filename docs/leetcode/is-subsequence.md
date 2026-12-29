@@ -1,6 +1,6 @@
 # 392. Is Subsequence
 
-**Proved at 32 and 64 bits** · Two pointers · [Problem](https://leetcode.com/problems/is-subsequence/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Two pointers · [Problem](https://leetcode.com/problems/is-subsequence/)
 
 Does `"aba"` occur in `"aabba"` if we allow gaps? We can use positions
 `[0, 2, 4]` or `[1, 3, 4]`. A proof has to accept either witness and
@@ -9,10 +9,12 @@ explain why a failed search rules out *every* witness.
 [C# solution](../../examples/algorithms/IsSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/IsSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/IsSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/IsSubsequence/Proof.fs) · [Runtime tests](../../examples/algorithms/IsSubsequence/Program.cs)
 
 - **Inputs** — A pattern of 0–100 and text of 0–10,000 characters. Both can contain arbitrary UTF-16 code units.
-- **Checked** — The result is true exactly when the pattern occurs in order with gaps allowed.
+- **Checked by** `ExactlyWhenEmbedded` — The result is true exactly when the pattern occurs in order with gaps allowed.
 - **Model** — A reference table records reachable prefix lengths. A text position can contribute only once.
 - **Limit** — Matching uses exact character equality, including case.
-- **Mutation** — Accept any positive number of matches. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Advance on a mismatch. Even `"a"` against `"a"` fails.
+
+<!-- paired source -->
 
 ## Take the first available match
 
@@ -131,4 +133,10 @@ partial match explicitly. Changing the character comparison to `!=`
 makes even `"a"` in `"a"` fail. Both widths find counterexamples to
 this change too.
 
-[Study plan](study-plan.md)
+The edit must refute `ExactlyWhenEmbedded` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only IsSubsequence
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

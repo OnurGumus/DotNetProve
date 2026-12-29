@@ -3,7 +3,7 @@ module LeetCode.SuccessfulPairs.Proof
 /// The returned boundary has a failure just before it and a success at it whenever those positions exist.
 [<Prove; NoThrow; NoOverflow>]
 let SuffixBoundary (a: int[]) (spell: int) (success: int64) =
-    Prove.Assume(1 <= a.Length && a.Length <= 100000)
+    Prove.Assume(Prove.LengthBetween(a, 1, 100000))
     Prove.Assume(1 <= spell && spell <= 100000)
     Prove.Assume(1L <= success && success <= 10000000000L)
     let start = a.Length - Solution.Count(a, spell, success)
@@ -13,8 +13,8 @@ let SuffixBoundary (a: int[]) (spell: int) (success: int64) =
 // Each original occurrence has its own position, even when values tie.
 [<Prove; NoThrow; NoOverflow>]
 let EveryPair (spells: int[]) (potions: int[]) (success: int64) (j: int) (k: int) =
-    Prove.Assume(1 <= spells.Length && spells.Length <= 100000)
-    Prove.Assume(1 <= potions.Length && potions.Length <= 100000)
+    Prove.Assume(Prove.LengthBetween(spells, 1, 100000))
+    Prove.Assume(Prove.LengthBetween(potions, 1, 100000))
     Prove.Assume(1L <= success && success <= 10000000000L)
     Prove.Assume(0 <= j && j < spells.Length)
     Prove.Assume(0 <= k && k < potions.Length)

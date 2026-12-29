@@ -28,9 +28,9 @@ static class Proof
     [Prove, NoThrow]
     static bool EveryProduct(int[] nums, int k)
     {
-        Prove.Assume(2 <= nums.Length && nums.Length <= 100000);
+        Prove.Assume(Prove.LengthBetween(nums, 2, 100000));
         Prove.Assume(0 <= k && k < nums.Length);
-        Prove.Modifies(nums, 0, 0);
+        Prove.ReadOnly(nums);
 
         int left = Prefix(nums, k);
         int right = Suffix(nums, k + 1);

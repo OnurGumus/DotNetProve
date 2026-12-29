@@ -24,8 +24,8 @@ let private allPairs (h: int[]) =
 /// Exact equality rules out an unattainable overestimate as well as a missed pair.
 [<Prove; NoThrow; NoOverflow>]
 let BestContainer (height: int[]) =
-    Prove.Assume(2 <= height.Length && height.Length <= 100000)
-    Prove.Assume(Contract.ForAll(0, height.Length, fun i -> 0 <= height[i] && height[i] <= 10000))
-    Prove.Modifies(height, 0, 0)
+    Prove.Assume(Prove.LengthBetween(height, 2, 100000))
+    Prove.Assume(Prove.AllBetween(height, 0, 10000))
+    Prove.ReadOnly(height)
     let expected = allPairs height
     Solution().MaxArea(height) = expected

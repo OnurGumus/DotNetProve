@@ -1,6 +1,6 @@
 # 151. Reverse Words in a String
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/reverse-words-in-a-string/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Array and string · [Problem](https://leetcode.com/problems/reverse-words-in-a-string/)
 
 For `"  red   fox 7 "` we want `"7 fox red"`. How can we specify where
 the `o` in `fox` belongs without writing a second word-reversal algorithm?
@@ -8,10 +8,12 @@ the `o` in `fox` belongs without writing a second word-reversal algorithm?
 [C# solution](../../examples/algorithms/ReverseWords/Solution.cs) · [C# proof](../../examples/algorithms/ReverseWords/Proof.cs) · [F# solution](../../examples/algorithms/ReverseWords/Solution.fs) · [F# proof](../../examples/algorithms/ReverseWords/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseWords/Program.cs)
 
 - **Inputs** — 1–10,000 characters including at least one non-space. Word characters can extend beyond letters and digits.
-- **Checked** — The result reverses the words, preserves letters within each word and uses one space between words.
+- **Checked by** `WordPositions` — The result reverses the words, preserves letters within each word and uses one space between words.
 - **Model** — The proof follows an arbitrary non-space character and counts the words and letters in its suffix.
 - **Limit** — Only the ordinary space separates words. All-space inputs have no witness.
-- **Mutation** — Keep a trailing separator. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Keep the final buffer separator. Even a single word gains a trailing space.
+
+<!-- paired source -->
 
 ## Scan left, copy forward
 
@@ -152,4 +154,12 @@ Use `written` as the constructor's length. The method now returns
 `"A hi "` for `" hi  A "`. Every letter remains in the correct position.
 Only the length check catches the unwanted space at the end.
 
-[How the prover copies a selected range](prover-gaps.md#copying-text-in-both-directions) · [Study plan](study-plan.md)
+[How the prover copies a selected range](prover-gaps.md#copying-text-in-both-directions)
+
+For `ReverseWords("a b")`, the runtime exercise requires `"b a"` from the original and `"b a "` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only ReverseWords
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

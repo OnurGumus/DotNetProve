@@ -27,11 +27,11 @@ let private totals (nums: int[]) =
 /// the same selection fits into the shorter prefix as well.
 [<Prove; NoThrow; NoOverflow>]
 let UpperBound (nums: int[]) (chosen: bool[]) =
-    Prove.Assume(1 <= nums.Length && nums.Length <= 100)
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> 0 <= nums[i] && nums[i] <= 400))
+    Prove.Assume(Prove.LengthBetween(nums, 1, 100))
+    Prove.Assume(Prove.AllBetween(nums, 0, 400))
     Prove.Assume(chosen.Length = nums.Length)
     Prove.Assume(Contract.ForAll(1, chosen.Length, fun i -> not chosen[i-1] || not chosen[i]))
-    Prove.Modifies(nums, 0, 0)
+    Prove.ReadOnly(nums)
     let t = totals nums
     let result = Solution().Rob(nums)
     Contract.Assert((result = t[nums.Length+1]))
@@ -49,9 +49,9 @@ let UpperBound (nums: int[]) (chosen: bool[]) =
 /// which consumes two positions and leaves the rest of the payout available.
 [<Prove; NoThrow; NoOverflow>]
 let Attainable (nums: int[]) =
-    Prove.Assume(1 <= nums.Length && nums.Length <= 100)
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> 0 <= nums[i] && nums[i] <= 400))
-    Prove.Modifies(nums, 0, 0)
+    Prove.Assume(Prove.LengthBetween(nums, 1, 100))
+    Prove.Assume(Prove.AllBetween(nums, 0, 400))
+    Prove.ReadOnly(nums)
     let t = totals nums
     let result = Solution().Rob(nums)
     Contract.Assert((result = t[nums.Length+1]))

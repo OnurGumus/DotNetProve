@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from textwrap import dedent
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +19,21 @@ CONFIG = json.loads((ROOT / '.livedocs/config.json').read_text(encoding='utf-8')
 # Sections that moved out of long pages. Links to the old headings still arrive
 # at the original page, which forwards them. Keep entries for published URLs.
 MOVED = json.loads((DOCS / 'content/moved.json').read_text(encoding='utf-8'))
+MOVED.update(json.loads((DOCS / 'content/leetcode-moved.json').read_text(encoding='utf-8')))
+
+# Use the study plan as the one ordered list of individual lessons.
+LESSONS = ['leetcode/' + name for name in re.findall(
+    r'\[Proved\]\(([a-z0-9-]+)\.md\)', (DOCS / 'leetcode/study-plan.md').read_text(encoding='utf-8'))]
+if len(LESSONS) != 75 or len(set(LESSONS)) != 75:
+    raise SystemExit('Expected 75 distinct LeetCode walkthroughs in the study plan')
+path_links = re.findall(r'\]\(([a-z0-9-]+)\.md\)', (DOCS / 'leetcode/learning-path.md').read_text())
+if sorted('leetcode/' + page for page in path_links if page != 'study-plan') != sorted(LESSONS):
+    raise SystemExit('Each LeetCode walkthrough must occur once in the learning path')
+LEETCODE_GUIDES = ['leetcode/index', 'leetcode/learning-path', 'leetcode/study-plan',
+                   'leetcode/proof-steps', 'leetcode/rounding-ratios', 'leetcode/prover-gaps']
+LEETCODE_TOPICS = ['leetcode/arrays-and-strings', 'leetcode/two-pointers',
+                   'leetcode/windows-and-prefix-sums', 'leetcode/hash-maps-and-sets',
+                   'leetcode/nodes-tries-and-choices']
 
 # Published URLs stay independent of the navigation groups.
 SECTIONS = {
@@ -47,29 +63,7 @@ SECTIONS = {
         'topics/linked-lists', 'topics/binary-trees', 'topics/prefix-sets-and-grids',
         'topics/replay', 'topics/trusted-contracts', 'topics/shims', 'topics/review-branch',
     ],
-    'leetcode': [
-        'leetcode/index', 'leetcode/arrays-and-strings', 'leetcode/two-pointers',
-        'leetcode/windows-and-prefix-sums', 'leetcode/hash-maps-and-sets', 'leetcode/nodes-tries-and-choices',
-        'leetcode/study-plan', 'leetcode/merge-strings-alternately',
-        'leetcode/greatest-common-divisor-of-strings', 'leetcode/kids-with-the-greatest-number-of-candies',
-        'leetcode/can-place-flowers', 'leetcode/reverse-vowels-of-a-string',
-        'leetcode/reverse-words-in-a-string', 'leetcode/product-of-array-except-self',
-        'leetcode/increasing-triplet-subsequence', 'leetcode/string-compression',
-        'leetcode/move-zeroes', 'leetcode/is-subsequence', 'leetcode/container-with-most-water',
-        'leetcode/max-number-of-k-sum-pairs',
-        'leetcode/maximum-average-subarray-i',
-        'leetcode/maximum-number-of-vowels-in-a-substring-of-given-length',
-        'leetcode/max-consecutive-ones-iii',
-        'leetcode/longest-subarray-of-1s-after-deleting-one-element',
-        'leetcode/find-the-highest-altitude',
-        'leetcode/find-pivot-index',
-        'leetcode/find-the-difference-of-two-arrays',
-        'leetcode/unique-number-of-occurrences',
-        'leetcode/determine-if-two-strings-are-close',
-        'leetcode/equal-row-and-column-pairs',
-        'leetcode/reverse-linked-list', 'leetcode/delete-node-in-a-bst',
-        'leetcode/house-robber', 'leetcode/implement-trie', 'leetcode/proof-steps', 'leetcode/prover-gaps',
-    ],
+    'leetcode': [*LEETCODE_GUIDES, *LEETCODE_TOPICS, *LESSONS],
     'agents': ['agents/index', 'agents/codex', 'agents/claude-code', 'agents/prompts'],
     'reference': [
         'reference/index', 'cli', 'reference/reports', 'mcp', 'support',
@@ -100,27 +94,7 @@ CHAPTERS = {
                          'how-to/borrow-fsharp-collections'],
     'topics/type-contracts': ['how-to/check-substitution'],
     'topics/outside-code': ['topics/assumptions', 'topics/trusted-contracts', 'topics/shims'],
-    'leetcode/index': ['leetcode/study-plan'],
-    'leetcode/arrays-and-strings': [
-        'leetcode/merge-strings-alternately', 'leetcode/greatest-common-divisor-of-strings',
-        'leetcode/kids-with-the-greatest-number-of-candies', 'leetcode/can-place-flowers',
-        'leetcode/reverse-vowels-of-a-string', 'leetcode/reverse-words-in-a-string',
-        'leetcode/product-of-array-except-self', 'leetcode/increasing-triplet-subsequence',
-        'leetcode/string-compression'],
-    'leetcode/two-pointers': [
-        'leetcode/move-zeroes', 'leetcode/is-subsequence', 'leetcode/container-with-most-water',
-        'leetcode/max-number-of-k-sum-pairs'],
-    'leetcode/windows-and-prefix-sums': [
-        'leetcode/maximum-average-subarray-i',
-        'leetcode/maximum-number-of-vowels-in-a-substring-of-given-length',
-        'leetcode/max-consecutive-ones-iii', 'leetcode/longest-subarray-of-1s-after-deleting-one-element',
-        'leetcode/find-the-highest-altitude', 'leetcode/find-pivot-index'],
-    'leetcode/hash-maps-and-sets': [
-        'leetcode/find-the-difference-of-two-arrays', 'leetcode/unique-number-of-occurrences',
-        'leetcode/determine-if-two-strings-are-close', 'leetcode/equal-row-and-column-pairs'],
-    'leetcode/nodes-tries-and-choices': [
-        'leetcode/reverse-linked-list', 'leetcode/delete-node-in-a-bst', 'leetcode/implement-trie',
-        'leetcode/house-robber'],
+
 }
 PARENT = {chapter: page for page, chapters in CHAPTERS.items() for chapter in chapters}
 
@@ -183,9 +157,64 @@ def read_chapter(name):
     return body.strip()
 
 
+def lesson_source(name, body):
+    """Show actual compiled sources side by side. Keep supporting lemmas in the linked files."""
+    source = re.search(r'algorithms/(\w+)/Proof\.cs', body)
+    checked = re.search(r'^- \*\*Checked by\*\* (.*?) — ', body, re.M)
+    targets = re.findall(r'`(\w+)`', checked[1]) if checked else []
+    if not source or not targets or body.count('<!-- paired source -->') != 1:
+        raise SystemExit(f'{name}: specify a proof file, main claim and source position')
+    project = source[1]
+    folder = ROOT / 'examples/algorithms' / project
+    if f'check-steps.py --only {project}\n' not in body:
+        raise SystemExit(f'{name}: missing exercise for {project}')
+
+    def code(filename):
+        # The linked files retain the XML documentation. Show the code and
+        # inline explanations here, without repeating the lesson's introduction.
+        original = (folder / filename).read_text(encoding='utf-8')
+        return re.sub(r'^[ \t]*///.*\n', '', original, flags=re.M).strip()
+
+    proofs = {lang: code(f'Proof.{lang}') for lang in ('cs', 'fs')}
+
+    def claim(lang, method):
+        # Select a top-level spec including its annotations. The next declaration
+        # or comment at the same indentation ends the excerpt.
+        text = proofs[lang]
+        if lang == 'cs':
+            pattern = rf'^    \[Prove\b[^\n]*\n    static (?:bool|void) {method}\b.*?(?=^    [a-zA-Z/\[]|^}}|\Z)'
+        else:
+            pattern = rf'^\[<Prove\b[^\n]*\nlet (?:rec )?{method}\b.*?(?=^\S|\Z)'
+        result = re.search(pattern, text, re.S | re.M)
+        if not result or (lang == 'cs' and not result[0].rstrip().endswith(('}', ';'))):
+            raise SystemExit(f'{name}: missing or incomplete {lang} claim {method}')
+        return dedent(result[0].rstrip())
+
+    def pair(label, cs, fs):
+        return (f'<details class="lesson-source">\n<summary>{label}</summary>\n\n'
+                f'```csharp\n{cs}\n```\n\n<div class="fs-alt"></div>\n\n'
+                f'```fsharp no-check reason="Built in examples/algorithms/FSharp with the linked source files"\n'
+                f'{fs}\n```\n\n</details>')
+
+    solution = pair('Read the solution', code('Trie.cs' if project == 'Trie' else 'Solution.cs'),
+                    code('Solution.fs'))
+    primary = pair('Read the main proof', *('\n\n'.join(claim(lang, m) for m in targets)
+                                           for lang in ('cs', 'fs')))
+    methods = re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', proofs['cs'])
+    supporting = [m for m in methods if m not in targets]
+    if supporting:
+        names = ', '.join(f'`{m}`' for m in supporting)
+        primary += f'\n\n<details class="lesson-source">\n<summary>Supporting checks ({len(supporting)})</summary>\n\n'
+        primary += (f'Find {names} in the [C# proof](../../examples/algorithms/{project}/Proof.cs) '
+                    f'or the [F# proof](../../examples/algorithms/{project}/Proof.fs).\n\n</details>')
+    return body.replace('<!-- paired source -->', solution + '\n\n' + primary)
+
+
 def read_page(name):
     """Return each source file of a page with its text, and the new ID of each repeated heading."""
     body = source_path(name).read_text(encoding='utf-8')
+    if name in LESSONS:
+        body = lesson_source(name, body)
     if name == 'get-started/index':
         body = body.split('## Try a first proof')[0] + '<a id="try-a-first-proof"></a>\n<a id="tutorial"></a>\n'
     parts = {name: body, **{chapter: read_chapter(chapter) for chapter in CHAPTERS.get(name, [])}}
@@ -292,7 +321,8 @@ def navigation(pages):
     sections = {
         'get-started': ['get-started/index', '../vscode/README', 'concepts/index'],
         'how-to': ['how-to/index', *groups('how-to/index', ['how-to', 'topics'], {'how-to/index'}).items()],
-        'leetcode': [name for name in SECTIONS['leetcode'] if name not in PARENT],
+        'leetcode': [*LEETCODE_GUIDES, ('Topic guides', LEETCODE_TOPICS),
+                     *groups('leetcode/study-plan', ['leetcode'], set(LEETCODE_GUIDES + LEETCODE_TOPICS)).items()],
         'agents': ['agents/index'],
         'reference': [*SECTIONS['reference'], 'self-verification'],
     }
@@ -569,8 +599,10 @@ def finish(sidebar, routes, forward):
                                 f'href="{up}{home}" aria-current="location" class="hover:text-primary', 1)
             if url != home:
                 trail = f'<a href="{up}{home}">{html.escape(label)}</a>'
-                if heading:
+                if heading and heading != 'Topic guides':
                     anchor = re.sub('[^a-z0-9]+', '-', heading.lower()).strip('-')
+                    if section == 'leetcode':
+                        home = 'leetcode/study-plan.html'
                     trail += f' / <a href="{up}{home}#{anchor}">{html.escape(heading)}</a>'
                 crumb = f'<nav aria-label="Breadcrumb" data-pagefind-ignore class="doc-trail">{trail}</nav>'
                 text = text.replace('<h1 ', crumb + '<h1 ', 1)
@@ -583,7 +615,8 @@ def finish(sidebar, routes, forward):
         if moved:
             text = text.replace('<head>', '<head><script>(m => { const go = () => {'
                                 'const to = m[decodeURIComponent(location.hash.slice(1))];'
-                                'if (to) location.replace(to); };'
+                                'if (to) { const url = new URL(to, location.href);'
+                                ' url.search = location.search; location.replace(url); } };'
                                 "go(); addEventListener('hashchange', go); })("
                                 f'{json.dumps(moved)})</script>', 1)
         text = text.replace(' md:prose-lg', '')

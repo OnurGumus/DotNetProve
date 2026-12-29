@@ -257,7 +257,7 @@ interval retain their values from loop entry. A different write pattern
 can leave inference inconclusive.
 
 See the [padded buffer test](../../tests/csharp/RepeatedText.cs) and
-[Decode String](../leetcode/proof-steps.md#decode-string). For fixed
+[Decode String](../leetcode/decode-string.md). For fixed
 syntax around symbolic payloads, build short pieces with two to four
 arguments to `Concat`. The prover tracks literal positions in concatenations
 of known length up to 64 UTF-16 code units. `char.ToString(c)` preserves
@@ -317,7 +317,7 @@ positions, so different slice offsets alone cannot establish inequality.
 
 If induction fails, a short execution on a concrete sample can confirm
 a counterexample. An inconclusive retry leaves the claim open.
-See [Search Suggestions](../leetcode/proof-steps.md#search-suggestions-system)
+See [Search Suggestions](../leetcode/search-suggestions-system.md)
 for both languages.
 
 ### Comparing text

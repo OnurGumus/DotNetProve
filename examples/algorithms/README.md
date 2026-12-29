@@ -26,7 +26,7 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 
 ## LeetCode examples
 
-The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
+The [five levels](../../docs/leetcode/learning-path.md) cover stacks, queues,
 linked lists, trees, graphs, grids, selection, binary search, backtracking,
 dynamic programming, bits, prefixes, intervals and monotonic stacks.
 The [verdicts](../../docs/leetcode/index.md#read-the-results) cover the stated
@@ -37,12 +37,16 @@ the public solution in both languages.
 The collections stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
 
-After checking the originals in both languages, run
-`python3 -B examples/algorithms/check-steps.py` to exercise selected examples
-with one deliberate fault each, including a tie in Daily Temperatures. This changes
-only temporary copies of the solutions. The named check must refute the
+After checking the originals in both languages, try
+`python3 -B examples/algorithms/check-steps.py --only KidsWithCandies`.
+Omit `--only KidsWithCandies` for one deliberate fault per problem. Only
+temporary copies change. For 52 edits, the named checks must refute the
 fault in C# and F# at both widths. A skip, timeout or missing width fails
-the run. Run
+the run. For the other 23, a runtime test requires the exact original
+and faulty answers in both languages. The runner never falls back to
+runtime tests when a proof fails.
+
+Run
 `python3 -B examples/algorithms/check-steps.py --traversals` separately to
 check two faulty enumerations and five changes that prevent induction.
 The latter save the wrong frame, reverse a ratio incorrectly or break

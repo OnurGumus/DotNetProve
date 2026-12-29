@@ -147,4 +147,30 @@ static class Specs
         int i = Prove.EachInt(1, 7);
         return i < 7 || Environment.TickCount == 0;
     }
+
+    [Prove]
+    static bool InclusiveBounds() =>
+        Prove.LengthBetween([-2, 3], 2, 2) && Prove.AllBetween([-2, 3], -2, 3) &&
+        !Prove.LengthBetween([], 1, 2) && !Prove.AllBetween([-3], -2, 3) &&
+        Prove.AllBetween([], 0, 0);
+
+    [Prove]
+    static void WritesInput(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 1);
+        Prove.ReadOnly(values);
+        values[0] = 1;
+    }
+
+    [Prove]
+    static void WritesInLoop(int[] values)
+    {
+        Prove.Assume(values != null && values.Length > 0);
+        for (int i = 0; i < values.Length; i++)
+        {
+            Prove.Invariant(i >= 0);
+            Prove.ReadOnly(values);
+            values[i] = 0;
+        }
+    }
 }

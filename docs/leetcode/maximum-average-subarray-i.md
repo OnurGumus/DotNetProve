@@ -1,6 +1,6 @@
 # 643. Maximum Average Subarray I
 
-**Proved at 32 and 64 bits** · Sliding window · [Problem](https://leetcode.com/problems/maximum-average-subarray-i/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Sliding window · [Problem](https://leetcode.com/problems/maximum-average-subarray-i/)
 
 For `[1, 12, -5, -6, 50, 3]` and `k = 4`, the three window sums are 2,
 51 and 42. They all have the same denominator. We can pick 51 using
@@ -9,10 +9,12 @@ integer comparisons and divide just once to get 12.75.
 [C# solution](../../examples/algorithms/MaxAverage/Solution.cs) · [C# proof](../../examples/algorithms/MaxAverage/Proof.cs) · [F# solution](../../examples/algorithms/MaxAverage/Solution.fs) · [F# proof](../../examples/algorithms/MaxAverage/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxAverage/Program.cs)
 
 - **Inputs** — 1–100,000 integers in −10,000…10,000 and a width from one through the length.
-- **Checked** — The result equals the greatest full-window sum divided by the width as a double.
+- **Checked by** `BestMean` — The result equals the greatest full-window sum divided by the width as a double.
 - **Model** — The reference ranges over contiguous windows and uses binary64 division after the exact integer sum.
 - **Limit** — The result can round when the rational mean has no exact binary representation.
-- **Mutation** — Start the best sum at zero. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Divide the best sum by one extra position. The divisor must equal the window width.
+
+<!-- paired source -->
 
 ## Describe the answer independently
 
@@ -95,4 +97,10 @@ Initialize `best` to zero. For `[-3, -2]` with width 1, the method returns
 zero even though the best window holds −2. No real window can witness
 the invented score.
 
-[Study plan](study-plan.md)
+For `FindMaxAverage([4], 1)`, the runtime exercise requires `4.0` from the original and `2.0` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MaxAverage
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

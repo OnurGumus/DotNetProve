@@ -1,6 +1,6 @@
 # 198. House Robber
 
-**Proved at 32 and 64 bits** · One-dimensional dynamic programming · [Problem](https://leetcode.com/problems/house-robber/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · One-dimensional dynamic programming · [Problem](https://leetcode.com/problems/house-robber/)
 
 Can you prove that a payout is the largest legal one? For houses worth
 `[4, 7, 4]`, taking the largest house gives 7. The two end houses together give 8.
@@ -9,10 +9,12 @@ A proof has to rule out both a missed opportunity and an impossible payout.
 [C# solution](../../examples/algorithms/HouseRobber/Solution.cs) · [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) · [F# solution](../../examples/algorithms/HouseRobber/Solution.fs) · [F# proof](../../examples/algorithms/HouseRobber/Proof.fs) · [Runtime tests](../../examples/algorithms/HouseRobber/Program.cs)
 
 - **Inputs** — 1–100 houses, each worth 0–400.
-- **Checked** — No legal selection earns more than the returned total and some legal selection earns exactly that much.
+- **Checked by** `UpperBound` and `Attainable` — No legal selection earns more than the returned total and some legal selection earns exactly that much.
 - **Model** — A separate prefix table bounds any choice of nonadjacent houses. A backward walk reconstructs a winner.
 - **Limit** — Only neighbors on a line conflict. Making the first and last houses neighbors changes the problem.
-- **Mutation** — Add the current house to the best total that may include its neighbor. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Add the current amount to the previous best. Two adjacent houses can then be counted together.
+
+<!-- paired source -->
 
 ## Keep two totals
 
@@ -130,4 +132,10 @@ Even two positive houses expose the bug. The table must choose between
 them, while the faulty update adds them. The prover can replay a short
 input from entry and show the failed comparison with the reference table.
 
-[Setup and results](index.md#run-a-proof) · [Study plan](study-plan.md)
+For `Rob([4, 7, 4])`, the runtime exercise requires `8` from the original and `15` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only HouseRobber
+```
+
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

@@ -1,6 +1,6 @@
 # 1657. Determine if Two Strings Are Close
 
-**Proved at 32 and 64 bits** · Hash map / set · [Problem](https://leetcode.com/problems/determine-if-two-strings-are-close/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Hash map / set · [Problem](https://leetcode.com/problems/determine-if-two-strings-are-close/)
 
 The words `"aab"` and `"abb"` are close. Swap the names of `a` and
 `b` to get `"bba"`, then swap the first and last positions. The same
@@ -10,10 +10,12 @@ a letter that was absent.
 [C# solution](../../examples/algorithms/CloseStrings/Solution.cs) · [C# proof](../../examples/algorithms/CloseStrings/Proof.cs) · [F# solution](../../examples/algorithms/CloseStrings/Solution.fs) · [F# proof](../../examples/algorithms/CloseStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/CloseStrings/Program.cs)
 
 - **Inputs** — Two words of 1–100,000 lowercase English letters each.
-- **Checked** — The decision matches equality of the letter sets and of the multisets of positive frequencies.
+- **Checked by** `SameLettersAndFrequencies` — The decision matches equality of the letter sets and of the multisets of positive frequencies.
 - **Model** — Position swaps reorder letters and global swaps permute frequencies among present letters.
 - **Limit** — The walkthrough explains why the criterion characterizes reachability. The check produces no swap sequence.
-- **Mutation** — Accept words of different lengths. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Reject equal lengths at the first guard. Even two identical words fail.
+
+<!-- paired source -->
 
 ## Why these two checks settle the question
 
@@ -113,4 +115,10 @@ Change the different-length branch to return true. That accepts `"a"` and
 `"aa"`, even though neither operation can change the length. Run the
 same check again. The checkout finds unequal words at both widths.
 
-[Study plan](study-plan.md)
+For `CloseStrings("a", "a")`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only CloseStrings
+```
+
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

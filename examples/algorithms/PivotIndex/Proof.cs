@@ -25,7 +25,7 @@ static class Proof
     {
         Prove.Assume(1 <= nums.Length && nums.Length <= 10000);
         Prove.Assume(Contract.ForAll(0, nums.Length, j => -1000 <= nums[j] && nums[j] <= 1000));
-        Prove.Modifies(nums, 0, 0);
+        Prove.ReadOnly(nums);
 
         var sums = PrefixSums(nums);
         int result = new Solution().PivotIndex(nums);

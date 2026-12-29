@@ -38,6 +38,9 @@ check(project, {
     'UnsignedProduct': ('refuted', '(1) OverflowException'),
     'UnsignedWrapAllowed': ('proved', ''),
     'UnsignedIntermediate': ('refuted', '(1) OverflowException'),
+    'InclusiveBounds': ('proved', ''),
+    'WritesInput': ('refuted', 'writes outside Prove.Modifies'),
+    'WritesInLoop': ('refuted', 'writes outside loop Prove.Modifies'),
     'NegativeLength': ('refuted', '(-1) OverflowException'),
     'TargetAllocation': ('proved', ''),
     # The general interpreter does not yet model nested IList inputs.
@@ -53,6 +56,9 @@ check(project, {
     'TargetAllocation': ('skipped', 'finite checks require a 32-bit or 64-bit target'),
 }, (16,), '--only', 'TargetAllocation')
 check(fsharp, {
+    'InclusiveBounds': ('proved', ''),
+    'WritesInput': ('refuted', 'writes outside Prove.Modifies'),
+    'WritesInLoop': ('refuted', 'writes outside loop Prove.Modifies'),
     'NegativeLength': ('refuted', '(-1) ArgumentException'),
     'UnsignedSum': ('refuted', '(0) OverflowException'),
 })

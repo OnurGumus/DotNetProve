@@ -422,7 +422,7 @@ appointments and the first *m* slots all belong to A, then all *m*
 precede the first B. The verifier checks that A keeps its count while
 that lead applies. Taking one item from each side leaves *m* − 1 A
 appointments ahead of every remaining B. See the
-[opening bloc proof](../leetcode/proof-steps.md#dota2-senate) for a
+[opening bloc proof](../leetcode/dota2-senate.md) for a
 result that depends on this fact.
 
 ### Comparing schedules
@@ -774,7 +774,7 @@ The verifier checks the initial groups, the transition on an arbitrary
 round, and agreement between the predicate and the eligible ranks.
 Other predicates or loop shapes may remain unresolved. A short replay
 can establish a counterexample only. See
-[Total Cost to Hire K Workers](../leetcode/proof-steps.md#total-cost-to-hire-k-workers).
+[Total Cost to Hire K Workers](../leetcode/total-cost-to-hire-k-workers.md).
 
 ## Dictionaries, maps and sets
 

@@ -1,6 +1,6 @@
 # 1732. Find the Highest Altitude
 
-**Proved at 32 and 64 bits** · Prefix sum · [Problem](https://leetcode.com/problems/find-the-highest-altitude/)
+**Proved at 32 and 64 bits** · [Level 1 · One result](learning-path.md#level-1) · Prefix sum · [Problem](https://leetcode.com/problems/find-the-highest-altitude/)
 
 For a ride with changes `[-3, 2]`, the highest altitude is **0**.
 There are two legs and three points. Counting only the arrivals would give −1.
@@ -8,10 +8,12 @@ There are two legs and three points. Counting only the arrivals would give −1.
 [C# solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [C# proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [F# solution](../../examples/algorithms/LargestAltitude/Solution.fs) · [F# proof](../../examples/algorithms/LargestAltitude/Proof.fs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
 
 - **Inputs** — 1–100 gains, each −100…100.
-- **Checked** — The answer is an attained altitude at least as high as every prefix total.
+- **Checked by** `HighestPoint` — The answer is an attained altitude at least as high as every prefix total.
 - **Model** — The initial altitude is zero and the empty prefix is a candidate.
 - **Limit** — The result measures altitude relative to the start. It gives no location.
-- **Mutation** — Omit the starting altitude. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Initialize the peak to 1. A downhill route never reaches that height.
+
+<!-- paired source -->
 
 ## Give the start its own slot
 
@@ -80,4 +82,10 @@ Initialize `highest` to `int.MinValue`. The prover finds a ride where
 the method returns the wrong answer. Try `[-3]` by hand. The only arrival
 is at −3, but the starting point at zero is higher.
 
-[Study plan](study-plan.md)
+For `LargestAltitude([-3])`, the runtime exercise requires `0` from the original and `1` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only LargestAltitude
+```
+
+[Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

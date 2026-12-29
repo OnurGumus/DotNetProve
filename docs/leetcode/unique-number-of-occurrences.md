@@ -1,6 +1,6 @@
 # 1207. Unique Number of Occurrences
 
-**Proved at 32 and 64 bits** · Hash map / set · [Problem](https://leetcode.com/problems/unique-number-of-occurrences/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Hash map / set · [Problem](https://leetcode.com/problems/unique-number-of-occurrences/)
 
 In `[1, 2, 2, 1, 1, 3]`, the counts are 3, 2 and 1. The answer is
 `true`. In `[1, 2]`, both counts are 1, so the answer is `false`.
@@ -9,10 +9,12 @@ Numbers missing from the array do not compete for frequency zero.
 [C# solution](../../examples/algorithms/UniqueOccurrences/Solution.cs) · [C# proof](../../examples/algorithms/UniqueOccurrences/Proof.cs) · [F# solution](../../examples/algorithms/UniqueOccurrences/Solution.fs) · [F# proof](../../examples/algorithms/UniqueOccurrences/Proof.fs) · [Runtime tests](../../examples/algorithms/UniqueOccurrences/Program.cs)
 
 - **Inputs** — 1–1,000 integers in −1,000…1,000.
-- **Checked** — The result is true exactly when distinct values present in the input have different counts.
+- **Checked by** `DistinctFrequencies` — The result is true exactly when distinct values present in the input have different counts.
 - **Model** — The reference compares frequencies of distinct keys in the bounded value range.
 - **Limit** — Zero frequencies of absent values must be ignored.
-- **Mutation** — Shift the frequency table index up by one. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Reject the first value with a given frequency. Even a one-element array fails.
+
+<!-- paired source -->
 
 ## Give each frequency an owner
 
@@ -97,4 +99,10 @@ Change `arr[i] + 1000` to `arr[i] + 1001` in `Profile`. The legal input
 widths report an out-of-range access. In the witness, the little-endian
 bytes `E8 03 00 00` represent 1,000.
 
-[Study plan](study-plan.md)
+For `UniqueOccurrences([4])`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only UniqueOccurrences
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

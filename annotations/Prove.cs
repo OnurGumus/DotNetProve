@@ -592,6 +592,19 @@ static class Prove
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void Modifies<T>(T[] array, int fromInclusive, int toExclusive) { }
 
+    /// <summary>Declare an empty write range, equivalent to Modifies(array, 0, 0).
+    /// Other declared ranges still permit writes. Define CONTRACTS_FULL to keep this call.</summary>
+    [System.Diagnostics.Conditional("CONTRACTS_FULL")]
+    public static void ReadOnly<T>(T[] array) { }
+
+    /// <summary>Check the inclusive length bounds of an integer array.</summary>
+    public static bool LengthBetween(int[] values, int minimum, int maximum) =>
+        minimum <= values.Length && values.Length <= maximum;
+
+    /// <summary>Check inclusive bounds on every element. An empty array satisfies the predicate.</summary>
+    public static bool AllBetween(int[] values, int minimum, int maximum) =>
+        System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, i => minimum <= values[i] && values[i] <= maximum);
+
     /// <summary>Each byte value must occur just as often in the array after the call as before it.</summary>
     /// <remarks>
     /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.

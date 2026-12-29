@@ -1,6 +1,6 @@
 # 724. Find Pivot Index
 
-**Proved at 32 and 64 bits** · Prefix sum · [Problem](https://leetcode.com/problems/find-pivot-index/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Prefix sum · [Problem](https://leetcode.com/problems/find-pivot-index/)
 
 In `[1, -1, 0]`, the final index balances because both sides sum to
 zero. In `[0, 0]`, **both** positions balance. A check that only compares
@@ -9,10 +9,12 @@ the two sums would accept the wrong answer of 1.
 [C# solution](../../examples/algorithms/PivotIndex/Solution.cs) · [C# proof](../../examples/algorithms/PivotIndex/Proof.cs) · [F# solution](../../examples/algorithms/PivotIndex/Solution.fs) · [F# proof](../../examples/algorithms/PivotIndex/Proof.fs) · [Runtime tests](../../examples/algorithms/PivotIndex/Program.cs)
 
 - **Inputs** — 1–10,000 integers in −1,000…1,000.
-- **Checked** — The answer is the first index with equal side sums, or −1 when none exists.
+- **Checked by** `FirstPivot` — The answer is the first index with equal side sums, or −1 when none exists.
 - **Model** — The two sums exclude the pivot. An empty side contributes zero.
 - **Limit** — A later balancing index fails the first-index requirement.
-- **Mutation** — Skip index zero. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Accept unequal sums. The only position in `[1]` has zero on both sides and is missed.
+
+<!-- paired source -->
 
 ## Take the pivot out before comparing
 
@@ -101,4 +103,10 @@ the changed solution on `[0]` and `[0, 0]`. On the one-element input it
 returns −1 even though both empty sides sum to zero. See the
 [counterexample search](prover-gaps.md#finding-a-missed-first-pivot).
 
-[Study plan](study-plan.md)
+For `PivotIndex([1])`, the runtime exercise requires `0` from the original and `-1` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only PivotIndex
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -145,7 +145,7 @@ static class CSharpSource
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
                         or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
-                        or "Prove.Modifies" or "Prove.EnsuresPermutation")) break;
+                        or "Prove.Modifies" or "Prove.ReadOnly" or "Prove.EnsuresPermutation")) break;
                     var statement = call.Parent as ExpressionStatementSyntax;
                     string reason = statement?.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax
                         ? "" : "proof call is not a standalone statement in a block";

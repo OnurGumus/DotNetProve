@@ -1,6 +1,6 @@
 # 2215. Find the Difference of Two Arrays
 
-**Proved at 32 and 64 bits** · Hash map / set · [Problem](https://leetcode.com/problems/find-the-difference-of-two-arrays/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Hash map / set · [Problem](https://leetcode.com/problems/find-the-difference-of-two-arrays/)
 
 For `[1, 2, 3, 3]` and `[1, 1, 2, 2]`, the answer is `[[3], []]`.
 The two copies of 3 earn one entry. The two copies of 1 in the second
@@ -9,10 +9,12 @@ input earn none because 1 also appears in the first.
 [C# solution](../../examples/algorithms/FindDifference/Solution.cs) · [C# proof](../../examples/algorithms/FindDifference/Proof.cs) · [F# solution](../../examples/algorithms/FindDifference/Solution.fs) · [F# proof](../../examples/algorithms/FindDifference/Proof.fs) · [Runtime tests](../../examples/algorithms/FindDifference/Program.cs)
 
 - **Inputs** — Two arrays of 1–1,000 integers each, with values in −1,000…1,000.
-- **Checked** — The two output rows contain exactly the distinct values exclusive to each respective input.
+- **Checked by** `BothDifferences` — The two output rows contain exactly the distinct values exclusive to each respective input.
 - **Model** — An arbitrary value tests membership in both directions. Strict row order excludes duplicates.
 - **Limit** — The implementation promises increasing rows even though the problem allows other orders.
-- **Mutation** — Swap the two output rows. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Add the lookup offset during reconstruction. A stored zero comes back as 2,000.
+
+<!-- paired source -->
 
 ## Turn a value into a slot
 
@@ -94,4 +96,10 @@ changed method. With `[-999]` and `[-1000, -1000]` it returns
 `[[-1000], [-999]]` instead of `[[-999], [-1000]]`.
 Each row is still free of duplicates, but both directions are wrong.
 
-[Study plan](study-plan.md)
+For `FindDifference([0], [1])[0][0]`, the runtime exercise requires `0` from the original and `2000` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only FindDifference
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

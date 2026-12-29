@@ -6,16 +6,20 @@ both implementations and their independent proof files.
 
 **All 75 problems have machine-checked proofs of the stated public behavior in C# and F#.**
 Each walkthrough lists its input assumptions and the limits of the model.
-These four show how different checks establish a public result.
 
-| Problem | Check | What the verifier checks |
-| --- | --- | --- |
-| [394. Decode String](proof-steps.md#decode-string) | Balanced stack fold | Each character updates the right frame, including inside nested repetitions. |
-| [399. Evaluate Division](proof-steps.md#evaluate-division) | Weighted graph induction | Each pass extends exact ratios. Each query rounds once or reports a missing path. |
-| [17. Letter Combinations](proof-steps.md#letter-combinations-of-a-phone-number) | Finite model checking | Each of 4,681 inputs returns the expected spelling at every position. |
-| [216. Combination Sum III](proof-steps.md#combination-sum-iii) | Finite model checking | Each of 480 inputs returns every feasible subset exactly once. |
+## Start here
 
-[Read the verdicts](#read-the-results) · [Check the assumptions](#check-the-assumptions) · [Browse the study plan](study-plan.md)
+Give three extra candies to the first child in `[2, 5]`. Does tying the
+leader count? [Kids With Candies](kids-with-the-greatest-number-of-candies.md)
+turns that question into a proof about every child. Replace `>=` with `>`
+to see the smallest detail that matters.
+
+| Choose a route | Where to start |
+| --- | --- |
+| Learn one proof technique at a time | [Five levels with worked examples](learning-path.md) |
+| Find a problem by topic or number | [All 75 problems and their input scopes](study-plan.md) |
+| Run an example on your machine | [Setup and first command](#run-a-proof) |
+| Understand a verdict | [Assumptions](#check-the-assumptions) and [results](#read-the-results) |
 
 ## Check the assumptions
 
@@ -29,11 +33,11 @@ Each walkthrough puts five details next to the proof files.
 
 | Field | What to check |
 | --- | --- |
-| **Inputs** | Compare the bounds with the linked problem. Look for extra requirements such as [distinct grid rows](proof-steps.md#rotting-oranges). |
-| **Checked** | Read the result comparison. Does it check the public call, a helper, or only one step? |
+| **Inputs** | Compare the bounds with the linked problem. Look for extra requirements such as [distinct grid rows](rotting-oranges.md). |
+| **Checked by** | Read the result comparison. Does it check the public call, a helper, or only one step? |
 | **Model** | Identify the reference calculation and any library behavior the proof relies on. |
-| **Limit** | Look for a change that would invalidate the argument, such as [removing the answer bound](proof-steps.md#unique-paths). |
-| **Mutation** | See which deliberate fault the automated suite targets, which exercise you can try, or where the suite has no case. |
+| **Limit** | Look for a change that would invalidate the argument, such as [removing the answer bound](unique-paths.md). |
+| **Mutation** | Predict which result changes before running the edited solution. |
 
 For House Robber the caller supplies 1–100 amounts between 0 and 400.
 The Boolean selection in `UpperBound` belongs to the proof. It ranges over
@@ -65,45 +69,17 @@ resulting integer counts.
 
 ## Explore the proofs
 
-The table below introduces 27 examples. [Proving a solution in steps](proof-steps.md)
-covers the other 48, including [binary search](proof-steps.md#binary-search),
-[dynamic programming](proof-steps.md#one-dimensional-dynamic-programming)
-and [monotonic stacks](proof-steps.md#monotonic-stacks). Try the [binary search
-tree lookup](proof-steps.md#search-in-a-binary-search-tree) to see how checking
-the returned reference catches a bug that a membership test would miss.
-The [study plan](study-plan.md) lists the verification method for each problem.
+Compare [two fixed windows](windows-and-prefix-sums.md) to see how counting
+vowels differs from summing values. Compare [interval removal](non-overlapping-intervals.md)
+with [balloon arrows](minimum-number-of-arrows-to-burst-balloons.md) to see
+how one endpoint can change a greedy decision.
 
-| Problem | What you learn | Result |
-| --- | --- | --- |
-| [1768. Merge Strings Alternately](merge-strings-alternately.md) | Verify every character in the buffer and the returned string. | Proved |
-| [1071. Greatest Common Divisor of Strings](greatest-common-divisor-of-strings.md) | Prove a block works and no longer one does. | Proved |
-| [1431. Kids With the Greatest Number of Candies](kids-with-the-greatest-number-of-candies.md) | Check a maximum against every child's count, including ties. | Proved |
-| [605. Can Place Flowers](can-place-flowers.md) | Show that no legal planting overtakes a greedy one. | Proved |
-| [345. Reverse Vowels of a String](reverse-vowels-of-a-string.md) | Match vowel occurrences by counting from opposite ends. | Proved |
-| [151. Reverse Words in a String](reverse-words-in-a-string.md) | Calculate each word's destination by counting characters and word starts. | Proved |
-| [238. Product of Array Except Self](product-of-array-except-self.md) | Compare 32-bit multiplication with the exact product. | Proved |
-| [334. Increasing Triplet Subsequence](increasing-triplet-subsequence.md) | Keep a witness when a new minimum appears. | Proved |
-| [443. String Compression](string-compression.md) | Prove in-place writes preserve the unread suffix. | Proved |
-| [283. Move Zeroes](move-zeroes.md) | Track the final position of each nonzero value, including duplicates. | Proved |
-| [392. Is Subsequence](is-subsequence.md) | Compare the earliest match with a table of all reachable prefixes. | Proved |
-| [11. Container With Most Water](container-with-most-water.md) | Prove that each discarded pair is already beaten or tied. | Proved |
-| [1679. Max Number of K-Sum Pairs](max-number-of-k-sum-pairs.md) | Use partner frequencies to prove that every increase in the pair count is optimal. | Proved |
-| [643. Maximum Average Subarray I](maximum-average-subarray-i.md) | Compose Windows, Sum and Max to verify the rounded mean. | Proved |
-| [1456. Maximum Number of Vowels in a Substring of Given Length](maximum-number-of-vowels-in-a-substring-of-given-length.md) | Track which vowel enters and which leaves, even for tied windows. | Proved |
-| [1004. Max Consecutive Ones III](max-consecutive-ones-iii.md) | Preserve a winning interval when the current one exceeds its budget. | Proved |
-| [1493. Longest Subarray of 1's After Deleting One Element](longest-subarray-of-1s-after-deleting-one-element.md) | Restore the deleted position and rule out every longer run. | Proved |
-| [1732. Find the Highest Altitude](find-the-highest-altitude.md) | Include the empty prefix and identify a point that reaches the peak. | Proved |
-| [724. Find Pivot Index](find-pivot-index.md) | Prove that a balanced index is the first one and justify returning −1. | Proved |
-| [2215. Find the Difference of Two Arrays](find-the-difference-of-two-arrays.md) | Infer presence tables and prove uniqueness from increasing output values. | Proved |
-| [1207. Unique Number of Occurrences](unique-number-of-occurrences.md) | Use a pair of values to explain every frequency collision. | Proved |
-| [1657. Determine if Two Strings Are Close](determine-if-two-strings-are-close.md) | Connect the allowed swaps to letter sets and frequency counts. | Proved |
-| [2352. Equal Row and Column Pairs](equal-row-and-column-pairs.md) | Prove a nested count by checking one arbitrary pair and the row boundaries. | Proved |
-| [206. Reverse Linked List](reverse-linked-list.md) | Save the original nodes before changing any links. | Proved |
-| [450. Delete Node in a BST](delete-node-in-a-bst.md) | Describe every acceptable answer when many tree shapes are valid. | Proved |
-| [198. House Robber](house-robber.md) | Compare against every legal choice and reconstruct one winner. | Proved |
-| [208. Implement Trie](implement-trie.md) | Check a data structure across a sequence of calls. | Proved |
+For more involved proofs, [Letter Combinations](letter-combinations-of-a-phone-number.md)
+checks every one of 4,681 inputs. [Decode String](decode-string.md) proves one
+transition over a stack. [Evaluate Division](evaluate-division.md) follows
+paths, then [checks rounding separately](rounding-ratios.md).
 
-[Browse all 75 problems by topic](study-plan.md) · [How these examples improved the prover](prover-gaps.md)
+[Exercises by technique](proof-steps.md) · [How these problems improved the prover](prover-gaps.md)
 
 ## Run a proof
 
@@ -158,19 +134,23 @@ walkthrough for the part of the problem they cover.
 
 ## Check a deliberate fault
 
-After running both collections on the originals, run the
-[mutation checks](../../examples/algorithms/check-steps.py) from the repository root.
+Run the original first, then let the [mutation runner](../../examples/algorithms/check-steps.py)
+change a temporary copy. The original solution and both proof files stay intact.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py
+python3 examples/algorithms/check.py KidsWithCandies
+python3 examples/algorithms/check.py --fsharp KidsWithCandies
+python3 -B examples/algorithms/check-steps.py --only KidsWithCandies
 ```
 
-The script edits temporary copies of the 30 solutions marked **Automated**
-and leaves the specs unchanged. Each listed
-check must refute the edit in both languages at both widths. A skip or
-timeout fails the run. A walkthrough exercise or separate C# regression
-is outside that script. Rejecting one edit establishes sensitivity to that
-fault only.
+Omit `--only KidsWithCandies` to try all 75 edits. Each page says what to expect.
+
+- **52 proof exercises** require the named checks to refute the edit in C# and F# at 32 and 64 bits. A skip, missing width or timeout fails the exercise.
+- **23 runtime exercises** compare a specific answer before and after the edit in both languages. A crash, unchanged answer or different wrong answer fails the exercise.
+
+A runtime example shows one way an implementation can fail. Only the separate
+proof run checks the original claim across the stated domain. See the
+[exercise guide](proof-steps.md) for examples of both kinds of mistake.
 
 ## Read the results
 

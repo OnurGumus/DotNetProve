@@ -1,6 +1,6 @@
 # 1493. Longest Subarray of 1's After Deleting One Element
 
-**Proved at 32 and 64 bits** · Sliding window · [Problem](https://leetcode.com/problems/longest-subarray-of-1s-after-deleting-one-element/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Sliding window · [Problem](https://leetcode.com/problems/longest-subarray-of-1s-after-deleting-one-element/)
 
 For `[1, 1, 0, 1]`, removing the zero joins two runs into a run of three.
 For `[1, 1, 1]`, one of those ones must go. Both cases follow the same
@@ -10,10 +10,12 @@ its length.
 [C# solution](../../examples/algorithms/DeleteOne/Solution.cs) · [C# proof](../../examples/algorithms/DeleteOne/Proof.cs) · [F# solution](../../examples/algorithms/DeleteOne/Solution.fs) · [F# proof](../../examples/algorithms/DeleteOne/Proof.fs) · [Runtime tests](../../examples/algorithms/DeleteOne/Program.cs)
 
 - **Inputs** — A nonempty binary array of at most 100,000 entries.
-- **Checked** — The answer is the longest run of ones obtainable after exactly one deletion.
+- **Checked by** `ExactlyOneDeletion` — The answer is the longest run of ones obtainable after exactly one deletion.
 - **Model** — An interval with at most one zero contributes its length minus one, even for all ones.
 - **Limit** — Allowing zero deletions changes the answer on all-one arrays.
-- **Mutation** — Return the full window length. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Count the full window. This keeps the position that must be deleted.
+
+<!-- paired source -->
 
 ## Why the interval model covers every deletion
 
@@ -96,4 +98,10 @@ Store `right - left + 1` as the score. On `[1, 1, 1]` this gives 3,
 but every deletion leaves only 2. Both widths find a false return from
 the spec. Even a single entry exposes the missing deletion.
 
-[Study plan](study-plan.md)
+The edit must refute `ExactlyOneDeletion` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only DeleteOne
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

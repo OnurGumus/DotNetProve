@@ -163,7 +163,7 @@ The LeetCode examples keep all proof code in separate files.
 
 ## Compare a loop with a reference table
 
-In [Min Cost Climbing Stairs](../leetcode/proof-steps.md#min-cost-climbing-stairs)
+In [Min Cost Climbing Stairs](../leetcode/min-cost-climbing-stairs.md)
 the [solution](../../examples/algorithms/ClimbingCost/Solution.fs) remembers
 two costs. The [spec](../../examples/algorithms/ClimbingCost/Proof.fs)
 describes the cheapest cost of reaching every landing. Only the spec
@@ -283,7 +283,7 @@ The prover checks the size and these alternatives against the actual
 writes. When the size drops, the new size can serve as the witness
 for the first alternative. The same reasoning applies to a string
 copied into a character buffer in
-[Removing Stars](../leetcode/proof-steps.md#removing-stars-from-a-string).
+[Removing Stars](../leetcode/removing-stars-from-a-string.md).
 
 ## Counted loops
 
@@ -317,13 +317,13 @@ integer addition, subtraction and comparisons. It also covers filling an
 loop can also use its own output length and read reflected input indices.
 When a loop starts at one and reads an earlier result, the prover tries
 to preserve slot zero and bound each completed value by its index.
-[Counting Bits](../leetcode/proof-steps.md#counting-bits) uses this bound
+[Counting Bits](../leetcode/counting-bits.md) uses this bound
 to rule out overflow.
 
 For a search such as `while i < flags.Length && flags[i] do`, the prover
 can check that all earlier flags are set. A search may also store a
 stopping value before entering the loop. In
-[Number of Recent Calls](../leetcode/proof-steps.md#number-of-recent-calls)
+[Number of Recent Calls](../leetcode/number-of-recent-calls.md)
 the verifier checks that the new timestamp stops the search and every
 earlier discarded timestamp lies outside the window.
 
@@ -1317,7 +1317,7 @@ proof with a mutable index.
 
 ## Reusing one row in nested loops
 
-[Unique Paths](../leetcode/proof-steps.md#unique-paths) counts routes across
+[Unique Paths](../leetcode/unique-paths.md) counts routes across
 a board. You can move right or down. Every cell gets the sum of its left
 and upper neighbors. The [F# implementation](../../examples/algorithms/UniquePaths/Solution.fs)
 keeps just one row. The [separate spec](../../examples/algorithms/UniquePaths/Proof.fs)
@@ -1349,7 +1349,7 @@ of Unique Paths. The prover tries a scale found in the spec's arithmetic
 and checks the bounds and correspondence. An ambiguous scale can leave
 the check open.
 
-[Edit Distance](../leetcode/proof-steps.md#edit-distance) also needs the
+[Edit Distance](../leetcode/edit-distance.md) also needs the
 cell diagonally above and to the left. The verifier can track one saved
 integer across columns and check that it still holds that old value.
 The solution never receives the reference table.
@@ -1379,7 +1379,7 @@ kept. Each pass must decrease the count and preserve that lower bound.
 The actual exit test and write then have to establish the next row,
 including its length. Unused slots can contain old values.
 
-[Asteroid Collision](../leetcode/proof-steps.md#asteroid-collision)
+[Asteroid Collision](../leetcode/asteroid-collision.md)
 uses the same checks. Its boundary step can also discard the incoming
 item or remove one more entry in a tie.
 
@@ -2198,7 +2198,7 @@ either branch. Compare the result with
 `nums.Count(fun x -> x > limit)` after opening `System.Linq`.
 
 A second loop can use a read-only count inside its invariant. In
-[Kth Largest](../leetcode/proof-steps.md#kth-largest-element-in-an-array),
+[Kth Largest](../leetcode/kth-largest-element-in-an-array.md),
 `Above(nums, low - 1) >= k` says that at least k entries reach the lower
 bound. The upper bound has fewer than k. The prover checks the scan each
 time it uses the invariant. A static helper in the same assembly can
@@ -2246,7 +2246,7 @@ empty array needs neither comparison. To extend each comparison to
 a whole side of the cut, you still need an ordering argument.
 
 A search over *values* can stop with two adjacent candidates. In
-[Kth Largest](../leetcode/proof-steps.md#kth-largest-element-in-an-array)
+[Kth Largest](../leetcode/kth-largest-element-in-an-array.md)
 the tested expression counts how many array entries reach a candidate.
 The count at the lower candidate must reach the requested rank, and
 the count at the upper candidate must fall short. The prover checks the
@@ -2257,7 +2257,7 @@ output index to the spec. The prover can track the boundary or its
 distance from the end once the loop has written that index. It checks
 the store at that iteration and that later stores preserve the result.
 See [the two-array example](../../tests/csharp/Loops.cs) and
-[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+[Successful Pairs](../leetcode/successful-pairs-of-spells-and-potions.md).
 When the search uses a sorted copy, pick another index in the original
 array. Save its [sorted position](../reference/arrays-and-spans.md#tracking-an-occurrence-through-sorting)
 before the call. Compare membership on the appropriate side of the cut
@@ -2277,7 +2277,7 @@ the comparison in a forward helper's loop guard at each skipped position.
 It checks that a positive distance reaches the first match and that a
 zero rules out all later matches. The helper can advance one step or
 jump using previous answers, as in
-[Daily Temperatures](../leetcode/proof-steps.md#daily-temperatures).
+[Daily Temperatures](../leetcode/daily-temperatures.md).
 Every advance must preserve the comparison at the challenger's position
 if it was skipped. Neither index needs to be passed to the solution.
 
@@ -2301,7 +2301,7 @@ candidate agrees with the spec's recurrence. The two totals then tell
 the outer loop which endpoint can move without losing a feasible
 candidate. Both loops must make progress.
 
-[The eating speed example](../leetcode/proof-steps.md#koko-eating-bananas)
+[The eating speed example](../leetcode/koko-eating-bananas.md)
 uses the same reasoning with rounded division. Its spec proves that the
 upper endpoint always meets the deadline, so no fallback case is needed.
 

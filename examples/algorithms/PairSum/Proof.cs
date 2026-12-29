@@ -16,9 +16,9 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool TwinMaximum(int[] values)
     {
-        Prove.Assume(2 <= values.Length && values.Length <= 100000);
-        Prove.Assume(Contract.ForAll(0, values.Length, i => 1 <= values[i] && values[i] <= 100000));
-        Prove.Modifies(values, 0, 0);
+        Prove.Assume(Prove.LengthBetween(values, 2, 100000));
+        Prove.Assume(Prove.AllBetween(values, 1, 100000));
+        Prove.ReadOnly(values);
         int best = new Solution().PairSum(Chain(values)!);
         return Contract.ForAll(0, values.Length / 2, i => (long)values[i] + values[values.Length - 1 - i] <= best) &&
             Contract.Exists(0, values.Length / 2, i => (long)values[i] + values[values.Length - 1 - i] == best);

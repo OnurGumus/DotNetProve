@@ -26,9 +26,9 @@ let private fromIndex (nums: int[]) start =
 /// Leaving a gap of one between the scans omits exactly the chosen factor.
 [<Prove; NoThrow>]
 let EveryProduct (nums: int[]) (k: int) =
-    Prove.Assume(2 <= nums.Length && nums.Length <= 100000)
+    Prove.Assume(Prove.LengthBetween(nums, 2, 100000))
     Prove.Assume(0 <= k && k < nums.Length)
-    Prove.Modifies(nums, 0, 0)
+    Prove.ReadOnly(nums)
     let left = before nums k
     let right = fromIndex nums (k + 1)
     let answer = Solution().ProductExceptSelf(nums)

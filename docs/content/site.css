@@ -9,6 +9,13 @@
 
 /* C# and F# tabs over a pair of examples (content/csharp.js). The marker between the two
    fences only says where a pair is. */
+.lesson-source > summary {
+  cursor: pointer;
+  padding: .5rem 0;
+  font-weight: 600;
+}
+.lesson-source > summary:hover { text-decoration: underline; }
+.lesson-source .lang-tabbar { margin-top: .5rem; }
 .fs-alt { display: none; }
 .lang-tabbar { display: flex; gap: .25rem; margin-top: 1.5rem; }
 .lang-tab {

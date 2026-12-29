@@ -11,8 +11,8 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool ExactlyWhenPresent(int[] nums)
     {
-        Prove.Assume(1 <= nums.Length && nums.Length <= 500000);
-        Prove.Modifies(nums, 0, 0);
+        Prove.Assume(Prove.LengthBetween(nums, 1, 500000));
+        Prove.ReadOnly(nums);
 
         bool expected = Contract.Exists(0, nums.Length, j =>
             Contract.Exists(0, j, i => nums[i] < nums[j]) &&

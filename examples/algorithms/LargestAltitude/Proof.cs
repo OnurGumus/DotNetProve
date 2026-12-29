@@ -19,7 +19,7 @@ static class Proof
     {
         Prove.Assume(1 <= gain.Length && gain.Length <= 100);
         Prove.Assume(Contract.ForAll(0, gain.Length, i => -100 <= gain[i] && gain[i] <= 100));
-        Prove.Modifies(gain, 0, 0);
+        Prove.ReadOnly(gain);
 
         int expected = Heights(gain).Max();
         return new Solution().LargestAltitude(gain) == expected;
