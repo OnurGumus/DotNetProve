@@ -8046,7 +8046,7 @@ sealed partial class Proof
                 guarantees?.Add(new(method, from, ins[k].Start, ins[k].End));
                 // Discover result references statically. A short-circuit
                 // branch can hide every read on one alias arrangement.
-                if (method == _self && _resultSite == null)
+                if (method == _execution?.Method && _resultSite == null)
                 {
                     _firstEnsures ??= ins[k].Start;
                     for (int j = k - 1; j >= 0 && ins[j].Start >= from; j--)
