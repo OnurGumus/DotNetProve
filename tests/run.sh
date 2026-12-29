@@ -113,6 +113,9 @@ for name in self conversions framework-values span-escape array-limits no-escape
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
+    if [ "$name" = diagnostics ]; then
+        python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
+    fi
     if [ "$mode" = "--update" ]; then
         cp "$out.txt" "$dir.expected"
         echo "updated ${dir#"$root"/}.expected"
@@ -121,9 +124,6 @@ for name in self conversions framework-values span-escape array-limits no-escape
     else
         echo "FAIL $name"
         status=1
-    fi
-    if [ "$name" = diagnostics ]; then
-        python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
     fi
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
