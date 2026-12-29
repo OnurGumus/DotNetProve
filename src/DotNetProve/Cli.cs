@@ -289,7 +289,7 @@ static class Cli
         if (only != null && string.IsNullOrWhiteSpace(only)) return Fail("--only needs a nonblank method name");
         if (suggest && (infer || replay)) return Fail("--suggest cannot be combined with --infer or --replay");
         if (z3 is null)
-            return Fail((s_report == "msbuild" ? "prove: error PROVE002: " : "") + "z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
+            return Fail("z3 not found: pip install z3-solver, brew install z3 or apt install z3; or pass --z3 / set Z3"
                 + (s_bundledProblem is null ? "" : $" ({s_bundledProblem})"));
         var widths = new List<int>();
         foreach (string w in widthText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -552,9 +552,13 @@ static class Cli
         return null;
     }
 
+    // Parse failures can precede --report or be caused by --report
+    // itself. Keep one recognizable code on stderr in every mode.
+    public static void Error(string message) => Console.Error.WriteLine("prove: error PROVE002: " + message);
+
     static Options? Fail(string message)
     {
-        Console.Error.WriteLine(message);
+        Error(message);
         return null;
     }
 }

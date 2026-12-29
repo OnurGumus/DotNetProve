@@ -1,5 +1,5 @@
 // Specs that fail in each way the report places at a source line, for
-// --report msbuild: an invariant (at its line, and before a call at the
+// --report msbuild: an invariant (at the return, and before a call at the
 // call), an Ensures, a Requires at a call site, a
 // return, a skip.
 

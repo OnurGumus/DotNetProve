@@ -239,24 +239,29 @@ Exit codes for a discovery run:
 Source locations come from the portable PDB beside the assembly or embedded in it.
 
 ```text
-Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
+Failures.cs(23,5): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) ...
 Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half ...
 ```
 
-The location depends on what failed:
+For a mapped document such as `/_/src/A.cs`, the prover looks above the
+assembly and working directory for a local source file whose checksum
+matches the PDB. If it finds none, the diagnostic keeps the recorded path.
 
 | Problem | Where the error points |
 | --- | --- |
-| Broken invariant or `Ensures` | Its own line |
+| Broken invariant at method exit | The return in the method that broke it, often the closing brace |
+| Broken invariant before a call | The call |
+| Broken `Ensures` | Its own line |
 | Broken `Requires` | The call |
-| A spec that returns false or is skipped | The method |
+| A spec that returns false | The failing return |
+| A skipped spec | The method |
 
 All codes:
 
 | Code | Severity | Meaning |
 | --- | --- | --- |
 | `PROVE001` | Error | A check failed or was skipped. The message says which one and why. |
-| `PROVE002` | Error | Z3 is missing or can't be started. |
+| `PROVE002` | Error | Invalid proof command, unreadable assembly or solver startup failure. |
 | `PROVE003` | Error | The prover found nothing to check. Check that `CONTRACTS_FULL` is defined. |
 | `PROVE004` | Error | Contradictory preconditions rule out every input. |
 | `PROVE005` | Warning | Earlier conditions already imply this one. |

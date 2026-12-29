@@ -114,6 +114,9 @@ for name in self conversions runtime-operations framework-values span-escape arr
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
+    if [ "$name" = diagnostics ]; then
+        python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
+    fi
     if [ "$mode" = "--update" ]; then
         cp "$out.txt" "$dir.expected"
         echo "updated ${dir#"$root"/}.expected"
@@ -347,14 +350,14 @@ PYTHON
         echo "ok   mapped all four InputGrowthLimit clauses without caller proofs at both widths"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
-        if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then
+        if [ "$code" -ne 2 ] || ! grep -Eq '^prove: error PROVE002: Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then
             cat "$work/invalid.txt"
             exit 1
         fi
         echo "ok   invalid IL identifies the constructor overload"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.slot.dll" --no-neighbours > "$work/slot.txt" 2>&1 || code=$?
-        if [ "$code" -ne 2 ] || ! grep -Eq '^Invalid IL: .*DecoderChecks/Sample::\.ctor\(Int32\)Void: invalid argument 2 at IL_0000' "$work/slot.txt"; then
+        if [ "$code" -ne 2 ] || ! grep -Eq '^prove: error PROVE002: Invalid IL: .*DecoderChecks/Sample::\.ctor\(Int32\)Void: invalid argument 2 at IL_0000' "$work/slot.txt"; then
             cat "$work/slot.txt"
             exit 1
         fi
@@ -367,7 +370,7 @@ PYTHON
             esac
             code=0
             dotnet "$work/tool/DotNetProve.dll" "$work/invalid.$test.dll" --no-neighbours > "$work/slot.txt" 2>&1 || code=$?
-            if [ "$code" -ne 2 ] || ! grep -Eq "^Invalid IL: .*SlotCases::$expected" "$work/slot.txt"; then
+            if [ "$code" -ne 2 ] || ! grep -Eq "^prove: error PROVE002: Invalid IL: .*SlotCases::$expected" "$work/slot.txt"; then
                 cat "$work/slot.txt"
                 exit 1
             fi

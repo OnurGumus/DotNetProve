@@ -1,7 +1,7 @@
 FAIL Add (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Add when n = 2144337920 (0x7FD00000), this = { Count = 3759104 }
-tests/diagnostics/Failures.cs(16,9): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Add when n = 2144337920 (0x7FD00000), this = { Count = 3759104 }
+tests/diagnostics/Failures.cs(23,5): error PROVE001: Add (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Add when n = 2144337920 (0x7FD00000), this = { Count = 3759104 }
 FAIL Sub (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Sub when n = 131074 (0x20002), this = { Count = 131070 }
-tests/diagnostics/Failures.cs(16,9): error PROVE001: Sub (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Sub when n = 131074 (0x20002), this = { Count = 131070 }
+tests/diagnostics/Failures.cs(29,5): error PROVE001: Sub (nint 64): breaks the invariant of Counter (IL_000c) at Counter::Sub when n = 131074 (0x20002), this = { Count = 131070 }
 FAIL Restart (nint 64): breaks the invariant of Counter before calling Counter::Add (IL_000c) at Counter::Restart IL_0012 when n = 1073741824 (0x40000000), this = { Count = 0 }
 tests/diagnostics/Failures.cs(37,9): error PROVE001: Restart (nint 64): breaks the invariant of Counter before calling Counter::Add (IL_000c) at Counter::Restart IL_0012 when n = 1073741824 (0x40000000), this = { Count = 0 }
 ok   .ctor (nint 64): proved
@@ -12,7 +12,7 @@ FAIL CallsBadly (nint 64): breaks the Requires of D::Half at D::CallsBadly IL_00
 tests/diagnostics/Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): breaks the Requires of D::Half at D::CallsBadly IL_0003 when x = 0 (0x0)
 tests/diagnostics/Failures.cs(51,38): error PROVE001: CallsBadly (nint 64): returns false at D::CallsBadly when x = 1 (0x1)
 FAIL Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
-tests/diagnostics/Failures.cs(56,9): error PROVE001: Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
+tests/diagnostics/Failures.cs(57,9): error PROVE001: Wrong (nint 64): returns false at D::Wrong when a = 2147483647 (0x7FFFFFFF)
 FAIL Reflexive (nint 64): returns false at D::Reflexive when d = NaN
 tests/diagnostics/Failures.cs(61,40): error PROVE001: Reflexive (nint 64): returns false at D::Reflexive when d = NaN
 FAIL Skipped (nint 64): skipped: a call to System.Decimal::GetBits(System.Decimal)Int32[]

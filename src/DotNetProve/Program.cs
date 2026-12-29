@@ -219,12 +219,12 @@ try
 }
 catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine("Invalid shim configuration: " + e.Message);
+    Cli.Error("Invalid shim configuration: " + e.Message);
     return 2;
 }
 catch (BadImageFormatException e)
 {
-    Console.Error.WriteLine("Invalid IL: " + e.Message);
+    Cli.Error("Invalid IL: " + e.Message);
     return 2;
 }
 string assumptions = shims.Length == 0 ? "" : " (assuming " + string.Join(", ",
@@ -250,7 +250,7 @@ var probe = new Proof(world, 64);
 try { probe.BindInterfaces(); probe.BindReceiverContracts(); }
 catch (Exception e) when (e is Unsupported or BadImageFormatException)
 {
-    Console.Error.WriteLine("Cannot bind interface contracts: " + e.Message);
+    Cli.Error("Cannot bind interface contracts: " + e.Message);
     return 2;
 }
 if (options.Mutate || options.MutateContracts)
@@ -611,7 +611,7 @@ int SolverFailed(System.ComponentModel.Win32Exception e)
     progress?.Locked(() => reporting = !stopped);
     if (stopped) return 1;
     string error = $"{z3} can't be run: {e.Message}";
-    Console.Error.WriteLine((options.Msbuild ? "prove: error PROVE002: " : "") + error);
+    Cli.Error(error);
     if (options.Json) EndJson(new { expectationsMet = false, partial = true, error });
     return 2;
 }
@@ -1133,7 +1133,7 @@ sealed partial class Module
         catch (BadImageFormatException) { return null; }
         if (best is not { } b)
             return null;
-        return new(_pdb.GetString(_pdb.GetDocument(b.Document).Name), b.StartLine, b.StartColumn, b.EndLine, b.EndColumn);
+        return new(SourcePath(_pdb, b.Document), b.StartLine, b.StartColumn, b.EndLine, b.EndColumn);
     }
 
     public string TypeName(EntityHandle h) => h.Kind switch
@@ -2698,6 +2698,7 @@ sealed class Pass
 sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem, ProofPath? Trace = null)
 {
     public ZeroFrame? Zero { get; init; }
+    public int ReturnPc { get; init; } = -1;
     public Val RequireValue() => Value ?? throw new Unsupported("missing return value");
 }
 
@@ -3436,11 +3437,11 @@ sealed partial class Proof
         void CheckReceiver(Return exit, bool exceptional)
         {
             if (captured != null && receiver != null)
-                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, exit.Path, exit.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where);
+                RunInvariant(InvariantOf(captured) ?? throw new Unsupported("missing closure invariant"), receiver, exit.Path, exit.Mem, $"breaks the invariant of captured {TypeShort(captured)}", where, self, exit.ReturnPc);
             // A failed constructor has no finished receiver to hand back.
             if (ownInvariant != null && !(exceptional && IsCtor(self)))
                 RunInvariant(ownInvariant, args[0], _s.And(exit.Path, heldOnEntry), exit.Mem,
-                    $"breaks the invariant of {TypeShort(owner)}", where, receiverType: owner);
+                    $"breaks the invariant of {TypeShort(owner)}", where, self, exit.ReturnPc, receiverType: owner);
         }
         foreach (var exit in _exceptionalExits)
             CheckReceiver(exit, exceptional: true);
@@ -3453,7 +3454,7 @@ sealed partial class Proof
             {
                 var value = ret.RequireValue();
                 if (taskSpec) value = value.Awaited ?? throw new Unsupported("missing Boolean task result");
-                _obligations.Add(new(ret.Path, _s.NonZero(value), "returns false", where, self, -1, Trace: ret.Trace));
+                _obligations.Add(new(ret.Path, _s.NonZero(value), "returns false", where, self, ret.ReturnPc, Trace: ret.Trace));
             }
             if (_initializing >= 0)
                 CheckInitialized(self, _initializing, ret, where);
@@ -11834,7 +11835,7 @@ sealed partial class Proof
                     throw new Unsupported("returning a ref into its own local or argument");
                 if (st.Trace != null && result != null)
                     Record(st, new(pc, "Return", result, Type: _returnType));
-                rets.Add(new(st.Path, result, st.Mem, st.Trace) { Zero = st.Zero });
+                rets.Add(new(st.Path, result, st.Mem, st.Trace) { Zero = st.Zero, ReturnPc = pc });
                 return;
             }
             case ILOpCode.Rethrow:

@@ -202,9 +202,31 @@ sealed partial class Module
         }
     }
 
+    readonly Dictionary<DocumentHandle, string> _sourcePaths = new();
+    string SourcePath(MetadataReader pdb, DocumentHandle handle)
+    {
+        lock (_metadataLock)
+        {
+            if (_sourcePaths.TryGetValue(handle, out var cached)) return cached;
+            var document = pdb.GetDocument(handle);
+            string name = pdb.GetString(document.Name);
+            // Even if the recorded path exists it may name a stale copy.
+            // Use the same checksum check as clause recovery.
+            if (FindSource(document, pdb) is { } source) name = source.Path;
+            return _sourcePaths[handle] = name;
+        }
+    }
+
+    string[]? ReadSource(Document document, MetadataReader pdb)
+    {
+        if (FindSource(document, pdb) is not { } source) return null;
+        using var reader = new StreamReader(new MemoryStream(source.Bytes));
+        return FSharpText.Lines(reader.ReadToEnd());
+    }
+
     // Accept only the exact file that was compiled. A deterministic build
     // records /_/src/A.fs, so look for its tail above the assembly as well.
-    string[]? ReadSource(Document document, MetadataReader pdb)
+    (string Path, byte[] Bytes)? FindSource(Document document, MetadataReader pdb)
     {
         var expected = pdb.GetBlobBytes(document.Hash);
         if (expected.Length is not (20 or 32)) return null;
@@ -224,8 +246,7 @@ sealed partial class Module
                 if (!File.Exists(path)) continue;
                 var bytes = File.ReadAllBytes(path);
                 if (!(expected.Length == 32 ? SHA256.HashData(bytes) : SHA1.HashData(bytes)).AsSpan().SequenceEqual(expected)) continue;
-                using var reader = new StreamReader(new MemoryStream(bytes));
-                return FSharpText.Lines(reader.ReadToEnd());
+                return (path, bytes);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return null;
