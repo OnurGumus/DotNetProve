@@ -449,10 +449,13 @@ sealed class ProofServer(string root)
                     report = JsonSerializer.SerializeToElement(annotated);
                 }
                 else report = JsonSerializer.Deserialize<JsonElement>(result.Output);
-                if (targetsOnly)
+                // An interrupted proof can return its checks without a coverage
+                // summary. Preserve that report, including unfinished work.
+                if (targetsOnly && report.TryGetProperty("lineCoverage", out var coverage))
                 {
-                    var coverage = report.GetProperty("lineCoverage");
-                    var mutations = coverage.GetProperty("mutationAnalysis");
+                    bool proofPartial = report.TryGetProperty("partial", out var incomplete) && incomplete.GetBoolean();
+                    bool hasMutations = coverage.TryGetProperty("mutationAnalysis", out var mutations)
+                        && mutations.ValueKind == JsonValueKind.Object;
                     // Branch evidence indexes the original checks array. Keep the
                     // referenced successes and rebase indices after filtering.
                     var targets = coverage.GetProperty("targets").Deserialize<ProofTarget[]>()!;
@@ -478,8 +481,8 @@ sealed class ProofServer(string root)
                         expectationsMet = report.GetProperty("expectationsMet"), error = report.GetProperty("error"),
                         buildWarnings = report.TryGetProperty("buildWarnings", out var warnings) ? warnings : (JsonElement?)null,
                         available = coverage.GetProperty("available"), targets, checks,
-                        mutationErrors = withMutations ? mutations.GetProperty("errors") : (JsonElement?)null,
-                        partial = withMutations && mutations.GetProperty("partial").GetBoolean()
+                        mutationErrors = hasMutations ? mutations.GetProperty("errors") : (JsonElement?)null,
+                        partial = proofPartial || withMutations && (!hasMutations || mutations.GetProperty("partial").GetBoolean())
                     });
                 }
                 var content = new List<ContentBlock> { new TextContentBlock { Text = report.GetRawText() } };

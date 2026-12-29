@@ -332,7 +332,8 @@ Each `uncoveredBranches[].checks` entry indexes this response's `checks`
 array from zero. It includes successful checks that supplied evidence for
 just one of the requested widths, along with all non-proved checks.
 Check `available`, `partial`, `checks`, `buildWarnings` and `mutationErrors`
-before interpreting an empty list. A timeout may return only the ordinary
+before interpreting an empty list. If proof or requested mutation analysis
+is incomplete, `partial` is true. A timeout may return only the ordinary
 partial proof report. The tool makes no source edits.
 
 For the full report use `prove_project` with `lineCoverage: true` or

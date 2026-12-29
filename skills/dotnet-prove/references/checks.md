@@ -51,6 +51,10 @@ with `summary.methods[].guarantees`. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits
 when the user asks about spec strength.
 
+For `suggest_proof_targets`, treat `partial: true` as incomplete even if
+some targets are present. A deadline can leave only the finished proof
+checks, without a ranking. Never interpret a missing ranking as full coverage.
+
 For CI, use the requested limits. MCP accepts `minLineCoverage`,
 `minBranchCoverage` and `maxCrap`. A missing denominator leaves the measurement
 open. Inspect `summary.violations` even when all proof checks passed.

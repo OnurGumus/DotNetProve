@@ -153,6 +153,11 @@ static class Cycle {
         assert not {"First", "Last"} & complete.keys(), report
         assert any("Cycle::First" in c["signature"] for c in report["pendingDependencies"]), report
         assert any("Cycle::Last" in c["signature"] for c in report["running"]), report
+        # A target request timing out during proof has no complete ranking,
+        # even when the optional mutation phase is disabled.
+        report = call("suggest_proof_targets", project="cases/coverage/Coverage.csproj", budgetMs=20000)
+        assert report["partial"] and report["timedOut"] and not report["expectationsMet"], report
+        assert report["running"] and "targets" not in report, report
         return
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
     expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts", "suggest_proof_targets"}
@@ -253,6 +258,8 @@ static class Temp {
     assert "minBranchCoverage" in call("prove_project", project=project, minBranchCoverage=101, fail=True)
     combined = call("prove_project", project=project, withMutations=True)
     assert combined["lineCoverage"]["mutationAnalysis"]["mutations"], combined
+    ranked = call("suggest_proof_targets", project=project, withMutations=True)
+    assert not ranked["partial"] and ranked["targets"] and ranked["mutationErrors"] == combined["lineCoverage"]["mutationAnalysis"]["errors"], ranked
     assert any(m["mutations"] for m in combined["lineCoverage"]["summary"]["methods"]), combined
     limits = "cases/limits/Limits.csproj"
     small = call("prove_project", project=limits, method="Third", objectLimit=1)
@@ -1073,6 +1080,7 @@ public static class Checks {
         slow = scratch / "delay-solver"
         slow.write_text("""#!/bin/sh
 if grep -q slowInput "$1"; then exec sleep 60; fi
+if grep -q '"assembly":"Coverage"' "$DOTNETPROVE_MCP_PROGRESS"; then exec sleep 60; fi
 if [ "$(grep -c 'Cycle::Last(.*"check":null,"pending":false' "$DOTNETPROVE_MCP_PROGRESS")" -ge 2 ]; then
     exec sleep 60
 fi
