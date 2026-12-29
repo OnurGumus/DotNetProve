@@ -626,6 +626,13 @@ success alone leaves the policy unverified.
 
 ### Temporary and saved specs
 
+Both proof tools look for `dotnet-prove.json` starting at the original
+project directory, including when a temporary build runs elsewhere. The
+search stops at the Git root or MCP server root. A policy file must not be
+a symbolic link. With `requireTrusted: true`, check `expectationMet` and
+`assumptions[].accepted` for each required method and width. Approved
+proofs that rely on an assumption still report `conditional`.
+
 #### `prove_temporary`
 
 `prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, requireTrusted?)`

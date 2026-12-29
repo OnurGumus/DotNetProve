@@ -304,6 +304,9 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
 - A method with `Pure`, `Deterministic`, `Requires` or `Ensures` can call a helper
   that carries the marker itself. Its proof and the proofs of callers that
   rely on its contract are conditional on that helper.
+- A caller checking only `NoThrow` can rely on an
+  [approved opaque model](../topics/assumptions.md#approve-external-contracts).
+  A `NoAlloc` check also needs explicit approval of `NoAlloc`.
 - The prover rejects `[MustThrow]` on an opaque helper because the model assumes
   normal return.
 

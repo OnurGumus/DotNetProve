@@ -463,6 +463,11 @@ that requires a proof, run without `--suggest` and look in the
 Add `--require-unconditional` to fail the run on a
 [`conditional` proof](topics/assumptions.md).
 
+If CI permits [approved dependencies](topics/assumptions.md#approve-external-contracts),
+use `--require-trusted` instead. For a conditional result, verify the
+signature and width, check `expectationMet` and review each
+`assumptions[].accepted` flag. Approval leaves the JSON status unchanged.
+
 You can also select a spec with the environment variable `PROVE_ONLY`, which
 requires a nonblank name when used. The command-line `--only` name overrides it.
 See the [worked examples](self-verification.md#when-can-a-run-with-no-checks-succeed).

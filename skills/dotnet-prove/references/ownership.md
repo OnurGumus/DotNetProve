@@ -19,10 +19,18 @@ the unchecked bodies for those writes. Investigate `PROVE012`. Value
 contracts grant no ownership permissions.
 
 For explicit approval, pair `[Trusted]` with the assumption on the caller.
-To share it across callers, choose an exact `[assembly: TrustBorrowedReceiver(...)]`,
-a `TrustBorrowedGetters` rule, or a reviewed `dotnet-prove.json` policy.
-A type-wide receiver rule can include setters. Confirm each new implementation
-respects the borrow. Approval leaves the proof conditional in JSON.
+For several callers, choose the narrowest reviewed scope.
+
+| Scope | C# assembly attribute |
+| --- | --- |
+| Just the string indexer | `[assembly: TrustBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]` |
+| Declared getters including indexers | `[assembly: TrustBorrowedGetters(typeof(IConfiguration))]` |
+| All supported instance members, including setters | `[assembly: TrustBorrowedReceiver(typeof(IReader))]` |
+
+In F# use `[<assembly: TrustBorrowedGetters(typeof<IConfiguration>)>]` followed
+by `do ()`. For multiple projects, see [shared JSON policies](checks.md#approve-external-contracts).
+Inspect each new implementation for writes. A getter rule says nothing about
+which keys exist or whether two calls return the same value.
 
 ## Transfers and fields
 

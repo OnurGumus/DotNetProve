@@ -8,6 +8,9 @@ In a spec, that is how you say which inputs the claim is about. In a helper, the
 same call can hide an input that breaks the claim. This page shows how to spot
 that in a report, and how to fix it.
 
+For external APIs, see how to [approve a reviewed contract](#approve-external-contracts)
+for one caller, an assembly or several projects.
+
 ## See a hidden assumption
 
 ```csharp
@@ -158,6 +161,24 @@ static class Settings
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Requires Microsoft.Extensions.Configuration from Microsoft.AspNetCore.App"
+module Settings
+
+open System.Runtime.CompilerServices
+open Microsoft.Extensions.Configuration
+
+[<assembly: TrustBorrowedReceiver(typeof<IConfiguration>, "get_Item", typeof<string>)>]
+do ()
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readHost ([<Borrowed>] config: IConfiguration) = config["Api:Host"]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readRetries ([<Borrowed>] config: IConfiguration) = config["Api:Retries"]
+```
+
 The rule applies to both callers. It says the getter respects the borrow.
 It gives no guarantee that the key exists or that two calls return the same
 value. A setter is a separate method named `set_Item`.
@@ -189,7 +210,8 @@ and [F#](../../tests/trust-policy/FSharp/Specs.fs) tests.
 its `[AssumeContract]` witness, or an `[OpaqueDeterministic]` declaration
 on a helper or spec. It leaves unrelated assumptions, including a helper's
 `Contract.Assume`, open. Callers must still satisfy every `Requires`.
-Approvals on referenced assemblies do not grant trust to the project under test.
+A standalone `[Trusted]` grants no permissions. Approvals on referenced
+assemblies do not grant trust to the project under test.
 
 ### Share a policy across projects
 
@@ -210,10 +232,12 @@ rule covers all supported getters declared by `IConfiguration`.
 
 The CLI searches upward from the input assembly directory. VS Code starts
 at the project directory. Both use the nearest policy and stop at the Git
-root. The MCP server also stops at its server root. If you build outside
-the project tree, pass `--trust-file path` to the CLI to select the project
-policy explicitly. Use `--trust-file none` to use only source declarations.
-Source and file approvals combine.
+root. For both saved and temporary proofs, MCP starts at the original
+project and stops at the Git root or server root, whichever comes first.
+
+If you build outside the project tree, pass `--trust-file path` to the CLI
+to select the project policy explicitly. Source and file approvals combine.
+Use `--trust-file none` to use only source declarations.
 
 Use a fully qualified type name, with `/` for nested types. An optional
 `assembly` field selects the expected assembly by simple name. A missing
