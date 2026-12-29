@@ -1098,7 +1098,7 @@ if [ "$mode" != "--self" ]; then
         for pair in quantified:Some readOrder:Ok accepted:Error absent:Some present:None; do
             grep -Fq "WARN PROVE013: ${pair%:*} (nint $width): never returns ${pair#*:}:" "$work/cases.txt"
         done
-        for name in longPartial readList readStrings correctOrder sometimes aliasChoice guardedAlias; do
+        for name in longPartial readList readStrings readXmlField correctOrder sometimes aliasChoice guardedAlias; do
             grep -Fq "ok   $name (nint $width): proved" "$work/cases.txt"
         done
     done

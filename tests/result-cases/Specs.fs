@@ -124,3 +124,23 @@ let quantified (n: int) : int option =
     Contract.Requires((n = 1))
     Contract.Ensures(Contract.ForAll(0, n, fun i -> i < n && Option.isNone (Contract.Result<int option>())))
     None
+
+// Both cases depend on a quantified check of UTF-16 code units.
+let private isAllowed (text: string) i =
+    let pairAt first =
+        first >= 0 && first + 1 < text.Length && System.Xml.XmlConvert.IsXmlSurrogatePair(text[first + 1], text[first])
+    System.Xml.XmlConvert.IsXmlChar(text[i]) || pairAt i || pairAt (i - 1)
+
+let isKeptOrOne (text: string) (result: Result<string, Problem list>) =
+    match result with
+    | Ok kept -> kept = text
+    | Error [ _ ] -> true
+    | Error _ -> false
+
+let readXmlField (field: string) (text: string) : Result<string, Problem list> =
+    Contract.Requires(not (isNull field) && not (isNull text) && field.Length <= 100)
+    Contract.Ensures(isKeptOrOne text (Contract.Result<Result<string, Problem list>>()))
+    if seq { 0 .. text.Length - 1 } |> Seq.forall (isAllowed text) then
+        Ok text
+    else
+        Error [ { Field = field; Text = $"{field} is not allowed" } ]

@@ -344,6 +344,47 @@ check_retry coverage 12 1000 11000
 check_retry coverage 2147483647 1000 2147482647
 echo "ok   quantified retry cutoffs, unlimited time and remaining milliseconds"
 
+# In readXmlField, #0 is entry and #1/#2 are optional return cases.
+# Leave the first pass inconclusive so only entry needs a long retry.
+# Record the trace without ever exhausting real memory.
+cat > "$work/solver/returns" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if [ "$1" = -in ]; then exit 1; fi
+if ! grep -q '^; budget ' "$1"; then exec "$REAL_Z3" "$@"; fi
+awk -v destination="$LOG" '
+    /^\(set-option :timeout / { ms = $3 + 0 }
+    /^\(echo "#/ {
+        id = substr($2, 2, length($2) - 3)
+        print id, ms >> destination
+        print id
+        print (id == "#0" && (ms == 0 || ms > 1000) ? "sat" : "unknown")
+    }
+' "$1"
+SH
+chmod +x "$work/solver/returns"
+for seconds in 12 0; do
+    : > "$LOG"
+    dotnet "$tool" "$work/result-cases/Specs.dll" --only readXmlField --widths 64 \
+        --timeout "$seconds" --z3 "$work/solver/returns" > "$work/returns.out"
+    grep -q '^ok   readXmlField .*proved' "$work/returns.out"
+    if grep -q PROVE013 "$work/returns.out"; then cat "$work/returns.out"; exit 1; fi
+    entry=1000
+    if [ "$seconds" = 0 ]; then entry=0; fi
+    printf '%s\n' '#0 150' '#1 150' '#2 150' "#0 $entry" '#1 1000' '#2 1000' > "$work/returns.expected"
+    if [ "$seconds" = 12 ]; then echo '#0 10850' >> "$work/returns.expected"; fi
+    diff -u "$work/returns.expected" "$LOG"
+done
+# In quantified, entry and the None case share a predicate. Entry must
+# still get the retry, even though a return case alone would not.
+: > "$LOG"
+dotnet "$tool" "$work/result-cases/Specs.dll" --only quantified --widths 64 \
+    --timeout 12 --z3 "$work/solver/returns" > "$work/returns.out"
+grep -q '^ok   quantified .*proved' "$work/returns.out"
+printf '%s\n' '#0 1000' '#0 11000' > "$work/returns.expected"
+diff -u "$work/returns.expected" "$LOG"
+echo "ok   unknown return cases leave the proof intact without a long retry"
+
 # A prefix table needs a witness for the recurrence. Make the sample
 # inconclusive for #1 and check that the unrestricted query still runs.
 check_prefix_budget() {
