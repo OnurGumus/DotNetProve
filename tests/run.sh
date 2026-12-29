@@ -122,6 +122,9 @@ for name in self conversions framework-values span-escape array-limits no-escape
         echo "FAIL $name"
         status=1
     fi
+    if [ "$name" = diagnostics ]; then
+        python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
+    fi
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?
