@@ -136,6 +136,16 @@ for width in (32, 64):
 PY
 echo "ok   solver memory limits and exhausted processes"
 
+# Comparing queue schedules used to exhaust even a 499 MB solver.
+dotnet "$tool" "$work/csharp/Specs.dll" --only SamePendingCount --widths 32,64 --solver-memory 256 > "$work/schedules.txt" || {
+    cat "$work/schedules.txt"
+    exit 1
+}
+for width in 32 64; do
+    grep -Fq "ok   SamePendingCount (nint $width): proved" "$work/schedules.txt"
+done
+echo "ok   queue schedule comparison within 256 MB per solver"
+
 # Only the original record coverage query can establish an unmodelled
 # record. A weakened retry can rule out the missing case, never confirm it.
 cat > "$work/solver/record" <<'SH'

@@ -228,10 +228,10 @@ sealed partial class Proof
                     script.Append($"(set-option :timeout {limit})\n");
                     current = limit;
                 }
-                // Expanding the Unicode category table can exhaust memory
-                // before even the short timeout fires. Bound the solver's
-                // work only for optional warnings, including sampled queries.
-                bool limitWork = quantified && (_hasCategoryTable || _hasScalarTable) && ReturnOnly(i);
+                // Quantified scans (including XML character checks without
+                // a category table) can exhaust memory before the timeout.
+                // Limit only optional warnings, never a shared entry probe.
+                bool limitWork = quantified && ReturnOnly(i);
                 script.Append($"(push)\n(assert {batch[i].Key})\n");
                 if (confirmText) script.Append(textGuards.GetValueOrDefault(i));
                 script.Append($"(echo \"#{i}\")\n");

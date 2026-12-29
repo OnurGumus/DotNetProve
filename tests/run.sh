@@ -1126,7 +1126,7 @@ if [ "$mode" != "--self" ]; then
     done
     echo "ok   optional and required quantified callee promises at both widths"
     dotnet build "$root/tests/result-cases" -c Release -o "$work/result-cases" -v quiet
-    dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 > "$work/cases.txt" || {
+    dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 --solver-memory 256 > "$work/cases.txt" || {
         cat "$work/cases.txt"
         exit 1
     }

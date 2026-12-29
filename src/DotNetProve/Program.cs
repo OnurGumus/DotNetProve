@@ -15161,7 +15161,12 @@ sealed partial class Proof
                     else if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
+            // Comparing two queue schedules gives both sets of reads to
+            // every obligation. Keep them as functions instead of expanding
+            // the equality constraints for every pair of symbolic indices.
+            if (tactic == Smt.CheckInstances && _orderedSchedules > 1)
+                tactic = ProductQuery.Check;
+            else if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
                 _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");
