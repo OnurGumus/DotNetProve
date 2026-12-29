@@ -51,3 +51,30 @@ let noDigits (text: string) =
     let cleaned = Regex.Replace(text, "[0-9]", "")
     let success, _ = DateTimeOffset.TryParseExact(cleaned, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None)
     not success
+
+// Every input becomes 02:05:06 UTC. Check each component independently
+// so a second read agreeing with an invented parse cannot mask the error.
+let fixedTime (text: string) =
+    Prove.Assume(not (isNull text))
+    let stamp = Regex.Replace(text, @"\A[\s\S]*\z", "2001-02-03T04:05:06+02:00")
+    DateTimeOffset.TryParseExact(stamp, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None)
+
+[<ProveFails("skipped: framework text result inconclusive")>]
+let fixedInstant text =
+    let ok, time = fixedTime text
+    not ok || time.UtcTicks = 631167627060000000L
+
+[<ProveFails("skipped: framework text result inconclusive")>]
+let fixedOffset text =
+    let ok, time = fixedTime text
+    not ok || time.Offset.Ticks = 72000000000L
+
+[<ProveFails("returns false")>]
+let wrongInstant text =
+    let ok, time = fixedTime text
+    not ok || time.UtcTicks = 631167627060000001L
+
+[<ProveFails("returns false")>]
+let wrongOffset text =
+    let ok, time = fixedTime text
+    not ok || time.Offset.Ticks = 0L
