@@ -8,6 +8,12 @@ without reusing an index?
 
 [C# solution](../../examples/algorithms/KSumPairs/Solution.cs) · [C# proof](../../examples/algorithms/KSumPairs/Proof.cs) · [F# solution](../../examples/algorithms/KSumPairs/Solution.fs) · [F# proof](../../examples/algorithms/KSumPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/KSumPairs/Program.cs)
 
+- **Inputs** — 1–100,000 entries. Values and target are each 1–1,000,000,000.
+- **Checked** — The count equals the maximum number of disjoint pairs with the target sum.
+- **Model** — Complementary frequencies limit the number of pairs. Two equal partners consume two copies.
+- **Limit** — The count gives no pairing or removal order.
+- **Mutation** — Reuse a consumed partner. [Walkthrough exercise](#try-a-mistake).
+
 ## Save only unmatched occurrences
 
 Each value has one possible partner, `k - value`. When that partner is

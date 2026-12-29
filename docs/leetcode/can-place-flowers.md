@@ -8,6 +8,12 @@ at the first opportunity always work?
 
 [C# solution](../../examples/algorithms/CanPlaceFlowers/Solution.cs) · [C# proof](../../examples/algorithms/CanPlaceFlowers/Proof.cs) · [F# solution](../../examples/algorithms/CanPlaceFlowers/Solution.fs) · [F# proof](../../examples/algorithms/CanPlaceFlowers/Proof.fs) · [Runtime tests](../../examples/algorithms/CanPlaceFlowers/Program.cs)
 
+- **Inputs** — 1–20,000 binary plots with no adjacent flowers and a request from zero to the bed length.
+- **Checked** — The answer is true exactly when enough new flowers fit without adjacency.
+- **Model** — A prefix table computes capacity. Any legal competing placement must respect the original neighbors.
+- **Limit** — The answer gives feasibility only. It need not identify a planting.
+- **Mutation** — Ignore the flower just planted on the left. [Walkthrough exercise](#try-a-mistake).
+
 ## Remember just one decision
 
 ```csharp

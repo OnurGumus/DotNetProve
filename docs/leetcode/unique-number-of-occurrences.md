@@ -8,6 +8,12 @@ Numbers missing from the array do not compete for frequency zero.
 
 [C# solution](../../examples/algorithms/UniqueOccurrences/Solution.cs) · [C# proof](../../examples/algorithms/UniqueOccurrences/Proof.cs) · [F# solution](../../examples/algorithms/UniqueOccurrences/Solution.fs) · [F# proof](../../examples/algorithms/UniqueOccurrences/Proof.fs) · [Runtime tests](../../examples/algorithms/UniqueOccurrences/Program.cs)
 
+- **Inputs** — 1–1,000 integers in −1,000…1,000.
+- **Checked** — The result is true exactly when distinct values present in the input have different counts.
+- **Model** — The reference compares frequencies of distinct keys in the bounded value range.
+- **Limit** — Zero frequencies of absent values must be ignored.
+- **Mutation** — Shift the frequency table index up by one. [Walkthrough exercise](#try-a-mistake).
+
 ## Give each frequency an owner
 
 The first pass adds 1,000 to each input. That maps −1,000 to slot 0

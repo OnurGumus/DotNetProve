@@ -8,6 +8,12 @@ hold 3. Discarding the taller line would lose the best answer.
 
 [C# solution](../../examples/algorithms/MaxArea/Solution.cs) · [C# proof](../../examples/algorithms/MaxArea/Proof.cs) · [F# solution](../../examples/algorithms/MaxArea/Solution.fs) · [F# proof](../../examples/algorithms/MaxArea/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxArea/Program.cs)
 
+- **Inputs** — 2–100,000 heights, each 0–10,000.
+- **Checked** — The returned area equals the largest area over all distinct pairs of positions.
+- **Model** — The reference uses index distance times the smaller height. The maximum fits a signed integer.
+- **Limit** — The method need not report which pair attained the area.
+- **Mutation** — Discard the taller side first. [Walkthrough exercise](#try-a-mistake).
+
 ## Define the score of one pair
 
 The spec gives the prover a formula for a pair of distinct walls. It

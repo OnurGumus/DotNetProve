@@ -8,6 +8,12 @@ vowels happen to be the same letter?
 
 [C# solution](../../examples/algorithms/ReverseVowels/Solution.cs) · [C# proof](../../examples/algorithms/ReverseVowels/Proof.cs) · [F# solution](../../examples/algorithms/ReverseVowels/Solution.fs) · [F# proof](../../examples/algorithms/ReverseVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseVowels/Program.cs)
 
+- **Inputs** — 1–300,000 characters. The proof allows more than printable ASCII.
+- **Checked** — Every non-vowel stays fixed and vowel occurrences appear in reverse order, preserving case.
+- **Model** — The reference counts vowels from opposite ends using the ten English vowel letters in both cases.
+- **Limit** — Accented letters and other Unicode vowels remain fixed.
+- **Mutation** — Copy the original right vowel back into its own slot. [Walkthrough exercise](#try-a-mistake).
+
 ## Narrow the search from both ends
 
 Start with `s.ToCharArray()`. Every position already has its original

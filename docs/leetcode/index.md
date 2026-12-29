@@ -4,13 +4,54 @@ How do you prove a solution works for every allowed input? Pick a problem from
 [LeetCode 75](study-plan.md) and choose C# or F#. Each walkthrough links
 both implementations and their independent proof files.
 
-For example, compare the [F# House Robber solution](../../examples/algorithms/HouseRobber/Solution.fs)
+**71 of 75 problems have machine-checked proofs of the stated public behavior.**
+All 75 have walkthroughs. In the four below, a written argument or an
+exhaustive runtime check connects the verified steps to the public result.
+
+| Problem | Evidence | What remains outside the automated proof |
+| --- | --- | --- |
+| [394. Decode String](proof-steps.md#decode-string) | Composed | The stack handles every valid nesting of blocks. |
+| [399. Evaluate Division](proof-steps.md#evaluate-division) | Composed | The search finds a path when one exists and rounds the complete ratio correctly. |
+| [17. Letter Combinations](proof-steps.md#letter-combinations-of-a-phone-number) | Exhaustive | The traversal emits every valid spelling exactly once. |
+| [216. Combination Sum III](proof-steps.md#combination-sum-iii) | Exhaustive | The search emits every feasible subset exactly once. |
+
+[Read the verdicts](#read-the-results) · [Check the assumptions](#check-the-assumptions) · [Browse the study plan](study-plan.md)
+
+## Check the assumptions
+
+Compare the [F# House Robber solution](../../examples/algorithms/HouseRobber/Solution.fs)
 with its [F# proof](../../examples/algorithms/HouseRobber/Proof.fs).
 The solution keeps two totals. The proof builds a table so it can check
 any legal selection and reconstruct one that earns the reported payout.
 The [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) checks the same two claims.
 
-Start with [Reverse Linked List](reverse-linked-list.md) for a first proof.
+Each walkthrough puts five details next to the proof files.
+
+| Field | What to check |
+| --- | --- |
+| **Inputs** | Compare the bounds with the linked problem. Look for extra requirements such as [distinct grid rows](proof-steps.md#rotting-oranges). |
+| **Checked** | Read the result comparison. Does it check the public call, a helper, or only one step? |
+| **Model** | Identify the reference calculation and any library behavior the proof relies on. |
+| **Limit** | Look for a change that would invalidate the argument, such as [removing the answer bound](proof-steps.md#unique-paths). |
+| **Mutation** | See which deliberate fault the automated suite targets, which exercise you can try, or where the suite has no case. |
+
+For House Robber the caller supplies 1–100 amounts between 0 and 400.
+The Boolean selection in `UpperBound` belongs to the proof. It ranges over
+**every** legal choice. For `[4, 7, 4]`, choosing the end houses forces
+the answer to be at least 8. If an assumption excluded that choice,
+the comparison with the selected sum alone would allow 7. The separate
+table assertion would still catch the mistake. Check the
+[strength of each claim](../topics/spec-strength.md) on its own.
+
+Unless stated otherwise, the examples assume ordinary sequential execution,
+non-null arrays and strings, successful allocation and enough stack for
+recursion. String positions count UTF-16 code units. A tree has no cycles
+or shared children. The checks rely on the prover’s [model of .NET](../support.md).
+They make no general claim about running time, memory consumption or invalid inputs.
+
+## Choose a first proof
+
+Start with [Reverse Linked List](reverse-linked-list.md) to check the order and identity of the returned nodes.
 For a more involved example, [House Robber](house-robber.md) shows how to prove
 that a maximum is both achievable and unbeatable.
 
@@ -114,6 +155,22 @@ To run one topic, pass project names to either command. For example, the
 [stack examples](proof-steps.md#stacks) use `RemoveStars`, `AsteroidCollision`
 and `DecodeString`. A successful run verifies the named checks. Read each
 walkthrough for the part of the problem they cover.
+
+## Check a deliberate fault
+
+After running both collections on the originals, run the
+[mutation checks](../../examples/algorithms/check-steps.py) from the repository root.
+
+```sh
+python3 -B examples/algorithms/check-steps.py
+```
+
+The script edits temporary copies of the 30 solutions marked **Automated**
+and leaves the specs unchanged. Each listed
+check must refute the edit in both languages at both widths. A skip or
+timeout fails the run. A walkthrough exercise or separate C# regression
+is outside that script. Rejecting one edit establishes sensitivity to that
+fault only.
 
 ## Read the results
 

@@ -7,6 +7,12 @@ when we remove 8. How can one check accept both valid shapes?
 
 [C# solution](../../examples/algorithms/TreeRemove/Solution.cs) · [C# proof](../../examples/algorithms/TreeRemove/Proof.cs) · [F# solution](../../examples/algorithms/TreeRemove/Solution.fs) · [F# proof](../../examples/algorithms/TreeRemove/Proof.fs) · [Runtime tests](../../examples/algorithms/TreeRemove/Program.cs)
 
+- **Inputs** — Any finite binary search tree with strictly increasing in-order keys, including null. The requested key may be absent.
+- **Checked** — The remaining keys equal the original set minus the requested key and still have strict search order.
+- **Model** — A set snapshot and an independent order check permit multiple valid tree shapes.
+- **Limit** — Key equality leaves node identity and balancing unspecified. Recursion needs sufficient stack.
+- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+
 ## Keep the keys and their order
 
 ```csharp

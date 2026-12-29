@@ -7,6 +7,12 @@ There are two legs and three points. Counting only the arrivals would give −1.
 
 [C# solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [C# proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [F# solution](../../examples/algorithms/LargestAltitude/Solution.fs) · [F# proof](../../examples/algorithms/LargestAltitude/Proof.fs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
 
+- **Inputs** — 1–100 gains, each −100…100.
+- **Checked** — The answer is an attained altitude at least as high as every prefix total.
+- **Model** — The initial altitude is zero and the empty prefix is a candidate.
+- **Limit** — The result measures altitude relative to the start. It gives no location.
+- **Mutation** — Omit the starting altitude. [Walkthrough exercise](#try-a-mistake).
+
 ## Give the start its own slot
 
 | Point | Change on arrival | Altitude | Highest so far |

@@ -7,6 +7,12 @@ the `o` in `fox` belongs without writing a second word-reversal algorithm?
 
 [C# solution](../../examples/algorithms/ReverseWords/Solution.cs) · [C# proof](../../examples/algorithms/ReverseWords/Proof.cs) · [F# solution](../../examples/algorithms/ReverseWords/Solution.fs) · [F# proof](../../examples/algorithms/ReverseWords/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseWords/Program.cs)
 
+- **Inputs** — 1–10,000 characters including at least one non-space. Word characters can extend beyond letters and digits.
+- **Checked** — The result reverses the words, preserves letters within each word and uses one space between words.
+- **Model** — The proof follows an arbitrary non-space character and counts the words and letters in its suffix.
+- **Limit** — Only the ordinary space separates words. All-space inputs have no witness.
+- **Mutation** — Keep a trailing separator. [Walkthrough exercise](#try-a-mistake).
+
 ## Scan left, copy forward
 
 Read the input from right to left. Each time we see a space, we move

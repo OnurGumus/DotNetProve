@@ -9,6 +9,12 @@ its length.
 
 [C# solution](../../examples/algorithms/DeleteOne/Solution.cs) · [C# proof](../../examples/algorithms/DeleteOne/Proof.cs) · [F# solution](../../examples/algorithms/DeleteOne/Solution.fs) · [F# proof](../../examples/algorithms/DeleteOne/Proof.fs) · [Runtime tests](../../examples/algorithms/DeleteOne/Program.cs)
 
+- **Inputs** — A nonempty binary array of at most 100,000 entries.
+- **Checked** — The answer is the longest run of ones obtainable after exactly one deletion.
+- **Model** — An interval with at most one zero contributes its length minus one, even for all ones.
+- **Limit** — Allowing zero deletions changes the answer on all-one arrays.
+- **Mutation** — Return the full window length. [Walkthrough exercise](#try-a-mistake).
+
 ## Why the interval model covers every deletion
 
 If the deleted entry lies inside a resulting run's original span, put

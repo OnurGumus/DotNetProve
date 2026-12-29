@@ -8,6 +8,12 @@ explain why a failed search rules out *every* witness.
 
 [C# solution](../../examples/algorithms/IsSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/IsSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/IsSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/IsSubsequence/Proof.fs) · [Runtime tests](../../examples/algorithms/IsSubsequence/Program.cs)
 
+- **Inputs** — A pattern of 0–100 and text of 0–10,000 characters. Both can contain arbitrary UTF-16 code units.
+- **Checked** — The result is true exactly when the pattern occurs in order with gaps allowed.
+- **Model** — A reference table records reachable prefix lengths. A text position can contribute only once.
+- **Limit** — Matching uses exact character equality, including case.
+- **Mutation** — Accept any positive number of matches. [Walkthrough exercise](#try-a-mistake).
+
 ## Take the first available match
 
 ```csharp

@@ -7,6 +7,12 @@ transition from alternating letters to copying the longer word's suffix?
 
 [C# solution](../../examples/algorithms/MergeAlternately/Solution.cs) · [C# proof](../../examples/algorithms/MergeAlternately/Proof.cs) · [F# solution](../../examples/algorithms/MergeAlternately/Solution.fs) · [F# proof](../../examples/algorithms/MergeAlternately/Proof.fs) · [Runtime tests](../../examples/algorithms/MergeAlternately/Program.cs)
 
+- **Inputs** — Two strings of 1–100 characters each. Any UTF-16 code units work, beyond lowercase letters.
+- **Checked** — The returned string alternates from the first input and includes the longer suffix in order.
+- **Model** — Each output index selects one original character. String construction copies the buffer.
+- **Limit** — A surrogate pair can split across positions. The claim concerns code units.
+- **Mutation** — Swap the inputs to the merge helper. [Walkthrough exercise](#try-a-mistake).
+
 ## Work out the source of one character
 
 ```csharp
