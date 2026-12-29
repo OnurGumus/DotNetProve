@@ -51,8 +51,14 @@ sealed partial class Proof
                 point.Line < selection.First || point.Line > selection.Last ||
                 !selection.Files.Contains(point.File, OperatingSystem.IsWindows()
                     ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal))) continue;
+            // F# can put a lambda's source location on Invoke rather than
+            // on its generated type. Keep its calls above, but suggest
+            // attributes only on methods the user can edit.
+            var owner = m.R.GetTypeDefinition(md.GetDeclaringType());
+            if (m.IsFSharp && name == "Invoke" && owner.Attributes.HasFlag(TypeAttributes.SpecialName)
+                && m.R.GetString(owner.Name).Contains('@')) continue;
             if (md.Attributes.HasFlag(MethodAttributes.SpecialName) || md.GetGenericParameters().Count != 0
-                || m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count != 0
+                || owner.GetGenericParameters().Count != 0
                 || name.IndexOfAny(['<', '@']) >= 0 || m.TypeName(md.GetDeclaringType()) == "Prove"
                 || m.HasAttribute(h, "CompilerGeneratedAttribute") || m.HasAttribute(h, "ProveAttribute")
                 || m.HasAttribute(h, "DecisionTableAttribute") || m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ReachableAttribute")
