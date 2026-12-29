@@ -1,3 +1,11 @@
+ok   read (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
+WARN PROVE013: read (nint 32): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
+ok   read (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
+WARN PROVE013: read (nint 64): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
+ok   swap (nint 32): fails, as it must: breaks its Ensures (IL_000b) at RegexWitness::swap when input = { T0 = null, T1 = "2001-02-03T04:05:06+00:00" } (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
+ok   swap (nint 64): fails, as it must: breaks its Ensures (IL_000b) at RegexWitness::swap when input = { T0 = null, T1 = "2001-02-03T04:05:06+00:00" } (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
+ok   noDigits (nint 32): skipped, as it must: framework text result inconclusive: returns false at RegexWitness::noDigits
+ok   noDigits (nint 64): skipped, as it must: framework text result inconclusive: returns false at RegexWitness::noDigits
 ok   bytes (nint 32): proved
 ok   bytes (nint 64): proved
 ok   token (nint 32): proved
@@ -48,8 +56,8 @@ ok   nullText (nint 32): fails, as it must: System.Text.RegularExpressions.Regex
 ok   nullText (nint 64): fails, as it must: System.Text.RegularExpressions.Regex::Replace with null input at Names::nullText IL_000b
 ok   dynamicPattern (nint 32): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
 ok   dynamicPattern (nint 64): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
-ok   unspecified (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::unspecified
-ok   unspecified (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::unspecified
+ok   unspecified (nint 32): fails, as it must: returns false at Names::unspecified when text = "0" (1 char) (conditional on the Regex.Replace contract in Names::unspecified IL_001f)
+ok   unspecified (nint 64): fails, as it must: returns false at Names::unspecified when text = "0" (1 char) (conditional on the Regex.Replace contract in Names::unspecified IL_001f)
 ok   present (nint 32): proved
 ok   present (nint 64): proved
 ok   sameName (nint 32): proved
@@ -64,8 +72,8 @@ ok   allowed (nint 32): proved
 ok   allowed (nint 64): proved
 ok   dynamicReplacement (nint 32): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
 ok   dynamicReplacement (nint 64): skipped, as it must: Regex.Replace requires literal pattern and replacement strings
-ok   differentRules (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::differentRules
-ok   differentRules (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::differentRules
+ok   differentRules (nint 32): fails, as it must: returns false at Names::differentRules when text = "0" (1 char) (conditional on the Regex.Replace contract in Names::differentRules IL_001f, Names::differentRules IL_002f)
+ok   differentRules (nint 64): fails, as it must: returns false at Names::differentRules when text = "0" (1 char) (conditional on the Regex.Replace contract in Names::differentRules IL_001f, Names::differentRules IL_002f)
 ok   otherPolicy (nint 32): skipped, as it must: ambiguous element type System.Text.Json.JsonNamingPolicy
 ok   otherPolicy (nint 64): skipped, as it must: ambiguous element type System.Text.Json.JsonNamingPolicy
 ok   notInterned (nint 32): skipped, as it must: reference identity of a framework text result

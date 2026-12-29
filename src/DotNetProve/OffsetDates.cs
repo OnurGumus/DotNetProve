@@ -125,7 +125,8 @@ sealed partial class Proof
     // Only the exact framework getter can supply this opaque provider.
     static readonly Val InvariantProvider = Smt.Mixed with { Null = Cond.False };
     // Later parses of the same text must agree with these.
-    readonly List<(Val Input, string Format, Cond Path, Cond Success, Val Time)> _parses = [];
+    sealed record OffsetFormat(string Patterns, System.Globalization.DateTimeStyles Styles);
+    readonly List<(Val Input, OffsetFormat Format, Cond Path, Cond Success, Val Time)> _parses = [];
 
     string ParseFormat(Val format, Val styles, State st, bool multiple)
     {
@@ -164,7 +165,8 @@ sealed partial class Proof
         Val styles = PopNumber(st), provider = PopNumber(st), format = PopNumber(st), input = PopNumber(st);
         if (!ReferenceEquals(provider, InvariantProvider))
             throw new Unsupported("TryParseExact requires CultureInfo.InvariantCulture");
-        string key = styles.K + ":" + ParseFormat(format, styles, st, c.Key == ParseOffsets);
+        var key = new OffsetFormat(ParseFormat(format, styles, st, c.Key == ParseOffsets),
+            (System.Globalization.DateTimeStyles)styles.K!.Value);
         if (f.NoAlloc || _indices.Count > 0 || _mapping != 0 || _constructing != 0)
             throw new Unsupported("TryParseExact in an allocation check, predicate or constructor replay");
         RequireExactWitness("date parsing");
@@ -181,7 +183,7 @@ sealed partial class Proof
 
     // For fixed styles and formats, equal text must parse alike. It can come from
     // different objects, so compare contents wherever both calls run.
-    (Cond Success, Val Time) ParsedText(Val input, State st, Slot slot, string key)
+    (Cond Success, Val Time) ParsedText(Val input, State st, Slot slot, OffsetFormat key)
     {
         if (input.IsNullLiteral) return (Cond.False, ZeroScalar(slot));
         SpanV text = Text(input, "TryParseExact");

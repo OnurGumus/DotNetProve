@@ -154,6 +154,9 @@ for name in self conversions framework-values span-escape array-limits no-escape
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
         done
     fi
+    if [ "$name" = text-results-fsharp ]; then
+        dotnet fsi --exec "$dir/Witness.fsx" "$out.txt"
+    fi
     if [ "$name" = validation-fsharp ]; then
         # F# can inline half's precondition into the task state machine.
         code=0

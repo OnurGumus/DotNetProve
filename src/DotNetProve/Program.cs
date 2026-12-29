@@ -14503,6 +14503,7 @@ sealed partial class Proof
                 uncertain ??= o.What;
                 continue;
             }
+            List<string>? sampledTexts = null;
             bool underInvariant = false;
             List<string>? witness = null;
             ConcurrentSchedule? schedule = null;
@@ -14595,7 +14596,7 @@ sealed partial class Proof
                 }
                 if (_frameworkText.Count > 0 || _utf8Results.Count > 0)
                 {
-                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model);
+                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts);
                     if (confirmed == null)
                     {
                         uncertain ??= "framework text result inconclusive: " + o.What + " at " + o.Where;
@@ -14626,10 +14627,11 @@ sealed partial class Proof
                 }
                 sat = true;
                 _listExample = null;
-                if (_listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
+                // A fresh list query would discard the concrete text constraints.
+                if (sampledTexts is not { Count: > 0 } && _listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
                     _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index), unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
-                    : Describe(model, index, out underInvariant);
+                    : Describe(model, index, out underInvariant, sampledTexts);
                 string shown = string.Join(", ", witness);
                 problems.Add($"{o.What}{ComparedValues(index, model)} at {o.Where}" + (shown.Length > 0 ? $" when {shown}" : ""));
                 if (EvidenceRules.Explain(CanExplain(index) || Explain && _listExample != null, underInvariant, Found.Any(x => x.Text == problems[^1])))
@@ -14938,7 +14940,7 @@ sealed partial class Proof
         return v;
     }
 
-    List<string> Describe(string model, int obligation, out bool underInvariant)
+    List<string> Describe(string model, int obligation, out bool underInvariant, List<string>? sampledTexts)
     {
         underInvariant = false;
         if (_machine != null) return [MachineWitness(_machine, model, obligation)];
@@ -14957,6 +14959,12 @@ sealed partial class Proof
         foreach (string n in nulls)
             if (!hidden.Contains(n)) parts.Add($"{InputName(n)} = null");
         _stringInputIds.Clear();
+        // A record field normally displays only an identity. The retry
+        // supplies its exact text when the corresponding sample was used.
+        if (sampledTexts != null)
+            for (int i = 0; i < sampledTexts.Count; i++)
+                if (Value($"sampleInput{i}") is string sample && Literal(sample) is BigInteger id && !id.IsZero)
+                    _stringInputIds[id] = Quoted(sampledTexts[i], sampledTexts[i].Length, sampledTexts[i].Length);
         foreach (string name in _stringInputs)
             if (!hidden.Contains(name) && Value(name) is string bits && Literal(bits) is BigInteger iv && !iv.IsZero)
                 _stringInputIds.TryAdd(iv, InputName(name));
@@ -15176,12 +15184,12 @@ sealed partial class Proof
     }
 
     // A string's first 16 chars as C# would write them, `...` past them.
-    static string Quoted(string text, BigInteger length)
+    static string Quoted(string text, BigInteger length, int limit = 16)
     {
         var sb = new StringBuilder("\"");
-        foreach (char c in text.Take(16))
+        foreach (char c in text.Take(limit))
             sb.Append(c is >= ' ' and <= '~' and not '"' and not '\\' ? c.ToString() : $"\\u{(int)c:x4}");
-        return sb.Append(length > 16 ? "...\"" : "\"").ToString();
+        return sb.Append(length > limit ? "...\"" : "\"").ToString();
     }
 
     // A span input's k-th byte as SMT: in its own memory, or from its start
