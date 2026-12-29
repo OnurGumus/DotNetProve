@@ -38,3 +38,13 @@ assert result.returncode == 1 and "/_/tests/diagnostics/Failures.cs(57,9): error
 result = invoke(*args)
 source = root / "tests/diagnostics/Failures.cs"
 assert result.returncode == 1 and f"{source}(57,9): error PROVE001:" in result.stdout, result
+
+# A path recorded in the PDB may resolve to a stale build elsewhere.
+mirror = work / "mirror"
+stale = mirror / "tests/diagnostics/Failures.cs"
+stale.parent.mkdir(parents=True, exist_ok=True)
+stale.write_text("// wrong version")
+subprocess.run(["dotnet", "build", root / "tests/diagnostics", "-c", "Release", "-v", "quiet",
+                "-o", mapped, "--no-incremental", f"-p:PathMap={root}={mirror}"], check=True)
+result = invoke(*args)
+assert result.returncode == 1 and f"{source}(57,9): error PROVE001:" in result.stdout, result

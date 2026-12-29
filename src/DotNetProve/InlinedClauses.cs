@@ -210,9 +210,9 @@ sealed partial class Module
             if (_sourcePaths.TryGetValue(handle, out var cached)) return cached;
             var document = pdb.GetDocument(handle);
             string name = pdb.GetString(document.Name);
-            // Leave real paths alone. For PathMap use the same checksum
-            // check as clause recovery, never a file name match alone.
-            if (!File.Exists(name) && FindSource(document, pdb) is { } source) name = source.Path;
+            // Even if the recorded path exists it may name a stale copy.
+            // Use the same checksum check as clause recovery.
+            if (FindSource(document, pdb) is { } source) name = source.Path;
             return _sourcePaths[handle] = name;
         }
     }
