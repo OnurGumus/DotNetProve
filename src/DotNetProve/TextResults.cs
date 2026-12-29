@@ -267,7 +267,7 @@ sealed partial class Proof
         {
             // Do not let a separate, unconstrained parse supply the witness.
             foreach (var parse in _parses)
-                if (!_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
+                if (LiteralText(parse.Input) == null && !_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
                     facts.Append($"(assert (not {parse.Path.Smt}))\n");
             inputs += " " + string.Join(" ", Enumerable.Range(0, examples.Count).Select(i => $"sampleInput{i}"));
         }
@@ -313,8 +313,7 @@ sealed partial class Proof
                     // string parses. Pin success, the instant and the offset.
                     foreach (var parse in parses)
                     {
-                        bool ok = DateTimeOffset.TryParseExact(result, parse.Format.Patterns.Split('|'),
-                            CultureInfo.InvariantCulture, parse.Format.Styles, out var value);
+                        bool ok = parse.Format.TryParse(result, out var value);
                         facts.Append($" (=> {parse.Path.Smt} ");
                         if (ok)
                             facts.Append($"(and {parse.Success.Smt} (= {parse.Time.Smt} {OffsetConstant(value).Smt}) " +

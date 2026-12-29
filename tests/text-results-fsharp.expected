@@ -14,6 +14,12 @@ ok   wrongInstant (nint 32): fails, as it must: returns false at RegexWitness::w
 ok   wrongInstant (nint 64): fails, as it must: returns false at RegexWitness::wrongInstant when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
 ok   wrongOffset (nint 32): fails, as it must: returns false at RegexWitness::wrongOffset when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
 ok   wrongOffset (nint 64): fails, as it must: returns false at RegexWitness::wrongOffset when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
+ok   erasedLiteral (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::erasedLiteral IL_000f)
+ok   erasedLiteral (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::erasedLiteral IL_000f)
+ok   literalTimestamp (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::literalTimestamp IL_000f)
+ok   literalTimestamp (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::literalTimestamp IL_000f)
+ok   wrongLiteralOffset (nint 32): fails, as it must: returns false at RegexWitness::wrongLiteralOffset (conditional on the Regex.Replace contract in RegexWitness::wrongLiteralOffset IL_000f)
+ok   wrongLiteralOffset (nint 64): fails, as it must: returns false at RegexWitness::wrongLiteralOffset (conditional on the Regex.Replace contract in RegexWitness::wrongLiteralOffset IL_000f)
 ok   bytes (nint 32): proved
 ok   bytes (nint 64): proved
 ok   token (nint 32): proved

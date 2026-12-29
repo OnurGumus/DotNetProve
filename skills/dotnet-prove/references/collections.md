@@ -533,7 +533,9 @@ Use a short literal input to check a concrete replacement. For case-insensitive
 matching, use `RegexOptions.CultureInvariant` only if the program requires it.
 Check the escaped length of a reported URI input, including boundary cases.
 The prover can confirm a counterexample with a real regex replacement and
-an invariant offset parse. Check the reported field values and assumptions.
+an invariant offset parse. For supported `DateTimeOffset.TryParseExact`
+formats, literal text and exact replacements give concrete parse results.
+Check the reported field values and assumptions.
 
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
 so a proof that uses them stays unconditional:
