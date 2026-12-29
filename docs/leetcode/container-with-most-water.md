@@ -108,11 +108,10 @@ why the sign and overflow checks matter.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py MaxArea
-python3 examples/algorithms/check.py --fsharp MaxArea
+dotnet prove example MaxArea
 ```
 
 ```text
@@ -132,7 +131,7 @@ zero water. The initial record already exceeds every possible area.
 The edit must refute `BestContainer` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only MaxArea
+dotnet prove example MaxArea --mistake
 ```
 
 ### Another experiment

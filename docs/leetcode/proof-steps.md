@@ -1,10 +1,10 @@
 # Proving a solution in steps
 
-Start with the [study plan](study-plan.md) or choose a topic below. Each example has the same public behavior and runtime tests in C# and F#. Run a pair from the repository root with the [prerequisites](index.md#run-a-proof) installed.
+Start with the [study plan](study-plan.md) or choose a topic below. Each example has the same public behavior and runtime tests in C# and F#. After [setup](index.md#run-a-proof), try these two lessons.
 
 ```sh
-python3 examples/algorithms/check.py SearchBST FindPeak
-python3 examples/algorithms/check.py --fsharp SearchBST FindPeak
+dotnet prove example SearchBST
+dotnet prove example FindPeak
 ```
 
 Each [verification summary](index.md#check-the-assumptions) separates the

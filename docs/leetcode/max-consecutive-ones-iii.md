@@ -76,11 +76,10 @@ and search for a winning interval appear only in the spec.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py LongestOnes
-python3 examples/algorithms/check.py --fsharp LongestOnes
+dotnet prove example LongestOnes
 ```
 
 ```text
@@ -103,7 +102,7 @@ the bug in a single iteration. Reaching the budget is still legal.
 For `LongestOnes([1, 0, 1], 1)`, the runtime exercise requires `3` from the original and `1` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only LongestOnes
+dotnet prove example LongestOnes --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

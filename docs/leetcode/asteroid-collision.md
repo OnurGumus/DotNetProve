@@ -28,14 +28,13 @@ For each legal input, start row zero empty. Scan each previous row backwards unt
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `ExposedPair` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py AsteroidCollision
-python3 examples/algorithms/check.py --fsharp AsteroidCollision
-python3 -B examples/algorithms/check-steps.py --only AsteroidCollision
+dotnet prove example AsteroidCollision
+dotnet prove example AsteroidCollision --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

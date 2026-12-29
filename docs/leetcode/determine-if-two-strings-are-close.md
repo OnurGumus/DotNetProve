@@ -91,11 +91,10 @@ and rejection. Both builds use the same solution methods.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py CloseStrings
-python3 examples/algorithms/check.py --fsharp CloseStrings
+dotnet prove example CloseStrings
 ```
 
 ```text
@@ -117,13 +116,13 @@ Even two copies of `"a"` now fail before the frequency comparison.
 For `CloseStrings("a", "a")`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only CloseStrings
+dotnet prove example CloseStrings --mistake
 ```
 
 ### Another experiment
 
 Change the different-length branch to return true. That accepts `"a"` and
-`"aa"`, even though neither operation can change the length. Run the original
-proof command on that version. It finds unequal words at both widths.
+`"aa"`, even though neither operation can change the length. The proof finds
+unequal words at both widths. To try a custom edit, [build the edited project](../../examples/algorithms/README.md) in a checkout. The example command always uses its bundled sources.
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

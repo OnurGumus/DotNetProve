@@ -89,11 +89,10 @@ Whatever remains after the returned prefix is unrestricted.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py StringCompression
-python3 examples/algorithms/check.py --fsharp StringCompression
+dotnet prove example StringCompression
 ```
 
 ```text
@@ -119,7 +118,7 @@ DotNetProve checks a short input from entry and reports a false return.
 For `Compress(['a', 'a'])`, the runtime exercise requires `2` from the original and `1` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only StringCompression
+dotnet prove example StringCompression --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

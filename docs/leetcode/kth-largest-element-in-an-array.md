@@ -22,14 +22,13 @@ For `[5, 5, 1]` and rank 2, two entries reach 5 but none reaches 6. Count entrie
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 For `FindKthLargest([5, 5, 2], 2)`, the runtime exercise requires `5` from the original and `2` from the edited copy in both languages.
 
 ```sh
-python3 examples/algorithms/check.py KthLargest
-python3 examples/algorithms/check.py --fsharp KthLargest
-python3 -B examples/algorithms/check-steps.py --only KthLargest
+dotnet prove example KthLargest
+dotnet prove example KthLargest --mistake
 ```
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

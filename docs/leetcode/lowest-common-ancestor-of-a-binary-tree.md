@@ -22,14 +22,13 @@ If one target is the root and the other is its child, their lowest common ancest
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `FirstContainingSubtree` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py LowestCommonAncestor
-python3 examples/algorithms/check.py --fsharp LowestCommonAncestor
-python3 -B examples/algorithms/check-steps.py --only LowestCommonAncestor
+dotnet prove example LowestCommonAncestor
+dotnet prove example LowestCommonAncestor --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

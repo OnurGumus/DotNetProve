@@ -24,14 +24,13 @@ The table exists for every permitted answer. Any route to an intermediate cell e
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `GridPaths` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py UniquePaths
-python3 examples/algorithms/check.py --fsharp UniquePaths
-python3 -B examples/algorithms/check-steps.py --only UniquePaths
+dotnet prove example UniquePaths
+dotnet prove example UniquePaths --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

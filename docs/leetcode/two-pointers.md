@@ -5,7 +5,7 @@ fast, and it raises the question each proof has to settle: how do we know that
 nothing we skipped was better?
 
 Each walkthrough links the C# and F# solutions, their proofs and the tests. To
-run one, [set up the repository](index.md#run-a-proof) once.
+run one, [set up DotNetProve](index.md#run-a-proof) once.
 
 - [283. Move Zeroes](move-zeroes.md): track the final position of each nonzero value, including duplicates.
 - [392. Is Subsequence](is-subsequence.md): compare the earliest match with a table of all reachable prefixes.

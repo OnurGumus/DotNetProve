@@ -24,14 +24,13 @@ For [10, 15, 20], start at index 1 and jump to the top for 15. Each path ends wi
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `LastJump` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py ClimbingCost
-python3 examples/algorithms/check.py --fsharp ClimbingCost
-python3 -B examples/algorithms/check-steps.py --only ClimbingCost
+dotnet prove example ClimbingCost
+dotnet prove example ClimbingCost --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

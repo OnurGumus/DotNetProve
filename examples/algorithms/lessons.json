@@ -1,0 +1,416 @@
+{
+  "AsteroidCollision": {
+    "proofs": ["CollisionOutcome", "ExposedPair", "Survivors"],
+    "csharp": {"before": "rock < 0", "after": "rock > 0"},
+    "refute": ["ExposedPair"]
+  },
+  "CanPlaceFlowers": {
+    "proofs": ["FitsExactly", "Unbeatable"],
+    "csharp": {"before": "count >= n", "after": "count > n"},
+    "witness": {"call": "s.CanPlaceFlowers([1, 0, 0, 0, 1], 1)", "original": "true", "changed": "false"}
+  },
+  "ClimbingCost": {
+    "proofs": ["LastJump"],
+    "csharp": {"before": "b = next;", "after": "b = next + 1;"},
+    "fsharp": {"before": "b <- next", "after": "b <- next + 1"},
+    "refute": ["LastJump"]
+  },
+  "CloseStrings": {
+    "proofs": ["SameLettersAndFrequencies"],
+    "csharp": {"before": "word1.Length != word2.Length", "after": "word1.Length == word2.Length"},
+    "fsharp": {"before": "word1.Length <> word2.Length", "after": "word1.Length = word2.Length"},
+    "witness": {"call": "s.CloseStrings(\"a\", \"a\")", "original": "true", "changed": "false"}
+  },
+  "CombinationSum": {
+    "proofs": ["SafePruning", "FeasibleChoice", "IndependentRow", "EverySubset"],
+    "csharp": {"before": "digits.AsSpan().ToArray()", "after": "digits"},
+    "refute": ["IndependentRow", "EverySubset"]
+  },
+  "CountingBits": {
+    "proofs": ["EveryBitCount"],
+    "csharp": {"before": "i & 1", "after": "i & 0"},
+    "fsharp": {"before": "i &&& 1", "after": "i &&& 0"},
+    "refute": ["EveryBitCount"]
+  },
+  "DailyTemperatures": {
+    "proofs": ["FirstWarmer"],
+    "csharp": {"before": "t[next] <= t[day]", "after": "t[next] < t[day]"},
+    "refute": ["FirstWarmer"]
+  },
+  "DecodeString": {
+    "proofs": ["EveryEncoding", "DecimalPlace", "AppendBlock", "ExpandFrame", "NestedBlocks", "DecimalBlock", "FrameCapacity"],
+    "csharp": {"before": "start + block.Length", "after": "start"},
+    "refute": ["AppendBlock", "ExpandFrame", "NestedBlocks", "EveryEncoding"]
+  },
+  "DeleteMiddle": {
+    "proofs": ["RemovesExactlyMiddle"],
+    "csharp": {"before": "slow.next = slow.next!.next;", "after": "slow.next = null;"},
+    "fsharp": {"before": "slow.next <- slow.next.next", "after": "slow.next <- null"},
+    "refute": ["RemovesExactlyMiddle"]
+  },
+  "DeleteOne": {
+    "proofs": ["ExactlyOneDeletion"],
+    "csharp": {"before": "right - left;", "after": "right - left + 1;"},
+    "fsharp": {"before": "best <- right - left", "after": "best <- right - left + 1"},
+    "refute": ["ExactlyOneDeletion"]
+  },
+  "Dota2Senate": {
+    "proofs": ["BanExchange", "WinningStrategy", "Agreement", "EarlierBan", "MoreAllies", "EarlierAlly", "Delay", "TurnOrder", "SurvivingParty", "OpeningBloc", "SmallSenate", "NextRound", "LiveWindow"],
+    "csharp": {"before": "r < d", "after": "r > d"},
+    "refute": ["LiveWindow", "SmallSenate", "OpeningBloc", "TurnOrder"]
+  },
+  "EatingSpeed": {
+    "proofs": ["WholeHours", "DeadlineBoundary", "FirstFeasibleRate"],
+    "csharp": {"before": "time <= h", "after": "time < h"},
+    "fsharp": {"before": "time <= int64 h", "after": "time < int64 h"},
+    "refute": ["DeadlineBoundary"]
+  },
+  "EditDistance": {
+    "proofs": ["CheapestEdit", "EditDistanceTable"],
+    "csharp": {"before": "1 + Math.Min", "after": "2 + Math.Min"},
+    "fsharp": {"before": "1 + min", "after": "2 + min"},
+    "refute": ["CheapestEdit"]
+  },
+  "EqualPairs": {
+    "proofs": ["CountsExactlyEqualPairs"],
+    "csharp": {"before": "pairs = 0", "after": "pairs = 1"},
+    "witness": {"call": "s.EqualPairs([[1]])", "original": "1", "changed": "2"}
+  },
+  "EraseOverlap": {
+    "proofs": ["EarlierFinish", "FewestRemovals"],
+    "csharp": {"before": "start >= end", "after": "start > end"},
+    "fsharp": {"before": "start >= finish", "after": "start > finish"},
+    "refute": ["FewestRemovals"]
+  },
+  "EvaluateDivision": {
+    "proofs": ["AllRatios", "MissingBeforeIdentity", "BinaryRounding"],
+    "csharp": {"before": "comparison > 0", "after": "comparison >= 0"},
+    "refute": ["BinaryRounding"]
+  },
+  "FindDifference": {
+    "proofs": ["BothDifferences"],
+    "csharp": {"before": "i - Offset", "after": "i + Offset"},
+    "fsharp": {"before": "i - 1000", "after": "i + 1000"},
+    "witness": {"call": "s.FindDifference([0], [1])[0][0]", "original": "0", "changed": "2000"}
+  },
+  "FindPeak": {
+    "proofs": ["StrictPeak"],
+    "csharp": {"before": "nums[mid] < nums[mid + 1]", "after": "nums[mid] > nums[mid + 1]"},
+    "refute": ["StrictPeak"]
+  },
+  "GcdOfStrings": {
+    "proofs": ["DividesBoth", "Longest"],
+    "csharp": {"before": "size > 0", "after": "size > 1"},
+    "fsharp": {"before": "if a.Length % size", "after": "if size > 1 && a.Length % size"},
+    "witness": {"call": "s.GcdOfStrings(\"AA\", \"A\")", "original": "\"A\"", "changed": "\"\""}
+  },
+  "GoodNodes": {
+    "proofs": ["AncestorThreshold", "CountMatchesPaths"],
+    "csharp": {"before": "node.left, peak", "after": "node.left, previous"},
+    "refute": ["CountMatchesPaths"]
+  },
+  "GuessNumber": {
+    "proofs": ["FindsHiddenNumber"],
+    "csharp": {"before": "guess(mid) > 0", "after": "guess(mid) >= 0"},
+    "witness": {"call": "s.GuessNumber(3)", "original": "2", "changed": "3", "setup": "var s = new Solution { Pick = 2 };"}
+  },
+  "HouseRobber": {
+    "proofs": ["UpperBound", "Attainable"],
+    "csharp": {"before": "previous + nums[i]", "after": "best + nums[i]"},
+    "witness": {"call": "s.Rob([4, 7, 4])", "original": "8", "changed": "15"}
+  },
+  "IncreasingTriplet": {
+    "proofs": ["ExactlyWhenPresent"],
+    "csharp": {"before": "x <= middle", "after": "x < middle"},
+    "refute": ["ExactlyWhenPresent"]
+  },
+  "IsSubsequence": {
+    "proofs": ["ExactlyWhenEmbedded"],
+    "csharp": {"before": "s[matched] == t[j]", "after": "s[matched] != t[j]"},
+    "fsharp": {"before": "s[matched] = t[j]", "after": "s[matched] <> t[j]"},
+    "refute": ["ExactlyWhenEmbedded"]
+  },
+  "KSumPairs": {
+    "proofs": ["MaximumPairs"],
+    "csharp": {"before": "k - value", "after": "k + value"},
+    "witness": {"call": "s.MaxOperations([3, 3], 6)", "original": "1", "changed": "0"}
+  },
+  "KeysAndRooms": {
+    "proofs": ["FirstKey", "WorkPartition", "ReachAll"],
+    "csharp": {"before": "remaining != left", "after": "remaining == left"},
+    "fsharp": {"before": "remaining <> left", "after": "remaining = left"},
+    "refute": ["ReachAll"]
+  },
+  "KidsWithCandies": {
+    "proofs": ["EveryChild"],
+    "csharp": {"before": ">= most", "after": "> most"},
+    "refute": ["EveryChild"]
+  },
+  "KthLargest": {
+    "proofs": ["ThresholdRank"],
+    "csharp": {"before": ">= k", "after": "> k"},
+    "witness": {"call": "s.FindKthLargest([5, 5, 2], 2)", "original": "5", "changed": "2"}
+  },
+  "LargestAltitude": {
+    "proofs": ["HighestPoint"],
+    "csharp": {"before": "highest = 0", "after": "highest = 1"},
+    "witness": {"call": "s.LargestAltitude([-3])", "original": "0", "changed": "1"}
+  },
+  "LeafSimilar": {
+    "proofs": ["LeafOrder", "CompareTraversals"],
+    "csharp": {"before": "if (node.left != null) work.Push(node.left);", "after": ""},
+    "fsharp": {"before": "visit node.left", "after": "visit node.right"},
+    "refute": ["CompareTraversals"]
+  },
+  "LetterCombinations": {
+    "proofs": ["KeyWidth", "KeyMapping", "EverySpelling"],
+    "csharp": {"before": "digit > '7'", "after": "digit >= '7'"},
+    "refute": ["KeyMapping", "EverySpelling"]
+  },
+  "LongestOnes": {
+    "proofs": ["LongestAffordable"],
+    "csharp": {"before": "zeroes > k", "after": "zeroes >= k"},
+    "witness": {"call": "s.LongestOnes([1, 0, 1], 1)", "original": "3", "changed": "1"}
+  },
+  "LongestSubsequence": {
+    "proofs": ["BestSubsequence", "LongestSubsequenceTable"],
+    "csharp": {"before": "diagonal + 1", "after": "diagonal + 2"},
+    "refute": ["BestSubsequence"]
+  },
+  "LongestZigZag": {
+    "proofs": ["AlternatingExtension", "LongestAlternatingPath"],
+    "csharp": {"before": "Extend(right)", "after": "Extend(left)"},
+    "fsharp": {"before": "Solution.Extend right", "after": "Solution.Extend left"},
+    "refute": ["LongestAlternatingPath"]
+  },
+  "LowestCommonAncestor": {
+    "proofs": ["BothTargets", "PostorderSplit", "FirstContainingSubtree"],
+    "csharp": {"before": "isQ ? 2", "after": "isQ ? 1"},
+    "fsharp": {"before": "isQ then 2", "after": "isQ then 1"},
+    "refute": ["FirstContainingSubtree"]
+  },
+  "MaxArea": {
+    "proofs": ["BestContainer"],
+    "csharp": {"before": "best = 0", "after": "best = 1"},
+    "refute": ["BestContainer"]
+  },
+  "MaxAverage": {
+    "proofs": ["BestMean"],
+    "csharp": {"before": "(double)best / k", "after": "(double)best / (k + 1)"},
+    "fsharp": {"before": "float best / float k", "after": "float best / float (k + 1)"},
+    "witness": {"call": "s.FindMaxAverage([4], 1)", "original": "4.0", "changed": "2.0"}
+  },
+  "MaxDepth": {
+    "proofs": ["LongestExtension", "DepthMatchesLongestPath"],
+    "csharp": {"before": "MaxDepth(root.right)", "after": "MaxDepth(root.left)"},
+    "refute": ["DepthMatchesLongestPath"]
+  },
+  "MaxLevelSum": {
+    "proofs": ["EarliestPeak", "LevelTotal", "WinnerIndex", "FirstHighestTotal"],
+    "csharp": {"before": "sum > best", "after": "sum >= best"},
+    "refute": ["FirstHighestTotal"]
+  },
+  "MaxScore": {
+    "proofs": ["BestSelection", "PrefixScores", "OptimalEviction", "TopPartition", "ThresholdRecord"],
+    "csharp": {"before": "sum * threshold", "after": "sum + threshold"},
+    "fsharp": {"before": "sum * int64 threshold", "after": "sum + int64 threshold"},
+    "refute": ["ThresholdRecord", "PrefixScores", "BestSelection"]
+  },
+  "MaxVowels": {
+    "proofs": ["MostVowels"],
+    "csharp": {"before": "i >= k", "after": "i > k"},
+    "refute": ["MostVowels"]
+  },
+  "MergeAlternately": {
+    "proofs": ["Buffer", "MergedString"],
+    "csharp": {"before": "a[i / 2]", "after": "b[i / 2]"},
+    "fsharp": {"before": "a[i/2]", "after": "b[i/2]"},
+    "witness": {"call": "s.MergeAlternately(\"xy\", \"abcd\")", "original": "\"xaybcd\"", "changed": "\"aabbcd\""}
+  },
+  "MinimumArrows": {
+    "proofs": ["RightmostShot", "MinimumShots"],
+    "csharp": {"before": "start > end", "after": "start >= end"},
+    "fsharp": {"before": "start > finish", "after": "start >= finish"},
+    "refute": ["MinimumShots"]
+  },
+  "MinimumFlips": {
+    "proofs": ["CheapestRepair", "AllColumns"],
+    "csharp": {"before": "a + b", "after": "a"},
+    "refute": ["CheapestRepair"]
+  },
+  "MoveZeroes": {
+    "proofs": ["StableOrder"],
+    "csharp": {"before": "nums[read] = 0;", "after": "nums[read] = 1;"},
+    "fsharp": {"before": "nums[read] <- 0", "after": "nums[read] <- 1"},
+    "refute": ["StableOrder"]
+  },
+  "NearestExit": {
+    "proofs": ["BoundaryAfterMove", "ShortestLayer", "OpenOnce", "MinimumDistance"],
+    "csharp": {"before": "Visit(r, c + 1, next)", "after": "Visit(r, c - 1, next)"},
+    "fsharp": {"before": "visit r (c + 1) next", "after": "visit r (c - 1) next"},
+    "refute": ["MinimumDistance"]
+  },
+  "OddEvenList": {
+    "proofs": ["StablePositions"],
+    "csharp": {"before": "odd.next = firstEven;", "after": "odd.next = null;"},
+    "fsharp": {"before": "odd.next <- firstEven", "after": "odd.next <- null"},
+    "refute": ["StablePositions"]
+  },
+  "PairSum": {
+    "proofs": ["TwinMaximum"],
+    "csharp": {"before": "+ values[values.Length - 1 - i]", "after": "- values[values.Length - 1 - i]"},
+    "refute": ["TwinMaximum"]
+  },
+  "PathSum": {
+    "proofs": ["PathDifference", "BranchScope", "CountPaths"],
+    "csharp": {"before": "counts[prefix]--;", "after": "counts[prefix]++;"},
+    "fsharp": {"before": "counts[prefix] - 1", "after": "counts[prefix] + 1"},
+    "refute": ["CountPaths"]
+  },
+  "PivotIndex": {
+    "proofs": ["FirstPivot"],
+    "csharp": {"before": "left == right", "after": "left != right"},
+    "fsharp": {"before": "left = right", "after": "left <> right"},
+    "witness": {"call": "s.PivotIndex([1])", "original": "0", "changed": "-1"}
+  },
+  "ProductExceptSelf": {
+    "proofs": ["EveryProduct", "ExactWhenRepresentable"],
+    "csharp": {"before": "prefix * nums[i]", "after": "prefix + nums[i]"},
+    "witness": {"call": "s.ProductExceptSelf([2, 3])[1]", "original": "2", "changed": "3"}
+  },
+  "Provinces": {
+    "proofs": ["FrontierEdge", "ComponentMinimum", "FloodClosure", "CountComponents"],
+    "csharp": {"before": "edge == 1", "after": "edge == 0"},
+    "fsharp": {"before": "edge = 1", "after": "edge = 0"},
+    "refute": ["CountComponents"]
+  },
+  "RecentCounter": {
+    "proofs": ["EmptyHistory", "InclusiveWindow"],
+    "csharp": {"before": "< t - 3000", "after": "<= t - 3000"},
+    "witness": {"call": "s.Ping(3001)", "original": "2", "changed": "1", "setup": "var s = new RecentCounter(); s.Ping(1);"}
+  },
+  "RemoveStars": {
+    "proofs": ["SurvivingPrefix"],
+    "csharp": {"before": "stack[size++] = s[i]", "after": "stack[size++] = 'a'"},
+    "fsharp": {"before": "stack[size] <- s[i]", "after": "stack[size] <- 'a'"},
+    "witness": {"call": "s.RemoveStars(\"ab*c\")", "original": "\"ac\"", "changed": "\"aa\""}
+  },
+  "ReorderRoutes": {
+    "proofs": ["ForcedDirection", "EdgeAccounting", "CountOutwardEdges"],
+    "csharp": {"before": "next == parent ? 0", "after": "next == parent ? 1"},
+    "fsharp": {"before": "next = parent then 0", "after": "next = parent then 1"},
+    "refute": ["CountOutwardEdges"]
+  },
+  "ReverseList": {
+    "proofs": ["ReversesNodes"],
+    "csharp": {"before": "head.next = prev;", "after": "head.next = null;"},
+    "fsharp": {"before": "current.next <- previous", "after": "current.next <- null"},
+    "refute": ["ReversesNodes"]
+  },
+  "ReverseVowels": {
+    "proofs": ["ReversesOnlyVowels"],
+    "csharp": {"before": "letters[right] = s[left]", "after": "letters[right] = s[right]"},
+    "fsharp": {"before": "letters[right] <- s[left]", "after": "letters[right] <- s[right]"},
+    "refute": ["ReversesOnlyVowels"]
+  },
+  "ReverseWords": {
+    "proofs": ["WordPositions"],
+    "csharp": {"before": "written - 1", "after": "written"},
+    "witness": {"call": "s.ReverseWords(\"a b\")", "original": "\"b a\"", "changed": "\"b a \""}
+  },
+  "RightSideView": {
+    "proofs": ["RightmostPosition", "LevelBoundary", "LastAtEachDepth"],
+    "csharp": {"before": "if (node.left != null) queue.Enqueue(node.left);\n                if (node.right != null) queue.Enqueue(node.right);", "after": "if (node.right != null) queue.Enqueue(node.right);\n                if (node.left != null) queue.Enqueue(node.left);"},
+    "fsharp": {"before": "if not (isNull node.left) then queue.Enqueue node.left\n                if not (isNull node.right) then queue.Enqueue node.right", "after": "if not (isNull node.right) then queue.Enqueue node.right\n                if not (isNull node.left) then queue.Enqueue node.left"},
+    "refute": ["LastAtEachDepth"]
+  },
+  "RottingOranges": {
+    "proofs": ["InfectOnce", "EarliestMinute", "RemainingFruit", "MaximumDistance"],
+    "csharp": {"before": "layer + 1", "after": "layer + 2"},
+    "refute": ["MaximumDistance"]
+  },
+  "SearchBST": {
+    "proofs": ["FindsOriginalNode"],
+    "csharp": {"before": "val < root.val", "after": "val > root.val"},
+    "fsharp": {"before": "value < node.``val``", "after": "value > node.``val``"},
+    "refute": ["FindsOriginalNode"]
+  },
+  "SearchSuggestions": {
+    "proofs": ["PrefixResults", "ExtendPrefix", "TrimRange", "FirstThree"],
+    "csharp": {"before": "left + 3", "after": "left + 2"},
+    "refute": ["FirstThree", "PrefixResults"]
+  },
+  "SingleNumber": {
+    "proofs": ["OddMultiplicityBit"],
+    "csharp": {"before": "unique ^= nums[i]", "after": "unique |= nums[i]"},
+    "fsharp": {"before": "unique ^^^ nums[i]", "after": "unique ||| nums[i]"},
+    "refute": ["OddMultiplicityBit"]
+  },
+  "SmallestInfiniteSet": {
+    "proofs": ["InitiallyPresent", "FirstPresent", "RestoreOne"],
+    "csharp": {"before": "missing[num - 1] = false", "after": "missing[num - 1] = true"},
+    "fsharp": {"before": "missing[num - 1] <- false", "after": "missing[num - 1] <- true"},
+    "witness": {"call": "s.PopSmallest()", "original": "1", "changed": "3", "setup": "var s = new SmallestInfiniteSet(); s.PopSmallest(); s.PopSmallest(); s.AddBack(1);"}
+  },
+  "StockFee": {
+    "proofs": ["CashChoice", "TradingHistory"],
+    "csharp": {"before": "held + price - fee", "after": "held + price"},
+    "refute": ["CashChoice"]
+  },
+  "StockSpan": {
+    "proofs": ["EmptySpans", "LongestSuffix"],
+    "csharp": {"before": "history[start - 1] <= price", "after": "history[start - 1] < price"},
+    "witness": {"call": "s.Next(10)", "original": "2", "changed": "1", "setup": "var s = new StockSpanner(); s.Next(10);"}
+  },
+  "StringCompression": {
+    "proofs": ["EveryRun"],
+    "csharp": {"before": "count > 1)", "after": "count > 2)"},
+    "fsharp": {"before": "count > 1 then", "after": "count > 2 then"},
+    "witness": {"call": "s.Compress(['a', 'a'])", "original": "2", "changed": "1"}
+  },
+  "SuccessfulPairs": {
+    "proofs": ["SuffixBoundary", "EveryPair", "SharedInputs", "IncreasingProducts"],
+    "csharp": {"before": " * spell < success", "after": " * spell <= success"},
+    "fsharp": {"before": " * int64 spell < success", "after": " * int64 spell <= success"},
+    "refute": ["SharedInputs"]
+  },
+  "Tilings": {
+    "proofs": ["BoardRecurrence", "TilingFrontier"],
+    "csharp": {"before": "2L *", "after": "1L *"},
+    "witness": {"call": "s.NumTilings(3)", "original": "5", "changed": "3"}
+  },
+  "TotalCost": {
+    "proofs": ["HiringCost", "WindowWinner", "FirstHire", "EarlierWorker", "DisjointWindows", "GlobalMinimum"],
+    "csharp": {"before": "lo > hi", "after": "lo >= hi"},
+    "refute": ["DisjointWindows", "HiringCost"]
+  },
+  "TreeRemove": {
+    "proofs": ["PreservesOtherKeys"],
+    "csharp": {"before": "if (root.left == null) return root.right;", "after": "if (root.left == null) return null;"},
+    "fsharp": {"before": "obj.ReferenceEquals(root.left, null) then root.right", "after": "obj.ReferenceEquals(root.left, null) then null"},
+    "refute": ["PreservesOtherKeys"]
+  },
+  "Tribonacci": {
+    "proofs": ["ThreeTerms"],
+    "csharp": {"before": "a + b + c", "after": "a + b"},
+    "refute": ["ThreeTerms"]
+  },
+  "Trie": {
+    "proofs": ["PrefixTree"],
+    "csharp": {"before": "node.IsWord = true;", "after": "node.IsWord = false;"},
+    "fsharp": {"before": "node.IsWord <- true", "after": "node.IsWord <- false"},
+    "refute": ["PrefixTree"]
+  },
+  "UniqueOccurrences": {
+    "proofs": ["DistinctFrequencies"],
+    "csharp": {"before": "owner[frequency] != 0", "after": "owner[frequency] == 0"},
+    "fsharp": {"before": "owner[frequency] <> 0", "after": "owner[frequency] = 0"},
+    "witness": {"call": "s.UniqueOccurrences([4])", "original": "true", "changed": "false"}
+  },
+  "UniquePaths": {
+    "proofs": ["GridPaths"],
+    "csharp": {"before": "paths[k] = 1", "after": "paths[k] = 0"},
+    "fsharp": {"before": "paths[k] <- 1", "after": "paths[k] <- 0"},
+    "refute": ["GridPaths"]
+  }
+}

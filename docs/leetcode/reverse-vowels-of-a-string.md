@@ -82,11 +82,10 @@ loop can stop at `left == right`.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py ReverseVowels
-python3 examples/algorithms/check.py --fsharp ReverseVowels
+dotnet prove example ReverseVowels
 ```
 
 ```text
@@ -113,7 +112,7 @@ The checkout finds a two-character counterexample at each width.
 The edit must refute `ReversesOnlyVowels` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only ReverseVowels
+dotnet prove example ReverseVowels --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

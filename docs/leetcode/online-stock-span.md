@@ -22,14 +22,13 @@ After prices [100, 80, 60, 70, 60, 75], the span for 75 is four. The search jump
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The runtime exercise checks both languages. The original must return `2` and the edited copy must return `1`.
 
 ```sh
-python3 examples/algorithms/check.py StockSpan
-python3 examples/algorithms/check.py --fsharp StockSpan
-python3 -B examples/algorithms/check-steps.py --only StockSpan
+dotnet prove example StockSpan
+dotnet prove example StockSpan --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

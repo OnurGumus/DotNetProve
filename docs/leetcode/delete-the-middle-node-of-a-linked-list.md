@@ -22,14 +22,13 @@ For five nodes, removing position 2 requires editing position 1. Give the fast p
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `RemovesExactlyMiddle` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py DeleteMiddle
-python3 examples/algorithms/check.py --fsharp DeleteMiddle
-python3 -B examples/algorithms/check-steps.py --only DeleteMiddle
+dotnet prove example DeleteMiddle
+dotnet prove example DeleteMiddle --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

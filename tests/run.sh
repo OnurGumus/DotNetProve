@@ -1155,5 +1155,6 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/shims.py" "$work/tool/DotNetProve.dll"
     python3 "$root/tests/mcp.py" "$work/tool/DotNetProve.dll"
     bash "$root/tests/export.sh" "$work/tool/DotNetProve.dll"
+    bash "$root/tests/examples.sh" "$work/tool/DotNetProve.dll"
 fi
 exit $status

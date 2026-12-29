@@ -72,11 +72,10 @@ for the loop shapes and a second example.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py GcdOfStrings
-python3 examples/algorithms/check.py --fsharp GcdOfStrings
+dotnet prove example GcdOfStrings
 ```
 
 ```text
@@ -101,7 +100,7 @@ Skip candidates of length one. The only possible divisor of `"AA"` and
 For `GcdOfStrings("AA", "A")`, the runtime exercise requires `"A"` from the original and `""` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only GcdOfStrings
+dotnet prove example GcdOfStrings --mistake
 ```
 
 ### Another experiment

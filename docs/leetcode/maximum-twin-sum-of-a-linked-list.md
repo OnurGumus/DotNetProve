@@ -30,14 +30,13 @@ one of them. The proof covers lengths 2 through 100,000 and values 1 through
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `TwinMaximum` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py PairSum
-python3 examples/algorithms/check.py --fsharp PairSum
-python3 -B examples/algorithms/check-steps.py --only PairSum
+dotnet prove example PairSum
+dotnet prove example PairSum --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

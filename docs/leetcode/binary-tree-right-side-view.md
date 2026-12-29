@@ -24,14 +24,13 @@ Freeze the width. After *i* removals the queue contains the remaining parents fo
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `LastAtEachDepth` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py RightSideView
-python3 examples/algorithms/check.py --fsharp RightSideView
-python3 -B examples/algorithms/check-steps.py --only RightSideView
+dotnet prove example RightSideView
+dotnet prove example RightSideView --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

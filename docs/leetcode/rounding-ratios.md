@@ -19,7 +19,7 @@ The difference of the bit lengths gives the floor exponent of the quotient or on
 
 ## Break the conversion
 
-The separate `--traversals` tests change three parts of the public calculation
+The separate [traversal tests](../../examples/algorithms/README.md) change three parts of the public calculation
 while leaving the rounding helper alone. Dropping a significand bit changes
 the next representable value above 1. Misaligning the numerator changes 1/3.
 Increasing the final exponent doubles 1. Each test runs the faulty method

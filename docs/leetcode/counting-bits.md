@@ -22,14 +22,13 @@ For 13, binary 1101, the answer is the count for 6 plus one. Division by two alw
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `EveryBitCount` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py CountingBits
-python3 examples/algorithms/check.py --fsharp CountingBits
-python3 -B examples/algorithms/check-steps.py --only CountingBits
+dotnet prove example CountingBits
+dotnet prove example CountingBits --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

@@ -79,11 +79,10 @@ The solution has the same one-argument method in both builds.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py MoveZeroes
-python3 examples/algorithms/check.py --fsharp MoveZeroes
+dotnet prove example MoveZeroes
 ```
 
 ```text
@@ -104,7 +103,7 @@ but the tail should contain a zero.
 The edit must refute `StableOrder` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only MoveZeroes
+dotnet prove example MoveZeroes --mistake
 ```
 
 ### Another experiment

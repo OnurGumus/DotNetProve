@@ -22,14 +22,13 @@ Label the nodes A through E. After the first two edits A points to C and B point
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `StablePositions` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py OddEvenList
-python3 examples/algorithms/check.py --fsharp OddEvenList
-python3 -B examples/algorithms/check-steps.py --only OddEvenList
+dotnet prove example OddEvenList
+dotnet prove example OddEvenList --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

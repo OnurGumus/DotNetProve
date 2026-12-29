@@ -24,14 +24,13 @@ For a root with only a right leaf, reading the left child twice returns one inst
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `DepthMatchesLongestPath` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py MaxDepth
-python3 examples/algorithms/check.py --fsharp MaxDepth
-python3 -B examples/algorithms/check-steps.py --only MaxDepth
+dotnet prove example MaxDepth
+dotnet prove example MaxDepth --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

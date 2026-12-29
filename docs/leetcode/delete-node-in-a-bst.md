@@ -61,8 +61,7 @@ shapes and makes no promise about which objects survive.
 ## Run it
 
 ```sh
-python3 examples/algorithms/check.py TreeRemove
-python3 examples/algorithms/check.py --fsharp TreeRemove
+dotnet prove example TreeRemove
 ```
 
 ```text
@@ -74,7 +73,7 @@ TreeRemove proved at 32, 64 bits — PreservesOtherKeys
 The edit must refute `PreservesOtherKeys` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only TreeRemove
+dotnet prove example TreeRemove --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

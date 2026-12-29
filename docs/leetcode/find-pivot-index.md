@@ -64,11 +64,10 @@ failed comparison to the prefix. The solution never sees the table.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py PivotIndex
-python3 examples/algorithms/check.py --fsharp PivotIndex
+dotnet prove example PivotIndex
 ```
 
 ```text
@@ -93,7 +92,7 @@ so their sums are equal. The edited scan skips the only possible pivot.
 For `PivotIndex([1])`, the runtime exercise requires `0` from the original and `-1` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only PivotIndex
+dotnet prove example PivotIndex --mistake
 ```
 
 ### Check a missed first pivot separately
@@ -102,16 +101,8 @@ Change the test to `if (left == right && i != 0)`. On `[0, 0]` this
 returns 1. Both sides still sum to zero, but the loop has passed a
 balanced candidate at index zero.
 
-Run the [deliberate mistake](../../examples/algorithms/PivotIndex/check-mistake.py)
-in a temporary project with the original spec.
-
-```sh
-python3 examples/algorithms/PivotIndex/check-mistake.py
-```
-
-Both widths report a false return from the spec. The script also runs
-the changed solution on `[0]` and `[0, 0]`. On the one-element input it
-returns −1 even though both empty sides sum to zero. See the
+On `[0]`, this edit returns −1 even though both empty sides sum to zero.
+The original spec rejects the edit at both widths. See the
 [counterexample search](prover-gaps.md#finding-a-missed-first-pivot).
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

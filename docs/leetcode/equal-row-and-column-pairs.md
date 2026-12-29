@@ -96,11 +96,10 @@ bounds and termination. At most 200 matches can occur in each of at most
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py EqualPairs
-python3 examples/algorithms/check.py --fsharp EqualPairs
+dotnet prove example EqualPairs
 ```
 
 ```text
@@ -120,7 +119,7 @@ and they match. The extra initial pair makes the count two.
 For `EqualPairs([[1]])`, the runtime exercise requires `1` from the original and `2` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only EqualPairs
+dotnet prove example EqualPairs --mistake
 ```
 
 ### Another experiment

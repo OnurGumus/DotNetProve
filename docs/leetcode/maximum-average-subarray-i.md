@@ -74,11 +74,10 @@ The scan takes linear time and constant extra space.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py MaxAverage
-python3 examples/algorithms/check.py --fsharp MaxAverage
+dotnet prove example MaxAverage
 ```
 
 ```text
@@ -99,7 +98,7 @@ Divide the winning sum by `k + 1`. A window containing just 4 has sum
 For `FindMaxAverage([4], 1)`, the runtime exercise requires `4.0` from the original and `2.0` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only MaxAverage
+dotnet prove example MaxAverage --mistake
 ```
 
 ### Another experiment

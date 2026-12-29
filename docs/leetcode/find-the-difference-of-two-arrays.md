@@ -71,11 +71,10 @@ the stronger ordering guarantee of this implementation.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py FindDifference
-python3 examples/algorithms/check.py --fsharp FindDifference
+dotnet prove example FindDifference
 ```
 
 ```text
@@ -98,7 +97,7 @@ first output row.
 For `FindDifference([0], [1])[0][0]`, the runtime exercise requires `0` from the original and `2000` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only FindDifference
+dotnet prove example FindDifference --mistake
 ```
 
 ### Another experiment

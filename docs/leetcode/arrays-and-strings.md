@@ -6,7 +6,7 @@ output. The others return a single answer, and their proofs show that no better
 one exists or that a reported match is real.
 
 Each walkthrough links the C# and F# solutions, their proofs and the tests. To
-run one, [set up the repository](index.md#run-a-proof) once.
+run one, [set up DotNetProve](index.md#run-a-proof) once.
 
 - [1768. Merge Strings Alternately](merge-strings-alternately.md): verify every character in the buffer and the returned string.
 - [1071. Greatest Common Divisor of Strings](greatest-common-divisor-of-strings.md): prove a block works and no longer one does.

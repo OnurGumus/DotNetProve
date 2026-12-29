@@ -26,14 +26,13 @@ For each of the four masks, the number of ways to finish after three more column
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 For `NumTilings(3)`, the runtime exercise requires `5` from the original and `3` from the edited copy in both languages.
 
 ```sh
-python3 examples/algorithms/check.py Tilings
-python3 examples/algorithms/check.py --fsharp Tilings
-python3 -B examples/algorithms/check-steps.py --only Tilings
+dotnet prove example Tilings
+dotnet prove example Tilings --mistake
 ```
 
 [Learning path](learning-path.md#level-5) · [Study plan](study-plan.md)
