@@ -120,12 +120,32 @@ sealed partial class Proof
         }
     }
 
+    // Never infer an enum width from the RVA blob or its field type.
+    bool KnownEnumStorage(string type)
+    {
+        if (world.AmbiguousStorage.Contains(type) || !world.Enums.TryGetValue(type, out var storage)
+            || storage is not ("Byte" or "SByte" or "Int16" or "UInt16" or "Int32" or "UInt32" or "Int64" or "UInt64")
+            || world.Types.GetValueOrDefault(type) is not { } definition) return false;
+        var (module, handle) = definition;
+        var td = module.R.GetTypeDefinition(handle);
+        if (!FrameworkType(module, td.BaseType, "System.Enum")) return false;
+        var fields = td.GetFields().Select(h => module.R.GetFieldDefinition(h))
+            .Where(f => (f.Attributes & FieldAttributes.Static) == 0).ToArray();
+        if (fields.Length != 1 || !module.R.StringComparer.Equals(fields[0].Name, "value__")) return false;
+        var sig = module.R.GetBlobReader(fields[0].Signature);
+        return sig.ReadByte() == (byte)SignatureKind.Field && sig.ReadSignatureTypeCode() is
+            (SignatureTypeCode.Byte or SignatureTypeCode.SByte or SignatureTypeCode.Int16 or SignatureTypeCode.UInt16
+            or SignatureTypeCode.Int32 or SignatureTypeCode.UInt32 or SignatureTypeCode.Int64 or SignatureTypeCode.UInt64)
+            && sig.RemainingBytes == 0;
+    }
+
     void CopyArrayData(Module m, State st, EntityHandle element, Val array, FieldDefinitionHandle field)
     {
         string type = m.TypeName(element);
-        if (!FrameworkType(m, element, type) || type is not ("System.Boolean" or "System.Byte" or "System.SByte"
+        bool primitive = FrameworkType(m, element, type) && type is ("System.Boolean" or "System.Byte" or "System.SByte"
             or "System.Char" or "System.Int16" or "System.UInt16" or "System.Int32" or "System.UInt32"
-            or "System.Int64" or "System.UInt64" or "System.Single" or "System.Double"))
+            or "System.Int64" or "System.UInt64" or "System.Single" or "System.Double");
+        if (!primitive && !KnownEnumStorage(type))
             throw new Unsupported("an array initializer for " + type);
         var span = array.Span ?? throw new Unsupported("missing array storage");
         if (span.Length.K is not ulong count || count > int.MaxValue)

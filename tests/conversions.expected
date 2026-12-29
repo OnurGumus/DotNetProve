@@ -88,9 +88,18 @@ ok   ConstantAllocation (nint 64): fails, as it must: allocates: new array at Co
 ok   ConstantUpdate (nint 16): proved
 ok   ConstantUpdate (nint 32): proved
 ok   ConstantUpdate (nint 64): proved
-ok   ConstantEnum (nint 16): skipped, as it must: an array initializer for ConstantArrays/Item
-ok   ConstantEnum (nint 32): skipped, as it must: an array initializer for ConstantArrays/Item
-ok   ConstantEnum (nint 64): skipped, as it must: an array initializer for ConstantArrays/Item
+ok   WrongEnum (nint 16): fails, as it must: returns false at ConstantArrays::WrongEnum
+ok   WrongEnum (nint 32): fails, as it must: returns false at ConstantArrays::WrongEnum
+ok   WrongEnum (nint 64): fails, as it must: returns false at ConstantArrays::WrongEnum
+ok   ConstantEnum (nint 16): proved
+ok   ConstantEnum (nint 32): proved
+ok   ConstantEnum (nint 64): proved
+ok   Operand (nint 16): proved
+ok   Operand (nint 32): proved
+ok   Operand (nint 64): proved
+ok   WrongOperand (nint 16): fails, as it must: returns false at EnumLocals::WrongOperand
+ok   WrongOperand (nint 32): fails, as it must: returns false at EnumLocals::WrongOperand
+ok   WrongOperand (nint 64): fails, as it must: returns false at EnumLocals::WrongOperand
 ok   ZeroIdentities (nint 16): proved
 ok   ZeroIdentities (nint 32): proved
 ok   ZeroIdentities (nint 64): proved

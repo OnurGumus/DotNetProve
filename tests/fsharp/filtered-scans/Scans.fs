@@ -19,3 +19,7 @@ let stopBeforeOverflow () =
     [1; -1; 256]
     |> List.filter (fun x -> x >= 0)
     |> List.forall (fun x -> Checked.byte x = 0uy)
+
+[<ProveFails("overflows (checked conversion)")>]
+let overflowNative () =
+    [0L; -1L] |> List.filter (fun x -> x <> 0L) |> List.exists (fun x -> Checked.unativeint x = 1un)

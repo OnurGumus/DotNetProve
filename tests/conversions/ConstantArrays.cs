@@ -112,7 +112,10 @@ static class ConstantArrays
 
     enum Item : byte { A, B, C, D }
 
-    [ProveFails("skipped: an array initializer for")]
+    [ProveFails("returns false")]
+    static bool WrongEnum() => new[] { Item.A, Item.B, Item.C, Item.D }[2] == Item.D;
+
+    [Prove]
     static bool ConstantEnum() => new[] { Item.A, Item.B, Item.C, Item.D }[2] == Item.C;
 }
 
