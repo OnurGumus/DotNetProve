@@ -14683,7 +14683,9 @@ sealed partial class Proof
                     if (stalled.Count > 0)
                     {
                         string single = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
-                        var sampled = Ask(real + single, stalled, "(check-sat)",
+                        // Substitute the fixed length before instantiating
+                        // both copies of a mutated sequence predicate.
+                        var sampled = Ask(real + single, stalled, _compareMutation ? ProductQuery.Check : "(check-sat)",
                             SolverTimeout.FirstPass(seconds, 1, true), inputs, out error);
                         if (error != null) return error;
                         foreach (var (i, result) in sampled)
