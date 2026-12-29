@@ -14,7 +14,7 @@ for args in ([], ["--use-bodies"]):
             assert row["status"] == ("proved" if args else "refuted"), row
             assert row["usedBodies" if args else "weakContracts"] == [f"Contracts::{callee}(Int32)Int32"], row
             assert not row["problems"] and row["expectationMet"] == bool(args), row
-        for name in ("BadCall", "Wrong", "Dispatch", "UnknownBody"):
+        for name in ("BadCall", "Wrong", "Dispatch", "UnknownBody", "MutualBase", "HelperBase"):
             row = results[name, width]
             assert row["status"] == "refuted" and not row["usedBodies"] and not row["weakContracts"], row
             assert ("breaks the Requires" if name == "BadCall" else "returns false") in row["message"], row

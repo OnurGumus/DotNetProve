@@ -16,6 +16,27 @@ static class Contracts
         return n;
     }
 
+    // The retry sees only a base case. A second contracted method or
+    // an uncontracted helper on the other path still closes a cycle.
+    static int Even(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return n <= 0 ? 1 : Odd(n - 1);
+    }
+    static int Odd(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return n <= 0 ? 0 : Even(n - 1);
+    }
+    static int Indirect(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return n <= 0 ? 1 : Helper(n - 1);
+    }
+    static int Helper(int n) => Indirect(n);
+
+    [Prove] static bool MutualBase() => Even(0) == 1;
+    [Prove] static bool HelperBase() => Indirect(0) == 1;
     [Prove] static bool WeakKeeps(int x) => x < 0 || x > 10 || Weak(x) == x;
     [Prove] static bool Wrong(int x) => Weak(x) == x;
     [Prove] static bool BadCall() => Bounded(0) == 0;
