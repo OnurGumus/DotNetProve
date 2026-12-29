@@ -32,6 +32,9 @@
   and exact path consistency. Compare the public array with
   `Prove.RelativeWeights` using `Enumerable.SequenceEqual`. The rule checks
   repeated edge relaxation, exact products and one nearest-even conversion.
+  A counted loop can convert each input weight to an exact fraction once
+  before answering queries. The checker verifies the conversion and requires
+  the same index for the input, stored fraction and edge lookup.
   It accepts up to 64 edges. Inconsistent cycles or a different rounding
   policy require a different spec.
 
