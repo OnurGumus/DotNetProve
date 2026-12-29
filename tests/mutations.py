@@ -343,14 +343,16 @@ def coverage(assembly):
     print('ok   conditional contracts, reused locals, field and argument edits and sequence predicates at both widths')
 
 
-def regressions(assembly, expected, refuted, conditions):
+def regressions(assembly, expected, refuted, conditions, skipped=()):
     proc = subprocess.run(['dotnet', tool, assembly, '--report', 'json', '--widths', '32,64'],
                           capture_output=True, text=True, timeout=90)
     assert proc.returncode == 0, proc
     result = json.loads(proc.stdout)
     for width in (32, 64):
         rows = {c['method']: c for c in result['checks'] if c['width'] == width}
-        assert set(rows) == set(expected.split()) | set(refuted.split()) | set(conditions), rows
+        assert set(rows) == set(expected.split()) | set(refuted.split()) | set(conditions) | set(skipped), rows
+        for name in skipped:
+            assert rows[name]['status'] == 'skipped', rows[name]
         for name in expected.split():
             assert rows[name]['status'] == 'proved', rows[name]
         for name in refuted.split():
@@ -362,22 +364,25 @@ def regressions(assembly, expected, refuted, conditions):
 
 
 def predicates(assembly):
-    regressions(assembly, 'listErrors genericHelper plainDate pair nested optional union report viaGeneric noTimeout noEdit keep',
+    regressions(assembly, 'listErrors genericHelper plainDate pair nested optional union report viaGeneric noTimeout noEdit keep disabled nestedGeneric nullPair',
                 'lost', {'trimDigits': 'Assumes the match finishes within the configured timeout.',
                                    'lookahead': 'Assumes the replacement fits in a string.',
                                    'insensitive': 'Assumes the culture stays stable.'})
-    for name in ['listErrors', 'genericHelper', 'plainDate', 'pair', 'keep']:
+    for name in ['listErrors', 'genericHelper', 'plainDate', 'pair', 'keep', 'nullPair']:
         result = report(assembly, '--only', name, '--jobs', '4')
         assert not result['errors'] and not result['partial'] and 'inconclusive' not in result['counts'], result
         for width in (32, 64):
             survivors = [r['change'] for r in result['mutations'] if r['width'] == width and r['status'] == 'survived']
             assert survivors, result
+            if name == 'nullPair':
+                assert any('<= -> <' in edit for edit in survivors), survivors
             if name in ('listErrors', 'genericHelper'):
                 assert any('> -> >=' in edit for edit in survivors), survivors
         if name == 'listErrors':
             serial = report(assembly, '--only', name, '--jobs', '1')
             assert serial == result, (serial, result)
-    for name, helper, change in [('nested', 'inBounds', '|| -> &&'), ('viaGeneric', 'generic5', '<= -> <')]:
+    for name, helper, change in [('nested', 'inBounds', '|| -> &&'), ('viaGeneric', 'generic5', '<= -> <'),
+                                ('nestedGeneric', 'generic5', '<= -> <')]:
         results = json.loads(run(assembly, '--only', name, '--report', 'json', '--widths', '32,64',
                                  mode='--strengthen-contracts', code=0))
         assert {r['width'] for r in results['strengthenings'] if r['status'] == 'candidate' and
@@ -391,7 +396,7 @@ with tempfile.TemporaryDirectory() as work:
         subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
         if name == 'collection-inputs':
             regressions(out / 'Specs.dll', 'Prefix Text Numbers Links Segment Append View Sign Round',
-                        'WrongPrefix NoNulls Alias NaN Beyond AtEnd BadDigits NullArray', {})
+                        'WrongPrefix NoNulls Alias NaN Beyond AtEnd BadDigits NullArray', {}, ['ResetSegment'])
         else:
             predicates(out / 'Specs.dll')
         print(f'ok   {name} at both widths')

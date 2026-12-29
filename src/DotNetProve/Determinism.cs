@@ -82,19 +82,24 @@ sealed partial class Proof
     Cond SameResult(Val a, Val b, string type, ImmutableDictionary<int, string> left,
         ImmutableDictionary<int, string> right, Cond path)
     {
-        if (ReferenceTuple(type) && a.Items is { } xs && b.Items is { } ys)
+        if (ReferenceTuple(type))
         {
+            var bothNull = _s.And(Smt.NullOf(a), Smt.NullOf(b));
+            var bothLive = _s.And(_s.Not(Smt.NullOf(a)), _s.Not(Smt.NullOf(b)));
+            if (bothLive.K == false) return bothNull;
+            if (a.Items is not { } xs || b.Items is not { } ys)
+                throw new Unsupported("tuple result without components");
             var parts = FunctionalTypes(type);
             if (xs.Count() != parts.Length || ys.Count() != parts.Length)
                 throw new Unsupported("tuple result arity");
             Cond equal = Cond.True;
             foreach (var part in parts)
             {
-                equal = _s.And(equal, SameResult(xs.Peek(), ys.Peek(), part, left, right, path));
+                equal = _s.And(equal, SameResult(xs.Peek(), ys.Peek(), part, left, right, _s.And(path, bothLive)));
                 xs = xs.Pop();
                 ys = ys.Pop();
             }
-            return equal;
+            return _s.Or(bothNull, _s.And(bothLive, equal));
         }
         var slot = SlotOf(type);
         if (slot.Kind == 's')

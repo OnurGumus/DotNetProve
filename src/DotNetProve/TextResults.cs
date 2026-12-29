@@ -47,7 +47,26 @@ sealed partial class Proof
             field.DecodeFieldSignature(new TypeText(m), null) != "System.TimeSpan") return false;
         var scope = m.R.GetTypeReference((TypeReferenceHandle)field.Parent).ResolutionScope;
         return scope.Kind == HandleKind.AssemblyReference &&
-            World.SatisfiesReference(typeof(Regex).Assembly.GetName(), m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).GetAssemblyName());
+            World.SatisfiesReference(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).GetAssemblyName(), typeof(Regex).Assembly.GetName());
+    }
+
+    // Only enabling IgnoreCase needs the culture assumption. A minus
+    // disables subsequent options until a plus enables them again.
+    static bool EnablesIgnoreCase(string pattern)
+    {
+        for (int i = 0; i + 2 < pattern.Length; i++)
+        {
+            if (pattern[i] != '(' || pattern[i + 1] != '?') continue;
+            bool enabled = true;
+            for (int j = i + 2; j < pattern.Length; j++)
+            {
+                char flag = char.ToLowerInvariant(pattern[j]);
+                if (flag is '+' or '-') enabled = flag == '+';
+                else if (flag == 'i' && enabled) return true;
+                else if (flag is not ('m' or 'n' or 's' or 'x' or 'i')) break;
+            }
+        }
+        return false;
     }
 
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
@@ -104,8 +123,7 @@ sealed partial class Proof
                     r[1] is >= '1' and <= '9' && parsed.GetGroupNumbers().Contains(r[1] - '0');
                 if (!nonExpanding) conditions.Add("the replacement fits in a string");
                 if (!options.HasFlag(RegexOptions.CultureInvariant) &&
-                    (options.HasFlag(RegexOptions.IgnoreCase) || Regex.IsMatch(p, @"\(\?[mMnNsSxX-]*[iI]",
-                        RegexOptions.CultureInvariant, Regex.InfiniteMatchTimeout)))
+                    (options.HasFlag(RegexOptions.IgnoreCase) || EnablesIgnoreCase(p)))
                     conditions.Add("the culture stays stable");
             }
             catch (RegexParseException e)

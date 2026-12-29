@@ -89,4 +89,20 @@ static class Inputs
     [ProveFails("digits outside")] static double BadDigits() => Math.Round(1.25, 16);
     [ProveFails("null array")] static int NullArray() => new ArraySegment<int>(null).Count;
     [Prove] static bool Round() => Math.Round(1.0, 2) == 1.0;
+
+    [ProveFails("skipped: an annotated loop changing a span or array by address")]
+    static bool ResetSegment(int[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        var part = new ArraySegment<int>(a);
+        int i = 0;
+        while (i < 1)
+        {
+            Prove.Invariant(i >= 0 && i <= 1);
+            Prove.Decreases(1L - i);
+            part = default;
+            i++;
+        }
+        return part.Count == a.Length;
+    }
 }

@@ -249,7 +249,8 @@ sealed partial class Proof
                 // an in-place constructor can replace one without stloc,
                 // so forgetting writable memory doesn't cover the change.
                 if (x.Code == ILOpCode.Initobj
-                    && TrySlotOf(Subst(m.TypeName(MetadataTokens.EntityHandle(x.Operand)), f.TypeArgs)) is { Kind: 'S' }
+                    && Subst(m.TypeName(MetadataTokens.EntityHandle(x.Operand)), f.TypeArgs) is string resetType
+                    && (OpenName(resetType) == SegmentType || TrySlotOf(resetType) is { Kind: 'S' })
                     || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith(SegmentType + "::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))

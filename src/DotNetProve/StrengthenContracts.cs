@@ -31,7 +31,7 @@ sealed partial class Proof
         return pc == _mutation.Pc ? _mutation : null;
     }
 
-    IEnumerable<Mutation> StrongerClauses(MethodRef method, List<Instruction> code, Strengthening scope, List<string> notes)
+    IEnumerable<Mutation> StrongerClauses(MethodRef method, List<Instruction> code, Strengthening scope, List<string> notes, string[]? arguments = null)
     {
         // Only strengthen a value returned directly as the predicate or
         // passed directly to Ensures. A negation or another consumer can
@@ -90,6 +90,8 @@ sealed partial class Proof
             if (ins.Code == Call && Terminal(i + 1))
             {
                 var call = world.Resolve(method.M, MetadataTokens.EntityHandle(ins.Operand));
+                if (arguments != null && call.MethodArgs.Length != 0)
+                    call = call with { MethodArgs = call.MethodArgs.Select(t => Subst(t, arguments)).ToArray() };
                 if (call.Sig.ReturnType == "Boolean")
                 {
                     if (scope.Calls.Length >= 4)
@@ -99,7 +101,7 @@ sealed partial class Proof
                     else
                     {
                         var nested = scope with { Calls = [.. scope.Calls, ins.Pc] };
-                        foreach (var edit in StrongerClauses(helper, MutationBody(helper, false), nested, notes))
+                        foreach (var edit in StrongerClauses(helper, MutationBody(helper, false), nested, notes, call.MethodArgs))
                             yield return edit;
                     }
                 }

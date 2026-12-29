@@ -115,3 +115,18 @@ let keep (sent: string) : string option =
 let lost (items: Mistake list) : Report =
     Contract.Ensures(List.length (Contract.Result<Report>()).Items = List.length items)
     { Status = 422; Items = [] }
+
+let disabled (text: string) =
+    Contract.Requires(not (isNull text))
+    Contract.Ensures((Contract.Result<string>()).Length <= text.Length)
+    Regex.Replace(text, "(?-i)a", "", RegexOptions.None, Regex.InfiniteMatchTimeout)
+
+let outer (r: Result<'a,string list>) = generic5 r
+
+let nestedGeneric (n: int) : Result<int, string list> =
+    Contract.Ensures(outer (Contract.Result<Result<int, string list>>()))
+    if n > 0 then Ok n else Error [ "low" ]
+
+let nullPair (n: int) : Result<int * int, string> =
+    Contract.Ensures(match Contract.Result<Result<int * int, string>>() with Ok _ -> true | Error _ -> false)
+    Ok (if n > 0 then (1, 2) else Unchecked.defaultof<int * int>)
