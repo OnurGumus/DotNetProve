@@ -539,10 +539,12 @@ type Prove =
         raise (NotSupportedException("Prove.ReadOnly requires a prover that supports read-only frames"))
 
     /// <summary>Check the inclusive length bounds of an integer array.</summary>
+    [<Impure>]
     static member LengthBetween(values: int[], minimum: int, maximum: int) =
         minimum <= values.Length && values.Length <= maximum
 
     /// <summary>Check inclusive bounds on every element. An empty array satisfies the predicate.</summary>
+    [<Impure>]
     static member AllBetween(values: int[], minimum: int, maximum: int) =
         System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, fun i -> minimum <= values[i] && values[i] <= maximum)
 
