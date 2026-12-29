@@ -9579,8 +9579,8 @@ sealed partial class Proof
     static int ShortTimeout => QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
 
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
-    // timeout, no z3) for no answer.
-    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null)
+    // timeout, no z3) for no answer. A check replaces the usual tactic.
+    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null, string? check = null)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -9596,7 +9596,7 @@ sealed partial class Proof
                 var quick = _solver.Run($"{budget}(set-option :rlimit {QuickWork})\n{question}(check-sat)\n{NoWorkLimit}");
                 if (quick.Clean && quick.Output.Trim() is "sat" or "unsat") return quick.Output.Trim();
             }
-            var response = _solver.Run($"{budget}{question}{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
+            var response = _solver.Run($"{budget}{question}{check ?? (defs == null ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
@@ -13839,6 +13839,9 @@ sealed partial class Proof
         return result == ReachGoal ? "proved" : result;
     }
 
+    // Enough strings for their pairwise comparisons to dominate a query.
+    bool ManyStrings => _stringsOf.Count >= 16;
+
     string CheckObligations(Options options)
     {
         if (_obligations.Count == 0)
@@ -13887,7 +13890,7 @@ sealed partial class Proof
         // string functions. Rebuilding their pairwise congruence constraints
         // for each bit-blast dominates large batches. Reuse the incremental
         // solver first, with the same fallback for unanswered questions.
-        bool stringBatch = _stringsOf.Count >= 16 && answers.Count >= 8;
+        bool stringBatch = ManyStrings && answers.Count >= 8;
         bool quick = (_machine != null || stringBatch) && dependencies == null && !_s.MixedTheory && !_s.Nested;
         if (quick)
         {
@@ -14121,6 +14124,17 @@ sealed partial class Proof
                 }
             }
             var remaining = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer) && !(quick && answers[i].Answer == "sat")).ToList();
+            // Bit-blasting compares every pair of strings. Substitute the
+            // equalities first. This only discharges unsat, and the usual
+            // tactic still finds every counterexample.
+            if (_machine == null && stringBatch && !_s.MixedTheory && !_s.Nested && remaining.Count > 0)
+            {
+                var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check, seconds, inputs, out var error);
+                if (error != null) return error;
+                foreach (var (i, result) in trial)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+                remaining.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+            }
             if (remaining.Count > 0)
             {
                 // A bad recurrence breaks induction. A wrong comparison

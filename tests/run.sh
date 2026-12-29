@@ -81,6 +81,8 @@ for name in self conversions framework-values span-escape array-limits no-escape
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [[ "$name" = concurrency || "$name" = framework-values || "$name" = span-escape || "$name" = startup-fsharp || "$name" = validation-fsharp || "$name" = text-results-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = values-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
+    # Several parsed texts must not need bit-blasting.
+    [ "$name" = text-results-fsharp ] && options+=(--timeout 30)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         assumptions|assumptions-fsharp|inlined-contracts-fsharp|opaque|opaque-fsharp|trusted-contracts|trusted-contracts-fsharp) options=(--report msbuild --widths 32,64) ;;

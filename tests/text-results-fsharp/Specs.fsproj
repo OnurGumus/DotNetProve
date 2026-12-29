@@ -8,5 +8,6 @@
     <Compile Include="../../annotations/Prove.fs" />
     <Compile Include="Specs.fs" />
     <Compile Include="Encoding.fs" />
+    <Compile Include="ParsedTimes.fs" />
   </ItemGroup>
 </Project>

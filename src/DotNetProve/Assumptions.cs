@@ -121,14 +121,17 @@ sealed partial class Proof
         string? quantified = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());
         // An unsat answer about the abstract predicates carries over to the
         // real ones. Any other answer needs the real quantifiers.
-        bool Impossible(Cond path) => Answer(path, AssumeLimitMs, hints) == "unsat" ||
-            quantified != null && Answer(path, AssumeLimitMs, hints, quantified) == "unsat";
+        string? check = ManyStrings && !_s.MixedTheory && !_s.Nested ? ProductQuery.Check : null;
+        bool Impossible(Cond path) => Answer(path, AssumeLimitMs, hints, check: check) == "unsat" ||
+            quantified != null && Answer(path, AssumeLimitMs, hints, quantified, check) == "unsat";
         foreach (var (site, (broken, kept)) in _assumes)
         {
             if (runtimeOnly && site.RuntimeKind == null) continue;
             if (Impossible(broken)) continue;
             if (_hiddenAssumes.Contains(site)) trusted.Hidden.Add(site);
-            else trusted.Include(site, !Impossible(kept));
+            // A runtime contract has no condition of its own, so both are the
+            // question just answered.
+            else trusted.Include(site, kept.Smt == broken.Smt || !Impossible(kept));
         }
     }
 
