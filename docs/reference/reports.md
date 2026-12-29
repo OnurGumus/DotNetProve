@@ -249,7 +249,7 @@ matches the PDB. If it finds none, the diagnostic keeps the recorded path.
 
 | Problem | Where the error points |
 | --- | --- |
-| Broken invariant at method exit | The return in the method that broke it, often the closing brace |
+| Broken invariant at method exit | The return in the method that broke it, often the closing brace. If the generated method has no source location, the invariant clause |
 | Broken invariant before a call | The call |
 | Broken `Ensures` | Its own line |
 | Broken `Requires` | The call |

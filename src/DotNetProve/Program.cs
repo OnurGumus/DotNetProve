@@ -9487,8 +9487,17 @@ sealed partial class Proof
                 if (check.Length > 0 && _constructing > 0 && st.Path.K != false && c.K != true)
                     _quietDoubts++;
                 else if (check.Length > 0 && _quiet == 0 && st.Path.K != false && c.K != true)
+                {
+                    // Generated record constructors and setters may have no
+                    // sequence points. Keep the invariant clause as a source
+                    // location when the responsible method has none.
+                    var at = f.Pass.CallSiteMethod;
+                    if (at != null && at.M.SourceAt(at.H, f.Pass.CallSitePc) == null &&
+                        f.Method.M.SourceAt(f.Method.H, pc) != null)
+                        at = null;
                     _obligations.Add(new(st.Path, c, $"{check} (IL_{pc:x4}{(message is null ? "" : ": " + message)})", f.Pass.Where,
-                        f.Pass.CallSiteMethod ?? f.Method, f.Pass.CallSiteMethod is null ? pc : f.Pass.CallSitePc));
+                        at ?? f.Method, at is null ? pc : f.Pass.CallSitePc));
+                }
                 st.Path = _s.And(st.Path, c);
                 return true;
             }

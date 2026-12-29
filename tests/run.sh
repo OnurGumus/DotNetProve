@@ -974,6 +974,18 @@ PYTHON
     fi
     if [ "$name" = broken-fsharp ]; then
         code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --report msbuild --widths 32,64 \
+            > "$work/invariant-locations.txt" || code=$?
+        [ "$code" = 1 ] || { cat "$work/invariant-locations.txt"; exit 1; }
+        for width in 32 64; do
+            for failure in '.ctor Range' '.ctor Gauge' 'set_Level Gauge'; do
+                grep -E 'Records\.fs\([1-9][0-9]*,[1-9][0-9]*\): error PROVE001:' "$work/invariant-locations.txt" |
+                    grep -F "PROVE001: ${failure% *} (nint $width): breaks the invariant of ${failure#* } " > /dev/null ||
+                    { cat "$work/invariant-locations.txt"; exit 1; }
+            done
+        done
+        echo "ok   generated F# constructors and setters report invariant source locations"
+        code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only underLimit --replay \
             --report json > "$work/list-witness.json" || code=$?
         [ "$code" = 1 ] || { cat "$work/list-witness.json"; exit 1; }
