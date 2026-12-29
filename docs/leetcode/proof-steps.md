@@ -445,6 +445,14 @@ Both adjacency entries for a road store the same original source. Root the undir
 - **Limit** — Independently rounded inputs can violate consistency. The guarantee assumes the modeled .NET collection, `BigInteger` and binary64 operations and sufficient memory.
 - **Mutation** — Round every halfway case upward. [Automated](../../examples/algorithms/check-steps.py) in `BinaryRounding`.
 
+The separate `--traversals` tests change three parts of the public calculation
+while leaving the rounding helper alone. Dropping a significand bit changes
+the next representable value above 1. Misaligning the numerator changes 1/3.
+Increasing the final exponent doubles 1. Each test runs the faulty method
+in both languages and checks that `AllRatios` rejects the changed arithmetic
+at both widths. The runtime result supplies the counterexample. The verifier
+reports an unsupported calculation.
+
 **Reachability.** The solution makes one pass per equation for each query.
 With *E* equations and *Q* queries this costs O(*Q E*²) visits to edges
 and O(*E*) labels. The input limits give at most 8,000 edge visits.

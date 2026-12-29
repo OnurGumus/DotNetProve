@@ -44,9 +44,12 @@ only temporary copies of the solutions. The named check must refute the
 fault in C# and F# at both widths. A skip, timeout or missing width fails
 the run. Run
 `python3 -B examples/algorithms/check-steps.py --traversals` separately to
-check two faulty enumerations and two unsupported drivers. Saving the
-wrong frame or reversing a ratio incorrectly must prevent induction.
-These two diagnostics leave the claim open and do not count as refutations.
+check two faulty enumerations and five changes that prevent induction.
+The latter save the wrong frame, reverse a ratio incorrectly or break
+one of three stages of binary64 arithmetic. For each arithmetic fault the
+runner first requires a specific wrong result from the public method.
+It then checks the diagnostic from `AllRatios` at both widths. Unsupported
+proofs leave the claim open and do not count as refutations.
 
 ## F# LeetCode examples
 

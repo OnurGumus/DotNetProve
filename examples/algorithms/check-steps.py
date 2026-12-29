@@ -80,6 +80,19 @@ unsupported = {
 }
 
 
+# Each edit must both break a concrete public result and prevent AllRatios
+# from accepting the changed arithmetic. The rounding helper is unchanged.
+scale_call = 'System.Math::ScaleB(Double,Int32)Double'
+ratio_faults = [
+    ('Lost significand bit', scale_call, '52 - Math.ILogB', '51 - Math.ILogB'),
+    ('Incorrect exponent alignment', 'binade comparison',
+     'Math.Max(0, -exponent)', 'Math.Max(0, 1 - exponent)', 'max 0 (-e)', 'max 0 (1 - e)'),
+    ('Incorrect final scale', scale_call,
+     '(double)significand, unit)', '(double)significand, unit + 1)',
+     'else significand), unitExponent)', 'else significand), unitExponent + 1)'),
+]
+
+
 def prepare(work, edits=faults):
     folder = work / 'examples/algorithms'
     folder.mkdir(parents=True)
@@ -116,14 +129,37 @@ def check_edit(assembly, method, reason=None):
                 (reason and reason not in c['message']) or
                 c['expectedFailure'] for c in checks)):
         raise SystemExit(f'{assembly.stem} expected {status} for {method}\n{result.stdout}')
-    verdict = 'rejected the unsupported driver for' if reason else 'refuted'
+    verdict = 'rejected the unsupported implementation for' if reason else 'refuted'
     print(f'{assembly.stem} {verdict} {method} at 32 and 64 bits', flush=True)
+
+
+def check_ratios(work):
+    name = 'EvaluateDivision'
+    for index, (witness, reason, *edit) in enumerate(ratio_faults):
+        folder = prepare(work / str(index), [(name, 'AllRatios', *edit)])
+        shutil.copy(here / name / 'Program.cs', folder / name)
+        runtime = folder / 'FSharp/Runtime'
+        runtime.mkdir()
+        shutil.copy(here / 'FSharp/Runtime/Runtime.csproj', runtime)
+        for project, assembly, runner, executable in [
+            (folder / name, name, folder / name, name),
+            (folder / 'FSharp', 'LeetCode', runtime, name + 'Tests'),
+        ]:
+            build(runner, 'Release', f'-p:Example={name}')
+            result = subprocess.run(['dotnet', runner / f'bin/Release/net10.0/{executable}.dll'],
+                                    capture_output=True, text=True)
+            if result.returncode != 1 or result.stderr.strip() != witness:
+                raise SystemExit(f'{assembly} expected {witness}\n{result.stdout}{result.stderr}')
+            print(f'{assembly} reproduced "{witness}"', flush=True)
+            build(project, 'Proof')
+            check_edit(project / f'bin/Proof/net10.0/{assembly}.dll', 'AllRatios',
+                       'could not establish weighted graph invariant at ' + reason)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--traversals', action='store_true',
-                        help='Test enumeration faults and rejection of unsupported frame and graph drivers separately')
+                        help='Test enumeration, frame, graph and binary64 arithmetic faults separately')
     args = parser.parse_args()
     edits = traversal_faults if args.traversals else faults
     build(root / 'src/DotNetProve', 'Release')
@@ -136,3 +172,6 @@ if __name__ == '__main__':
                 reason = unsupported.get(method) if args.traversals else None
                 check_edit(folder / name / f'bin/Proof/net10.0/{name}.dll', method, reason)
                 check_edit(folder / 'FSharp/bin/Proof/net10.0/LeetCode.dll', method, reason)
+        if args.traversals:
+            # A symlinked temp path can hide the F# project reference during restore.
+            check_ratios(Path(tmp).resolve() / 'ratios')

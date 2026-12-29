@@ -1,3 +1,21 @@
+// Single-edge witnesses for the final scale, the lowest significand bit
+// and the exponent correction in the reciprocal of three.
+var direct = new Solution();
+foreach (var (value, reverse, fault) in new[]
+{
+    (1.0, false, "Incorrect final scale"),
+    (Math.BitIncrement(1.0), false, "Lost significand bit"),
+    (3.0, true, "Incorrect exponent alignment")
+})
+{
+    var pair = direct.CalcEquation([["a", "b"]], [value], [["a", "b"], ["b", "a"]]);
+    if (reverse ? pair[1] != 1.0 / value : pair[0] != value)
+    {
+        Console.Error.WriteLine(fault);
+        return 1;
+    }
+}
+
 var random = new Random(399);
 for (int round = 0; round < 60; round++)
 {
@@ -57,3 +75,4 @@ IList<string>[] halves = [["a", "x"], ["a", "y"], ["a", "z"]];
 double[] rounded = solver.CalcEquation(halves, [2, tiny, 3 * tiny], [["x", "y"], ["x", "z"]]);
 if (!rounded.SequenceEqual(new[] { 0.0, 2 * tiny })) throw new Exception("Halfway rounding");
 Console.WriteLine("Evaluate Division passed.");
+return 0;

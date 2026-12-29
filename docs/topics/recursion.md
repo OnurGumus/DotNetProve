@@ -89,7 +89,17 @@ and lists. The target assembly never runs in the verifier process.
 The combined domain is limited to 100,000 cases, eight generators and
 string lengths up to 64. Unsupported operations, empty ranges, budget
 exhaustion or recursion beyond 64 calls leave the check open.
-A false result reports the failing tuple. A passing result covers exactly
+A false result or a modeled exception reports the failing tuple. For example,
+`new int[n]` fails at `n = -1` with `OverflowException`. Exceeding the
+verifier's storage budget at a positive length leaves the check open.
+
+With `NoOverflow`, the finite checker uses the
+[compiled signedness](integer-overflow.md#signed-or-unsigned) of 32-bit
+integers, including values read from arrays and generic lists. Adding 1 to
+`uint.MaxValue` fails even though the same bits interpreted as −1 and 1
+would sum to zero.
+
+A passing result covers exactly
 the ranges you wrote. Compare them with the actual input constraints.
 See [both backtracking examples](../leetcode/proof-steps.md#backtracking)
 for complete result checks with independent reference calculations.

@@ -45,7 +45,7 @@ sealed partial class Proof
         const int MaxCases = 100_000;
         const string List = "System.Collections.Generic.List`1";
         sealed record Body(Instruction[] Code, Dictionary<int, int> Targets,
-            ImmutableArray<string> Locals, int Stack, Dictionary<int, Callee> Calls);
+            ImmutableArray<string> Locals, string ReturnType, int Stack, Dictionary<int, Callee> Calls);
         readonly Dictionary<MethodRef, Body> bodies = [];
         long remaining = 500_000_000;
         int allocated;
@@ -64,7 +64,9 @@ sealed partial class Proof
             var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
             var locals = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty :
                 m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null);
-            if (locals.Any(t => t is "Byte" or "SByte" or "Int16" or "UInt16" or "UInt32" or "IntPtr" or "UIntPtr") ||
+            var signature = md.DecodeSignature(new TypeText(m), null);
+            if (locals.Concat(signature.ParameterTypes).Append(signature.ReturnType).Any(t =>
+                    t is "Byte" or "SByte" or "Int16" or "UInt16" or "IntPtr" or "UIntPtr" || proof.world.Enums.ContainsKey(t)) ||
                 body.ExceptionRegions.Length != 0 || (!locals.IsEmpty && !body.LocalVariablesInitialized) ||
                 proof.Instructions(new Frame { Method = method, Il = body.GetILReader() }, false) is not { } code)
                 throw new Unsupported("unsupported finite control flow in " + method.Key);
@@ -78,7 +80,7 @@ sealed partial class Proof
                 if (x.Code is ILOpCode.Call or Callvirt or Newobj)
                     calls.Add(x.Pc, proof.world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
             }
-            return bodies[method] = new(code.ToArray(), targets, locals, body.MaxStack, calls);
+            return bodies[method] = new(code.ToArray(), targets, locals, signature.ReturnType, body.MaxStack, calls);
         }
 
         static string Literal(Module m, Instruction x) =>
@@ -115,6 +117,7 @@ sealed partial class Proof
             }
         }
 
+        sealed class FiniteFault(string exceptionType) : Exception(exceptionType);
         readonly Dictionary<int, object> inputs = [];
 
         public void Verify()
@@ -154,10 +157,10 @@ sealed partial class Proof
                 string? failure;
                 try
                 {
-                    if (Eval(spec, [], 0) is not int result) throw new Unsupported("expected a finite Boolean");
-                    if (result == 1) continue;
+                    if (Number(Eval(spec, [], 0)) == 1) continue;
                     failure = "returns false";
                 }
+                catch (FiniteFault ex) { failure = ex.Message; }
                 catch (Exception ex) when (ex is IndexOutOfRangeException or ArgumentOutOfRangeException or ArithmeticException)
                 { failure = ex.GetType().Name; }
                 var witness = string.Join(", ", variables.Keys.Select(pc => System.Text.Json.JsonSerializer.Serialize(inputs[pc])));
@@ -175,10 +178,49 @@ sealed partial class Proof
 
         sealed record Receiver(string Type);
         sealed record Slice(int[] Storage);
-        static int Number(object? o) => o is int x ? x : throw new Unsupported("expected a finite integer");
+
+        // ldc.i4 and unchecked add/sub/mul carry no signedness in IL.
+        // Keep literals neutral until a typed load, store or return supplies it.
+        readonly record struct Word(int Bits, IntegerView View);
+        static Word Operand(object? value) => value switch
+        {
+            int n => new(n, IntegerView.Signed),
+            Word w => w,
+            _ => throw new Unsupported("expected a finite integer")
+        };
+        static int Number(object? value) => Operand(value).Bits;
+        static IntegerView View(string type) => type switch
+        {
+            "UInt32" => IntegerView.Unsigned,
+            "Int32" => IntegerView.Signed,
+            _ => IntegerView.Unknown
+        };
+        static object? Typed(object? value, string type) => type switch
+        {
+            "UInt32" => new Word(Number(value), IntegerView.Unsigned),
+            "Int32" or "Boolean" or "Char" => Number(value),
+            _ => value
+        };
+
+        Word Arithmetic(ILOpCode op, Word left, Word right, IntegerView destination)
+        {
+            var views = OverflowMath.Views(left.View, right.View, destination);
+            int a = left.Bits, b = right.Bits;
+            if (noOverflow && (views & IntegerView.Unsigned) != 0)
+            {
+                uint x = (uint)a, y = (uint)b;
+                _ = op switch { Add => checked(x + y), Sub => checked(x - y), _ => checked(x * y) };
+            }
+            int bits = noOverflow && (views & IntegerView.Signed) != 0
+                ? op switch { Add => checked(a + b), Sub => checked(a - b), _ => checked(a * b) }
+                : op switch { Add => a + b, Sub => a - b, _ => a * b };
+            return new(bits, views);
+        }
+
         static object ReadAt(object? source, int index) => source switch
         {
             int[] a => a[index],
+            uint[] a => new Word((int)a[index], IntegerView.Unsigned),
             char[] a => (int)a[index],
             string s => (int)s[index],
             List<object> a => a[index],
@@ -191,7 +233,7 @@ sealed partial class Proof
             var body = Read(method);
             var locals = new object?[body.Locals.Length];
             for (int j = 0; j < locals.Length; j++)
-                if (body.Locals[j] is "Int32" or "Boolean" or "Char") locals[j] = 0;
+                if (body.Locals[j] is "Int32" or "UInt32" or "Boolean" or "Char") locals[j] = Typed(0, body.Locals[j]);
             var stack = new object?[body.Stack];
             int top = 0;
             object? PopValue() => top > 0 ? stack[--top] : throw new Unsupported("empty finite evaluation stack");
@@ -204,11 +246,13 @@ sealed partial class Proof
                 var x = body.Code[ip++];
                 if (x.Argument >= 0) { Push(args[x.Argument]); continue; }
                 if (x.LoadsLocal) { Push(locals[x.Local]); continue; }
-                if (x.StoresLocal) { locals[x.Local] = PopValue(); continue; }
-                if (IntLiteral(x) is int literal) { Push(literal); continue; }
+                if (x.StoresLocal) { locals[x.Local] = Typed(PopValue(), body.Locals[x.Local]); continue; }
+                if (IntLiteral(x) is int literal) { Push(new Word(literal, IntegerView.Unknown)); continue; }
                 switch (x.Code)
                 {
-                    case Nop: case Tail: case Conv_i4: break;
+                    case Nop: case Tail: break;
+                    case Conv_i4: Push(PopNumber()); break;
+                    case Conv_u4: Push(new Word(PopNumber(), IntegerView.Unsigned)); break;
                     case Ldstr: Push(Literal(method.M, x)); break;
                     case Dup: Push(stack[top - 1]); break;
                     case Pop: PopValue(); break;
@@ -249,45 +293,54 @@ sealed partial class Proof
                     case Add:
                     case Sub:
                     case Mul:
-                    case Div:
-                    case Rem:
+                        var right = Operand(PopValue());
+                        var left = Operand(PopValue());
+                        var next = body.Code[ip];
+                        var destinationView = next.StoresLocal ? View(body.Locals[next.Local]) :
+                            next.Code == Ret ? View(body.ReturnType) : IntegerView.Unknown;
+                        Push(Arithmetic(x.Code, left, right, destinationView));
+                        break;
                     case And:
                     case Or:
                     case Xor:
+                    case Shl:
+                        var (rhs, rhsView) = Operand(PopValue());
+                        var (lhs, lhsView) = Operand(PopValue());
+                        Push(new Word(x.Code switch
+                        {
+                            And => lhs & rhs,
+                            Or => lhs | rhs,
+                            Xor => lhs ^ rhs,
+                            Shl when (uint)rhs < 32 => lhs << rhs,
+                            _ => throw new Unsupported("unsupported finite shift")
+                        }, x.Code == Shl ? lhsView : lhsView | rhsView));
+                        break;
+                    case Div:
+                    case Rem:
                     case Ceq:
                     case Cgt:
                     case Cgt_un:
                     case Clt:
-                    case Shl:
                         int b = PopNumber(), a = PopNumber();
                         Push(x.Code switch
                         {
-                            Add => noOverflow ? checked(a + b) : a + b,
-                            Sub => noOverflow ? checked(a - b) : a - b,
-                            Mul => noOverflow ? checked(a * b) : a * b,
                             Div => a / b,
                             Rem => a % b,
-                            And => a & b,
-                            Or => a | b,
-                            Xor => a ^ b,
-                            Shl when (uint)b < 32 => a << b,
                             Ceq => a == b ? 1 : 0,
                             Cgt => a > b ? 1 : 0,
                             Cgt_un => (uint)a > (uint)b ? 1 : 0,
-                            Clt => a < b ? 1 : 0,
-                            _ => throw new Unsupported("unsupported finite shift")
+                            _ => a < b ? 1 : 0
                         });
                         break;
                     case Newarr:
-                        int n = PopNumber();
-                        Reserve(n);
-                        Push(Allocate(method.M.TypeName(MetadataTokens.EntityHandle(x.Operand)), n));
+                        Push(Allocate(method.M.TypeName(MetadataTokens.EntityHandle(x.Operand)), PopNumber()));
                         break;
                     case Ldlen:
                         if (PopValue() is not Array array) throw new Unsupported("expected a finite array");
                         Push(array.Length); break;
                     case Ldelem_u1:
                     case Ldelem_u2:
+                    case Ldelem_u4:
                     case Ldelem_i4:
                         int i = PopNumber();
                         Push(ReadAt(PopValue(), i));
@@ -303,6 +356,8 @@ sealed partial class Proof
                             Stelem_i4 => value,
                             _ => throw new Unsupported("unsupported finite element store")
                         };
+                        else if (destination is uint[] unsigned && x.Code == Stelem_i4)
+                            unsigned[at] = (uint)value;
                         else if (destination is char[] chars && x.Code == Stelem_i2)
                             chars[at] = noOverflow ? checked((char)value) : (char)value;
                         else throw new Unsupported("unsupported finite element store");
@@ -331,19 +386,26 @@ sealed partial class Proof
                         var result = Invoke(target, x.Code == Newobj, stack.AsSpan(top, size), depth);
                         if (x.Code == Newobj || target.Sig.ReturnType != "Void") Push(result);
                         break;
-                    case Ret: return top == 0 ? null : PopValue();
+                    case Ret: return top == 0 ? null : Typed(PopValue(), body.ReturnType);
                     default: throw new Unsupported($"finite IL {x.Code} at {method.Key} IL_{x.Pc:x4}");
                 }
             }
             throw new Unsupported("unterminated finite method");
         }
 
-        static object Allocate(string type, int size) => type switch
+        object Allocate(string type, int size, bool zeroCreate = false)
         {
-            "System.Int32" or "System.Boolean" or "Int32" or "Boolean" => new int[size],
-            "System.Char" or "Char" => new char[size],
-            _ => throw new Unsupported("unsupported finite array type " + type)
-        };
+            // F# validates count before newarr. Neither error is a storage limit.
+            if (size < 0) throw new FiniteFault(zeroCreate ? nameof(ArgumentException) : nameof(OverflowException));
+            Reserve(size);
+            return type switch
+            {
+                "System.Int32" or "System.Boolean" or "Int32" or "Boolean" => new int[size],
+                "System.UInt32" or "UInt32" => new uint[size],
+                "System.Char" or "Char" => new char[size],
+                _ => throw new Unsupported("unsupported finite array type " + type)
+            };
+        }
 
         readonly HashSet<Callee> validated = [];
         object? Invoke(Callee call, bool create, ReadOnlySpan<object?> args, int depth)
@@ -352,9 +414,7 @@ sealed partial class Proof
             {
                 if (validated.Add(call))
                 {
-                    if (call.Sig.ParameterTypes.Append(call.Sig.ReturnType).Any(t =>
-                        t is "Byte" or "SByte" or "Int16" or "UInt16" or "UInt32" or "IntPtr" or "UIntPtr") ||
-                        !proof.FoldMethod(call) || proof.Contracts(fn).Has || proof.MakesCheckedObject(fn))
+                    if (!proof.FoldMethod(call) || proof.Contracts(fn).Has || proof.MakesCheckedObject(fn))
                         throw new Unsupported("unsupported finite helper " + call.Key);
                     if (IsCtor(fn))
                     {
@@ -369,17 +429,20 @@ sealed partial class Proof
                 }
                 if (create || call.HasThis && (args[0] is not Receiver self || self.Type != DeclaringType(fn)))
                     throw new Unsupported("expected exact receiver type in a finite spec");
-                return Eval(fn, args.ToArray(), depth + 1);
+                var parameters = args.ToArray();
+                for (int i = 0; i < call.Sig.ParameterTypes.Length; i++)
+                {
+                    int index = call.HasThis ? i + 1 : i;
+                    parameters[index] = Typed(parameters[index], call.Sig.ParameterTypes[i]);
+                }
+                return Eval(fn, parameters, depth + 1);
             }
             if (FSharpMember(call) && call is
                 {
                     Key: "Microsoft.FSharp.Collections.ArrayModule::ZeroCreate(Int32)!!0[]`1",
                     MethodArgs: [var element]
                 })
-            {
-                Reserve(Number(args[0]));
-                return Allocate(element, Number(args[0]));
-            }
+                return Allocate(element, Number(args[0]), zeroCreate: true);
             if (validated.Add(call)) proof.RequireFrameworkMember(call);
             switch (call.Key)
             {
@@ -396,6 +459,11 @@ sealed partial class Proof
                     };
                 case List + "::get_Item(Int32)!0":
                 case ListInterface + "::get_Item(Int32)!0":
+                    var item = ReadAt(args[0], Number(args[1]));
+                    if (item is not (int or Word)) return item;
+                    if (call.TypeArgs is not ["Int32" or "UInt32" or "Boolean" or "Char"])
+                        throw new Unsupported("unsupported finite numeric element type");
+                    return Typed(item, call.TypeArgs[0]);
                 case "System.String::get_Chars(Int32)Char":
                     return ReadAt(args[0], Number(args[1]));
                 case "System.String::get_Length()Int32" when args[0] is string text: return text.Length;

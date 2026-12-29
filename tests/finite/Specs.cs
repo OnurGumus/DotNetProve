@@ -30,6 +30,71 @@ static class Specs
         return x + 1 > x;
     }
 
+    [Prove, NoThrow, NoOverflow]
+    static bool UnsignedSum()
+    {
+        int i = Prove.EachInt(0, 1);
+        var data = new List<uint> { uint.MaxValue, 1u };
+        return data[i] + data[1 - i] == 0u;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool UnsignedFits()
+    {
+        int i = Prove.EachInt(0, 1);
+        IList<uint> data = new List<uint> { int.MaxValue, 1u };
+        return data[i] + data[1 - i] == 2147483648u;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool UnsignedDifference()
+    {
+        int i = Prove.EachInt(0, 1);
+        var data = new List<uint> { 1u, 0u };
+        return data[i] - 1u != 1u;
+    }
+
+    static uint Twice(uint n) => n * 2u;
+
+    [Prove, NoThrow, NoOverflow]
+    static bool UnsignedProduct()
+    {
+        int i = Prove.EachInt(0, 1);
+        var data = new uint[2];
+        data[1] = 1u << 31;
+        return Twice(data[i]) == 0u;
+    }
+
+    [Prove, NoThrow]
+    static bool UnsignedWrapAllowed()
+    {
+        int i = Prove.EachInt(0, 1);
+        var data = new List<uint> { uint.MaxValue, 1u };
+        return data[i] + data[1 - i] == 0u;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool UnsignedIntermediate()
+    {
+        int i = Prove.EachInt(0, 1);
+        var data = new List<uint> { 0u, uint.MaxValue - 1 };
+        return ((data[i] + 1u) | 1u) + 1u == (i == 0 ? 2u : 0u);
+    }
+
+    [Prove, NoThrow]
+    static bool NegativeLength()
+    {
+        int n = Prove.EachInt(-1, 1);
+        return new int[n].Length == n;
+    }
+
+    [Prove, NoThrow]
+    static bool StorageLimit()
+    {
+        int n = Prove.EachInt(1000001, 1000001);
+        return new int[n].Length == n;
+    }
+
     [Prove, NoThrow]
     static bool BadIndex()
     {
