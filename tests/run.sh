@@ -829,12 +829,14 @@ PYTHON
         # An assumption can use the same tactic without an obligation marker.
         # A quantified retry uses a shorter timeout.
         has_text_pass() {
-            awk '
-                FNR == 1 { budget = marker = 0 }
+            awk -v require_quantifier="${2:-0}" '
+                FNR == 1 { budget = marker = quantified = 0 }
+                index($0, "(forall ") { quantified = 1 }
                 $0 == "(set-option :timeout 30000)" { budget = 1 }
                 /^\(echo "#[0-9]+"\)$/ { marker = 1 }
                 /^\(check-sat/ {
-                    if (budget && marker && $0 == "(check-sat-using (then simplify propagate-values solve-eqs smt))") found = 1
+                    if (budget && marker && (!require_quantifier || quantified) &&
+                        $0 == "(check-sat-using (then simplify propagate-values solve-eqs smt))") found = 1
                     marker = 0
                 }
                 END { exit !found }
@@ -854,7 +856,7 @@ PYTHON
             mkdir "$queries"
             TMPDIR="$queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$work/parsed-texts/Specs.dll" \
                 --widths "$width" --timeout 30 --report text > "$work/parsed.txt" 2>&1 || { cat "$work/parsed.txt"; exit 1; }
-            has_text_pass "$queries" || { echo "Missing parsed text obligation pass at $width bits"; exit 1; }
+            has_text_pass "$queries" 1 || { echo "Missing quantified parsed text obligation pass at $width bits"; exit 1; }
             for method in readTimes copyTimes; do
                 grep -F "ok   $method (nint $width): proved" "$work/parsed.txt" | grep -q 'Regex.Replace contract'
             done

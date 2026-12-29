@@ -13843,9 +13843,10 @@ sealed partial class Proof
     bool ManyStrings => _stringsOf.Count >= 16;
 
     // Only framework text results add the equalities this pass targets.
-    // Expanding quantified loop invariants here can cost minutes.
+    // Expanding loop invariants here can cost minutes. Keep quantifiers
+    // from string predicates such as IsNullOrWhiteSpace eligible.
     bool SimplifyTextResults => ManyStrings && _frameworkText.Count > 0 &&
-        _s.Quantifiers.Count == 0 && !_s.MixedTheory && !_s.Nested;
+        _loopValues.Count == 0 && _loopMemory.Count == 0 && !_s.MixedTheory && !_s.Nested;
 
     string CheckObligations(Options options)
     {
@@ -14134,7 +14135,7 @@ sealed partial class Proof
             // tactic still finds every counterexample.
             if (_machine == null && stringBatch && SimplifyTextResults && remaining.Count > 0)
             {
-                var trial = Ask(defs, remaining, ProductQuery.Check,
+                var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check,
                     SolverTimeout.FirstPass(seconds, 30, true), inputs, out var error);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
