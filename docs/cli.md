@@ -166,13 +166,14 @@ before a review. It has [its own page](topics/review-branch.md).
 | `--zero-promotion-oom` | Check both successful [Zero exception promotion](topics/exceptions.md#what-a-conditional-cleanup-proof-covers) and recoverable allocation failure in `Temporary.Run<int>`. Off by default. |
 | `--fsharp-purity` | [Check eligible F# functions for side effects](topics/side-effects.md#checking-purity) in the input assembly. Off by default. |
 
-When a caller fails using a contract, DotNetProve can spend up to two seconds
+When a caller fails a result check or postcondition, DotNetProve can spend up to two seconds
 retrying the check with direct implementations. If this proves the caller,
 the default report still fails and names the weak contracts in `weakContracts`
 in JSON. With `--use-bodies` the check passes and `usedBodies` names its
 implementation dependencies. Recheck the caller after changing any of them.
 
-The retry checks preconditions. It excludes virtual calls, recursion, trusted
+The retry keeps call-site checks and preconditions. It excludes calls with
+argument invariants, virtual calls, recursion, trusted
 contracts, opaque helpers and shims. It must finish without assumptions or
 further contract dependencies. An inconclusive retry leaves the original
 result intact. The option applies to verification runs only.

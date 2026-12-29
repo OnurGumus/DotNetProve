@@ -69,3 +69,17 @@ static class Trust
 
     [Prove] static bool UnknownBody() => External.Transform(3) == 0;
 }
+
+sealed class Reservoir
+{
+    int level;
+    [ContractInvariantMethod] void Invariant() => Contract.Invariant(level >= 0);
+    static void Accept(Reservoir r) { Contract.Requires(r != null); }
+
+    public void PassBroken()
+    {
+        level = -1;
+        Accept(this);
+        level = 0;
+    }
+}

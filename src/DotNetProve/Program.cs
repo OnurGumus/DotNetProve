@@ -528,6 +528,12 @@ ProofResult CheckCaller(ProofResult original)
         original.Conditional || original.DeterminismSkip != null || original.Concurrency != null ||
         options.Suggest || options.Infer || shims.Length != 0 || deadline.IsCancellationRequested)
         return original;
+    // A more precise result can settle a return value or a postcondition.
+    // Never replace a failed call boundary or safety check with a hint.
+    if (original.Found.Count == 0 || original.Found.Any(problem =>
+            problem.Failure != "returns false" &&
+            problem.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true))
+        return original;
     var retry = new BodyRetry(original.Relies);
     using var limit = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
     limit.CancelAfter(TimeSpan.FromSeconds(2));
@@ -10816,17 +10822,6 @@ sealed partial class Proof
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
                             $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
             }
-            else if (Retry is { } retry && CanUseBody(callee))
-            {
-                if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
-                try
-                {
-                    retry.Used.Add(callee.Def);
-                    var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
-                    crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
-                }
-                finally { retry.Active.Remove(callee.Def); }
-            }
             else if (callee.Def == _inlineMutationTarget
                 || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)
                     && Contracts(callee.Def) is { Has: true, GuardEnd: 0, BlockEnd: > 0 })
@@ -10864,7 +10859,6 @@ sealed partial class Proof
                     result = null;
                     return false;
                 }
-                Relies.Add(callee.Def);
                 if (f.NoAlloc && !callee.Def.M.HasAttribute(callee.Def.H, "NoAllocAttribute"))
                     Allocates(st, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoAlloc]", f, pc);
                 CheckExceptionContract(callee.Def, st, f, pc);
@@ -10972,6 +10966,21 @@ sealed partial class Proof
                                     $"passes {Short(callee.Def.Key)} spans that share memory", method, pc);
                             }
                 }
+                // Both paths owe the same call-site checks above. Keep the
+                // summary when an argument invariant must also hold on exit.
+                if (Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
+                {
+                    if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
+                    try
+                    {
+                        retry.Used.Add(callee.Def);
+                        var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
+                        crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
+                    }
+                    finally { retry.Active.Remove(callee.Def); }
+                    return JoinCall(callee, cargs, methodArgs, crets, directContinuation, out result);
+                }
+                Relies.Add(callee.Def);
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
                 var site = Where(method, pc);
                 // A trusted contract's placeholder body says nothing about its target.
@@ -11118,6 +11127,12 @@ sealed partial class Proof
                     predicateDepth: PredicateDepth(f, pc),
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
             }
+            return JoinCall(callee, cargs, methodArgs, crets, directContinuation, out result);
+        }
+
+        bool JoinCall(Callee callee, Val[] cargs, string[] methodArgs, List<Return> crets,
+            bool directContinuation, out Val? result)
+        {
             result = null;
             if (crets.Count == 0)
                 return false; // every path through it fails, and is reported

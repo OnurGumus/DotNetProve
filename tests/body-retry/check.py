@@ -9,6 +9,9 @@ for args in ([], ["--use-bodies"]):
     assert run.returncode == 1, run
     results = {(c["method"], c["width"]): c for c in json.loads(run.stdout)["checks"]}
     for width in (32, 64):
+        invariant = results["PassBroken", width]
+        assert invariant["status"] == "refuted" and "before passing it" in invariant["message"], invariant
+        assert not invariant["usedBodies"] and not invariant["weakContracts"], invariant
         for name, callee in [("WeakKeeps", "Weak"), ("ValidCall", "Bounded")]:
             row = results[name, width]
             assert row["status"] == ("proved" if args else "refuted"), row
