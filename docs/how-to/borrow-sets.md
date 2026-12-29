@@ -27,6 +27,18 @@ static bool ResumeOnDuplicate([Owned, DefaultComparer] HashSet<int> values, int 
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let resumeOnDuplicate ([<Owned; DefaultComparer>] values: HashSet<int>) key =
+    let mutable cursor = values.GetEnumerator()
+    if values.Add(key) then false else cursor.MoveNext()
+```
+
 `[Owned]` says the caller hands the set to this method. `[DefaultComparer]`
 says the set uses the standard equality rule for its items.
 
@@ -45,6 +57,18 @@ static bool StaleOnInsertion([Owned, DefaultComparer] HashSet<int> values, int k
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let staleOnInsertion ([<Owned; DefaultComparer>] values: HashSet<int>) key =
+    let mutable cursor = values.GetEnumerator()
+    if values.Add(key) then cursor.MoveNext() else false
+```
+
 Now `key` 3 reaches the last line. Use a fresh cursor after a change.
 
 A direct test of `Remove` works the same way. A missing key leaves the old
@@ -56,16 +80,6 @@ changed, and the old cursor can't be used on either path.
 
 The [F# test](../../tests/no-escape-fsharp/Rows.fs) checks the same rule. The
 mutable binding lets the cursor advance.
-
-```fsharp
-open System.Collections.Generic
-open System.Runtime.CompilerServices
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let resumeOnDuplicate ([<Owned; DefaultComparer>] values: HashSet<int>) key =
-    let mutable cursor = values.GetEnumerator()
-    if values.Add(key) then false else cursor.MoveNext()
-```
 
 The test uses `NoInlining` to keep the ownership contract visible. Without it,
 the F# compiler can copy the function's body into its caller, and the marked
@@ -118,8 +132,7 @@ the following rules to protect exclusive access.
 | `IntersectWith`, `ExceptWith` | The receiver, the set you call the method on, may change. A separate source stays usable. |
 | `Overlaps`, `SetEquals`, subset and superset tests | Both sets are read only. |
 
-The third row is the surprising one. In this method from the C# examples,
-`Item` is a mutable class:
+The third row uses a mutable class called `Item` in C# and a byte array in F#.
 
 ```csharp
 static int ReuseMerged([Owned] Item item)
@@ -129,6 +142,21 @@ static int ReuseMerged([Owned] Item item)
     second.UnionWith(first);
     return first.Count;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let reuseMerged ([<Owned>] item: byte[]) =
+    let first = HashSet<byte[]>()
+    first.Add(item) |> ignore
+    let second = HashSet<byte[]>()
+    second.UnionWith(first)
+    first.Count
 ```
 
 After `UnionWith`, `second` holds `item`. The checker treats `first` as moved,

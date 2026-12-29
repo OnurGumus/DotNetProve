@@ -1,4 +1,6 @@
-# Select the right beneficiary IDs with F# sets
+# Select the right beneficiary IDs
+
+<a id="select-the-right-beneficiary-ids-with-f-sets"></a>
 
 A payment run must pay the right people, once each. An application is approved
 when the person qualifies by income, has applied and has no payment hold. What if
@@ -38,11 +40,73 @@ list of people to a set of IDs.
 
 ## Check who receives a payment
 
-Create an [F# proof project](index.md#set-up-a-proof-project) named
-`Specs` beside `DotNetProve`. Replace `Library.fs` with this file.
+Create a [proof project](index.md#set-up-a-proof-project) named
+`Specs` beside `DotNetProve`. Replace `Class1.cs` or `Library.fs` with this file.
 The implementation forgets one condition. See if you can spot which
-check will detect it. The explicit `Set<int>` types keep the ID type
-fixed even in the faulty version that ignores one of the sets.
+check will detect it. F# uses immutable sets. C# copies the applicants into a new
+`HashSet<int>` before editing it. The C# specs assume exact `HashSet<int>`
+instances with the default comparer, as explained in the
+[guide to mutable sets](check-hashset.md#what-the-specs-assume).
+
+```csharp
+using System.Collections.Generic;
+
+static class Benefits
+{
+    static HashSet<int> beneficiaries(
+        HashSet<int> eligible, HashSet<int> applied, HashSet<int> holds)
+    {
+        var paid = new HashSet<int>(applied);
+        paid.ExceptWith(holds);
+        return paid;
+    }
+
+    [Prove]
+    static bool noHeldPayments(
+        [DefaultComparer] HashSet<int> eligible,
+        [DefaultComparer] HashSet<int> applied,
+        [DefaultComparer] HashSet<int> holds)
+    {
+        Prove.Assume(eligible.GetType() == typeof(HashSet<int>));
+        Prove.Assume(applied.GetType() == typeof(HashSet<int>));
+        Prove.Assume(holds.GetType() == typeof(HashSet<int>));
+        return !beneficiaries(eligible, applied, holds).Overlaps(holds);
+    }
+
+    [Prove]
+    static bool moreHolds(
+        [DefaultComparer] HashSet<int> eligible,
+        [DefaultComparer] HashSet<int> applied,
+        [DefaultComparer] HashSet<int> holds,
+        [DefaultComparer] HashSet<int> extra)
+    {
+        Prove.Assume(eligible.GetType() == typeof(HashSet<int>));
+        Prove.Assume(applied.GetType() == typeof(HashSet<int>));
+        Prove.Assume(holds.GetType() == typeof(HashSet<int>));
+        Prove.Assume(extra.GetType() == typeof(HashSet<int>));
+        var before = beneficiaries(eligible, applied, holds);
+        var combined = new HashSet<int>(holds);
+        combined.UnionWith(extra);
+        return beneficiaries(eligible, applied, combined).IsSubsetOf(before);
+    }
+
+    [Prove]
+    static bool rightPeople(
+        [DefaultComparer] HashSet<int> eligible,
+        [DefaultComparer] HashSet<int> applied,
+        [DefaultComparer] HashSet<int> holds, int id)
+    {
+        Prove.Assume(eligible.GetType() == typeof(HashSet<int>));
+        Prove.Assume(applied.GetType() == typeof(HashSet<int>));
+        Prove.Assume(holds.GetType() == typeof(HashSet<int>));
+        var paid = beneficiaries(eligible, applied, holds);
+        bool qualifies = eligible.Contains(id) && applied.Contains(id) && !holds.Contains(id);
+        return paid.Contains(id) == qualifies;
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Benefits
@@ -109,10 +173,23 @@ limit. He applied and has no hold, and the code asks for nothing else.
 The prover reasons about all possible sets, so the report can show how many IDs
 each set has without listing them. Equal counts don't mean equal sets: two sets
 with one ID each can contain different people. To reproduce a failure
-with known keys, construct the sets inside a spec using literals such as
-`set [1; 3; 4]`. The [set tests](../../tests/fsharp/Collections.fs)
+with known keys, construct the sets inside a spec. The [F# set tests](../../tests/fsharp/Collections.fs)
 include a mistake you can [replay](../topics/replay.md), meaning run in .NET. It
 pays the union of two sets, so it pays people who aren't eligible:
+
+```csharp
+    [ProveFails("returns false")]
+    static bool wrongBeneficiaries()
+    {
+        var eligible = new HashSet<int> { 1, 2 };
+        var applied = new HashSet<int> { 2, 3 };
+        var paid = new HashSet<int>(eligible);
+        paid.UnionWith(applied);
+        return paid.IsSubsetOf(eligible);
+    }
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/Collections.fs"
 [<ProveFails("returns false")>]
@@ -127,6 +204,14 @@ let wrongBeneficiaries () =
 eligible.
 
 ## Restore the missing condition
+
+```diff
+-        paid.ExceptWith(holds);
++        paid.IntersectWith(eligible);
++        paid.ExceptWith(holds);
+```
+
+<div class="fs-alt"></div>
 
 ```diff
 -    Set.difference applied holds
@@ -159,4 +244,4 @@ Both results remain `{1}`, so a proper subset would be too strong.
 
 F# sets are immutable. Both values remain available for comparison.
 See [how the prover counts overlapping sets](../reference/collections.md#f-set-algebra)
-or [try the same rule with a mutable C# HashSet](check-hashset.md).
+or [check that a mutable HashSet preserves the original](check-hashset.md).

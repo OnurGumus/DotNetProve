@@ -21,9 +21,47 @@ gave nobody a raise. How can we keep both kinds of mistake out?
 
 ## Compare corresponding entries
 
-Use an [F# proof project](index.md#set-up-a-proof-project) named `Specs`
-beside the `DotNetProve` checkout. Replace `Library.fs` with this complete
+Use a [proof project](index.md#set-up-a-proof-project) named `Specs`
+beside the `DotNetProve` checkout. Replace `Class1.cs` or `Library.fs` with this complete
 example. Each guide can run independently.
+
+```csharp
+static class Payroll
+{
+    static decimal raiseSalary(bool salary, decimal amount) =>
+        salary ? amount : amount;
+
+    [Prove]
+    static bool noPayCut(bool salary, decimal amount)
+    {
+        Prove.Assume(amount >= 0m && amount <= 100_000m);
+        return raiseSalary(salary, amount) >= amount;
+    }
+
+    [Prove]
+    static bool keepPeople(int id, bool salary, decimal amount)
+    {
+        Prove.Assume(amount >= 0m && amount <= 100_000m);
+        var updated = update(id, salary, amount);
+        return updated.Id == id;
+    }
+
+    sealed record Payment(int Id, bool Salary, decimal Amount);
+
+    static Payment update(int id, bool salary, decimal amount) =>
+        new(id, salary, raiseSalary(salary, amount));
+
+    [Prove]
+    static bool bothPayments(decimal salary, decimal fee)
+    {
+        Prove.Assume(salary >= 0m && salary <= 100_000m);
+        Prove.Assume(fee >= 0m && fee <= 100_000m);
+        return raiseSalary(true, salary) == salary + 100m && raiseSalary(false, fee) == fee;
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Payroll
@@ -70,17 +108,18 @@ let bothPayments (salary: decimal) (fee: decimal) =
     | _ -> false
 ```
 
-The inner `List.map`, in `update`, visits the incomes of one person. The outer
+C# checks a single payment for any person ID, salary flag and allowed amount.
+F# also checks the complete payroll. The inner `List.map`, in `update`, visits the incomes of one person. The outer
 map visits people. Each `List.forall2` compares two lists position by position.
 
 | Spec | What it says |
 | --- | --- |
-| `noPayCut` | Each person's total is at least as high in the matching updated row. |
-| `keepPeople` | No row appears or disappears, and each name stays at its position. |
+| `noPayCut` | The payment (C#) or total for each person (F#) never decreases. |
+| `keepPeople` | C# keeps the person ID. F# keeps the list length and each name at its position. |
 | `bothPayments` | For one person with a salary and a freelance payment, the salary rises by exactly 100 and the freelance payment stays the same. |
 
 `bothPayments` lets both amounts vary independently. It exercises both branches
-of `raiseSalary`. The pattern match also checks that each payment keeps its
+of `raiseSalary`. The F# pattern match also checks that each payment keeps its
 original tag, `Salary` or `Freelancer`. If the two entries switch places, the
 final branch returns false.
 
@@ -98,11 +137,11 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only bothPayments
 ```
 
-For Ada's salary of 7,000 and freelance payment of 3,000, `update`
+For Ada's salary of 7,000 and freelance payment of 3,000, the faulty code
 returns both amounts unchanged.
 
 - `noPayCut` passes because Ada's total stays at 10,000.
-- `keepPeople` passes because Ada's name and position stay the same.
+- `keepPeople` passes because Ada's identifying details stay the same.
 - `bothPayments` fails because Ada's salary should rise to 7,100.
 
 The reported amounts can look odd, because the prover picks any allowed decimal:
@@ -118,24 +157,42 @@ The salary comes back unchanged, so it doesn't equal `salary + 100m`.
 Edit only `raiseSalary`.
 
 ```diff
+-        salary ? amount : amount;
++        salary ? amount + 100m : amount;
+```
+
+<div class="fs-alt"></div>
+
+```diff
 -    | Salary pay -> Salary pay
 +    | Salary pay -> Salary (pay + 100m)
 ```
 
 Rebuild and run all three commands again. Expect three proofs. `noPayCut` now has
-real work to do: it shows that a raise never lowers a total. Both maps can process
+real work to do: it shows that a raise never lowers a total. In F#, both maps can process
 any supported list length.
 
-The range restriction in `valid` applies to each original payment. It leaves room
+The range restriction in the F# helper `valid` applies to each original payment. It leaves room
 for the addition even at 100,000. `keepPeople` needs it too, although it only
 compares names. `List.map` is eager, meaning it builds the whole new list at
 once, so an addition that overflowed would throw before any name was compared.
 
 ## What else follows?
 
-If a total was already above 10,000 and cannot decrease, it must stay
-above 10,000. The [`staysIneligible` check](../../tests/fsharp/IncomeLists.fs) says so,
-where `increaseSalary` plays the part of `update`:
+If an amount was above 10,000 and cannot decrease, it must stay above
+10,000. C# checks one payment. The [F# `staysIneligible` check](../../tests/fsharp/IncomeLists.fs) checks each person’s total.
+In that file `increaseSalary` plays the part of `update`.
+
+```csharp
+    [Prove]
+    static bool staysIneligible(bool salary, decimal amount)
+    {
+        Prove.Assume(amount >= 0m && amount <= 100_000m);
+        return amount <= 10_000m || raiseSalary(salary, amount) > 10_000m;
+    }
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<Prove>]
@@ -151,7 +208,9 @@ eligibility in opposite directions.
 
 ### How far does each proof reach?
 
-`noPayCut` and `keepPeople` check arbitrary lists. `bothPayments` checks every
+C# checks the calculation for each payment independently. It leaves the
+order and length of a payroll list unchecked. In F#, `noPayCut` and
+`keepPeople` check arbitrary lists. The F# `bothPayments` checks every
 allowed pair of amounts in a salary-then-freelance record. If the code later
 changes to update only the first salary, that pair could still pass. Eli's two
 salaries make a useful additional test. Both should end at 3,600.

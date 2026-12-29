@@ -17,8 +17,8 @@ already processed, `i`. The statement becomes "every index in `[0, i)` holds zer
 That can hold even before the first write, when `i` is 0 and the range is empty.
 The range `[0, i)` excludes slot `i`, the next slot to clear.
 
-In a [C# proof project](index.md#set-up-a-proof-project), replace `Class1.cs`
-with this file. Keep nullable checking and `CONTRACTS_FULL` enabled.
+In a [proof project](index.md#set-up-a-proof-project), replace
+`Class1.cs` or `Library.fs` with this file. Keep nullable checking and `CONTRACTS_FULL` enabled.
 
 ```csharp
 using System.Diagnostics.Contracts;
@@ -39,6 +39,24 @@ public static class Buffers
         }
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+module Buffers
+
+open System.Diagnostics.Contracts
+
+let Clear (buffer: int[]) =
+    Contract.Ensures(Contract.ForAll(0, buffer.Length, fun k -> buffer[k] = 0))
+    let mutable i = 0
+    while i < buffer.Length - 1 do
+        Prove.Invariant(0 <= i && i <= buffer.Length)
+        Prove.Invariant(Contract.ForAll(0, i, fun k -> buffer[k] = 0))
+        Prove.Decreases(int64 buffer.Length - int64 i)
+        buffer[i] <- 0
+        i <- i + 1
 ```
 
 `Contract.ForAll(from, to, k => ...)` says that something is true for every `k`
@@ -113,6 +131,13 @@ when the loop ends. For `i < buffer.Length` it is `i >= buffer.Length`.
 ```diff
 -        while (i < buffer.Length - 1)
 +        while (i < buffer.Length)
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-    while i < buffer.Length - 1 do
++    while i < buffer.Length do
 ```
 
 Rebuild and check `Clear` again. Expect `proved`:

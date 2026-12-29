@@ -19,11 +19,36 @@ Work in integer cents. The account starts the call with `spent` already
 charged today. It can be anywhere from zero through the limit. Always
 starting at zero would miss failures on the second transfer.
 
-In an [F# proof project](index.md#set-up-a-proof-project), replace
-`Library.fs` with this file. The function `charge` returns the new daily total.
+In a [proof project](index.md#set-up-a-proof-project), replace
+`Class1.cs` or `Library.fs` with this file. The function `charge` returns the new daily total.
 The caller has already checked that the amount is positive, the fee is
 nonnegative, the sender has enough funds and the recipient can accept
 the transfer.
+
+```csharp
+public static class Transfers
+{
+    static long charge(int limit, int spent, int amount, int fee)
+    {
+        long remaining = (long)limit - spent;
+        long debit = (long)amount + fee;
+        if (amount <= remaining) return spent + debit;
+        return spent;
+    }
+
+    [Prove]
+    public static bool dailyLimit(int limit, int spent, int amount, int fee)
+    {
+        Prove.Assume(0 <= spent && spent <= limit);
+        Prove.Assume(amount > 0 && fee >= 0);
+        long after = charge(limit, spent, amount, fee);
+        long requested = (long)spent + amount + fee;
+        return after == (requested <= limit ? requested : spent);
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Transfers
@@ -55,7 +80,7 @@ The spec `dailyLimit` works out the answer for itself:
 - If the requested total fits the limit, the new total must be exactly that.
 - Otherwise the transfer is refused, and the total must still be `spent`.
 
-Every operand goes through `int64` **before** the addition. Two large `int`
+Each sum starts with a 64-bit operand (`long` in C#, `int64` in F#). Two large `int`
 values can add up to more than an `int` can hold, so converting afterwards would
 be too late. This way even a request far above the limit has a well-defined cost.
 
@@ -126,7 +151,7 @@ without running it.
 
 ## Keep the counterexample as a regression test
 
-This step is optional. The symbolic path above requires no test library.
+This optional step uses the F# project. The symbolic path above requires no test library.
 Here you run the counterexample on .NET instead, with
 [Unquote](https://www.nuget.org/packages/Unquote), an F# assertion library.
 Save the failing spec and create a sibling F# test project from the directory
@@ -157,11 +182,18 @@ The code compares one number, `amount`, and then charges another, `debit`.
 Compare the number you charge:
 
 ```diff
+-        if (amount <= remaining) return spent + debit;
++        if (debit <= remaining) return spent + debit;
+```
+
+<div class="fs-alt"></div>
+
+```diff
 -    if int64 amount <= remaining then int64 spent + debit
 +    if debit <= remaining then int64 spent + debit
 ```
 
-Save the change in `Specs/Library.fs`. If you created the test, repeat
+Save the change in your source file. If you created the test, repeat
 `dotnet test Regression/Regression.fsproj -c Release` from the parent
 directory. The same input should now pass. From `Specs`, rebuild and
 rerun the [original proof](#find-an-over-limit-transfer). Expect

@@ -1,19 +1,47 @@
-# Check an F# computation expression
+# Check a stock import
+
+<a id="check-an-f-computation-expression"></a>
 
 A warehouse accepts a count of zero and rejects every negative count.
-Its import workflow uses a custom `result { ... }` builder. A validation
-bug lets one negative value through.
+A validation bug lets one negative value through. C# returns a nullable
+count and stops on `null`. F# uses a custom `result { ... }` computation
+expression and stops on `Error`.
 
-The code after `let!` runs only when validation succeeds, so there are two places
+In F#, the code after `let!` runs only when validation succeeds, so there are two places
 to check. This guide first checks what reaches the code after `let!`, then checks
 the result returned to the caller.
 
 ## Write the workflow and its checks
 
-Create an [F# proof project](index.md#set-up-a-proof-project) named
+Create a [proof project](index.md#set-up-a-proof-project) named
 `Specs` beside your DotNetProve checkout. Keep `CONTRACTS_FULL` enabled
-so the compiler includes `Contract.Assert`. Replace `Specs/Library.fs`
+so the compiler includes `Contract.Assert`. Replace `Class1.cs` or `Library.fs`
 with the following code.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+static class Stock
+{
+    static int? validate(int count) => count < -1 ? null : count;
+
+    static int? importCount(int count)
+    {
+        if (validate(count) is not int accepted) return null;
+        Contract.Assert(accepted >= 0);
+        return accepted;
+    }
+
+    [Prove]
+    static bool importPolicy(int count)
+    {
+        var actual = importCount(count);
+        return count < 0 ? actual is null : actual == count;
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Stock
@@ -51,7 +79,7 @@ to `Bind`, which passes an `Ok` value on and stops at an `Error`.
 
 `Contract.Assert(accepted >= 0)` asks DotNetProve to check that **every
 count that gets past validation is nonnegative**. The assertion runs
-only when `validate` returns `Ok`.
+only when `validate` accepts the input. Here are the F# results.
 
 | Input | What `validate` returns | What happens at the assertion |
 | --- | --- | --- |
@@ -75,7 +103,8 @@ dotnet build -c Release
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only importPolicy
 ```
 
-Look for `fails a Contract.Assert` and `count = -1`:
+Look for `fails a Contract.Assert` and `count = -1`. The C# assertion is in
+`importCount`. F# reports the generated method shown here.
 
 ```text
 FAIL importPolicy (nint 64): fails a Contract.Assert at Stock/importCount@20::Invoke IL_0007 when count = -1 (0xFFFFFFFF)
@@ -84,7 +113,7 @@ FAIL importPolicy (nint 64): fails a Contract.Assert at Stock/importCount@20::In
 
 The comparison `-1 < -1` is false, so `validate` accepts the count. Both checks
 notice. The first line is the assertion inside the workflow. The second is the
-spec, which expected `Error "negative"` for a negative count.
+spec, which expected a refusal for a negative count.
 
 ### Why the report names `Invoke`
 
@@ -96,6 +125,13 @@ F# compiles the code after `let!` into a function called a continuation, meaning
 ## Repair the validation rule
 
 Change the comparison in `validate` and run both commands again.
+
+```diff
+-    static int? validate(int count) => count < -1 ? null : count;
++    static int? validate(int count) => count < 0 ? null : count;
+```
+
+<div class="fs-alt"></div>
 
 ```diff
 -    if count < -1 then Error "negative" else Ok count

@@ -11,9 +11,9 @@ valid report, returns the reported count and keeps its stock nonnegative.
 
 ## Put the promise on the interface
 
-Create a [C# proof project](index.md#set-up-a-proof-project) named `Specs`
+Create a [proof project](index.md#set-up-a-proof-project) named `Specs`
 beside your DotNetProve checkout. Keep `CONTRACTS_FULL` enabled. Replace
-`Specs/Class1.cs` with this code.
+`Class1.cs` or `Library.fs` with this code.
 
 ```csharp
 using System.Diagnostics.Contracts;
@@ -54,6 +54,41 @@ public sealed class Warehouse : Inventory, IStockFeed
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+module Stock
+
+open System.Diagnostics.Contracts
+
+[<ContractClass(typeof<StockFeedContract>)>]
+type IStockFeed =
+    abstract SetCount: int -> int
+
+and [<AbstractClass; ContractClassFor(typeof<IStockFeed>)>] StockFeedContract() =
+    interface IStockFeed with
+        member _.SetCount count =
+            Contract.Requires(count >= 0)
+            Contract.Ensures(Contract.Result<int>() = count)
+            0
+
+[<AbstractClass>]
+type Inventory() =
+    [<DefaultValue>]
+    val mutable internal units: int
+
+    [<ContractInvariantMethod>]
+    member private this.Valid() = Contract.Invariant(this.units >= 0)
+
+type Warehouse() =
+    inherit Inventory()
+    interface IStockFeed with
+        member this.SetCount count =
+            Contract.Requires(count > 0)
+            this.units <- count
+            this.units
+```
+
 There are four types:
 
 | Type | Role |
@@ -66,7 +101,7 @@ There are four types:
 An interface method has no body to write a contract in. `StockFeedContract` gives
 the interface a place to put executable contract expressions. Only its contract
 block matters. The prover checks the body of `Warehouse.SetCount`, so changing the
-placeholder `return default` cannot fix a faulty warehouse.
+placeholder result (`default` in C#, `0` in F#) cannot fix a faulty warehouse.
 
 There is no `[Prove]` method here. The contract on the interface is the claim.
 
@@ -81,7 +116,8 @@ dotnet build -c Release
 dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/net10.0/Specs.dll --only SetCount
 ```
 
-Look for `requires more than IStockFeed::SetCount` and `count = 0`:
+Look for `requires more than` and `count = 0`. F# qualifies the method as
+`Stock.IStockFeed.SetCount`. Here is the C# output.
 
 ```text
 FAIL SetCount (nint 64): requires more than IStockFeed::SetCount at Warehouse::SetCount IL_0004 when count = 0 (0x0), this = { units = 0 }
@@ -98,6 +134,13 @@ Change the precondition inside `Warehouse` and rerun both commands.
 ```diff
 -        Contract.Requires(count > 0);
 +        Contract.Requires(count >= 0);
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-            Contract.Requires(count > 0)
++            Contract.Requires(count >= 0)
 ```
 
 The method now proves, for three reasons:

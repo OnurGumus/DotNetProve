@@ -1,7 +1,7 @@
 # Prove a loop and a sorting step
 
 A test of an array method picks a few lengths. A proof has to cover all of them,
-so you tell the prover what is true after each pass. These two C# examples show
+so you tell the prover what is true after each pass. These two examples show
 how, on code small enough to follow by hand.
 
 1. [Prove a loop for every length](prove-a-loop.md). A loop that clears a buffer

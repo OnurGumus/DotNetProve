@@ -26,6 +26,19 @@ static int ViewAfterAdd([Owned] List<int> items)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.InteropServices
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let viewAfterAdd ([<Owned>] words: ResizeArray<int>) =
+    let view = CollectionsMarshal.AsSpan(words)
+    words.Add(7)
+    view.Length
+```
+
 `[Owned]` transfers the list to this method. The span borrows its storage.
 `Add` edits the list, which ends the borrow. Suppose the list held three
 numbers. It now holds four, but `view.Length` is still three.
@@ -47,6 +60,19 @@ static int Reacquire([Owned] List<int> items)
     var view = CollectionsMarshal.AsSpan(items);
     return view.Length;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+open System.Runtime.InteropServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let reacquireWords ([<Owned>] words: ResizeArray<int>) =
+    words.Add(7)
+    let view = CollectionsMarshal.AsSpan(words)
+    view.Length
 ```
 
 The two lines have swapped places. The span is now taken from the list as it
@@ -79,17 +105,6 @@ An immutable `let` binding keeps the same list reference. The
 `ResizeArray<int>` behind it can still grow. (`ResizeArray` is the F# name for
 `List<T>`.)
 
-```fsharp
-open System.Runtime.CompilerServices
-open System.Runtime.InteropServices
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let reacquireWords ([<Owned>] words: ResizeArray<int>) =
-    words.Add(7)
-    let view = CollectionsMarshal.AsSpan(words)
-    view.Length
-```
-
 Keep ownership boundaries visible, as in the
 [compiled F# example](../../tests/no-escape-fsharp/Rows.fs). `NoInlining` does
 that here. Without it, the F# compiler can copy a function's body into its
@@ -115,11 +130,24 @@ dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only reacquir
 | Keep iterating | Finish the `foreach` before modifying the list. An edit ends the enumerator's borrow. |
 
 The return marker in the fourth row tells callers that the span depends on
-`items`. The C# examples use it on a helper:
+`items`. Both helpers return a view of the list’s storage.
 
 ```csharp
 [return: BorrowedFrom(nameof(items))]
 static ReadOnlySpan<int> ReadStorage([Borrowed] List<int> items) => CollectionsMarshal.AsSpan(items);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.InteropServices
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("items")>]
+let readStorage ([<Borrowed>] items: ResizeArray<int>) : ReadOnlySpan<int> =
+    Span<int>.op_Implicit(CollectionsMarshal.AsSpan(items))
 ```
 
 ## Know the limits

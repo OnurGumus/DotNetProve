@@ -7,9 +7,10 @@ workflow must also remember who submitted the expense.
 This page works through two examples. The [expense workflow](#try-the-expense-workflow)
 shows how to state a rule and read a failure. The
 [radio playlist](#radio-playlists-and-a-bounded-queue) adds lists, limits and
-questions such as "can this state ever happen?" The examples are in F#. For C#,
-start with the [order state machine](topics/state-machines.md), which
-shows the same kind of check in both languages.
+questions such as "can this state ever happen?" Choose C# or F# above any
+example. The commands for the full workflows use the repository's F# projects.
+You can also run the C# examples in a [proof project](how-to/index.md#set-up-a-proof-project)
+named `Specs`. Put each rule inside the class that defines its transition.
 
 If you haven't written a spec before, do the [tutorial](tutorial/index.md)
 first. It takes a few minutes and explains `[Prove]`.
@@ -26,8 +27,8 @@ You describe a workflow with ordinary code, in three parts:
   and changes nothing else.
 
 You then write a rule as a function that returns `true` when all is well, and
-mark it `[<StateMachine(nameof transition, nameof start)>]`. The first name is
-the transition to check and the second is where the workflow starts.
+mark it with `StateMachine`. The first argument names the transition to
+check and the second names the initial state or a function that creates it.
 
 DotNetProve looks for a sequence of commands, of any length, that breaks the
 rule. These words come up in the results:
@@ -46,10 +47,49 @@ such as proof and counterexample.
 ## Try the expense workflow
 
 An expense starts as a draft. Someone submits it, and a different person
-approves or rejects it. A rejected expense can be reopened. Here is the
-transition from the [F# example](../tests/histories-identities/Orders.fs):
+approves or rejects it. A rejected expense can be reopened. The transition
+keeps the original requester's ID when that happens. Both versions use
+unsigned 64-bit IDs, so the proof covers every possible user.
+
+```csharp
+static class Expenses
+{
+    enum Status { Draft, Pending, Rejected, Approved }
+    sealed record Expense(Status Status, ulong Requester, ulong Approver);
+    abstract record Command;
+    sealed record Submit(ulong Who) : Command;
+    sealed record Reject(ulong Who) : Command;
+    sealed record Reopen(ulong Who) : Command;
+    sealed record Approve(ulong Who) : Command;
+
+    static Expense initial() => new(Status.Draft, 0, 0);
+
+    static Expense apply(Expense state, Command command) =>
+        (state.Status, command) switch
+        {
+            (Status.Draft, Submit s) => new(Status.Pending, s.Who, 0),
+            (Status.Pending, Reject r) when r.Who != state.Requester =>
+                new(Status.Rejected, state.Requester, 0),
+            (Status.Rejected, Reopen) => new(Status.Pending, state.Requester, 0),
+            (Status.Pending, Approve a) when a.Who != state.Requester =>
+                new(Status.Approved, state.Requester, a.Who),
+            _ => state
+        };
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
+module Expenses
+
+type UserId = uint64
+type Status = Draft | Pending | Rejected | Approved
+type Expense = { Status: Status; Requester: UserId; Approver: UserId }
+type Command = Submit of UserId | Reject of UserId | Reopen of UserId | Approve of UserId
+
+let initial () = { Status = Draft; Requester = 0UL; Approver = 0UL }
+
 let apply state command =
     match state.Status, command with
     | Draft, Submit who -> { state with Status = Pending; Requester = who }
@@ -66,7 +106,9 @@ The last line ignores any command that doesn't fit the current status.
 
 You need a clone of the repository, the .NET 10 SDK and Z3, the solver that
 DotNetProve uses. [Run from source](cli.md#run-from-source) covers all three.
-Run every command on this page from the repository root.
+Run the repository commands from its root. Start with the complete
+[F# expense example](../tests/histories-identities/Orders.fs), which includes
+a faulty version for comparison.
 
 ```sh
 dotnet build tests/histories-identities -c Release
@@ -81,18 +123,35 @@ That way the prover and the example come from the same version of the code.
 
 The first rule says that an approved expense has two different people on it:
 
+```csharp
+    [StateMachine(nameof(apply), nameof(initial))]
+    static bool separation(Expense state) =>
+        state.Status != Status.Approved || state.Requester != state.Approver;
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
 [<StateMachine(nameof apply, nameof initial)>]
 let separation (state: Expense) =
     state.Status <> Approved || state.Requester <> state.Approver
 ```
 
-Read `A <> Approved || B` as "if the expense is approved, then B must hold."
+The first comparison lets every unapproved state pass. For an approved
+expense, the two IDs must differ.
 
 That rule alone has a gap. Suppose reopening an expense replaced the
 requester with whoever reopened it. The original requester could then approve
 their own expense, and the two stored IDs would still differ. The second rule
 closes the gap by comparing the state before and after each command:
+
+```csharp
+    [StateMachine(nameof(apply), nameof(initial))]
+    static bool preservesRequester(Expense before, Command cmd, Expense after) =>
+        before.Status == Status.Draft || before.Requester == after.Requester;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
 [<StateMachine(nameof apply, nameof initial)>]
@@ -100,7 +159,18 @@ let preservesRequester (before: Expense) (cmd: Command) (after: Expense) =
     before.Status = Draft || before.Requester = after.Requester
 ```
 
-Once the expense has left `Draft`, the requester never changes. Check both:
+Once the expense has left `Draft`, the requester never changes.
+
+For C#, put `Expenses` and the two rules in `Class1.cs`. From the repository
+root, set `specs` to your project's DLL. For example, if `Specs` is next to
+the checkout, run these commands in place of the F# build above.
+
+```sh
+dotnet build ../Specs -c Release
+specs=../Specs/bin/Release/net10.0/Specs.dll
+```
+
+Now check both rules with the same commands in either language.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- "$specs" --widths 32,64 --only separation
@@ -120,7 +190,9 @@ by any users, in any order.
 
 ### See a rule fail
 
-The same file has a faulty transition named `broken`. After an expense is
+For this section and discovery, use the [repository build](#build-it) of
+`tests/histories-identities` for `$specs`. The file has a faulty transition
+named `broken`. After an expense is
 reopened, it compares the approver with the person who reopened it instead of
 the requester. The spec `selfApproval` applies the "two different people" rule
 to it.
@@ -183,6 +255,37 @@ A radio station queues songs and plays them in order. This
 there. The project also has a [fuller station](#choosing-the-next-song) with
 songs, airtimes and a catalog.
 
+The F# queue stores a list. C# uses two slots and a count. Only the first
+`Count` slots contain queued tracks, so a track numbered zero is valid.
+In C#, put the rules below inside `Radio`.
+
+```csharp
+static class Radio
+{
+    sealed record Playlist(long First, long Second, int Count, bool Locked);
+    abstract record Command;
+    sealed record Cue(long Track) : Command;
+    sealed record Play : Command;
+    sealed record Lock : Command;
+
+    static Playlist initial() => new(0, 0, 0, false);
+
+    static Playlist step(Playlist state, Command command) => command switch
+    {
+        Cue c when !state.Locked && state.Count == 0 =>
+            new(c.Track, 0, 1, false),
+        Cue c when !state.Locked && state.Count == 1 =>
+            new(state.First, c.Track, 2, false),
+        Lock => new(state.First, state.Second, state.Count, true),
+        Play when state.Count > 0 =>
+            new(state.Second, 0, state.Count - 1, state.Locked),
+        _ => state
+    };
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 type Playlist = { Tracks: int64 list; Locked: bool }
 type Command = Cue of int64 | Play | Lock
@@ -204,9 +307,19 @@ two tracks. `Play` removes the first track, even when the playlist is locked.
 
 ### Give the prover a limit it can rely on
 
-The code never queues more than two tracks. A rule about the queue often needs
+The queue holds at most two tracks. A rule about the queue often needs
 that fact, because the prover would otherwise have to consider queues that can
 never occur. State the fact as a function and attach it with `Invariant`:
+
+```csharp
+    static bool capacity(Playlist state) => state.Count >= 0 && state.Count <= 2;
+
+    [StateMachine(nameof(step), nameof(initial)), Invariant(nameof(capacity))]
+    static bool playsOne(Playlist before, Command command, Playlist after) =>
+        command is not Play || before.Count == 0 || after.Count == before.Count - 1;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 let capacity state = state.Tracks.Length <= 2
@@ -220,12 +333,12 @@ let playsOne before command after =
 
 You aren't asking the prover to trust `capacity`. It checks that the limit
 holds at the start and after every command. If you removed the length check from
-`step`, a third `Cue` would break the invariant and the check would fail. Add
+the F# `step`, a third `Cue` would break the invariant and the check would fail. Add
 the attribute to each rule that needs the limit.
 
 The limit applies to the queue. The number of commands is still unlimited.
 
-Three rules describe the queue:
+The repository project checks three rules about the queue.
 
 | Spec | What it says |
 | --- | --- |
@@ -234,6 +347,18 @@ Three rules describe the queue:
 | `fifo` | Tracks play in the order they were queued ("first in, first out"). It checks the exact tracks and positions for an empty queue, one track and a full queue. |
 
 ### Run the checks
+
+For C#, put `Radio` in your `Specs` project and rebuild it after adding
+each rule. Use the same DLL path as for the expenses.
+
+```sh
+dotnet build ../Specs -c Release
+dotnet prove ../Specs/bin/Release/net10.0/Specs.dll --only playsOne
+```
+
+You can also select `lockedPlaylist`, `correspondingSeeds` and `corresponds`
+once you add them. The remaining commands use the complete F# project, which
+also includes FIFO checks, the catalog and deliberately broken rules.
 
 ```sh
 dotnet build tests/radio -c Release
@@ -268,6 +393,13 @@ The rules so far say that something bad never happens. Sometimes you want the
 opposite: proof that something **can** happen. Can a playlist be locked while
 it still has tracks to play? Mark a function that describes the state you're
 looking for with `[<Reachable>]`, or `[Reachable]` in C#:
+
+```csharp
+    [Reachable(nameof(step), nameof(initial)), Invariant(nameof(capacity))]
+    static bool lockedPlaylist(Playlist state) => state.Locked && state.Count > 0;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 [<Reachable(nameof step, nameof initial); Invariant(nameof capacity)>]
@@ -409,6 +541,32 @@ help only if the model behaves like the real code.
 To connect them, write a function that reduces a real state to a model state.
 This is called a projection. Then check two things: both start in matching
 states, and every command keeps them matching.
+
+```csharp
+    sealed record Model(int Count, bool IsLocked);
+    static Model project(Playlist state) => new(state.Count, state.Locked);
+    static Model emptyModel() => new(0, false);
+
+    static Model modelStep(Model m, Command command) => command switch
+    {
+        Cue when !m.IsLocked && m.Count < 2 => new(m.Count + 1, false),
+        Play when m.Count > 0 => new(m.Count - 1, m.IsLocked),
+        Lock => new(m.Count, true),
+        _ => m
+    };
+
+    static bool agrees(Model left, Model right) =>
+        left.Count == right.Count && left.IsLocked == right.IsLocked;
+
+    [Prove]
+    static bool correspondingSeeds() => agrees(project(initial()), emptyModel());
+
+    [StateMachine(nameof(step), nameof(initial)), Invariant(nameof(capacity))]
+    static bool corresponds(Playlist before, Command command, Playlist after) =>
+        agrees(project(after), modelStep(project(before), command));
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt compiled and proved in tests/radio/Radio.fs by tests/mcp.py"
 let project state = { Count = List.length state.Tracks; IsLocked = state.Locked }

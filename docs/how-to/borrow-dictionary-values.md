@@ -25,6 +25,23 @@ static int ReadAfterRemove([Owned, DefaultComparer] Dictionary<int, Item> items,
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+type Item() =
+    [<DefaultValue>]
+    val mutable Value: int
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readAfterDelete ([<Owned; DefaultComparer>] items: Dictionary<int, Item>) key =
+    let saved = items[key]
+    items.Remove(key) |> ignore
+    saved.Value
+```
+
 `[Owned]` says the caller hands the dictionary to this method.
 `[DefaultComparer]` is explained [below](#choose-the-permission). `items[key]`
 returns a reference to an object that belongs to the dictionary, so `saved` is
@@ -39,6 +56,23 @@ static int ReadThenRemove([Owned, DefaultComparer] Dictionary<int, Item> items, 
     items.Remove(key);
     return value;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+type Item() =
+    [<DefaultValue>]
+    val mutable Value: int
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readBeforeDelete ([<Owned; DefaultComparer>] items: Dictionary<int, Item>) key =
+    let value = items[key].Value
+    items.Remove(key) |> ignore
+    value
 ```
 
 Here the method reads the field first. If the item's value is 20, `value` holds
@@ -84,11 +118,7 @@ static int KeepOnFailure([Owned, DefaultComparer] Dictionary<int, Item> items,
 }
 ```
 
-The last line runs only when `TryAdd` returned `false`. The method still owns
-`item`, so it may read it and the check proves. Reading `item` in the
-successful branch would be a use after a move.
-
-The [F# test](../../tests/no-escape-fsharp/Rows.fs) uses the same rule.
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Collections.Generic
@@ -104,7 +134,11 @@ let keepIfFull ([<Owned; DefaultComparer>] items: Dictionary<int, Item>)
     if items.TryAdd(1, item) then 0 else item.Value
 ```
 
-Use `NoInlining` to keep the ownership boundary visible in compiled code.
+The last line runs only when `TryAdd` returned `false`. The method still owns
+`item`, so it may read it and the check proves. Reading `item` in the
+successful branch would be a use after a move.
+
+The [F# test](../../tests/no-escape-fsharp/Rows.fs) uses `NoInlining` to keep the ownership boundary visible in compiled code.
 Without it, the F# compiler can copy the function's body into its caller, and
 the marked call disappears from what the checker reads. See
 [Keep F# calls visible](../topics/ownership-transfers.md#keep-f-calls-visible).

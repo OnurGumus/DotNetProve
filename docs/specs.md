@@ -13,7 +13,7 @@ how to test that a check can fail.
 
 | What do you want to do? | Where to look |
 | --- | --- |
-| See a complete spec and run it | [C# example](#c-example), [F# example](#f-example), [run the check](#run-the-check) |
+| See a complete spec and run it | [C# and F# example](#pricing-example), [run the check](#run-the-check) |
 | Set up your own project | [Set up contracts](#set-up-contracts) |
 | Pick the right attribute | [Choose a check](#choose-a-check) |
 | Check calls to a library that has no contracts | [Argument guards](#argument-guards) |
@@ -24,14 +24,17 @@ how to test that a check can fail.
 | Start from code with no specs | [Discover and infer contracts](topics/discover-contracts.md) |
 | Check loops, lists, workflows or threads | [Guides](how-to/index.md) |
 
-## C# example
+<a id="c-example"></a>
+<a id="f-example"></a>
+
+## Pricing example
 
 A shop gives gold customers 20% off and silver customers 10% off. A discount
 must never be larger than the order total.
 
-Copy [`annotations/Prove.cs`](../annotations/Prove.cs) into the project. It
-defines `[Prove]`, `Prove.Assume` and the other names DotNetProve looks for.
-Then add this code. The project also needs [two settings](#set-up-contracts).
+Copy [Prove.cs](../annotations/Prove.cs) or [Prove.fs](../annotations/Prove.fs)
+into the project and apply the [project settings](#set-up-contracts).
+In F#, list `Prove.fs` before your spec file in the project.
 
 ```csharp
 using System.Diagnostics.Contracts;
@@ -60,41 +63,7 @@ public static class Pricing
 }
 ```
 
-The code makes three claims:
-
-- `Discount` has a **contract**. `Contract.Requires` says what callers must pass:
-  a total of zero or more. `Contract.Ensures` says what they get back: a discount
-  between zero and the total. DotNetProve checks the method against it.
-- `DiscountNeverExceedsTotal` is a **spec**. It says the same thing from a
-  caller's point of view. `Prove.Assume` limits it to totals of zero or more.
-- `NegativeTotal` is a spec that is **supposed to fail**. It passes a negative
-  total, which the contract doesn't allow. `[ProveFails]` records that you expect
-  the failure. It is a test that the contract really does reject bad callers.
-
-### Null values and record comparison
-
-The parameter type `Order` already requires a non-null order. For a nullable
-`Order?`, use `o is not null` before reading `o.Total`.
-
-Writing `o != null` also works as a null test on many records, but a record can
-define its own `Equals`, and then `!=` runs that code. DotNetProve treats
-`o != null` as a null test when all of these are true:
-
-- The record is sealed, or internal with a closed hierarchy.
-- It has no static constructor.
-- Its equality is the one the compiler generated, along its whole base chain.
-
-A member marked `[CompilerGenerated]` is taken as the compiler's.
-
-## F# example
-
-This is the same shop in F#. Copy [`annotations/Prove.fs`](../annotations/Prove.fs)
-into the project. F# compiles files in the order they are listed, so put it first.
-
-```xml
-<Compile Include="Prove.fs" />
-<Compile Include="Specs.fs" />
-```
+<div class="fs-alt"></div>
 
 ```fsharp
 module Pricing
@@ -125,9 +94,33 @@ let discountNeverExceedsTotal (total: int) (t: Tier) =
 let negativeTotal (total: int) = discount { Total = total; Tier = Tier.Gold } >= 0
 ```
 
-`discount` has a contract, `discountNeverExceedsTotal` is a spec that should
-prove, and `negativeTotal` is a spec that should fail. The
-[C# section](#c-example) explains each one.
+The F# names begin with a lowercase letter. The code makes three claims:
+
+- `Discount` has a **contract**. `Contract.Requires` says what callers must pass:
+  a total of zero or more. `Contract.Ensures` says what they get back: a discount
+  between zero and the total. DotNetProve checks the method against it.
+- `DiscountNeverExceedsTotal` is a **spec**. It says the same thing from a
+  caller's point of view. `Prove.Assume` limits it to totals of zero or more.
+- `NegativeTotal` is a spec that is **supposed to fail**. It passes a negative
+  total, which the contract doesn't allow. `[ProveFails]` records that you expect
+  the failure. It is a test that the contract really does reject bad callers.
+
+### Null values and record comparison
+
+These details apply to the C# record.
+
+The parameter type `Order` already requires a non-null order. For a nullable
+`Order?`, use `o is not null` before reading `o.Total`.
+
+Writing `o != null` also works as a null test on many records, but a record can
+define its own `Equals`, and then `!=` runs that code. DotNetProve treats
+`o != null` as a null test when all of these are true:
+
+- The record is sealed, or internal with a closed hierarchy.
+- It has no static constructor.
+- Its equality is the one the compiler generated, along its whole base chain.
+
+A member marked `[CompilerGenerated]` is taken as the compiler's.
 
 ## Run the check
 
@@ -243,6 +236,19 @@ public static bool SameInitial(string source, string destination)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+module PathNames
+
+open System
+
+let SameInitial (source: string) (destination: string) =
+    ArgumentException.ThrowIfNullOrEmpty(source)
+    ArgumentException.ThrowIfNullOrEmpty(destination)
+    source[0] = destination[0]
+```
+
 The guards say that both strings need at least one character, which is why
 reading `source[0]` is safe. To check a caller, put a spec in a
 [separate project](../tests/reference/Specs.cs).
@@ -256,8 +262,18 @@ static void ValidNames(string? source, string? destination)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding guard example"
+[<Prove>]
+let ValidNames (source: string | null) (destination: string | null) =
+    match source, destination with
+    | null, _ | _, null | "", _ | _, "" -> ()
+    | s, d -> PathNames.SameInitial s d |> ignore
+```
+
 The spec returns nothing, so the claim is that it finishes without breaking a
-precondition. It does, because the `if` rules out null and empty strings. A call
+precondition. Both callers rule out null and empty strings. A call
 such as `PathNames.SameInitial("source", "")` fails the check for `destination`.
 
 ### Check a library in another project
@@ -385,6 +401,13 @@ explicitly, put it before the guard.
 ```csharp
 Contract.Requires(!string.IsNullOrEmpty(path));
 ArgumentException.ThrowIfNullOrEmpty(path);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding guard example"
+Contract.Requires(not (String.IsNullOrEmpty(path)))
+ArgumentException.ThrowIfNullOrEmpty(path)
 ```
 
 DotNetProve then verifies that the stated precondition is strong enough for the

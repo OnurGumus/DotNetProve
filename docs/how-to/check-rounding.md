@@ -20,8 +20,8 @@ cents is right when both of these hold:
 For example, totals from 35 through 39 all earn 7 cents. At 40 the discount
 becomes 8.
 
-In a [C# proof project](index.md#set-up-a-proof-project), replace `Class1.cs`
-with this file. The implementation tries to avoid overflow, a result too big for
+In a [proof project](index.md#set-up-a-proof-project), replace
+`Class1.cs` or `Library.fs` with this file. The implementation tries to avoid overflow, a result too big for
 an `int`, by dividing first.
 
 ```csharp
@@ -39,13 +39,27 @@ public static class Pricing
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+module Pricing
+
+let Discount (total: int) = total / 100 * 20
+
+[<Prove>]
+let DiscountRoundsDown (total: int) =
+    Prove.Assume(total >= 0)
+    let discount = int64 (Discount total)
+    5L * discount <= int64 total && int64 total < 5L * (discount + 1L)
+```
+
 The last line of the spec is the two rules above, joined with `&&`. Two other
 details matter:
 
 - `Prove.Assume(total >= 0)` limits the check to totals that aren't negative.
   That limit comes from the checkout policy. If refunds use this API, decide how
   to round negative amounts before including them.
-- `discount` is a `long`, which holds much larger numbers than an `int`. Even a
+- `discount` is a `long` (`int64` in F#), which holds much larger numbers than an `int`. Even a
   faulty `int` result can then be multiplied by five safely.
 
 ## Find where cents disappear
@@ -102,6 +116,13 @@ and nothing to overflow.
 ```diff
 -    public static int Discount(int total) => total / 100 * 20;
 +    public static int Discount(int total) => total / 5;
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-let Discount (total: int) = total / 100 * 20
++let Discount (total: int) = total / 5
 ```
 
 Rebuild and rerun `dotnet prove bin/Release/net10.0/Specs.dll --only DiscountRoundsDown`.

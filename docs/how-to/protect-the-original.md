@@ -7,9 +7,9 @@ check of the result alone wouldn't notice.
 Both examples on this page find the change by comparing the original before and
 after the call.
 
-- [Check ownership of a copy](check-ownership.md) (C# and F#): a draft and the
+- [Check ownership of a copy](check-ownership.md). A draft and the
   original quote share one line.
-- [Keep the original applications](check-hashset.md) (C#): a set calculation
+- [Keep the original applications](check-hashset.md). A set calculation
   removes people from the audit register.
 
 Both use ordinary specs in a [proof project](index.md#set-up-a-proof-project).

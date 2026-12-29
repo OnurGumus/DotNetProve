@@ -2,7 +2,7 @@
 
 A benefits service needs two outputs. Payroll needs the IDs to pay.
 The audit team needs the original applicants, including everyone who
-was turned down. A C# method can return exactly the right IDs and
+was turned down. A method can return exactly the right IDs and
 still erase part of the audit trail.
 
 This guide reproduces that bug. It uses one spec for the result and another for
@@ -26,15 +26,15 @@ For this batch, who should be left in each set after the call?
 ID 2 exceeds the limit. ID 3 never applied. ID 4 is on hold. That leaves ID 1.
 The three input sets should be the same before and after.
 
-In C#, `IntersectWith` and `ExceptWith` change the set on which you call them.
+On a mutable `HashSet`, `IntersectWith` and `ExceptWith` change the set on which you call them.
 `a.IntersectWith(b)` keeps in `a` only the items that are also in `b`, and
 `a.ExceptWith(b)` removes from `a` everything that is in `b`. The
-[F# version](check-beneficiaries.md) of this example uses immutable sets.
+[beneficiary guide](check-beneficiaries.md) also shows immutable F# sets.
 
 ## Check the result and the original separately
 
-Create a [C# proof project](index.md#set-up-a-proof-project) named
-`Specs` beside your `DotNetProve` checkout. Replace `Class1.cs` with
+Create a [proof project](index.md#set-up-a-proof-project) named
+`Specs` beside your `DotNetProve` checkout. Replace `Class1.cs` or `Library.fs` with
 the following file. `SelectRecipients` is the method with the bug, and the
 three methods marked `[Prove]` are the specs.
 
@@ -97,6 +97,51 @@ public static class Benefits
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+module Benefits
+
+open System.Collections.Generic
+
+let SelectRecipients (eligible: HashSet<int>) (applied: HashSet<int>) (holds: HashSet<int>) =
+    let paid = applied
+    paid.IntersectWith(eligible)
+    paid.ExceptWith(holds)
+    paid
+
+[<Prove>]
+let RightPeople ([<DefaultComparer>] eligible: HashSet<int>)
+                ([<DefaultComparer>] applied: HashSet<int>)
+                ([<DefaultComparer>] holds: HashSet<int>) (id: int) =
+    Prove.Assume(System.Type.op_Equality(eligible.GetType(), typeof<HashSet<int>>))
+    Prove.Assume(System.Type.op_Equality(applied.GetType(), typeof<HashSet<int>>))
+    Prove.Assume(System.Type.op_Equality(holds.GetType(), typeof<HashSet<int>>))
+    let expected = eligible.Contains(id) && applied.Contains(id) && not (holds.Contains(id))
+    let paid = SelectRecipients eligible applied holds
+    paid.Contains(id) = expected
+
+[<Prove>]
+let KeepEveryApplication ([<DefaultComparer>] eligible: HashSet<int>)
+                         ([<DefaultComparer>] applied: HashSet<int>)
+                         ([<DefaultComparer>] holds: HashSet<int>) =
+    Prove.Assume(System.Type.op_Equality(eligible.GetType(), typeof<HashSet<int>>))
+    Prove.Assume(System.Type.op_Equality(applied.GetType(), typeof<HashSet<int>>))
+    Prove.Assume(System.Type.op_Equality(holds.GetType(), typeof<HashSet<int>>))
+    let original = HashSet<int>(applied)
+    SelectRecipients eligible applied holds |> ignore
+    applied.SetEquals(original)
+
+[<Prove>]
+let SampleBatch () =
+    let eligible = HashSet<int>([| 1; 3; 4 |])
+    let applied = HashSet<int>([| 1; 2; 4 |])
+    let holds = HashSet<int>([| 4 |])
+    let original = HashSet<int>(applied)
+    let paid = SelectRecipients eligible applied holds
+    paid.SetEquals([| 1 |]) && applied.SetEquals(original)
+```
+
 ### What each spec checks
 
 - `RightPeople` checks the result. It takes any ID and works out **before** the
@@ -118,7 +163,8 @@ which sets are allowed. Use these assumptions only when callers guarantee them.
   `HashSet` can be given a comparer with a different rule.
 - The type checks, such as `eligible.GetType() == typeof(HashSet<int>)`, rule out
   subclasses. A subclass can change enumeration or the count seen through an
-  interface.
+  interface. In F#, call `System.Type.op_Equality` explicitly so the prover
+  recognizes the exact type check.
 
 ## See how two names can share a set
 
@@ -177,6 +223,13 @@ Start `SelectRecipients` with a new set that has the same contents:
 ```diff
 -        var paid = applied;
 +        var paid = new HashSet<int>(applied);
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-    let paid = applied
++    let paid = HashSet<int>(applied)
 ```
 
 Rebuild and repeat the three checks. All should prove:

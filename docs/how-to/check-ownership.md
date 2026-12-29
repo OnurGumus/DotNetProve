@@ -166,19 +166,18 @@ same edited object. That check could pass even with the bug.
 
 ## Copy the mutable line
 
-Change only the return expression in your helper. In F#, construct a
-new line inside the record.
-
-```diff
--    { source with Locked = false }
-+    { Locked = false; Line = { Units = source.Line.Units } }
-```
-
-In C#, pass a fresh line to the constructor.
+Return a draft with a fresh line in both languages.
 
 ```diff
 -        return new Quote(false, source.Line);
 +        return new Quote(false, new Line { Units = source.Line.Units });
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-    { source with Locked = false }
++    { Locked = false; Line = { Units = source.Line.Units } }
 ```
 
 Rebuild and run both commands again. Both checks should now prove. For

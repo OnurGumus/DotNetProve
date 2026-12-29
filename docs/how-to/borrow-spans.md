@@ -27,7 +27,8 @@ parent, so `child[0]`, `words[1]` and `data[3]` all reach the same word.
 
 ## Finish the edit before resuming the parent
 
-Here `Middle` is the helper and `ChildThenParent` plays the part of the parser.
+The helper returns a two-word slice to the parser. In C# the pair is
+`Middle` and `ChildThenParent`. In F# it is `middleWords` and `nestedWords`.
 
 ```csharp
 [return: BorrowedMutFrom(nameof(words))]
@@ -43,6 +44,24 @@ static int ChildThenParent([Owned] int[] data)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedMutFrom("words")>]
+let middleWords ([<BorrowedMut>] words: Span<int>) = words.Slice(1, 2)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let nestedWords ([<Owned>] data: int[]) =
+    let words = data.AsSpan(2, 4)
+    let child = middleWords words
+    child[0] <- 3
+    words[1]
+```
+
 The three attributes tell the checker who may use what:
 
 - `[BorrowedMut]` on `words` lends the writable span to `Middle` for the call.
@@ -53,15 +72,22 @@ The three attributes tell the checker who may use what:
   the child.
 - `[Owned]` on `data` says the caller hands the array over to `ChildThenParent`.
 
-**Proved** · The child finishes its edit before the parent resumes. The line
-`child[0] = 7` is the last use of `child`. After that, reading `words[1]` is
-fine, and it returns the 7 that was written.
+**Proved** · The child finishes its edit before the parent resumes. The write
+to `child[0]` is the last use of `child`. Reading `words[1]` then returns the
+value just written (7 in the C# test, 3 in F#).
 
 Reverse the last two accesses and the checker reports an ended mutable loan.
 
 ```csharp
 words[1] = 7;
 return child[0]; // The parent has already resumed.
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Replacement lines from invalidatedWords in tests/no-escape-fsharp/Rows.fs"
+words[1] <- 7
+child[0] // The parent has already resumed.
 ```
 
 Writing `words[1]` ends the loan of the child, because both names reach array
@@ -80,6 +106,17 @@ two marks above. This one is from the
 static ReadOnlySpan<int> Prefix([Borrowed] ReadOnlySpan<int> words) => words.Slice(0, 1);
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("words")>]
+let prefix ([<Borrowed>] words: ReadOnlySpan<int>) = words.Slice(0, 1)
+```
+
 Multiple readers can overlap, so the parent and the child can both be read in
 any order. Writing through the parent invalidates an earlier shared child.
 
@@ -87,22 +124,6 @@ any order. Writing through the parent invalidates an earlier shared child.
 
 `middleWords` is the helper and `nestedWords` is the caller. The attributes
 mean the same as in C#, and the parameter name is given as a string.
-
-```fsharp
-open System
-open System.Runtime.CompilerServices
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-[<return: BorrowedMutFrom("words")>]
-let middleWords ([<BorrowedMut>] words: Span<int>) = words.Slice(1, 2)
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let nestedWords ([<Owned>] data: int[]) =
-    let words = data.AsSpan(2, 4)
-    let child = middleWords words
-    child[0] <- 3
-    words[1]
-```
 
 Two points are specific to F#:
 
@@ -139,6 +160,26 @@ static void ScopedAlias([Owned] int[] data)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let copyFirst ([<ScopedRef>] source: Span<int>) ([<ScopedRef>] destination: Span<int>) =
+    if source.Length > 0 && destination.Length > 0 then destination[0] <- source[0]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedCopyFirst ([<Borrowed>] source: Span<int>) ([<BorrowedMut>] destination: Span<int>) =
+    copyFirst source destination
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let scopedAlias ([<Owned>] data: int[]) =
+    let words = data.AsSpan()
+    copyFirst words words
+```
+
 Run the prover on **the caller**:
 
 - `ScopedCopyFirst` proves, because it requires exclusive access to the
@@ -153,6 +194,17 @@ then fail. A `scoped` parameter alone grants no permission to write.
 For [F#](../../tests/no-escape-fsharp/Rows.fs), put
 `System.Runtime.CompilerServices.ScopedRefAttribute` on the parameter and keep
 the call visible with `NoInlining`:
+
+```csharp
+static void StampScoped(scoped Span<int> words)
+{
+    if (!words.IsEmpty) words[0] = 7;
+}
+
+static void ScopedSharedWrite([Borrowed] Span<int> words) => StampScoped(words);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System

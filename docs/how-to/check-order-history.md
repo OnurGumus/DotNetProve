@@ -9,9 +9,37 @@ looks at the whole history, the sequence of commands that led there.
 
 ## Start at order creation
 
-In an [F# proof project](index.md#set-up-a-proof-project), replace
-`Library.fs` with this file. New orders start in `Pending`. A cancelled
+In a [proof project](index.md#set-up-a-proof-project), replace
+`Class1.cs` or `Library.fs` with this file. New orders start in `Pending`. A cancelled
 order can be retried, but must go through payment again.
+
+```csharp
+static class Orders
+{
+    enum Status { Pending, Paid, Cancelled, Shipped }
+    enum Command { Pay, Cancel, Retry, Ship }
+
+    static Status apply(Status state, Command command) => (state, command) switch
+    {
+        (Status.Pending, Command.Pay) => Status.Paid,
+        (Status.Pending, Command.Cancel) => Status.Cancelled,
+        (Status.Cancelled, Command.Retry) => Status.Paid,
+        (Status.Paid, Command.Ship) => Status.Shipped,
+        _ => state
+    };
+
+    [StateMachine(nameof(apply), nameof(Status.Pending))]
+    static bool onlyPaidCanShip(Status before, Command command, Status after) =>
+        after != Status.Shipped || before == Status.Shipped ||
+        (before == Status.Paid && command == Command.Ship);
+
+    [StateMachine(nameof(apply), nameof(Status.Pending), nameof(Command.Pay))]
+    static bool shipmentRequiresPayment(Status state, bool paymentSeen) =>
+        state != Status.Shipped || paymentSeen;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Orders
@@ -37,15 +65,16 @@ let shipmentRequiresPayment (state: Status) (paymentSeen: bool) =
     state <> Shipped || paymentSeen
 ```
 
-The function `apply` is the transition: it takes the current state and a command
+The function `apply` is the transition. It takes the current state and a command
 and returns the next state. The last line leaves the state alone when a command
 doesn't fit it.
 
 ## Read the StateMachine arguments
 
 Think of `StateMachine` as instructions to DotNetProve for trying every
-possible sequence of order commands. F#'s `nameof` supplies a name
-without calling the function or sending a command.
+possible sequence of order commands. The `nameof` operator supplies a name
+without calling the function or sending a command. C# puts parentheses
+around the name, as in `nameof(apply)`.
 
 | Argument | What DotNetProve does |
 | --- | --- |
@@ -95,6 +124,13 @@ command. Trace the reported order history from creation.
 `Retry`, which moves the order from `Cancelled` to `Paid` without a payment.
 
 ## Repair the transition
+
+```diff
+-        (Status.Cancelled, Command.Retry) => Status.Paid,
++        (Status.Cancelled, Command.Retry) => Status.Pending,
+```
+
+<div class="fs-alt"></div>
 
 ```diff
 -    | Cancelled, Retry -> Paid

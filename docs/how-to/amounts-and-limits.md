@@ -4,9 +4,9 @@ A calculation can look right, stay within its budget and still be wrong by a
 cent or a fee. The two examples on this page write down the exact rule, find an
 amount that breaks it and fix the code.
 
-- [Check a rounding rule](check-rounding.md) (C#): a 20% discount stays below
+- [Check a rounding rule](check-rounding.md). A 20% discount stays below
   the total but rounds to the wrong cent.
-- [Check a withdrawal limit](check-withdrawals.md) (F#): a fee takes a transfer
+- [Check a withdrawal limit](check-withdrawals.md). A fee takes a transfer
   over the daily limit. This one also shows how to read the failure in VS Code
   and save it as a regression test.
 

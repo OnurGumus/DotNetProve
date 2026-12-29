@@ -18,15 +18,41 @@ which one notices.
 
 ## Put the rule beside the code
 
-Create an [F# proof project](index.md#set-up-a-proof-project) named
-`Specs` beside the `DotNetProve` checkout. Use its
-[Prove.fs](../../annotations/Prove.fs) and replace `Specs/Library.fs`
+Create a [proof project](index.md#set-up-a-proof-project) named
+`Specs` beside the `DotNetProve` checkout. Replace `Class1.cs` or `Library.fs`
 with the file below. It contains one deliberate mistake.
 
-`Income` is a discriminated union, a type with a fixed set of cases. Each entry
-carries one decimal amount and a tag that records its source. The `m` suffix makes
-a number a decimal in F#. Both cases contribute to `List.sumBy`. An empty list
-sums to zero.
+C# checks the cutoff decision for any decimal total. F# also checks how
+the program sums the payments and filters an entire list, including order
+and duplicates. The `m` suffix marks a decimal in both languages.
+
+In F#, `Income` is a discriminated union, a type with a fixed set of cases.
+Each entry carries one amount and a tag that records its source. Both
+cases contribute to `List.sumBy`. An empty list sums to zero.
+
+```csharp
+static class IncomePolicy
+{
+    static bool eligibleAt(decimal limit, decimal total) => total < limit;
+
+    [Prove]
+    static bool onlyEligible(decimal total) =>
+        !eligibleAt(10_000m, total) || total <= 10_000m;
+
+    [Prove]
+    static bool exactSelection(decimal total) =>
+        eligibleAt(10_000m, total) == (total <= 10_000m);
+
+    [Prove]
+    static bool higherLimit(decimal total, decimal low, decimal high)
+    {
+        Prove.Assume(low <= high);
+        return !eligibleAt(low, total) || eligibleAt(high, total);
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module IncomePolicy
@@ -67,17 +93,17 @@ let higherLimit (people: Person list) (low: decimal) (high: decimal) =
     Prove.IsSubsequenceOf(eligibleAt low people, eligibleAt high people)
 ```
 
-Each `[<Prove>]` marks a question about every allowed input. A Boolean
+Each `Prove` attribute marks a question about every allowed input. A Boolean
 spec must return `true` for all of them. Here are the three questions:
 
 | Spec | Question |
 | --- | --- |
 | `onlyEligible` | Is everyone in the result at or below the cutoff? |
-| `exactSelection` | Does the result contain exactly the people who qualify, in their original order? `Prove.IsFilterOf(source, result, rule)` asks this. |
-| `higherLimit` | If the cutoff goes up, does everyone selected before stay selected? `Prove.IsSubsequenceOf(required, result)` asks whether everything in `required` appears in `result` in the same order. Extra entries are allowed. |
+| `exactSelection` | Does the decision match the policy exactly? F# also checks every occurrence in order with `Prove.IsFilterOf`. |
+| `higherLimit` | If the cutoff goes up, does everyone selected before stay selected? In F#, `Prove.IsSubsequenceOf(required, result)` asks whether everything in `required` appears in `result` in the same order. Extra entries are allowed. |
 
 `Prove.Assume` restricts the inputs the prover considers. It does no validation
-at runtime. Here the input system guarantees each **individual** payment is
+at runtime. The F# example assumes each **individual** payment is
 between 0 and 100,000. A person can have several payments and a much higher total.
 Assuming a total of at most 10,000 would exclude Ben from the proof and
 hide mistakes in the rejection rule.
@@ -108,7 +134,7 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 | `exactSelection` | Refuted | The strict comparison drops every person exactly at the cutoff. |
 
 "Refuted" means the prover found an input that breaks the claim. The line starts
-with `FAIL`. One possible [counterexample](../topics/replay.md#f-list-counterexamples)
+with `FAIL`. C# reports `total = 10000`. One F# [counterexample](../topics/replay.md#f-list-counterexamples)
 is small enough to work through by hand.
 
 ```text
@@ -128,7 +154,7 @@ input:
 replay #1 confirmed (returned false)
 ```
 
-In VS Code, open the quick fix on `exactSelection` and choose
+For F# in VS Code, open the quick fix on `exactSelection` and choose
 [Generate Unquote regression test](../../vscode/README.md#generate-an-unquote-regression-test)
 when the prover supplies the full input. Keep the test to exercise this
 particular mistake after future edits.
@@ -138,6 +164,13 @@ particular mistake after future edits.
 In `eligibleAt`, replace `<` with `<=`. Leave all three specs intact.
 
 ```diff
+-    static bool eligibleAt(decimal limit, decimal total) => total < limit;
++    static bool eligibleAt(decimal limit, decimal total) => total <= limit;
+```
+
+<div class="fs-alt"></div>
+
+```diff
 -    List.filter (fun p -> total p < limit) people
 +    List.filter (fun p -> total p <= limit) people
 ```
@@ -145,7 +178,7 @@ In `eligibleAt`, replace `<` with `<=`. Leave all three specs intact.
 Rebuild and repeat the checks. All three should now report `proved`. Ada's total
 of 10,000 passes `<=`, and Ben's 10,000.01 still doesn't.
 
-Order and repeated entries matter too. Try the input order Ada, Ben, Ada, Cem. At
+The F# list checks also cover order and repeated entries. Try the input order Ada, Ben, Ada, Cem. At
 10,000 the result must be **Ada, Ada, Cem**. At 10,001 it must be
 **Ada, Ben, Ada, Cem**.
 
@@ -157,7 +190,7 @@ Converting these rows to a set would lose a copy.
 
 ## Do the lists need a length limit?
 
-**Neither list needs a length assumption here.** This section explains why, and
+The rest of this guide looks at the F# filter. **Neither list needs a length assumption here.** This section explains why, and
 you can skip it if you don't plan to add a limit.
 
 The worry is `total`. Without a safe range for payments, adding 1 to
@@ -181,11 +214,23 @@ person. Decide which question you need to answer first.
 
 ## Check the shared helper too
 
-The implementation and spec both call `total`. If it ignored freelance
+In F#, the implementation and spec both call `total`. If it ignored freelance
 income, they could agree on the wrong decision for Ben. Check the helper
 separately, with concrete people whose totals you worked out yourself. The
 [tests of the two mixed totals](../../tests/fsharp/IncomeLists.fs) do this for
-Ada and Ben. In that file, `eligible` is the filter with the cutoff fixed at 10,000:
+Ada and Ben. In that file, `eligible` uses a fixed cutoff of 10,000. The
+C# checks pass the two totals directly to the corrected decision function.
+They leave the calculation of those totals in your application unchecked.
+
+```csharp
+    [Prove]
+    static bool mixedAtLimit() => eligibleAt(10_000m, 7_000m + 3_000m);
+
+    [Prove]
+    static bool mixedAboveLimit() => !eligibleAt(10_000m, 7_000m + 3_000.01m);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<Prove>]

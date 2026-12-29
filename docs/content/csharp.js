@@ -3,7 +3,8 @@
 // highlight.js (vendored, 11.9). Adapted from FCQRS's language-tabs.js, with C# first.
 (() => {
   // A page pairs a C# example with its F# twin by putting <div class="fs-alt"></div>
-  // between the two fences. Both stay readable without JavaScript or localStorage.
+  // between the two fences. Paired diffs also put C# first.
+  // Both stay readable without JavaScript or localStorage.
   const key = 'dotnetprove-lang';
   let language = 'csharp';
   try { language = localStorage.getItem(key) === 'fsharp' ? 'fsharp' : 'csharp'; } catch (_) {}
@@ -56,11 +57,12 @@
       return pane;
     }
     document.querySelectorAll('.fs-alt').forEach((marker, index) => {
-      const cs = [...blocks].reverse().find(code => matches(code, 'csharp') &&
-        marker.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_PRECEDING);
-      const fs = blocks.find(code => matches(code, 'fsharp') &&
+      const next = blocks.findIndex(code =>
         marker.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING);
-      if (!cs || !fs) return;
+      if (next < 1) return;
+      const cs = blocks[next - 1], fs = blocks[next];
+      if (!(matches(cs, 'csharp') && matches(fs, 'fsharp')) &&
+          !(matches(cs, 'diff') && matches(fs, 'diff'))) return;
       const panes = [cs, fs].map(code => {
         const paired = code.closest('.lang-pane');
         if (paired) return paired;

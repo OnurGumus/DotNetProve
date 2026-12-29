@@ -11,8 +11,8 @@ confirmations for the same item.
 
 ## Give both callers the same inventory
 
-Use a [C# proof project](index.md#set-up-a-proof-project) with the
-experimental `ConcurrentProve` marker. Replace `Class1.cs` with this file.
+Use a [proof project](index.md#set-up-a-proof-project) with the
+experimental `ConcurrentProve` marker. Replace `Class1.cs` or `Library.fs` with this file.
 The method `TryReserve` has the race. The `gate` field is unused for now.
 
 ```csharp
@@ -41,6 +41,32 @@ static class Reservations
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+module Reservations
+
+open System
+
+type Inventory() =
+    let mutable stock = 1
+    let gate = obj()
+    member _.Stock = stock
+
+    member _.TryReserve() =
+        if stock <= 0 then false
+        else
+            stock <- stock - 1
+            true
+
+[<ConcurrentProve>]
+let OneConfirmation () =
+    let inventory = Inventory()
+    let struct (a, b) =
+        Prove.Concurrent(Func<bool>(inventory.TryReserve), Func<bool>(inventory.TryReserve))
+    a <> b && inventory.Stock = 0
+```
+
 `[ConcurrentProve]` asks the prover to try every order in which the two calls can
 overlap. `Prove.Concurrent` takes the two calls as delegates, and the results on
 this page refer to them as **workers** A and B.
@@ -48,7 +74,7 @@ this page refer to them as **workers** A and B.
 - Create the object once, before the workers start, so that both share it.
 - The tuple positions identify the first and second delegates, regardless of which
   finishes first.
-- For two Booleans, `a != b` requires exactly one success. A method that refuses
+- For two Booleans, `a != b` in C# or `a <> b` in F# requires exactly one success. A method that refuses
   everyone would also fail this check.
 
 ## Trace the conflicting operations
@@ -68,7 +94,7 @@ A reads Stock = 1, A reads Stock = 1, B reads Stock = 1, A writes Stock = 0, A r
 ```
 
 In the JSON, read `problems[].schedule.steps` in order. Each worker reads `Stock`
-twice. The first read is the check `Stock <= 0`. The second is inside `Stock--`,
+twice. The first read checks availability. The second is part of the decrement,
 which reads the value and then writes one less. Keep the two apart as you read. One
 possible interleaving, meaning one way the steps can mix, looks like this.
 
@@ -104,6 +130,20 @@ Replace the body inside `TryReserve`. Use the same lock for both calls.
 +            Stock--;
 +            return true;
 +        }
+```
+
+<div class="fs-alt"></div>
+
+```diff
+-        if stock <= 0 then false
+-        else
+-            stock <- stock - 1
+-            true
++        lock gate (fun () ->
++            if stock <= 0 then false
++            else
++                stock <- stock - 1
++                true)
 ```
 
 Rebuild and rerun the same command. Expect `proved` with two workers and

@@ -119,7 +119,15 @@ corresponding assembly.
 An order starts in `Pending`. Can a customer ship it without ever sending
 `Pay`? The [C#](../tests/histories/Orders.cs) and [F#](../tests/histories-fsharp/Orders.fs)
 specs check the actual transition function, which takes a state and a command
-and returns the next state. This is the F# rule:
+and returns the next state. Both versions check the same rule.
+
+```csharp
+[StateMachine(nameof(Apply), nameof(Status.Pending), nameof(Command.Pay))]
+static bool ShipmentRequiresPayment(Status state, bool paymentSeen) =>
+    state != Status.Shipped || paymentSeen;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-fsharp/Orders.fs"
 [<StateMachine(nameof apply, nameof Status.Pending, nameof Command.Pay)>]

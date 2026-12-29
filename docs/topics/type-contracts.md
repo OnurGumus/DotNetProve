@@ -86,7 +86,7 @@ type ExactPrice() =
 
 Compile the interface and the companion with `CONTRACTS_FULL`, or the compiler leaves the
 contracts out. For a full example with a bug to fix, follow the
-[C# stock feed walkthrough](../how-to/check-substitution.md).
+[stock feed walkthrough](../how-to/check-substitution.md).
 
 ### Check each implementation
 

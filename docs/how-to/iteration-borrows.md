@@ -28,7 +28,23 @@ static int AfterAdvance([BorrowedMut] Span<int> words)
 }
 ```
 
-`ref int saved` doesn't hold a number. It is a second name for the word the
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let afterAdvance ([<BorrowedMut>] words: Span<int>) =
+    let mutable cursor = words.GetEnumerator()
+    if not (cursor.MoveNext()) then 0
+    else
+        let saved = &cursor.Current
+        cursor.MoveNext() |> ignore
+        saved
+```
+
+With `ref` in C# or `&cursor.Current` in F#, `saved` is a second name for the word the
 cursor was on. The next `MoveNext()` ends that borrow, and the last line then
 uses it. The rule doesn't depend on whether there was another word to move to.
 
@@ -46,7 +62,23 @@ static int CopyBeforeAdvance([Borrowed] ReadOnlySpan<int> words)
 }
 ```
 
-Without `ref`, `saved` is a separate integer. If the first word is 5, `saved`
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let copyBeforeAdvance ([<Borrowed>] words: ReadOnlySpan<int>) =
+    let mutable cursor = words.GetEnumerator()
+    if not (cursor.MoveNext()) then 0
+    else
+        let saved = cursor.Current
+        cursor.MoveNext() |> ignore
+        saved
+```
+
+Without the reference, `saved` is a separate integer. If the first word is 5, `saved`
 stays 5 wherever the cursor goes.
 
 Run both [C# examples](../../tests/no-escape/IterationLoans.cs) from the
@@ -75,6 +107,19 @@ A slice made inside a loop follows the same rule: it is good for one pass. In
 Finish the edit before advancing. The original span stays available for
 the next pass.
 
+```csharp
+static void MarkEachWord([BorrowedMut] Span<int> words)
+{
+    for (int i = 0; i < words.Length; i++)
+    {
+        var word = words.Slice(i, 1);
+        word[0] = 7;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 open System
 open System.Runtime.CompilerServices
@@ -96,7 +141,7 @@ dotnet build tests/no-escape-fsharp -c Release
 dotnet prove tests/no-escape-fsharp/bin/Release/net10.0/Rows.dll --only markEachWord
 ```
 
-The next method, from the C# examples, keeps a slice after the loop:
+The next method keeps a slice after the loop:
 
 ```csharp
 static int KeepWord([Borrowed] ReadOnlySpan<int> words)
@@ -106,6 +151,20 @@ static int KeepWord([Borrowed] ReadOnlySpan<int> words)
         saved = words.Slice(i, 1);
     return saved.Length;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let keepLastWord ([<Borrowed>] words: ReadOnlySpan<int>) =
+    let mutable saved = words
+    for i = 0 to words.Length - 1 do
+        saved <- words.Slice(i, 1)
+    saved.Length
 ```
 
 It fails with `possible use of a borrow after its iteration ended`. If there

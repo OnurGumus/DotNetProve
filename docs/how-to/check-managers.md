@@ -10,13 +10,37 @@ uses one stable, unique ID per employee.
 
 ## Model a missing manager and a rejected assignment
 
-Create an [F# proof project](index.md#set-up-a-proof-project) named `Specs`
+Create a [proof project](index.md#set-up-a-proof-project) named `Specs`
 beside your [DotNetProve checkout](../cli.md#run-from-source). Replace
-`Specs/Library.fs` with the following code.
+`Class1.cs` or `Library.fs` with the following code.
 
-`None` means the employee has no manager. `Error` means the attempted
-assignment failed. Keeping those cases separate lets the proof distinguish
-a refusal from an update that silently removes the manager.
+In C#, a null result means refusal. A returned employee with a null
+`Manager` would mean the update removed the manager. F# uses `Error` for
+refusal and `Ok` with `Manager = None` for the second case.
+
+```csharp
+static class Employees
+{
+    sealed record Employee(int Id, Employee? Manager);
+
+    static Employee? assign(Employee employee, Employee manager)
+    {
+        if (ReferenceEquals(employee, manager)) return null;
+        return new Employee(employee.Id, manager);
+    }
+
+    [Prove]
+    static bool assignmentPolicy(Employee employee, Employee manager)
+    {
+        var updated = assign(employee, manager);
+        if (updated is null) return employee.Id == manager.Id;
+        return updated.Manager is { } m && updated.Id == employee.Id
+            && m.Id == manager.Id && m.Id != updated.Id;
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Employees
@@ -40,9 +64,9 @@ let assignmentPolicy (employee: Employee) (manager: Employee) =
 
 The spec `assignmentPolicy` goes through what `assign` can return:
 
-- **`Error`** is right only when the two IDs are equal.
-- **`Ok` without a manager** is always wrong.
-- **`Ok` with a manager** is right when the employee kept their ID, the manager is
+- **Refusal** is right only when the two IDs are equal.
+- **An update without a manager** is always wrong.
+- **An update with a manager** is right when the employee kept their ID, the manager is
   the requested one, and the two IDs differ.
 
 ## Find the duplicate employee
@@ -60,7 +84,7 @@ dotnet run -c Release --project ../DotNetProve/src/DotNetProve -- bin/Release/ne
 
 The check fails with `returns false` and exit code 1. The prover considers both
 arguments pointing to one object and the two arguments pointing to distinct
-objects. Here is one failing input.
+objects. Here is one failing input in F#. C# prints `null` for a missing manager.
 
 ```text
 employee = { Id = 0, Manager = None }
@@ -81,16 +105,23 @@ with different manager histories.
 ## Compare employee IDs
 
 ```diff
+-        if (ReferenceEquals(employee, manager)) return null;
++        if (employee.Id == manager.Id) return null;
+```
+
+<div class="fs-alt"></div>
+
+```diff
 -    if obj.ReferenceEquals(employee, manager) then Error "self"
 +    if employee.Id = manager.Id then Error "self"
 ```
 
 Rebuild and repeat the same check. Expect `assignmentPolicy` to report
-`proved`. Both records above have ID 0, so `assign` now returns `Error`, which is
+`proved`. Both records above have ID 0, so `assign` now refuses the assignment, which is
 the right answer for equal IDs.
 
-The spec also stops the fix from going too far. The `Error` branch rules out
-rejecting everyone. The `Ok` branch checks that the employee keeps their ID and
+The spec also stops the fix from going too far. The refusal branch rules out
+rejecting everyone. The success branch checks that the employee keeps their ID and
 receives a manager with the requested, different ID.
 
 Adding `Prove.Assume(employee.Id <> manager.Id)` to the spec would exclude the
@@ -110,8 +141,21 @@ reason. Match on the field before reading the payload, the value inside `Ok` or
 
 ### Make the caller responsible
 
-The tests also show how to check a caller against `Contract.Requires`. Here
-`setManager` demands different IDs, and `badAssignment` breaks that demand:
+Add this example inside `Employees`. In F#, open `System.Diagnostics.Contracts`.
+`setManager` demands different IDs, and `badAssignment` breaks that demand.
+
+```csharp
+    static Employee setManager(Employee employee, Employee manager)
+    {
+        System.Diagnostics.Contracts.Contract.Requires(employee.Id != manager.Id);
+        return new Employee(employee.Id, manager);
+    }
+
+    [ProveFails("breaks the Requires")]
+    static Employee badAssignment(Employee e) => setManager(e, e);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/Manager.fs"
 let setManager (employee: Employee) (manager: Employee) =
@@ -124,7 +168,7 @@ let badAssignment (e: Employee) = setManager e e
 
 `ProveFails` marks a spec that is expected to fail.
 
-In the same file, `selfReference` shows how to recognize a counterexample where a
+In the F# tests, `selfReference` shows how to recognize a counterexample where a
 record is its own manager. The report says `e = { Id = 0, Manager = Some e }`. The
 name `e` inside the record means that `Manager` points back to the employee `e`.
 

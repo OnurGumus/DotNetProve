@@ -12,7 +12,8 @@ also finds cases that can never apply.
 
 Suppose only reviewers can approve requests, and nobody can approve their own.
 There are two yes-or-no questions: is this person a reviewer, and is it their
-own request? Here is the policy as a table in C#:
+own request? C# takes a Boolean for the first answer. F# derives it from a
+role. Both `Manager` and `Admin` count as reviewers.
 
 ```csharp
 static class Decisions
@@ -30,21 +31,7 @@ static class Decisions
 }
 ```
 
-Each `Prove.Rule` call is one row. It has a name and a condition that says when
-the row applies. The rows of `Approval` are:
-
-| Row | Applies when |
-| --- | --- |
-| `not a reviewer` | The person isn't a reviewer. |
-| `own request` | They are a reviewer and it's their own request. |
-| `approve` | They are a reviewer and it's someone else's request. |
-
-The order of the rows doesn't matter. Each condition has to stand on its own.
-In an `if`/`else` chain the first match wins, which hides an overlap between
-two conditions. Independent rows let the prover find it.
-
-The F# version starts from a role instead of a Boolean. `Manager` and `Admin`
-both count as reviewers:
+<div class="fs-alt"></div>
 
 ```fsharp
 module Decisions
@@ -65,20 +52,42 @@ let approval role ownRequest =
     canApprove role ownRequest = (reviewer && not ownRequest)
 ```
 
+Each `Prove.Rule` call is one row. It has a name and a condition that says when
+the row applies. The rows of `Approval` are:
+
+| Row | Applies when |
+| --- | --- |
+| `not a reviewer` | The person isn't a reviewer. |
+| `own request` | They are a reviewer and it's their own request. |
+| `approve` | They are a reviewer and it's someone else's request. |
+
+The order of the rows doesn't matter. Each condition has to stand on its own.
+In an `if`/`else` chain the first match wins, which hides an overlap between
+two conditions. Independent rows let the prover find it.
+
 `[DecisionTable]` is in the [C#](../../annotations/Prove.cs) and
 [F#](../../annotations/Prove.fs) annotations. It selects the method for
 checking, so you don't need `[Prove]` as well.
 
 ## Run the check
 
-The C# example is in the repository. From its root, run:
+Run the commands for your language from the repository root. In C#, the
+method name starts with a capital letter.
 
 ```sh
 dotnet build tests/decisions -c Release
 dotnet prove tests/decisions/bin/Release/net10.0/Specs.dll --only Approval
 ```
 
-`--only` picks one check by name. Look for this line:
+For F#, use the lowercase function name.
+
+```sh
+dotnet build tests/decisions-fsharp -c Release
+dotnet prove tests/decisions-fsharp/bin/Release/net10.0/Specs.dll --only approval
+```
+
+`--only` picks one check by name. Look for `proved (decision table)` on
+the line for `Approval` or `approval`.
 
 ```text
 ok   Approval (nint 64): proved (decision table)

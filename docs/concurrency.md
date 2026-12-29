@@ -53,7 +53,9 @@ see another thread's writes late or in a different order. A proof here doesn't
 cover that. See [checking write order](#checking-write-order) for an example
 where it matters.
 
-## C# example
+<a id="c-example"></a>
+
+## Two callers, one item
 
 This inventory starts with one item. The spec `CannotOversell` lets two workers
 reserve from it. To try it in your own project, include
@@ -263,7 +265,8 @@ A **monitor** is the lock that belongs to an object. `lock (x)` in C# and
 An atomic update protects only the operation itself. If the code first checks a
 value and then updates it, another worker can act in between. Compare these two
 methods from the [synchronization tests](../tests/concurrency/Synchronization.cs),
-where `Count` starts at zero and only one caller should succeed:
+where `Count` starts at zero and only one caller should succeed. The
+examples below use `System` and `System.Threading`.
 
 ```csharp
 public bool ClaimUnderLock()
@@ -282,6 +285,29 @@ public bool CheckThenIncrement()
     Interlocked.Increment(ref Count);
     return true;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Threading
+
+type SharedCounter() =
+    let left = obj()
+    let mutable count = 0
+
+    member _.ClaimUnderLock() =
+        lock left (fun () ->
+            if count <> 0 then false
+            else
+                count <- count + 1
+                true)
+
+    member _.CheckThenIncrement() =
+        if count <> 0 then false
+        else
+            Interlocked.Increment(&count) |> ignore
+            true
 ```
 
 `CheckThenIncrement` fails. Both workers can get past
@@ -304,8 +330,19 @@ static bool CompareExchangeOnce()
 }
 ```
 
-The [F# example](../tests/concurrency-fsharp/Races.fs) turns the previous value
-into a Boolean with `Interlocked.CompareExchange(&count, 1, 0) = 0`.
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+[<ConcurrentProve>]
+let claimOnce () =
+    let c = Counter()
+    let struct (a, b) = Prove.Concurrent(Func<bool>(c.Claim), Func<bool>(c.Claim))
+    a <> b && c.Value = 1
+```
+
+The [F# example](../tests/concurrency-fsharp/Races.fs) uses `Counter.Claim`,
+which returns `Interlocked.CompareExchange(&count, 1, 0) = 0`. The Boolean
+is true only for the winner.
 
 To apply a lock to the inventory from the start of this page, follow
 [Reproduce a reservation race](how-to/check-reservations.md).
@@ -330,6 +367,23 @@ public bool TryConnect()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Threading
+
+type Pool() =
+    let mutable active = 0
+    let gate = obj()
+    member _.Active = active
+
+    member _.TryConnect() =
+        if active >= 2 then false
+        else
+            Interlocked.Increment(&active) |> ignore
+            true
+```
+
 The spec `TwoConnections` starts with an empty pool and proves that two callers
 cannot exceed the limit. Add a third caller, and two of them can compete for the
 last slot:
@@ -342,6 +396,18 @@ static bool ThreeConnections()
     var (a, b, c) = Prove.Concurrent(pool.TryConnect, pool.TryConnect, pool.TryConnect);
     return pool.Active <= 2;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+[<ConcurrentProve>]
+let threeConnections () =
+    let pool = Pool()
+    let struct (_, _, _) =
+        Prove.Concurrent(Func<bool>(pool.TryConnect), Func<bool>(pool.TryConnect),
+                         Func<bool>(pool.TryConnect))
+    pool.Active <= 2
 ```
 
 This one fails:
@@ -363,6 +429,13 @@ public bool ConnectLocked()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+    member this.ConnectLocked() =
+        lock gate (fun () -> this.TryConnect())
+```
+
 | Callers | Separate check and increment | Both operations under the same lock |
 | --- | --- | --- |
 | 3 | `ThreeConnections` finds an overbooking | `ThreeLocked` proves both properties |
@@ -374,6 +447,18 @@ succeed.
 In F#, use `Action` for workers returning unit or `Func` for workers
 returning values. The [F# examples](../tests/concurrency-fsharp/Races.fs)
 include four atomic increments on the same counter.
+
+```csharp
+[ConcurrentProve]
+static bool FourAtomic()
+{
+    var c = new SharedCounter();
+    Prove.Concurrent(c.Increment, c.Increment, c.Increment, c.Increment);
+    return c.Count == 4;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
@@ -472,8 +557,26 @@ schedule.
 `Withdraw`. It passes with
 `proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)`.
 
-The [F# tests](../tests/concurrency-fsharp/Races.fs) check both variants too.
-Here is the locked version.
+Here is the locked version from the [C#](../tests/concurrency/Symbolic.cs)
+and [F#](../tests/concurrency-fsharp/Races.fs) tests.
+
+```csharp
+[ConcurrentProve]
+static bool CannotOverdrawLocked(int balance, int amountA, int amountB)
+{
+    Prove.Assume(balance >= 0);
+    Prove.Assume(amountA > 0);
+    Prove.Assume(amountB > 0);
+    var account = new Account(balance);
+    var (a, b) = Prove.Concurrent(
+        () => account.WithdrawLocked(amountA),
+        () => account.WithdrawLocked(amountB));
+    return account.Balance >= 0
+        && account.Balance == (long)balance - (a ? amountA : 0) - (b ? amountB : 0);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Uses worker types from tests/concurrency-fsharp/Races.fs"
 [<ConcurrentProve>]
@@ -673,6 +776,19 @@ public void Reverse()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+type SharedCounter() =
+    let left, right = obj(), obj()
+    let mutable count = 0
+    member _.Count = count
+    member _.Both() =
+        lock left (fun () -> lock right (fun () -> count <- count + 1))
+    member _.Reverse() =
+        lock right (fun () -> lock left (fun () -> count <- count + 1))
+```
+
 ```csharp
 [ConcurrentProve]
 static bool OppositeOrder()
@@ -681,6 +797,16 @@ static bool OppositeOrder()
     Prove.Concurrent(c.Both, c.Reverse);
     return c.Count == 2;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+[<ConcurrentProve>]
+let oppositeOrder () =
+    let c = SharedCounter()
+    Prove.Concurrent(Action(c.Both), Action(c.Reverse))
+    c.Count = 2
 ```
 
 The report names the two places that are waiting and the locks that were taken
@@ -723,6 +849,14 @@ static void TakeBoth(SharedCounter c, int key, bool reverse)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+let takeBoth (c: SharedCounter) key reverse =
+    if key = 42 && reverse then c.Reverse()
+    else c.Both()
+```
+
 ```csharp
 [ConcurrentProve]
 static bool DeadlockIfReversed(int key, bool reverse)
@@ -731,6 +865,16 @@ static bool DeadlockIfReversed(int key, bool reverse)
     Prove.Concurrent(c.Both, () => TakeBoth(c, key, reverse));
     return c.Count == 2;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+[<ConcurrentProve>]
+let deadlockIfReversed (key: int) (reverse: bool) =
+    let c = SharedCounter()
+    Prove.Concurrent(Action(c.Both), Action(fun () -> takeBoth c key reverse))
+    c.Count = 2
 ```
 
 The report gives the deadlock along with `key = 42, reverse = true`.
@@ -753,6 +897,14 @@ public void Take(object left, object right)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+type Gates() =
+    member _.Take(left: obj, right: obj) =
+        lock left (fun () -> lock right (fun () -> ()))
+```
+
 ```csharp
 [ConcurrentProve]
 static bool FourCycle()
@@ -762,6 +914,19 @@ static bool FourCycle()
         () => g.Take(g.Three, g.Four), () => g.Take(g.Four, g.One));
     return true;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt using the surrounding worker types and System delegates"
+[<ConcurrentProve>]
+let fourCycle () =
+    let g = Gates()
+    let one, two, three, four = obj(), obj(), obj(), obj()
+    Prove.Concurrent(
+        Action(fun () -> g.Take(one, two)), Action(fun () -> g.Take(two, three)),
+        Action(fun () -> g.Take(three, four)), Action(fun () -> g.Take(four, one)))
+    true
 ```
 
 ```text
@@ -849,6 +1014,29 @@ public bool ReadPublication()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+type Inventory() =
+    let mutable stock = 1
+    let mutable claimed = false
+
+    member _.Publish() =
+        stock <- 2
+        claimed <- true
+        true
+
+    member _.PublishTooEarly() =
+        claimed <- true
+        stock <- 2
+        true
+
+    member _.ReadPublication() =
+        let ready = claimed
+        let observed = stock
+        not ready || observed = 2
+```
+
 | Writer order | Result under sequential consistency |
 | --- | --- |
 | `Stock = 2` then `Claimed = true` | `PublicationOrder` proves the reader sees 2 if it sees the flag. |
@@ -858,9 +1046,11 @@ The proof of `PublicationOrder` depends on
 [sequential consistency](#how-the-check-works). It cannot justify publishing data
 without synchronization on the CLR, the .NET runtime.
 
-## F# example
+<a id="f-example"></a>
 
-The F# version of the first race is [at the top of the page](#c-example). A few
+## F# setup and delegates
+
+The F# version of the first race is [at the top of the page](#two-callers-one-item). A few
 things differ from C#:
 
 - Compile [Prove.fs](../annotations/Prove.fs) before the file with your specs.

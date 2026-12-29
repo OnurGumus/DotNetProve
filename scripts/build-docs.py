@@ -150,6 +150,17 @@ def headings(body, change):
     return '\n'.join(lines)
 
 
+def check_language_pairs(source, body):
+    """The tab widget pairs the two code blocks closest to each marker."""
+    blocks = re.findall(r'^```(\w+)|^(<div class="fs-alt"></div>)', body, re.M)
+    for i, (_, marker) in enumerate(blocks):
+        if not marker:
+            continue
+        if (i == 0 or i + 1 == len(blocks) or
+                (blocks[i - 1][0], blocks[i + 1][0]) not in [('csharp', 'fsharp'), ('diff', 'diff')]):
+            raise SystemExit(f'{source}: language tabs need adjacent C#/F# examples or two diffs')
+
+
 def read_chapter(name):
     body = source_path(name).read_text(encoding='utf-8')
     parent = Path(PARENT[name]).name
@@ -364,6 +375,7 @@ def prepare():
         parts, _ = contents[source]
         title = next(iter(parts.values())).splitlines()[0].removeprefix('# ')
         body = '\n\n'.join(relink(text.strip(), source_path(name), source) for name, text in parts.items()) + '\n'
+        check_language_pairs(source, body)
         # FsLiveDocs keeps the dot in .NET heading IDs. GitHub drops it.
         body = body.replace('#install-as-a-net-tool', '#install-as-a.net-tool')
         # Single-line replacement contracts in the editor guide and tutorial
@@ -413,6 +425,26 @@ TOOLTIP_TEXT = {
     'System.Nullable`1': 'Holds a value of the underlying type or no value.',
     'HasValue: bool': 'True when the nullable value is present, including when it is zero.',
     'GetValueOrDefault: unit -> int': 'Returns the stored integer, or zero if it is missing.',
+    'ThrowIfNullOrEmpty: string * string -> unit': (
+        'Throws if the first argument is null or empty. The second argument names the parameter.'),
+    'System.ReadOnlySpan`1': 'A read-only view over a contiguous region of memory.',
+    'Slice: int * int -> ReadOnlySpan<int>': (
+        'Returns a read-only slice starting at the given index with the requested length.'),
+    "AsSpan: Collections.Generic.List<'T> -> Span<'T>": (
+        "Returns a span over the list's current storage. Adding or removing items leaves it stale."),
+    'GetEnumerator: unit -> ReadOnlySpan`1.Enumerator<int>': 'Creates a cursor over the read-only span.',
+    'GetEnumerator: unit -> Span`1.Enumerator<int>': 'Creates a cursor over the span.',
+    'MoveNext: unit -> bool': 'Advances the cursor. Returns false when there are no more elements.',
+    'Remove: int -> bool': 'Removes the entry if present and returns whether it was removed.',
+    'Clear: unit -> unit': 'Removes all items from the collection.',
+    'Enqueue: byte array -> unit': 'Adds a buffer to the end of the queue.',
+    'Dequeue: unit -> byte array': 'Removes and returns the first buffer. Throws if the queue is empty.',
+    'Peek: unit -> byte array': 'Returns the next buffer without removing it. Throws if the collection is empty.',
+    'Contains: int -> bool': 'Returns true if the collection contains the given integer.',
+    'ExceptWith: int seq -> unit': 'Removes all items in the supplied sequence from this set.',
+    'IntersectWith: int seq -> unit': 'Keeps only items that also occur in the supplied sequence.',
+    'SetEquals: int seq -> bool': 'Checks whether both collections contain the same distinct items.',
+    'UnionWith: byte array seq -> unit': 'Adds all buffers in the supplied sequence to this set.',
     'System.Span`1': 'A view over a contiguous region of memory, such as part of an array.',
     "AsSpan: int * int -> Span<'T>": (
         'Creates a span over part of the array, from a start index for a given length.'),

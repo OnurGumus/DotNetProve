@@ -48,7 +48,8 @@ def verify(base, name, method, expected, evidence='', *, only=False):
     run = subprocess.run(args, cwd=base, stdout=subprocess.PIPE, text=True)
     checks = json.loads(run.stdout)['checks']
     # A contracted helper and its constructor can also appear under --only.
-    targets = [c for c in checks if c['method'] == method]
+    # F# names explicit interface implementations after the interface.
+    targets = [c for c in checks if c['method'] == method or c['method'].endswith('.' + method)]
     if len(targets) != 1:
         raise SystemExit(f'{method}: expected one matching check, got {run.stdout}')
     target, = targets
@@ -106,23 +107,47 @@ def check_spec(language, fence, filename, method):
         verify(base, 'Specs', method, 'refuted', 'breaks the Requires of', only=True)
 
 
+def check_business_rules():
+    """Insert the rules into the two C# classes as directed by the guide."""
+    expenses, separation, preserves, radio, plays, locked, projection = snippets(
+        'business-rules', 'csharp', ROOT / 'docs')
+    code = '\n'.join([expenses.rstrip().removesuffix('}'), separation, preserves, '}',
+                      radio.rstrip().removesuffix('}'), plays, locked, projection, '}'])
+    with TemporaryDirectory() as folder:
+        base = Path(folder)
+        create_project(base, 'C#', 'Specs', '')
+        build(base, 'Class1.cs', code)
+        for method in ['separation', 'preservesRequester', 'playsOne', 'correspondingSeeds', 'corresponds']:
+            verify(base, 'Specs', method, 'proved', only=True)
+        verify(base, 'Specs', 'lockedPlaylist', 'reachable', only=True)
+
+
+def paired_snippets(body, page, left, right):
+    """Read adjacent widget panes, ignoring later excerpts with fence metadata."""
+    def fence(language):
+        return rf'^```{language}\n((?:(?!^```$).)*?)^```$'
+
+    marker = r'\s*<div class="fs-alt"></div>\s*'
+    pairs = re.findall(fence(left) + marker + fence(right), body, re.M | re.S)
+    if len(pairs) != 1:
+        raise SystemExit(f'{page}: expected one {left}/{right} pair, found {len(pairs)}')
+    return pairs[0]
+
+
 def check_guides(language, fence, filename, guides):
     with TemporaryDirectory() as folder:
         base = Path(folder)
         settings, = snippets('index', 'xml', GUIDES)
         create_project(base, language, 'Specs', settings)
         for page, failures in guides.items():
-            broken, = snippets(page, fence, GUIDES)
-            # Match the patch for this language on bilingual pages.
-            replacements = []
-            for patch in snippets(page, 'diff', GUIDES):
-                old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
-                            for sign in '-+']
-                if old and new and broken.count(old) == 1:
-                    replacements.append((old, new))
-            if len(replacements) != 1:
+            body = (GUIDES / f'{page}.md').read_text(encoding='utf-8')
+            side = 0 if fence == 'csharp' else 1
+            broken = paired_snippets(body, page, 'csharp', 'fsharp')[side]
+            patch = paired_snippets(body, page, 'diff', 'diff')[side]
+            old, new = [''.join(line[1:] for line in patch.splitlines(True) if line.startswith(sign))
+                        for sign in '-+']
+            if not old or not new or broken.count(old) != 1:
                 raise SystemExit(f'{page}: expected one matching replacement for {language}')
-            old, new = replacements[0]
             commands = '\n'.join(snippets(page, 'sh', GUIDES))
             methods = set(re.findall(r'--only (\w+)', commands))
             if methods != failures.keys():
@@ -142,8 +167,9 @@ if __name__ == '__main__':
     check('F#', 'fsharp', 'Library.fs', 'next')
     check_spec('C#', 'csharp', 'Class1.cs', 'KeepsOrder')
     check_spec('F#', 'fsharp', 'Library.fs', 'keepsOrder')
-    check_guides('C#', 'csharp', 'Class1.cs', {
-        'check-substitution': {'SetCount': 'requires more than IStockFeed::SetCount'},
+    check_business_rules()
+    guides = {
+        'check-substitution': {'SetCount': 'requires more than'},
         'check-rounding': {'DiscountRoundsDown': 'returns false'},
         'check-ownership': {'NewDraft': None, 'IsolatedEdit': 'returns false'},
         'check-hashset': {
@@ -154,8 +180,6 @@ if __name__ == '__main__':
         'check-reservations': {'OneConfirmation': 'schedule = ['},
         'prove-a-loop': {'Clear': 'breaks its Ensures'},
         'preserve-duplicates': {'OrderPair': 'breaks Prove.EnsuresPermutation'},
-    })
-    check_guides('F#', 'fsharp', 'Library.fs', {
         'check-withdrawals': {'dailyLimit': 'returns false'},
         'check-income': {
             'onlyEligible': None,
@@ -173,10 +197,11 @@ if __name__ == '__main__':
             'rightPeople': 'returns false',
         },
         'check-computation-expressions': {'importPolicy': 'fails a Contract.Assert'},
-        'check-ownership': {'NewDraft': None, 'IsolatedEdit': 'returns false'},
         'check-managers': {'assignmentPolicy': 'returns false'},
         'check-order-history': {
             'onlyPaidCanShip': None,
             'shipmentRequiresPayment': 'history = [Cancel, Retry, Ship]',
         },
-    })
+    }
+    check_guides('C#', 'csharp', 'Class1.cs', guides)
+    check_guides('F#', 'fsharp', 'Library.fs', guides)

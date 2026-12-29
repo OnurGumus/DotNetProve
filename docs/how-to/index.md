@@ -4,7 +4,8 @@
 <a id="topics"></a>
 
 Choose a question about your code. Use a worked example to reproduce a bug
-or go straight to the explanation of the check. New to DotNetProve?
+or go straight to the explanation of the check. Choose **C#** or **F#** above
+an example to switch the code and fixes together. New to DotNetProve?
 [Run your first proof](../get-started/index.md).
 
 [Set up a proof project](#set-up-a-proof-project) · [Use your own code](#use-your-own-code) · [Ask an agent](../agents/prompts.md)
@@ -24,10 +25,10 @@ or go straight to the explanation of the check. New to DotNetProve?
 | What do you need to check? | Try it | Learn the technique |
 | --- | --- | --- |
 | A method has no stated guarantees | [Write a spec](../specs.md) | [Discover contracts](../topics/discover-contracts.md) |
-| A correct-looking result breaks a rule | [A discount rounds to the wrong cent](check-rounding.md) · C# | [Test spec strength with mutations](../topics/spec-strength.md) |
-| A replacement rejects valid inputs | [A stricter stock limit](check-substitution.md) · C# | [Interface contracts and object invariants](../topics/type-contracts.md) |
-| An edit changes a calculation | [A raise leaves salaries unchanged](check-raise.md) · F# | [Compare implementations](../topics/compare-implementations.md) |
-| A guard must reject invalid input | [A negative count passes through `let!`](check-computation-expressions.md) · F# | [Exceptions and guards](../topics/exceptions.md) |
+| A correct-looking result breaks a rule | [A discount rounds to the wrong cent](check-rounding.md) | [Test spec strength with mutations](../topics/spec-strength.md) |
+| A replacement rejects valid inputs | [A stricter stock limit](check-substitution.md) | [Interface contracts and object invariants](../topics/type-contracts.md) |
+| An edit changes a calculation | [A raise leaves salaries unchanged](check-raise.md) | [Compare implementations](../topics/compare-implementations.md) |
+| A guard must reject invalid input | [A negative count passes validation](check-computation-expressions.md) | [Exceptions and guards](../topics/exceptions.md) |
 
 ## Calculations and lists
 
@@ -38,10 +39,10 @@ income records to payment IDs, or try any example on its own.
 
 | What do you need to check? | Try it | Learn the technique |
 | --- | --- | --- |
-| A fee counts toward a limit | [A withdrawal exceeds the allowance](check-withdrawals.md) · F# | [Integer overflow](../topics/integer-overflow.md) and [running totals](../topics/totals.md) |
-| A filter drops an eligible applicant | [An income at the cutoff](check-income.md) · F# | [F# list pipelines](../topics/list-pipelines.md) |
-| A payment goes to the wrong person | [Selecting beneficiary IDs](check-beneficiaries.md) · F# | [F# set algebra](../reference/collections.md#f-set-algebra) |
-| A query edits its input | [Applications disappear from a HashSet](check-hashset.md) · C# | [Purity, determinism and allocations](../topics/side-effects.md) |
+| A fee counts toward a limit | [A withdrawal exceeds the allowance](check-withdrawals.md) | [Integer overflow](../topics/integer-overflow.md) and [running totals](../topics/totals.md) |
+| A filter drops an eligible applicant | [An income at the cutoff](check-income.md) | [F# list pipelines](../topics/list-pipelines.md) |
+| A payment goes to the wrong person | [Selecting beneficiary IDs](check-beneficiaries.md) | [F# set algebra](../reference/collections.md#f-set-algebra) |
+| A query edits its input | [Applications disappear from a HashSet](check-hashset.md) | [Purity, determinism and allocations](../topics/side-effects.md) |
 
 ## Loops and data structures
 
@@ -51,8 +52,8 @@ income records to payment IDs, or try any example on its own.
 
 | What do you need to check? | Try it | Learn the technique |
 | --- | --- | --- |
-| Every iteration preserves the result | [A loop misses the last element](prove-a-loop.md) · C# | [Loop invariants and termination](../topics/loops.md) |
-| Sorting keeps every occurrence | [A duplicate goes missing](preserve-duplicates.md) · C# | [Array predicates](../topics/arrays.md) |
+| Every iteration preserves the result | [A loop misses the last element](prove-a-loop.md) | [Loop invariants and termination](../topics/loops.md) |
+| Sorting keeps every occurrence | [A duplicate goes missing](preserve-duplicates.md) | [Array predicates](../topics/arrays.md) |
 | A traversal keeps every node | [Reverse Linked List](../leetcode/reverse-linked-list.md) | [Recursive proofs](../topics/recursion.md) and [linked lists](../topics/linked-lists.md) |
 | A tree edit keeps the remaining keys | [Delete a node in a BST](../leetcode/delete-node-in-a-bst.md) | [Binary trees](../topics/binary-trees.md) |
 | A lookup distinguishes words and prefixes | [Implement Trie](../leetcode/implement-trie.md) | [Prefix sets and grid traversal](../topics/prefix-sets-and-grids.md) |
@@ -68,10 +69,10 @@ check also considers how the steps of different callers can interleave.
 
 | What do you need to check? | Try it | Learn the technique |
 | --- | --- | --- |
-| A policy covers every case once | [Approving your own request](../topics/decision-tables.md#write-the-table) · C# | [Decision tables](../topics/decision-tables.md) |
-| A retry must preserve payment status | [An unpaid order ships](check-order-history.md) · F# | [State machines](../topics/state-machines.md) and [workflow invariants](../topics/workflow-invariants.md) |
-| Two records can refer to one person | [Self-management](check-managers.md) · F# and [expense approval](../business-rules.md#try-the-expense-workflow) | [Track identities](../topics/workflow-identities.md) |
-| Two callers compete for the last item | [A reservation race](check-reservations.md) · C# | [Concurrent calls and deadlocks](../concurrency.md) |
+| A policy covers every case once | [Approving your own request](../topics/decision-tables.md#write-the-table) | [Decision tables](../topics/decision-tables.md) |
+| A retry must preserve payment status | [An unpaid order ships](check-order-history.md) | [State machines](../topics/state-machines.md) and [workflow invariants](../topics/workflow-invariants.md) |
+| Two records can refer to one person | [Self-management](check-managers.md) and [expense approval](../business-rules.md#try-the-expense-workflow) | [Track identities](../topics/workflow-identities.md) |
+| Two callers compete for the last item | [A reservation race](check-reservations.md) | [Concurrent calls and deadlocks](../concurrency.md) |
 
 ## Ownership and shared state
 

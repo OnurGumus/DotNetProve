@@ -28,6 +28,22 @@ static int EditRemoved([Owned] byte[] buffer)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let editRemoved ([<Owned>] buffer: byte[]) =
+    let pending = Queue<byte[]>()
+    pending.Enqueue(buffer)
+    let next = pending.Dequeue()
+    pending.Clear()
+    next[0] <- 7uy
+    next.Length
+```
+
 **Proves for ownership.** Follow the buffer through the method:
 
 1. `[Owned]` says the caller hands `buffer` to this method.
@@ -50,6 +66,18 @@ from its caller instead:
 [return: Owned]
 static byte[] TakeNext([BorrowedMut, OwnedElements] Queue<byte[]> pending)
     => pending.Dequeue();
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let takeNext ([<BorrowedMut; OwnedElements>] pending: Queue<byte[]>) =
+    pending.Dequeue()
 ```
 
 | Mark | Promise |
@@ -77,14 +105,43 @@ You can read it but not write to it. This method from the
 static void EditSharedRemoval([Owned] Queue<byte[]> pending) => pending.Dequeue()[0] = 1;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let editSharedRemoval ([<Owned>] pending: Queue<byte[]>) =
+    let next = pending.Dequeue()
+    next[0] <- 1uy
+```
+
 If you pass a queue like that to `TakeNext`, the check is skipped with
 `cannot establish [OwnedElements]`. The question stays open.
 
-## Use a stack from F#
+<a id="use-a-stack-from-f"></a>
+
+## Use a stack
 
 `takeTop` is the helper with the promise. `stackRoundTrip` builds a local stack,
 pushes one buffer and takes it back through the helper, so the promise holds
 and both functions prove.
+
+```csharp
+[return: Owned]
+static byte[] TakeTop([BorrowedMut, OwnedElements] Stack<byte[]> pending) => pending.Pop();
+
+[return: Owned]
+static byte[] StackRoundTrip([Owned] byte[] buffer)
+{
+    var pending = new Stack<byte[]>();
+    pending.Push(buffer);
+    return TakeTop(pending);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Collections.Generic
@@ -124,6 +181,21 @@ static int StalePeek([Owned] byte[] buffer)
     var next = pending.Dequeue();
     return saved.Length + next.Length; // The borrow of saved has ended.
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let stalePeek ([<Owned>] buffer: byte[]) =
+    let pending = Queue<byte[]>()
+    pending.Enqueue(buffer)
+    let saved = pending.Peek()
+    let next = pending.Dequeue()
+    saved.Length + next.Length
 ```
 
 `Dequeue` changes the queue and gives the buffer to `next`. That ends the

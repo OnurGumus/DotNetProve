@@ -11,8 +11,8 @@ lose a value, which is putting two neighbors in order.
 
 ## State two independent promises
 
-In a [C# proof project](index.md#set-up-a-proof-project), replace `Class1.cs`
-with the following file. This helper orders two adjacent bytes anywhere
+In a [proof project](index.md#set-up-a-proof-project), replace
+`Class1.cs` or `Library.fs` with the following file. This helper orders two adjacent bytes anywhere
 in a non-null array. The caller supplies a valid pair of indices.
 
 ```csharp
@@ -34,6 +34,24 @@ public static class Sorting
         }
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+module Sorting
+
+open System.Diagnostics.Contracts
+
+let OrderPair (data: byte[]) (i: int) =
+    Contract.Requires(0 <= i && i < data.Length - 1)
+    Prove.Modifies(data, i, i + 2)
+    Prove.EnsuresPermutation(data)
+    Contract.Ensures(data[i] <= data[i + 1])
+
+    if data[i] > data[i + 1] then
+        data[i] <- data[i + 1]
+        data[i + 1] <- data[i]
 ```
 
 | Contract | What it says |
@@ -77,8 +95,18 @@ The order check still succeeds because `1 <= 1`.
 +            (data[i], data[i + 1]) = (data[i + 1], data[i]);
 ```
 
-The tuple assignment reads both slots before it writes either one, so `[2, 1]`
-becomes `[1, 2]`.
+<div class="fs-alt"></div>
+
+```diff
+-        data[i] <- data[i + 1]
+-        data[i + 1] <- data[i]
++        let first = data[i]
++        data[i] <- data[i + 1]
++        data[i + 1] <- first
+```
+
+C# reads both slots before the tuple assignment writes either one. F# saves
+the first value in `first`. Both swaps turn `[2, 1]` into `[1, 2]`.
 
 Rebuild and rerun `OrderPair`. Expect `proved` for every valid adjacent
 pair, including equal values:
