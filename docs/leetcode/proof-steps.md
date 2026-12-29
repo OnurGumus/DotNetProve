@@ -12,12 +12,7 @@ input bounds, checked result, model, limitations and mutation evidence.
 [Automated mutations](index.md#check-a-deliberate-fault) use temporary copies.
 Each named DotNetProve check targets 32 and 64 bits in both languages.
 **Proved** covers the stated behavior under the documented assumptions.
-**Composed** combines checked steps with a written proof of the surrounding
-control flow. The induction, the correspondence between local variables and
-proof parameters, and the use of library contracts require human review.
-**Exhaustive** adds an independent check of the public method over its full
-finite input domain. Runtime checks execute on the host, separately from
-the two proof widths. [Read the results](index.md#read-the-results).
+Runtime tests run separately on the host. [Read the results](index.md#read-the-results).
 
 [Stacks](#stacks) · [Queues](#queues) · [Linked lists](#linked-lists) · [Binary trees](#binary-trees) · [Graphs](#graphs) · [Grid searches](#grid-searches) · [Selection and priority queues](#selection-and-priority-queues)
 
@@ -80,13 +75,13 @@ For each legal input, start row zero empty. Scan each previous row backwards unt
 
 ### Decode String
 
-[394](https://leetcode.com/problems/decode-string/) · **Composed** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
+[394](https://leetcode.com/problems/decode-string/) · **Proved** · [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Tests](../../examples/algorithms/DecodeString/Program.cs)
 
-- **Inputs** — Valid encodings of 1–30 characters with counts 1–300 and output up to 100,000 characters are the goal.
-- **Checked** — The checks cover decimal updates, capacity, copying, frame expansion and two families of public calls.
+- **Inputs** — Valid encodings of 1–30 characters with counts 1–300 and output up to 100,000 characters.
+- **Checked** — `EveryEncoding` checks the public scan and its transition for every legal character and frame.
 - **Model** — A saved frame holds a parent and count. Closing it appends that many copies of the child.
-- **Limit** — The public calls cover a repeated `ab` block and the pattern `2[x3[y]]2[z]` for arbitrary lowercase x and y. Induction over arbitrary valid encodings remains open.
-- **Mutation** — Return the original write offset after copying. [Automated](../../examples/algorithms/check-steps.py) in `AppendBlock`, `ExpandFrame`, `NestedBlocks`.
+- **Limit** — The input grammar guarantees balanced brackets, positive counts and complete decimal prefixes. Malformed input is outside the claim.
+- **Mutation** — Return the original write offset after copying. [Automated](../../examples/algorithms/check-steps.py) in `AppendBlock`, `ExpandFrame`, `NestedBlocks` and `EveryEncoding`.
 
 In `2[x3[ab]]`, the inner close produces `xababab` before the outer
 close doubles it. Each unmatched opening bracket corresponds to a
@@ -109,12 +104,20 @@ with the parent followed by [repeated text](../reference/text-and-numbers.md#rep
 `FrameCapacity` checks the length calculation and `AppendBlock` checks
 one copy, including preservation of every position outside the write.
 
-**What remains composed.** The two input shapes leave the induction over
-all valid encodings open. The hand argument is that a literal extends the
-active text, an opening bracket saves that text and count and resets both,
-and a closing bracket applies the saved count to the complete child.
-Positive counts keep each intermediate text within the final size bound.
-At the end of a valid input no digits or frames remain pending.
+**Induction over the scan.** `Prove.FrameStep` reads the compiled public
+method named in `EveryEncoding`. It checks the empty initial state, the
+index and loop test, and the returned text. For each character it checks
+that only an opening bracket saves the current pair and only a closing
+bracket retrieves one. A balanced prefix has a saved pair at every close.
+The stack depth cannot exceed the input length.
+
+The verifier then executes the transition that the loop actually calls.
+The spec compares both fields of the result with the rule for a literal,
+a decimal digit, an opening bracket or a closing bracket. The active
+frame starts empty at each opening. A close uses the complete child
+and clears the pending count. Positive counts keep every intermediate
+text within the final size bound. At the end of a valid input the stack
+is empty and the active text is the decoded output.
 
 ## Queues
 
@@ -434,21 +437,37 @@ Both adjacency entries for a road store the same original source. Root the undir
 
 ### Evaluate Division
 
-[399](https://leetcode.com/problems/evaluate-division/) · **Composed** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
+[399](https://leetcode.com/problems/evaluate-division/) · **Proved** · [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Tests](../../examples/algorithms/EvaluateDivision/Program.cs)
 
-- **Inputs** — The goal covers 1–20 consistent equations with ratios in (0, 20] and 1–20 queries. Names contain 1–5 lowercase English letters or digits.
-- **Checked** — The checks cover missing and identical names, insertion into a visited set of up to 40 names, and binary rounding decisions.
-- **Model** — The written argument multiplies exact stored ratios along a path and rounds once, assuming .NET integer and floating-point semantics.
-- **Limit** — Traversal completeness, path products and final conversion still require a written argument. Inconsistent cycles can yield path-dependent ratios.
+- **Inputs** — 1–20 equations with consistent stored binary64 weights in (0, 20] and 1–20 queries. The problem uses names of 1–5 lowercase letters or digits. Any non-null strings work.
+- **Checked** — `AllRatios` compares the full result array with `Prove.RelativeWeights`, including disconnected endpoints, missing self-queries and final rounding.
+- **Model** — Ordinary, stable lists of pairs and one weight per equation. Each stored value denotes its exact binary fraction. Products along every path between the same endpoints must agree.
+- **Limit** — Independently rounded inputs can violate consistency. The guarantee assumes the modeled .NET collection, `BigInteger` and binary64 operations and sufficient memory.
 - **Mutation** — Round every halfway case upward. [Automated](../../examples/algorithms/check-steps.py) in `BinaryRounding`.
 
-`MissingBeforeIdentity` checks the order of the two initial decisions. Each equation installs both endpoints, with the numerator and denominator exchanged for the reverse direction. Start a known distinct query with ratio 1 at its source. If a queue entry represents source divided by *u*, extending it by *u* divided by *v* gives source divided by *v*. The intermediate variable cancels. Consistent equations give the same mathematical answer along every path.
+**Reachability.** The solution makes one pass per equation for each query.
+With *E* equations and *Q* queries this costs O(*Q E*²) visits to edges
+and O(*E*) labels. The input limits give at most 8,000 edge visits.
+The table starts empty. An edge incident on the source introduces its
+identity label. A first discovery extends a known path by multiplying
+its numerator and denominator by the edge factors, swapping the factors
+in the reverse direction. The verifier executes the compiled edge update
+for every equality and membership pattern of the source and endpoints.
+It checks that each write has the correct factors and that both directions
+propagate reachability. No other vertex can lose its label.
 
-`FirstPath` checks that the visited set accepts exactly new endpoints and preserves all other memberships. Each accepted endpoint either answers the query or enters the queue. With at most 40 names, the queue terminates. If the destination were reachable after exhaustion, the first unseen vertex on a path would have been found while scanning its predecessor. This proves the −1 case as well.
+After pass *k*, every endpoint within *k* edges of a known source has a
+label. A shortest path uses at most the number of equations. A missing
+source never acquires a label, even for a self-query. `MissingBeforeIdentity`
+checks the distinction between a missing answer (−1), a known identity (1)
+and a ratio to convert. The verifier also checks the output length,
+query indices, argument order and final lookup.
 
 **Rounding the path product.** Interpret each positive binary64 input as its exact stored value. For value *v* at most 20, shifting by 52 minus its base-two exponent gives an exact integer in [2⁵², 2⁵³). Use that integer over the corresponding power of two. The shift is between 48 and 1,126, including subnormals. Products use `BigInteger`, so no reciprocal or intermediate product rounds. A simple path uses at most 20 edges. Both integer bit lengths are at most 22,521, inside the exponent bounds of `BinaryRounding`.
 
-The difference of the bit lengths gives the floor exponent of the quotient or one more. Comparing the integers after aligning them corrects that one-bit ambiguity. `BinaryRounding` checks the spacing exponent and tie rule. Divide in units of that spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Twice the remainder compared with the divisor distinguishes below, at and above half a unit. At equality choose the even integer. The rounded significand is at most 2⁵³, so its conversion to double is exact. Scaling by the unit produces the nearest binary64 result, including zero or positive infinity at the range limits. This argument relies on the .NET integer and floating-point operations. Independently rounded, inconsistent cycles only have a guarantee for the path chosen. The tests include equal tiny ratios whose reciprocals would overflow before cancellation.
+The checker keeps the exact powers of two on the compiled arithmetic operands. It checks every possible input exponent and every possible bit-length difference, both alignment outcomes, all three comparisons with halfway and both quotient parities.
+
+The difference of the bit lengths gives the floor exponent of the quotient or one more. Comparing the integers after aligning them corrects that one-bit ambiguity. `BinaryRounding` checks the spacing exponent and tie rule. Divide in units of that spacing, with 2⁻¹⁰⁷⁴ the smallest unit. Twice the remainder compared with the divisor distinguishes below, at and above half a unit. At equality choose the even integer. The rounded significand is at most 2⁵³, so its conversion to double is exact. Scaling by the unit produces the nearest binary64 result, including zero or positive infinity at the range limits. This argument relies on the .NET integer and floating-point operations. An inconsistent cycle lies outside the proof domain and can make the answer depend on the first path found. The tests include equal tiny ratios whose reciprocals would overflow before cancellation.
 
 ## Grid searches
 
@@ -650,27 +669,29 @@ For each prefix of piles, a faster midpoint takes at most the reference time and
 
 ### Letter Combinations of a Phone Number
 
-[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Exhaustive** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
+[17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) · **Proved** · [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Tests](../../examples/algorithms/LetterCombinations/Program.cs)
 
-- **Inputs** — 1–4 digits from 2 through 9. The runtime check also includes the empty string.
-- **Checked** — The prover checks each key’s width and character choices. A runtime oracle compares the complete ordered result on 4,681 inputs.
+- **Inputs** — 1–4 digits from 2 through 9, plus the empty string.
+- **Checked** — `EverySpelling` checks the complete ordered public result on 4,681 inputs.
 - **Model** — An independent literal keypad builds the Cartesian product, including 475,254 spellings across nonempty inputs.
-- **Limit** — The recursive traversal and unique emission of every spelling are covered by runtime enumeration and a written argument.
-- **Mutation** — Shift the alphabet offset at digit seven. [Automated](../../examples/algorithms/check-steps.py) in `KeyMapping`.
+- **Limit** — The finite domain ends at four digits. A larger alphabet or longer strings require a new check.
+- **Mutation** — Shift the alphabet offset at digit seven. [Automated](../../examples/algorithms/check-steps.py) in `KeyMapping` and `EverySpelling`.
 
 `KeyWidth` checks each loop bound. `KeyMapping` checks the character at every legal choice against each key's first printed letter. At depth *i* the first *i* slots specify a prefix. Each child extends it by a distinct permitted letter, and later calls write only later slots. Consequently every valid spelling follows one unique path. The leaf constructs a string that copies all slots before any subsequent writes. Empty input skips the traversal.
+
+`EverySpelling` uses [finite model checking](../topics/recursion.md#check-a-small-finite-domain). It calls the compiled solution for each input, checks the product of the key widths and reads each row number as a mixed-radix number. Each remainder selects one letter from an independent keypad, starting at the last position. This checks ordering, completeness and uniqueness without duplicating the recursive traversal.
 
 The shared runtime harness builds the Cartesian product from an independent literal keypad and compares the entire ordered output for each input. Recursively appending every digit from 2 through 9 covers all lengths through four, including the empty input. It requires 4,681 inputs and 475,254 spellings, the sum of 26 to powers one through four. Both implementations run against this oracle.
 
 ### Combination Sum III
 
-[216](https://leetcode.com/problems/combination-sum-iii/) · **Exhaustive** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
+[216](https://leetcode.com/problems/combination-sum-iii/) · **Proved** · [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Tests](../../examples/algorithms/CombinationSum/Program.cs)
 
 - **Inputs** — Choose 2–9 distinct digits from 1–9 with a target sum of 1–60.
-- **Checked** — The prover checks pruning, feasible next choices and snapshot independence. Runtime tests compare all 480 inputs.
-- **Model** — An oracle enumerates all 512 digit subsets per input and removes each returned row exactly once.
-- **Limit** — The proof steps alone do not establish that recursion emits every valid row exactly once.
-- **Mutation** — Return the working buffer instead of a copy. [Automated](../../examples/algorithms/check-steps.py) in `IndependentRow`.
+- **Checked** — `EverySubset` checks all returned rows for each of the 480 inputs.
+- **Model** — The spec marks the mask of each strictly increasing row, rejects duplicates and checks membership against the length and sum of each of the 512 masks.
+- **Limit** — The proof leaves the order of the rows free. The digits within each row must increase.
+- **Mutation** — Return the working buffer instead of a copy. [Automated](../../examples/algorithms/check-steps.py) in `IndependentRow` and `EverySubset`.
 
 At a call the chosen prefix is strictly increasing, the unused suffix starts at `first`, and the two budgets are the remaining length and sum. `SafePruning` checks the stop condition. For any feasible next digit, `FeasibleChoice` checks that every loop index through that digit passes the guard. Choosing the digit reduces both budgets and requires a strictly larger successor. Induction on the remaining length therefore covers every feasible subset once, in increasing order. Only leaves with both budgets zero are emitted. `IndependentRow` checks that the returned snapshot keeps each original position even after an arbitrary slot is overwritten.
 

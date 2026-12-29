@@ -29,12 +29,12 @@ The `Proof` configuration links [this checkout's annotations](../../annotations/
 The [new walkthroughs](../../docs/leetcode/proof-steps.md) cover stacks, queues,
 linked lists, trees, graphs, grids, selection, binary search, backtracking,
 dynamic programming, bits, prefixes, intervals and monotonic stacks.
-The [verdicts](../../docs/leetcode/index.md#read-the-results) identify where
-a written induction connects the machine-checked steps and where an independent
-oracle covers the entire finite input domain. Each runtime harness exercises
+The [verdicts](../../docs/leetcode/index.md#read-the-results) cover the stated
+public behavior. Read the input bounds and model on each page. Both
+backtracking examples use finite model checking over every legal input. Each runtime harness exercises
 the public solution in both languages.
 
-The full collections include open claims and stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
+The collections stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
 Omit the flag for all C# projects, including examples outside the study plan.
 
 After checking the originals in both languages, run
@@ -42,8 +42,11 @@ After checking the originals in both languages, run
 with one deliberate fault each, including a tie in Daily Temperatures. This changes
 only temporary copies of the solutions. The named check must refute the
 fault in C# and F# at both widths. A skip, timeout or missing width fails
-the run. These checks target the verified steps. A change to the surrounding
-loop still requires reviewing its induction argument.
+the run. Run
+`python3 -B examples/algorithms/check-steps.py --traversals` separately to
+check two faulty enumerations and two unsupported drivers. Saving the
+wrong frame or reversing a ratio incorrectly must prevent induction.
+These two diagnostics leave the claim open and do not count as refutations.
 
 ## F# LeetCode examples
 

@@ -187,6 +187,33 @@ type CellSet internal () = class end
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
 [<AbstractClass; Sealed>]
 type Prove =
+    /// <summary>Ordinary pairs with consistent positive binary64 weights and bounded edge and query counts.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ConsistentWeights(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>, weights: double[], queries: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>,
+                                    maxEdges: int, maxQueries: int, maxWeight: int) : bool =
+        raise (NotSupportedException("Proof marker for ConsistentWeights"))
+
+    /// <summary>Round the exact product along a path once. Missing or disconnected endpoints give -1.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member RelativeWeights(edges: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>, weights: double[], queries: System.Collections.Generic.IList<System.Collections.Generic.IList<string>>) : double[] =
+        raise (NotSupportedException("Proof marker for RelativeWeights"))
+
+    /// <summary>Check a balanced stack fold and evaluate its compiled transition at an arbitrary step.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member FrameStep<'T>(text: string, count: int, parent: string, times: int, token: char,
+                                methodName: string, maximumLength: int, opening: char, closing: char) : string * int =
+        raise (NotSupportedException("Proof marker for FrameStep"))
+
+    /// <summary>Range over the inclusive integer interval in a finite Boolean proof.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EachInt(minimum: int, maximum: int) : int =
+        raise (NotSupportedException("Proof marker for EachInt"))
+
+    /// <summary>Range over all strings on an alphabet between two inclusive lengths.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member EachString(alphabet: string, minimum: int, maximum: int) : string =
+        raise (NotSupportedException("Proof marker for EachString"))
+
     /// <summary>Choose each substring of the given positive width.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Windows(text: string, width: int) : ProveTextWindows =

@@ -25,3 +25,33 @@ let IndependentRow (digits: int[]) (slot: int) (index: int) (replacement: int) =
     let copy = Solution.Snapshot(digits)
     digits[slot] <- replacement
     copy.Length = digits.Length && copy[index] = before
+
+/// Mark each returned subset once. Independently classify all nine-bit masks.
+[<Prove; NoThrow; NoOverflow>]
+let EverySubset () =
+    let k = Prove.EachInt(2, 9)
+    let n = Prove.EachInt(1, 60)
+    let rows = Solution().CombinationSum3(k, n)
+    let seen = Array.zeroCreate<bool> 512
+    let mutable valid = true
+    for i = 0 to rows.Count - 1 do
+        let row = rows[i]
+        valid <- valid && row.Count = k
+        let mutable mask = 0
+        let mutable previous = 0
+        for j = 0 to row.Count - 1 do
+            let digit = row[j]
+            valid <- valid && previous < digit && digit <= 9
+            mask <- mask ||| (1 <<< (digit - 1))
+            previous <- digit
+        valid <- valid && not seen[mask]
+        seen[mask] <- true
+    for mask = 0 to 511 do
+        let mutable count = 0
+        let mutable total = 0
+        for d = 1 to 9 do
+            if mask &&& (1 <<< (d - 1)) <> 0 then
+                count <- count + 1
+                total <- total + d
+        valid <- valid && seen[mask] = (count = k && total = n)
+    valid

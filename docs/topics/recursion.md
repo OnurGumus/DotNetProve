@@ -52,6 +52,48 @@ right, then show that each case is right if the smaller one is. The proof covers
 every `n` from 0 through 1000 without unrolling the calls, that is, without
 working through them one at a time.
 
+## Check a small finite domain
+
+If the full domain fits, a Boolean proof can give each input an explicit
+range. Put the generators first in a parameterless method and store each
+value in a separate local. For example, the following check visits every
+pair in the two inclusive intervals.
+
+```csharp
+[Prove, NoThrow, NoOverflow]
+static bool EveryPair()
+{
+    int x = Prove.EachInt(-3, 3);
+    int y = Prove.EachInt(1, 4);
+    return x == (x / y) * y + x % y;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove; NoThrow; NoOverflow>]
+let EveryPair () =
+    let x = Prove.EachInt(-3, 3)
+    let y = Prove.EachInt(1, 4)
+    x = (x / y) * y + x % y
+```
+
+`Prove.EachString("ab", 0, 2)` visits the empty string, `a`, `b`,
+`aa`, `ab`, `ba` and `bb`. Use distinct UTF-16 code units and literal
+bounds. Compile with optimization. The verifier interprets the compiled
+method and its local calls for every input. It can follow recursion,
+indexed reads and writes, and supported operations on strings, arrays
+and lists. The target assembly never runs in the verifier process.
+
+The combined domain is limited to 100,000 cases, eight generators and
+string lengths up to 64. Unsupported operations, empty ranges, budget
+exhaustion or recursion beyond 64 calls leave the check open.
+A false result reports the failing tuple. A passing result covers exactly
+the ranges you wrote. Compare them with the actual input constraints.
+See [both backtracking examples](../leetcode/proof-steps.md#backtracking)
+for complete result checks with independent reference calculations.
+
 ## Show that the recursion ends
 
 Using a function's own promise is safe only if the calls eventually stop. This

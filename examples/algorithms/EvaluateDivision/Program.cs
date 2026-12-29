@@ -18,6 +18,19 @@ for (int round = 0; round < 60; round++)
     }
 }
 
+// Reverse input order forces the last vertex to wait for the last pass.
+IList<string>[] chain = Enumerable.Range(0, 20).Reverse()
+    .Select(i => (IList<string>)new[] { $"x{i}", $"x{i+1}" }).ToArray();
+var ends = new Solution().CalcEquation(chain, Enumerable.Repeat(2.0, 20).ToArray(),
+    [["x0", "x20"], ["x20", "x0"], ["x20", "x20"], ["none", "none"]]);
+if (!ends.SequenceEqual(new[] { 1048576.0, 1.0 / 1048576.0, 1.0, -1.0 }))
+    throw new Exception("Incomplete relaxation or incorrect identity");
+
+// A self-edge creates a known name even without any other incident edge.
+var self = new Solution().CalcEquation([["x", "x"], ["a", "b"]], [1.0, 2.0],
+    [["x", "x"], ["x", "a"], ["b", "x"]]);
+if (!self.SequenceEqual(new[] { 1.0, -1.0, -1.0 })) throw new Exception("Isolated name");
+
 // Exercise every legal exponent, including the subnormal range. One edge
 // must agree exactly with the original value and hardware division.
 var solver = new Solution();

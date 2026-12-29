@@ -4,16 +4,16 @@ How do you prove a solution works for every allowed input? Pick a problem from
 [LeetCode 75](study-plan.md) and choose C# or F#. Each walkthrough links
 both implementations and their independent proof files.
 
-**71 of 75 problems have machine-checked proofs of the stated public behavior.**
-All 75 have walkthroughs. In the four below, a written argument or an
-exhaustive runtime check connects the verified steps to the public result.
+**All 75 problems have machine-checked proofs of the stated public behavior in C# and F#.**
+Each walkthrough lists its input assumptions and the limits of the model.
+These four show how different checks establish a public result.
 
-| Problem | Evidence | What remains outside the automated proof |
+| Problem | Check | What the verifier checks |
 | --- | --- | --- |
-| [394. Decode String](proof-steps.md#decode-string) | Composed | The stack handles every valid nesting of blocks. |
-| [399. Evaluate Division](proof-steps.md#evaluate-division) | Composed | The search finds a path when one exists and rounds the complete ratio correctly. |
-| [17. Letter Combinations](proof-steps.md#letter-combinations-of-a-phone-number) | Exhaustive | The traversal emits every valid spelling exactly once. |
-| [216. Combination Sum III](proof-steps.md#combination-sum-iii) | Exhaustive | The search emits every feasible subset exactly once. |
+| [394. Decode String](proof-steps.md#decode-string) | Balanced stack fold | Each character updates the right frame, including inside nested repetitions. |
+| [399. Evaluate Division](proof-steps.md#evaluate-division) | Weighted graph induction | Each pass extends exact ratios. Each query rounds once or reports a missing path. |
+| [17. Letter Combinations](proof-steps.md#letter-combinations-of-a-phone-number) | Finite model checking | Each of 4,681 inputs returns the expected spelling at every position. |
+| [216. Combination Sum III](proof-steps.md#combination-sum-iii) | Finite model checking | Each of 480 inputs returns every feasible subset exactly once. |
 
 [Read the verdicts](#read-the-results) · [Check the assumptions](#check-the-assumptions) · [Browse the study plan](study-plan.md)
 
@@ -176,15 +176,9 @@ fault only.
 
 - **Proved** means the checks cover the stated public behavior and passed at
   both widths. Read each page for the exact guarantees and resource assumptions.
-- **Composed** combines machine-checked steps with a written argument for
-  the whole algorithm. For example, [Decode String](proof-steps.md#decode-string)
-  checks the digit update, buffer size and block copies. The written
-  argument explains how the stack of frames handles nested repetitions.
-  Changes to the surrounding code can invalidate this argument while the
-  named checks still pass.
-- **Exhaustive** adds a separate oracle over every legal input to the
-  machine-checked steps. See [Combination Sum III](proof-steps.md#combination-sum-iii).
-  This verifies the public output on the host runtime.
+  Some checks use Z3 on symbolic paths. Others interpret compiled code over
+  a [complete finite domain](../topics/recursion.md#check-a-small-finite-domain)
+  or check an induction rule against the compiled loop. Runtime tests run separately.
 - **Partial** means a smaller claim passed and the full argument is still open.
   See [how a partial proof became complete](prover-gaps.md#string-construction).
 - **Open** means a required check is missing, skipped, unsupported or timed out.

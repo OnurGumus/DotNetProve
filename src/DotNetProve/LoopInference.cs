@@ -238,7 +238,7 @@ sealed partial class Proof
 
     bool HasAggregateSpec => _characterCounts.Count != 0 || HasPrefixScan || _words != null || _pairExtremum != null || HasThreeStepScan;
 
-    bool HasTextScan => _hasFilteredReversal || _hasCharacterMap || _words != null || _hasTextSearch;
+    bool HasTextScan => _repeatedCopy || _hasFilteredReversal || _hasCharacterMap || _words != null || _hasTextSearch;
 
     public (Proof Proof, string Result)? RetryInferredResult(Func<Proof, string> run)
     {
@@ -277,7 +277,7 @@ sealed partial class Proof
                     o.What.StartsWith("overflows (", StringComparison.Ordinal))
                     _inferredFailureSites.Add((o.AtMethod, o.AtPc, o.What));
         }
-        if (_inferredFailureSites == null && (HasAggregateSpec || _hasTextSearch) && _loopPrefixSites == null)
+        if (_inferredFailureSites == null && (HasAggregateSpec || _hasTextSearch || _repeatedCopy) && _loopPrefixSites == null)
         {
             // A broken count update can invalidate induction even if its
             // proposed exit would satisfy the spec. Check the return itself.

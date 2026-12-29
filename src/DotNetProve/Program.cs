@@ -2899,6 +2899,14 @@ sealed partial class Proof
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
+        if (returnsBool && !instance && sig.ReturnType == "Boolean" &&
+            trial == Trial.None && !infer && !contracted && !makes && !lifetime && !ownership &&
+            captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
+            !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
+            !m.RequiresPurity(h) && !m.HasAttribute(h, "NoAllocAttribute") &&
+            (sig.ParameterTypes.IsEmpty && TryFiniteSpec(self) ||
+             sig.ParameterTypes is [Pairs, "Double[]", Pairs] && TryWeightedSpec(self)))
+            return;
         bool integerGridInput = sig.ParameterTypes is ["Int32[][]", ..] && sig.ParameterTypes.Skip(1).All(t => t == "Int32");
         bool listSpec = m.IsFSharp && sig.ParameterTypes.Any(IsFSharpList) &&
             sig.ParameterTypes.All(t => t == "Int32" || IsFSharpList(t));
@@ -10293,7 +10301,7 @@ sealed partial class Proof
             return new(0, 0, false, 'V') { Type = type };
         if (type.StartsWith(OptionType + "<", StringComparison.Ordinal))
             return new(0, 0, false, 'p') { Type = type };
-        if (ReferenceTuple(type) && _execution?.Method.M.IsFSharp == true)
+        if (type == TextReferencePair || ReferenceTuple(type) && _execution?.Method.M.IsFSharp == true)
             return new(0, 0, false, 'P') { Type = type };
         if (ClosureModelled(type) || type.StartsWith(OptimizedPrefix, StringComparison.Ordinal)
             || type.StartsWith(FunctionType + "<", StringComparison.Ordinal))
@@ -12077,6 +12085,11 @@ sealed partial class Proof
                 if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
                 var target = MetadataTokens.EntityHandle(r.ReadInt32());
                 var callee = world.Resolve(m, target);
+                if (code == ILOpCode.Call && callee.Key == FrameMarker)
+                {
+                    callee = FrameTransition(m, callee, stack);
+                    target = callee.RequireDefinition().H;
+                }
                 CheckContractName(callee, method, pc);
                 if (code == ILOpCode.Call && ReadChainCopy(callee, f, r) is { } copy)
                 {

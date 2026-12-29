@@ -1,6 +1,23 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Every transition of the public balanced scan preserves the decoded prefix and pending count.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool EveryEncoding(string text, int count, string parent, int times, char c)
+    {
+        Prove.Assume(text.Length <= 100000 && 0 <= count && count <= 300);
+        Prove.Assume('0' <= c && c <= '9' || 'a' <= c && c <= 'z' || c == '[' || c == ']');
+        Prove.Assume(c < '0' || c > '9' || 10 * count + (c - '0') <= 300);
+        Prove.Assume(c != ']' || 1 <= times && times <= 300);
+        Prove.Assume(c != ']' || parent.Length + (long)times * text.Length <= 100000);
+        var next = Prove.FrameStep<Solution>(text, count, parent, times, c,
+            nameof(Solution.DecodeString), 30, '[', ']');
+        if (c == '[') return next.Item1 == "" && next.Item2 == 0;
+        if (c == ']') return next.Item1 == parent + string.Concat(Enumerable.Repeat(text, times)) && next.Item2 == 0;
+        if (c >= 'a') return next.Item1 == text + char.ToString(c) && next.Item2 == count;
+        return next.Item1 == text && next.Item2 == 10 * count + (c - '0');
+    }
+
     /// <summary>Recover both the prefix and the final digit from the new repeat count.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool DecimalPlace(int prefix, char digit)

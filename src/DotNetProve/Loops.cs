@@ -495,7 +495,9 @@ sealed partial class Proof
             // Three steps can reuse an updated older value in a recurrence
             // or extend a pair with a third item. Include the final test too.
             // A three-element pair scan visits three rows, including the empty last row.
-            bool threeSteps = _rollingTrial || _rollingRows || _pairExtremum != null && loop.Children.Count != 0;
+            // Repeated writes can need a third copy to expose a stale
+            // cursor. Only a replay from entry can refute the public result.
+            bool threeSteps = _repeatedCopy || _rollingTrial || _rollingRows || _pairExtremum != null && loop.Children.Count != 0;
             Header(initial.Fork(loop.Header, initial.Path), true, null, threeSteps ? 4 : twoSteps ? 3 : 2);
             if (writes is not null) _frames.Pop();
             return;

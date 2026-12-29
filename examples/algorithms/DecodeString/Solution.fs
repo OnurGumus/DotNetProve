@@ -27,19 +27,22 @@ type Solution() =
             i <- i + 1
         String(result)
 
-    /// Restore a parent only when all nested repetitions have been expanded.
+    static member private Step(text: string, count: int, parent: string, times: int, c: char) =
+        if Char.IsAsciiDigit(c) then text, Solution.AppendDigit(count, c)
+        elif c = '[' then "", 0
+        elif c = ']' then Solution.Close(parent, text, times), 0
+        else text + Char.ToString(c), count
+
+    /// Restore the innermost saved pair when a block ends.
     member _.DecodeString(s: string) =
         let frames = Stack<string * int>()
-        let mutable text = ""
-        let mutable count = 0
-        for c in s do
-            if Char.IsAsciiDigit(c) then count <- Solution.AppendDigit(count, c)
-            elif c = '[' then
-                frames.Push((text, count))
-                text <- ""
-                count <- 0
-            elif c = ']' then
-                let parent, times = frames.Pop()
-                text <- Solution.Close(parent, text, times)
-            else text <- text + Char.ToString(c)
-        text
+        let empty = "", 0
+        let mutable state = empty
+        let mutable i = 0
+        while i < s.Length do
+            let c = s[i]
+            if c = '[' then frames.Push(state)
+            let saved = if c = ']' then frames.Pop() else empty
+            state <- Solution.Step(fst state, snd state, fst saved, snd saved, c)
+            i <- i + 1
+        fst state

@@ -25,5 +25,32 @@ static class Proof
             (digit != '8' || first == 't') &&
             (digit != '9' || first == 'w');
     }
+
+    // Read each row's ordinal as a mixed-radix number, last digit first.
+    [Prove, NoThrow, NoOverflow]
+    static bool EverySpelling()
+    {
+        string digits = Prove.EachString("23456789", 0, 4);
+        var words = new Solution().LetterCombinations(digits);
+        const string keys = "abc def ghi jkl mno pqrstuv wxyz";
+        int size = digits.Length == 0 ? 0 : 1;
+        for (int j = 0; j < digits.Length; j++)
+            size *= keys[4 * (digits[j] - '2') + 3] == ' ' ? 3 : 4;
+        if (words.Count != size) return false;
+        for (int i = 0; i < size; i++)
+        {
+            string word = words[i];
+            if (word.Length != digits.Length) return false;
+            int rank = i;
+            for (int j = digits.Length - 1; j >= 0; j--)
+            {
+                int start = 4 * (digits[j] - '2');
+                int radix = keys[start + 3] == ' ' ? 3 : 4;
+                if (word[j] != keys[start + rank % radix]) return false;
+                rank /= radix;
+            }
+        }
+        return true;
+    }
 }
 #endif

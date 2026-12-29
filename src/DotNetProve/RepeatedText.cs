@@ -55,6 +55,7 @@ sealed partial class Proof
     sealed record TextCopy(string Previous, SpanV From, SpanV To);
     readonly Dictionary<string, TextCopy> _textCopies = [];
     readonly HashSet<int> _copyDestinations = [];
+    bool _repeatedCopy;
 
     // Infer a counted loop carrying a write cursor. Argument order, helper
     // name and body are immaterial. Execution must produce exactly one copy
@@ -97,8 +98,14 @@ sealed partial class Proof
         if (bound.Local && loop.Modified.Contains((false, bound.Index))) return null;
         loop.Body.AddRange(code.GetRange(h, t - h));
 
-        bool Ready(State s) => bound.Read(s).K is not (<= 8) && WholeArray(s.Locals[buffer]) is int region && _regions[region].ArrayOf == "Char" &&
-            block.Read(s).Span is { ElemBytes: 2 } text && _stringMem.Contains(text.Mem);
+        bool Ready(State s)
+        {
+            if (bound.Read(s).K is <= 8 || WholeArray(s.Locals[buffer]) is not int region ||
+                _regions[region].ArrayOf != "Char" || block.Read(s).Span is not { ElemBytes: 2 } text ||
+                !_stringMem.Contains(text.Mem)) return false;
+            _repeatedCopy = true;
+            return true;
+        }
         string? headMemory = null;
         Val Generate(LoopFacts facts)
         {
