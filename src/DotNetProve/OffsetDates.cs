@@ -125,7 +125,11 @@ sealed partial class Proof
     // Only the exact framework getter can supply this opaque provider.
     static readonly Val InvariantProvider = Smt.Mixed with { Null = Cond.False };
     // Later parses of the same text must agree with these.
-    sealed record OffsetFormat(string Patterns, System.Globalization.DateTimeStyles Styles);
+    sealed record OffsetFormat(string Patterns, System.Globalization.DateTimeStyles Styles)
+    {
+        public bool TryParse(string text, out DateTimeOffset value) =>
+            DateTimeOffset.TryParseExact(text, Patterns.Split('|'), System.Globalization.CultureInfo.InvariantCulture, Styles, out value);
+    }
     readonly List<(Val Input, OffsetFormat Format, Cond Path, Cond Success, Val Time)> _parses = [];
 
     string ParseFormat(Val format, Val styles, State st, bool multiple)
@@ -194,8 +198,20 @@ sealed partial class Proof
         // Another branch may have parsed this string. Reuse its result, but
         // record this path too: facts said there do not hold here.
         int n = _parses.Count;
-        Cond success = known.Count != 0 ? known[0].Success : _s.FreshBool($"parsed{n}");
-        Val time = known.Count != 0 ? known[0].Time : FreshScalar($"parsedUtc{n}", slot);
+        Cond success;
+        Val time;
+        if (known.Count != 0)
+            (success, time) = (known[0].Success, known[0].Time);
+        else if (LiteralText(input) is { } literal)
+        {
+            // Literal framework results have exact bytes too. Keep the
+            // entry below so equal symbolic inputs agree with this parse.
+            bool parsed = key.TryParse(literal, out var value);
+            success = parsed ? Cond.True : Cond.False;
+            time = OffsetConstant(value);
+        }
+        else
+            (success, time) = (_s.FreshBool($"parsed{n}"), FreshScalar($"parsedUtc{n}", slot));
         foreach (var earlier in _parses)
         {
             if (earlier.Format != key || earlier.Success.Smt == success.Smt) continue;

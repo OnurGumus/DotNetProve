@@ -14,6 +14,12 @@ ok   wrongInstant (nint 32): fails, as it must: returns false at RegexWitness::w
 ok   wrongInstant (nint 64): fails, as it must: returns false at RegexWitness::wrongInstant when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
 ok   wrongOffset (nint 32): fails, as it must: returns false at RegexWitness::wrongOffset when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
 ok   wrongOffset (nint 64): fails, as it must: returns false at RegexWitness::wrongOffset when text = "0" (1 char) (conditional on the Regex.Replace contract in RegexWitness::fixedTime IL_001f)
+ok   erasedLiteral (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::erasedLiteral IL_000f)
+ok   erasedLiteral (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::erasedLiteral IL_000f)
+ok   literalTimestamp (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::literalTimestamp IL_000f)
+ok   literalTimestamp (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::literalTimestamp IL_000f)
+ok   wrongLiteralOffset (nint 32): fails, as it must: returns false at RegexWitness::wrongLiteralOffset (conditional on the Regex.Replace contract in RegexWitness::wrongLiteralOffset IL_000f)
+ok   wrongLiteralOffset (nint 64): fails, as it must: returns false at RegexWitness::wrongLiteralOffset (conditional on the Regex.Replace contract in RegexWitness::wrongLiteralOffset IL_000f)
 ok   bytes (nint 32): proved
 ok   bytes (nint 64): proved
 ok   token (nint 32): proved
@@ -44,8 +50,8 @@ ok   noInventedBytes (nint 32): skipped, as it must: framework text result incon
 ok   noInventedBytes (nint 64): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
-ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
-ok   elevenCanExpand (nint 64): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
+ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)
+ok   elevenCanExpand (nint 64): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)
 ok   escapedSegment (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
 ok   escapedSegment (nint 64): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
 ok   sameEscape (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::sameEscape IL_002b, Names::sameEscape IL_0031)
@@ -94,4 +100,24 @@ ok   resultIdentity (nint 32): skipped, as it must: reference identity of a fram
 ok   resultIdentity (nint 64): skipped, as it must: reference identity of a framework text result
 ok   savedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
 ok   savedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   sevenDigitsStay (nint 32): proved (conditional on the Regex.Replace contract in Names::sevenDigitsStay IL_000f, Names::sevenDigitsStay IL_002f)
+ok   sevenDigitsStay (nint 64): proved (conditional on the Regex.Replace contract in Names::sevenDigitsStay IL_000f, Names::sevenDigitsStay IL_002f)
+ok   sixChangesSeven (nint 32): fails, as it must: returns false at Names::sixChangesSeven (conditional on the Regex.Replace contract in Names::sixChangesSeven IL_000f)
+ok   sixChangesSeven (nint 64): fails, as it must: returns false at Names::sixChangesSeven (conditional on the Regex.Replace contract in Names::sixChangesSeven IL_000f)
+ok   invariantReplace (nint 32): proved
+ok   invariantReplace (nint 64): proved
+ok   cultureDependent (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::cultureDependent
+ok   cultureDependent (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::cultureDependent
+ok   replacedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   replacedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   unescapedBound (nint 32): proved
+ok   unescapedBound (nint 64): proved
+ok   sameUnescaped (nint 32): proved
+ok   sameUnescaped (nint 64): proved
+ok   unescapedLiteral (nint 32): proved
+ok   unescapedLiteral (nint 64): proved
+ok   unescapeNull (nint 32): fails, as it must: System.Uri::UnescapeDataString with null input at Names::unescapeNull IL_0001
+ok   unescapeNull (nint 64): fails, as it must: System.Uri::UnescapeDataString with null input at Names::unescapeNull IL_0001
+ok   unescapeKeepsSlash (nint 32): fails, as it must: returns false at Names::unescapeKeepsSlash
+ok   unescapeKeepsSlash (nint 64): fails, as it must: returns false at Names::unescapeKeepsSlash
 exit 0

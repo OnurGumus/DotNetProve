@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 sealed partial class Proof
 {
     const string EscapeData = "System.Uri::EscapeDataString(String)String";
+    const string UnescapeData = "System.Uri::UnescapeDataString(String)String";
     const string ReplacePattern = "System.Text.RegularExpressions.Regex::Replace(String,String,String)String";
     const string TimedReplace = "System.Text.RegularExpressions.Regex::Replace(String,String,String,System.Text.RegularExpressions.RegexOptions,System.TimeSpan)String";
     const string CamelGetter = "System.Text.Json.JsonNamingPolicy::get_CamelCase()System.Text.Json.JsonNamingPolicy";
@@ -26,14 +27,14 @@ sealed partial class Proof
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
         var expected = call.Key switch
         {
-            EscapeData => typeof(Uri),
+            EscapeData or UnescapeData => typeof(Uri),
             ReplacePattern or TimedReplace => typeof(Regex),
             _ => typeof(JsonNamingPolicy)
         };
         var identity = expected.Assembly.GetName();
         if (call.Def != null && !World.SatisfiesReference(call.Def.M.R.GetAssemblyDefinition().GetAssemblyName(), identity))
             return false;
-        return assembly.Culture.IsNil && (call.Key == EscapeData && FrameworkTypeReference(m, owner, "System.Runtime")
+        return assembly.Culture.IsNil && (call.Key is (EscapeData or UnescapeData) && FrameworkTypeReference(m, owner, "System.Runtime")
             || m.R.StringComparer.Equals(assembly.Name, identity.Name!) &&
                 assembly.GetAssemblyName().GetPublicKeyToken().AsSpan().SequenceEqual(identity.GetPublicKeyToken()));
     }
@@ -72,7 +73,7 @@ sealed partial class Proof
 
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
     {
-        if (call.Key is not (EscapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
+        if (call.Key is not (EscapeData or UnescapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
             || !TextReference(m, target, call)) return false;
         var stack = st.Stack;
         if (call.Key == ConvertName && !ReferenceEquals(stack[^2], CamelPolicy)) return false;
@@ -86,7 +87,7 @@ sealed partial class Proof
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         string? pattern = null, replacement = null;
         bool regex = call.Key is ReplacePattern or TimedReplace;
-        bool nonExpanding = false;
+        bool nonExpanding = false, cultureDependent = false;
         var options = RegexOptions.None;
         var conditions = new List<string>();
         if (regex)
@@ -113,7 +114,7 @@ sealed partial class Proof
                 throw new Unsupported("Regex.Replace requires literal pattern and replacement strings");
             pattern = p;
             replacement = r;
-            // Parse the pattern but never run the matcher on symbolic or user text.
+            // Validate the pattern before looking at the input.
             try
             {
                 var parsed = new Regex(p, options, Regex.InfiniteMatchTimeout);
@@ -122,10 +123,8 @@ sealed partial class Proof
                 nonExpanding = r is "" or "$&" or "$0" ||
                     !p.Contains("(?", StringComparison.Ordinal) && r.Length == 2 && r[0] == '$' &&
                     r[1] is >= '1' and <= '9' && parsed.GetGroupNumbers().Contains(r[1] - '0');
-                if (!nonExpanding) conditions.Add("the replacement fits in a string");
-                if (!options.HasFlag(RegexOptions.CultureInvariant) &&
-                    (options.HasFlag(RegexOptions.IgnoreCase) || EnablesIgnoreCase(p)))
-                    conditions.Add("the culture stays stable");
+                cultureDependent = !options.HasFlag(RegexOptions.CultureInvariant) &&
+                    (options.HasFlag(RegexOptions.IgnoreCase) || EnablesIgnoreCase(p));
             }
             catch (RegexParseException e)
             {
@@ -145,12 +144,36 @@ sealed partial class Proof
             StringThrows(st, _s.Not(nil), Short(call.Key) + " with null input", f, pc, "System.ArgumentNullException");
             if (nil.K == true) return true;
         }
-        if (!regex && LiteralText(input) is { } text && nil.K == false)
+        string? transformed = null;
+        if (nil.K == false && LiteralText(input) is { } text)
+        {
+            if (!regex) transformed = TransformText(call.Key, text);
+            else if (!cultureDependent && text.Length <= 256 && pattern is { Length: <= 256 } &&
+                replacement is { Length: <= 64 })
+            {
+                // The verifier's timeout is independent of the program's
+                // configured timeout. A miss leaves the symbolic model intact.
+                try
+                {
+                    var resultText = SampleRegex(pattern, options).Replace(text, replacement);
+                    if (resultText.Length <= 256) transformed = resultText;
+                }
+                catch (RegexMatchTimeoutException) { }
+            }
+        }
+        if (regex && transformed == null)
+        {
+            if (!nonExpanding) conditions.Add("the replacement fits in a string");
+            if (cultureDependent) conditions.Add("the culture stays stable");
+        }
+        if (conditions.Count != 0)
+            RuntimeContract(f, st, pc, "regex", "Regex.Replace contract", "Assumes " + string.Join(" and ", conditions) + ".");
+        if (transformed != null)
         {
             // A computed string may have the same contents as an interned
             // literal without sharing its identity. Keep the literal's bytes
             // but give the result its own symbol, including after a store.
-            var literal = LiteralString(TransformText(call.Key, text));
+            var literal = LiteralString(transformed);
             var literalId = StringIdOf(literal)!;
             var computed = _s.Fresh("transformedLiteral" + _transformIds.Count, 32);
             _transformIds.Add(computed.Smt);
@@ -159,8 +182,6 @@ sealed partial class Proof
             return true;
         }
         RequireExactWitness(Short(call.Key));
-        if (conditions.Count != 0)
-            RuntimeContract(f, st, pc, "regex", "Regex.Replace contract", "Assumes " + string.Join(" and ", conditions) + ".");
         var id = _s.Fresh("textResult" + _frameworkText.Count, 32);
         _transformIds.Add(id.Smt);
         var result = StringOf(id);
@@ -189,7 +210,7 @@ sealed partial class Proof
         }
         else if (call.Key == ConvertName)
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
-        if (nonExpanding)
+        if (nonExpanding || call.Key == UnescapeData)
             _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
         foreach (var earlier in _frameworkText)
         {
@@ -204,28 +225,36 @@ sealed partial class Proof
         return true;
     }
 
-    static string TransformText(string key, string text) => key == EscapeData
-        ? Uri.EscapeDataString(text) : JsonNamingPolicy.CamelCase.ConvertName(text);
+    static Regex SampleRegex(string pattern, RegexOptions options) =>
+        new(pattern, options & ~RegexOptions.Compiled, TimeSpan.FromMilliseconds(25));
+
+    static string TransformText(string key, string text) => key switch
+    {
+        EscapeData => Uri.EscapeDataString(text),
+        UnescapeData => Uri.UnescapeDataString(text),
+        ConvertName => JsonNamingPolicy.CamelCase.ConvertName(text),
+        _ => throw new Unsupported("unsupported text transformation")
+    };
 
     // A model of a length bound or of a non-null return need not be a
     // real execution. Recheck against concrete input/output pairs or
     // paths that avoid these calls. A miss cannot establish a proof.
     string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model, out List<string> sampledTexts)
     {
+        int remainingEscaped = 4096;
         var examples = new List<string>();
         sampledTexts = examples;
         var facts = new StringBuilder();
         // The retry must also respect the restrictions on partial contracts.
         foreach (var summary in _textSummaries)
             facts.Append($"(assert (not {summary.Path.Smt}))\n");
-        foreach (var call in _frameworkText)
-        {
-            if (call.Key is ReplacePattern or TimedReplace)
-                RegexSamples(call);
-            else
-                Samples(call.Path, call.Input.Span?.Id?.Smt,
-                    text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)));
-        }
+        foreach (var call in _frameworkText.Where(c => c.Key is ReplacePattern or TimedReplace))
+            RegexSamples(call);
+        int regexExamples = examples.Count;
+        foreach (var call in _frameworkText.Where(c => c.Key is not (ReplacePattern or TimedReplace)))
+            Samples(call.Path, call.Input.Span?.Id?.Smt,
+                text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)),
+                call.Key == EscapeData ? call.Output.Span!.Id!.Smt : null);
         foreach (var call in _utf8Results)
             Samples(call.Path, call.Source, text =>
             {
@@ -238,14 +267,14 @@ sealed partial class Proof
         {
             // Do not let a separate, unconstrained parse supply the witness.
             foreach (var parse in _parses)
-                if (!_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
+                if (LiteralText(parse.Input) == null && !_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
                     facts.Append($"(assert (not {parse.Path.Smt}))\n");
             inputs += " " + string.Join(" ", Enumerable.Range(0, examples.Count).Select(i => $"sampleInput{i}"));
         }
         // Confirmation pins every input and output byte. Multiple fields
         // can each contribute a valid and an invalid parse. Allow one
         // second per pair, retaining the small retry for ordinary calls.
-        int cap = Math.Clamp(examples.Count / 2, 3, 15);
+        int cap = Math.Clamp(regexExamples / 2, 3, 15);
         var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
             seconds == 0 ? cap : Math.Min(seconds, cap), inputs, out var error);
         if (error != null) throw new Unsupported(error);
@@ -267,7 +296,7 @@ sealed partial class Proof
                 foreach (var parse in parses)
                     foreach (string format in parse.Format.Patterns.Split('|'))
                         samples.Add(date.ToString(format, CultureInfo.InvariantCulture));
-                var regex = new Regex(pattern, call.Options & ~RegexOptions.Compiled, TimeSpan.FromMilliseconds(25));
+                var regex = SampleRegex(pattern, call.Options);
                 foreach (string text in samples)
                 {
                     if (examples.Count >= 32) break;
@@ -284,8 +313,7 @@ sealed partial class Proof
                     // string parses. Pin success, the instant and the offset.
                     foreach (var parse in parses)
                     {
-                        bool ok = DateTimeOffset.TryParseExact(result, parse.Format.Patterns.Split('|'),
-                            CultureInfo.InvariantCulture, parse.Format.Styles, out var value);
+                        bool ok = parse.Format.TryParse(result, out var value);
                         facts.Append($" (=> {parse.Path.Smt} ");
                         if (ok)
                             facts.Append($"(and {parse.Success.Smt} (= {parse.Time.Smt} {OffsetConstant(value).Smt}) " +
@@ -300,24 +328,50 @@ sealed partial class Proof
             facts.Append($"(assert (or (not {call.Path.Smt}){choices}))\n");
         }
 
-        void Samples(Cond path, string? source, Action<string> output)
+        int? ModelLength(string id, int limit)
         {
-            facts.Append($"(assert (or (not {path.Smt})");
-            if (source != null && _stringInputs.Contains(source))
+            var match = Regex.Match(model, $@"\(\(str_len\s+{Regex.Escape(id)}\)\s+(#x[0-9a-f]+|#b[01]+)\)");
+            return match.Success && Literal(match.Groups[1].Value) is { } length && length >= 0 && length <= limit
+                ? (int)length : null;
+        }
+
+        void Samples(Cond path, string? source, Action<string> output, string? escaped = null)
+        {
+            if (source == null || !_stringInputs.Contains(source))
             {
-                var match = Regex.Match(model, $@"\(\(str_len\s+{Regex.Escape(source)}\)\s+(#x[0-9a-f]+|#b[01]+)\)");
-                if (match.Success && Literal(match.Groups[1].Value) is { } length && length >= 0 && length <= 32)
-                {
-                    foreach (char c in new[] { '漢', 'A', '/', 'a' })
-                    {
-                        string text = new(c, (int)length);
-                        facts.Append(" (and ");
-                        Exact(source, text);
-                        output(text);
-                        facts.Append(')');
-                    }
-                }
+                facts.Append($"(assert (not {path.Smt}))\n");
+                return;
             }
+            // Try the escaped length in the model. These characters produce
+            // nine, three and one ASCII units respectively. Recompute and pin
+            // the actual output, with a size limit across all calls.
+            string extra = "";
+            if (escaped != null && ModelLength(escaped, Math.Min(1024, remainingEscaped)) is int size && size > 9)
+            {
+                remainingEscaped -= size;
+                string text = new string('漢', size / 9) + new string('/', size % 9 / 3) + new string('a', size % 3);
+                int n = examples.Count;
+                examples.Add(text);
+                facts.Append($"(define-fun sample{n} () Bool (and {path.Smt}");
+                Exact(source, text);
+                output(text);
+                facts.Append($"))\n(define-fun sampleInput{n} () (_ BitVec 32) (ite sample{n} {source} (_ bv0 32)))\n");
+                extra = $" sample{n}";
+            }
+            // A long or missing model input need not be the shortest witness.
+            facts.Append($"(assert (or (not {path.Smt}){extra}");
+            var lengths = new SortedSet<int> { 0, 1 };
+            if (ModelLength(source, 32) is int length) lengths.Add(length);
+            foreach (int n in lengths)
+                foreach (char c in "漢A/a")
+                {
+                    string text = new(c, n);
+                    facts.Append(" (and ");
+                    Exact(source, text);
+                    output(text);
+                    facts.Append(')');
+                    if (n == 0) break;
+                }
             facts.Append("))\n");
         }
 

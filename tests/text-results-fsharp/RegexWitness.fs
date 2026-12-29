@@ -78,3 +78,22 @@ let wrongInstant text =
 let wrongOffset text =
     let ok, time = fixedTime text
     not ok || time.Offset.Ticks = 0L
+
+// Folding a literal replacement must not leave the parser free to invent a date.
+let parseLiteral (stamp: string) =
+    DateTimeOffset.TryParseExact(stamp, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None)
+
+[<Prove>]
+let erasedLiteral () =
+    let ok, value = parseLiteral (Regex.Replace("123", "[0-9]", ""))
+    not ok && value.UtcTicks = 0L && value.Offset.Ticks = 0L
+
+[<Prove>]
+let literalTimestamp () =
+    let ok, value = parseLiteral (Regex.Replace("2001-02-03T04:05:06+02:00!", "!$", ""))
+    ok && value.UtcTicks = 631167627060000000L && value.Offset.Ticks = 72000000000L
+
+[<ProveFails("returns false")>]
+let wrongLiteralOffset () =
+    let ok, value = parseLiteral (Regex.Replace("2001-02-03T04:05:06+02:00!", "!$", ""))
+    not ok || value.Offset.Ticks = 0L

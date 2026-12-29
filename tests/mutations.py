@@ -5,6 +5,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 tool = Path(sys.argv[1]).resolve()
 tests = Path(__file__).parent
@@ -390,6 +391,32 @@ def predicates(assembly):
     assert 'no supported strengthening site' in run(assembly, '--only', 'noEdit', mode='--strengthen-contracts', code=0)
 
 
+def uri_witnesses(assembly):
+    callers = json.loads(run(assembly, 'json', '--only', 'readPart', '--check-callers',
+                             '--widths', '32,64', mode='--report', code=0))
+    for method in ('readPart', 'checkCode'):
+        checks = [r for r in callers['checks'] if r['method'] == method]
+        assert [(c['width'], c['status']) for c in checks] == [(32, 'proved'), (64, 'proved')], checks
+
+    result = json.loads(run(assembly, 'json', '--only', 'swapped', '--widths', '32,64', mode='--report'))
+    assert {c['width'] for c in result['checks']} == {32, 64}
+    for row in result['checks']:
+        assert row['status'] == 'refuted' and 'breaks its Ensures' in row['message'], row
+        assert '(0 chars)' in row['message'] or '(1 char)' in row['message'], row
+
+    for method, code, expected in [('strong', 0, 'killed'), ('weak', 1, 'survived')]:
+        result = report(assembly, '--only', method, '--jobs', '2', code=code, timeout=180)
+        for width in (32, 64):
+            rows = [r for r in result['mutations'] if r['width'] == width]
+            for change, size in [('500 -> 499', 500), ('500 -> 501', 501), ('> -> >=', 500), ('> -> <', None)]:
+                row, = [r for r in rows if r['change'].endswith(change)]
+                assert row['status'] == expected, row
+                if size is not None:
+                    text, _ = json.JSONDecoder().raw_decode(row['message'].split('when text = ', 1)[1])
+                    assert len(text) <= 128 and len(quote(text, safe='')) == size, row
+    print('ok   URI mutation witnesses at both widths')
+
+
 with tempfile.TemporaryDirectory() as work:
     for name in ['collection-inputs', 'predicates-fsharp']:
         out = Path(work) / name
@@ -400,6 +427,10 @@ with tempfile.TemporaryDirectory() as work:
         else:
             predicates(out / 'Specs.dll')
         print(f'ok   {name} at both widths')
+
+    out = Path(work) / 'uri-mutations'
+    subprocess.run(['dotnet', 'build', tests / 'uri-mutations', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    uri_witnesses(out / 'Specs.dll')
 
     out = Path(work) / 'mutation-coverage'
     subprocess.run(['dotnet', 'build', tests / 'mutation-coverage', '-o', out, '-c', 'Release', '-v:q'], check=True)

@@ -48,10 +48,18 @@ conclude from these managed .NET calls.
   The output uses ASCII letters, digits and `-._~%`. Null throws
   `ArgumentNullException`. If the upper bound might exceed string capacity,
   the result depends on the output fitting. The report lists this as `uri`.
+- `Uri.UnescapeDataString(string)` returns non-null text no longer than the
+  input in UTF-16 units. Equal inputs give equal results. Literal inputs
+  are decoded directly. Null throws `ArgumentNullException`.
 - For `Regex.Replace(input, pattern, replacement)`, supply literal pattern
   and replacement strings. The verifier parses the pattern and checks for
-  null arguments. It treats the result as unknown non-null text. A proof
-  lists any remaining assumptions under `regex`. A case-sensitive pattern
+  null arguments. For literal input it can compute the replacement exactly
+  when the pattern is case-sensitive or uses `RegexOptions.CultureInvariant`.
+  The verifier allows 25 ms per match, up to 256 UTF-16 units each for
+  input, pattern and output, and 64 for the replacement. A timeout,
+  culture dependence or a larger example leaves the text symbolic.
+  A proof lists any remaining assumptions under `regex`, including the
+  program's configured match timeout. A case-sensitive pattern
   needs no culture assumption. Deleting a match, keeping the whole match
   or using a single existing digit capture in a simple pattern cannot
   increase the length. For example, replacing `([0-9])[0-9]+` with `$1`
@@ -67,6 +75,13 @@ Equal input text gives equal output text for the same operation and options.
 The verifier evaluates literal URI and camel-case inputs directly. For
 other inputs it checks possible failures against concrete examples or paths
 that avoid the modeled calls. A failed search leaves the check inconclusive.
+For URI escaping, the verifier tries empty and single-character inputs as
+well as short inputs of the length suggested by the solver. It can also
+construct an example for a proposed escaped length by combining `漢`, `/`
+and `a`. This search tries up to 1,024 escaped characters per call and
+4,096 across calls. It checks the actual .NET output before reporting a
+counterexample.
+
 For a possible counterexample involving `Regex.Replace`, the verifier can run
 the literal pattern on short sample strings with a finite match timeout. If
 `DateTimeOffset.TryParseExact` reads the result, it also checks the parse,

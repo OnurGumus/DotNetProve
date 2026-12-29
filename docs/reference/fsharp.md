@@ -803,12 +803,14 @@ an outside write can block the initializer.
 The [format examples](../../tests/validation-fsharp/Inputs.fs) also show
 optional fractional seconds (`.FFFFFFF` before the offset) and a local
 array of literal formats. With `AssumeUniversal`, a format can end in
-`'Z'` instead of `zzz`. A null input string fails. For any other input the prover considers both failure with a default
-result and success with any valid offset date. With the same formats and styles, parsing equal strings always
+`'Z'` instead of `zzz`. A null input string fails. The prover evaluates
+literal text, including an exact [regex replacement](text-and-numbers.md#uri-escaping-regex-replacement-and-json-names),
+with the selected formats and styles. For symbolic input it considers both
+failure with a default result and success with any valid offset date. With the same formats and styles, parsing equal strings always
 gives the same result, so a function that parses its argument can be
 `Deterministic`. This lets you prove a bound
-that your validator checks after parsing. It cannot establish which strings
-parse or what instant they denote. Replay counterexamples that depend on
+that your validator checks after parsing. For arbitrary strings, the model does not determine
+which inputs parse or what instant they denote. Replay counterexamples that depend on
 the input text.
 
 ### What the time model leaves out

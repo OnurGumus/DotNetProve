@@ -524,12 +524,18 @@ unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
 characters. Report any `utf8` capacity assumption.
 
 For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
-check URI bounds in UTF-16 units, use literal regex patterns and replacements,
+check URI bounds in UTF-16 units. Unescaping cannot increase that length.
+Use literal regex patterns and replacements
 and distinguish the built-in camel-case policy from custom policies.
 Report `uri` capacity and `regex` assumptions. An inconclusive result leaves
 the claim open. Never infer specific regex matches from a non-null return.
+Use a short literal input to check a concrete replacement. For case-insensitive
+matching, use `RegexOptions.CultureInvariant` only if the program requires it.
+Check the escaped length of a reported URI input, including boundary cases.
 The prover can confirm a counterexample with a real regex replacement and
-an invariant offset parse. Check the reported field values and assumptions.
+an invariant offset parse. For supported `DateTimeOffset.TryParseExact`
+formats, literal text and exact replacements give concrete parse results.
+Check the reported field values and assumptions.
 
 These calls have [exact rules](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#strings),
 so a proof that uses them stays unconditional:
