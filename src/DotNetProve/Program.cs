@@ -320,7 +320,7 @@ var callers = options.CheckCallers ? probe.RequiresCallers(specs) : null;
 var done = new List<ProofResult>();
 var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)>();
 ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver solver,
-    HashSet<MethodRef>? peers = null, ProofResult? previous = null, Trial trial = Trial.None, bool skipDeterminism = false)
+    HashSet<MethodRef>? peers = null, ProofResult? previous = null, Trial trial = Trial.None, bool skipDeterminism = false, BodyRetry? retry = null)
 {
     var id = world.Resolve(m, h).RequireDefinition();
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string? reason);
@@ -362,6 +362,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             Proof? interpreted = null;
             string Run(Proof candidate)
             {
+                candidate.Retry = retry;
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
@@ -518,6 +519,34 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
         { DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
+// A failing summary can admit an outcome its implementation never
+// produces. Run a fresh proof, with its own deadline and solver, before
+// making that distinction. Never turn an incomplete retry into a verdict.
+ProofResult CheckCaller(ProofResult original)
+{
+    if (!original.Refuted || original.MustFail || original.HasUnknown || original.Relies.Count == 0 ||
+        original.Conditional || original.DeterminismSkip != null || original.Concurrency != null ||
+        options.Suggest || options.Infer || shims.Length != 0 || deadline.IsCancellationRequested)
+        return original;
+    var retry = new BodyRetry(original.Relies);
+    using var limit = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+    limit.CancelAfter(TimeSpan.FromSeconds(2));
+    using var solver = new Solver(z3) { Budget = limit.Token };
+    ProofResult check;
+    try { check = ProveMethod(original.Ref.M, original.Ref.H, original.Width, solver, retry: retry); }
+    catch (OperationCanceledException) when (limit.IsCancellationRequested) { return original; }
+    if (limit.IsCancellationRequested || check.ReportedResult != "proved" || check.Conditional ||
+        check.Relies.Count != 0 || check.Boundaries.Count != 0 || retry.Used.Count == 0)
+        return original;
+    return (options.UseBodies ? check : original) with
+    {
+        BodyMethods = retry.Used.Select(m => m.Key).Order(StringComparer.Ordinal).ToArray(),
+        // A model of the summary is no longer a program counterexample.
+        Found = [], Replays = [], Explanations = null,
+        Ms = original.Ms + check.Ms
+    };
+}
+
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
 // checks come first, and the totals follow at the end.
@@ -677,7 +706,7 @@ while (pending.Count > 0)
             {
                 var (m, h, width) = pending[i];
                 progress?.Write(world.Resolve(m, h).RequireDefinition(), width);
-                var result = results[i] = ProveMethod(m, h, width, solver);
+                var result = results[i] = CheckCaller(ProveMethod(m, h, width, solver));
                 progress?.Finish(result, DescribeProgress);
             }
         });
@@ -843,6 +872,14 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
     var verified = d.Relies.Except(d.Trusted).ToList();
     if (result.StartsWith("proved") && verified.Count > 0)
         result += " (with the contracts of " + string.Join(", ", verified.Select(r => r.Key[..r.Key.IndexOf('(')]).Order()) + ")";
+    if (d.BodyMethods is { } bodies)
+    {
+        string names = string.Join(", ", bodies.Select(key => key[..key.IndexOf('(')]));
+        if (d.Result == "proved") result += $" (checked using the implementation of {names})";
+        else result = bodies.Length == 1
+            ? $"the contract of {names} is too weak here. Its body proves this"
+            : $"the contracts of {names} are too weak together. Their bodies prove this";
+    }
     if (d.MustFail)
         result = !ok ? "should fail but " + result
                : result.StartsWith("skipped: ", StringComparison.Ordinal) ? "skipped, as it must: " + result["skipped: ".Length..]
@@ -992,6 +1029,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
+    public string[]? BodyMethods { get; init; }
     public CheckProfile? Profile { get; init; }
     // A caller using equal results needs the comparison to pass too.
     // Other callers can still rely on a separately established contract.
@@ -10777,6 +10815,17 @@ sealed partial class Proof
                     foreach (var ret in crets)
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
                             $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
+            }
+            else if (Retry is { } retry && CanUseBody(callee))
+            {
+                if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
+                try
+                {
+                    retry.Used.Add(callee.Def);
+                    var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
+                    crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
+                }
+                finally { retry.Active.Remove(callee.Def); }
             }
             else if (callee.Def == _inlineMutationTarget
                 || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)

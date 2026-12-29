@@ -1,0 +1,50 @@
+using System;
+using System.Diagnostics.Contracts;
+
+static class Contracts
+{
+    static int Weak(int x)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 10);
+        return Math.Clamp(x, 0, 10);
+    }
+
+    static int Bounded(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return n;
+    }
+
+    [Prove] static bool WeakKeeps(int x) => x < 0 || x > 10 || Weak(x) == x;
+    [Prove] static bool Wrong(int x) => Weak(x) == x;
+    [Prove] static bool BadCall() => Bounded(0) == 0;
+    [Prove] static bool ValidCall(int x) => x <= 0 || Bounded(x) == x;
+    [Prove] static bool Dispatch() => new Provider().Read(3) == 3;
+}
+
+class Provider
+{
+    public virtual int Read(int x)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return Math.Max(0, x);
+    }
+}
+
+static class External
+{
+    public static int Transform(int x) => x;
+}
+
+static class Trust
+{
+    [AssumeContract("External::Transform")]
+    static int Identity(int x)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+
+    [Prove] static bool UnknownBody() => External.Transform(3) == 0;
+}
