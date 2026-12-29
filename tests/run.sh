@@ -871,6 +871,14 @@ PYTHON
                 grep -F "ok   $method (nint $width): proved" "$work/parsed.txt" | grep -q 'Regex.Replace contract'
             done
             grep -Fq "ok   swapped (nint $width): fails, as it must: breaks its Ensures" "$work/parsed.txt"
+            # A many-field confirmation must get more than the small
+            # retry budget even when the local solver happens to be fast.
+            awk '
+                FNR == 1 { budget = 0 }
+                $2 == ":timeout" { budget = $3 + 0 }
+                /^\(define-fun sampleInput/ && budget > 3000 && budget <= 15000 { found = 1 }
+                END { exit !found }
+            ' "$queries"/*.smt2 || { echo "Missing bounded multi-field confirmation"; exit 1; }
         done
         echo "ok   parsed text retries preserve regex assumptions at both widths"
         # Release inlines the option builder. Debug exercises its base constructor.

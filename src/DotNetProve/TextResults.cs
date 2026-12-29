@@ -242,8 +242,12 @@ sealed partial class Proof
                     facts.Append($"(assert (not {parse.Path.Smt}))\n");
             inputs += " " + string.Join(" ", Enumerable.Range(0, examples.Count).Select(i => $"sampleInput{i}"));
         }
+        // Confirmation pins every input and output byte. Multiple fields
+        // can each contribute a valid and an invalid parse. Allow one
+        // second per pair, retaining the small retry for ordinary calls.
+        int cap = Math.Clamp(examples.Count / 2, 3, 15);
         var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
-            seconds == 0 ? 3 : Math.Min(seconds, 3), inputs, out var error);
+            seconds == 0 ? cap : Math.Min(seconds, cap), inputs, out var error);
         if (error != null) throw new Unsupported(error);
         return retry[index].Answer == "sat" ? retry[index].Model : null;
 
