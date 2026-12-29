@@ -7,7 +7,8 @@
   or `Prove.EachString(alphabet, minLength, maxLength)`. Use literal inclusive
   bounds, one local per input, and an independent result comparison. Check
   the whole Cartesian product fits the 100,000 case limit. Never shrink a
-  requested domain to fit. A skipped or interrupted enumeration stays open.
+  requested domain to fit. Only 32-bit and 64-bit targets are supported.
+  A skipped or interrupted enumeration stays open.
 - For a [balanced stack fold](https://onurgumus.github.io/DotNetProve/leetcode/proof-steps.html#decode-string),
   `Prove.FrameStep<T>` checks the named scan's empty seed, push and pop
   paths, loop and final projection. Compare both fields of the extracted

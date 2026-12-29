@@ -33,6 +33,10 @@ sealed partial class Proof
         }
         if (il.RemainingBytes < 5 || (ILOpCode)il.ReadByte() != ILOpCode.Call ||
             world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32())).Key != (text ? TextCases : IntCases)) return false;
+        // The finite budget counts elements, not target bytes or live
+        // buffers. It cannot bound the 16-bit address space or native lengths.
+        if (nativeWidth == 16)
+            throw new Unsupported("finite checks require a 32-bit or 64-bit target");
         new FiniteCheck(this, spec, m.HasAttribute(spec.H, "NoOverflowAttribute")).Verify();
         return true;
     }

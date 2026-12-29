@@ -86,6 +86,10 @@ method and its local calls for every input. It can follow recursion,
 indexed reads and writes, and supported operations on strings, arrays
 and lists. The target assembly never runs in the verifier process.
 
+Use `--widths 32,64` for finite checks. The interpreter counts elements
+and cannot verify the storage limits of a 16-bit target, so it reports
+`skipped` at that width.
+
 The combined domain is limited to 100,000 cases, eight generators and
 string lengths up to 64. Unsupported operations, empty ranges, budget
 exhaustion or recursion beyond 64 calls leave the check open.

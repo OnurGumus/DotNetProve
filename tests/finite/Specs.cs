@@ -89,6 +89,22 @@ static class Specs
     }
 
     [Prove, NoThrow]
+    static bool TargetAllocation()
+    {
+        int n = Prove.EachInt(20000, 20000);
+        return new int[n].Length == n;
+    }
+
+    // The signature also matches the weighted graph probe. The exception
+    // handler belongs to an ordinary spec and needs the general interpreter.
+    [Prove, NoThrow]
+    static bool UnrelatedHandler(IList<IList<string>> edges, double[] weights, IList<IList<string>> queries)
+    {
+        try { return weights.Length >= 0; }
+        catch (NullReferenceException) { return true; }
+    }
+
+    [Prove, NoThrow]
     static bool StorageLimit()
     {
         int n = Prove.EachInt(1000001, 1000001);

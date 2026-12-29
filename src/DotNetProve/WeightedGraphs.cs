@@ -10,7 +10,11 @@ sealed partial class Proof
 
     bool TryWeightedSpec(MethodRef spec)
     {
-        var code = NodeBody(spec);
+        // A matching signature alone does not select this proof rule.
+        // Ordinary specs can use handlers and other IL outside NodeBody.
+        List<Instruction> code;
+        try { code = NodeBody(spec); }
+        catch (Unsupported) { return false; }
         var m = spec.M;
         Callee Resolve(Instruction x) => world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
         if (code.Count < 7 || code[6].Code != ILOpCode.Call ||
