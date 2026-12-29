@@ -94,6 +94,7 @@ static class Cases
     [NoAlloc, NoThrow] static int Effects(int n) => External.Floor(n);
     [Prove] static bool Native(int n) => External.Native(n) == External.Native(n);
     [NoAlloc] static int Allocation(int n) => External.Lookup(n);
+    [Prove] static bool Referenced(int n) => Library.Score(n) >= 0;
     [Prove] static bool Value() => External.Score(2) >= 0;
     [Prove] static bool BadInput() => External.Score(0) >= 0;
     [Prove] static bool Stable(int n) => External.Lookup(n) == External.Lookup(n);
@@ -116,6 +117,8 @@ static class Cases
     static bool Hidden(int n) => Restricted(n) >= 0 && Quote(n) >= 0;
 
     static int Other(int n) => (int)Math.Tan(n);
+    [Trusted, Prove, NoAlloc, OpaqueDeterministic("Cases::Other")]
+    static bool NamedAllocation(int n) => Other(n) == Other(n);
     [Trusted, Prove, OpaqueDeterministic("Cases::Other")]
     static bool Named(int n) => Other(n) == Other(n);
     [Prove, OpaqueDeterministic("Cases::Other")]

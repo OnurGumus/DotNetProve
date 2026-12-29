@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { WorkspaceIndex, discover, ignored } = require('../workspace');
+const { WorkspaceIndex, policyWatchers, discover, ignored } = require('../workspace');
 const { parseReport, projectTrustFile } = require('../check');
 
 test('startup and periodic discovery avoid VS Code recursive search', async () => {
@@ -281,4 +281,59 @@ test('editor selects the closest project policy without crossing a worktree boun
     assert.equal(await projectTrustFile(project), policy(root));
     await fs.writeFile(policy(project), '{}');
     assert.equal(await projectTrustFile(project), policy(project));
+});
+
+test('a root policy selects projects in subdirectories for discovery', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-root-policy-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const project = path.join(root, 'app', 'Demo.csproj');
+    await fs.mkdir(path.dirname(project));
+    await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    assert.deepEqual(await discover([root], new Set()), []);
+    await fs.writeFile(path.join(root, 'dotnet-prove.json'), '{"trust":[]}');
+    const files = await discover([root], new Set());
+    assert.deepEqual((await new WorkspaceIndex().update(files, true)).queue, [project]);
+});
+
+test('projects share watchers for missing and existing policies above the workspace', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-above-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const app = path.join(root, 'src', 'app');
+    await fs.mkdir(app, { recursive: true });
+    await fs.mkdir(path.join(root, '.git'));
+    const policy = dir => path.join(dir, 'dotnet-prove.json');
+    const watched = new Map(), events = [];
+    const watchers = policyWatchers({
+        Uri: { file: file => file },
+        RelativePattern: class { constructor(dir, name) { this.file = path.join(dir, name); } },
+        workspace: {
+            getWorkspaceFolder: file => path.dirname(file) === app,
+            createFileSystemWatcher({ file }) {
+                assert.ok(!watched.has(file));
+                const handlers = {};
+                watched.set(file, handlers);
+                return {
+                    onDidCreate(fn) { handlers.create = fn; },
+                    onDidChange(fn) { handlers.change = fn; },
+                    onDidDelete(fn) { handlers.delete = fn; },
+                    dispose() { watched.delete(file); }
+                };
+            }
+        }
+    }, projects => events.push([...projects]));
+    t.after(() => watchers.dispose());
+    const select = name => projectTrustFile(app, file => watchers.watch(name, file));
+    assert.equal(await select('A'), 'none');
+    await fs.writeFile(policy(root), '{"trust":[]}');
+    watched.get(policy(root)).create();
+    assert.equal(await select('B'), policy(root));
+    assert.deepEqual([...watched.keys()], [policy(path.dirname(app)), policy(root)]);
+    watched.get(policy(root)).change();
+    watchers.remove('A');
+    await fs.unlink(policy(root));
+    watched.get(policy(root)).delete();
+    assert.deepEqual(events, [['A'], ['A', 'B'], ['B']]);
+    assert.equal(await select('B'), 'none');
+    watchers.remove('B');
+    assert.equal(watched.size, 0);
 });

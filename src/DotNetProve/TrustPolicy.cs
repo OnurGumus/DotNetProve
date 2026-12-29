@@ -69,8 +69,10 @@ sealed partial class World
     public bool AcceptedMarker(MethodRef method) => method.M == Specs &&
         method.M.Has(method.M.R.GetMethodDefinition(method.H).GetCustomAttributes(), "TrustedAttribute", exact: true);
 
-    public bool AcceptedContract(MethodRef witness) => witness.M == Specs && (AcceptedMarker(witness) ||
-        TrustedTarget(witness.M, witness.H) is string key && AcceptsTarget(key, TrustFact.AssumeContract));
+    // Markers are local to Specs. Its policy can approve a target even
+    // when the witness was compiled into a referenced contracts library.
+    public bool AcceptedContract(MethodRef witness) => AcceptedMarker(witness) ||
+        TrustedTarget(witness.M, witness.H) is string key && AcceptsTarget(key, TrustFact.AssumeContract);
 
     public bool AcceptsTarget(string key, TrustFact facts) =>
         _closedTargets.TryGetValue(key, out var definition)
@@ -101,8 +103,9 @@ sealed partial class Proof
         }
         else
         {
-            if (!OpaqueHelper(method) && method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress != 0 ||
-                !world.Trust.Accepts(method, fact)) return false;
+            bool modeled = _opaqueTargets.Contains(method) || OpaqueHelper(method) ||
+                method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress == 0;
+            if (!modeled || !world.Trust.Accepts(method, fact)) return false;
             key = method.Key;
         }
         RuntimeContract(frame, state, pc, "trustedEffect", fact + " for " + key, key, accepted: true);

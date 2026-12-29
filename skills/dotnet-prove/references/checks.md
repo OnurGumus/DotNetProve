@@ -135,6 +135,8 @@ for reviewed external facts. Check the declared scope before adding approvals.
 - For many callers, use [assembly receiver rules](ownership.md#ownership-and-borrowing)
   or share `dotnet-prove.json`. For `AssumeContract`, select the external target
   by type and signature from the report. Keep the witness in C# or F#.
+  For a witness in a referenced assembly, approve its target in the calling
+  project's policy. A dependency's own `[Trusted]` marker does not transfer.
   An exact closed signature approves only those type arguments. A wildcard
   can approve new members as the dependency changes.
 - The CLI searches upward from the DLL directory to the Git root. For builds

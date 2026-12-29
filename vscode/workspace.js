@@ -13,7 +13,7 @@ const isBuildFile = file => /\.(props|targets|editorconfig)$/i.test(file)
     || /^((global|dotnet-prove|packages\.lock)\.json|Directory\.Build\.rsp)$/i.test(path.basename(file));
 
 const isDotNet = name => isSource(name) || isProject(name)
-    || /(?:\.sln[xf]?|^global\.json|^Directory\.Build\.(props|targets|rsp))$/i.test(name);
+    || /(?:\.sln[xf]?|^(?:global|dotnet-prove)\.json|^Directory\.Build\.(props|targets|rsp))$/i.test(name);
 
 // No VS Code file search. Inspect only the top level of an unfamiliar
 // workspace until a .NET marker, editor or explicit check selects it.
@@ -56,6 +56,43 @@ function hasContracts(text) {
         || /\bContract\s*\.\s*(Requires|Ensures|Invariant|EndContractBlock)\b|\bProve\s*\.\s*(Modifies|ReadOnly|EnsuresPermutation)\b/.test(source)
         || /\busing\s+(?:static\s+|\w+\s*=\s*)System\.Diagnostics\.Contracts\.(?:Contract|PureAttribute)\b/.test(source)
         || /\[<?(?:[^\[\]]*[,;])?\s*(?:(?:return|param|field)\s*:\s*)?(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|Trusted|AssumeContract|CheckOwnership|(?:Assume)?BorrowedReceiver|Owned(?:Elements)?|Borrowed(?:Mut)?(?:From)?|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
+}
+
+// A workspace glob misses policies above the open folder. Subscribe to
+// each outside candidate before checking its existence, including paths
+// where creating a nearer policy would override the current selection.
+function policyWatchers(vscode, invalidate) {
+    const watchers = new Map();
+    return {
+        watch(project, file) {
+            if (vscode.workspace.getWorkspaceFolder(vscode.Uri.file(file))) return;
+            let entry = watchers.get(file);
+            if (!entry) {
+                const pattern = new vscode.RelativePattern(path.dirname(file), path.basename(file));
+                const watcher = vscode.workspace.createFileSystemWatcher(pattern);
+                const projects = new Set();
+                const changed = () => invalidate(projects);
+                watcher.onDidCreate(changed);
+                watcher.onDidChange(changed);
+                watcher.onDidDelete(changed);
+                entry = { watcher, projects };
+                watchers.set(file, entry);
+            }
+            entry.projects.add(project);
+        },
+        remove(project) {
+            for (const [file, { projects, watcher }] of watchers) {
+                if (projects.delete(project) && !projects.size) {
+                    watcher.dispose();
+                    watchers.delete(file);
+                }
+            }
+        },
+        dispose() {
+            for (const { watcher } of watchers.values()) watcher.dispose();
+            watchers.clear();
+        }
+    };
 }
 
 class WorkspaceIndex {
@@ -176,4 +213,4 @@ class WorkspaceIndex {
     }
 }
 
-module.exports = { WorkspaceIndex, discover, include, ignored, isDotNet, isSource };
+module.exports = { WorkspaceIndex, policyWatchers, discover, include, ignored, isDotNet, isSource };

@@ -56,6 +56,8 @@ policy.write_text(json.dumps({"trust": [
     {"type": "Microsoft.Extensions.Configuration.IConfiguration", "members": "getters",
      "contracts": ["BorrowedReceiver"]},
     {"type": "External", "members": "*", "contracts": ["NoAlloc", "NoThrow"]},
+    {"type": "Library", "members": "Score(Int32)Int32", "contracts": ["AssumeContract"]},
+    {"type": "Cases", "members": "Other(Int32)Int32", "contracts": ["NoAlloc"]},
     {"type": "External", "members": "Echo<Int32>(Int32)Int32", "contracts": ["AssumeContract"]},
     {"type": "External", "members": "Floor(Int32)Int32", "contracts": ["AssumeContract"]}
 ]}))
@@ -66,8 +68,15 @@ for c in rows["ClosedString"]:
     assert [a["accepted"] for a in c["assumptions"]] == [False], c
 for method in ("CheckThrow", "CheckBoth", "ClosedInt", "Exact", "Getter", "Any", "ReadDirectly",
                "ReadHost", "Local", "Indirect", "Value", "Stable", "Named", "Native", "Effects",
-               "Allocation", "Quote", "ApprovedCaller"):
+               "Allocation", "Quote", "ApprovedCaller", "Referenced", "NamedAllocation"):
     accepted(rows[method])
+for c in rows["NamedAllocation"]:
+    assert sorted(a["kind"] for a in c["assumptions"]) == ["opaqueDeterministic", "trustedEffect", "trustedEffect"], c
+for c in run(cs, "--only", "Referenced", "--trust-file", "none", "--require-trusted", code=1)["Referenced"]:
+    assert c["status"] == "conditional" and not c["expectationMet"], c
+    assert [a["accepted"] for a in c["assumptions"]] == [False], c
+for c in run(cs, "--only", "NamedAllocation", "--trust-file", "none", code=1)["NamedAllocation"]:
+    assert c["status"] == "skipped" and "cannot check allocation" in c["message"], c
 for method in ("WrongOverload", "Fake", "Setter", "Write", "Unrelated"):
     for c in rows[method]:
         assert c["status"] == "skipped" and not c["expectationMet"] and "open virtual dispatch" in c["message"], c

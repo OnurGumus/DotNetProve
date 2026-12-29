@@ -332,10 +332,13 @@ that witness for callers in the assembly. Each caller must still satisfy
 its preconditions.
 
 For a [shared policy](assumptions.md#approve-external-contracts), use the
-external method's signature from the report. In the
-[contract tests](../../tests/trusted-contracts/Specs.cs), `Trusted::Pick`
-describes `Scoring::Pick`. The following `dotnet-prove.json` approves the
-integer overload.
+external method's signature from the report. Your project can approve the
+target even when a referenced library supplies the witness. A `[Trusted]`
+marker on the library's witness stays local to the library.
+
+In the [contract tests](../../tests/trusted-contracts/Specs.cs),
+`Trusted::Pick` describes `Scoring::Pick`. The following
+`dotnet-prove.json` approves the integer overload.
 
 ```json
 {

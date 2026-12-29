@@ -4,6 +4,8 @@
     <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="Library/**/*.cs" />
+    <ProjectReference Include="Library/Library.csproj" />
     <Compile Include="../../annotations/Prove.cs" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
