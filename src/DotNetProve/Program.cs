@@ -2519,6 +2519,8 @@ sealed partial class Smt
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", body,
             abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
             variable ? op : null, w), w, null);
+        if (_words.Count != 0 && w is 32 or 64 && op is "bvadd" or "bvsub")
+            _sums[result.Smt] = (a.Smt, b.Smt, op == "bvadd" ? 1 : -1);
         if (BoundWideProducts && w == 64 && op is "bvadd" or "bvsub" && _signedWords.Contains(b.Smt))
         {
             var delta = Adjustment(a);
@@ -2545,7 +2547,7 @@ sealed partial class Smt
         var test = Name($"({op} {a.Smt} {b.Smt})");
         if (op == "=" && (a.K is > 0 || b.K is > 0) && LiteralTests.Count < 8)
             LiteralTests.Add(test.Smt);
-        return test;
+        return op == "=" && w is 32 or 64 && _words.Count != 0 ? FieldEquality(a, b, test) : test;
     }
 }
 
@@ -9492,6 +9494,7 @@ sealed partial class Proof
                 string merged = _s.MemFn($"(ite {c.Smt} ({fa} a) ({fb} a))");
                 if (_countedByte is not null)
                     _counts[(region, merged)] = _s.Ite(c, ByteCount(region, fa), ByteCount(region, fb));
+                if (_regions[region].IsObject) _s.JoinWords(merged, c, fa, fb);
                 MergeListFields(region, merged, c, fa, fb);
                 r = r.SetItem(region, merged);
             }
@@ -9535,7 +9538,10 @@ sealed partial class Proof
         string fn = MemoryVersion(mem, at.Mem);
         var parts = Enumerable.Range(0, bytes).Reverse()
             .Select(i => $"({fn} {_s.Binary("bvadd", at.Offset, Smt.Const((ulong)i, 64)).Smt})").ToList();
-        return _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", StorageLayout.Bits(bytes));
+        var read = _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", StorageLayout.Bits(bytes));
+        if (bytes is 4 or 8 && at.Offset.K is ulong offset && _regions[at.Mem].IsObject && _indices.Count == 0)
+            _s.RememberWord(fn, offset, read, at.Mem);
+        return read;
     }
 
     // Multiplicity of one arbitrary byte, invisible to the program. Equality

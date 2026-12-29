@@ -79,6 +79,7 @@ let transfer (from: Account) (to': Account) (bank: Account) (amount: int64) (fee
     Contract.Ensures(Contract.Result<Outcome>().IsDone || from.Balance = Contract.OldValue(from.Balance))
     Contract.Ensures(Contract.Result<Outcome>().IsDone || to'.Balance = Contract.OldValue(to'.Balance))
     Contract.Ensures(Contract.Result<Outcome>().IsDone || bank.Balance = Contract.OldValue(bank.Balance))
+    Contract.Ensures((from.Balance + to'.Balance + bank.Balance = Contract.OldValue(from.Balance) + Contract.OldValue(to'.Balance) + Contract.OldValue(bank.Balance)))
     // A frozen account never pays.
     Contract.Ensures(not (Contract.OldValue(from.Frozen)) || from.Balance = Contract.OldValue(from.Balance))
     if amount <= 0L || amount > MaxAmount then Refused
@@ -133,3 +134,14 @@ let enoughMeansDone (a: Account) (b: Account) (bank: Account) (x: int64) =
     Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)))
     Prove.Assume(a.CanWithdraw x && b.CanDeposit x && bank.CanDeposit 100L)
     (transfer a b bank x 100L).IsDone
+
+// Two calls share the middle account and the fee account. Each call
+// can be refused independently.
+[<Prove>]
+let twoTransfers (a: Account) (b: Account) (c: Account) (bank: Account) (x: int64) (y: int64) =
+    Prove.Assume(not (obj.ReferenceEquals(a, b)) && not (obj.ReferenceEquals(a, c)) && not (obj.ReferenceEquals(b, c)))
+    Prove.Assume(not (obj.ReferenceEquals(a, bank)) && not (obj.ReferenceEquals(b, bank)) && not (obj.ReferenceEquals(c, bank)))
+    let total = a.Balance + b.Balance + c.Balance + bank.Balance
+    transfer a b bank x 50L |> ignore
+    transfer b c bank y 50L |> ignore
+    a.Balance + b.Balance + c.Balance + bank.Balance = total
