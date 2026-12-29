@@ -226,7 +226,9 @@ module FSharpSource =
             | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, _, r)) ->
                 let full = functionName fn
                 let prefix = "System.Diagnostics.Contracts."
-                let short = if full.StartsWith(prefix, StringComparison.Ordinal) then full[prefix.Length..] else full
+                let short =
+                    if full.StartsWith(prefix + "Contract.", StringComparison.Ordinal) then full[prefix.Length..]
+                    else full
                 match short with
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"

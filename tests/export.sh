@@ -449,6 +449,24 @@ class Prove { public static bool AllBetween(int[] a, int lo, int hi) => true; }
 class Guard { void F(int[] a) { Contract.Requires(Prove.AllBetween(a, 0, 1)); } }
 CS
 expect_rejection "side effects"
+git show main:Example.cs > Example.cs
+cat >> Example.cs <<'CS'
+interface IChecks { static abstract bool AllBetween(int[] data, int lo, int hi); }
+class GenericGuard {
+    void Check<Prove>(int[] data) where Prove : IChecks {
+        Contract.Requires(Prove.AllBetween(data, 0, 1));
+    }
+}
+CS
+expect_rejection "side effects"
+git show main:Example.cs > Example.cs
+cat >> Example.cs <<'CS'
+interface IFrame { static abstract void ReadOnly(int[] data); }
+class GenericFrame<Prove> where Prove : IFrame {
+    void Check(int[] data) { Prove.ReadOnly(data); }
+}
+CS
+expect_rejection "also declared"
 for effect in 'using (resource) { return true; }' 'using var local = resource; return true;' 'lock (resource) { return true; }'; do
     git show main:Example.cs > Example.cs
     echo "class Effect { void F(System.IDisposable resource) { Prove.Assume(Contract.ForAll(0, 1, i => { $effect })); } }" >> Example.cs
@@ -476,6 +494,24 @@ let check (data: int[]) =
     data[0]
 FS
 expect_rejection "side effects"
+git show main:Example.fs > Example.fs
+cat > Lookalike.fs <<'FS'
+namespace System.Diagnostics.Contracts
+module Prove =
+    let mutable calls = 0
+    let AllBetween (data: int[], lo: int, hi: int) =
+        calls <- calls + 1
+        true
+
+namespace Client
+open System.Diagnostics.Contracts
+module Guard =
+    let check (data: int[]) =
+        Contract.Requires(System.Diagnostics.Contracts.Prove.AllBetween(data, 0, 1))
+        data[0]
+FS
+expect_rejection "side effects"
+git rm -q Lookalike.fs
 for effect in 'not flag' 'use r = resource in flag' 'assert flag; flag' 'isNull (box { new Base() with member _.M() = () })'; do
     git show main:Example.fs > Example.fs
     cat >> Example.fs <<FS
@@ -524,12 +560,19 @@ let handle (e: ContractFailedEventArgs) = e.Message
 let expectFailure (n: int) : bool = n < 0
 FS
 cat > Qualified.cs <<'CS'
-class Qualified { int F(int i) { System.Diagnostics.Contracts.Contract.Requires(i > 0); return i; } }
+class Qualified {
+    int F(int i) {
+        System.Diagnostics.Contracts.Contract.Requires(i > 0);
+        System.Diagnostics.Contracts.Prove.ReadOnly(i);
+        return i;
+    }
+}
 CS
 cat > Qualified.fs <<'FS'
 module Qualified
 let f n =
     System.Diagnostics.Contracts.Contract.Requires(n > 0)
+    System.Diagnostics.Contracts.Prove.ReadOnly(n)
     n
 FS
 record "Preserve application references"
@@ -538,5 +581,8 @@ git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
 git show retained:Retained.fs | grep -q '^open System.Diagnostics.Contracts'
 git show retained:Retained.fs | grep -q 'printfn "Keep this"'
 git show retained:Retained.fs | grep -q '^type Account (limit: int)'
+for file in Qualified.cs Qualified.fs; do
+    git show "retained:$file" | grep -Fq 'System.Diagnostics.Contracts.Prove.ReadOnly('
+done
 if git grep -Eq 'Requires|Invariant|NoAlloc|expectFailure' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
 echo 'ok   export'

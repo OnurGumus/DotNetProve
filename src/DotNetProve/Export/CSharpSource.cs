@@ -69,6 +69,7 @@ static class CSharpSource
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
             BaseTypeDeclarationSyntax t => t.Identifier.ValueText,
+            TypeParameterSyntax t => t.Identifier.ValueText,
             UsingDirectiveSyntax u => u.Alias?.Name.Identifier.ValueText,
             ParameterSyntax p => p.Identifier.ValueText,
             PropertyDeclarationSyntax p => p.Identifier.ValueText,
@@ -144,7 +145,8 @@ static class CSharpSource
                 case InvocationExpressionSyntax call:
                     string full = Call(call);
                     const string prefix = "System.Diagnostics.Contracts.";
-                    string name = full.StartsWith(prefix, StringComparison.Ordinal) ? full[prefix.Length..] : full;
+                    string name = full.StartsWith(prefix + "Contract.", StringComparison.Ordinal)
+                        ? full[prefix.Length..] : full;
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
                         or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
