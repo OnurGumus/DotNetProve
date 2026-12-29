@@ -198,6 +198,25 @@ let acceptedOrPositive (given: Verdict) (quantity: int) : int =
     Contract.Ensures((Contract.Result<int>() > 0 || given = Accepted))
     if given = Accepted then 0 else quantity
 
+let firstCheck (quantity: int) : Result<int, string> = if quantity > 0 then Ok quantity else Error "low"
+
+// The match in the Ensures and the one in the body share a slot. Both arms
+// of the `if` meet at the new store and the match branches after it.
+let checkedTwice (quantity: int) (twice: bool) : Result<int, string> =
+    Contract.Ensures(match Contract.Result<Result<int, string>>() with Ok value -> value <= 100 | Error _ -> true)
+    let picked = if twice then firstCheck (quantity % 40 * 2) else firstCheck (quantity % 40)
+    match picked with
+    | Ok value -> Ok(value + 1)
+    | Error _ -> Error "low"
+
+[<ProveFails("breaks its Ensures")>]
+let wrongCheckedTwice (quantity: int) (twice: bool) : Result<int, string> =
+    Contract.Ensures(match Contract.Result<Result<int, string>>() with Ok value -> value <= 70 | Error _ -> true)
+    let picked = if twice then firstCheck (quantity % 40 * 2) else firstCheck (quantity % 40)
+    match picked with
+    | Ok value -> Ok(value + 1)
+    | Error _ -> Error "low"
+
 type Counter = { mutable Count: int }
 
 // This local reads memory, and an Ensures runs after the body.
@@ -239,6 +258,14 @@ let capturedCount (counter: Counter) =
     let before = readCount counter Accepted
     Contract.Ensures(counter.Count = before)
     counter.Count <- counter.Count + 1
+
+// One path through the body still reads the case stored before the Ensures.
+[<ProveFails("skipped: a contract block that sets local 0 for code outside its statement")>]
+let keptOnOnePath (quantity: int) : Verdict =
+    let mutable answer = Accepted
+    Contract.Ensures((Contract.Result<Verdict>() <> answer || quantity <= 5))
+    if quantity > 5 then answer <- Stale
+    if quantity > 9 then Duplicate else answer
 
 // The entry pass reads the OldValue operand without running the store
 // just before the Ensures. It must never capture a default null here.

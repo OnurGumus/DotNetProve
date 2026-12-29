@@ -74,6 +74,10 @@ ok   usesVerdict (nint 32): proved (with the contracts of Orders::verdict)
 ok   usesVerdict (nint 64): proved (with the contracts of Orders::verdict)
 ok   acceptedOrPositive (nint 32): proved
 ok   acceptedOrPositive (nint 64): proved
+ok   checkedTwice (nint 32): proved
+ok   checkedTwice (nint 64): proved
+ok   wrongCheckedTwice (nint 32): fails, as it must: breaks its Ensures (IL_0026) at Orders::wrongCheckedTwice when quantity = 125826915 (0x77FF763), twice = true
+ok   wrongCheckedTwice (nint 64): fails, as it must: breaks its Ensures (IL_0026) at Orders::wrongCheckedTwice when quantity = 125826915 (0x77FF763), twice = true
 ok   countedVerdict (nint 32): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_0006): use Contract.OldValue
 ok   countedVerdict (nint 64): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_0006): use Contract.OldValue
 ok   small (nint 32): proved
@@ -88,6 +92,8 @@ ok   readCount (nint 32): proved
 ok   readCount (nint 64): proved
 ok   capturedCount (nint 32): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
 ok   capturedCount (nint 64): skipped, as it must: a contract block that sets local 0 beside an Ensures, where it would be set after the body (IL_000b): use Contract.OldValue
+ok   keptOnOnePath (nint 32): skipped, as it must: a contract block that sets local 0 for code outside its statement (IL_0005)
+ok   keptOnOnePath (nint 64): skipped, as it must: a contract block that sets local 0 for code outside its statement (IL_0005)
 ok   oldSingleton (nint 32): skipped, as it must: a contract block that shares local 0 across a Contract.OldValue operand (IL_0006)
 ok   oldSingleton (nint 64): skipped, as it must: a contract block that shares local 0 across a Contract.OldValue operand (IL_0006)
 ok   percent (nint 32): proved
@@ -105,9 +111,9 @@ ok   guardedCount (nint 64): proved
 ok   readLimit (nint 32): proved (with the contracts of Orders::positiveCount)
 ok   readLimit (nint 64): proved (with the contracts of Orders::positiveCount)
 FAIL badClause (nint 32): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
-tests/inlined-contracts-fsharp/Specs.fs(329,5): error PROVE001: badClause (nint 32): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+tests/inlined-contracts-fsharp/Specs.fs(356,5): error PROVE001: badClause (nint 32): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
 FAIL badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
-tests/inlined-contracts-fsharp/Specs.fs(329,5): error PROVE001: badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
+tests/inlined-contracts-fsharp/Specs.fs(356,5): error PROVE001: badClause (nint 64): [Ownership] write through a shared borrow by Orders::writeAndTest at Orders::badClause IL_0019
 ok   wrongLimit (nint 32): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
 ok   wrongLimit (nint 64): fails, as it must: breaks its Ensures (IL_0039) at Orders::wrongLimit when stock = 1 items [00 00 00 00]
 ok   throughCleanup (nint 32): proved (with the contracts of Orders::positiveCount)

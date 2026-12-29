@@ -7870,6 +7870,8 @@ sealed partial class Proof
         if (md.RelativeVirtualAddress != 0)
         {
             var jumps = new List<(int At, int Target)>();
+            var next = new Dictionary<int, int>();
+            int previous = -1;
             bool afterClosure = false;
             var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
             while (il.RemainingBytes > 0)
@@ -7879,6 +7881,8 @@ sealed partial class Proof
                 if (op == 0xFE)
                     op = 0xFE00 | il.ReadByte();
                 var code = (ILOpCode)op;
+                if (previous >= 0) next[previous] = at;
+                previous = IlRules.FallsThrough(op) ? at : -1;
                 // A lambda's closure: made once, at the start, and read by
                 // the body too; not a value the block computes.
                 bool wasAfterClosure = afterClosure;
@@ -7937,17 +7941,40 @@ sealed partial class Proof
             // No branch leaves [from, to) and none arrives after its start.
             bool Straight(int from, int to) =>
                 !jumps.Any(j => j.At >= from && j.At < to || j.Target > from && j.Target <= to);
+            // The body's reads that some path from the end of the block
+            // reaches without storing the local first. Only those could see
+            // what the block left in it.
+            var exposed = new Dictionary<int, HashSet<int>>();
+            HashSet<int> Exposed(int local)
+            {
+                if (exposed.TryGetValue(local, out var found)) return found;
+                exposed[local] = found = [];
+                var stops = stores.Where(st => st.Local == local).Select(st => st.At).ToHashSet();
+                var uses = reads.Where(rd => rd.Local == local).Select(rd => rd.At).ToHashSet();
+                var targets = jumps.ToLookup(j => j.At, j => j.Target);
+                var seen = new HashSet<int>();
+                var pending = new Stack<int>([blockEnd]);
+                while (pending.TryPop(out int pc))
+                {
+                    // A jump into the block is a tail call or refused above.
+                    if (pc < blockEnd || !seen.Add(pc) || stops.Contains(pc)) continue;
+                    if (uses.Contains(pc)) found.Add(pc);
+                    if (next.TryGetValue(pc, out int following)) pending.Push(following);
+                    foreach (int target in targets[pc]) pending.Push(target);
+                }
+                return found;
+            }
             // A read that always follows a store in its own statement, or
             // in the body. The body cannot jump back into the block.
             bool Follows(int local, int at)
             {
                 // A compiler can reuse a Result temporary for a second match
-                // in the body. A store on the straight entry path dominates
-                // both arms even when the read follows a later branch.
+                // in the body, with branches before and after the new store.
+                // A handler can start anywhere in its region, so follow the
+                // paths only in a body without one.
                 if (at >= blockEnd)
-                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at &&
-                        (Straight(st.At, at) || Straight(blockEnd, st.At) &&
-                            m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty));
+                    return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at)) ||
+                        m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty && !Exposed(local).Contains(at);
                 var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
                     (Straight(st.At, at) || Straight(own.From, st.At)));
