@@ -10,8 +10,8 @@ static class Proof
     static bool BestMean(int[] nums, int k)
     {
         Prove.Assume(1 <= k && k <= nums.Length && nums.Length <= 100000);
-        Prove.Assume(Contract.ForAll(0, nums.Length, i => -10000 <= nums[i] && nums[i] <= 10000));
-        Prove.Modifies(nums, 0, 0);
+        Prove.Assume(Prove.AllBetween(nums, -10000, 10000));
+        Prove.ReadOnly(nums);
 
         var windows = Prove.Windows(nums, k);
         var sums = Prove.Sum(windows);

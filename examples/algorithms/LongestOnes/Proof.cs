@@ -15,7 +15,7 @@ static class Proof
         Prove.Assume(1 <= nums.Length && nums.Length <= 100000 && 0 <= k && k <= nums.Length);
         Prove.Assume(0 <= a && a <= b && b <= nums.Length);
         Prove.Assume(Contract.ForAll(0, nums.Length, i => nums[i] == 0 || nums[i] == 1));
-        Prove.Modifies(nums, 0, 0);
+        Prove.ReadOnly(nums);
 
         int cost = nums.AsSpan(a, b - a).Count(0);
         int length = new Solution().LongestOnes(nums, k);

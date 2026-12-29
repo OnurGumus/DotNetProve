@@ -36,7 +36,7 @@ static class Proof
     [Prove, SeparateInputs, NoThrow, NoOverflow]
     static bool Survivors(int[] asteroids, int[] rows, int[] sizes, int[] stop, int k)
     {
-        Prove.Modifies(asteroids, 0, 0);
+        Prove.ReadOnly(asteroids);
         Prove.Assume(
             asteroids.Length <= 10000 && 0 <= k && k <= asteroids.Length &&
             sizes.Length == asteroids.Length + 1 && sizes[0] == 0 &&

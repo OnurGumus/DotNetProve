@@ -1,6 +1,6 @@
 # 605. Can Place Flowers
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/can-place-flowers/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Array and string · [Problem](https://leetcode.com/problems/can-place-flowers/)
 
 Consider `[0, 0, 0]`. Planting in the middle leaves no space for another
 flower. Starting at the left end lets us use both ends. Why does planting
@@ -9,10 +9,22 @@ at the first opportunity always work?
 [C# solution](../../examples/algorithms/CanPlaceFlowers/Solution.cs) · [C# proof](../../examples/algorithms/CanPlaceFlowers/Proof.cs) · [F# solution](../../examples/algorithms/CanPlaceFlowers/Solution.fs) · [F# proof](../../examples/algorithms/CanPlaceFlowers/Proof.fs) · [Runtime tests](../../examples/algorithms/CanPlaceFlowers/Program.cs)
 
 - **Inputs** — 1–20,000 binary plots with no adjacent flowers and a request from zero to the bed length.
-- **Checked** — The answer is true exactly when enough new flowers fit without adjacency.
+- **Checked by** `FitsExactly` and `Unbeatable` — The answer is true exactly when enough new flowers fit without adjacency.
 - **Model** — A prefix table computes capacity. Any legal competing placement must respect the original neighbors.
 - **Limit** — The answer gives feasibility only. It need not identify a planting.
-- **Mutation** — Ignore the flower just planted on the left. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Require more free positions than requested. The exact fit for one flower fails.
+
+<!-- paired source -->
+
+## Trace the greedy choice
+
+| Position | 0 | 1 | 2 | 3 | 4 |
+| --- | --- | --- | --- | --- | --- |
+| Before | flower | empty | empty | empty | flower |
+| Decision | keep | blocked | plant | blocked | keep |
+
+The middle is the first free slot. Moving a later legal planting left to
+that slot leaves at least as much room on the right.
 
 ## Remember just one decision
 
@@ -113,14 +125,20 @@ arithmetic and modeled exceptions assuming sufficient memory.
 
 ## Try a mistake
 
+Change `count >= n` to `count > n`. There is exactly one free spot
+in `[1, 0, 0, 0, 1]`. A request for one flower should succeed.
+
+For `CanPlaceFlowers([1, 0, 0, 0, 1], 1)`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only CanPlaceFlowers
+```
+
+### Another experiment
+
 Remove `!plantedLeft &&` from the decision. On `[0, 0]` the original
 neighbors look empty at both steps. The method now accepts a request
 for two flowers even though they would touch. The prover also finds a
 counterexample on three empty plots with a request for three flowers.
 
-A second mistake leaves the loop correct. Change `count >= n` to
-`count > n`. The method now rejects `[0]` with a request for one flower
-and `[1]` with a request for zero. Both mistakes produce a false return
-from `FitsExactly` at both widths.
-
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

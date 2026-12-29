@@ -410,7 +410,7 @@ For A, B, C, `TakeLast(1)` is C and `SkipLast(1)` is A, B. Joined, they give
 C, A, B. The spec also covers an empty list and a list with one node.
 
 A cut can also depend on the length of the original snapshot. For
-[deleting the middle node](../leetcode/proof-steps.md#delete-the-middle-node-of-a-linked-list),
+[deleting the middle node](../leetcode/delete-the-middle-node-of-a-linked-list.md),
 set `m = old.Count() / 2`. The sequence
 `old.Take(m).Concat(old.Skip(m).Skip(1))` removes just the node at index
 `m`. On A, B, C, D this gives A, B, D.
@@ -513,7 +513,7 @@ See the [implementations](../../examples/algorithms/Transfer/Algorithms.cs),
 [tests with other counts and offsets](../../tests/node-traversal/ChainWalks.cs)
 and [supported loop forms](../reference/linked-structures.md#supported-implementations).
 
-To [group odd positions before even ones](../leetcode/proof-steps.md#odd-even-linked-list),
+To [group odd positions before even ones](../leetcode/odd-even-linked-list.md),
 take both filters from the original snapshot. If the input is A, B, C, D,
 then `odd.Concat(even)` describes A, C, B, D. Following links from the
 returned head checks the join from C to B as well as the order within

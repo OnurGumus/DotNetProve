@@ -1,5 +1,18 @@
 # Loops and data structures
 
+## Array inputs
+
+- In C# or F#, use [inclusive integer array bounds](https://onurgumus.github.io/DotNetProve/topics/arrays.html#bound-an-integer-array)
+  inside `Prove.Assume` when required by the problem. `Prove.LengthBetween(a, lo, hi)`
+  bounds length and `Prove.AllBetween(a, lo, hi)` bounds values. Empty arrays pass
+  the value test. Preserve the requested domain.
+- With `CONTRACTS_FULL`, `Prove.ReadOnly(a)` declares the empty write range
+  `Prove.Modifies(a, 0, 0)`. Other ranges still permit writes. Put it after
+  method preconditions or after a loop invariant. This marker throws if
+  executed. If an older tool reports `throws at Prove::ReadOnly`, treat
+  the claim as unresolved. Use a matching tool or spell out the empty
+  range with `Prove.Modifies` and recheck both widths.
+
 ## Finite domains, balanced scans and weighted paths
 
 - For a [small complete domain](https://onurgumus.github.io/DotNetProve/topics/recursion.html#check-a-small-finite-domain),
@@ -9,12 +22,12 @@
   the whole Cartesian product fits the 100,000 case limit. Never shrink a
   requested domain to fit. Only 32-bit and 64-bit targets are supported.
   A skipped or interrupted enumeration stays open.
-- For a [balanced stack fold](https://onurgumus.github.io/DotNetProve/leetcode/proof-steps.html#decode-string),
+- For a [balanced stack fold](https://onurgumus.github.io/DotNetProve/leetcode/decode-string.html),
   `Prove.FrameStep<T>` checks the named scan's empty seed, push and pop
   paths, loop and final projection. Compare both fields of the extracted
   transition on arbitrary active and saved states. Explain why valid
   prefixes meet the bounds, including the combined size at a close.
-- For [weighted paths](https://onurgumus.github.io/DotNetProve/leetcode/proof-steps.html#evaluate-division),
+- For [weighted paths](https://onurgumus.github.io/DotNetProve/leetcode/evaluate-division.html),
   `Prove.ConsistentWeights` requires stable pairs, aligned positive weights
   and exact path consistency. Compare the public array with
   `Prove.RelativeWeights` using `Enumerable.SequenceEqual`. The rule checks

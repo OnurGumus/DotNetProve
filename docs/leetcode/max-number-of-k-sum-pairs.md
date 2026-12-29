@@ -1,6 +1,6 @@
 # 1679. Max Number of K-Sum Pairs
 
-**Proved at 32 and 64 bits** · Two pointers · [Problem](https://leetcode.com/problems/max-number-of-k-sum-pairs/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Two pointers · [Problem](https://leetcode.com/problems/max-number-of-k-sum-pairs/)
 
 With a target of 6, the values `2` and `4` can pair only with each other.
 The value `3` is its own partner. How can we count both kinds of pairs
@@ -9,10 +9,12 @@ without reusing an index?
 [C# solution](../../examples/algorithms/KSumPairs/Solution.cs) · [C# proof](../../examples/algorithms/KSumPairs/Proof.cs) · [F# solution](../../examples/algorithms/KSumPairs/Solution.fs) · [F# proof](../../examples/algorithms/KSumPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/KSumPairs/Program.cs)
 
 - **Inputs** — 1–100,000 entries. Values and target are each 1–1,000,000,000.
-- **Checked** — The count equals the maximum number of disjoint pairs with the target sum.
+- **Checked by** `MaximumPairs` — The count equals the maximum number of disjoint pairs with the target sum.
 - **Model** — Complementary frequencies limit the number of pairs. Two equal partners consume two copies.
 - **Limit** — The count gives no pairing or removal order.
-- **Mutation** — Reuse a consumed partner. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Look up the sum instead of the complement. Two copies of 3 no longer match.
+
+<!-- paired source -->
 
 ## Save only unmatched occurrences
 
@@ -116,9 +118,20 @@ an index unused and pairing it with every possible partner.
 
 ## Try a mistake
 
+Look up `k + value` instead of `k - value`. At the second 3 with target 6,
+the edited scan looks for 9. It misses the waiting 3 that completes the pair.
+
+For `MaxOperations([3, 3], 6)`, the runtime exercise requires `1` from the original and `0` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only KSumPairs
+```
+
+### Another experiment
+
 Replace `waiting[partner] = available - 1;` with
 `waiting[partner] = available;`. For `[3, 3, 3]` and target 6 the
 broken method returns two. Only one pair is possible. Replaying the
 scan from entry finds a three-element counterexample at each width.
 
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

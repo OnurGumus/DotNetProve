@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 
 def check(project, expected, widths=(32, 64), *options):
@@ -38,6 +39,10 @@ check(project, {
     'UnsignedProduct': ('refuted', '(1) OverflowException'),
     'UnsignedWrapAllowed': ('proved', ''),
     'UnsignedIntermediate': ('refuted', '(1) OverflowException'),
+    'InclusiveBounds': ('proved', ''),
+    'ReadsInput': ('proved', ''),
+    'WritesInput': ('refuted', 'writes outside Prove.Modifies'),
+    'WritesInLoop': ('refuted', 'writes outside loop Prove.Modifies'),
     'NegativeLength': ('refuted', '(-1) OverflowException'),
     'TargetAllocation': ('proved', ''),
     # The general interpreter does not yet model nested IList inputs.
@@ -53,7 +58,28 @@ check(project, {
     'TargetAllocation': ('skipped', 'finite checks require a 32-bit or 64-bit target'),
 }, (16,), '--only', 'TargetAllocation')
 check(fsharp, {
+    'InclusiveBounds': ('proved', ''),
+    'ReadsInput': ('proved', ''),
+    'WritesInput': ('refuted', 'writes outside Prove.Modifies'),
+    'WritesInLoop': ('refuted', 'writes outside loop Prove.Modifies'),
     'NegativeLength': ('refuted', '(-1) ArgumentException'),
     'UnsignedSum': ('refuted', '(0) OverflowException'),
 })
+
+# Simulate a prover predating the marker without requiring another installed prover.
+# An unknown name forces ordinary inlining of the real marker body. A silent
+# no-op would prove WritesInput even though it mutates the caller's array.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp).resolve()
+    (root / 'annotations').mkdir()
+    for folder, lang in [(project, 'cs'), (fsharp, 'fs')]:
+        copy = root / 'tests' / folder.name
+        copy.mkdir(parents=True)
+        for rel in [f'Specs.{lang}proj', f'Specs.{lang}', f'../../annotations/Prove.{lang}']:
+            text = (folder / rel).read_text(encoding='utf-8')
+            (copy / rel).write_text(text.replace('ReadOnly', 'UnknownFrame'), encoding='utf-8')
+        subprocess.run(['dotnet', 'build', copy, '-c', 'Release', '-v', 'quiet'], check=True)
+        check(copy, {'WritesInput': ('refuted', 'throws at Prove::UnknownFrame')},
+              (32, 64), '--only', 'WritesInput')
+
 print('ok   finite domains, witnesses, resource limits, target widths and proof selection')

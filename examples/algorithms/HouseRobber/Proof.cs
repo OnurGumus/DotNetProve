@@ -38,11 +38,11 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool UpperBound(int[] nums, bool[] chosen)
     {
-        Prove.Assume(1 <= nums.Length && nums.Length <= 100);
-        Prove.Assume(Contract.ForAll(0, nums.Length, i => 0 <= nums[i] && nums[i] <= 400));
+        Prove.Assume(Prove.LengthBetween(nums, 1, 100));
+        Prove.Assume(Prove.AllBetween(nums, 0, 400));
         Prove.Assume(chosen.Length == nums.Length);
         Prove.Assume(Contract.ForAll(1, chosen.Length, i => !chosen[i - 1] || !chosen[i]));
-        Prove.Modifies(nums, 0, 0);
+        Prove.ReadOnly(nums);
 
         int[] totals = PrefixTotals(nums);
         int result = new Solution().Rob(nums);
@@ -68,9 +68,9 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool Attainable(int[] nums)
     {
-        Prove.Assume(1 <= nums.Length && nums.Length <= 100);
-        Prove.Assume(Contract.ForAll(0, nums.Length, i => 0 <= nums[i] && nums[i] <= 400));
-        Prove.Modifies(nums, 0, 0);
+        Prove.Assume(Prove.LengthBetween(nums, 1, 100));
+        Prove.Assume(Prove.AllBetween(nums, 0, 400));
+        Prove.ReadOnly(nums);
 
         int[] totals = PrefixTotals(nums);
         int result = new Solution().Rob(nums);

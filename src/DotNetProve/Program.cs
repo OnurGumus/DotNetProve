@@ -6949,7 +6949,7 @@ sealed partial class Proof
                     _loopMethods.Add(method);
                     inBody = true;
                 }
-                else if (!inBody && key == Modifies)
+                else if (!inBody && key is Modifies or ReadOnlyMarker)
                 {
                     _framedMethods.Add(method);
                     (has, blockEnd) = (true, end);
@@ -7897,7 +7897,7 @@ sealed partial class Proof
                     if (SingletonCase(callee)) singletons.Add(il.Offset);
                     if (callee.Key.StartsWith(ContractType, StringComparison.Ordinal))
                         contract = Short(callee.Key)[ContractType.Length..];
-                    else if (callee.Key == Modifies || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
+                    else if (callee.Key is Modifies or ReadOnlyMarker || ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                         contract = "Requires"; // Evaluate guards and bounds only on entry.
                     else if (callee.Key == Permutation)
                     {
@@ -13396,11 +13396,11 @@ sealed partial class Proof
             AssumeIn(st, _s.NonZero(Pop()), f, "");
             return true;
         }
-        if (key == Modifies)
+        if (key is Modifies or ReadOnlyMarker)
         {
             if (f.Pass is not { After: false } pass || pc >= Contracts(f.Method).BlockEnd)
                 throw new Unsupported("Prove.Modifies outside a contract or loop header");
-            DeclareSegment(pass.Writes ??= new WriteFrame(pass.Entry), st, f, pc);
+            DeclareSegment(pass.Writes ??= new WriteFrame(pass.Entry), st, f, pc, key == ReadOnlyMarker);
             return true;
         }
         if (key == Permutation)

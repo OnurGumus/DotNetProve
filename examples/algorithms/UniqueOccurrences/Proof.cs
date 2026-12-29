@@ -18,9 +18,9 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool DistinctFrequencies(int[] arr)
     {
-        Prove.Assume(1 <= arr.Length && arr.Length <= 1000);
-        Prove.Assume(Contract.ForAll(0, arr.Length, i => -1000 <= arr[i] && arr[i] <= 1000));
-        Prove.Modifies(arr, 0, 0);
+        Prove.Assume(Prove.LengthBetween(arr, 1, 1000));
+        Prove.Assume(Prove.AllBetween(arr, -1000, 1000));
+        Prove.ReadOnly(arr);
         var counts = Frequencies(arr);
         bool result = new Solution().UniqueOccurrences(arr);
         bool distinct = Contract.ForAll(0, counts.Length, i =>

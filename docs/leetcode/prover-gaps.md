@@ -6,7 +6,7 @@ part from the missing operation.
 
 ## From membership to a returned node
 
-**Resolved in the checkout** · [700. Search in a Binary Search Tree](proof-steps.md#search-in-a-binary-search-tree)
+**Resolved in the checkout** · [700. Search in a Binary Search Tree](search-in-a-binary-search-tree.md)
 
 A method that always returns the original root on a successful search
 gets every yes-or-no question right. Search for 0 in a tree with root
@@ -17,8 +17,8 @@ can now check both the returned key and absence on a null result.
 
 ## F# searches and conditional counts
 
-**Resolved in the checkout** · [2095. Delete the Middle Node](proof-steps.md#delete-the-middle-node-of-a-linked-list)
-and [215. Kth Largest Element](proof-steps.md#kth-largest-element-in-an-array)
+**Resolved in the checkout** · [2095. Delete the Middle Node](delete-the-middle-node-of-a-linked-list.md)
+and [215. Kth Largest Element](kth-largest-element-in-an-array.md)
 
 For read-only list walks, compare the cursor with an element of the node
 snapshot using `obj.ReferenceEquals`. The prover follows branch targets
@@ -618,7 +618,7 @@ The [write analysis](../../src/DotNetProve/FieldWrites.cs) now recognizes
 array lengths and primitive element reads in a loop body. A read can
 change what the loop computes while leaving the table intact. Both
 loops therefore keep the earlier entries without that annotation.
-The method-level `Prove.Modifies(nums, 0, 0)` still checks the separate
+The method-level `Prove.ReadOnly(nums)` still checks the separate
 promise to leave the input unchanged.
 
 [Adding the current house to the wrong total](house-robber.md#try-a-mistake)
@@ -635,7 +635,7 @@ width](../topics/loops.md#counting-rows-of-a-caller-supplied-width).
 A fixed Boolean argument can select the update or guard an inner loop.
 The verifier checks the proposed relationships against the compiled bodies.
 
-A different case arises in [Leaf-Similar Trees](proof-steps.md#leaf-similar-trees).
+A different case arises in [Leaf-Similar Trees](leaf-similar-trees.md).
 F# can combine the false branch of a length guard with an element comparison
 before branching. The verifier can use the comparison as a candidate prefix
 property. This checks sequence equality in `LeafOrder`. The public proof
@@ -644,8 +644,8 @@ and the arguments passed to the comparison.
 
 ## Reference tables for rolling rows
 
-[Unique Paths](proof-steps.md#unique-paths), [Edit Distance](proof-steps.md#edit-distance)
-and [Longest Common Subsequence](proof-steps.md#longest-common-subsequence)
+[Unique Paths](unique-paths.md), [Edit Distance](edit-distance.md)
+and [Longest Common Subsequence](longest-common-subsequence.md)
 keep one row at runtime. A proof-only array specifies all the rows. A
 power-of-two stride lets the solver determine a column from the low
 bits of an index. The recurrence never reads padding.
@@ -660,13 +660,13 @@ The witness must satisfy the original predicates.
 
 ## Comparing rates and products
 
-In [Koko Eating Bananas](proof-steps.md#koko-eating-bananas), the same
+In [Koko Eating Bananas](koko-eating-bananas.md), the same
 nonnegative dividend occurs with two positive divisors. Increasing the
 divisor cannot increase the quotient. The solver can try an abstract
 quotient with this order and range before expanding the division into
 bits. Halving the search interval stays exact.
 
-In [Successful Pairs](proof-steps.md#successful-pairs-of-spells-and-potions),
+In [Successful Pairs](successful-pairs-of-spells-and-potions.md),
 two signed 32-bit inputs widened to 64 bits have a product of magnitude at
 most 2^62. An abstract product can use that fact and compare products of
 ordered nonnegative factors when both products fit. Both arithmetic

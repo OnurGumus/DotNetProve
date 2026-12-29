@@ -31,6 +31,9 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     assert {(c['method'].lower(), c['width'], c['status']) for c in structured['checks']} == {
         (guard, width, 'proved') for guard in guards for width in (32, 64)}
     assert structured['discovery']['widths'] == [32, 64] and structured['discovery']['methods']
+    if fs:
+        invokes = [m for m in structured['discovery']['methods'] if m['name'] == 'Invoke']
+        assert len(invokes) == 1 and invokes[0]['method'].startswith('ExamplesFs::Invoke('), invokes
     report = run(project, '--suggest')
     assert report.count('PROVE_EDITOR ') == len(guards) * 2 and 'error PROVE' not in report
     data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]

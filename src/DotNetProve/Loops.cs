@@ -49,7 +49,7 @@ sealed partial class Proof
         public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
         public readonly Dictionary<int, int> Invariants = new();
-        public readonly Dictionary<int, int> Frames = new();
+        public readonly Dictionary<int, (int End, bool ReadOnly)> Frames = new();
         public readonly HashSet<(bool Arg, int Slot)> Modified = new();
         public readonly Dictionary<int, int> Skip = new();
     }
@@ -184,7 +184,7 @@ sealed partial class Proof
             {
                 if (unconditional || rangeGuard >= 0 || !CountedLoop(f, ins, before, back, out countdown))
                     throw new Unsupported("a loop invariant without Prove.Decreases");
-                int end = ins.Last(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies).End;
+                int end = ins.Last(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies or ReadOnlyMarker).End;
                 // Leave every body instruction in the induction step.
                 measure = new(end, end, ILOpCode.Nop, 0, null, -1);
                 counterBranch = back.Pc;
@@ -237,16 +237,16 @@ sealed partial class Proof
                 }
                 if (x.Pc < measure.End)
                 {
-                    if (x.Call is LoopInvariant or LoopMeasure or Modifies)
+                    if (x.Call is LoopInvariant or LoopMeasure or Modifies or ReadOnlyMarker)
                     {
                         if (ins.Any(y => ControlFlow.CrossesAnnotation(y.Pc, y.Target, part, x.Pc)))
                             throw new Unsupported("a branch across loop annotations");
                         if (x.Call == LoopInvariant) loop.Invariants.Add(x.Pc, x.End);
-                        if (x.Call == Modifies)
+                        if (x.Call is Modifies or ReadOnlyMarker)
                         {
                             if (loop.Invariants.Count == 0)
                                 throw new Unsupported("put loop Prove.Modifies after Prove.Invariant");
-                            loop.Frames.Add(x.Pc, x.End);
+                            loop.Frames.Add(x.Pc, (x.End, x.Call == ReadOnlyMarker));
                         }
                         part = x.End;
                     }
@@ -265,7 +265,7 @@ sealed partial class Proof
                     if (x.Pc == child.Header) loop.Modified.UnionWith(child.Modified);
                     continue;
                 }
-                if (x.Call is LoopInvariant or LoopMeasure or Modifies)
+                if (x.Call is LoopInvariant or LoopMeasure or Modifies or ReadOnlyMarker)
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
@@ -701,13 +701,13 @@ sealed partial class Proof
                         st.Pc = resume;
                         Add(st);
                     }
-                    else if (loop.Frames.TryGetValue(pc, out int next))
+                    else if (loop.Frames.TryGetValue(pc, out var segment))
                     {
                         // The frame is a snapshot, never enlarged by a later
                         // value of the index or another modified variable.
-                        if (entering) DeclareSegment(writes!, st, f, pc);
+                        if (entering) DeclareSegment(writes!, st, f, pc, segment.ReadOnly);
                         else st.Stack.Clear();
-                        st.Pc = next;
+                        st.Pc = segment.End;
                         Add(st);
                     }
                     else if (loop.Invariants.TryGetValue(pc, out int after))

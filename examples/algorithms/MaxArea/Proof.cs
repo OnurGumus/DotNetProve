@@ -25,9 +25,9 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool BestContainer(int[] height)
     {
-        Prove.Assume(2 <= height.Length && height.Length <= 100000);
-        Prove.Assume(Contract.ForAll(0, height.Length, i => 0 <= height[i] && height[i] <= 10000));
-        Prove.Modifies(height, 0, 0);
+        Prove.Assume(Prove.LengthBetween(height, 2, 100000));
+        Prove.Assume(Prove.AllBetween(height, 0, 10000));
+        Prove.ReadOnly(height);
         int expected = AllPairs(height);
         return new Solution().MaxArea(height) == expected;
     }

@@ -6,7 +6,7 @@ open System.Diagnostics.Contracts
 [<Prove; NoThrow; NoOverflow>]
 let BestMean (nums: int[]) (k: int) =
     Prove.Assume(1 <= k && k <= nums.Length && nums.Length <= 100000)
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> -10000 <= nums[i] && nums[i] <= 10000))
-    Prove.Modifies(nums, 0, 0)
+    Prove.Assume(Prove.AllBetween(nums, -10000, 10000))
+    Prove.ReadOnly(nums)
     let best = Prove.Max(Prove.Sum(Prove.Windows(nums, k)))
     Solution().FindMaxAverage(nums, k) = float best / float k

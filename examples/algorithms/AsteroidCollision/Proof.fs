@@ -32,7 +32,7 @@ let ExposedPair (previous: int) (top: int) (rock: int) =
 /// after removing the maximal suffix of smaller right movers, before any tie.
 [<Prove; SeparateInputs; NoThrow; NoOverflow>]
 let Survivors (asteroids: int[]) (rows: int[]) (sizes: int[]) (stop: int[]) (k: int) =
-    Prove.Modifies(asteroids, 0, 0)
+    Prove.ReadOnly(asteroids)
     Prove.Assume(
         asteroids.Length <= 10000 && 0 <= k && k <= asteroids.Length &&
         sizes.Length = asteroids.Length + 1 && sizes[0] = 0 &&

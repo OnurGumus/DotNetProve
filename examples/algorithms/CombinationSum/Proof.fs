@@ -19,7 +19,7 @@ let FeasibleChoice (first: int) (digit: int) (choice: int) (left: int) (sum: int
 /// Backtracking can overwrite any slot without changing any position in an emitted row.
 [<Prove; NoThrow; NoOverflow>]
 let IndependentRow (digits: int[]) (slot: int) (index: int) (replacement: int) =
-    Prove.Assume(2 <= digits.Length && digits.Length <= 9)
+    Prove.Assume(Prove.LengthBetween(digits, 2, 9))
     Prove.Assume(0 <= slot && slot < digits.Length && 0 <= index && index < digits.Length)
     let before = digits[index]
     let copy = Solution.Snapshot(digits)

@@ -21,7 +21,8 @@ test('standalone contract markers each select a project for proof', async t => {
     await fs.writeFile(project, '<Project/>');
     await fs.copyFile(path.join(__dirname, '../../annotations/Prove.cs'), source);
     assert.deepEqual((await new WorkspaceIndex().update([project, source], true)).queue, []);
-    for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove.EnsuresPermutation(a)',
+    for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove . ReadOnly(a)',
+        'Prove.ReadOnly<int>(a)', 'Prove.EnsuresPermutation(a)',
         '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
         '[CheckOwnership]', '[<CheckOwnership>]',
         '[BorrowedReceiver]', '[<BorrowedReceiver>]', '[AssumeBorrowedReceiver(typeof(ICfg), nameof(ICfg.Get))]',
@@ -37,6 +38,21 @@ test('standalone contract markers each select a project for proof', async t => {
         assert.deepEqual((await new WorkspaceIndex().update([project, source], true)).queue, []);
         await fs.writeFile(source, marker + ';');
         assert.deepEqual((await new WorkspaceIndex().update([project, source], true)).queue, [project], marker);
+    }
+});
+
+test('ReadOnly alone selects the owning C# or F# project', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-frame-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const projects = ['Demo.csproj', 'Demo.fsproj'].map(name => path.join(root, name));
+    for (const project of projects) await fs.writeFile(project, '<Project/>');
+    for (const [project, code] of [
+        [projects[0], 'class C { void Read(int[] a) { Prove.ReadOnly(a); } }'],
+        [projects[1], 'module Demo\nlet read (a: int[]) =\n    Prove.ReadOnly(a)\n    a.Length']
+    ]) {
+        const source = project.slice(0, -4);
+        await fs.writeFile(source, code);
+        assert.deepEqual((await new WorkspaceIndex().update([...projects, source], true)).queue, [project]);
     }
 });
 

@@ -34,7 +34,7 @@ let private optima (nums: int[]) k =
 [<Prove; NoThrow; NoOverflow>]
 let MaximumPairs (nums: int[]) (k: int) =
     Prove.Assume(1 <= nums.Length && nums.Length <= 100000 && 1 <= k && k <= 1000000000)
-    Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> 1 <= nums[i] && nums[i] <= 1000000000))
-    Prove.Modifies(nums, 0, 0)
+    Prove.Assume(Prove.AllBetween(nums, 1, 1000000000))
+    Prove.ReadOnly(nums)
     let best = optima nums k
     Solution().MaxOperations(nums, k) = best[nums.Length]

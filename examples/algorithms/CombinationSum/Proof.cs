@@ -25,7 +25,7 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool IndependentRow(int[] digits, int slot, int index, int replacement)
     {
-        Prove.Assume(2 <= digits.Length && digits.Length <= 9);
+        Prove.Assume(Prove.LengthBetween(digits, 2, 9));
         Prove.Assume(0 <= slot && slot < digits.Length && 0 <= index && index < digits.Length);
         int before = digits[index];
         int[] copy = Solution.Snapshot(digits);

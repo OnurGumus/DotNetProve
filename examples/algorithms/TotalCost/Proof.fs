@@ -7,7 +7,7 @@ open System.Diagnostics.Contracts
 let HiringCost (costs: int[]) (k: int) (candidates: int) =
     Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000)
     Prove.Assume(1 <= k && k <= costs.Length)
-    Prove.Assume(Contract.ForAll(0, costs.Length, fun i -> 1 <= costs[i] && costs[i] <= 100000))
+    Prove.Assume(Prove.AllBetween(costs, 1, 100000))
     let total = Solution().TotalCost(costs, k, candidates)
     total = Prove.SumOfRemovedMinima(costs, k, fun before after ->
         before < candidates || after < candidates)
@@ -27,7 +27,7 @@ let WindowWinner (costs: int[]) (lo: int) (hi: int) (j: int) =
 [<Prove; NoThrow; NoOverflow>]
 let FirstHire (costs: int[]) (candidates: int) =
     Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000)
-    Prove.Assume(Contract.ForAll(0, costs.Length, fun j -> 1 <= costs[j] && costs[j] <= 100000))
+    Prove.Assume(Prove.AllBetween(costs, 1, 100000))
     let price = Solution().TotalCost(costs, 1, candidates)
     Contract.ForAll(0, costs.Length, fun j ->
         (candidates <= j && j < costs.Length - candidates) || price <= int64 costs[j]) &&

@@ -1,6 +1,6 @@
 # 443. String Compression
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/string-compression/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Array and string · [Problem](https://leetcode.com/problems/string-compression/)
 
 Compressing `"aabbbbbbbbbbbbc"` produces `"a2b12c"` in the first six
 slots. The input and output share storage. How do we know that writing
@@ -9,10 +9,12 @@ the digits of one count cannot corrupt the next run?
 [C# solution](../../examples/algorithms/StringCompression/Solution.cs) · [C# proof](../../examples/algorithms/StringCompression/Proof.cs) · [F# solution](../../examples/algorithms/StringCompression/Solution.fs) · [F# proof](../../examples/algorithms/StringCompression/Proof.fs) · [Runtime tests](../../examples/algorithms/StringCompression/Program.cs)
 
 - **Inputs** — 1–2,000 characters, including digits and symbols. The proof accepts any character array in this range.
-- **Checked** — The returned length and every used character encode the original maximal runs in place.
+- **Checked by** `EveryRun` — The returned length and every used character encode the original maximal runs in place.
 - **Model** — An arbitrary run and output position select the symbol or a digit of its decimal count.
 - **Limit** — Slots beyond the returned length have no specified contents.
-- **Mutation** — Omit the count for runs of two. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Write the count only for runs longer than two. The run `aa` loses its digit.
+
+<!-- paired source -->
 
 ## Leave the unread suffix alone
 
@@ -114,4 +116,10 @@ Change the units test from `count > 1` to `count > 2`. Compressing `"aa"`
 now gives just `"a"`. The counting loop still expects two slots.
 DotNetProve checks a short input from entry and reports a false return.
 
-[Study plan](study-plan.md)
+For `Compress(['a', 'a'])`, the runtime exercise requires `2` from the original and `1` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only StringCompression
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

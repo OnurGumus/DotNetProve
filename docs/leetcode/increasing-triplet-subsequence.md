@@ -1,6 +1,6 @@
 # 334. Increasing Triplet Subsequence
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/increasing-triplet-subsequence/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Array and string · [Problem](https://leetcode.com/problems/increasing-triplet-subsequence/)
 
 Look at `[2, 4, 1, 5]`. After we read `1`, the smallest value is `1`
 and the best pair ends at `4`. But `1` comes **after** `4`. How can the
@@ -9,10 +9,12 @@ next value `5` complete a triplet?
 [C# solution](../../examples/algorithms/IncreasingTriplet/Solution.cs) · [C# proof](../../examples/algorithms/IncreasingTriplet/Proof.cs) · [F# solution](../../examples/algorithms/IncreasingTriplet/Solution.fs) · [F# proof](../../examples/algorithms/IncreasingTriplet/Proof.fs) · [Runtime tests](../../examples/algorithms/IncreasingTriplet/Program.cs)
 
 - **Inputs** — 1–500,000 signed 32-bit integers, including duplicates and both extremes.
-- **Checked** — The result is true exactly when three strictly increasing values occur at increasing indices.
+- **Checked by** `ExactlyWhenPresent` — The result is true exactly when three strictly increasing values occur at increasing indices.
 - **Model** — Independent searches compare values directly. Equal values cannot advance a strict chain.
 - **Limit** — The Boolean result supplies no indices or count of triples.
-- **Mutation** — Let a repeated minimum start a pair. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Use a strict comparison for the middle value. A second 2 in `[1, 2, 2]` can then look like a third, larger value.
+
+<!-- paired source -->
 
 ## Remember what each number means
 
@@ -102,16 +104,22 @@ subtracting one value from another.
 
 ## Try a mistake
 
+Change the second comparison from `x <= middle` to `x < middle`.
+On `[1, 2, 2]`, the last 2 ties the middle value. The edited scan mistakes
+that tie for a third, larger value.
+
+The edit must refute `ExactlyWhenPresent` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only IncreasingTriplet
+```
+
+### Another experiment
+
 Replace the first `<=` with `<`. On `[1, 1, 2]` the second `1` is now allowed
 to end a pair. The method says true, but the two ones violate the strict
 comparison. The prover finds a false return from the spec at both widths.
 It replays the scan from entry to confirm the error, so the example
 does not need to supply the failing input.
 
-Now restore the first comparison and change only the second to `<`.
-Try `[0, int.MaxValue]`. There are only two entries, yet the changed
-method returns true. The second value ties the initial `middle`, so
-it falls through both tests. This is why even the initial extreme
-needs the equality case.
-
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

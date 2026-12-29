@@ -94,14 +94,19 @@ counterexample.
 
 ### Warnings about conditions that do nothing
 
-Two warnings help you review an otherwise successful proof. They don't fail it.
+Three warnings help you review an otherwise successful proof. They don't fail it.
 
 | Code | What it flags | Example |
 | --- | --- | --- |
 | `PROVE005` | A later condition that earlier ones already imply. | After `n > 100`, adding `n > 0` rules out no more inputs. |
 | `PROVE006` | An assertion that no allowed input can reach. | After `n > 100`, the check in `if (n <= 100) Contract.Assert(false);` never runs. |
+| `PROVE013` | An F# return case that no allowed input can produce. | A parser always returns `Error`, so a condition on `Ok` never applies. |
 
-Either one can mean that a condition isn't what you intended to write.
+When an F# postcondition reads a `Result`, option or value option, the prover
+also checks whether each case can occur. For a quantified return condition,
+it tries a short search even with `--timeout 0`. If the solver cannot decide,
+the proof stands and no warning is issued for that case. Check intended
+examples separately to confirm that a success and a rejection are possible.
 
 ### What these checks cover
 

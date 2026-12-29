@@ -15,9 +15,9 @@ let private chain (values: int[]) =
 /// The maximum bounds every twin sum and is attained by at least one pair.
 [<Prove; NoThrow; NoOverflow>]
 let TwinMaximum (values: int[]) =
-    Prove.Assume(2 <= values.Length && values.Length <= 100000)
-    Prove.Assume(Contract.ForAll(0, values.Length, fun i -> 1 <= values[i] && values[i] <= 100000))
-    Prove.Modifies(values, 0, 0)
+    Prove.Assume(Prove.LengthBetween(values, 2, 100000))
+    Prove.Assume(Prove.AllBetween(values, 1, 100000))
+    Prove.ReadOnly(values)
     let best = Solution().PairSum(chain values)
     Contract.ForAll(0, values.Length / 2, fun i -> int64 values[i] + int64 values[values.Length - 1 - i] <= int64 best) &&
         Contract.Exists(0, values.Length / 2, fun i -> int64 values[i] + int64 values[values.Length - 1 - i] = int64 best)

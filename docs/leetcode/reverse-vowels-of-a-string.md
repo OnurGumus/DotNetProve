@@ -1,6 +1,6 @@
 # 345. Reverse Vowels of a String
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/reverse-vowels-of-a-string/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Array and string · [Problem](https://leetcode.com/problems/reverse-vowels-of-a-string/)
 
 In `"aB!EA"` the vowels are `a`, `E` and `A`. The result is `"AB!Ea"`.
 How can a proof tell whether the two ends traded places, even when two
@@ -9,10 +9,12 @@ vowels happen to be the same letter?
 [C# solution](../../examples/algorithms/ReverseVowels/Solution.cs) · [C# proof](../../examples/algorithms/ReverseVowels/Proof.cs) · [F# solution](../../examples/algorithms/ReverseVowels/Solution.fs) · [F# proof](../../examples/algorithms/ReverseVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseVowels/Program.cs)
 
 - **Inputs** — 1–300,000 characters. The proof allows more than printable ASCII.
-- **Checked** — Every non-vowel stays fixed and vowel occurrences appear in reverse order, preserving case.
+- **Checked by** `ReversesOnlyVowels` — Every non-vowel stays fixed and vowel occurrences appear in reverse order, preserving case.
 - **Model** — The reference counts vowels from opposite ends using the ten English vowel letters in both cases.
 - **Limit** — Accented letters and other Unicode vowels remain fixed.
-- **Mutation** — Copy the original right vowel back into its own slot. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Write the right vowel back to its old position. In `"aB!EA"` both ends now contain `A`.
+
+<!-- paired source -->
 
 ## Narrow the search from both ends
 
@@ -106,4 +108,12 @@ now returns `"EE"` for `"aE"`. For `i = 1` and `j = 0`, there is one
 vowel before `i` and one after `j`. The proof requires `result[1] == 'a'`.
 The checkout finds a two-character counterexample at each width.
 
-[How the prover copies strings into arrays](prover-gaps.md#copying-text-in-both-directions) · [Study plan](study-plan.md)
+[How the prover copies strings into arrays](prover-gaps.md#copying-text-in-both-directions)
+
+The edit must refute `ReversesOnlyVowels` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only ReverseVowels
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -1007,7 +1007,7 @@ paths whose sum is zero. Three start at the root and each child also
 has a one-node path. If the first child leaves its prefix in the
 dictionary, the other child sees an extra start.
 
-For [Path Sum III](../leetcode/proof-steps.md#path-sum-iii), specify the
+For [Path Sum III](../leetcode/path-sum-iii.md), specify the
 starts as a sequence of earlier running totals. A path ending here has
 the required sum when subtracting its starting prefix gives the target.
 The initial zero lets the path start at the root. Count matches before

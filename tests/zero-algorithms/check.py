@@ -19,7 +19,7 @@ csc = Path(location) / version / "Roslyn/bincore/csc.dll"
 
 with tempfile.TemporaryDirectory() as tmp:
     target = Path(tmp) / "Checks.dll"
-    subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-langversion:preview",
+    subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-define:ZERO", "-langversion:preview",
                     "-features:updated-memory-safety-rules", "-unsafe", "-target:library",
                     "-define:CONTRACTS_FULL", "-nullable:enable", "-optimize+", f"-out:{target}", f"-r:{core}", f"-r:{lib}",
                     here / "Spans.cs", *([] if spans_only else [here / "Checks.cs"]), here.parents[1] / "annotations/Prove.cs"], check=True)
@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory() as tmp:
         raise SystemExit(report["error"] or 1)
 
     # A local type with the same name cannot use the Zero library model.
-    subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-langversion:preview",
+    subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-define:ZERO", "-langversion:preview",
                     "-features:updated-memory-safety-rules", "-unsafe", "-target:library",
                     "-nullable:enable", "-optimize+", f"-out:{target}", f"-r:{core}", f"-r:{lib}",
                     here / "Lookalike.cs", here.parents[1] / "annotations/Prove.cs"], check=True)

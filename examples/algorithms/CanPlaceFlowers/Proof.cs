@@ -47,7 +47,7 @@ static class Proof
     {
         Prove.Assume(Valid(bed));
         Prove.Assume(0 <= n && n <= bed.Length);
-        Prove.Modifies(bed, 0, 0);
+        Prove.ReadOnly(bed);
 
         var best = Capacities(bed);
         bool answer = new Solution().CanPlaceFlowers(bed, n);
@@ -69,8 +69,8 @@ static class Proof
         Prove.Assume(chosen.Length == bed.Length);
         Prove.Assume(Contract.ForAll(0, bed.Length, i => !chosen[i] || Free(bed, i)));
         Prove.Assume(Contract.ForAll(1, bed.Length, i => !chosen[i] || !chosen[i - 1]));
-        Prove.Modifies(bed, 0, 0);
-        Prove.Modifies(chosen, 0, 0);
+        Prove.ReadOnly(bed);
+        Prove.ReadOnly(chosen);
 
         var best = Capacities(bed);
         int other = 0;

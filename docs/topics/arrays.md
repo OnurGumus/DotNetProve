@@ -332,6 +332,15 @@ steps:
 
 If the second step answers "unknown", the proof fails. It's never taken as proved.
 
+## Bound an integer array
+
+Use `Prove.Assume(Prove.LengthBetween(nums, 1, 100))` to require 1 through
+100 entries. Use `Prove.Assume(Prove.AllBetween(nums, 0, 400))` to bound
+every value. Both ends count in C# and F#. An empty array passes the value
+test, so use both checks when at least one entry is required. These predicates
+read the array and require a non-null input. See [House Robber](../leetcode/house-robber.md)
+for both bounds and a read-only input.
+
 ## Array frame conditions
 
 A caller needs to know which elements a method might change. `Prove.Modifies(a, lo, hi)`
@@ -387,7 +396,12 @@ To use a frame:
 - Define `CONTRACTS_FULL`, so that the compiler includes the declaration.
 - Make sure the range is valid. The prover checks that the array exists on entry and that
   `0 <= lo <= hi <= a.Length`.
-- To permit no writes at all, use equal bounds, as in `Prove.Modifies(a, 0, 0)`.
+- Use `Prove.ReadOnly(a)` for an empty write range. It means exactly
+  `Prove.Modifies(a, 0, 0)`. On its own it forbids writes to existing arrays.
+  Other declared ranges still permit writes, even through an alias of `a`.
+  Use `ReadOnly` only in a proof build. Its body throws if executed. If a
+  report says `throws at Prove::ReadOnly`, upgrade the prover to match the
+  annotation file or use `Prove.Modifies(a, 0, 0)` with the older tool.
 - To permit several segments, on one or more arrays, repeat the declaration.
 
 ### Frames on a loop

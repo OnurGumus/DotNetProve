@@ -508,7 +508,7 @@ For a result that counts a matching suffix, check the count bounds and
 that `position >= values.Length - count` agrees with the predicate on
 the saved value. Use an arbitrary valid index to cover every occurrence.
 See [priority slots](../../tests/csharp/SortedArrays.cs) and
-[Successful Pairs](../leetcode/proof-steps.md#successful-pairs-of-spells-and-potions).
+[Successful Pairs](../leetcode/successful-pairs-of-spells-and-potions.md).
 
 The model supports whole `int[]` arrays, C# `(int[])values.Clone()` and
 `Array.Sort(values)`, and F# `Array.sort values`. The C# sort changes
@@ -560,7 +560,7 @@ every choice. For symbolic sizes it bounds an arbitrary choice and compares
 it with a feasible candidate, such as the largest entries in one column.
 A paired descending scan can supply a prefix containing that candidate.
 The solver may leave a score unresolved if these bounds are insufficient.
-See [Maximum Subsequence Score](../leetcode/proof-steps.md#maximum-subsequence-score).
+See [Maximum Subsequence Score](../leetcode/maximum-subsequence-score.md).
 
 ## Interval packing and covering
 

@@ -1,6 +1,6 @@
 # 1071. Greatest Common Divisor of Strings
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/greatest-common-divisor-of-strings/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Array and string · [Problem](https://leetcode.com/problems/greatest-common-divisor-of-strings/)
 
 Both `"AB"` and `"ABAB"` repeat to form `"ABABABAB"` and `"ABAB"`.
 How do you prove that the solution returns the longer answer? Start by
@@ -9,10 +9,12 @@ separating two questions. Does the returned block work? Can any longer block wor
 [C# solution](../../examples/algorithms/GcdOfStrings/Solution.cs) · [C# proof](../../examples/algorithms/GcdOfStrings/Proof.cs) · [F# solution](../../examples/algorithms/GcdOfStrings/Solution.fs) · [F# proof](../../examples/algorithms/GcdOfStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/GcdOfStrings/Program.cs)
 
 - **Inputs** — Two strings of 1–1,000 characters each, including characters outside A–Z.
-- **Checked** — The result repeats to form both inputs and has maximum length, or is empty when no divisor exists.
+- **Checked by** `DividesBoth` and `Longest` — The result repeats to form both inputs and has maximum length, or is empty when no divisor exists.
 - **Model** — An arbitrary candidate must divide both lengths and match both periodic patterns.
 - **Limit** — Comparison uses exact code units without case folding or normalization.
-- **Mutation** — Return a single character on success. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Stop the search before length one. The common block of `"AA"` and `"A"` disappears.
+
+<!-- paired source -->
 
 ## Recognize a repeating block
 
@@ -93,6 +95,17 @@ For lengths `m` and `n` with `D` common positive divisors, the search takes
 
 ## Try a mistake
 
+Skip candidates of length one. The only possible divisor of `"AA"` and
+`"A"` is `"A"`, so the edited search misses it and returns the empty string.
+
+For `GcdOfStrings("AA", "A")`, the runtime exercise requires `"A"` from the original and `""` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only GcdOfStrings
+```
+
+### Another experiment
+
 Return `str1.Substring(0, 1)` on success. For `"ABCABC"` and `"ABC"`,
 the method now gives `"A"`, which cannot build either word. For `"AAAA"`
 and `"AA"`, `"A"` works, but `"AA"` is longer. The second case explains why
@@ -103,4 +116,6 @@ both widths. It replays the search from entry to check that an actual
 input reaches the wrong answer. The generated words can include
 nonprinting characters because the spec allows all UTF-16 code units.
 
-[How the prover learned to follow both returns](prover-gaps.md#choosing-between-strings) · [Study plan](study-plan.md)
+[How the prover learned to follow both returns](prover-gaps.md#choosing-between-strings)
+
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

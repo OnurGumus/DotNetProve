@@ -35,7 +35,7 @@ let private capacities (bed: int[]) =
 let FitsExactly (bed: int[]) (n: int) =
     Prove.Assume(valid bed)
     Prove.Assume(0 <= n && n <= bed.Length)
-    Prove.Modifies(bed, 0, 0)
+    Prove.ReadOnly(bed)
     let best = capacities bed
     let answer = Solution().CanPlaceFlowers(bed, n)
     answer = (best[bed.Length+1] >= n) && best[1] = 0 &&
@@ -50,8 +50,8 @@ let Unbeatable (bed: int[]) (chosen: bool[]) =
     Prove.Assume(chosen.Length = bed.Length)
     Prove.Assume(Contract.ForAll(0, bed.Length, fun i -> not chosen[i] || free bed i))
     Prove.Assume(Contract.ForAll(1, chosen.Length, fun i -> not chosen[i] || not chosen[i-1]))
-    Prove.Modifies(bed, 0, 0)
-    Prove.Modifies(chosen, 0, 0)
+    Prove.ReadOnly(bed)
+    Prove.ReadOnly(chosen)
     let best = capacities bed
     let mutable other = 0
     let mutable i = 0

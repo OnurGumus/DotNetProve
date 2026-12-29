@@ -5,7 +5,7 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool SuffixBoundary(int[] a, int spell, long success)
     {
-        Prove.Assume(1 <= a.Length && a.Length <= 100000);
+        Prove.Assume(Prove.LengthBetween(a, 1, 100000));
         Prove.Assume(1 <= spell && spell <= 100000);
         Prove.Assume(1L <= success && success <= 10000000000L);
         int start = a.Length - Solution.Count(a, spell, success);
@@ -17,8 +17,8 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool EveryPair(int[] spells, int[] potions, long success, int j, int k)
     {
-        Prove.Assume(1 <= spells.Length && spells.Length <= 100000);
-        Prove.Assume(1 <= potions.Length && potions.Length <= 100000);
+        Prove.Assume(Prove.LengthBetween(spells, 1, 100000));
+        Prove.Assume(Prove.LengthBetween(potions, 1, 100000));
         Prove.Assume(1L <= success && success <= 10000000000L);
         Prove.Assume(0 <= j && j < spells.Length);
         Prove.Assume(0 <= k && k < potions.Length);
