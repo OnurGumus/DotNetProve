@@ -259,9 +259,29 @@ sealed partial class Proof
             Val fields = LoadMem(mem, new RefV(region, Smt.Const(0, 64)), layout.Size);
             bits = _s.Ite(selected, fields, bits);
         }
-        if (covered.K != true && Answer(_s.And(path, _s.Not(covered))) != "unsat")
+        if (covered.K == true) return bits;
+        Cond missing = _s.And(path, _s.Not(covered));
+        string answer = Answer(missing, hints: "; F# record coverage\n");
+        if (answer == "sat")
             throw new Unsupported(record.Obj?.Beyond ?? "an unmodelled F# record");
-        return bits;
+        if (answer == "unsat") return bits;
+        if (answer == "unknown")
+        {
+            // Top-level scans already have free Boolean results in Answer.
+            // Drop assertions depending on scans or embedded quantifiers.
+            // Only unsat transfers from the weaker question.
+            string defs = _s.Defs.ToString();
+            var quantified = ExpressionReach(defs, _s.Quantifiers.Select(q => q.Name).Append("forall").Append("exists"),
+                includeAssertions: false);
+            string weaker = string.Join('\n', defs.Split('\n').Where(line =>
+                !line.StartsWith("(assert ", StringComparison.Ordinal) || !quantified(line)));
+            // Even if the only scans are already abstract, the default
+            // solver can decide the query when the bit-blast tactic stalls.
+            if ((weaker != defs || _s.Quantifiers.Count > 0) &&
+                Answer(missing, 1000, "; F# record coverage retry\n", weaker) == "unsat")
+                return bits;
+        }
+        throw new SolverFailure($"could not decide F# record coverage (Z3 returned {answer})", unknown: true);
     }
 
     Cond ChoiceRecordEqual(Val x, Val y, string type, State st)

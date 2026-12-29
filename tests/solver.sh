@@ -91,6 +91,117 @@ for size in 7 262144; do
     grep -q 'returns false at D::Wrong' "$work/dirty"
 done
 
+# Keep the file name first for existing wrappers, and pass the cap in both
+# modes. An out-of-memory error must invalidate even a complete-looking reply.
+cat > "$work/solver/memory" <<'SH'
+#!/usr/bin/env bash
+set -eu
+echo "$@" >> "$LOG"
+printf '#0\nunsat\n(error "out of memory")\n'
+SH
+chmod +x "$work/solver/memory"
+: > "$LOG"
+run --only Wrong --solver-memory 128 --z3 "$work/solver/memory" > "$work/memory.out"
+grep -Fq 'out of memory (--solver-memory 128 MB per process)' "$work/memory.out"
+grep -Eq '\.smt2 -memory:128$' "$LOG"
+: > "$LOG"
+run --only Wrong --z3 "$work/solver/memory" > "$work/memory.out"
+grep -Eq '\.smt2 -memory:[1-9][0-9]*$' "$LOG"
+# Z3 cannot even start solving with 1 MB. Exercise the real interactive launch.
+run --only Wrong --solver-memory 1 > "$work/memory.out"
+grep -Fq 'out of memory (--solver-memory 1 MB per process)' "$work/memory.out"
+code=0
+dotnet "$tool" "$work/diagnostics/Specs.dll" --solver-memory 0 > "$work/memory.out" 2>&1 || code=$?
+[ "$code" = 2 ] && grep -Fq -- '--solver-memory needs a positive' "$work/memory.out" || exit 1
+python3 - "$work" "$tool" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+work, tool = Path(sys.argv[1]), sys.argv[2]
+for width in (32, 64):
+    def limited(project, method, *args):
+        report = subprocess.run(['dotnet', tool, work / project / 'Specs.dll', *args, '--only', method,
+                                 '--widths', str(width), '--solver-memory', '1', '--report', 'json'],
+                                text=True, capture_output=True)
+        assert report.returncode == 0, report
+        return json.loads(report.stdout)
+    # The constant is safe without Z3. Failure of the optional suggestion
+    # query must leave that verdict intact and publish no suggestion.
+    check, = limited('inference', 'Fixed', '--infer')['checks']
+    assert check['status'] == 'proved' and check['suggestions'] is None, check
+    method, = limited('histories', 'Apply', '--suggest', '--suggest-budget', '5000')['discovery']['methods']
+    assert any(a['level'] == 'Incomplete' and 'out of memory' in a['text'] for a in method['advice']), method
+    assert not any(a['level'] in ('Workflow', 'Invariant', 'Witness') for a in method['advice']), method
+PY
+echo "ok   solver memory limits and exhausted processes"
+
+# Only the original record coverage query can establish an unmodelled
+# record. A weakened retry can rule out the missing case, never confirm it.
+cat > "$work/solver/record" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -Fxq '; F# record coverage' "$1"; then
+    echo "${FIRST:-unknown}"
+elif grep -Fxq '; F# record coverage retry' "$1"; then
+    echo retry >> "$LOG"
+    if [ "$RETRY" != real ]; then echo "$RETRY"; exit; fi
+    exec "$REAL_Z3" "$@"
+else
+    exec "$REAL_Z3" "$@"
+fi
+SH
+chmod +x "$work/solver/record"
+: > "$LOG"
+python3 - "$work" "$tool" <<'PY'
+import json, os, subprocess, sys
+from pathlib import Path
+work, tool = Path(sys.argv[1]), sys.argv[2]
+for first, retry, status in [('unknown', 'real', 'proved'), ('unknown', 'unknown', 'unknown'),
+                              ('unknown', 'sat', 'unknown'), ('sat', 'real', 'skipped')]:
+    result = subprocess.run(['dotnet', tool, work / 'result-cases/Specs.dll', '--only', 'matchedRecord',
+                             '--z3', work / 'solver/record', '--report', 'json', '--widths', '32,64'],
+                            text=True, capture_output=True, env=dict(os.environ, FIRST=first, RETRY=retry))
+    rows = json.loads(result.stdout)['checks']
+    assert result.returncode == int(status != 'proved') and len(rows) == 2, result
+    for row in rows:
+        assert row['status'] == status, row
+        if status == 'unknown':
+            assert 'could not decide F# record coverage' in row['message'] and 'unmodelled' not in row['message'], row
+        if status == 'skipped':
+            assert 'unmodelled F# record' in row['message'], row
+PY
+grep -qx retry "$LOG"
+echo "ok   record coverage distinguishes missing records from an undecided query"
+
+# A split summary can rule out an entry but cannot witness it. An unused
+# split must not restrict the failing inputs of another obligation.
+python3 - "$work/vacuity/Specs.dll" "$tool" <<'PY'
+import json, subprocess, sys
+assembly, tool = sys.argv[1:]
+def check(*args):
+    result = subprocess.run(['dotnet', tool, assembly, '--widths', '32,64', '--report', 'json', *args],
+                            capture_output=True, text=True)
+    assert result.returncode == 1, result
+    return json.loads(result.stdout)
+checks = {(row['method'], row['width']): row for row in check()['checks']}
+edits = check('--mutate', '--only', 'FixedParts', '--budget', '30000')
+assert not edits['partial'] and not edits['errors'], edits
+for width in (32, 64):
+    for name in ('ImpossibleSplit', 'DifferentCounts', 'DifferentParts'):
+        row = checks[name, width]
+        assert row['status'] == 'error' and 'contradictory preconditions' in row['message'], row
+    for name in ('ReachableSplit', 'KeptBeforeSplit'):
+        assert checks[name, width]['status'] == 'proved', checks[name, width]
+    for name in ('UnsampledSplit', 'RemovedSeparator', 'RemovedBeforeSplit', 'NestedSplit'):
+        row = checks[name, width]
+        assert row['status'] == 'skipped' and 'whether the preconditions admit any input' in row['message'], row
+    for name, text in [('BeforeSplit', 'X'), ('UnrelatedSplit', 'Z'), ('DiscardedPart', 'Z')]:
+        row = checks[name, width]
+        assert row['status'] == 'refuted' and f's = "{text}"' in row['message'], row
+    rows = [row for row in edits['mutations'] if row['width'] == width]
+    assert len(rows) == 5 and all(row['status'] == 'survived' and 's = "X.Y"' in row['message'] for row in rows), rows
+PY
+echo "ok   split preconditions, independent failures and fixed-input mutations"
+
 # An otherwise plausible proof must not survive a contradictory answer,
 # a misplaced diagnostic, an unexpected ID, or an unexplained exit code.
 cat > "$work/solver/malformed" <<'WRAPPER'

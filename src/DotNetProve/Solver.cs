@@ -4,10 +4,43 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
+sealed class SolverFailure(string message, bool unknown = false) : Exception(message)
+{
+    public bool Unknown => unknown;
+}
+
 // One Z3 process per worker. Reuse the process, never the assertions or
 // declarations of another proof. Each script still owns its push/pop scopes.
-sealed class Solver(string path) : IDisposable
+sealed class Solver(Options options) : IDisposable
 {
+    readonly string path = options.Z3;
+    readonly string memory = $"-memory:{options.SolverMemoryMb}";
+
+    public bool MemoryPressure { get; private set; }
+
+    // A missing peak measurement only disables the scheduling hint. Z3
+    // enforces the limit independently of the host process counters.
+    void ObserveMemory(Process child)
+    {
+        if (!options.Mutate || MemoryPressure) return;
+        try
+        {
+            child.Refresh();
+            long resident = Math.Max(child.WorkingSet64, child.PeakWorkingSet64);
+            MemoryPressure = resident >= options.SolverMemoryMb * 512L * 1024;
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
+    }
+
+    static bool OutOfMemory(string? response) =>
+        response?.Contains("out of memory", StringComparison.OrdinalIgnoreCase) == true;
+
+    SolverFailure MemoryFailure()
+    {
+        MemoryPressure = true;
+        return new SolverFailure($"z3 failed: out of memory (--solver-memory {options.SolverMemoryMb} MB per process)");
+    }
+
     // A solver in the middle of a question does not notice that its parent has
     // gone. Stop every one when this process is told to stop.
     static readonly System.Collections.Concurrent.ConcurrentDictionary<Process, bool> running = new();
@@ -54,7 +87,7 @@ sealed class Solver(string path) : IDisposable
     }
 
     readonly bool keep = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PROVE_KEEP"));
-    bool interactive = Path.GetFileName(path) is "z3" or "z3.exe";
+    bool interactive = Path.GetFileName(options.Z3) is "z3" or "z3.exe";
     Process? process;
     public CheckProfile? Profile { get; set; }
     // One method can issue hundreds of queries, even if each respects the normal Z3 timeout.
@@ -122,7 +155,7 @@ sealed class Solver(string path) : IDisposable
             {
                 if (process == null)
                 {
-                    process = Start(new ProcessStartInfo(path, ["-in", "-smt2"])
+                    process = Start(new ProcessStartInfo(path, ["-in", "-smt2", memory])
                     {
                         RedirectStandardInput = true,
                         RedirectStandardOutput = true,
@@ -133,7 +166,9 @@ sealed class Solver(string path) : IDisposable
                     // responses before sending a potentially large script.
                     process.StandardInput.WriteLine("(echo \"ready\")");
                     process.StandardInput.Flush();
-                    if (process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5), Budget).GetAwaiter().GetResult() != "ready")
+                    string? greeting = process.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(5), Budget).GetAwaiter().GetResult();
+                    if (OutOfMemory(greeting)) throw MemoryFailure();
+                    if (greeting != "ready")
                         throw new IOException("Z3 did not acknowledge interactive mode.");
                     if (!StderrEmpty()) throw new IOException("Could not verify a clean Z3 startup.");
                 }
@@ -149,7 +184,17 @@ sealed class Solver(string path) : IDisposable
                         break;
                     }
                 string output = exchange.GetAwaiter().GetResult();
-                if (StderrEmpty()) return (output, "", true);
+                if (StderrEmpty())
+                {
+                    ObserveMemory(process);
+                    return (output, "", true);
+                }
+            }
+            catch (SolverFailure)
+            {
+                ReleaseProcess();
+                MemoryPressure = true;
+                throw;
             }
             catch (Exception e) when (e is IOException or TimeoutException)
             {
@@ -199,7 +244,7 @@ sealed class Solver(string path) : IDisposable
 
     // A cancelled writer may still be unwinding when the next process starts.
     // Pin every read and write to the process that began this exchange.
-    static async Task<string> Exchange(Process process, string script)
+    async Task<string> Exchange(Process process, string script)
     {
         // Drain output during the write. Large models can fill stdout
         // while Z3 is still reading the remaining questions from stdin.
@@ -211,20 +256,27 @@ sealed class Solver(string path) : IDisposable
         return await reading;
     }
 
-    static async Task<string> ReadResponse(StreamReader reader, string end)
+    async Task<string> ReadResponse(StreamReader reader, string end)
     {
         var output = new StringBuilder();
-        bool failed = false;
+        bool failed = false, exhausted = false;
         while (await reader.ReadLineAsync() is string line)
         {
             if (line == end)
             {
+                if (exhausted) throw MemoryFailure();
                 if (failed) throw new IOException("Z3 rejected the script or reset.");
                 return output.ToString();
             }
-            failed |= IsError(line);
-            output.AppendLine(line);
+            if (IsError(line))
+            {
+                // Keep draining until the writer has sent the whole batch.
+                exhausted |= OutOfMemory(line);
+                failed = true;
+            }
+            if (!failed) output.AppendLine(line);
         }
+        if (exhausted) throw MemoryFailure();
         throw new EndOfStreamException("Z3 stopped before completing the script.");
     }
 
@@ -296,7 +348,7 @@ sealed class Solver(string path) : IDisposable
         {
             File.WriteAllText(tmp, script);
             if (keep) Console.Error.WriteLine("smt: " + tmp);
-            using var p = Start(new ProcessStartInfo(path, [tmp])
+            using var p = Start(new ProcessStartInfo(path, [tmp, memory])
             {
                 RedirectStandardOutput = true,
                 RedirectStandardError = true
@@ -311,6 +363,7 @@ sealed class Solver(string path) : IDisposable
                 throw;
             }
             finally { running.TryRemove(p, out _); }
+            if (OutOfMemory(output.Result) || OutOfMemory(errors.Result)) throw MemoryFailure();
             // get-value after unsat sets Z3's exit code to 1.
             bool clean = SolverRules.CleanExit(p.ExitCode, !string.IsNullOrWhiteSpace(errors.Result),
                 p.ExitCode == 1 && MissingModel.IsMatch(output.Result.Replace("\r\n", "\n")));
@@ -322,8 +375,11 @@ sealed class Solver(string path) : IDisposable
         }
     }
 
-    public void Dispose()
+    public void Dispose() => ReleaseProcess();
+
+    public void ReleaseProcess()
     {
+        MemoryPressure = false;
         if (process == null) return;
         using var child = process;
         process = null;

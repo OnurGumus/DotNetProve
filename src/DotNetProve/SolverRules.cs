@@ -7,6 +7,19 @@ enum BatchResult { Reject, Accept, Cache }
 [Pure]
 static class SolverRules
 {
+    // Share one eighth of the available memory across the requested jobs.
+    // Even on a small host, leave enough room for Z3 to start.
+    public static int DefaultMemoryMb(long availableBytes, int jobs)
+    {
+        Contract.Requires(availableBytes >= 0 && jobs > 0);
+        Contract.Ensures(Contract.Result<int>() >= 64 && Contract.Result<int>() <= 1024);
+        Contract.Ensures(Contract.Result<int>() ==
+            System.Math.Max(64L, System.Math.Min(1024L, availableBytes / (8L * 1024 * 1024) / jobs)));
+
+        long share = availableBytes / (8L * 1024 * 1024) / jobs;
+        return share < 64 ? 64 : share > 1024 ? 1024 : (int)share;
+    }
+
     public static SolverAnswer ParseAnswer(string text)
     {
         Contract.Requires(text != null);

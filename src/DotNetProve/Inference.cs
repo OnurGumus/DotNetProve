@@ -82,7 +82,8 @@ sealed partial class Proof
             || data.Names.Distinct().Count() != data.Names.Count || Relies.Contains(_self))
             return null;
         try { return Infer(data, returns, proved, includeNullChecks); }
-        catch (Unsupported) { return null; } // Optional queries never change the original verdict.
+        // Optional queries never change the original verdict.
+        catch (Exception e) when (e is Unsupported or SolverFailure) { return null; }
     }
 
     ContractSuggestion? Infer(InferenceData data, List<Return> returns, bool proved, bool includeNullChecks)

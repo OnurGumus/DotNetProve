@@ -144,3 +144,15 @@ let readXmlField (field: string) (text: string) : Result<string, Problem list> =
         Ok text
     else
         Error [ { Field = field; Text = $"{field} is not allowed" } ]
+
+type Version = { Number: int }
+
+// A record forwarded on one path and copied on the other. The text
+// predicate is irrelevant to which record can supply the fields.
+[<Deterministic>]
+let matchedRecord (x: Version option) (text: string) =
+    if variant = 0 || System.String.IsNullOrWhiteSpace text then x
+    else
+        match x with
+        | None -> None
+        | Some r -> Some { Number = r.Number }

@@ -76,7 +76,7 @@ sealed partial class Proof
         }
 
         int offered = 0, notes = 0;
-        using var solver = new Solver(options.Z3);
+        using var solver = new Solver(options);
         var safe = new HashSet<(MethodDefinitionHandle, int)>();
         // Reuse completed caller checks across guards. Never reuse timeouts.
         string? callerFailure = null;

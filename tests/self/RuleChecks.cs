@@ -4,6 +4,15 @@ static class RuleChecks
 {
     public static void Run()
     {
+        const long gb = 1L << 30;
+        if (SolverRules.DefaultMemoryMb(0, 1) != 64 ||
+            SolverRules.DefaultMemoryMb(8 * gb, 4) != 256 ||
+            SolverRules.DefaultMemoryMb(8 * gb, 1) != 1024 ||
+            SolverRules.DefaultMemoryMb(48 * gb, 4) != 1024 ||
+            SolverRules.DefaultMemoryMb(long.MaxValue, 1) != 1024 ||
+            SolverRules.DefaultMemoryMb(gb, int.MaxValue) != 64)
+            throw new Exception("Wrong solver memory limit");
+
         // Enumerate small batches. A single unresolved question, conflict
         // or absent answer must prevent reuse of the entire batch.
         foreach (var expected in Enum.GetValues<SolverAnswer>())
