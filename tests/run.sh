@@ -1088,6 +1088,18 @@ done
 if [ "$mode" != "--self" ]; then
     python3 "$root/tests/mutations.py" "$work/tool/DotNetProve.dll" "$work/self/DotNetProve.dll"
     python3 "$root/tests/finite/check.py" "$work/tool/DotNetProve.dll"
+    dotnet build "$root/tests/quantified-callers" -c Release -o "$work/quantified-callers" -v quiet
+    code=0
+    dotnet "$work/tool/DotNetProve.dll" "$work/quantified-callers/Specs.dll" --widths 32,64 --jobs 1 \
+        > "$work/promises.txt" || code=$?
+    [ "$code" = 1 ] || { cat "$work/promises.txt"; exit 1; }
+    for width in 32 64; do
+        for method in code withoutHidden allPositive needsPromise; do
+            grep -Fq "ok   $method (nint $width): proved" "$work/promises.txt" || { cat "$work/promises.txt"; exit 1; }
+        done
+        grep -Fq "FAIL tooStrong (nint $width): breaks its Ensures" "$work/promises.txt" || { cat "$work/promises.txt"; exit 1; }
+    done
+    echo "ok   optional and required quantified callee promises at both widths"
     dotnet build "$root/tests/result-cases" -c Release -o "$work/result-cases" -v quiet
     dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 > "$work/cases.txt" || {
         cat "$work/cases.txt"

@@ -2140,7 +2140,7 @@ sealed partial class Smt
     public readonly List<string> ArrayIndices = new();
     public readonly List<string> ExtremumIndices = new();
     public string QuantifierHints(bool witnessesOnly = false, HashSet<string>? path = null, HashSet<string>? goals = null, string? predicateIndex = null, bool byRange = false,
-        IEnumerable<string>? accesses = null)
+        IEnumerable<string>? accesses = null, HashSet<string>? omit = null)
     {
         // For a single obligation, try just the witnesses of the predicates
         // being checked. Instantiate the path's predicates at these indices,
@@ -2167,14 +2167,15 @@ sealed partial class Smt
         foreach (var x in witnesses)
         {
             sb.Append($"(declare-const w_{x.Q} (_ BitVec 32))\n");
+            if (omit?.Contains(x.Name) == true) continue;
             sb.Append(x.Exists
                 ? $"(assert (=> {x.Name} (each_{x.Q} w_{x.Q})))\n"
                 : $"(assert (=> (not {x.Name}) (not (each_{x.Q} w_{x.Q}))))\n");
         }
         // To disprove an existential goal, even the index just accessed
         // must fail its predicate. Try that instance in the local query.
-        foreach (var x in Quantifiers.Where(x => path == null || path.Contains(x.Name) ||
-            x.Exists && goals?.Contains(x.Name) == true))
+        foreach (var x in Quantifiers.Where(x => omit?.Contains(x.Name) != true &&
+            (path == null || path.Contains(x.Name) || x.Exists && goals?.Contains(x.Name) == true)))
             foreach (string t in byRange && _rangeAccesses.TryGetValue(x.Hi, out var at) ? points.Union(at) : points)
                 sb.Append(x.Exists
                     ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {t}))))\n"
@@ -10422,6 +10423,8 @@ sealed partial class Proof
         return true;
     }
 
+    // Quantifiers introduced by replaying a postcondition at a call site.
+    readonly HashSet<string> _calleeQuantifiers = new();
     int _quiet;
     // Checks skipped while quiet that might have failed.
     int _quietDoubts;
@@ -11183,9 +11186,15 @@ sealed partial class Proof
                     // A weak summary may admit results the implementation
                     // never returns. Confirm a suspected map failure using
                     // the actual helper after checking its Requires above.
-                    crets = ReplayMapCall(method, pc)
-                        ? Run(callee.Def, cargs, methodArgs, path, mem0, new Pass { Where = pass.Where })
-                        : ContractBlock(path, changed);
+                    if (ReplayMapCall(method, pc))
+                        crets = Run(callee.Def, cargs, methodArgs, path, mem0, new Pass { Where = pass.Where });
+                    else
+                    {
+                        int start = _s.Quantifiers.Count;
+                        crets = ContractBlock(path, changed);
+                        for (int i = start; i < _s.Quantifiers.Count; i++)
+                            _calleeQuantifiers.Add(_s.Quantifiers[i].Name);
+                    }
                 }
                 finally { _quiet--; }
                 if (model)
@@ -14411,7 +14420,19 @@ sealed partial class Proof
             // retry everything else with the usual shared hints and models.
             bool loop = _loopValues.Count > 0 && _nestedDecimalScan == null;
             var pending = all.Where(i => !QueryPlan.KeepLocal(answers[i].Answer)).ToList();
-            if (loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
+            // First leave quantified callee predicates as unconstrained
+            // Booleans. Only unsat transfers from this weaker question.
+            // A witness or an unknown still needs the complete search.
+            if (_calleeQuantifiers.Count != 0 && pending.Count != 0)
+            {
+                var callerHints = _s.QuantifierHints(omit: _calleeQuantifiers);
+                var trial = Ask(defs + callerHints, pending, "(check-sat)", 1, "", out var error);
+                if (error != null) return error;
+                foreach (var (i, result) in trial)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+                pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+            }
+            if (pending.Count > 0 && loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
             {
                 var trial = Ask(_s.AbstractDivisions(defs), pending, Smt.CheckInstances,
                     SolverTimeout.FirstPass(seconds, 2, true), inputs, out var error, dependencies, Instances.Accesses);
