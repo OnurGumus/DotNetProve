@@ -5,7 +5,8 @@ sealed partial class Proof
 {
     // The scalar is the comparison key. DateTimeOffset also carries a local offset.
     // In particular DateTimeOffset.Ticks is *not* the represented value.
-    static bool TimeType(string? type) => type is "System.DateTimeOffset" or "System.DateTime" or "System.TimeSpan";
+    const string DateOnlyType = "System.DateOnly";
+    static bool TimeType(string? type) => type is DateOnlyType or "System.DateTimeOffset" or "System.DateTime" or "System.TimeSpan";
 
     bool FrameworkTime(string? type) => type != null && TimeType(type) && !UsesZeroCore() &&
         !world.AmbiguousStorage.Contains(type) &&
@@ -31,6 +32,8 @@ sealed partial class Proof
 
     void AssumeTicks(string bits, string? type)
     {
+        if (type == DateOnlyType && FrameworkTime(type))
+            _s.Defs.Append($"(assert (bvule {bits} (_ bv{DateOnly.MaxValue.DayNumber} 32)))\n");
         if (type is "System.DateTime" or "System.DateTimeOffset" && FrameworkTime(type))
             _s.Defs.Append($"(assert (bvule {bits} (_ bv{DateTime.MaxValue.Ticks} 64)))\n");
     }
@@ -69,9 +72,10 @@ sealed partial class Proof
         Val a = stack[^2], b = stack[^1];
         stack.RemoveRange(stack.Count - 2, 2);
         // None sorts before every Some, including Some TimeSpan.MinValue.
+        var zero = option ? Smt.Const(0, SlotOf(FunctionalTypes(type)[0]).Bits) : ZeroIndex;
         var cmp = option
             ? _s.Ite(Smt.NullOf(a), _s.Ite(Smt.NullOf(b), ZeroIndex, Smt.Const(uint.MaxValue, 32)),
-                _s.Ite(Smt.NullOf(b), OneIndex, CompareTicks(a.Some ?? Smt.Const(0, 64), b.Some ?? Smt.Const(0, 64))))
+                _s.Ite(Smt.NullOf(b), OneIndex, CompareTicks(a.Some ?? zero, b.Some ?? zero)))
             : CompareTicks(a, b);
         if (order) stack.Add(cmp);
         else
@@ -114,7 +118,7 @@ sealed partial class Proof
 
     bool TimeCall(Callee call, State st, Frame frame, int pc)
     {
-        if (!call.Key.StartsWith("System.DateTime", StringComparison.Ordinal) &&
+        if (!call.Key.StartsWith("System.Date", StringComparison.Ordinal) &&
             !call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal)) return false;
         string key = Short(call.Key);
         int at = key.IndexOf("::", StringComparison.Ordinal);
@@ -148,7 +152,7 @@ sealed partial class Proof
             {
                 // C# also constructs straight into a local.
                 var made = Pop().Ref ?? throw new Unsupported("unknown time receiver");
-                Store(st, made, TimeResult(call.Key, args, st, frame, pc), 8, frame, pc, SlotOf(type));
+                Store(st, made, TimeResult(call.Key, args, st, frame, pc), SlotOf(type).Bits / 8, frame, pc, SlotOf(type));
             }
             else
                 stack.Add(TimeResult(call.Key, call.HasThis ? [Receiver(), .. args] : args, st, frame, pc));
@@ -188,6 +192,9 @@ sealed partial class Proof
         "System.TimeSpan::get_Seconds()", "System.TimeSpan::get_Milliseconds()",
         "System.TimeSpan::get_TotalDays()", "System.TimeSpan::get_TotalHours()", "System.TimeSpan::get_TotalMinutes()",
         "System.TimeSpan::get_TotalSeconds()", "System.TimeSpan::get_TotalMilliseconds()",
+        "System.DateTime::get_Year()", "System.DateTime::get_Month()", "System.DateTime::get_Day()",
+        "System.DateOnly::.ctor(Int32,Int32,Int32)", "System.DateOnly::get_DayNumber()",
+        "System.DateOnly::get_Year()", "System.DateOnly::get_Month()", "System.DateOnly::get_Day()",
         "System.DateTime::.ctor(Int64)", "System.DateTime::.ctor(Int32,Int32,Int32)",
         "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32)",
         "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.DateTimeKind)",
@@ -216,7 +223,7 @@ sealed partial class Proof
         ModelledTime(call) && (code == ILOpCode.Newobj || MethodName(call.Key) != ".ctor");
 
     bool ModelledTime(Callee call) =>
-        (call.Key.StartsWith("System.DateTime", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
+        (call.Key.StartsWith("System.Date", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
         && TimeKey(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);
 
     static long CalendarDate(Val[] args)
@@ -293,6 +300,12 @@ sealed partial class Proof
             }
             case ".ctor":
             {
+                if (args.Length == 3 && (type == DateOnlyType || args.Any(v => v.K == null)))
+                {
+                    var (day, valid) = GregorianDay(args[0], args[1], args[2]);
+                    Check(valid, "makes a date out of range", OutOfRange);
+                    return type == DateOnlyType ? day : Binary("bvmul", _s.Resize(day, 64, false), PerDay);
+                }
                 if (!args.All(a => a.K is not null)) throw new Unsupported("a DateTime made from a calendar date that isn't constant");
                 // Without a Kind of its own, an invalid one still throws.
                 try { return Long(CalendarDate(args)); }
@@ -303,6 +316,17 @@ sealed partial class Proof
                 return args[0] with { OffsetTicks = null };
             case "get_Offset":
                 return OffsetOf(args[0]);
+            case "get_DayNumber": return args[0];
+            case "get_Year" or "get_Month" or "get_Day" when type != OffsetType:
+            {
+                var part = CalendarPart(type == DateOnlyType ? args[0] :
+                    _s.Resize(Binary("bvudiv", args[0], PerDay), 32, false), op);
+                // Expose the calendar component's range without requiring a
+                // solver to expand every division in a bounds-only proof.
+                var max = Smt.Const(op == "get_Year" ? 9999u : op == "get_Month" ? 12u : 31u, 32);
+                st.Path = _s.And(st.Path, _s.And(_s.Compare("bvuge", part, OneIndex), _s.Compare("bvule", part, max)));
+                return part;
+            }
             case "get_Ticks" or "get_Year":
                 Val local = _s.Binary("bvadd", args[0], OffsetOf(args[0]));
                 return op == "get_Year" ? CalendarYear(local) : local;

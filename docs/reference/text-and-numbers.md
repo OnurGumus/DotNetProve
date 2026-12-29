@@ -19,7 +19,7 @@ A string is a value that never changes. These work:
 | Reading | `Length`, the indexer, F#'s `String.length`, `string.IsNullOrEmpty` |
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
-| Searching | `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
+| Searching | `IndexOfAny(char[])`, `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
 | Unicode | `Char.GetUnicodeCategory`, `Rune.GetUnicodeCategory`, `XmlConvert.IsXmlChar`, `XmlConvert.IsXmlSurrogatePair` and F# predicates over `string.EnumerateRunes()` |
 | Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
@@ -150,8 +150,11 @@ With a limit of 128, `intHole` proves that an error means there are at least
 - Both searches compare UTF-16 code units and return −1 on a miss.
   On nonempty strings an invalid start throws `ArgumentOutOfRangeException`.
   For `IndexOf` on an empty string only zero is valid.
-- A search inside a quantified predicate is skipped. A quantified predicate is the
-  condition you pass to `Contract.ForAll` or `Contract.Exists`.
+- `IndexOfAny(char[])` returns the first position matching any character
+  in the array, or −1. A null array throws `ArgumentNullException`.
+- Inside one level of `Contract.ForAll` or `Contract.Exists`, use
+  `IndexOf(char)` and `LastIndexOf(char)` without a start index. For
+  example, `text.IndexOf(text[i]) <= i` holds at each valid index.
 
 ### Prefixes, suffixes and contained text
 

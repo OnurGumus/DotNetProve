@@ -53,7 +53,8 @@ sealed partial class Proof
         // annotation on the reference, including when saved in a local.
         bool required = m.IsFSharp && OpenName(type) == QueueType && m.FieldNullness(h, 1) != 2
             && NeverNullInFSharp(m, FunctionalTypes(type)[0]);
-        return new Slot(0, 32, false, 'o') { Type = type, Nullness = nullness, Opaque = true, NonNullElements = required };
+        return new Slot(0, 32, false, 'o') { Type = type, Nullness = nullness, Opaque = true, NonNullElements = required,
+            DefaultComparer = OpenName(type) == SortedDictionary && DefaultSortedField(m, h, owner) };
     }
 
     bool SettableElsewhere(string field) =>
@@ -113,7 +114,7 @@ sealed partial class Proof
         if (!Collection(type) || ClosureModelled(FieldOwner(FieldName(f.Method.M, next.ReadInt32())))) return false;
         next.Offset -= 4;
         if (!Field(f.Method.M, next.ReadInt32()).Slot.Opaque) return false;
-        RequireFrameworkMember(callee);
+        if (!CollectionMember(callee)) RequireFrameworkMember(callee);
         var layout = LayoutOf(type);
         _regions.Add(new("new " + TypeShort(type), Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true, Fields: layout, Exact: true));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());
@@ -155,6 +156,76 @@ sealed partial class Proof
             var at = new RefV(region, Smt.Const(0, 64));
             Store(st, at, _s.Ite(isIt, any, LoadMem(st.Mem, at, 4)), 4, f, pc);
         }
+    }
+
+    const string SortedDictionary = "System.Collections.Generic.SortedDictionary`2";
+    const string LinkedList = "System.Collections.Generic.LinkedList`1";
+
+    // A custom comparer can run arbitrary code. Accept only readonly fields
+    // assigned directly from the framework's default constructor.
+    bool DefaultSortedField(Module m, FieldDefinitionHandle field, string owner)
+    {
+        var fd = m.R.GetFieldDefinition(field);
+        string name = owner + "::" + m.R.GetString(fd.Name);
+        if (!fd.Attributes.HasFlag(FieldAttributes.InitOnly) || SettableElsewhere(name)) return false;
+        bool seen = false;
+        foreach (var h in m.R.GetTypeDefinition(fd.GetDeclaringType()).GetMethods())
+        {
+            var md = m.R.GetMethodDefinition(h);
+            if (!m.R.StringComparer.Equals(md.Name, ".ctor")) continue;
+            if (md.RelativeVirtualAddress == 0) return false;
+            var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
+            if (body.ExceptionRegions.Length != 0) return false;
+            var code = Instructions(new Frame { Method = world.Resolve(m, h).RequireDefinition(), Il = body.GetILReader() }, annotated: false);
+            if (code == null) return false;
+            for (int i = 0; i < code.Count; i++)
+            {
+                var ins = code[i];
+                if (ins.Code != ILOpCode.Stfld || FieldName(m, ins.Operand) != name) continue;
+                if (i == 0 || code[i - 1].Code != ILOpCode.Newobj || code.Any(x => x.Target == ins.Pc)) return false;
+                var create = world.Resolve(m, MetadataTokens.EntityHandle(code[i - 1].Operand));
+                if (create.Key != SortedDictionary + "::.ctor()Void" || !CollectionMember(create)) return false;
+                seen = true;
+            }
+        }
+        return seen;
+    }
+
+    static bool CollectionMember(Callee call) => call.ReferencedAssembly == "System.Collections" &&
+        (call.Def == null || World.SatisfiesReference(call.Def.M.R.GetAssemblyDefinition().GetAssemblyName(),
+            typeof(LinkedList<>).Assembly.GetName()));
+
+    bool CollectionWrite(Callee call, State st, Frame f, int pc, Func<Val, string, bool> notNull, BlobReader next)
+    {
+        if (!call.HasThis || !CollectionMember(call) || UsesZeroCore()) return false;
+        bool linked = call.Key is LinkedList + "::AddLast(!0)System.Collections.Generic.LinkedListNode`1<!0>"
+            or LinkedList + "::AddFirst(!0)System.Collections.Generic.LinkedListNode`1<!0>";
+        if (!linked && call.Key is not (SortedDictionary + "::set_Item(!0,!1)Void" or SortedDictionary + "::Add(!0,!1)Void"))
+            return false;
+        if (linked && (next.RemainingBytes == 0 || next.ReadByte() != (byte)ILOpCode.Pop))
+            throw new Unsupported("observing a linked list node");
+        if (call.TypeArgs.Any(t => t != "String" && !PrimitiveRules.Integral(t)) ||
+            _frames.Count != 0 || f.NoAlloc || _indices.Count != 0 || _mapping != 0 || _machine != null ||
+            _constructing != 0 || _concurrent != null || _rules != null || _quiet != 0)
+            throw new Unsupported("an opaque collection write in this context or with mutable items");
+        int count = call.Sig.ParameterTypes.Length;
+        var receiver = st.Stack[^(count + 1)];
+        st.Stack.RemoveRange(st.Stack.Count - count - 1, count + 1);
+        if (!notNull(receiver, "calls " + Short(call.Key)))
+        {
+            st.Path = Cond.False;
+            return true;
+        }
+        if (!linked && receiver.Obj?.DefaultComparer != true)
+            throw new Unsupported("a sorted dictionary with an unknown comparer");
+        if (receiver.Obj?.Type is not { } type || !_opaqueTypes.Contains(type))
+            throw new Unsupported("an unknown collection receiver");
+        // Opaque collections expose no entries or count, even through
+        // aliases. The object id stays unchanged across the write.
+        RuntimeContract(f, st, pc, "collection", "normal return of " + Short(call.Key) + " with changes confined to the collection",
+            "The call returns normally and changes only the collection.");
+        if (linked) st.Stack.Add(Smt.Mixed); // immediately discarded
+        return true;
     }
 
     // Calls on an opaque collection in an async call-site check. Its contents

@@ -1983,7 +1983,7 @@ sealed record RefV(int Mem, Val Offset);
 // Type: the declared type it was read as (a class derived from it, or one
 // that implements it, at run time).
 sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bool NonNullElements = false,
-    bool IdentityOnly = false);
+    bool IdentityOnly = false, bool DefaultComparer = false);
 
 // The address of an argument or local that holds a span.
 sealed record HeldV(bool IsArg, int Index);
@@ -2027,6 +2027,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     public CaseStorage? Cases { get; init; }
     public bool NonNullElements { get; init; }
     // A field of a class no model describes (OpaqueFields.cs).
+    public bool DefaultComparer { get; init; }
     public bool Opaque { get; init; }
 }
 
@@ -4662,6 +4663,18 @@ sealed partial class Proof
                 stack.Add(_s.FromCond(_s.And(fits, SameElements(st, x with { Length = _s.Ite(fits, y.Length, x.Length) }, y, f.Method, pc))));
                 return true;
             }
+            case "IndexOfAny" or "IndexOfAnyExcept" or "LastIndexOf" or "LastIndexOfAny" or "LastIndexOfAnyExcept"
+                when integral && PrimitiveRules.Integral(Primitive(methodArgs[0])) && !UsesZeroCore() &&
+                    pts.Length is >= 2 and <= 4 && IsSpan(pts[0]) &&
+                    (pts.Skip(1).All(t => t == "!!0") || pts.Length == 2 && IsSpan(pts[1]) && name != "LastIndexOf"):
+            {
+                var a = PopN(pts.Length);
+                var source = a[0].Span ?? throw new Unsupported(name + " source");
+                var set = IsSpan(pts[1]) ? a[1].Span ?? throw new Unsupported(name + " set") : null;
+                stack.Add(SearchIndex(source, set, a[1..], name.StartsWith("Last", StringComparison.Ordinal),
+                    name.EndsWith("Except", StringComparison.Ordinal), st, f, pc));
+                return true;
+            }
             case "IndexOf" or "Contains" when pts.Length == 2 && IsSpan(pts[0]) && !IsSpan(pts[1]) && integral:
             {
                 var a = PopN(2);
@@ -5066,7 +5079,7 @@ sealed partial class Proof
         if (FrameworkTime(type))
         {
             var raw = LoadMem(ImmutableDictionary<int, string>.Empty.SetItem(region, fn),
-                new(region, Smt.Const((ulong)at, 64)), 8);
+                new(region, Smt.Const((ulong)at, 64)), SlotOf(type).Bits / 8);
             AssumeTicks(raw.Smt, type);
             return;
         }
@@ -5111,7 +5124,7 @@ sealed partial class Proof
     {
         if (FrameworkTime(type))
         {
-            AssumeTicks($"((_ extract {at * 8 + 63} {at * 8}) {bits})", type);
+            AssumeTicks($"((_ extract {at * 8 + SlotOf(type).Bits - 1} {at * 8}) {bits})", type);
             return;
         }
         if (FrameworkRune(type))
@@ -9031,6 +9044,7 @@ sealed partial class Proof
                 // A prefix frequency is a single function of the boundary
                 // and key for a fixed array snapshot. Lift both arguments.
                 if (line.StartsWith("(declare-fun occurrences_", StringComparison.Ordinal)
+                    || line.StartsWith("(declare-fun char_at_", StringComparison.Ordinal)
                     || line.StartsWith("(declare-fun nan", StringComparison.Ordinal)
                     || line.StartsWith("(declare-fun map_delta", StringComparison.Ordinal))
                     continue;
@@ -9067,6 +9081,8 @@ sealed partial class Proof
             if (_s.BoundWideProducts) _s.LiftProduct(rest, _s.Defs.Length + sb.Length);
             sb.Append(rest).Append('\n');
             deps[name] = parms.Length > 0;
+            if (name.StartsWith("search_fact_", StringComparison.Ordinal))
+                sb.Append($"(assert (forall (({q} (_ BitVec 32))) ({name}_{q} {q})))\n");
             // At a witness w for a predicate reading a[i-1] and a[i], the
             // frame and value bounds also matter at w-1. Instantiate them
             // at the actual index expressions, using the functions above.
@@ -10015,7 +10031,8 @@ sealed partial class Proof
             return new(0, 0, false, 'G') { Type = type };
         if (type.EndsWith('&'))
             return new(0, 0, false, 'r');
-        if (FrameworkTime(type)) return new Slot(64, 64, true) { Type = type };
+        if (FrameworkTime(type)) return type == DateOnlyType ? new Slot(32, 32, true) { Type = type }
+            : new Slot(64, 64, true) { Type = type };
         if (type == TokenType) return new Slot(0, 0, false, 'k') { Type = type };
         if (type.StartsWith(CellType + "<", StringComparison.Ordinal))
             return new Slot(0, 0, false, 'C') { Type = type };
@@ -11821,7 +11838,7 @@ sealed partial class Proof
                 if (InvariantNumber(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.TrustedInstance &&
                     !NotNull(stack[^callee.Sig.ParameterTypes.Length], "calls " + Short(callee.Key))) return;
-                if (OpaqueCollectionCall(callee, st, f, pc, NotNull))
+                if (CollectionWrite(callee, st, f, pc, NotNull, r) || OpaqueCollectionCall(callee, st, f, pc, NotNull))
                 {
                     if (st.Path.K == false) return;
                     Next(); return;
@@ -11869,6 +11886,14 @@ sealed partial class Proof
                 {
                     if (st.Path.K != false) Next();
                     return;
+                }
+                if (callee.Key == "System.Runtime.CompilerServices.RuntimeHelpers::IsBitwiseEquatable()Boolean`1" && !UsesZeroCore())
+                {
+                    RequireFrameworkMember(callee);
+                    if (methodArgs is not [var bitType] || !PrimitiveRules.Integral(Primitive(bitType)))
+                        throw new Unsupported("IsBitwiseEquatable for this element type");
+                    Push(OneIndex);
+                    Next(); return;
                 }
                 if (IntegerMember(callee, st, f, pc) || ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
                 {
@@ -11963,6 +11988,18 @@ sealed partial class Proof
                     throw new Unsupported("a call to " + key + ", not in the assemblies given");
                 if (typeArgs.Length > 0)
                     throw new Unsupported("a member of a generic type: " + Short(key));
+                // Some JIT intrinsics have a throwing stub in place of a body.
+                var def = callee.Def;
+                if (world.Types.GetValueOrDefault("System.Object")?.M == def.M && !UsesZeroCore() &&
+                    def.M.Has(def.M.R.GetMethodDefinition(def.H).GetCustomAttributes(),
+                        "System.Runtime.CompilerServices.IntrinsicAttribute", exact: true) &&
+                    def.M.R.GetMethodDefinition(def.H).RelativeVirtualAddress is > 0 and var rva)
+                {
+                    var body = def.M.Pe.GetMethodBody(rva);
+                    var il = Instructions(new Frame { Method = def, Il = body.GetILReader() }, annotated: false, scanOnly: true);
+                    if (il != null && il.Any(i => i.Code == ILOpCode.Throw) && il.All(i => i.Code != ILOpCode.Ret))
+                        throw new Unsupported("a throwing intrinsic stub " + key);
+                }
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
                 else if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def))
                 {
@@ -12429,6 +12466,8 @@ sealed partial class Proof
                             AssumesInitialized.Add(l.Type);
                         if (slot.NonNullElements && held.Obj is { } obj)
                             held = held with { Obj = obj with { NonNullElements = true } };
+                        if (slot.DefaultComparer && held.Obj is { } dictionary)
+                            held = held with { Obj = dictionary with { DefaultComparer = true } };
                         Push(held);
                     }
                     else
@@ -12804,6 +12843,11 @@ sealed partial class Proof
         if (slot.Number == NumberKind.Decimal) return UnpackDecimal(bits);
         if (slot.Type is "System.DateTime" or "System.DateTimeOffset" && FrameworkTime(slot.Type))
             bits = DecodeDateTicks(bits);
+        if (slot.Type == DateOnlyType && FrameworkTime(slot.Type))
+        {
+            var last = Smt.Const((ulong)DateOnly.MaxValue.DayNumber, 32);
+            bits = _s.Ite(_s.Compare("bvule", bits, last), bits, last);
+        }
         return _s.Resize(bits, slot.StackWidth, slot.Signed) with { Number = slot.Number };
     }
 
@@ -13358,6 +13402,18 @@ sealed partial class Proof
                 stack.Add(Concat(parts, st, f, pc));
                 return true;
             }
+            case "System.String::IndexOfAny(Char[])Int32" when !UsesZeroCore():
+            {
+                RequireFrameworkMember(callee);
+                var set = Pop();
+                var s = Pop();
+                if (!Live(s, "calls IndexOfAny", ref dies)) return true;
+                StringThrows(st, _s.Not(Smt.NullOf(set)), "null character set", f, pc, "System.ArgumentNullException");
+                if (st.Path.K == false) return true;
+                stack.Add(SearchIndex(Text(s, "IndexOfAny"), set.Span ?? throw new Unsupported("IndexOfAny set"),
+                    [], false, false, st, f, pc));
+                return true;
+            }
             case "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32":
             case "System.String::LastIndexOf(Char)Int32" or "System.String::LastIndexOf(Char,Int32)Int32":
             {
@@ -13365,7 +13421,7 @@ sealed partial class Proof
                 bool backward = key.StartsWith("System.String::LastIndexOf", StringComparison.Ordinal);
                 string name = backward ? "LastIndexOf" : "IndexOf";
                 // One fresh result cannot stand for every bound index.
-                if (_indices.Count != 0)
+                if (_indices.Count > 1 || _indices.Count == 1 && key.Contains(","))
                     throw new Unsupported($"String.{name} inside a quantified predicate");
                 Val? start = key.Contains(",") ? Pop() : null;
                 Val needle = _s.Resize(Pop(), 16, false);
@@ -13449,6 +13505,7 @@ sealed partial class Proof
     // the string's only there (a Substring's may be -1 on a path where it
     // threw).
     int _sameTexts, _textDiffs;
+    readonly Dictionary<(SpanV, SpanV), Cond> _sliceComparisons = [];
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
     {
@@ -13494,7 +13551,11 @@ sealed partial class Proof
         else
         {
             RequireExactWitness("string comparison");
-            same = _s.FreshBool("same_text" + _sameTexts++);
+            // Immutable slices may be compared both inside a quantifier
+            // and outside it. Give the same pair one equality decision.
+            if (!_sliceComparisons.TryGetValue((x, y), out var known) && !_sliceComparisons.TryGetValue((y, x), out known))
+                _sliceComparisons[(x, y)] = known = _s.FreshBool("same_text" + _sameTexts++);
+            same = known;
         }
         _s.Defs.Append($"(assert (=> (and {when.Smt} {same.Smt}) {sameLen.Smt}))\n");
         Val w = _s.Fresh("text_diff" + _textDiffs++, 32);

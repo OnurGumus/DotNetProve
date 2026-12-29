@@ -96,6 +96,8 @@ ok   skewIsNotZero (nint 32): fails, as it must: returns false at Times::skewIsN
 ok   skewIsNotZero (nint 64): fails, as it must: returns false at Times::skewIsNotZero
 ok   atEpoch (nint 32): proved
 ok   atEpoch (nint 64): proved
+ok   optionalDay (nint 32): proved
+ok   optionalDay (nint 64): proved
 ok   everyIndexIsSmaller (nint 32): proved
 ok   everyIndexIsSmaller (nint 64): proved
 ok   hasEnd (nint 32): proved

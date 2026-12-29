@@ -18,3 +18,6 @@ let skewIsNotZero () = skew = TimeSpan.Zero
 [<Prove>]
 let atEpoch (a: DateTimeOffset) =
     a < epoch || a.UtcTicks >= 630822816000000000L
+
+[<Prove>]
+let optionalDay (d: DateOnly option) = d >= None && (d = None || d > None)

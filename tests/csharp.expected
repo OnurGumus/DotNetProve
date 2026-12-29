@@ -1923,13 +1923,13 @@ ok   SearchNull (nint 64): fails, as it must: calls IndexOf of null at StringSea
 ok   SearchBadInvariant (nint 64): fails, as it must: indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when text = "" (0 chars)
        indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 536870910 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870910 chars)
        indexes a string out of range at StringSearchSpecs::SearchBadInvariant IL_0013 when loop IL_003c local 0 = 535822335 (under invariant), text = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (535822336 chars)
-ok   QuantifiedSearch (nint 64): skipped, as it must: String.IndexOf inside a quantified predicate
+ok   QuantifiedSearch (nint 64): proved
 ok   LastInPrefix (nint 64): proved
 ok   LastSearchEdges (nint 64): proved
 ok   LastIsFirst (nint 64): fails, as it must: returns false at StringSearchSpecs::LastIsFirst
 ok   LastBeforeStart (nint 64): fails, as it must: starts LastIndexOf out of range at StringSearchSpecs::LastBeforeStart IL_0008
 ok   LastAfterEnd (nint 64): fails, as it must: starts LastIndexOf out of range at StringSearchSpecs::LastAfterEnd IL_0008
-ok   QuantifiedLast (nint 64): skipped, as it must: String.LastIndexOf inside a quantified predicate
+ok   QuantifiedLast (nint 64): proved
 ok   AlternatingCharacters (nint 64): proved
 ok   WrongCharacterSource (nint 64): fails, as it must: returns false at CharacterArrayStrings::WrongCharacterSource
 ok   CopiesCharacters (nint 64): proved

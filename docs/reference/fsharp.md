@@ -752,7 +752,8 @@ both fall on the first day, so a later time need not mean a later day.
 | Type | Supported |
 | --- | --- |
 | `TimeSpan` | `+`, `-`, negation, `Duration`, `FromDays` to `FromMilliseconds` with one number, `FromTicks`, `Days` to `Milliseconds`, `TotalDays` to `TotalMilliseconds`, and `new TimeSpan` from ticks or from hours, minutes and seconds |
-| `DateTime` | `+` and `-`, `AddDays` to `AddMilliseconds`, `AddTicks`, `Date`, `TimeOfDay`, `DayOfWeek`, `Hour` to `Millisecond`, and `new DateTime` from ticks or from a constant calendar date |
+| `DateTime` | `+` and `-`, `AddDays` to `AddMilliseconds`, `AddTicks`, `Date`, `TimeOfDay`, `DayOfWeek`, `Hour` to `Millisecond`, and `Year`, `Month`, `Day` and `new DateTime` from ticks or year, month and day |
+| `DateOnly` | Construction from year, month and day, comparisons, `DayNumber`, `Year`, `Month` and `Day` |
 | `DateTimeOffset` | The difference between two values, addition and subtraction of a `TimeSpan`, `AddTicks`, `AddDays` through `AddMilliseconds`, `UtcDateTime`, `Ticks`, `Offset` and `Year` |
 
 Calculations that .NET rejects fail a proof, in the same way as an index out of
@@ -814,7 +815,7 @@ the input text.
 - Only [determinism checks](../topics/side-effects.md#clock-readings-and-generated-values)
   model clock reads such as `DateTime.UtcNow`. For other checks, pass the
   current time as an argument to cover every possible time.
-- `DateTime.Year`, `Month`, `Day`, `AddMonths`, `AddYears`, other parsing
+- `DateTime.AddMonths`, `AddYears`, other parsing
   calls and date formatting are skipped.
 - The prover rejects raw reinterpretation such as `Unsafe.As<DateTime, long>`.
   The logical tick value describes comparisons and cannot represent the physical
