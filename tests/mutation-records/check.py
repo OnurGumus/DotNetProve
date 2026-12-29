@@ -56,3 +56,15 @@ with tempfile.TemporaryDirectory() as work:
             for row in rows:
                 assert row['status'] == 'inconclusive', row
                 assert row['message'].startswith('original failed: ' + reason), row
+
+    # Both messages have the same length. Only their characters can differ.
+    for name, status in [('computedStable', 'proved'), ('computedChanging', 'refuted')]:
+        result = subprocess.run(['dotnet', sys.argv[1], assembly, '--only', name,
+                                 '--widths', '32,64', '--report', 'json'],
+                                text=True, stdout=subprocess.PIPE, timeout=120, check=True)
+        checks = json.loads(result.stdout)['checks']
+        assert sorted(r['width'] for r in checks) == [32, 64], checks
+        for row in checks:
+            assert row['method'] == name and row['status'] == status, row
+            if status == 'refuted':
+                assert row['expectedFailure'] and 'Grades::variant' in row['message'], row

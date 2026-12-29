@@ -48,3 +48,17 @@ let broken (name: string) (count: int) : Result<int, string> =
 
 [<Prove>]
 let wrongSpec (count: int) = Result.isOk (broken "start" count)
+
+[<Deterministic>]
+let computedStable (name: string) : Result<int, Problem> =
+    Contract.Requires(name.Length <= 100)
+    Error { Message = $"{name} is low" }
+
+let mutable variant = 0
+let setVariant value = variant <- value
+
+[<Deterministic; ProveFails "different results for the same arguments">]
+let computedChanging (name: string) : Result<int, Problem> =
+    Contract.Requires(name.Length <= 100)
+    if variant = 0 then Error { Message = $"{name} is low" }
+    else Error { Message = $"{name} is big" }
