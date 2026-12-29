@@ -82,4 +82,10 @@ ok   CannotBranchOnRanks (nint 32): skipped, as it must: unsupported link operat
 ok   CannotBranchOnRanks (nint 64): skipped, as it must: unsupported link operation in TreeRewrites::InspectKey at IL_0004
 ok   UnfinishedSplit (nint 32): skipped, as it must: too many tree rewrite cases
 ok   UnfinishedSplit (nint 64): skipped, as it must: too many tree rewrite cases
+ok   FirstWideMinimum (nint 32): proved
+ok   FirstWideMinimum (nint 64): proved
+ok   LastTieIsWrong (nint 32): fails, as it must: preorder [0,_,0,_,_]: wrong level index, expected 1, returned 2 at WideLevels::LastMinimum IL_008a
+ok   LastTieIsWrong (nint 64): fails, as it must: preorder [0,_,0,_,_]: wrong level index, expected 1, returned 2 at WideLevels::LastMinimum IL_008a
+ok   WideAccumulatorStillNeedsBoundedReference (nint 32): skipped, as it must: tree level total can exceed Int32
+ok   WideAccumulatorStillNeedsBoundedReference (nint 64): skipped, as it must: tree level total can exceed Int32
 exit 0
