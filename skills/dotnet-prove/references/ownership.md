@@ -29,6 +29,8 @@ For several callers, choose the narrowest reviewed scope.
 
 In F# use `[<assembly: TrustBorrowedGetters(typeof<IConfiguration>)>]` followed
 by `do ()`. For multiple projects, see [shared JSON policies](checks.md#approve-external-contracts).
+With `Contracts.All`, the checker skips the receiver bodies at the call.
+Prefer the narrower receiver rules when writes in loaded bodies should fail.
 Inspect each new implementation for writes. A getter rule says nothing about
 which keys exist or whether two calls return the same value.
 

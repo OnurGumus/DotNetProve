@@ -7,7 +7,9 @@ using System.Text.Json.Serialization;
 enum TrustFact
 {
     BorrowedReceiver = 1, AssumeContract = 2, Pure = 4, Deterministic = 8,
-    NoThrow = 16, NoAlloc = 32, OpaqueDeterministic = Pure | Deterministic | NoThrow
+    NoThrow = 16, NoAlloc = 32, OpaqueDeterministic = Pure | Deterministic | NoThrow,
+    /// <summary>Trust effects and declared contracts at calls. Undeclared results remain unknown.</summary>
+    All = 64
 }
 
 // A policy belongs to the assembly being proved. Never import approvals from
@@ -17,10 +19,16 @@ sealed class TrustPolicy
     readonly Dictionary<MethodRef, TrustFact> _facts = [];
     readonly Dictionary<string, TrustFact> _closedFacts = [];
     public void AddClosed(string key, TrustFact facts) => _closedFacts[key] = _closedFacts.GetValueOrDefault(key) | facts;
+    // All is a separate call boundary, not a combination of flags. In
+    // particular it does not imply equal results for equal inputs.
+    static bool Covers(TrustFact granted, TrustFact required) =>
+        (granted & TrustFact.All) != 0 || (granted & required) == required;
     public bool AcceptsClosed(string key, MethodRef definition, TrustFact facts) =>
-        ((_closedFacts.GetValueOrDefault(key) | _facts.GetValueOrDefault(definition)) & facts) == facts;
+        Covers(_closedFacts.GetValueOrDefault(key) | _facts.GetValueOrDefault(definition), facts);
     public IEnumerable<MethodRef> Receivers => _facts.Where(p => p.Value.HasFlag(TrustFact.BorrowedReceiver)).Select(p => p.Key);
-    public bool Accepts(MethodRef target, TrustFact facts) => (_facts.GetValueOrDefault(target) & facts) == facts;
+    public bool Accepts(MethodRef target, TrustFact facts) => Covers(_facts.GetValueOrDefault(target), facts);
+    public bool SuppliesOpaque(MethodRef target) =>
+        (_facts.GetValueOrDefault(target) & TrustFact.OpaqueDeterministic) == TrustFact.OpaqueDeterministic;
     public void Add(MethodRef target, TrustFact facts) => _facts[target] = _facts.GetValueOrDefault(target) | facts;
 
     public static string? Find(string directory, string? root = null)
@@ -53,6 +61,11 @@ sealed class TrustPolicy
             TrustFact facts = 0;
             foreach (string name in rule.Contracts)
             {
+                if (name == "*")
+                {
+                    facts |= TrustFact.All;
+                    continue;
+                }
                 if (name == null || !Enum.IsDefined(typeof(TrustFact), name))
                     throw new JsonException("unknown trust contract " + name);
                 facts |= Enum.Parse<TrustFact>(name);
@@ -112,6 +125,15 @@ sealed partial class Proof
         return true;
     }
 
+    // NoOverflow has no standalone policy flag. Only an explicit All
+    // boundary can supply it for a witnessed or opaque call.
+    bool AcceptedOverflow(string target, Frame frame, State state, int pc)
+    {
+        if (!world.AcceptsTarget(target, TrustFact.All)) return false;
+        RuntimeContract(frame, state, pc, "trustedEffect", "NoOverflow for " + target, target, accepted: true);
+        return true;
+    }
+
     public void BindTrust(string? file)
     {
         var m = world.Specs;
@@ -145,7 +167,7 @@ sealed partial class Proof
                 facts = (TrustFact)blob.ReadInt32();
             else if (marker == "TrustAttribute" || parameters is not ["System.Type"])
                 throw new Unsupported("invalid signature for " + marker);
-            const TrustFact known = TrustFact.BorrowedReceiver | TrustFact.AssumeContract | TrustFact.OpaqueDeterministic | TrustFact.NoAlloc;
+            const TrustFact known = TrustFact.BorrowedReceiver | TrustFact.AssumeContract | TrustFact.OpaqueDeterministic | TrustFact.NoAlloc | TrustFact.All;
             if (blob.ReadUInt16() != 0 || blob.RemainingBytes != 0 || facts == 0 || (facts & ~known) != 0)
                 throw new Unsupported("invalid trust rule in " + marker);
             string type = owner.FullName.Replace('+', '/');
@@ -187,6 +209,7 @@ sealed partial class Proof
             var call = world.Resolve(m, h);
             if (selector is not ("*" or "getters") && call.Key != type + "::" + selector) continue;
             var allowed = facts;
+            if (facts.HasFlag(TrustFact.All)) allowed |= TrustFact.BorrowedReceiver;
             if (allowed.HasFlag(TrustFact.BorrowedReceiver))
             {
                 try { CheckReceiverSignature(call); }

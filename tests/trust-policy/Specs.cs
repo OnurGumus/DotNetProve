@@ -8,6 +8,7 @@ using Microsoft.Extensions.Configuration;
 [assembly: TrustBorrowedGetters(typeof(ISettings))]
 [assembly: TrustBorrowedReceiver(typeof(IReader))]
 [assembly: TrustBorrowedGetters(typeof(Cache))]
+[assembly: Trust(typeof(Remote), Contracts.All)]
 [assembly: Trust(typeof(Math), Contracts.Pure | Contracts.Deterministic)]
 [assembly: Trust(typeof(External), Contracts.OpaqueDeterministic)]
 
@@ -26,6 +27,11 @@ public class Cache
 {
     int reads;
     public virtual int Size => ++reads;
+}
+
+static class Platform
+{
+    [DllImport("fixture")] public static extern int Read(int n);
 }
 
 static class External
@@ -94,6 +100,24 @@ static class Cases
     [NoAlloc, NoThrow] static int Effects(int n) => External.Floor(n);
     [Prove] static bool Native(int n) => External.Native(n) == External.Native(n);
     [NoAlloc] static int Allocation(int n) => External.Lookup(n);
+
+    [NoThrow, NoAlloc, NoOverflow] static int PlatformRead(int n) => Platform.Read(n);
+    [Prove] static bool PlatformSame(int n) => Platform.Read(n) == Platform.Read(n);
+    static int BoundaryBorrow([Borrowed] int[] items) => Remote.Length(items);
+    static void BoundaryTransfer([Borrowed] int[] items) => Remote.Consume(items);
+    [NoAlloc, NoThrow, NoOverflow]
+    static int BoundaryEffects(int n)
+    {
+        Remote.Log(n);
+        return Remote.Read(n);
+    }
+    [Prove] static bool BoundaryContract() => Remote.Limit(1) >= 0;
+    [Prove] static bool BoundaryBadInput() => Remote.Limit(0) >= 0;
+    [Prove] static bool BoundaryUnknown(int n) => Remote.Read(n) == 42;
+    [Prove] static bool BoundaryIndependent(int n) => Remote.Read(n) == Remote.Read(n);
+    [Prove] static bool BoundaryAfter(int n) { Remote.Log(n); return n != 0; }
+    [NoThrow] static int BoundaryArgument(int n) => Remote.Read(12 / n);
+    [Prove] static bool BoundaryMixed(int n) => Remote.Limit(1) >= 0 && Library.Score(n) >= 0;
     [Prove] static bool Referenced(int n) => Library.Score(n) >= 0;
     [Prove] static bool Value() => External.Score(2) >= 0;
     [Prove] static bool BadInput() => External.Score(0) >= 0;

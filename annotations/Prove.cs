@@ -654,6 +654,8 @@ namespace DotNetProve
     enum Contracts
     {
         BorrowedReceiver = 1, AssumeContract = 2, Pure = 4, Deterministic = 8,
-        NoThrow = 16, NoAlloc = 32, OpaqueDeterministic = Pure | Deterministic | NoThrow
+        NoThrow = 16, NoAlloc = 32, OpaqueDeterministic = Pure | Deterministic | NoThrow,
+        /// <summary>Trust effects and declared contracts at calls. Undeclared results remain unknown.</summary>
+        All = 64
     }
 }

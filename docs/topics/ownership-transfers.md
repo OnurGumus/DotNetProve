@@ -995,6 +995,9 @@ only if you have established it for the providers your application uses.
 
 To approve a reviewed getter once for many callers, see
 [assembly attributes and shared trust policies](assumptions.md#approve-external-contracts).
+A broader [`Contracts.All` rule](assumptions.md#trust-a-dependency-at-the-call)
+also skips inspection of the dependency's receiver implementations.
+Use it only when you accept those unchecked effects.
 
 The attribute names the declaring type, the compiled method name and
 every parameter type in order. It applies only to calls in the annotated

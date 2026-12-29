@@ -12,3 +12,17 @@ public static class Library
         return 0;
     }
 }
+
+public static class Remote
+{
+    public static void Consume([Owned] int[] items) => throw new System.NotImplementedException();
+    public static int Length(int[] items) => throw new System.NotImplementedException();
+    public static int Read(int key) => 42;
+    public static void Log(int value) => throw new System.NotImplementedException();
+    public static int Limit(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return (int)System.Math.Abs(System.Math.Sin(n));
+    }
+}

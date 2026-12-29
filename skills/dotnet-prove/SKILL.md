@@ -189,7 +189,9 @@ or after a contract block makes the proof `conditional`. Report every entry in
 For a project that accepts reviewed dependencies, follow its
 [approval policy](references/checks.md#approve-external-contracts). Use
 `--require-trusted` or `requireTrusted: true` to reject unapproved dependencies.
-Keep approval scoped to what the user reviewed.
+Keep approval scoped to what the user reviewed. When asked to trust all
+effects at a named dependency, see [`Contracts.All`](references/checks.md#approve-external-contracts).
+Treat undeclared results as fresh unknowns, even for repeated calls.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.

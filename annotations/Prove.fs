@@ -14,6 +14,8 @@ type Contracts =
     | NoThrow = 16
     | NoAlloc = 32
     | OpaqueDeterministic = 28
+    /// Trust effects and declared contracts at calls. Undeclared results remain unknown.
+    | All = 64
 
 namespace global
 

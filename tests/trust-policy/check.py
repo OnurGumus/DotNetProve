@@ -46,6 +46,7 @@ with TemporaryDirectory() as tmp:
     (project / ".git").touch()
     dll = project / cs.name
     dll.write_bytes(cs.read_bytes())
+    (project / "Library.dll").write_bytes((cs.parent / "Library.dll").read_bytes())
     for c in run(dll, "--only", "Mixed", "--require-trusted", cwd=foreign, code=1)["Mixed"]:
         assert c["status"] == "conditional" and not c["expectationMet"], c
     accepted(run(dll, "--only", "Mixed", "--require-trusted", "--trust-file",
@@ -68,8 +69,18 @@ for c in rows["ClosedString"]:
     assert [a["accepted"] for a in c["assumptions"]] == [False], c
 for method in ("CheckThrow", "CheckBoth", "ClosedInt", "Exact", "Getter", "Any", "ReadDirectly",
                "ReadHost", "Local", "Indirect", "Value", "Stable", "Named", "Native", "Effects",
-               "Allocation", "Quote", "ApprovedCaller", "Referenced", "NamedAllocation"):
+               "Allocation", "Quote", "ApprovedCaller", "Referenced", "NamedAllocation",
+               "BoundaryContract", "BoundaryBorrow", "BoundaryEffects", "BoundaryMixed"):
     accepted(rows[method])
+for c in rows["BoundaryEffects"]:
+    assert [a["kind"] for a in c["assumptions"]] == ["trustedBoundary", "trustedBoundary"], c
+for name, reason in (("BoundaryBadInput", "breaks the Requires"), ("BoundaryArgument", "divides by zero"),
+                     ("BoundaryUnknown", "returns false"), ("BoundaryIndependent", "returns false"),
+                     ("BoundaryAfter", "returns false")):
+    for c in rows[name]:
+        assert c["status"] == "refuted" and not c["expectationMet"] and reason in c["message"], c
+for c in rows["BoundaryTransfer"]:
+    assert not c["expectationMet"] and "transfer requires an owned reference" in c["message"], c
 for c in rows["NamedAllocation"]:
     assert sorted(a["kind"] for a in c["assumptions"]) == ["opaqueDeterministic", "trustedEffect", "trustedEffect"], c
 for c in run(cs, "--only", "Referenced", "--trust-file", "none", "--require-trusted", code=1)["Referenced"]:
@@ -92,21 +103,38 @@ for c in rows["Effects"]:
     assert sorted(a["kind"] for a in c["assumptions"]) == ["trustedContract", "trustedEffect", "trustedEffect"], c
 
 editor = run(cs, code=1, editor=True)
-for name in ("ReadDirectly", "ReadHost", "Value", "Local", "Indirect", "Stable", "ApprovedCaller"):
+for name in ("ReadDirectly", "ReadHost", "Value", "Local", "Indirect", "Stable", "ApprovedCaller", "BoundaryEffects"):
     assert all(c["proved"] and "accepted by policy" in c["result"] for c in editor[name]), editor[name]
-for name in ("Mixed", "MixedHelpers", "Hidden", "Mutation", "BadInput", "Write"):
+for name in ("Mixed", "MixedHelpers", "Hidden", "Mutation", "BadInput", "Write", "BoundaryUnknown"):
     assert all(not c["proved"] for c in editor[name]), editor[name]
-for name in ("ReadDirectly", "ClosedInt", "CheckThrow"):
+for name in ("ReadDirectly", "ClosedInt", "CheckThrow", "BoundaryEffects"):
     for c in run(cs, "--only", name, "--require-unconditional", code=1)[name]:
         assert c["status"] == "conditional" and not c["expectationMet"], c
 fsharp = run(fs, "--require-trusted")
-for name in ("size", "read", "local"):
+for name in ("size", "read", "local", "boundary"):
     accepted(fsharp[name])
 for name in ("Value", "ApprovedCaller", "ReadHost"):
     accepted(run(cs, "--only", name, "--require-trusted")[name])
 for c in run(cs, "--trust-file", "none", "--only", "Effects", code=1)["Effects"]:
     assert not c["expectationMet"] and "NoAlloc" in c["message"], c
+for c in run(cs, "--trust-file", "none", "--only", "BoundaryMixed", "--require-trusted", code=1)["BoundaryMixed"]:
+    assert sorted(a["accepted"] for a in c["assumptions"]) == [False, True] and not c["expectationMet"], c
 override = cs.parent / "override.json"
+override.write_text(json.dumps({"trust": [
+    {"type": "Library", "members": "*", "contracts": ["*"]},
+    {"type": "Platform", "members": "*", "contracts": ["*"]},
+    {"type": "Microsoft.Extensions.Configuration.IConfiguration", "members": "getters", "contracts": ["*"]},
+    {"type": "Cache", "members": "*", "contracts": ["*"]}
+]}))
+for c in run(cs, "--trust-file", override, "--only", "PlatformSame", code=1)["PlatformSame"]:
+    assert c["status"] == "refuted" and not c["opaqueAssumptions"], c
+for name in ("Referenced", "ReadHost", "Mutation", "PlatformRead"):
+    approved = run(cs, "--trust-file", override, "--only", name, "--require-trusted")[name]
+    accepted(approved)
+    if name == "Mutation":
+        assert all(c["uncheckedReceivers"] for c in approved), approved
+for c in run(cs, "--trust-file", override, "--only", "Write", code=1)["Write"]:
+    assert c["status"] == "skipped", c
 override.write_text('{"trust":[{"type":"External","members":"*","contracts":["AssumeContract"]}]}')
 for name in ("ClosedInt", "ClosedString"):
     accepted(run(cs, "--trust-file", override, "--only", name, "--require-trusted")[name])

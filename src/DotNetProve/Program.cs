@@ -10933,7 +10933,7 @@ sealed partial class Proof
 
         // Runs a callee (its body, or its contract block when it has one) and
         // joins its returns; false when every path through it fails.
-        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool directContinuation = false)
+        bool Invoke(Callee callee, Val[] cargs, string[] methodArgs, out Val? result, bool baseConstructor = false, bool directContinuation = false, bool trustedBoundary = false)
         {
             List<Return> crets;
             if (callee.Def is null) throw new Unsupported("unresolved method: " + callee.Key);
@@ -10973,12 +10973,13 @@ sealed partial class Proof
                 var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
             }
-            else if (Contracts(callee.Def) is { Has: true } summary
+            else if (trustedBoundary || Contracts(callee.Def) is { Has: true } summary
                 && !(_catchSite != null && summary.GuardEnd > 0 && summary.GuardEnd == summary.BlockEnd
                     && PreservedInvariant(callee.Def) == null))
             {
-                if (_catchSite != null && (!callee.Def.M.HasAttribute(callee.Def.H, "NoThrowAttribute")
-                    || summary.GuardEnd != 0 || _catchSite.Recover != null))
+                var clauses = Contracts(callee.Def);
+                if (!trustedBoundary && _catchSite != null && (!callee.Def.M.HasAttribute(callee.Def.H, "NoThrowAttribute")
+                    || clauses.GuardEnd != 0 || _catchSite.Recover != null))
                     throw new Unsupported("a summarized call inside a try block");
                 // Its contract, not its body (that is proved on its own): the
                 // block before (Requires), the memory it may change, the
@@ -10999,11 +11000,16 @@ sealed partial class Proof
                     result = null;
                     return false;
                 }
-                if (f.NoAlloc && !callee.Def.M.HasAttribute(callee.Def.H, "NoAllocAttribute") &&
+                if (trustedBoundary)
+                    RuntimeContract(f, st, pc, "trustedBoundary", "effects and declared contracts of " + callee.Key,
+                        callee.Key, accepted: true);
+                if (!trustedBoundary && f.NoAlloc && !callee.Def.M.HasAttribute(callee.Def.H, "NoAllocAttribute") &&
                     !AcceptedEffect(callee.Def, TrustFact.NoAlloc, f, st, pc))
                     Allocates(st, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoAlloc]", f, pc);
-                CheckExceptionContract(callee.Def, st, f, pc);
-                if (f.NoOverflow && !callee.Def.M.HasAttribute(callee.Def.H, "NoOverflowAttribute"))
+                if (!trustedBoundary || callee.Def.M.HasAttribute(callee.Def.H, "ThrowsAttribute"))
+                    CheckExceptionContract(callee.Def, st, f, pc);
+                if (!trustedBoundary && f.NoOverflow && !callee.Def.M.HasAttribute(callee.Def.H, "NoOverflowAttribute")
+                    && !(world.TrustedTarget(callee.Def.M, callee.Def.H) is { } target && AcceptedOverflow(target, f, st, pc)))
                     CheckBody(st, Cond.False, $"calls {Short(callee.Def.Key)}, whose contract doesn't say [NoOverflow]", f, pc);
                 // A call to itself relies on its own Ensures: induction, so
                 // it needs a measure that goes down (Decreases).
@@ -11112,7 +11118,7 @@ sealed partial class Proof
                 if (code == ILOpCode.Newobj && _catchSite == null && argumentInvariants.Count == 0 &&
                     FieldInitializer(callee.Def))
                     return JoinCall(callee, cargs, methodArgs, Initialize(callee.Def), directContinuation, out result);
-                if (Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
+                if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
                 {
                     if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
                     try
@@ -11124,13 +11130,13 @@ sealed partial class Proof
                     finally { retry.Active.Remove(callee.Def); }
                     return JoinCall(callee, cargs, methodArgs, crets, directContinuation, out result);
                 }
-                Relies.Add(callee.Def);
+                if (!trustedBoundary) Relies.Add(callee.Def);
                 string returns = Subst(callee.Sig.ReturnType, methodArgs);
                 var site = Where(method, pc);
                 // A trusted contract's placeholder body says nothing about its target.
                 var allocated = ImmutableDictionary<int, string>.Empty;
                 PublishedEffects? effects = null;
-                var reference = TrustedContract(callee.Def) ? null : InferCallEffects(callee, returns, cargs, st.Mem, out allocated, out effects);
+                var reference = trustedBoundary || TrustedContract(callee.Def) ? null : InferCallEffects(callee, returns, cargs, st.Mem, out allocated, out effects);
                 var pass = new Pass { Where = site, CallSite = site, CallSiteMethod = method, CallSitePc = pc,
                     Result = reference ?? FreshResult(returns, cargs,
                         returns == callee.Sig.ReturnType ? ContractResultSlot(callee.Def, returns) : null) };
@@ -11164,6 +11170,10 @@ sealed partial class Proof
                 // NoThrow dependency excludes any exceptional continuation.
                 List<Return> ContractBlock(Cond on, ImmutableDictionary<int, string> memory)
                 {
+                    // A boundary without clauses never executes the body. Each
+                    // invocation has its own unconstrained result.
+                    if (trustedBoundary && clauses.BlockEnd == 0)
+                        return [new(on, pass.Result, memory, st.Trace)];
                     var previous = _catchSite;
                     _catchSite = null;
                     try { return Run(callee.Def, cargs, methodArgs, on, memory, pass); }
@@ -11179,8 +11189,9 @@ sealed partial class Proof
                 var mem0 = before.Skip(1).Aggregate(before[0].Mem, (mm, b) => MergeMem(b.Path, b.Mem, mm));
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
-                bool model = TextModel(callee, cargs);
-                var changed = AfterCall(callee.Def, cargs, pass, mem0, path, effects);
+                bool model = !trustedBoundary && TextModel(callee, cargs);
+                var changed = trustedBoundary && pass.Writes == null ? mem0
+                    : AfterCall(callee.Def, cargs, pass, mem0, path, effects);
                 if (allocated.Count != 0) changed = changed.SetItems(allocated);
                 // RunSpec checks the same objects on both exits, except that
                 // a failed constructor need not establish its own invariant.
@@ -11210,7 +11221,7 @@ sealed partial class Proof
                     // A weak summary may admit results the implementation
                     // never returns. Confirm a suspected map failure using
                     // the actual helper after checking its Requires above.
-                    if (ReplayMapCall(method, pc))
+                    if (!trustedBoundary && ReplayMapCall(method, pc))
                         crets = Run(callee.Def, cargs, methodArgs, path, mem0, new Pass { Where = pass.Where });
                     else
                     {
@@ -12133,6 +12144,31 @@ sealed partial class Proof
                     target = callee.RequireDefinition().H;
                 }
                 CheckContractName(callee, method, pc);
+                // Explicit witnesses and deterministic models retain their
+                // semantics. Otherwise use only the dependency's contract.
+                if (callee.Def is { } dependency && world.Trust.Accepts(dependency, TrustFact.All)
+                    && !TrustedContract(dependency) && !OpaqueHelper(dependency) && !_opaqueTargets.Contains(dependency)
+                    && !PolicyOpaque(callee, dependency))
+                {
+                    if (callee.TypeArgs.Length != 0 || callee.MethodArgs.Length != 0 || IsCtor(dependency)
+                        || world.InterfaceSlots.ContainsKey(dependency) || callee.Sig.ParameterTypes.Any(t => t.EndsWith('&'))
+                        || callee.Sig.ReturnType.EndsWith('&'))
+                        throw new Unsupported("unsupported trust boundary for " + callee.Key);
+                    var inputs = PopArgs(callee, [], callee.HasThis ? 1 : 0);
+                    if (callee.HasThis)
+                    {
+                        inputs[0] = Pop();
+                        if (!NotNull(inputs[0], "calls " + Short(callee.Key))) return;
+                    }
+                    if (!Invoke(callee, inputs, [], out var unknown, trustedBoundary: true)) return;
+                    if (callee.Sig.ReturnType != "Void")
+                    {
+                        Slot slot = CallSlot(callee.Sig.ReturnType);
+                        Val value = StoreTo(unknown ?? throw new Unsupported("missing result for " + callee.Key), slot);
+                        Push(f.NoOverflow ? TypedInteger(value, slot) : value);
+                    }
+                    Next(); return;
+                }
                 if (code == ILOpCode.Call && ReadChainCopy(callee, f, r) is { } copy)
                 {
                     var source = Pop();
@@ -12323,9 +12359,7 @@ sealed partial class Proof
                         throw new Unsupported("a throwing intrinsic stub " + key);
                 }
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
-                else if (_opaqueTargets.Contains(callee.Def) || OpaqueHelper(callee.Def) ||
-                    def.M.R.GetMethodDefinition(def.H).RelativeVirtualAddress == 0 &&
-                    world.Trust.Accepts(def, TrustFact.OpaqueDeterministic) && OpaqueSignature(callee))
+                else if (_opaqueTargets.Contains(def) || OpaqueHelper(def) || PolicyOpaque(callee, def))
                 {
                     // Only the first call can decide whether the proof takes
                     // on the assumption. Later ones would ask about a longer

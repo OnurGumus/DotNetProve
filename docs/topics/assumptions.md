@@ -191,6 +191,7 @@ Choose the narrowest scope you have reviewed.
 | One overload | Use the assembly attribute above. List every parameter type in order. |
 | Property getters | `[assembly: TrustBorrowedGetters(typeof(IConfiguration))]` |
 | All supported instance members declared on a type | `[assembly: TrustBorrowedReceiver(typeof(IReader))]` |
+| Trust the effects and contracts of a named dependency | With `using DotNetProve;`, write `[assembly: Trust(typeof(Remote), Contracts.All)]`. See [what this skips](#trust-a-dependency-at-the-call). |
 | Other facts about a type | With `using DotNetProve;`, write `[assembly: Trust(typeof(External), Contracts.OpaqueDeterministic)]`. |
 
 Getter rules use the declared properties. The all-members form can also cover
@@ -250,14 +251,56 @@ cover all supported members of the type, including other instantiations.
 
 | Fact | What the checker can use |
 | --- | --- |
+| `*` or `All` | Trust effects and declared contracts for the selected members. Each result is unknown except for declared guarantees. |
 | `BorrowedReceiver` | Read-only access to the receiver of a supported virtual or interface call. |
 | `AssumeContract` | Approves the typed witness for the selected target. Keep value expressions in C# or F#. |
 | `OpaqueDeterministic` | Approves the existing opaque model for supported static scalar or string helpers. The policy can also supply that model for an external method without IL. |
 | `Pure`, `Deterministic`, `NoThrow` | Together these approve the opaque model. Purity and determinism alone leave normal return unapproved. |
 | `NoThrow`, `NoAlloc` | Can supply missing effects at calls through a typed witness. An opaque call under an allocation check also needs explicit `NoAlloc` approval. |
 
-An unsupported call without a model stays skipped. A policy cannot turn a
-counterexample into a proof.
+### Trust a dependency at the call
+
+Use `Contracts.All` when you want to check your caller without following
+calls into a named dependency. In C#, put
+`[assembly: Trust(typeof(Remote), DotNetProve.Contracts.All)]` before the
+type declarations. In F#, write
+`[<assembly: Trust(typeof<Remote>, DotNetProve.Contracts.All)>]` followed
+by `do ()`. The equivalent policy for a type named `Remote` is
+
+```json
+{
+  "trust": [
+    { "type": "Remote", "members": "*", "contracts": ["*"] }
+  ]
+}
+```
+
+The two wildcards are independent. For example, use `"members": "getters"`
+with `"contracts": ["*"]` to limit the rule to property reads. A type-wide
+rule also covers supported members added later.
+
+The checker evaluates the arguments, checks the caller's obligations
+and continues after the call. At a supported call it trusts normal return
+and the effects the caller needs, including absence of allocation, overflow
+and writes to borrowed data. It uses declared contracts such as `Ensures`
+and still checks `Requires`. Separate checks of the dependency's own
+methods are unaffected.
+
+Each call gets a fresh unknown result unless a declaration constrains it.
+In the [boundary tests](../../tests/trust-policy/Specs.cs),
+`Remote.Read(n)` always returns `42` in the
+[implementation](../../tests/trust-policy/Library/Library.cs).
+The caller cannot prove `Remote.Read(n) == 42` or even
+`Remote.Read(n) == Remote.Read(n)`. By contrast, `Remote.Limit(1) >= 0`
+follows from its declared postcondition. Calling `Remote.Limit(0)`
+still breaks its precondition.
+
+**Use this only when you accept the unchecked effects.** A real write,
+allocation or exception inside the dependency can go undetected. For
+receiver calls, inspect `uncheckedReceivers`. Use a narrower receiver
+rule when you want the checker to inspect available implementations.
+Unsupported calls, including direct generic calls without a supported
+witness and by-reference signatures, can still be skipped.
 
 ### Read the verdict
 

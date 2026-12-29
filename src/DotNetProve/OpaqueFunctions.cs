@@ -109,6 +109,10 @@ sealed partial class Proof
 
     const string OpaqueShape = "It needs a static method that takes and returns only string, bool, char, integer or enum values";
 
+    bool PolicyOpaque(Callee callee, MethodRef method) =>
+        method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress == 0 &&
+        world.Trust.SuppliesOpaque(method) && OpaqueSignature(callee);
+
     bool OpaqueSignature(Callee callee) => !callee.HasThis && callee.Sig.GenericParameterCount == 0 &&
         callee.Sig.ParameterTypes.Length > 0 && callee.Sig.ParameterTypes.Append(callee.Sig.ReturnType).All(OpaqueValue);
 
@@ -210,13 +214,14 @@ sealed partial class Proof
             throw new Unsupported($"[DecisionTable] row reachability needs a concrete helper instead of [OpaqueDeterministic] {name}");
         if (_machine is { Reach: true } && _constructing > 0)
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
-        if (frame.NoOverflow || frame.NoAlloc && !AcceptedEffect(method, TrustFact.NoAlloc, frame, st, st.Pc))
+        if (frame.NoOverflow && !AcceptedOverflow(name, frame, st, st.Pc) ||
+            frame.NoAlloc && !AcceptedEffect(method, TrustFact.NoAlloc, frame, st, st.Pc))
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
         // A contract or purity check can report the assumption too.
         // Callers that rely on a contract inherit its assumptions.
         bool approved = method == _acceptedOpaqueTarget || OpaqueHelper(method) && world.AcceptedMarker(method)
             || world.AcceptsTarget(name, TrustFact.OpaqueDeterministic);
-        if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || frame.NoThrow && approved ||
+        if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || frame.NoOverflow || frame.NoThrow && approved ||
             Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers");
         // A local marker applies only to the named helper or the marked
