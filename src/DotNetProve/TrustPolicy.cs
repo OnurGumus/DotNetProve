@@ -15,6 +15,10 @@ enum TrustFact
 sealed class TrustPolicy
 {
     readonly Dictionary<MethodRef, TrustFact> _facts = [];
+    readonly Dictionary<string, TrustFact> _closedFacts = [];
+    public void AddClosed(string key, TrustFact facts) => _closedFacts[key] = _closedFacts.GetValueOrDefault(key) | facts;
+    public bool AcceptsClosed(string key, MethodRef definition, TrustFact facts) =>
+        ((_closedFacts.GetValueOrDefault(key) | _facts.GetValueOrDefault(definition)) & facts) == facts;
     public IEnumerable<MethodRef> Receivers => _facts.Where(p => p.Value.HasFlag(TrustFact.BorrowedReceiver)).Select(p => p.Key);
     public bool Accepts(MethodRef target, TrustFact facts) => (_facts.GetValueOrDefault(target) & facts) == facts;
     public void Add(MethodRef target, TrustFact facts) => _facts[target] = _facts.GetValueOrDefault(target) | facts;
@@ -66,8 +70,22 @@ sealed partial class World
         method.M.Has(method.M.R.GetMethodDefinition(method.H).GetCustomAttributes(), "TrustedAttribute", exact: true);
 
     public bool AcceptedContract(MethodRef witness) => witness.M == Specs && (AcceptedMarker(witness) ||
-        TrustedTarget(witness.M, witness.H) is string key && ByKey(key) is { } target &&
-        Trust.Accepts(target, TrustFact.AssumeContract));
+        TrustedTarget(witness.M, witness.H) is string key && AcceptsTarget(key, TrustFact.AssumeContract));
+
+    public bool AcceptsTarget(string key, TrustFact facts) =>
+        _closedTargets.TryGetValue(key, out var definition)
+            ? Trust.AcceptsClosed(key, definition, facts)
+            : ByKey(key) is { } target && Trust.Accepts(target, facts);
+
+    public bool BindClosedTrust(Module module, TypeDefinitionHandle type, string key, TrustFact facts)
+    {
+        if (!_closedTargets.TryGetValue(key, out var definition) || definition.M != module ||
+            module.R.GetMethodDefinition(definition.H).GetDeclaringType() != type) return false;
+        if (facts.HasFlag(TrustFact.BorrowedReceiver))
+            throw new Unsupported("a borrowed receiver cannot be a generic method: " + key);
+        Trust.AddClosed(key, facts);
+        return true;
+    }
 }
 
 sealed partial class Proof
@@ -76,10 +94,18 @@ sealed partial class Proof
     // assumed effect for a check on a regular managed implementation.
     bool AcceptedEffect(MethodRef method, TrustFact fact, Frame frame, State state, int pc)
     {
-        var target = world.TrustedTarget(method.M, method.H) is string key ? world.ByKey(key) :
-            OpaqueHelper(method) || method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress == 0 ? method : null;
-        if (target == null || !world.Trust.Accepts(target, fact)) return false;
-        RuntimeContract(frame, state, pc, "trustedEffect", fact + " for " + target.Key, target.Key, accepted: true);
+        string? key = world.TrustedTarget(method.M, method.H);
+        if (key != null)
+        {
+            if (!world.AcceptsTarget(key, fact)) return false;
+        }
+        else
+        {
+            if (!OpaqueHelper(method) && method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress != 0 ||
+                !world.Trust.Accepts(method, fact)) return false;
+            key = method.Key;
+        }
+        RuntimeContract(frame, state, pc, "trustedEffect", fact + " for " + key, key, accepted: true);
         return true;
     }
 
@@ -146,6 +172,7 @@ sealed partial class Proof
         var (m, th) = definition;
         if (assembly != null && assembly != Identity(m))
             throw new Unsupported($"trust target {type} is not in {assembly}");
+        if (selector is not ("*" or "getters") && world.BindClosedTrust(m, th, type + "::" + selector, facts)) return;
         var td = m.R.GetTypeDefinition(th);
         // Inspect the property table. A method named get_X need not be a getter.
         var methods = selector == "getters"

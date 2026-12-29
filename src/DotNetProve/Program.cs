@@ -675,7 +675,7 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
         && !specs.HasAttribute(h, "NoAllocAttribute") && !specs.HasAttribute(h, "NoOverflowAttribute")
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute") && !specs.HasAttribute(h, "AssumeContractAttribute")
-        && !world.ReceiverBodies.Contains(implementation)
+        && !world.ReceiverChecks.Contains(implementation)
         && !boundaries.Contains(h) && !specs.HasOwnership(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
         && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h)
         && callers?.ContainsKey(implementation) != true && !(options.Infer && Proof.CanInfer(specs, h)))
@@ -2819,7 +2819,7 @@ sealed partial class Proof
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
         var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
-        bool ownership = m.HasOwnership(h) || world.ReceiverBodies.Contains(self);
+        bool ownership = m.HasOwnership(h) || world.ReceiverChecks.Contains(self);
         if (ownership && (reach || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "StateMachineAttribute")))
             throw new Unsupported("check ownership separately from concurrency and state machines");
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))

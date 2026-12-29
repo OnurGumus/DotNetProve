@@ -12,7 +12,14 @@ using Microsoft.Extensions.Configuration;
 [assembly: Trust(typeof(External), Contracts.OpaqueDeterministic)]
 
 public interface IConfig { int this[string key] { get; set; } int this[int index] { get; } }
-public interface ISettings { int Size { get; set; } int get_Fake(); }
+public interface ISettings { int Size { get; set; } int get_Fake(); int Unused { get; } }
+public class Settings : ISettings
+{
+    public int Size { get; set; }
+    public int get_Fake() => 0;
+    // Unsupported in ownership analysis. No caller reads it.
+    public int Unused => typeof(Settings).Name.Length;
+}
 public interface IReader { int Read(); int Get(int key); }
 public interface ILocal { int Read(); }
 public class Cache
@@ -25,6 +32,7 @@ static class External
 {
     [OpaqueDeterministic] public static int Lookup(int n) => (int)Math.Sin(n);
     [DllImport("fixture")] public static extern int Native(int n);
+    public static T Echo<T>(T value) => throw new NotImplementedException();
     public static int Floor(int n) => (int)Math.Sin(n);
     public static int Score(int n) => (int)Math.Cos(n);
 }
@@ -65,6 +73,24 @@ static class Cases
         return 0;
     }
 
+    [AssumeContract("External::Echo<Int32>")]
+    static int EchoInt(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
+
+    [AssumeContract("External::Echo<String>")]
+    static string EchoString(string s)
+    {
+        Contract.Ensures(Contract.Result<string>() == s);
+        return s;
+    }
+
+    [Prove] static bool ClosedInt(int n) => External.Echo(n) == n;
+    [Prove] static bool ClosedString(string s) => External.Echo(s) == s;
+    [NoThrow] static int CheckThrow(int n) => External.Native(n);
+    [NoThrow, NoAlloc] static int CheckBoth(int n) => External.Native(n);
     [NoAlloc, NoThrow] static int Effects(int n) => External.Floor(n);
     [Prove] static bool Native(int n) => External.Native(n) == External.Native(n);
     [NoAlloc] static int Allocation(int n) => External.Lookup(n);

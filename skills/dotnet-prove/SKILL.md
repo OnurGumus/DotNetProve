@@ -248,7 +248,9 @@ dotnet prove bin/proof/Specs.dll
 - **Approved assumptions** — Inspect `assumptions[].accepted` even when CodeLens
   shows Proven. Report the underlying conditional status and unchecked bodies.
   Use [trust policies](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts)
-  only for reviewed facts. Use `--require-trusted` or `requireTrusted: true`
+  only for reviewed facts. The CLI looks for policies above the input DLL.
+  For out-of-tree builds, pass the project policy with `--trust-file path`.
+  Use `--require-trusted` or `requireTrusted: true`
   for policy-aware CI. Use `--require-unconditional` to reject approved facts too.
 - **Counterexample** — Record the input and failing obligation. Check the
   requirement, assumptions, integer widths and rounding. Read each JSON

@@ -17,7 +17,10 @@ sealed partial class World
 {
     public readonly Dictionary<MethodRef, ReceiverRule> ReceiverSlots = [];
     public readonly Dictionary<MethodRef, List<string>> ReceiverWarnings = [];
+    // Policy-only implementations are inspected at borrowed calls, but
+    // registering a policy does not request a separate proof of each body.
     public readonly HashSet<MethodRef> ReceiverBodies = [];
+    public readonly HashSet<MethodRef> ReceiverChecks = [];
 }
 
 sealed partial class Proof
@@ -156,6 +159,7 @@ sealed partial class Proof
             }
             rule.Bodies.Add(body);
             world.ReceiverBodies.Add(body);
+            if (rule.Declared || rule.TrustingCallers.Count != 0) world.ReceiverChecks.Add(body);
         }
         if (rule.Declared && rule.Bodies.Count == 0)
             throw new Unsupported("no receiver implementation body for " + Short(slot.Key));

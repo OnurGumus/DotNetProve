@@ -236,6 +236,20 @@ async function checkSources(options) {
     }
 }
 
+// Editor builds go into a private directory outside the project. Select
+// the project's nearest policy explicitly, including when it has none.
+async function projectTrustFile(directory) {
+    async function stat(file) {
+        try { return await fs.stat(file); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    for (let dir = directory; ; dir = path.dirname(dir)) {
+        const policy = path.join(dir, 'dotnet-prove.json');
+        if ((await stat(policy))?.isFile()) return policy;
+        if (path.dirname(dir) === dir || await stat(path.join(dir, '.git'))) return 'none';
+    }
+}
+
 async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
     dir, overlay, stableDir = dir) {
     const start = performance.now();
@@ -317,6 +331,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const counts = {};
     const discoveries = [];
     const physical = await fs.realpath(cwd);
+    const trustFile = await projectTrustFile(physical);
     // Use the evaluated Compile items to identify shared files. Avoid
     // running any prover for projects which did not compile this source.
     const paths = discoveryScope && (discoveryScope.paths ?? [discoveryScope.file]);
@@ -334,7 +349,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
                 return { ...row, file: path.resolve(cwd, row.file), line: row.line - 1, run: key };
         }
         const result = await run([
-            path.join(extension, 'tool', 'DotNetProve.dll'), assembly,
+            path.join(extension, 'tool', 'DotNetProve.dll'), assembly, '--trust-file', trustFile,
             '--report', 'msbuild', '--timeout', String(timeout), ...(fsharpPurity ? ['--fsharp-purity'] : []),
             ...(suggest ? ['--suggest'] : inferContracts ? ['--infer'] : []),
             ...(suggest && suggestNullChecks ? ['--suggest-null-checks'] : []),
@@ -397,4 +412,4 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     return { inputs, issues, counts, timing, proofs, methods, bindings, discoveries, runCount: runs.length };
 }
 
-module.exports = { checkProject, parseReport, clearProofCache };
+module.exports = { checkProject, parseReport, clearProofCache, projectTrustFile };

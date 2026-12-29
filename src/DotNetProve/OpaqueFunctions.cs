@@ -214,12 +214,14 @@ sealed partial class Proof
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
         // A contract or purity check can report the assumption too.
         // Callers that rely on a contract inherit its assumptions.
-        if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
+        bool approved = method == _acceptedOpaqueTarget || OpaqueHelper(method) && world.AcceptedMarker(method)
+            || world.AcceptsTarget(name, TrustFact.OpaqueDeterministic);
+        if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || frame.NoThrow && approved ||
+            Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers");
         // A local marker applies only to the named helper or the marked
         // implementation. An unrelated assumption in the same spec stays open.
-        OpaqueCalls.Add(name, method == _acceptedOpaqueTarget || OpaqueHelper(method) && world.AcceptedMarker(method)
-            || world.ByKey(name) is { } target && world.Trust.Accepts(target, TrustFact.OpaqueDeterministic));
+        OpaqueCalls.Add(name, approved);
         arguments = [.. arguments];
         // The callee sees each argument converted to its parameter's type.
         for (int i = 0; i < arguments.Length; i++)

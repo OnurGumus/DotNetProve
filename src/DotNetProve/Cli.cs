@@ -287,7 +287,7 @@ static class Cli
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
             RequireTrusted = requireTrusted, TrustFile = trustFile == "" ? null :
-                trustFile ?? TrustPolicy.Find(Path.GetDirectoryName(specs)!) ?? TrustPolicy.Find(Environment.CurrentDirectory),
+                trustFile ?? TrustPolicy.Find(Path.GetDirectoryName(specs)!),
             ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, UseBodies = useBodies, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
     }
 

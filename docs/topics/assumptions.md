@@ -174,8 +174,9 @@ Choose the narrowest scope you have reviewed.
 
 Getter rules use the declared properties. The all-members form can also cover
 setters. Use it only for types whose supported members all borrow the receiver
-for reading. The checker still rejects a write it finds. An unsupported
-instruction can hide a later write. Review
+for reading. An assembly or JSON rule alone does not schedule separate
+checks of unused implementations. At a borrowed call, the checker still
+rejects a write it finds. An unsupported instruction can hide a later write. Review
 [unchecked implementations](ownership-transfers.md#trust-one-external-overload),
 including any new providers you add.
 
@@ -207,18 +208,21 @@ rule covers all supported getters declared by `IConfiguration`.
 }
 ```
 
-The CLI searches upward from the input assembly directory, then from the
-working directory, stopping at each Git root. The first file wins. The MCP
-server searches from the project up to its server root or the Git root.
-Use `--trust-file path` to select one file explicitly or `--trust-file none`
-to use only source declarations. Source and file approvals combine.
+The CLI searches upward from the input assembly directory. VS Code starts
+at the project directory. Both use the nearest policy and stop at the Git
+root. The MCP server also stops at its server root. If you build outside
+the project tree, pass `--trust-file path` to the CLI to select the project
+policy explicitly. Use `--trust-file none` to use only source declarations.
+Source and file approvals combine.
 
 Use a fully qualified type name, with `/` for nested types. An optional
 `assembly` field selects the expected assembly by simple name. A missing
 type produces a warning so different projects can share a file. Ambiguous
 types and invalid contracts are errors. For `members`, choose `getters`,
 `*` or the exact signature after `::` in a report, such as
-`get_Item(String)String`. Names are case-sensitive.
+`get_Item(String)String`. Names are case-sensitive. For typed witnesses,
+`Echo<Int32>(Int32)Int32` approves only that instantiation. Use `*` to
+cover all supported members of the type, including other instantiations.
 
 | Fact | What the checker can use |
 | --- | --- |

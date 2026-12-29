@@ -4,15 +4,16 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 
-tool, cs, fs = map(Path, sys.argv[1:])
+tool, cs, fs = (Path(arg).resolve() for arg in sys.argv[1:])
 
 
-def run(dll, *options, code=0, editor=False):
+def run(dll, *options, code=0, editor=False, cwd=None):
     result = subprocess.run(["dotnet", tool, dll, "--widths", "32,64", "--report",
                              "msbuild" if editor else "json", *options],
                             env=dict(os.environ, DOTNETPROVE_EDITOR="1" if editor else "0"),
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, cwd=cwd)
     assert result.returncode == code, (options, result.returncode, result.stderr, result.stdout[:1000])
     if code == 2:
         return result.stderr + result.stdout
@@ -32,16 +33,40 @@ def accepted(group):
         assert check["assumptions"] and all(a["accepted"] for a in check["assumptions"]), check
 
 
+# The launch directory must never authorize a different project's assembly.
+with TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    foreign = root / "other"
+    foreign.mkdir()
+    (foreign / "dotnet-prove.json").write_text(json.dumps({"trust": [
+        {"type": "ILocal", "members": "*", "contracts": ["BorrowedReceiver"]}
+    ]}))
+    project = root / "project"
+    project.mkdir()
+    (project / ".git").touch()
+    dll = project / cs.name
+    dll.write_bytes(cs.read_bytes())
+    for c in run(dll, "--only", "Mixed", "--require-trusted", cwd=foreign, code=1)["Mixed"]:
+        assert c["status"] == "conditional" and not c["expectationMet"], c
+    accepted(run(dll, "--only", "Mixed", "--require-trusted", "--trust-file",
+                 foreign / "dotnet-prove.json", cwd=foreign)["Mixed"])
+
 policy = cs.parent / "dotnet-prove.json"
 policy.write_text(json.dumps({"trust": [
     {"type": "Microsoft.Extensions.Configuration.IConfiguration", "members": "getters",
      "contracts": ["BorrowedReceiver"]},
     {"type": "External", "members": "*", "contracts": ["NoAlloc", "NoThrow"]},
+    {"type": "External", "members": "Echo<Int32>(Int32)Int32", "contracts": ["AssumeContract"]},
     {"type": "External", "members": "Floor(Int32)Int32", "contracts": ["AssumeContract"]}
 ]}))
 rows = run(cs, "--require-trusted", code=1)
-for method in ("Exact", "Getter", "Any", "ReadDirectly", "ReadHost", "Local", "Indirect", "Value",
-               "Stable", "Named", "Native", "Effects", "Allocation", "Quote", "ApprovedCaller"):
+assert "get_Unused" not in rows and "get_Size" not in rows, rows.keys()
+for c in rows["ClosedString"]:
+    assert c["status"] == "conditional" and not c["expectationMet"], c
+    assert [a["accepted"] for a in c["assumptions"]] == [False], c
+for method in ("CheckThrow", "CheckBoth", "ClosedInt", "Exact", "Getter", "Any", "ReadDirectly",
+               "ReadHost", "Local", "Indirect", "Value", "Stable", "Named", "Native", "Effects",
+               "Allocation", "Quote", "ApprovedCaller"):
     accepted(rows[method])
 for method in ("WrongOverload", "Fake", "Setter", "Write", "Unrelated"):
     for c in rows[method]:
@@ -62,8 +87,9 @@ for name in ("ReadDirectly", "ReadHost", "Value", "Local", "Indirect", "Stable",
     assert all(c["proved"] and "accepted by policy" in c["result"] for c in editor[name]), editor[name]
 for name in ("Mixed", "MixedHelpers", "Hidden", "Mutation", "BadInput", "Write"):
     assert all(not c["proved"] for c in editor[name]), editor[name]
-for c in run(cs, "--only", "ReadDirectly", "--require-unconditional", code=1)["ReadDirectly"]:
-    assert c["status"] == "conditional" and not c["expectationMet"], c
+for name in ("ReadDirectly", "ClosedInt", "CheckThrow"):
+    for c in run(cs, "--only", name, "--require-unconditional", code=1)[name]:
+        assert c["status"] == "conditional" and not c["expectationMet"], c
 fsharp = run(fs, "--require-trusted")
 for name in ("size", "read", "local"):
     accepted(fsharp[name])
@@ -72,6 +98,9 @@ for name in ("Value", "ApprovedCaller", "ReadHost"):
 for c in run(cs, "--trust-file", "none", "--only", "Effects", code=1)["Effects"]:
     assert not c["expectationMet"] and "NoAlloc" in c["message"], c
 override = cs.parent / "override.json"
+override.write_text('{"trust":[{"type":"External","members":"*","contracts":["AssumeContract"]}]}')
+for name in ("ClosedInt", "ClosedString"):
+    accepted(run(cs, "--trust-file", override, "--only", name, "--require-trusted")[name])
 override.write_text('{"trust":[]}')
 for c in run(cs, "--trust-file", override, "--only", "ReadDirectly", code=1)["ReadDirectly"]:
     assert c["status"] == "skipped", c

@@ -6,7 +6,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { WorkspaceIndex, discover, ignored } = require('../workspace');
-const { parseReport } = require('../check');
+const { parseReport, projectTrustFile } = require('../check');
 
 test('startup and periodic discovery avoid VS Code recursive search', async () => {
     const manifest = require('../package.json');
@@ -266,4 +266,19 @@ test('adding or removing a trust file rechecks the project', async t => {
     assert.deepEqual((await index.update(files, true)).queue, [project]);
     await fs.unlink(policy);
     assert.deepEqual((await index.update([policy], false)).queue, [project]);
+});
+
+test('editor selects the closest project policy without crossing a worktree boundary', async t => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-policy-'));
+    t.after(() => fs.rm(parent, { recursive: true, force: true }));
+    const root = path.join(parent, 'repo'), project = path.join(root, 'app');
+    await fs.mkdir(project, { recursive: true });
+    await fs.writeFile(path.join(root, '.git'), 'gitdir: somewhere');
+    const policy = dir => path.join(dir, 'dotnet-prove.json');
+    await fs.writeFile(policy(parent), '{}');
+    assert.equal(await projectTrustFile(project), 'none');
+    await fs.writeFile(policy(root), '{}');
+    assert.equal(await projectTrustFile(project), policy(root));
+    await fs.writeFile(policy(project), '{}');
+    assert.equal(await projectTrustFile(project), policy(project));
 });
