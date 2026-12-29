@@ -1,5 +1,12 @@
 # Choose a check
 
+If the report says a contract is too weak, the caller proved with the
+implementation. Prefer a more precise `Ensures` for modular verification.
+Use `--use-bodies` when depending on that implementation is intentional.
+Report the named bodies and recheck after changes. The default remains a
+failure. JSON lists `weakContracts` or, on opt-in success, `usedBodies`.
+
+
 | Question | Check |
 | --- | --- |
 | Does a business rule always hold? | Put a single operation's guarantee in `Contract.Ensures`. For a separate policy check, call the real operation from a Boolean spec and use `Prove.Assume` only for justified scenario constraints. |

@@ -25,6 +25,7 @@
 //   --suggest-initial <state>  start workflow discovery from this state name
 //   --suggest-specs    print copy-only state machine specs
 //   --suggest-budget <ms>  per-method discovery budget (default 1000)
+//   --use-bodies       accept a failing caller if checking direct callee bodies proves it
 //   --check-callers    include direct callers of methods with Contract.Requires
 //   --infer            suggest verified Requires and Ensures for supported methods
 //   --fsharp-purity    check eligible F# functions for side effects
@@ -58,6 +59,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public bool ZeroPromotionOom { get; init; }
     public bool RequireUnconditional { get; init; }
     public int? BudgetMs { get; init; }
+    public bool UseBodies { get; init; }
     public bool CheckCallers { get; init; }
     public bool Mutate { get; init; }
     public bool StrengthenContracts { get; init; }
@@ -67,7 +69,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -106,7 +108,7 @@ static class Cli
         bool zeroPromotionOom = false;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false, strengthen = false;
         string? initial = null;
-        bool checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
+        bool useBodies = false, checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
         for (int i = 0; i < args.Length; i++)
@@ -138,6 +140,7 @@ static class Cli
                     if (!int.TryParse(Next(), out int ms) || ms <= 0) return Fail("--suggest-budget needs positive milliseconds");
                     budget = ms;
                     break;
+                case "--use-bodies": useBodies = true; break;
                 case "--check-callers": checkCallers = true; break;
                 case "--infer": infer = true; break;
                 case "--replay": replay = true; break;
@@ -197,6 +200,8 @@ static class Cli
         }
         if (strengthen && (mutate || mutateContracts)) return Fail("choose one mutation mode");
         mutateContracts |= strengthen;
+        if (useBodies && (mutate || mutateContracts || suggest || infer || strengthen))
+            return Fail("--use-bodies requires a verification run without inference or mutation analysis");
         if (checkCallers && (mutate || mutateContracts || suggest))
             return Fail("--check-callers cannot be combined with mutation analysis or --suggest");
         if (allowed.Count != 0 && !requireUnconditional) return Fail("--allow-assumption requires --require-unconditional");
@@ -270,7 +275,7 @@ static class Cli
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
-            ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
+            ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, UseBodies = useBodies, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
     }
 
     // z3 as given: a path that exists (a bare name too, in the current
