@@ -26,11 +26,13 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
     method = 'divide' if fs else 'Divide'
     assert f'error PROVE003: No spec named {method}' in run(project, '--only', method, expected=1)
     structured = json.loads(run(project, '--suggest', '--report', 'json'))
-    assert structured['expectationsMet'] and len(structured['checks']) == 2
-    assert all(c['method'].lower() == 'checkname' and c['status'] == 'proved' for c in structured['checks'])
+    guards = {'checkname'} if fs else {'checkname', 'check'}
+    assert structured['expectationsMet'] and len(structured['checks']) == len(guards) * 2
+    assert {(c['method'].lower(), c['width'], c['status']) for c in structured['checks']} == {
+        (guard, width, 'proved') for guard in guards for width in (32, 64)}
     assert structured['discovery']['widths'] == [32, 64] and structured['discovery']['methods']
     report = run(project, '--suggest')
-    assert report.count('PROVE_EDITOR ') == 2 and 'error PROVE' not in report
+    assert report.count('PROVE_EDITOR ') == len(guards) * 2 and 'error PROVE' not in report
     data = [json.loads(s.removeprefix('PROVE_SUGGEST ')) for s in report.splitlines() if s.startswith('PROVE_SUGGEST ')]
     assert all(i['line'] > 0 and i['file'] for i in data)
     def throws(*types):
@@ -113,7 +115,8 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
                                   'Contract.Ensures(Contract.Result<int>() >= low && Contract.Result<int>() <= high);']
         assert items['countof'] == ['[Pure]', '[NoAlloc]', marker]
         assert suggested('countof') == ['Contract.Ensures(Contract.Result<int>() == items.Count);']
-        assert hints('check') == ['Contract.Requires(min <= max);']
+        assert exceptions['check'] == [throws('ArgumentOutOfRange')]
+        assert 'Contract.Requires(min <= max);' not in items['check']
         assert hints('copy') == [f'Contract.Requires(size >= 0 && size <= {a}.Length);' for a in ('src', 'dst')]
         assert hints('drop') == ['Contract.Requires(offset >= 0 && count >= 0 && count <= items.Count - offset);']
         assert hints('reserve') == ['Contract.Requires(capacity >= 0);',

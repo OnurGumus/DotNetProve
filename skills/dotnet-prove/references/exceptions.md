@@ -1,5 +1,13 @@
 # Exception contracts and cancellation
 
+Check direct argument guards at the start of a method before adding a
+duplicate `Requires`. Built-in integer comparisons such as
+`ThrowIfLessThan(n, 3)`, `ThrowIfNullOrWhiteSpace` and a direct
+`if (n < 3) throw new ArgumentOutOfRangeException(nameof(n))` before
+`Ensures` constrain callers. Check both a valid and an invalid caller.
+Computed arguments and custom comparison types need separate verification.
+
+
 For [typed exception checks](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#allowing-specific-exceptions), test guards even when they precede `Ensures`. Postconditions must be safe to evaluate on normal returns. Check object invariants on escaping throws and count modeled exception creation under `NoAlloc` even when caught.
 
 For [.NET exception handlers](https://onurgumus.github.io/DotNetProve/topics/exceptions.html#catching-exceptions), check which exceptions escape after C# `catch` or F# `with` runs. Test the fallback result separately. A handler can catch a subclass and rethrow its original type. Check `finally` on both normal and exceptional exits, including writes and replacement exceptions. With `--check-callers`, check the preconditions of `NoThrow` helpers and any receiver or argument invariants they rely on, even inside a protected block. For a `try` inside cleanup, check that a local catch preserves the pending exit and an escaping exception replaces it. Custom filters remain unresolved.
