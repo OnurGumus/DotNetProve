@@ -334,7 +334,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     // twice, spans over one memory): proved only if every way is. The first
     // way that fails is the answer, named. Repeat for any subclass that
     // adds an invariant or implements an interface with this method.
-    var proof = new Proof(world, width) { RecursivePeers = peers };
+    var intrinsics = new SortedSet<string>(StringComparer.Ordinal);
+    var proof = new Proof(world, width) { RecursivePeers = peers, Intrinsics = intrinsics };
     var relies = new HashSet<MethodRef>();
     var determinate = new HashSet<MethodRef>();
     var opaque = new HashSet<string>();
@@ -357,7 +358,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         for (int c = 0; c < proof.AliasCases && result == "proved"; c++)
         {
             if (r >= 0 || c > 0)
-                proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers };
+                proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, Intrinsics = intrinsics };
             // Inductive workflows also interpret instructions during Check.
             Proof? interpreted = null;
             string Run(Proof candidate)
@@ -516,7 +517,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
+        { Intrinsics = intrinsics, DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
 // Show each result as soon as it is final. Reports keep discovery order, so
 // a finished check may wait for an earlier one. JSON stays one document: its
@@ -849,6 +850,7 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
                : "fails, as it must: " + result;
     if (d.Profile is { } profile && (profile.BudgetExpired || d.HasUnknown))
         result += profile.ContractHint();
+    foreach (string path in d.Intrinsics) result += " (" + path + ")";
     result += assumptions;
     if (d.Opaque.Count != 0)
         result += " (conditional on pure, total, deterministic " + string.Join(", ", d.Opaque.Order()) + ")";
@@ -1013,6 +1015,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
     public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
+    public SortedSet<string> Intrinsics { get; init; } = [];
     public bool ReleaseOpen { get; init; }
     public HashSet<string> CheckedReceivers { get; init; } = [];
     public HashSet<string> UncheckedReceivers { get; init; } = [];
@@ -6224,7 +6227,7 @@ sealed partial class Proof
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
         string name = m.R.GetString(assembly.Name);
         string token = Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []);
-        return assembly.Culture.IsNil && (name == facade ? token == "B03F5F7F11D50A3A"
+        return assembly.Culture.IsNil && (name == facade ? token == (facade == "System.Runtime.Intrinsics" ? "CC7B13FFCD2DDD51" : "B03F5F7F11D50A3A")
             : World.FrameworkReference(name, token));
     }
 
@@ -11391,6 +11394,9 @@ sealed partial class Proof
                 StringElement(st, f, pc, array, index, value);
                 Next(); return;
             }
+            case ILOpCode.Localloc:
+                Push(StackSpan(m, f, st, pc, Pop(), ref r));
+                Next(); return;
             case ILOpCode.Newarr:
             {
                 if (Allocates(st, "new array", f, pc)) return;
@@ -13091,8 +13097,11 @@ sealed partial class Proof
             return true;
         if (key.StartsWith("System.Runtime.Intrinsics.", StringComparison.Ordinal))
         {
-            if (key.Contains("::get_IsSupported()"))
+            if (Vector128Member(callee, st, f, pc)) return true;
+            if (key.EndsWith("::get_IsSupported()Boolean", StringComparison.Ordinal) && !callee.HasThis &&
+                callee.Def?.M == world.Types["System.Object"]?.M && callee.Def != null)
             {
+                Intrinsics.Add("software path, IsSupported = false");
                 stack.Add(Smt.Const(0, 32));
                 return true;
             }
@@ -13356,8 +13365,9 @@ sealed partial class Proof
                 : _s.Ite(Smt.NullOf(s), Smt.Const(0, 32), (s.Span is { ElemBytes: 2 } sp ? sp : throw new Unsupported("String.length of something not a string")).Length));
             return true;
         }
+        if (ZeroCombine(callee, st, f, pc, out dies)) return true;
         if (ZeroSpanQuery(callee))
-            return MemoryMember(callee, methodArgs, st, f, pc);
+            return MemoryMember(callee, key == ZeroByteIndex ? ["Byte"] : methodArgs, st, f, pc);
         // Follow the verified BflatLib wrapper to the ZeroCore span constructor.
         if (key is ArrayAsSpan or ArrayAsSpanTail or ArrayAsSpanFull
             && methodArgs is [var elementType] && TrySlotOf(elementType) is { Kind: 's' } elementSlot

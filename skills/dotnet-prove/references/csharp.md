@@ -48,6 +48,16 @@ Try each fault separately to see which guarantee catches it.
 - Calling `Discount(total - 1)` breaks the precondition at zero.
   Fix the call and keep zero in the caller's domain.
 
+## Check stack spans and vector lanes
+
+For a constant-size `Span<T> buffer = stackalloc T[n]` on .NET, check both
+the stored value and the bounds. The model handles fixed-width primitive
+elements totaling 1 to 4096 bytes. It does not check available stack space.
+For `Vector128.Create(a, b, c, d).GetElement(i)` with integer lanes, check
+the reported model. A software path report leaves hardware acceleration
+unchecked. On Zero, supply the matching `BflatLib.dll` with `--ref` for
+byte and character span searches and two-string `Path.Combine`.
+
 ## Transfer a buffer or lend it for a call
 
 In this API, `Prepare` takes ownership and returns the prepared buffer.
