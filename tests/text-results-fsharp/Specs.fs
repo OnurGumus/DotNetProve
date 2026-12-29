@@ -51,7 +51,7 @@ let nullText () = Regex.Replace(null, "[0-9]+", "#") <> ""
 [<ProveFails("skipped: Regex.Replace requires literal")>]
 let dynamicPattern (pattern: string) = Regex.Replace("123", pattern, "#") <> ""
 
-[<ProveFails("skipped: framework text result inconclusive")>]
+[<ProveFails("returns false")>]
 let unspecified (text: string) =
     Prove.Assume(not (isNull text))
     Regex.Replace(text, "[0-9]+", "#") = text
@@ -90,7 +90,7 @@ let allowed (text: string) (i: int) =
 [<ProveFails("skipped: Regex.Replace requires literal")>]
 let dynamicReplacement (replacement: string) = Regex.Replace("123", "[0-9]+", replacement) <> ""
 
-[<ProveFails("skipped: framework text result inconclusive")>]
+[<ProveFails("returns false")>]
 let differentRules (text: string) =
     Prove.Assume(not (isNull text))
     Regex.Replace(text, "[0-9]+", "#") = Regex.Replace(text, "[0-9]+", "*")

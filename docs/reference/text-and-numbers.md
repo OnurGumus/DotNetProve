@@ -67,6 +67,11 @@ Equal input text gives equal output text for the same operation and options.
 The verifier evaluates literal URI and camel-case inputs directly. For
 other inputs it checks possible failures against concrete examples or paths
 that avoid the modeled calls. A failed search leaves the check inconclusive.
+For a possible counterexample involving `Regex.Replace`, the verifier can run
+the literal pattern on short sample strings with a finite match timeout. If
+`DateTimeOffset.TryParseExact` reads the result, it also checks the parse,
+UTC ticks and offset using the supplied invariant formats. Only a failing
+example can come from this search. The samples cannot establish a proof.
 Reference identity of transformed text is unsupported.
 
 ### UTF-8 and Base64Url

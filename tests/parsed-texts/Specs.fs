@@ -76,8 +76,7 @@ let copyTimes (texts: Texts) : Result<Times, string> =
     | Error error -> Error error
 
 // Check just the dates here to exercise the pass without a quantifier.
-// The regex model cannot yet confirm this counterexample at runtime.
-[<ProveFails("skipped: framework text result inconclusive")>]
+[<ProveFails("breaks its Ensures")>]
 let swapped (texts: Texts) : Result<Times, string> =
     Contract.Ensures(checkFields false texts (Contract.Result<Result<Times, string>>()))
     Ok { Note = Some texts.Note

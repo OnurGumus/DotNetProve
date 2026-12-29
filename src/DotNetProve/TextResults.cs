@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection.Metadata;
 using System.Text;
 using System.Text.Json;
@@ -209,15 +210,22 @@ sealed partial class Proof
     // A model of a length bound or of a non-null return need not be a
     // real execution. Recheck against concrete input/output pairs or
     // paths that avoid these calls. A miss cannot establish a proof.
-    string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model)
+    string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model, out List<string> sampledTexts)
     {
+        var examples = new List<string>();
+        sampledTexts = examples;
         var facts = new StringBuilder();
         // The retry must also respect the restrictions on partial contracts.
         foreach (var summary in _textSummaries)
             facts.Append($"(assert (not {summary.Path.Smt}))\n");
         foreach (var call in _frameworkText)
-            Samples(call.Path, call.Key is ReplacePattern or TimedReplace ? null : call.Input.Span?.Id?.Smt,
-                text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)));
+        {
+            if (call.Key is ReplacePattern or TimedReplace)
+                RegexSamples(call);
+            else
+                Samples(call.Path, call.Input.Span?.Id?.Smt,
+                    text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)));
+        }
         foreach (var call in _utf8Results)
             Samples(call.Path, call.Source, text =>
             {
@@ -226,10 +234,71 @@ sealed partial class Proof
                 for (int i = 0; i < bytes.Length; i++)
                     facts.Append($" (= ({call.Bytes} (_ bv{i} 64)) (_ bv{bytes[i]} 8))");
             });
+        if (examples.Count != 0)
+        {
+            // Do not let a separate, unconstrained parse supply the witness.
+            foreach (var parse in _parses)
+                if (!_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
+                    facts.Append($"(assert (not {parse.Path.Smt}))\n");
+            inputs += " " + string.Join(" ", Enumerable.Range(0, examples.Count).Select(i => $"sampleInput{i}"));
+        }
+        // Confirmation pins every input and output byte. Multiple fields
+        // can each contribute a valid and an invalid parse. Allow one
+        // second per pair, retaining the small retry for ordinary calls.
+        int cap = Math.Clamp(examples.Count / 2, 3, 15);
         var retry = Ask(QuantifiedDefinitions(defs) + facts, [index], "(check-sat)",
-            seconds == 0 ? 3 : Math.Min(seconds, 3), inputs, out var error);
+            seconds == 0 ? cap : Math.Min(seconds, cap), inputs, out var error);
         if (error != null) throw new Unsupported(error);
         return retry[index].Answer == "sat" ? retry[index].Model : null;
+
+        void RegexSamples(TextResult call)
+        {
+            var choices = new StringBuilder();
+            // Bound both matcher work and the size of the concrete retry.
+            // A missed sample can only leave a counterexample unconfirmed.
+            if (call.Input.Span?.Id?.Smt is string source && _stringsOf.TryGetValue(source, out var original)
+                && original.Span == call.Input.Span && call.Pattern is { Length: <= 256 } pattern
+                && call.Replacement is { Length: <= 64 } replacement && examples.Count < 32)
+            {
+                var parses = _parses.Where(p => p.Input.Span == call.Output.Span).ToList();
+                var samples = new HashSet<string> { "0" };
+                if (parses.Count == 0) samples.Add("A");
+                var date = new DateTimeOffset(2001, 2, 3, 4, 5, 6, TimeSpan.Zero);
+                foreach (var parse in parses)
+                    foreach (string format in parse.Format.Patterns.Split('|'))
+                        samples.Add(date.ToString(format, CultureInfo.InvariantCulture));
+                var regex = new Regex(pattern, call.Options & ~RegexOptions.Compiled, TimeSpan.FromMilliseconds(25));
+                foreach (string text in samples)
+                {
+                    if (examples.Count >= 32) break;
+                    string result;
+                    try { result = regex.Replace(text, replacement); }
+                    catch (RegexMatchTimeoutException) { continue; }
+                    if (result.Length > 64) continue;
+                    int n = examples.Count;
+                    examples.Add(text);
+                    facts.Append($"(define-fun sample{n} () Bool (and {call.Path.Smt}");
+                    Exact(source, text);
+                    Exact(call.Output.Span!.Id!.Smt, result);
+                    // Equal parse results alone do not imply that a given
+                    // string parses. Pin success, the instant and the offset.
+                    foreach (var parse in parses)
+                    {
+                        bool ok = DateTimeOffset.TryParseExact(result, parse.Format.Patterns.Split('|'),
+                            CultureInfo.InvariantCulture, parse.Format.Styles, out var value);
+                        facts.Append($" (=> {parse.Path.Smt} ");
+                        if (ok)
+                            facts.Append($"(and {parse.Success.Smt} (= {parse.Time.Smt} {OffsetConstant(value).Smt}) " +
+                                $"(= {OffsetOf(parse.Time).Smt} {Smt.Const(unchecked((ulong)value.Offset.Ticks), 64).Smt}))");
+                        else facts.Append($"(not {parse.Success.Smt})");
+                        facts.Append(')');
+                    }
+                    facts.Append($"))\n(define-fun sampleInput{n} () (_ BitVec 32) (ite sample{n} {source} (_ bv0 32)))\n");
+                    choices.Append($" sample{n}");
+                }
+            }
+            facts.Append($"(assert (or (not {call.Path.Smt}){choices}))\n");
+        }
 
         void Samples(Cond path, string? source, Action<string> output)
         {
@@ -256,8 +325,11 @@ sealed partial class Proof
         {
             facts.Append($" (= (str_len {id}) (_ bv{text.Length} 32))");
             int i = 0;
-            foreach (byte b in Encoding.Unicode.GetBytes(text))
-                facts.Append($" (= (str_byte {id} (_ bv{i++} 64)) (_ bv{b} 8))");
+            foreach (char c in text)
+            {
+                facts.Append($" (= (str_byte {id} (_ bv{i++} 64)) (_ bv{c & 255} 8))");
+                facts.Append($" (= (str_byte {id} (_ bv{i++} 64)) (_ bv{c >> 8} 8))");
+            }
         }
     }
 }
