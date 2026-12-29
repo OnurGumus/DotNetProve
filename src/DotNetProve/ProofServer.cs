@@ -110,9 +110,10 @@ sealed class ProofServer(string root)
         [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
         [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description("Accept approved assumptions from the project trust policy and fail on any others. JSON status stays conditional.")] bool requireTrusted = false,
         CancellationToken cancellationToken = default)
         => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
-            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional);
+            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireTrusted: requireTrusted, requireUnconditional: requireUnconditional);
 
     [McpServerTool(Name = "prove_project")]
     [Description("Build a trusted C# or F# project in Release and verify existing specs and contracts. " + OpaqueChecks + ContractChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
@@ -127,10 +128,11 @@ sealed class ProofServer(string root)
         [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
         [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description("Accept approved assumptions from the project trust policy and fail on any others. JSON status stays conditional.")] bool requireTrusted = false,
         [Description(BuildProperties)] Dictionary<string, string>? properties = null,
         CancellationToken cancellationToken = default)
         => Check(project, method, framework, widths, cancellationToken,
-            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional, properties: properties);
+            opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireTrusted: requireTrusted, requireUnconditional: requireUnconditional, properties: properties);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether contracts or specs detect symbolic changes to a trusted C# or F# implementation. " +
@@ -283,10 +285,11 @@ sealed class ProofServer(string root)
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
         MutationMode? mutation = null, string[]? opaque = null, int? objectLimit = null, int budgetMs = DefaultBudgetMs,
-        bool requireUnconditional = false, Dictionary<string, string>? properties = null)
+        bool requireUnconditional = false, bool requireTrusted = false, Dictionary<string, string>? properties = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         if (budgetMs <= 0) return Error("budgetMs must be positive.");
+        if (requireTrusted && requireUnconditional) return Error("Choose either requireTrusted or requireUnconditional.");
         if (objectLimit is <= 0) return Error("objectLimit must be positive.");
         if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
             return Error("opaque entries must use Type::Method.");
@@ -326,6 +329,12 @@ sealed class ProofServer(string root)
                     prove.ArgumentList.Add(typeof(ProofServer).Assembly.Location);
                 foreach (string arg in new[] { dll, "--report", "json", "--timeout", "15" })
                     prove.ArgumentList.Add(arg);
+                // Only the original project's policy can authorize a temporary build.
+                string? policy = TrustPolicy.Find(cwd, root);
+                if (policy != null && File.GetAttributes(policy).HasFlag(FileAttributes.ReparsePoint))
+                    return Error("Trust policies through symbolic links are not supported.");
+                prove.ArgumentList.Add("--trust-file");
+                prove.ArgumentList.Add(policy ?? "none");
                 if (method != null)
                 {
                     prove.ArgumentList.Add("--only");
@@ -347,6 +356,7 @@ sealed class ProofServer(string root)
                     prove.ArgumentList.Add(name);
                 }
                 if (requireUnconditional) prove.ArgumentList.Add("--require-unconditional");
+                if (requireTrusted) prove.ArgumentList.Add("--require-trusted");
                 if (mutation != null)
                     prove.ArgumentList.Add(mutation == MutationMode.Body ? "--mutate" : "--mutate-contracts");
                 if (discovery != null)

@@ -2,6 +2,19 @@
 // compile order of the project that holds your F# specs. In
 // the global namespace: Prove.Assume is found as "Prove::Assume", so Prove
 // can't be nested in a module.
+namespace DotNetProve
+
+/// <summary>Facts accepted by an assembly trust rule. Opaque helpers require all three guarantees.</summary>
+[<System.Flags>]
+type Contracts =
+    | BorrowedReceiver = 1
+    | AssumeContract = 2
+    | Pure = 4
+    | Deterministic = 8
+    | NoThrow = 16
+    | NoAlloc = 32
+    | OpaqueDeterministic = 28
+
 namespace global
 
 open System
@@ -116,6 +129,29 @@ type AssumeBorrowedReceiverAttribute(declaringType: Type, methodName: string, [<
     member _.DeclaringType = declaringType
     member _.Method = methodName
     member _.ParameterTypes = parameterTypes
+
+/// <summary>Accepts the explicit receiver, value or opaque assumptions declared on this method.</summary>
+[<AttributeUsage(AttributeTargets.Method, Inherited = false)>]
+type TrustedAttribute() = inherit Attribute()
+
+/// <summary>Accepts a read-only receiver for one overload or all supported instance methods on the type.</summary>
+[<AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)>]
+type TrustBorrowedReceiverAttribute(declaringType: Type, methodName: string, [<ParamArray>] parameterTypes: Type[]) =
+    inherit Attribute()
+    new(declaringType: Type) = TrustBorrowedReceiverAttribute(declaringType, "", [||])
+
+/// <summary>Accepts a read-only receiver for supported property getters declared by the type.</summary>
+[<AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)>]
+type TrustBorrowedGettersAttribute(declaringType: Type) =
+    inherit Attribute()
+    member _.DeclaringType = declaringType
+
+/// <summary>Accepts the selected facts on the declaring type for proofs in this assembly.</summary>
+[<AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)>]
+type TrustAttribute(declaringType: Type, contracts: DotNetProve.Contracts) =
+    inherit Attribute()
+    member _.DeclaringType = declaringType
+    member _.Contracts = contracts
 
 /// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
 [<AttributeUsage(AttributeTargets.Parameter ||| AttributeTargets.ReturnValue ||| AttributeTargets.Field)>]

@@ -3,14 +3,14 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const include = '**/{*.cs,*.fs,*.fsi,*.csproj,*.fsproj,*.props,*.targets,global.json,packages.lock.json,.editorconfig,Directory.Build.rsp}';
+const include = '**/{*.cs,*.fs,*.fsi,*.csproj,*.fsproj,*.props,*.targets,global.json,dotnet-prove.json,packages.lock.json,.editorconfig,Directory.Build.rsp}';
 // Always match relative to a workspace folder. A worktree opened as a
 // folder in its own right is a normal project.
 const ignored = /(?:^|[\\/])(?:bin|obj|node_modules|\.git|\.vs|artifacts|\.claude|\.codex|\.worktrees)[\\/]/i;
 const isSource = file => /\.(cs|fsi?)$/i.test(file);
 const isProject = file => /\.[cf]sproj$/i.test(file);
 const isBuildFile = file => /\.(props|targets|editorconfig)$/i.test(file)
-    || /^((global|packages\.lock)\.json|Directory\.Build\.rsp)$/i.test(path.basename(file));
+    || /^((global|dotnet-prove|packages\.lock)\.json|Directory\.Build\.rsp)$/i.test(path.basename(file));
 
 const isDotNet = name => isSource(name) || isProject(name)
     || /(?:\.sln[xf]?|^global\.json|^Directory\.Build\.(props|targets|rsp))$/i.test(name);
@@ -55,7 +55,7 @@ function hasContracts(text) {
     return /\b(?:ArgumentNullException\s*\.\s*ThrowIfNull|ArgumentException\s*\.\s*ThrowIfNullOrEmpty|ArgumentOutOfRangeException\s*\.\s*ThrowIf(?:Negative|Zero))\b/.test(source)
         || /\bContract\s*\.\s*(Requires|Ensures|Invariant|EndContractBlock)\b|\bProve\s*\.\s*(Modifies|ReadOnly|EnsuresPermutation)\b/.test(source)
         || /\busing\s+(?:static\s+|\w+\s*=\s*)System\.Diagnostics\.Contracts\.(?:Contract|PureAttribute)\b/.test(source)
-        || /\[<?(?:[^\[\]]*[,;])?\s*(?:(?:return|param|field)\s*:\s*)?(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|CheckOwnership|(?:Assume)?BorrowedReceiver|Owned(?:Elements)?|Borrowed(?:Mut)?(?:From)?|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
+        || /\[<?(?:[^\[\]]*[,;])?\s*(?:(?:return|param|field)\s*:\s*)?(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|Trusted|AssumeContract|CheckOwnership|(?:Assume)?BorrowedReceiver|Owned(?:Elements)?|Borrowed(?:Mut)?(?:From)?|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
 }
 
 class WorkspaceIndex {

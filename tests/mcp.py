@@ -170,7 +170,7 @@ static class Cycle {
         assert "ConcurrentProve" in tools[name]["description"] and "Prove.ConcurrentAsync" in tools[name]["description"]
         assert {"objectLimit", "budgetMs", "opaque"} <= tools[name]["inputSchema"]["properties"].keys()
         assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
-        assert "requireUnconditional" in tools[name]["inputSchema"]["properties"].keys()
+        assert {"requireUnconditional", "requireTrusted"} <= tools[name]["inputSchema"]["properties"].keys()
         assert "checks[].assumptions" in tools[name]["description"]
     assert "objectLimit" in call("prove_project", fail=True, project="TemporaryChecks.csproj", objectLimit=0)
     assert "budgetMs" in call("prove_temporary", fail=True, project="Counter.fsproj", spec="x", budgetMs=0)
@@ -213,7 +213,7 @@ static class Cycle {
     assert "Build failed" in call("prove_temporary", fail=True, project="TemporaryChecks.csproj", spec="bad code!")
 
     # A helper's Assume runs no check, so the caller's proof has to name it.
-    for flags in ({}, {"requireUnconditional": True}):
+    for flags in ({}, {"requireUnconditional": True}, {"requireTrusted": True}):
         report = call("prove_temporary", project="TemporaryChecks.csproj", widths=[32, 64], spec="""
 static class Checks {
     static int Trusted(int n) { Prove.Assume(n >= 0); return n; }
@@ -280,6 +280,21 @@ static class Checks {
         assert check["status"] == {"Trusted": "proved", "Stated": "conditional", "Unmet": "refuted"}[check["method"]], check
         assert [(a["kind"], a["method"], a["contract"]) for a in check["assumptions"]] == ([] if check["method"] == "Trusted" else
             [("trustedContract", "External::Score(Int32)Int32", "Checks::Trusted(Int32)Int32")]), check
+
+    # Temporary builds use the policy of the project under the server root.
+    policy = root / "dotnet-prove.json"
+    policy.write_text(json.dumps({"trust": [{"type": "IReader", "members": "getters",
+                                              "contracts": ["BorrowedReceiver"]}]}))
+    original = snapshot()
+    report = call("prove_temporary", project="TemporaryChecks.csproj", requireTrusted=True, spec="""
+interface IReader { int Size { get; } }
+static class Checks { static int Read([Borrowed] IReader r) => r.Size; }
+""")
+    check, = report["checks"]
+    assert check["expectationMet"] and check["status"] == "conditional", check
+    assert [a["accepted"] for a in check["assumptions"]] == [True], check
+    policy.unlink()
+    original = snapshot()
 
     # The target's default C# version predates the bundled annotation syntax.
     report = call("prove_temporary", project="TemporaryChecks.csproj", framework="netstandard2.1", spec="""

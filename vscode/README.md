@@ -369,6 +369,8 @@ The **Prove** status bar item shows how many checks proved, failed or were skipp
 
 A warning explains why a proof was skipped or left undecided. If a skipped determinism check says **contract proved**, callers can still use the contract. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
 
+A [trust policy](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts) can approve an external contract for many callers. Once all assumptions are approved, the lens shows **✓ Proven**. Hover to see the accepted facts. Saving `dotnet-prove.json` triggers a fresh check. JSON reports retain the conditional status and the approval on each assumption.
+
 For an opaque helper, **Conditional · assumes hash** names the helper even when the proof reaches it through another method. Hover over the lens or open the method details to see the full signature, the assumptions about purity, totality and determinism, and the contracts used.
 
 ## Where to look

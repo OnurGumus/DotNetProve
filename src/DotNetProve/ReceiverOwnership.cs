@@ -45,6 +45,8 @@ sealed partial class Proof
             return rule;
         }
 
+        foreach (var slot in world.Trust.Receivers) Register(slot);
+
         foreach (var m in world.Modules)
         {
             bool Marker(StringHandle name) => m.R.StringComparer.Equals(name, ReceiverMarker) ||

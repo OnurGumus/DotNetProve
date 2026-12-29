@@ -134,6 +134,33 @@ sealed class AssumeBorrowedReceiverAttribute(Type declaringType, string method, 
     public Type[] ParameterTypes { get; } = parameterTypes;
 }
 
+/// <summary>Accepts the explicit receiver, value or opaque assumptions declared on this method.</summary>
+[AttributeUsage(AttributeTargets.Method, Inherited = false)]
+sealed class TrustedAttribute : Attribute;
+
+/// <summary>Accepts a read-only receiver for one overload or every supported instance method declared by the type.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+sealed class TrustBorrowedReceiverAttribute : Attribute
+{
+    public TrustBorrowedReceiverAttribute(Type declaringType) { }
+    public TrustBorrowedReceiverAttribute(Type declaringType, string method, params Type[] parameterTypes) { }
+}
+
+/// <summary>Accepts a read-only receiver for supported property getters declared by the type.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+sealed class TrustBorrowedGettersAttribute(Type declaringType) : Attribute
+{
+    public Type DeclaringType { get; } = declaringType;
+}
+
+/// <summary>Accepts the selected facts on the declaring type for proofs in this assembly.</summary>
+[AttributeUsage(AttributeTargets.Assembly, AllowMultiple = true)]
+sealed class TrustAttribute(Type declaringType, DotNetProve.Contracts contracts) : Attribute
+{
+    public Type DeclaringType { get; } = declaringType;
+    public DotNetProve.Contracts Contracts { get; } = contracts;
+}
+
 /// <summary>Moves ownership into a parameter, into an instance field or back to the caller.</summary>
 [AttributeUsage(AttributeTargets.Parameter | AttributeTargets.ReturnValue | AttributeTargets.Field)]
 sealed class OwnedAttribute : Attribute;
@@ -619,3 +646,14 @@ static class Prove
 /// <summary>Requires the supplied dictionary or set to use the default key comparer.</summary>
 [AttributeUsage(AttributeTargets.Parameter)]
 sealed class DefaultComparerAttribute : Attribute;
+
+namespace DotNetProve
+{
+    /// <summary>Facts accepted by an assembly trust rule. Opaque helpers require all three guarantees.</summary>
+    [Flags]
+    enum Contracts
+    {
+        BorrowedReceiver = 1, AssumeContract = 2, Pure = 4, Deterministic = 8,
+        NoThrow = 16, NoAlloc = 32, OpaqueDeterministic = Pure | Deterministic | NoThrow
+    }
+}

@@ -139,3 +139,107 @@ A copied `Contract.Requires` follows
 
 The [C#](../../tests/assumptions/Specs.cs) and
 [F#](../../tests/assumptions-fsharp/Specs.fs) tests cover each case.
+
+## Approve external contracts
+
+If several methods read settings through `IConfiguration`, you can review
+the providers once and approve the indexer for your assembly. Put this
+attribute after the imports and before the type declarations.
+
+```csharp
+using Microsoft.Extensions.Configuration;
+
+[assembly: TrustBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]
+
+static class Settings
+{
+    public static string? ReadHost([Borrowed] IConfiguration config) => config["Api:Host"];
+    public static string? ReadRetries([Borrowed] IConfiguration config) => config["Api:Retries"];
+}
+```
+
+The rule applies to both callers. It says the getter respects the borrow.
+It gives no guarantee that the key exists or that two calls return the same
+value. A setter is a separate method named `set_Item`.
+
+Choose the narrowest scope you have reviewed.
+
+| Scope | Declaration |
+| --- | --- |
+| One caller | Add `[Trusted]` alongside `[AssumeBorrowedReceiver(...)]`. |
+| One overload | Use the assembly attribute above. List every parameter type in order. |
+| Property getters | `[assembly: TrustBorrowedGetters(typeof(IConfiguration))]` |
+| All supported instance members declared on a type | `[assembly: TrustBorrowedReceiver(typeof(IReader))]` |
+| Other facts about a type | With `using DotNetProve;`, write `[assembly: Trust(typeof(External), Contracts.OpaqueDeterministic)]`. |
+
+Getter rules use the declared properties. The all-members form can also cover
+setters. Use it only for types whose supported members all borrow the receiver
+for reading. The checker still rejects a write it finds. An unsupported
+instruction can hide a later write. Review
+[unchecked implementations](ownership-transfers.md#trust-one-external-overload),
+including any new providers you add.
+
+In F#, use `[<assembly: TrustBorrowedGetters(typeof<IConfiguration>)>]`
+followed by `do ()`. Keep ownership functions visible with
+`MethodImplOptions.NoInlining`. See the [C#](../../tests/trust-policy/Specs.cs)
+and [F#](../../tests/trust-policy/FSharp/Specs.fs) tests.
+
+`[Trusted]` also accepts a typed [value contract](trusted-contracts.md) on
+its `[AssumeContract]` witness, or an `[OpaqueDeterministic]` declaration
+on a helper or spec. It leaves unrelated assumptions, including a helper's
+`Contract.Assume`, open. Callers must still satisfy every `Requires`.
+Approvals on referenced assemblies do not grant trust to the project under test.
+
+### Share a policy across projects
+
+Save a `dotnet-prove.json` file in the project or repository. The following
+rule covers all supported getters declared by `IConfiguration`.
+
+```json
+{
+  "trust": [
+    {
+      "type": "Microsoft.Extensions.Configuration.IConfiguration",
+      "members": "getters",
+      "contracts": ["BorrowedReceiver"]
+    }
+  ]
+}
+```
+
+The CLI searches upward from the input assembly directory, then from the
+working directory, stopping at each Git root. The first file wins. The MCP
+server searches from the project up to its server root or the Git root.
+Use `--trust-file path` to select one file explicitly or `--trust-file none`
+to use only source declarations. Source and file approvals combine.
+
+Use a fully qualified type name, with `/` for nested types. An optional
+`assembly` field selects the expected assembly by simple name. A missing
+type produces a warning so different projects can share a file. Ambiguous
+types and invalid contracts are errors. For `members`, choose `getters`,
+`*` or the exact signature after `::` in a report, such as
+`get_Item(String)String`. Names are case-sensitive.
+
+| Fact | What the checker can use |
+| --- | --- |
+| `BorrowedReceiver` | Read-only access to the receiver of a supported virtual or interface call. |
+| `AssumeContract` | Approves the typed witness for the selected target. Keep value expressions in C# or F#. |
+| `OpaqueDeterministic` | Approves the existing opaque model for supported static scalar or string helpers. The policy can also supply that model for an external method without IL. |
+| `Pure`, `Deterministic`, `NoThrow` | Together these approve the opaque model. Purity and determinism alone leave normal return unapproved. |
+| `NoThrow`, `NoAlloc` | Can supply missing effects at calls through a typed witness. An opaque call under an allocation check also needs explicit `NoAlloc` approval. |
+
+An unsupported call without a model stays skipped. A policy cannot turn a
+counterexample into a proof.
+
+### Read the verdict
+
+When every assumption in a successful proof is approved, VS Code shows
+**✓ Proven**. Hover for the approved facts. The CLI marks them
+`accepted by policy`. One unapproved assumption, even through another
+method, keeps the result **Conditional**.
+
+JSON keeps `status: "conditional"` and records `accepted` for each
+entry in `assumptions`. To enforce approval in CI, run
+`dotnet prove Specs.dll --require-trusted`. To reject even approved
+assumptions, use `--require-unconditional` instead. Both modes still
+reject unexpected failures and skips.

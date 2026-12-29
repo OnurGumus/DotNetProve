@@ -2063,12 +2063,14 @@ sealed partial class Proof
                                     callee.LocalOwner != receiverTarget.M && callee.ReferencedAssembly != Identity(receiverTarget.M))
                                     throw Stop("open virtual dispatch to " + Short(callee.Key));
                                 var rule = world.ReceiverSlots.GetValueOrDefault(receiverTarget);
-                                if (rule == null || !rule.Declared && !rule.TrustingCallers.Contains(method))
+                                bool approvedSlot = method.M == world.Specs && world.Trust.Accepts(receiverTarget, TrustFact.BorrowedReceiver);
+                                if (rule == null || !rule.Declared && !approvedSlot && !rule.TrustingCallers.Contains(method))
                                     throw Stop("open virtual dispatch to " + Short(callee.Key));
                                 if (rule.Problem != null) throw Stop(rule.Problem);
                                 if (!rule.Declared)
                                     analysis.Assumptions.Add(new(method, pc, callee.Key,
-                                        Clause: "trusted receiver contract for " + callee.Key));
+                                        Clause: "trusted receiver contract for " + callee.Key)
+                                    { Accepted = approvedSlot || world.AcceptedMarker(method) });
                                 OutsideObject receiverInputs = default;
                                 var inputsForSlot = new Lifetime[callee.Sig.ParameterTypes.Length + 1];
                                 for (int k = inputsForSlot.Length - 1; k >= 0; k--)

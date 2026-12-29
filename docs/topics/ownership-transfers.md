@@ -993,6 +993,9 @@ This [.NET 11 example](../../tests/ownership-configuration/Program.cs) uses
 in the [shared frameworks](../cli.md#assembly-discovery). Trust this promise
 only if you have established it for the providers your application uses.
 
+To approve a reviewed getter once for many callers, see
+[assembly attributes and shared trust policies](assumptions.md#approve-external-contracts).
+
 The attribute names the declaring type, the compiled method name and
 every parameter type in order. It applies only to calls in the annotated
 method. The result and proofs relying on it are **conditional**. The checker

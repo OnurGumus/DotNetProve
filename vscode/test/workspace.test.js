@@ -24,6 +24,7 @@ test('standalone contract markers each select a project for proof', async t => {
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove . ReadOnly(a)',
         'Prove.ReadOnly<int>(a)', 'Prove.EnsuresPermutation(a)',
         '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
+        '[Trusted]', '[<Trusted>]', '[AssumeContract("External::Lookup")]',
         '[CheckOwnership]', '[<CheckOwnership>]',
         '[BorrowedReceiver]', '[<BorrowedReceiver>]', '[AssumeBorrowedReceiver(typeof(ICfg), nameof(ICfg.Get))]',
         '[Owned]', '[OwnedElements]', '[Borrowed]', '[BorrowedMut]', '[return: Owned]',
@@ -250,4 +251,19 @@ test('MSBuild reports distinguish contradictory F# assumptions from warnings', a
         ['PROVE004', false, 6, 4], ['PROVE004', false, 12, 4],
         ['PROVE005', true, 18, 4], ['PROVE006', true, 19, 18]
     ]);
+});
+
+test('adding or removing a trust file rechecks the project', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-trust-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const project = path.join(root, 'Demo.csproj'), policy = path.join(root, 'dotnet-prove.json');
+    await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    const index = new WorkspaceIndex();
+    await index.update([project], true);
+    await fs.writeFile(policy, '{"trust":[]}');
+    const files = await discover([root], new Set());
+    assert.ok(files.includes(policy));
+    assert.deepEqual((await index.update(files, true)).queue, [project]);
+    await fs.unlink(policy);
+    assert.deepEqual((await index.update([policy], false)).queue, [project]);
 });

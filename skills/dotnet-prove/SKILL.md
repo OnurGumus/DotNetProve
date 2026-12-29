@@ -4,7 +4,7 @@ description: >-
   Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
   Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
-  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership,
+  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters, TrustBorrowedReceiver, Trusted, trust policies, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
   move, stale views, business rules, decision tables, workflow histories,
   concurrency, async loops, Queue, Stack, PriorityQueue, awaits, races, deadlocks,
@@ -245,6 +245,11 @@ dotnet prove bin/proof/Specs.dll
   [opaque helpers and trusted contracts](references/checks.md). A successful check under those
   assumptions leaves the real helper's behavior unverified.
 
+- **Approved assumptions** — Inspect `assumptions[].accepted` even when CodeLens
+  shows Proven. Report the underlying conditional status and unchecked bodies.
+  Use [trust policies](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts)
+  only for reviewed facts. Use `--require-trusted` or `requireTrusted: true`
+  for policy-aware CI. Use `--require-unconditional` to reject approved facts too.
 - **Counterexample** — Record the input and failing obligation. Check the
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are

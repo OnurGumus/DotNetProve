@@ -1,0 +1,97 @@
+using System;
+using System.Diagnostics.Contracts;
+using System.Runtime.InteropServices;
+using DotNetProve;
+using Microsoft.Extensions.Configuration;
+
+[assembly: TrustBorrowedReceiver(typeof(IConfig), "get_Item", typeof(string))]
+[assembly: TrustBorrowedGetters(typeof(ISettings))]
+[assembly: TrustBorrowedReceiver(typeof(IReader))]
+[assembly: TrustBorrowedGetters(typeof(Cache))]
+[assembly: Trust(typeof(Math), Contracts.Pure | Contracts.Deterministic)]
+[assembly: Trust(typeof(External), Contracts.OpaqueDeterministic)]
+
+public interface IConfig { int this[string key] { get; set; } int this[int index] { get; } }
+public interface ISettings { int Size { get; set; } int get_Fake(); }
+public interface IReader { int Read(); int Get(int key); }
+public interface ILocal { int Read(); }
+public class Cache
+{
+    int reads;
+    public virtual int Size => ++reads;
+}
+
+static class External
+{
+    [OpaqueDeterministic] public static int Lookup(int n) => (int)Math.Sin(n);
+    [DllImport("fixture")] public static extern int Native(int n);
+    public static int Floor(int n) => (int)Math.Sin(n);
+    public static int Score(int n) => (int)Math.Cos(n);
+}
+
+static class Cases
+{
+    static int Exact([Borrowed] IConfig config) => config["key"];
+    static int WrongOverload([Borrowed] IConfig config) => config[0];
+    static int Getter([Borrowed] ISettings x) => x.Size;
+    static int Fake([Borrowed] ISettings x) => x.get_Fake();
+    static void Setter([Borrowed] ISettings x) => x.Size = 1;
+    static int Any([Borrowed] IReader x) => x.Read() + x.Get(1);
+    static int Mutation([Borrowed] Cache x) => x.Size;
+    static string ReadDirectly([Borrowed] IConfiguration config) => config["Api:Retries"];
+    static string ReadHost([Borrowed] IConfiguration config) => config["Api:Host"];
+    static void Write([Borrowed] IConfiguration config) => config["Api:Host"] = "remote";
+
+    [Trusted, AssumeBorrowedReceiver(typeof(ILocal), "Read")]
+    static int Local([Borrowed] ILocal x) => x.Read();
+    static int Indirect([Borrowed] ILocal x) => Local(x);
+    [AssumeBorrowedReceiver(typeof(ILocal), "Read")]
+    static int Mixed([Borrowed] IConfig config, [Borrowed] ILocal x) => config["key"] + x.Read();
+    [Trusted]
+    static int Unrelated([Borrowed] ILocal x) => x.Read();
+
+    [Trusted, AssumeContract("External::Score")]
+    static int Score(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+
+    [AssumeContract("External::Floor")]
+    static int Floor(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
+
+    [NoAlloc, NoThrow] static int Effects(int n) => External.Floor(n);
+    [Prove] static bool Native(int n) => External.Native(n) == External.Native(n);
+    [NoAlloc] static int Allocation(int n) => External.Lookup(n);
+    [Prove] static bool Value() => External.Score(2) >= 0;
+    [Prove] static bool BadInput() => External.Score(0) >= 0;
+    [Prove] static bool Stable(int n) => External.Lookup(n) == External.Lookup(n);
+    [Trusted, OpaqueDeterministic]
+    static int ApprovedLookup(int n) => (int)Math.Atan(n);
+
+    static int Quote(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return ApprovedLookup(n) & int.MaxValue;
+    }
+
+    [Prove] static bool ApprovedCaller(int n) => Quote(n) >= 0;
+    static int Restricted(int n)
+    {
+        Prove.Assume(n >= 0);
+        return n;
+    }
+    [Trusted, Prove]
+    static bool Hidden(int n) => Restricted(n) >= 0 && Quote(n) >= 0;
+
+    static int Other(int n) => (int)Math.Tan(n);
+    [Trusted, Prove, OpaqueDeterministic("Cases::Other")]
+    static bool Named(int n) => Other(n) == Other(n);
+    [Prove, OpaqueDeterministic("Cases::Other")]
+    static bool MixedHelpers(int n) => External.Lookup(n) == External.Lookup(n) && Other(n) == Other(n);
+}

@@ -18,6 +18,12 @@ first, the checker relies on the promise and can miss a later write. Review
 the unchecked bodies for those writes. Investigate `PROVE012`. Value
 contracts grant no ownership permissions.
 
+For explicit approval, pair `[Trusted]` with the assumption on the caller.
+To share it across callers, choose an exact `[assembly: TrustBorrowedReceiver(...)]`,
+a `TrustBorrowedGetters` rule, or a reviewed `dotnet-prove.json` policy.
+A type-wide receiver rule can include setters. Confirm each new implementation
+respects the borrow. Approval leaves the proof conditional in JSON.
+
 ## Transfers and fields
 
 For ownership across branches, test a second alias and a move on just

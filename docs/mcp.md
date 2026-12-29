@@ -600,6 +600,7 @@ These parameters mean the same in every tool that has them:
 | `framework` | The target framework, such as `net10.0`. Specify it for multi-targeted projects. |
 | `widths` | Native integer sizes to check, such as `[32, 64]`. The default is the host's native width. |
 | `opaque` | Helpers to treat as [opaque](reference/fsharp.md#opaque-deterministic-helpers), such as `["Rotation::fingerprint"]`. |
+| `requireTrusted` | Fail proofs with [unapproved assumptions](topics/assumptions.md#approve-external-contracts). Choose this or `requireUnconditional`. |
 | `requireUnconditional` | Pass `true` to set `expectationMet` to false on [conditional](topics/assumptions.md) proofs. |
 | `objectLimit`, `budgetMs` | See [build settings and time limits](#build-settings-and-time-limits). |
 
@@ -627,7 +628,7 @@ success alone leaves the policy unverified.
 
 #### `prove_temporary`
 
-`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
+`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, requireTrusted?)`
 creates a temporary SDK project referencing the target and checks its specs
 against the target's public API.
 
@@ -648,7 +649,7 @@ in the same type or module.
 
 #### `prove_project`
 
-`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, properties?)`
+`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, requireTrusted?, properties?)`
 checks the project's existing specs and contracts.
 
 - An exact method name selects all matching overloads and their proof

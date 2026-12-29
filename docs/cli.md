@@ -167,7 +167,7 @@ alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
+                         [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
@@ -280,6 +280,8 @@ For a single method, you can also
 | --- | --- |
 | `--opaque Type::Method` | Assume a static helper over string, `bool`, `char`, integer and enum values is pure, total and deterministic in every `Prove`, `ProveFails`, `StateMachine` and `Reachable` spec of this run. That means it has no side effects, always returns normally, and gives equal results for equal inputs. Use a full signature to select an overload. Repeat for multiple helpers. Incompatible with mutation, replay, discovery and inference. See [scope and limitations](reference/fsharp.md#opaque-deterministic-helpers). |
 | `--shim Name=model.dll` | Substitute a [proof model](topics/shims.md) for one dependency. Repeat for multiple dependencies. |
+| `--trust-file path` | Select a [trust policy](topics/assumptions.md#approve-external-contracts). Use `none` to disable automatic JSON discovery. |
+| `--require-trusted` | Fail proofs with unapproved dependencies. Mutually exclusive with `--require-unconditional`, mutation analysis and `--suggest`. |
 | `--require-unconditional` | Fail any proof that depends on a [trusted `Assume`](topics/assumptions.md), a [trusted contract](topics/trusted-contracts.md), an opaque helper or a shim. Its status stays `conditional`. Expected failures are unaffected. Incompatible with mutation analysis. |
 | `--allow-assumption Type::Method` | With `--require-unconditional`, accept this exact, case-sensitive name of an `AssumeContract` witness. Repeat for additional names. The report still lists each assumption and warns on stderr about unused names. |
 
