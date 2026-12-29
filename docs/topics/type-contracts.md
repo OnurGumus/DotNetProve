@@ -412,6 +412,8 @@ A positional record, `record Range(int Lo, int Hi)`, can't keep such a rule. Its
 
 - A private constructor that states no contract of its own is checked at each `new` that calls it. This is why the `Requires`
   on the factory is what establishes the invariant. The same goes for any non-public constructor of a sealed class.
+- At `new`, the prover also follows direct field assignments from constructor arguments when the class has an invariant
+  and the constructor has no explicit postcondition. It checks the preconditions at the call and the invariant on return.
 - A constructor that a derived class may use as its base is proved on its own, as is a struct's constructor.
 - A public method with no contract that makes such an object is proved too, because outside code may call it. It counts whether
   it makes the object directly, by an F# union's `NewX`, or through a method of its assembly that has no contract. (`NewX` is the

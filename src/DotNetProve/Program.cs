@@ -5996,10 +5996,20 @@ sealed partial class Proof
     // (One per text: literals are interned.)
     readonly Dictionary<string, Val> _literalIds = new();
 
+    // A later store creates an id lazily. Other branches can use that
+    // same id at a join, even if they never executed the store. Remember
+    // the successful construction path, after range and length checks.
+    readonly Dictionary<SpanV, Cond> _madeOn = new(ReferenceEqualityComparer.Instance);
+    Val MadeString(SpanV span, Cond path)
+    {
+        _madeOn.Add(span, path);
+        return new("string", 0, null, Span: span);
+    }
+
     // The id kept for a string stored in a field. One made here (Concat,
     // Substring) gets an id of its own: its length, and its chars when there
-    // are few (its text is otherwise any, read back); said only on the path
-    // that stores it (what it is made of may be anything on another).
+    // are few (its text is otherwise any, read back); guarded by construction
+    // or by a live store when no construction path is known.
     // (By reference: two Substrings alike are two strings.)
     readonly Dictionary<SpanV, (Val Id, string Facts)> _madeIds = new(ReferenceEqualityComparer.Instance);
     Val StringIdToStore(Val v, Cond path)
@@ -6034,6 +6044,8 @@ sealed partial class Proof
                 facts.Append(sp.Length.K != null ? $" {same}" : $" (=> (bvugt {sp.Length.Smt} (_ bv{k / 2} {sp.Length.Width})) {same})");
             }
             _madeIds[sp] = made = (id, facts.ToString());
+            if (_madeOn.TryGetValue(sp, out var created))
+                _s.Defs.Append($"(assert (=> {created.Smt} (and {made.Facts})))\n");
         }
         // (Not where it is null: a made string met with null at a join
         // keeps its span, whose memory says nothing there.)
@@ -6294,7 +6306,7 @@ sealed partial class Proof
     // or F#'s FSharpFunc's) and stores of its arguments into its own fields,
     // nothing else. An F# object expression (also named x@line) whose base
     // does more isn't one.
-    readonly Dictionary<MethodRef, bool> _plainClosureCtor = new();
+    readonly Dictionary<MethodRef, bool> _plainFieldCtor = new();
     // A closure type the prover models as a Closure value: a compiler's
     // closure (IsClosureType) whose every constructor is plain. Others
     // (an F# object expression, a seq state machine) are ordinary objects.
@@ -6310,21 +6322,22 @@ sealed partial class Proof
         {
             all = true;
             foreach (var ch in dm.R.GetTypeDefinition(dh).GetMethods())
-                if (dm.R.GetString(dm.R.GetMethodDefinition(ch).Name) == ".ctor" && !PlainClosureCtor(new MethodRef(dm, ch, type + "::.ctor")))
+                if (dm.R.GetString(dm.R.GetMethodDefinition(ch).Name) == ".ctor" && !PlainFieldCtor(new MethodRef(dm, ch, type + "::.ctor")))
                     all = false;
         }
         return _closureModelled[type] = all;
     }
 
-    bool PlainClosureCtor(MethodRef ctor)
+    bool PlainFieldCtor(MethodRef ctor, int start = 0)
     {
-        if (_plainClosureCtor.TryGetValue(ctor, out bool known))
+        if (start == 0 && _plainFieldCtor.TryGetValue(ctor, out bool known))
             return known;
         Module m = ctor.M;
         var md = m.R.GetMethodDefinition(ctor.H);
         string own = m.TypeName(md.GetDeclaringType());
         bool plain = md.RelativeVirtualAddress != 0;
         var il = plain ? m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() : default;
+        if (plain) il.Offset = start;
         while (plain && il.RemainingBytes > 0)
         {
             var code = (ILOpCode)il.ReadByte();
@@ -6348,7 +6361,25 @@ sealed partial class Proof
                     break;
             }
         }
-        return _plainClosureCtor[ctor] = plain;
+        if (start == 0) _plainFieldCtor[ctor] = plain;
+        return plain;
+    }
+
+    // An invariant alone is a weak summary of a fresh object. Keep
+    // direct field initializers when there is no explicit postcondition.
+    bool FieldInitializer(MethodRef ctor)
+    {
+        if (!IsCtor(ctor) || !Contracts(ctor).Has || PreservedInvariant(ctor) == null ||
+            TrustedContract(ctor) || ctor.M.ShimTarget != null || _opaqueTargets.Contains(ctor) ||
+            OpaqueHelper(ctor) || ctor.M.HasAttribute(ctor.H, "MustThrowAttribute") ||
+            ctor.M.HasAttribute(ctor.H, "ThrowsAttribute")) return false;
+        int end = Contracts(ctor).BlockEnd;
+        if (!PlainFieldCtor(ctor, end)) return false;
+        if (end == 0) return true;
+        var md = ctor.M.R.GetMethodDefinition(ctor.H);
+        var il = ctor.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        return Calls(ctor.M, il).All(site => site.Target?.Key == "System.Object::.ctor()Void" ||
+            ClauseOf(site.Target) == "Requires");
     }
 
     // "Type::field" for a field token, defined here or referenced.
@@ -6625,7 +6656,7 @@ sealed partial class Proof
                             && m.R.GetMethodDefinition((MethodDefinitionHandle)token).GetDeclaringType() == th
                             && FunctionCache(m, th, m.TypeName(th)))
                         {
-                            if (ClosureModelled(m.TypeName(th)) && PlainClosureCtor(world.Resolve(m, token).RequireDefinition()))
+                            if (ClosureModelled(m.TypeName(th)) && PlainFieldCtor(world.Resolve(m, token).RequireDefinition()))
                             {
                                 stack.Add(new("closure", 0, null, Clo: new(m.TypeName(th), 0)));
                                 break;
@@ -9007,7 +9038,8 @@ sealed partial class Proof
     // The outermost one's: the path at its call, and where its body's
     // definitions start (what a string comparison in a body may be said on).
     Cond _forAllOuterPath = Cond.True;
-    int _forAllDefsStart;
+    int _forAllCursor, _forAllRegions;
+    readonly HashSet<string> _forAllNames = [];
     // Contract.Result<T>() inside a lambda: the result of the method whose
     // contract the ForAll is in.
     readonly Stack<Val?> _lambdaResult = new();
@@ -9060,7 +9092,11 @@ sealed partial class Proof
         int checksBefore = _obligations.Count;
         _lambdaResult.Push(outer.Pass?.Result ?? (_lambdaResult.Count > 0 ? _lambdaResult.Peek() : null));
         if (_indices.Count == 0)
-            (_forAllOuterPath, _forAllDefsStart) = (st.Path, start);
+        {
+            (_forAllOuterPath, _forAllCursor, _forAllRegions) = (st.Path, start, _regions.Count);
+            _forAllNames.Clear();
+            _forAllNames.Add(q);
+        }
         _indices.Push(q);
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
@@ -9337,7 +9373,8 @@ sealed partial class Proof
                 foreach (var (rule, _, domain) in _interfaceEntries)
                     Oblige(st, _s.Or(_s.Not(domain), c), $"requires more than {Short(rule.Slot.Key)}", f.Method, pc);
             if (pass.CheckInlineRequires)
-                Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)}", f.Method, pc);
+                Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)}",
+                    pass.CallSiteMethod ?? f.Method, pass.CallSiteMethod == null ? pc : pass.CallSitePc);
             if (f.Method == _equivalentTo)
                 Oblige(st, c, $"breaks the Requires of {Short(f.Method.Key)} in [EquivalentTo]", f.Method, pc);
             EntryCondition(f, st, c);
@@ -10867,17 +10904,21 @@ sealed partial class Proof
                     Val array = cargs[ExecutionRules.ParameterIndex(p, callee.HasThis, cargs.Length)];
                     Oblige(st, RowsPresent(st.Mem, array), $"passes an array with a null element to {Short(callee.Def.Key)}", method, pc);
                 }
-            if (baseConstructor)
+            List<Return> Initialize(MethodRef ctor)
             {
-                // Run the real base initializer on the partially initialized
-                // derived object. Its standalone summary assumes zeroed fields.
-                var init = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
-                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, init, checks: f.ChecksAt(pc));
-                if (PreservedInvariant(callee.Def) is { } parent)
-                    foreach (var ret in crets)
+                // Run against the actual object, including a partially
+                // initialized derived object at a base constructor call.
+                var init = new Pass { Where = Where(method, pc), CheckInlineRequires = true,
+                    CallSiteMethod = method, CallSitePc = pc };
+                var initialized = Run(ctor, cargs, methodArgs, st.Path, st.Mem, init, checks: f.ChecksAt(pc));
+                if (PreservedInvariant(ctor) is { } parent)
+                    foreach (var ret in initialized)
                         RunInvariant(parent, cargs[0], ret.Path, ret.Mem,
-                            $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))}", init.Where, method, pc);
+                            $"breaks the invariant of {TypeShort(DeclaringType(ctor))}", init.Where, method, pc);
+                return initialized;
             }
+            if (baseConstructor)
+                crets = Initialize(callee.Def);
             else if (callee.Def == _inlineMutationTarget
                 || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)
                     && Contracts(callee.Def) is { Has: true, GuardEnd: 0, BlockEnd: > 0 })
@@ -11024,6 +11065,9 @@ sealed partial class Proof
                 }
                 // Both paths owe the same call-site checks above. Keep the
                 // summary when an argument invariant must also hold on exit.
+                if (code == ILOpCode.Newobj && _catchSite == null && argumentInvariants.Count == 0 &&
+                    FieldInitializer(callee.Def))
+                    return JoinCall(callee, cargs, methodArgs, Initialize(callee.Def), directContinuation, out result);
                 if (Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
                 {
                     if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
@@ -13251,7 +13295,7 @@ sealed partial class Proof
         }
         if (key == "System.Object::.ctor()Void"
             || FunctionBaseCtor(callee) && stack[^1].Clo is not null
-                && IsCtor(method) && PlainClosureCtor(method))
+                && IsCtor(method) && PlainFieldCtor(method))
         {
             Pop();
             return true;
@@ -13684,7 +13728,7 @@ sealed partial class Proof
                 if (f.NoAlloc)
                     Allocates(st, "calls System.String::Substring", f, pc,
                         _s.Or(_s.Not(_s.NonZero(length)), _s.Compare("=", length, text.Length)));
-                stack.Add(new("string", 0, null, Span: new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2)));
+                stack.Add(MadeString(new(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(start, 64, false), Smt.Const(2, 64))), length, 2), st.Path));
                 return true;
             }
         }
@@ -13715,10 +13759,23 @@ sealed partial class Proof
     // defined before the outermost ForAll's body ran?
     bool MadeBeforeForAll(SpanV sp)
     {
-        string since = _s.Defs.ToString(_forAllDefsStart, _s.Defs.Length - _forAllDefsStart);
-        var inBody = System.Text.RegularExpressions.Regex.Matches(since, @"\((?:define-fun|declare-const|declare-fun) (\S+)").Select(m => m.Groups[1].Value).ToHashSet();
+        // A whole literal is interned even when its first use or its
+        // lazy id declaration occurs inside the predicate.
+        if (_texts.TryGetValue(sp.Mem, out string? literal) && sp.Start.K == 0 &&
+            sp.Length.K == (ulong)literal.Length) return true;
+        if (sp.Mem >= _forAllRegions) return false;
+        // Resolving a literal's id may itself append a declaration. Scan
+        // each new definition once, including those from nested bodies.
         string parts = $"{sp.Start.Smt} {sp.Length.Smt} {IdOfText(sp)?.Smt}";
-        return !SmtToken.Matches(parts).Any(mt => inBody.Contains(mt.Value));
+        if (_forAllCursor < _s.Defs.Length)
+        {
+            string since = _s.Defs.ToString(_forAllCursor, _s.Defs.Length - _forAllCursor);
+            _forAllCursor = _s.Defs.Length;
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                since, @"\((?:define-fun|declare-const|declare-fun) (\S+)"))
+                _forAllNames.Add(m.Groups[1].Value);
+        }
+        return !SmtToken.Matches(parts).Any(mt => _forAllNames.Contains(mt.Value));
     }
 
     // Do two strings hold the same chars? When either's length is known (a
@@ -13752,6 +13809,17 @@ sealed partial class Proof
             return all;
         }
         Cond same;
+        // A slice formed inside a predicate has a different byte range
+        // for each index. Keep equality under that binder, including the
+        // byte offset, instead of sharing a decision across iterations.
+        if (indexed && (x.Id == null || y.Id == null))
+        {
+            RequireExactWitness("string comparison");
+            _s.Nested = true;
+            string part(SpanV sp) => $"({MemoryVersion(mem, sp.Mem)} (bvadd {sp.Start.Smt} pos))";
+            string count = $"(bvshl ((_ zero_extend 32) {x.Length.Smt}) (_ bv1 64))";
+            return _s.And(sameLen, new($"(forall ((pos (_ BitVec 64))) (=> (bvult pos {count}) (= {part(x)} {part(y)})))", null));
+        }
         Val? xId = IdOfText(x), yId = IdOfText(y);
         if (xId is not null && yId is not null)
         {
@@ -13797,7 +13865,7 @@ sealed partial class Proof
     // A whole string's id: its own, a literal's, or the one it was stored
     // with (a made one); null for part of one.
     Val? IdOfText(SpanV sp)
-        => sp.Id ?? (_madeIds.TryGetValue(sp, out var made) ? made.Id : null) ?? StringIdOf(new("string", 0, null, Span: sp));
+        => sp.Id ?? StringIdOf(new("string", 0, null, Span: sp));
 
     // Preserve fixed punctuation in short interpolated/concatenated inputs
     // so a parser need not explore every branch for each literal character.
@@ -13879,7 +13947,7 @@ sealed partial class Proof
                 if (_textOffsets.ContainsKey(pieces[k].Text.Mem))
                     TextOffsets(region, pieces[k].Text, (uint)(from.Value / 2));
             }
-        return new("string", 0, null, Span: new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2));
+        return MadeString(new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2), st.Path);
     }
 
     // The string itself, as .NET returns it for s.Substring(0) or s + "":

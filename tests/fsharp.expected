@@ -1063,7 +1063,7 @@ ok   neverNegative (nint 64): proved (with the contracts of Accounts/Account::Tr
 ok   withdrawLeavesOther (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCan (nint 64): proved (with the contracts of Accounts/Account::Withdraw)
 ok   withdrawIfCanLeavesOther (nint 64): proved (with the contracts of Accounts::withdrawIfCan)
-ok   validWindow (nint 64): proved (with the contracts of Accounts/Window::.ctor)
+ok   validWindow (nint 64): proved
 ok   reversedWindow (nint 64): fails, as it must: breaks the Requires of Accounts/Window::.ctor at Accounts::reversedWindow IL_0004
 ok   .ctor (nint 64): proved
 ok   Deposit (nint 64): proved
