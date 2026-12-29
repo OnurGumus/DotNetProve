@@ -31,3 +31,7 @@ let before (first: int) (last: int) = first < last
 let size (items: int[]) = items.Length
 let fromList (items: ResizeArray<int>) (index: int) = items[index]
 let forward (xs: ResizeArray<int>) (position: int) = fromList xs position
+
+// The delegate has a generated Invoke. The ordinary method remains editable.
+let above (minimum: int) = System.Predicate<int>(fun n -> n > minimum)
+let Invoke (n: int) = n > 0
