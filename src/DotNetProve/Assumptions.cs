@@ -121,7 +121,7 @@ sealed partial class Proof
         string? quantified = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());
         // An unsat answer about the abstract predicates carries over to the
         // real ones. Any other answer needs the real quantifiers.
-        string? check = ManyStrings && !_s.MixedTheory && !_s.Nested ? ProductQuery.Check : null;
+        string? check = SimplifyTextResults ? ProductQuery.Check : null;
         bool Impossible(Cond path) => Answer(path, AssumeLimitMs, hints, check: check) == "unsat" ||
             quantified != null && Answer(path, AssumeLimitMs, hints, quantified, check) == "unsat";
         foreach (var (site, (broken, kept)) in _assumes)

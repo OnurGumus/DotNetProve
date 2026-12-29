@@ -13842,6 +13842,11 @@ sealed partial class Proof
     // Enough strings for their pairwise comparisons to dominate a query.
     bool ManyStrings => _stringsOf.Count >= 16;
 
+    // Only framework text results add the equalities this pass targets.
+    // Expanding quantified loop invariants here can cost minutes.
+    bool SimplifyTextResults => ManyStrings && _frameworkText.Count > 0 &&
+        _s.Quantifiers.Count == 0 && !_s.MixedTheory && !_s.Nested;
+
     string CheckObligations(Options options)
     {
         if (_obligations.Count == 0)
@@ -14127,9 +14132,9 @@ sealed partial class Proof
             // Bit-blasting compares every pair of strings. Substitute the
             // equalities first. This only discharges unsat, and the usual
             // tactic still finds every counterexample.
-            if (_machine == null && stringBatch && !_s.MixedTheory && !_s.Nested && remaining.Count > 0)
+            if (_machine == null && stringBatch && SimplifyTextResults && remaining.Count > 0)
             {
-                var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check,
+                var trial = Ask(defs, remaining, ProductQuery.Check,
                     SolverTimeout.FirstPass(seconds, 30, true), inputs, out var error);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
