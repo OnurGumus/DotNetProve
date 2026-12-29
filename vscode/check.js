@@ -4,7 +4,7 @@ const { launch, stop } = require('./dotnet');
 const { createHash } = require('node:crypto');
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { addCounts, proofCounts, inconclusive } = require('./presentation');
+const { addCounts, proofCounts, proofKind, inconclusive } = require('./presentation');
 const { indexContracts } = require('./contracts');
 
 function run(args, cwd, signal, log, solverEnv = {}, onLine) {
@@ -38,14 +38,48 @@ function run(args, cwd, signal, log, solverEnv = {}, onLine) {
     });
 }
 
-function parseReport(output, project, proofs = [], run, methods = [], target, bindings = []) {
+function parseReport(output, project, proofs = [], run, methods = [], target, bindings = [], coverage = []) {
     const issues = [];
+    let points = [];
     let proof;
     for (const row of output.split(/\r?\n/)) {
+        if (row.startsWith('PROVE_COVERAGE ')) {
+            const mapping = JSON.parse(row.slice('PROVE_COVERAGE '.length));
+            const declarations = new Set(mapping.declarations);
+            points = mapping.points.map((at, id) => ({
+                file: path.resolve(path.dirname(project), at.file), line: at.line - 1, target, hits: [],
+                declaration: declarations.has(id), widths: mapping.widths
+            }));
+            // Negative IDs are outgoing branches, grouped under the
+            // source point without changing the line denominator.
+            for (const [i, { point: id, unmapped }] of (mapping.branches ?? []).entries()) {
+                const edge = { hits: [], unmapped };
+                points[~i] = edge;
+                (points[id].branches ??= []).push(edge);
+            }
+            for (const point of points) coverage.push(point);
+            continue;
+        }
         if (row.startsWith('PROVE_EDITOR ')) {
-            const { name, file, line, ms, result, explanations, suggestions, bindings: calls, ...identity } = JSON.parse(row.slice(13));
+            const { name, file, line, ms, result, explanations, suggestions, bindings: calls,
+                reached, dataflow, uncheckedPoints, ...identity } = JSON.parse(row.slice(13));
             proof = { ...identity, run };
             proofs.push(proof);
+            if ((reached?.length || dataflow) && proof.ok && result) {
+                const kind = proofKind(proof, result);
+                const hit = { method: proof.method, width: proof.width, kind };
+                if (['proved', 'bounded', 'conditional'].includes(kind)) {
+                    for (const id of reached ?? []) points[id]?.hits.push(hit);
+                    if (dataflow) {
+                        const checked = { ...hit, analysis: dataflow.analysis, assumption: kind === 'conditional' ? result : undefined };
+                        for (const id of dataflow.points) points[id]?.hits.push(checked);
+                    }
+                }
+            }
+            if (!proof.ok && uncheckedPoints) {
+                for (const id of uncheckedPoints)
+                    if (points[id]) (points[id].notes ??= []).push(proof.method + ' · ' + result);
+            }
             if (calls) {
                 for (const { at } of [...calls.conditions, ...calls.locations])
                     at.file = path.resolve(path.dirname(project), at.file);
@@ -55,6 +89,10 @@ function parseReport(output, project, proofs = [], run, methods = [], target, bi
                 methods.push({ proof, name, target, file: path.resolve(path.dirname(project), file),
                     line: line - 1, ms, result, explanations, ...(suggestions && { suggestions }) });
             }
+            continue;
+        }
+        if (row === 'PROVE_FAILURE' && issues.length) {
+            issues.at(-1).lineFailure = true;
             continue;
         }
         if (row.startsWith('PROVE_REQUIRE ') && issues.length) {
@@ -168,6 +206,7 @@ function proofRuns(assembly, zero, platform) {
 
 async function checkProject(options) {
     const result = await checkSources(options);
+    result.coverage = result.coverage.filter(point => result.inputs.has(point.file));
     const before = performance.now();
     result.calls = await indexContracts(result, options.snapshots, options.signal);
     delete result.bindings;
@@ -225,7 +264,7 @@ async function checkSources(options) {
             if (copies.has(file)) throw new Error('MSBuild kept a saved source during live checking. See DotNetProve output.');
         }
         result.inputs = new Set([...result.inputs].map(file => originals.get(file) ?? file));
-        for (const method of [...result.methods, ...result.discoveries]) method.file = originals.get(method.file) ?? method.file;
+        for (const method of [...result.methods, ...result.discoveries, ...result.coverage]) method.file = originals.get(method.file) ?? method.file;
         for (const at of bindingLocations(result.bindings)) at.file = originals.get(at.file) ?? at.file;
         for (const issue of result.issues) {
             for (const at of [issue, ...issue.trace ?? []]) at.file = originals.get(at.file) ?? at.file;
@@ -236,7 +275,7 @@ async function checkSources(options) {
     }
 }
 
-async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
+async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, lineCoverage = false, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
     dir, overlay, stableDir = dir) {
     const start = performance.now();
     const cwd = path.dirname(project);
@@ -311,6 +350,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const built = performance.now();
     let reused = 0, requests = 0;
     const issues = [];
+    const coverage = [];
     const proofs = [];
     const methods = [];
     const bindings = [];
@@ -340,10 +380,11 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
             ...(suggest && suggestNullChecks ? ['--suggest-null-checks'] : []),
             ...(suggest && suggestBudget ? ['--suggest-budget', String(suggestBudget)] : []), ...args
         ], cwd, signal, output => {
-            const visible = output.split(/\r?\n/).filter(line => !/^PROVE_(EDITOR|TRACE|REQUIRE|SUGGEST) /.test(line));
+            const visible = output.split(/\r?\n/).filter(line => !/^PROVE_(EDITOR|TRACE|REQUIRE|SUGGEST|COVERAGE|FAILURE)(?: |$)/.test(line));
             if (visible.length) log(visible.join('\n'));
         }, {
             DOTNETPROVE_EDITOR: '1',
+            DOTNETPROVE_LINE_COVERAGE: lineCoverage && !suggest ? '1' : '',
             DOTNETPROVE_DISCOVERY_SCOPE: suggest && discoveryScope ? JSON.stringify({
                 Files: paths, First: discoveryScope.start + 1, Last: discoveryScope.end + 1
             }) : '',
@@ -367,7 +408,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
             reused += Number(stats[1]);
             requests += Number(stats[2]);
         }
-        const report = parseReport(result.output, project, proofs, key, methods, runtime ?? assemblies.get(assembly).framework, bindings);
+        const report = parseReport(result.output, project, proofs, key, methods, runtime ?? assemblies.get(assembly).framework, bindings, coverage);
         if (result.code !== 0 && !(result.code === 1 && report.length)) {
             throw new Error('Prover failed. See DotNetProve output.');
         }
@@ -384,7 +425,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     // A compiler can resolve symlinks in a PDB path while the editor and
     // MSBuild retain them (e.g. /var -> /private/var on macOS).
     if (physical !== cwd) {
-        for (const at of [...discoveries, ...methods, ...issues, ...issues.flatMap(issue => issue.trace ?? []), ...bindingLocations(bindings)]) {
+        for (const at of [...discoveries, ...methods, ...coverage, ...issues, ...issues.flatMap(issue => issue.trace ?? []), ...bindingLocations(bindings)]) {
             if (!at.file) continue;
             const logical = path.resolve(cwd, path.relative(physical, at.file));
             if (inputs.has(logical)) at.file = logical;
@@ -394,7 +435,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const timing = { mode, buildMs: Math.round(built - start), proofMs: Math.round(end - built),
         totalMs: Math.round(end - start), reused, requests };
     log(`Build ${timing.buildMs} ms (${mode}), verification ${timing.proofMs} ms, total ${timing.totalMs} ms.`);
-    return { inputs, issues, counts, timing, proofs, methods, bindings, discoveries, runCount: runs.length };
+    return { inputs, issues, counts, timing, proofs, methods, bindings, discoveries, coverage, runCount: runs.length };
 }
 
 module.exports = { checkProject, parseReport, clearProofCache };

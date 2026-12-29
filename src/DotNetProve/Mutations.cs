@@ -634,7 +634,7 @@ sealed partial class Proof
         return new($"the {options.BudgetMs} ms --budget ended");
     }
 
-    public int AnalyzeMutations(Options options, CancellationToken budget)
+    public int AnalyzeMutations(Options options, CancellationToken budget, CoverageIndex? coverage = null)
     {
         var m = world.Specs;
         var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
@@ -692,7 +692,7 @@ sealed partial class Proof
             return AnalyzeContractMutations(options, solver, methods, callers, errors);
         bool Selected(MethodRef method) => options.Only is not { } only ||
             only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
-        var targets = methods.Where(Selected).ToArray();
+        var targets = methods.Where(t => Selected(t) && (coverage == null || coverage.For(t) != null)).ToArray();
         var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
         var rules = new Dictionary<MethodRef, List<MethodRef>>();
         foreach (var spec in methods)
@@ -741,8 +741,26 @@ sealed partial class Proof
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
-        if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, excludedSpecs, counts, mutations = rows }));
+        var report = new { expectationsMet = ok, partial = _partialMutations, errors, excludedSpecs, counts, mutations = rows };
+        if (coverage != null)
+        {
+            coverage.MutationReport = report;
+            foreach (var group in rows.GroupBy(r => r.method))
+            {
+                int Count(string status) => group.Count(r => r.status == status);
+                coverage.MutationScores[group.Key] = new(Count("killed"), Count("survived"), Count("uncovered"),
+                    Count("equivalent"), Count("inconclusive"));
+            }
+            if (!options.Json)
+            {
+                foreach (string error in errors) Console.WriteLine("Mutation analysis: " + error);
+                if (_partialMutations) Console.WriteLine("Mutation analysis incomplete: budget expired.");
+                foreach (var row in rows.Where(r => r.status == "survived"))
+                    Console.WriteLine($"Survived: {row.method} ({row.width}-bit) {row.site} {row.change}");
+            }
+        }
+        else if (options.Json)
+            Console.WriteLine(JsonSerializer.Serialize(report));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);

@@ -13,7 +13,7 @@ description: >-
   F# records, unions, active patterns, Choice, higher-order functions, composition,
   partial application, list pipelines, folds, closures, computation expressions,
   FsToolkit.ErrorHandling taskResult and asyncResult, contract inference,
-  equivalence, reachability, opaque calls, mutation testing, MCP and failed,
+  equivalence, reachability, opaque calls, proof coverage, CRAP scores, mutation testing, MCP and failed,
   missing or skipped proofs.
 ---
 
@@ -236,6 +236,29 @@ dotnet prove bin/proof/Specs.dll
   describe the main branch.
 
 ## Interpret and iterate
+
+- **[Line coverage](references/checks.md#measure-proof-coverage)** — If the MCP tool lists `lineCoverage`, set it to `true`
+  on `prove_project` or `prove_temporary`. Read the saved target's [per-file
+  results](https://onurgumus.github.io/DotNetProve/reference/mcp.html#inspect-line-coverage)
+  in `lineCoverage.files`. Line numbers start at one. Use `evidence[].check`
+  as a zero-based index into `checks[]` to identify the guarantee and assumptions.
+  Use `lineCoverage.summary.modules` for module scores. From the CLI use
+  [`--coverage`](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)
+  and any requested `--min-line-coverage` or `--max-crap` thresholds (MCP
+  `minLineCoverage`, `maxCrap`). Use `--min-branch-coverage` for branch
+  outcomes. Read `summary.methods[].guarantees` in the context of the caller.
+  Compare a saved `--save-baseline` with `--baseline file --fail-on-regression`
+  or limit the gates to rebuilt edits with `--diff ref`. If available, call
+  `suggest_proof_targets` for ranked gaps. Resolve branch evidence using
+  that response's own `checks[]` and inspect each width. Set `withMutations` to true on it
+  or `prove_project` for a combined run (CLI `--with-mutations`). Report
+  unresolved edits separately. Check `summary.violations` and individual
+  verdicts. Use `ExcludeFromCodeCoverage` only for intended exclusions.
+  Leave missing, unavailable and unknown coverage open. In VS Code, run
+  [Toggle Proof Coverage](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#proof-coverage).
+  Green marks unconditional coverage. Symbolic paths can use summaries and
+  static analysis can include infeasible flows. Check runtime reachability
+  separately and use mutation analysis to assess spec strength.
 
 - **Workflow checks** — For a state that should be possible, use
   `[Reachable]` and inspect the history in `witness`. For a list-backed

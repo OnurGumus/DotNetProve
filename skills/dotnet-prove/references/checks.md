@@ -21,6 +21,7 @@ failure. JSON lists `weakContracts` or, on opt-in success, `usedBodies`.
 | Do two percentage formulas agree at the threshold? | Keep the [actual floating-point operations](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#comparing-scaled-ratios) and the full denominator range. Check the equality boundary and its neighbors. Rounding a ratio before scaling can change the decision. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Which lines or branches still need proofs? | Use `prove_project` with `lineCoverage: true` or run [proof coverage](#measure-proof-coverage). Use `suggest_proof_targets` to rank gaps. |
 | Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Could an existing postcondition be stronger? | Build with `CONTRACTS_FULL` and run `dotnet prove Rules.dll --strengthen-contracts --only cap --report json`. Inspect `strengthenings`. Each candidate holds independently. Check the intended contract before adopting a hint and reprove combined changes. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
@@ -36,6 +37,27 @@ For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a 
 Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
 
 Read the [evidence labels](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
+
+## Measure proof coverage
+
+Build the saved sources with portable symbols. Use `--coverage-assembly Pricing`
+when specs in another assembly check Pricing. A temporary MCP proof measures
+the saved target. For a full report, avoid limiting proof selection with
+`--only` or `method`.
+
+Read `lineCoverage.summary.modules` for each module's line percentage,
+branch counts and highest method CRAP score. Compare the intended property
+with `summary.methods[].guarantees`. An ownership check can cover a calculation
+without establishing that its result is correct. Look for surviving edits
+when the user asks about spec strength.
+
+For CI, use the requested limits. MCP accepts `minLineCoverage`,
+`minBranchCoverage` and `maxCrap`. A missing denominator leaves the measurement
+open. Inspect `summary.violations` even when all proof checks passed.
+Save a CLI baseline only from a successful build and proof run. Match the
+assembly, widths and method selection on comparison. With `--diff`, rebuild
+the worktree first. Only mapped changed points count toward the percentages,
+and the CRAP threshold applies to whole touched methods.
 
 ## Check specification strength
 

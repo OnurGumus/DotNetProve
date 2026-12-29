@@ -5,6 +5,7 @@ const path = require('node:path');
 const { checkProject, clearProofCache } = require('./check');
 const { quickFixes } = require('./quickFix');
 const { unquoteActions } = require('./unquote');
+const { lineCoverage } = require('./coverage');
 const { proofLenses } = require('./codeLens');
 const { registerDiscovery } = require('./discovery');
 const { proofApi } = require('./proofApi');
@@ -35,6 +36,7 @@ function activate(context) {
     const pending = new Set();
     const changes = new Set();
     const settings = () => workspace.getConfiguration('dotnetProve');
+    const overlay = lineCoverage(vscode, context, settings, configure);
     const fixes = quickFixes(vscode, context, results, settings, log, diagnostics);
     let active, debounce, interval, lastTiming;
     let scanning = false, rescan = false, force = false, disposed = false, clearing = false;
@@ -81,6 +83,7 @@ function activate(context) {
     }
 
     function decorate(editors = window.visibleTextEditors) {
+        overlay.decorate(editors);
         for (const editor of editors) {
             const doc = editor.document;
             if (doc.uri.scheme === 'file' && /\.(cs|fsi?)$/i.test(doc.fileName)) {
@@ -91,6 +94,7 @@ function activate(context) {
     }
 
     function publish() {
+        overlay.update(results);
         lenses.update();
         // A linked file can have diagnostics from several projects. Keep each
         // distinct failure at a location, even if multiple frameworks report it.
@@ -181,15 +185,15 @@ function activate(context) {
                 restoreMissingAssets: settings().get('restoreMissingAssets'),
                 worker: settings().get('enabled') && settings().get('warmBuild')
                     && (!preferred || preferred === project) ? worker : undefined,
-                proofCache: settings().get('proofCache')
+                proofCache: settings().get('proofCache'), lineCoverage: overlay.enabled()
             });
-            const { inputs, issues, counts, timing, proofs, methods, calls } = await active.work;
+            const { inputs, issues, counts, timing, proofs, methods, calls, coverage } = await active.work;
             controller.signal.throwIfAborted();
             lastTiming = name + ' — ' + timing.totalMs + ' ms total (' + timing.buildMs + ' ms ' + timing.mode + ' build, '
                 + timing.proofMs + ' ms verification)'
                 + (timing.requests ? '\nReused ' + timing.reused + ' of ' + timing.requests + ' solver requests.' : '');
             index.inputs.set(project, inputs);
-            results.set(project, { issues, counts, versions, proofs, methods, calls });
+            results.set(project, { issues, counts, versions, proofs, methods, calls, coverage });
         } catch (error) {
             if (error.name === 'AbortError' || controller.signal.reason?.name === 'AbortError') return;
             lastTiming = undefined;
@@ -326,6 +330,7 @@ function activate(context) {
         worker.dispose();
         pending.clear();
         results.clear();
+        overlay.update(results);
         lenses.update();
         lastTiming = undefined;
         diagnostics.clear();
@@ -344,7 +349,7 @@ function activate(context) {
 
     const watcher = workspace.createFileSystemWatcher(include);
     const clearDiscovery = registerDiscovery(vscode, context, roots, source, settings, log, watcher);
-    context.subscriptions.push(logChannel, diagnostics, examples, status, watcher, fixes, lenses, ...unquoteActions(vscode, results), contractHovers(vscode, results),
+    context.subscriptions.push(logChannel, diagnostics, examples, status, overlay, watcher, fixes, lenses, ...unquoteActions(vscode, results), contractHovers(vscode, results),
         window.onDidChangeVisibleTextEditors(decorate),
         watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed),
         workspace.onDidSaveTextDocument(doc => {
@@ -357,6 +362,7 @@ function activate(context) {
             }
             if (source(document.uri)) {
                 if (contentChanges.length) fixes.reset();
+                overlay.decorate(window.visibleTextEditors.filter(editor => editor.document === document));
                 lenses.update();
             }
             if (!document.isDirty || !diagnostics.has(document.uri)) return;
@@ -380,8 +386,13 @@ function activate(context) {
             for (const doc of workspace.textDocuments) select(doc.uri);
             schedule(true);
         }),
-        workspace.onDidChangeConfiguration(e => {
+        workspace.onDidChangeConfiguration(async e => {
             if (!e.affectsConfiguration('dotnetProve')) return;
+            if (e.affectsConfiguration('dotnetProve.lineCoverage')) {
+                await overlay.resetPreference();
+                if (!disposed) configure();
+                return;
+            }
             if (e.affectsConfiguration('dotnetProve.codeLens') || e.affectsConfiguration('dotnetProve.inlineCounterexamples'))
                 lenses.update();
             if (['enabled', 'inferContracts', 'fsharpPurity', 'liveChecking', 'liveDelay', 'restoreMissingAssets', 'proofCache', 'warmBuild', 'delay', 'scanInterval', 'timeout', 'projectTimeout']

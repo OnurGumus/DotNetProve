@@ -155,7 +155,7 @@ static class Cycle {
         assert any("Cycle::Last" in c["signature"] for c in report["running"]), report
         return
     tools = {t["name"]: t for t in send("tools/list", {})["tools"]}
-    expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts"}
+    expected_tools = {"prove_project", "prove_temporary", "discover_rules", "mutate_project", "mutate_contracts", "suggest_proof_targets"}
     assert expected_tools <= tools.keys()
     assert all("widths" in tools[t]["inputSchema"]["properties"] for t in expected_tools)
     for name in ("mutate_project", "mutate_contracts"):
@@ -171,6 +171,8 @@ static class Cycle {
         assert {"objectLimit", "budgetMs", "opaque"} <= tools[name]["inputSchema"]["properties"].keys()
         assert all(t in tools[name]["description"] for t in ("OpaqueDeterministic", "conditional", "opaqueAssumptions"))
         assert "requireUnconditional" in tools[name]["inputSchema"]["properties"].keys()
+        assert tools[name]["inputSchema"]["properties"]["lineCoverage"]["type"] == "boolean"
+        assert {"minLineCoverage", "minBranchCoverage", "maxCrap"} <= tools[name]["inputSchema"]["properties"].keys()
         assert "checks[].assumptions" in tools[name]["description"]
     assert "objectLimit" in call("prove_project", fail=True, project="TemporaryChecks.csproj", objectLimit=0)
     assert "budgetMs" in call("prove_temporary", fail=True, project="Counter.fsproj", spec="x", budgetMs=0)
@@ -190,6 +192,7 @@ static class Cycle {
     report = call("prove_project", project=conditional)
     assert report["expectationsMet"] and [c["method"] for c in report["checks"]] == ["Identity"], report
     assert "CONTRACTS_FULL" in report["buildWarnings"][0], report
+    assert "lineCoverage" not in report, report
     report = call("mutate_contracts", project=conditional, method="Identity")
     assert not report["expectationsMet"] and "CONTRACTS_FULL" in report["errors"][0], report
     report = call("prove_project", project=conditional, properties=enabled)
@@ -197,6 +200,60 @@ static class Cycle {
     assert {c["method"] for c in report["checks"]} == {"Identity", "Keeps"}, report
     report = call("mutate_contracts", project=conditional, method="Identity", properties=enabled)
     assert report["counts"] == {"required": 1} and not report.get("buildWarnings"), report
+    project = "cases/coverage/Coverage.csproj"
+    report = call("prove_project", project=project, lineCoverage=True, widths=[32, 64])
+    coverage = report["lineCoverage"]
+    assert coverage["available"] and coverage["assembly"] == "Coverage", coverage
+    source, = (f for f in coverage["files"] if Path(f["file"]).name == "Checks.cs")
+    assert source["failed"] == [4, 8] and source["partial"] == [10], source
+    assert 7 in source["proved"] and 11 in source["unknown"], source
+    assert not set(source["failed"]) & set(source["proved"]), source
+
+    def hits(line):
+        return {(e["kind"], report["checks"][e["check"]]["method"], report["checks"][e["check"]]["width"])
+                for e in source["evidence"] if line in e["lines"]}
+
+    assert hits(4) == {(kind, method, width) for kind, method in (("symbolic", "Good"), ("failure", "Bad"))
+                       for width in (32, 64)}, source
+    assert hits(7) == {("Ownership", "Read", width) for width in (32, 64)}, source
+    assert hits(8) == {("failure", "Change", width) for width in (32, 64)}, source
+    assert hits(10) == {("Ownership", "Trusted", width) for width in (32, 64)}, source
+    assert {c["method"]: c["status"] for c in report["checks"]} == dict(
+        Good="proved", Bad="refuted", Read="proved", Change="error", Trusted="conditional", Range="proved"), report
+
+    # A temporary spec measures the saved target and must never leak temporary source files into coverage.
+    report = call("prove_temporary", project="TemporaryChecks.csproj", lineCoverage=True, spec="""
+static class Temp {
+    [Prove] static bool Matches(int n) => Counter.Next(n) == unchecked(n + 1);
+}""")
+    source, = report["lineCoverage"]["files"]
+    assert Path(source["file"]).name == "Counter.cs" and source["proved"] == [4], source
+    assert hits(4) == {("symbolic", "Matches", report["checks"][0]["width"])}, source
+    assert source["unknown"] == [5, 6], source
+
+    report = call("prove_project", project=project, lineCoverage=True, method="Good", properties={"DebugType": "none"})
+    coverage = report["lineCoverage"]
+    assert report["expectationsMet"] and coverage["assembly"] == "Coverage" and not coverage["available"], report
+    assert coverage["files"] == [] and coverage["summary"]["lineCoverage"] is None, report
+    report = call("prove_project", project=project, method="Good", minLineCoverage=99.5, maxCrap=1.5)
+    summary = report["lineCoverage"]["summary"]
+    assert not report["expectationsMet"] and report["checks"][0]["status"] == "proved", report
+    assert summary["maxCrap"] == 6 and summary["modules"][0]["name"] == "Checks", summary
+    assert any("below 99.5%" in v for v in summary["violations"]), summary
+    assert any("exceeds 1.5" in v for v in summary["violations"]), summary
+    targets = call("suggest_proof_targets", project=project, widths=[32, 64])
+    assert targets["available"] and not targets["expectationsMet"] and not targets["partial"], targets
+    assert any(t["method"].startswith("Checks::Unchecked(") for t in targets["targets"]), targets
+    choose, = (t for t in targets["targets"] if t["method"].startswith("Checks::Choose("))
+    missing, = choose["uncoveredBranches"]
+    index, = missing["checks"]
+    check = targets["checks"][index]
+    assert (check["method"], check["width"], check["status"]) == ("Range", 64, "proved"), targets
+    assert {c["method"] for c in targets["checks"]} == {"Bad", "Change", "Trusted", "Range"}, targets
+    assert "minBranchCoverage" in call("prove_project", project=project, minBranchCoverage=101, fail=True)
+    combined = call("prove_project", project=project, withMutations=True)
+    assert combined["lineCoverage"]["mutationAnalysis"]["mutations"], combined
+    assert any(m["mutations"] for m in combined["lineCoverage"]["summary"]["methods"]), combined
     limits = "cases/limits/Limits.csproj"
     small = call("prove_project", project=limits, method="Third", objectLimit=1)
     assert "objectLimit 2" in small["checks"][0]["message"], small
@@ -903,6 +960,26 @@ static class Rules {
     (conditional / "Extra.cs").write_text("""
 static class Extra {
     [Prove] static bool Keeps(int n) => Rules.Identity(n) == n;
+}""")
+    coverage = root / "cases/coverage"
+    coverage.mkdir()
+    (coverage / "Coverage.csproj").write_text(project.format('<Compile Include="../annotations/Prove.cs" />'))
+    (coverage / "Checks.cs").write_text("""interface IConfig { string this[string key] { get; } }
+sealed class Options { public int Count; }
+static class Checks {
+    static int Divide(int n) => 10 / n;
+    [Prove] static bool Good() => Divide(1) == 10;
+    [Prove] static bool Bad() => Divide(0) == 0;
+    static int Read([Borrowed] Options options) => options.Count;
+    static void Change([Borrowed] Options options) => options.Count = 10;
+    [AssumeBorrowedReceiver(typeof(IConfig), "get_Item", typeof(string))]
+    static string Trusted([Borrowed] IConfig config) => config["key"];
+    static int Unchecked(int n) => n + 1;
+    static int Choose(long n) => n > 2147483647L ? 7 : 3;
+    [Prove] static bool Range(nint n) {
+        var value = Choose(n);
+        return value == 3 || value == 7;
+    }
 }""")
     limits = root / "cases/limits"
     limits.mkdir()

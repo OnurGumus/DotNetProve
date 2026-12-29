@@ -60,6 +60,9 @@ sealed partial class Proof
 
     sealed class ScopeAnalysis(Proof proof, bool requireScope, HashSet<MethodRef> unavailable)
     {
+        // Keep dataflow evidence local to this attempt. A receiver retry or
+        // stronger inferred loan discards all visits of the abandoned pass.
+        public readonly HashSet<int>? Points = proof.EditorPoints == null ? null : [];
         public readonly HashSet<MethodRef> Checked = [];
         public readonly HashSet<MethodRef> Unchecked = [];
         public readonly HashSet<TrustedAssume> Assumptions = [];
@@ -198,6 +201,7 @@ sealed partial class Proof
             try
             {
                 analysis.Run();
+                ScopePoints = analysis.Points;
                 _receiverAssumptions.UnionWith(analysis.Assumptions);
                 CheckedReceivers.UnionWith(analysis.Checked.Select(ReceiverName));
                 UncheckedReceivers.UnionWith(analysis.Unchecked.Select(ReceiverName));
@@ -548,6 +552,7 @@ sealed partial class Proof
                 (writable && !number ? Lifetime.Loan : Lifetime.Shared), Reserved: writable && number,
                 Identity: -2 - k);
         }
+        var points = EditorPoints?.For(method);
         Merge(0, entry);
         while (pending.TryDequeue(out var next))
         {
@@ -555,6 +560,7 @@ sealed partial class Proof
             unknownOperand = false;
             _solver.Budget.ThrowIfCancellationRequested();
             var i = instructions[pc];
+            if (points != null && points.TryGetValue(pc, out int id)) analysis.Points!.Add(id);
             iteration = IterationWindow.At(loops, pc);
             ScopeValue Fresh(Lifetime value) => ownership && (value & (Lifetime.Loan | Lifetime.Shared)) != 0
                 ? new(value, iteration) : new(value);
@@ -571,6 +577,7 @@ sealed partial class Proof
             if (unwinds) Unwind(pc, active, values);
             void Next(int target)
             {
+                if (points != null && EditorPoints!.Edge(method.H, pc, target, out int edge)) analysis.Points!.Add(edge);
                 if (unwindsAfter) Unwind(pc, active, values);
                 if (opens.Values.FirstOrDefault(b => target >= b.Start && target < b.End) != scope)
                     throw Stop("unstructured jump across a scope boundary");

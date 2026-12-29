@@ -12,7 +12,7 @@ or [Claude Code](agents/claude-code.md). This page covers the server itself:
 1. [Connect a client](#connect-a-client)
 2. [Check a temporary spec](#check-a-temporary-spec), the simplest walkthrough
 3. More walkthroughs: [exceptions](#check-exception-contracts),
-   [spec strength](#check-specification-strength),
+   [proof coverage](#inspect-line-coverage), [spec strength](#check-specification-strength),
    [workflows](#discover-and-verify-a-workflow) and
    [races and deadlocks](#check-a-race-and-its-fix)
 4. [Tool reference](#tools), for looking up a parameter or a result field
@@ -55,7 +55,7 @@ with your trusted repository.
       "type": "stdio",
       "command": "dotnet",
       "args": ["prove", "mcp", "--root", "/path/to/trusted/repo"],
-      "tools": ["discover_rules", "prove_project", "prove_temporary", "mutate_project", "mutate_contracts"]
+      "tools": ["discover_rules", "prove_project", "prove_temporary", "mutate_project", "mutate_contracts", "suggest_proof_targets"]
     }
   }
 }
@@ -76,7 +76,7 @@ You can skip this unless you work from a clone of the DotNetProve repository.
 ### After an upgrade
 
 Reconnect the client and check `tools/list`, the client's list of what the
-server offers. It should show all five tools and their `widths` arguments.
+server offers. It should show all six tools and their `widths` arguments.
 
 A client can cache the older tool list. If necessary, start a new session and
 check the executable path and tool allowlist in the client configuration.
@@ -258,6 +258,88 @@ which is wrong on purpose. Its expected failure counts as a passing test, so
 So check the method, width and individual `status` even when
 `expectationsMet` is true. A missing check leaves the claim open.
 See [exception contracts and their limits](topics/exceptions.md#allowing-specific-exceptions).
+
+## Inspect line coverage
+
+Pass `"lineCoverage": true` to `prove_project` or `prove_temporary` to see which
+lines the checks cover in the saved target project. For example, to check the
+saved project from the [temporary spec example](#check-a-temporary-spec), use
+`prove_project` with these arguments.
+
+```json
+{
+  "project": "src/Counter/Counter.csproj",
+  "lineCoverage": true
+}
+```
+
+Each entry in `lineCoverage.files` has a `file` path and four lists of one-based
+line numbers. Each mapped line appears in one list.
+
+| List | Meaning |
+| --- | --- |
+| `proved` | Every mapped point starting on the line has evidence from an unconditional proof. |
+| `partial` | Only some points have evidence, or a check depends on a bound or assumption. |
+| `failed` | A counterexample or ownership or lifetime violation points here. This takes precedence over successful checks. |
+| `unknown` | No successful check supplied evidence here. The line might be outside the selected checks or beyond the analysis. |
+
+For each file, `evidence[]` links groups of `lines` to a zero-based `check`
+index in the top-level `checks[]`. For example, if an entry has `check: 2`,
+look up `checks[2]` for the method, width, assumptions and problems. The
+`kind` is `symbolic`, `Ownership`, `NoEscape` or `failure`. Several entries can
+cover the same line. A temporary spec reports the target's lines even though
+the check originates in the temporary assembly.
+
+Read `lineCoverage.summary.modules[]` for each module's percentage and
+`worstMethod` with its complexity and CRAP score. Set `minLineCoverage` to
+a percentage or `maxCrap` to a score to enable coverage and enforce
+[thresholds](cli.md#proof-coverage-and-crap). Check
+`lineCoverage.summary.violations[]` when `expectationsMet` is false.
+Thresholds leave individual proof verdicts unchanged.
+
+Coverage uses visible compiler sequence points. It omits code marked
+`ExcludeFromCodeCoverage` and separately mapped contract declarations.
+Optimized-away code may have no point. A symbolic path can use a contract that permits more outcomes
+than the implementation produces. Static ownership and lifetime checks can
+inspect paths that never run. Coverage alone establishes neither runtime
+reachability nor the strength of the guarantee. Use [mutation
+analysis](#check-specification-strength) to test the latter.
+
+This option adds solver queries within the request budget. Unknown answers
+supply no evidence. If `lineCoverage.available` is false, the target has no
+usable source mapping. A partial report can omit coverage. In either case
+leave coverage unresolved. Omit the option to skip the extra work.
+
+### Prioritize proof targets
+
+`suggest_proof_targets(project, framework?, widths?, properties?, withMutations?, budgetMs?)`
+
+Call `suggest_proof_targets` with a saved project. Set `withMutations` to
+`true` to check specification strength too. It defaults to `false`.
+
+```json
+{
+  "project": "src/Counter/Counter.csproj",
+  "withMutations": true
+}
+```
+
+The result ranks up to ten methods, putting surviving mutations first and
+uncovered public APIs next. Higher CRAP and more gap categories break ties.
+Each target includes its source, uncovered locations, missing branch
+outcomes, guarantee counts, mutation counts when available and reasons.
+Each `uncoveredBranches[].checks` entry indexes this response's `checks`
+array from zero. It includes successful checks that supplied evidence for
+just one of the requested widths, along with all non-proved checks.
+Check `available`, `partial`, `checks`, `buildWarnings` and `mutationErrors`
+before interpreting an empty list. A timeout may return only the ordinary
+partial proof report. The tool makes no source edits.
+
+For the full report use `prove_project` with `lineCoverage: true` or
+`withMutations: true`. Inspect `lineCoverage.summary.methods` for
+[branch outcomes, guarantee counts and mutation scores](cli.md#branches-and-guarantees).
+Both proof tools accept `minBranchCoverage` as a percentage. Only
+`prove_project` and `suggest_proof_targets` support combined mutations.
 
 ## Check specification strength
 
@@ -581,7 +663,7 @@ When you read a concurrency result:
 
 ## Tools
 
-The server offers five tools. A `?` after a parameter means it is optional.
+The server offers six tools. A `?` after a parameter means it is optional.
 
 | Tool | Use it to |
 | --- | --- |
@@ -589,6 +671,7 @@ The server offers five tools. A `?` after a parameter means it is optional.
 | [`prove_temporary`](#temporary-and-saved-specs) | Check a new spec without adding it to the project. |
 | [`prove_project`](#temporary-and-saved-specs) | Check specs and contracts already in the project. |
 | [`mutate_project`](#mutation-checks) | See whether your specs notice changes to the code. |
+| [`suggest_proof_targets`](#prioritize-proof-targets) | Rank proof gaps by method and source location. |
 | [`mutate_contracts`](#mutation-checks) | See which guarantees callers depend on. |
 
 These parameters mean the same in every tool that has them:
@@ -627,7 +710,7 @@ success alone leaves the policy unverified.
 
 #### `prove_temporary`
 
-`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?)`
+`prove_temporary(project, spec, language?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, lineCoverage?, minLineCoverage?, minBranchCoverage?, maxCrap?)`
 creates a temporary SDK project referencing the target and checks its specs
 against the target's public API.
 
@@ -648,12 +731,14 @@ in the same type or module.
 
 #### `prove_project`
 
-`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, properties?)`
+`prove_project(project, method?, framework?, widths?, opaque?, objectLimit?, budgetMs?, requireUnconditional?, properties?, lineCoverage?, minLineCoverage?, minBranchCoverage?, maxCrap?, withMutations?)`
 checks the project's existing specs and contracts.
 
 - An exact method name selects all matching overloads and their proof
   dependencies.
 - The project must enable `CONTRACTS_FULL` to include conditional contracts.
+
+Both tools accept [`lineCoverage`](#inspect-line-coverage). It defaults to `false`.
 
 #### Reading a proof
 
@@ -684,7 +769,7 @@ the assembly for supported targets and may exceed the call deadline.
 
 ### Build settings and time limits
 
-All five tools build Release in a fresh temporary artifacts directory.
+All six tools build Release in a fresh temporary artifacts directory.
 
 For projects with conditional contracts or spec files, `prove_project`,
 `mutate_project` and `mutate_contracts` accept MSBuild properties. For example,

@@ -37,6 +37,18 @@ Expect two entries for the named method. The width controls native integers.
 An ordinary C# `int` stays 32 bits. [Read each status](../concepts/proof-results.md)
 even if the run met expectations.
 
+## Choose the next proof to write
+
+> Run suggest_proof_targets on Specs/Specs.csproj at widths 32 and 64
+> with withMutations enabled. Pick one method and show the uncovered
+> branch or surviving edit, its location and the guarantee the existing
+> proof checks. Propose a spec that would detect the mistake. Leave the
+> files unchanged.
+
+For [line-by-line evidence](../mcp.md#inspect-line-coverage), ask for
+`prove_project` with `lineCoverage` enabled. A proof that a discount never
+overflows can cover the line calculating the rate and still miss a wrong rate.
+
 ## Check whether a proof catches the wrong cutoff
 
 Try the [mutation examples](../mcp.md#check-specification-strength) in a trusted

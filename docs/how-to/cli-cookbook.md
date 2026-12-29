@@ -13,6 +13,7 @@ For a complete list of switches and defaults, see the [CLI reference](../cli.md#
 | [Reproduce a failure](#reproduce-a-failure) | `--replay` on trusted code |
 | [Explore existing code](#explore-existing-code) | `--suggest` for discovery or `--infer` for contract inference |
 | [Cover both native integer sizes](#check-both-native-widths) | `--widths 32,64` |
+| [Measure proof coverage](../cli.md#proof-coverage-and-crap) | `--coverage` for the assembly or `--diff main --min-line-coverage 90` to check edited lines |
 | [Check a spec with mutation testing](#check-a-spec-with-mutation-testing) | `--mutate` and the implementation name |
 | [Find which guarantees callers need](#find-which-guarantees-callers-need) | `--mutate-contracts` and the callee name |
 | [Investigate a limit](#investigate-a-limit) | `--timeout`, `--budget`, `--jobs` or `--object-limit` |

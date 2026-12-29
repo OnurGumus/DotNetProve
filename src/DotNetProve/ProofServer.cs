@@ -74,6 +74,8 @@ sealed class ProofServer(string root)
             ServerInstructions = "Build trusted projects only. Use discover_rules on the transition to find business rules, " +
                 "then prove_project on the named spec to verify policy. For [Reachable] inspect the status and witness. " +
                 OpaqueChecks +
+                "Use suggest_proof_targets for a ranked list of coverage gaps and optional surviving mutations. " +
+                "For mapped source lines request lineCoverage on prove_project or prove_temporary. " +
                 "For optional mutation testing after proof, use mutate_project on the implementation " +
                 "or mutate_contracts on the callee. Check errors and inspect mutations[] or contracts[].callers at each width. " +
                 "Survivors can expose weak specs. Preserved caller proofs alone do not justify removing a guarantee. " +
@@ -88,12 +90,15 @@ sealed class ProofServer(string root)
                 "Skipped, unknown and missing checks are unresolved. Never exclude a counterexample just to pass.",
             ToolCollection = [McpServerTool.Create(tools.Temporary), McpServerTool.Create(tools.Project),
                 McpServerTool.Create(tools.Discover), McpServerTool.Create(tools.MutateProject),
-                McpServerTool.Create(tools.MutateContracts)]
+                McpServerTool.Create(tools.MutateContracts), McpServerTool.Create(tools.SuggestTargets)]
         };
         await using var server = McpServer.Create(new StdioServerTransport(options), options);
         await server.RunAsync();
         return 0;
     }
+
+    const string CoverageOption = "Include module coverage, worst method CRAP and lineCoverage.files for the target project. Each file groups one-based lines by proved, partial, failed or unknown. " +
+        "evidence[].check indexes checks[] from zero. Adds solver queries. Coverage does not establish runtime reachability or specification strength.";
 
     [McpServerTool(Name = "prove_temporary")]
     [Description("Check a temporary C# or F# spec against a trusted public API. " + OpaqueChecks + ContractChecks + AssumeChecks + ExceptionChecks + OwnershipChecks +
@@ -110,8 +115,12 @@ sealed class ProofServer(string root)
         [Description("Objects per type or arrays per element type. Default 4.")] int? objectLimit = null,
         [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
+        [Description(CoverageOption)] bool lineCoverage = false,
+        [Description("Minimum percentage of unconditionally covered lines per module (0 to 100). Enables lineCoverage.")] decimal? minLineCoverage = null,
+        [Description("Minimum percentage of conditional branch outcomes covered per module (0 to 100).")] decimal? minBranchCoverage = null,
+        [Description("Maximum CRAP score allowed for any measured method. Enables lineCoverage.")] decimal? maxCrap = null,
         CancellationToken cancellationToken = default)
-        => Check(project, null, framework, widths, cancellationToken, spec: spec ?? "", language: language,
+        => Check(project, null, framework, widths, cancellationToken, lineCoverage: lineCoverage, minLineCoverage: minLineCoverage, minBranchCoverage: minBranchCoverage, maxCrap: maxCrap, spec: spec ?? "", language: language,
             opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional);
 
     [McpServerTool(Name = "prove_project")]
@@ -128,9 +137,27 @@ sealed class ProofServer(string root)
         [Description("Total build and proof time in milliseconds. Default 120000.")] int budgetMs = DefaultBudgetMs,
         [Description("Fail any proof that depends on an unverified Assume, trusted contract or opaque helper. Its status stays conditional and expectationMet is false.")] bool requireUnconditional = false,
         [Description(BuildProperties)] Dictionary<string, string>? properties = null,
+        [Description(CoverageOption)] bool lineCoverage = false,
+        [Description("Minimum percentage of unconditionally covered lines per module (0 to 100). Enables lineCoverage.")] decimal? minLineCoverage = null,
+        [Description("Minimum percentage of conditional branch outcomes covered per module (0 to 100).")] decimal? minBranchCoverage = null,
+        [Description("Maximum CRAP score allowed for any measured method. Enables lineCoverage.")] decimal? maxCrap = null,
+        [Description("Also run implementation mutations in this assembly and include mutation scores. Surviving or unresolved mutations fail expectations.")] bool withMutations = false,
         CancellationToken cancellationToken = default)
-        => Check(project, method, framework, widths, cancellationToken,
+        => Check(project, method, framework, widths, cancellationToken, lineCoverage: lineCoverage, withMutations: withMutations, minLineCoverage: minLineCoverage, minBranchCoverage: minBranchCoverage, maxCrap: maxCrap,
             opaque: opaque, objectLimit: objectLimit, budgetMs: budgetMs, requireUnconditional: requireUnconditional, properties: properties);
+
+    [McpServerTool(Name = "suggest_proof_targets")]
+    [Description("Build and check a trusted project. Rank up to ten methods by surviving mutations, uncovered public APIs, CRAP and gaps in branch or line coverage. Returns reasons and source locations. Missing coverage is unresolved. Does not edit source.")]
+    public Task<CallToolResult> SuggestTargets(
+        [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
+        [Description("Optional target framework.")] string? framework = null,
+        [Description("Native integer widths. Defaults to the host width.")] int[]? widths = null,
+        [Description(BuildProperties)] Dictionary<string, string>? properties = null,
+        [Description("Run mutation analysis to include surviving and uncovered changes. Adds solver work.")] bool withMutations = false,
+        [Description("Total build and proof budget in milliseconds.")] int budgetMs = DefaultBudgetMs,
+        CancellationToken cancellationToken = default)
+        => Check(project, null, framework, widths, cancellationToken, properties: properties, budgetMs: budgetMs,
+            lineCoverage: true, withMutations: withMutations, targetsOnly: true);
 
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether contracts or specs detect symbolic changes to a trusted C# or F# implementation. " +
@@ -283,9 +310,15 @@ sealed class ProofServer(string root)
     async Task<CallToolResult> Check(string project, string? method, string? framework, int[]? widths,
         CancellationToken token, string? spec = null, string? language = null, Discovery? discovery = null,
         MutationMode? mutation = null, string[]? opaque = null, int? objectLimit = null, int budgetMs = DefaultBudgetMs,
-        bool requireUnconditional = false, Dictionary<string, string>? properties = null)
+        bool requireUnconditional = false, Dictionary<string, string>? properties = null, bool lineCoverage = false,
+        decimal? minLineCoverage = null, decimal? maxCrap = null, decimal? minBranchCoverage = null,
+        bool withMutations = false, bool targetsOnly = false)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        if (minLineCoverage is < 0 or > 100) return Error("minLineCoverage must be between 0 and 100.");
+        if (minBranchCoverage is < 0 or > 100) return Error("minBranchCoverage must be between 0 and 100.");
+        if (withMutations && opaque is { Length: > 0 }) return Error("withMutations cannot use opaque helpers.");
+        if (maxCrap is < 0) return Error("maxCrap must be nonnegative.");
         if (budgetMs <= 0) return Error("budgetMs must be positive.");
         if (objectLimit is <= 0) return Error("objectLimit must be positive.");
         if (opaque?.Any(name => string.IsNullOrWhiteSpace(name) || !name.Contains("::", StringComparison.Ordinal)) == true)
@@ -315,6 +348,7 @@ sealed class ProofServer(string root)
                 string work = dir.FullName;
                 string cwd = Path.GetDirectoryName(target)!;
                 var (dll, tfm, nullable, contractsFull) = await Build(target, framework, work, cwd, deadline.Token, properties);
+                string targetAssembly = Path.GetFileNameWithoutExtension(dll);
                 if (spec != null)
                 {
                     string file = WriteSpec(work, dll, spec, ext, tfm, nullable);
@@ -364,6 +398,28 @@ sealed class ProofServer(string root)
                 foreach (string key in new[] { "PROVE_ONLY", "PROVE_KEEP", "PROVE_REPORT", "PROVE_WIDTHS",
                     "DOTNETPROVE_CACHE_FILE", "DOTNETPROVE_SMALL_INPUTS" })
                     prove.Environment.Remove(key);
+                // Always measure the saved project, even when the entry point is a temporary spec.
+                if (lineCoverage || minLineCoverage != null || minBranchCoverage != null || maxCrap != null || withMutations)
+                {
+                    prove.ArgumentList.Add("--coverage-assembly");
+                    prove.ArgumentList.Add(targetAssembly);
+                    if (minLineCoverage is decimal minimum)
+                    {
+                        prove.ArgumentList.Add("--min-line-coverage");
+                        prove.ArgumentList.Add(minimum.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    if (withMutations) prove.ArgumentList.Add("--with-mutations");
+                    if (minBranchCoverage is decimal branchMinimum)
+                    {
+                        prove.ArgumentList.Add("--min-branch-coverage");
+                        prove.ArgumentList.Add(branchMinimum.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                    if (maxCrap is decimal maximum)
+                    {
+                        prove.ArgumentList.Add("--max-crap");
+                        prove.ArgumentList.Add(maximum.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                }
                 // Solver scratch files also disappear on cancellation.
                 foreach (string key in new[] { "TMP", "TEMP", "TMPDIR" })
                     prove.Environment[key] = work;
@@ -393,6 +449,39 @@ sealed class ProofServer(string root)
                     report = JsonSerializer.SerializeToElement(annotated);
                 }
                 else report = JsonSerializer.Deserialize<JsonElement>(result.Output);
+                if (targetsOnly)
+                {
+                    var coverage = report.GetProperty("lineCoverage");
+                    var mutations = coverage.GetProperty("mutationAnalysis");
+                    // Branch evidence indexes the original checks array. Keep the
+                    // referenced successes and rebase indices after filtering.
+                    var targets = coverage.GetProperty("targets").Deserialize<ProofTarget[]>()!;
+                    var branches = targets.SelectMany(t => t.uncoveredBranches).ToArray();
+                    var referenced = branches.SelectMany(b => b.checks).ToHashSet();
+                    var indices = new Dictionary<int, int>();
+                    var checks = new List<JsonElement>();
+                    int index = 0;
+                    foreach (var check in report.GetProperty("checks").EnumerateArray())
+                    {
+                        if (referenced.Contains(index) || check.GetProperty("status").GetString() != "proved")
+                        {
+                            indices.Add(index, checks.Count);
+                            checks.Add(check);
+                        }
+                        index++;
+                    }
+                    foreach (var branch in branches)
+                        for (int i = 0; i < branch.checks.Length; i++)
+                            branch.checks[i] = indices[branch.checks[i]];
+                    report = JsonSerializer.SerializeToElement(new
+                    {
+                        expectationsMet = report.GetProperty("expectationsMet"), error = report.GetProperty("error"),
+                        buildWarnings = report.TryGetProperty("buildWarnings", out var warnings) ? warnings : (JsonElement?)null,
+                        available = coverage.GetProperty("available"), targets, checks,
+                        mutationErrors = withMutations ? mutations.GetProperty("errors") : (JsonElement?)null,
+                        partial = withMutations && mutations.GetProperty("partial").GetBoolean()
+                    });
+                }
                 var content = new List<ContentBlock> { new TextContentBlock { Text = report.GetRawText() } };
                 if (!string.IsNullOrWhiteSpace(result.Errors))
                     content.Add(new TextContentBlock { Text = result.Errors.Trim() });

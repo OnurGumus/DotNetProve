@@ -1,0 +1,279 @@
+using System.Reflection.Metadata;
+using System.Text;
+
+sealed record AsyncCoverage(MethodDefinitionHandle Source, (int Start, int End)[] Hidden, HashSet<int> AwaiterTests);
+
+// Index visible sequence point starts once per requested assembly. A lookup for a
+// diagnostic can fall back to a nearby point. Coverage needs an exact offset.
+sealed partial class Module
+{
+    public Dictionary<MethodDefinitionHandle, Dictionary<int, int>> EditorPoints(List<SourceSpan> points, Proof probe,
+        Dictionary<MethodDefinitionHandle, AsyncCoverage> asyncBodies)
+    {
+        Dictionary<MethodDefinitionHandle, Dictionary<int, int>> index = [];
+        if (PortablePdb() is not { } pdb || R.IsAssembly && Excluded(R.GetAssemblyDefinition().GetCustomAttributes())) return index;
+        try
+        {
+            var kickoffs = probe.CoverageKickoffs(this, pdb);
+            var excluded = CoverageExclusions(probe, kickoffs);
+            var markers = pdb.Documents.Where(d => MarkerHashes.Contains(
+                Convert.ToHexString(pdb.GetBlobBytes(pdb.GetDocument(d).Hash)))).ToHashSet();
+            var legacy = pdb.Documents.Where(d => !markers.Contains(d) && LegacyMarkers(pdb, d)).ToHashSet();
+            foreach (var method in R.MethodDefinitions)
+            {
+                var info = pdb.GetMethodDebugInformation(method.ToDebugInformationHandle());
+                var kickoff = kickoffs.GetValueOrDefault(method);
+                if (excluded.Contains(method) || excluded.Contains(kickoff)) continue;
+                if (!kickoff.IsNil && (IsFSharp || HasAttribute(kickoff, "AsyncStateMachineAttribute")))
+                {
+                    // The compiler hides resume dispatch and awaiter tests.
+                    // Preserve visible decisions in the same MoveNext body.
+                    List<(int, int)> hidden = [];
+                    int? start = null;
+                    foreach (var p in info.GetSequencePoints())
+                    {
+                        if (p.IsHidden) start ??= p.Offset;
+                        else if (start is int first)
+                        {
+                            hidden.Add((first, p.Offset));
+                            start = null;
+                        }
+                    }
+                    if (start.HasValue) hidden.Add((start.Value, int.MaxValue));
+                    asyncBodies[method] = new(kickoff, hidden.ToArray(), IsFSharp ? probe.AwaiterTests(this, method) : []);
+                }
+                foreach (var p in info.GetSequencePoints())
+                {
+                    if (p.IsHidden || p.Document.IsNil || p.StartLine < 1 || markers.Contains(p.Document)) continue;
+                    if (legacy.Contains(p.Document) && MarkerType(method)) continue;
+                    if (!index.TryGetValue(method, out var offsets)) index[method] = offsets = [];
+                    offsets[p.Offset] = points.Count;
+                    points.Add(new(SourcePath(pdb, p.Document), p.StartLine, p.StartColumn, p.EndLine, p.EndColumn));
+                }
+            }
+        }
+        catch (BadImageFormatException)
+        {
+            points.Clear();
+            index.Clear();
+        }
+        return index;
+    }
+}
+
+sealed partial class Proof
+{
+    public Dictionary<MethodDefinitionHandle, MethodDefinitionHandle> CoverageKickoffs(Module m, MetadataReader pdb)
+    {
+        Dictionary<MethodDefinitionHandle, MethodDefinitionHandle> owners = [];
+        foreach (var h in m.R.MethodDefinitions)
+        {
+            var source = pdb.GetMethodDebugInformation(h.ToDebugInformationHandle()).GetStateMachineKickoffMethod();
+            if (!source.IsNil) owners[h] = source;
+        }
+        // F# can omit the portable PDB state-machine record. Recover
+        // the owner from the type argument of the builder's Start call.
+        if (m.IsFSharp && m.R.MethodDefinitions.Any(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, "MoveNext")))
+        {
+            var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
+            var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
+            foreach (var _ in CallerSites(methods, machines)) { }
+            foreach (var method in methods)
+                if (TaskKickoff(method, machines) is { } source) owners.TryAdd(method.H, source.H);
+        }
+        return owners;
+    }
+
+    // F# maps the awaiter's fast-path test to the same line as do!/let!.
+    public HashSet<int> AwaiterTests(Module m, MethodDefinitionHandle method)
+    {
+        var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method).RelativeVirtualAddress);
+        return Calls(m, body.GetILReader()).Where(c => c.Target != null && Short(c.Target.Key) is
+            YieldAwaiter + "::get_IsCompleted" or TaskAwaiter + "::get_IsCompleted" or TaskAwaiter + "`1::get_IsCompleted"
+            or ValueTaskAwaiter + "`1::get_IsCompleted").Select(c => c.End).ToHashSet();
+    }
+
+    public CoverageIndex? EditorPoints;
+    // Ownership checks analyze transfers across the control-flow graph.
+    // These points carry no claim about the feasibility of a runtime path.
+    public HashSet<int>? ScopePoints { get; private set; }
+
+    // Bound the cost of optional evidence on large methods and unrolled loops.
+    const int MaxEditorPaths = 64;
+    Dictionary<string, HashSet<int>>? _pointPaths;
+
+    void VisitPoint(Frame frame, int pc, Cond path)
+    {
+        if (pc < frame.PreconditionsEnd || frame.Points == null || !frame.Points.TryGetValue(pc, out int id)) return;
+        VisitEvidence(id, path);
+    }
+
+    void VisitEdge(Frame frame, int pc, int target, Cond path)
+    {
+        if (frame.Points != null && pc >= frame.PreconditionsEnd &&
+            EditorPoints!.Edge(frame.Method.H, pc, target, out int id))
+            VisitEvidence(id, path);
+    }
+
+    void VisitEvidence(int id, Cond path)
+    {
+        // An arbitrary induction state can satisfy an invariant without
+        // being reachable from entry. Keep the evidence from before the cut.
+        if (_loopValues.Count != 0 || _loopMemory.Count != 0 || path.K == false) return;
+        _pointPaths ??= [];
+        if (!_pointPaths.TryGetValue(path.Smt, out var points))
+        {
+            if (_pointPaths.Count >= MaxEditorPaths) return;
+            _pointPaths[path.Smt] = points = [];
+        }
+        points.Add(id);
+    }
+
+    // Run optional questions separately, after the proof and vacuity checks.
+    // A symbolic visit alone may be impossible. Only a sat answer contributes
+    // evidence, and a witness from any alias arrangement suffices.
+    public void CollectPoints(HashSet<int> reached)
+    {
+        if (_pointPaths == null || _solver.CountWork) return;
+        var groups = _pointPaths.Where(p => !p.Value.IsSubsetOf(reached)).ToArray();
+        if (groups.Length == 0) return;
+        var script = new StringBuilder("(set-option :timeout 50)\n").Append(QuantifiedDefinitions(_s.Defs.ToString()));
+        for (int i = 0; i < groups.Length; i++)
+            script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n(check-sat)\n(pop)\n");
+        var answers = Solve(script.ToString(), Enumerable.Range(0, groups.Length).ToList(), "sat", out var failure);
+        if (failure != null) return;
+        foreach (var (i, answer) in answers)
+            if (answer.Answer == "sat")
+                reached.UnionWith(groups[i].Value);
+    }
+}
+
+sealed partial record ProofResult
+{
+    public bool CoversLines(bool ok) => ok && !MustFail && ReachStatus == null && ReportedResult.StartsWith("proved");
+    public bool IsLineFailure(Finding finding) => !MustFail && (ScopeFailure || finding.Answer == "sat");
+    public string AnalysisName => Ref.M.HasAttribute(Ref.H, "NoEscapeAttribute") ? "NoEscape" : "Ownership";
+}
+
+// The same point IDs feed the editor stream and the optional MCP summary.
+// Metadata handles are local to a module, especially for temporary specs.
+sealed partial class CoverageIndex
+{
+    public readonly Module Target;
+    public readonly List<SourceSpan> Points = [];
+    readonly Dictionary<MethodDefinitionHandle, Dictionary<int, int>> _methods;
+
+    readonly HashSet<int> _declarations = [];
+    readonly Dictionary<MethodDefinitionHandle, AsyncCoverage> _asyncBodies = [];
+    MethodDefinitionHandle SourceMethod(MethodDefinitionHandle h) =>
+        _asyncBodies.TryGetValue(h, out var body) ? body.Source : h;
+
+    public CoverageIndex(Module target, int[] widths, Proof probe)
+    {
+        Target = target;
+        _widths = widths;
+        _methods = target.EditorPoints(Points, probe, _asyncBodies);
+        foreach (var (h, offsets) in _methods)
+        {
+            _declarations.UnionWith(probe.Declarations(target, h, offsets, _postconditions));
+            IndexBranches(target, h, offsets);
+        }
+    }
+
+    public object EditorReport() => new { points = Points, declarations = _declarations.Order(), widths = _widths, branches = _branches.Select(b => new { point = b.Point, unmapped = b.Unmapped }) };
+
+    public Dictionary<int, int>? For(MethodRef method) =>
+        method.M == Target ? _methods.GetValueOrDefault(method.H) : null;
+
+    // Store references into checks[] so assumptions, inputs and widths only
+    // appear once. A failure overrides any hits at the same source location.
+    readonly Dictionary<(string File, int Line), HashSet<(int Check, string Kind)>> _evidence = [];
+    readonly int[] _widths;
+    readonly Dictionary<int, HashSet<int>> _proved = [];
+    bool Proved(int id) => _widths.All(width => _proved.TryGetValue(width, out var hits) && hits.Contains(id));
+    bool Failed((string File, int Line) key) =>
+        _evidence.TryGetValue(key, out var hits) && hits.Any(h => h.Kind == "failure");
+
+    void Add(SourceSpan at, int check, string kind)
+    {
+        var key = (at.file, at.line);
+        if (!_evidence.TryGetValue(key, out var hits)) _evidence[key] = hits = [];
+        hits.Add((check, kind));
+    }
+
+    public void Record(ProofResult result, bool ok, bool conditional, int check)
+    {
+        if (result.CoversLines(ok))
+        {
+            bool proved = !conditional && result.ReportedResult == "proved";
+            void RecordPoints(HashSet<int>? ids, string kind)
+            {
+                if (ids == null) return;
+                foreach (int id in ids)
+                {
+                    if (id >= 0) Add(Points[id], check, kind);
+                    else
+                    {
+                        if (!_branchChecks.TryGetValue(id, out var checks)) _branchChecks[id] = checks = [];
+                        checks.Add(check);
+                    }
+                    if (!proved) _limited.Add(id);
+                }
+                if (!proved) return;
+                RecordGuarantees(result, kind, ids);
+                if (!_proved.TryGetValue(result.Width, out var hits)) _proved[result.Width] = hits = [];
+                hits.UnionWith(ids);
+            }
+            RecordPoints(result.Reached, "symbolic");
+            if (result.Analyzed != null) RecordPoints(result.Analyzed, result.AnalysisName);
+        }
+        else if (!ok)
+        {
+            foreach (var f in result.Found)
+                if (For(f.At) != null && result.IsLineFailure(f) && f.At.M.SpanAt(f.At.H, Math.Max(f.Pc, 0)) is { } at)
+                    Add(at, check, "failure");
+        }
+    }
+
+    // Group by status and check to avoid repeating long signatures and
+    // per-line objects in an agent's context.
+    object FileReport(string file, IEnumerable<int> ids)
+    {
+        List<int> proved = [], partial = [], failed = [], unknown = [];
+        var evidence = new Dictionary<(int Check, string Kind), List<int>>();
+        foreach (var group in ids.GroupBy(id => Points[id].line).OrderBy(g => g.Key))
+        {
+            int line = group.Key;
+            if (group.All(_declarations.Contains) && !Failed((file, line))) continue;
+            if (!_evidence.TryGetValue((file, line), out var hits))
+            {
+                unknown.Add(line);
+                continue;
+            }
+            foreach (var hit in hits)
+            {
+                if (!evidence.TryGetValue(hit, out var lines)) evidence[hit] = lines = [];
+                lines.Add(line);
+            }
+            if (hits.Any(h => h.Kind == "failure")) failed.Add(line);
+            else if (group.All(id => _declarations.Contains(id) || Proved(id))) proved.Add(line);
+            else partial.Add(line);
+        }
+        return new
+        {
+            file, proved, partial, failed, unknown,
+            changed = _changed == null ? null : ids.Where(i => Changed(i) && !_declarations.Contains(i))
+                .Select(i => Points[i].line).Distinct().Order().ToArray(),
+            evidence = evidence.OrderBy(e => e.Key.Check).ThenBy(e => e.Key.Kind, StringComparer.Ordinal)
+                .Select(e => new { check = e.Key.Check, kind = e.Key.Kind, lines = e.Value })
+        };
+    }
+
+    public object Report(CoverageSummary summary) => new
+    {
+        assembly = Target.Name, available = summary.lines != 0, summary, mutationAnalysis = MutationReport,
+        targets = Prioritize(summary.methods, 10),
+        files = Enumerable.Range(0, Points.Count).GroupBy(id => Points[id].file)
+            .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => FileReport(g.Key, g))
+    };
+}

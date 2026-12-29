@@ -319,6 +319,40 @@ var widths = options.Widths.Distinct().ToArray();
 // Per entry of done: each problem and where it is (--report msbuild).
 bool editor = options.Msbuild && Environment.GetEnvironmentVariable("DOTNETPROVE_EDITOR") == "1";
 if (editor) world.Editor = new(specs);
+CoverageIndex? editorPoints = null;
+CoverageSummary? coverageSummary = null;
+CoverageBaseline? baseline = null;
+if (options.Coverage || editor && !options.Suggest && Environment.GetEnvironmentVariable("DOTNETPROVE_LINE_COVERAGE") == "1")
+{
+    Module target = specs;
+    if (options.CoverageAssembly is { } name)
+    {
+        var matches = world.Modules.Where(m => m.Name == name).ToArray();
+        if (matches.Length != 1)
+        {
+            Cli.Error($"Expected one loaded coverage assembly named {name}, found {matches.Length}.");
+            return 2;
+        }
+        target = matches[0];
+    }
+    if (options.WithMutations && target != specs)
+    {
+        Cli.Error("--with-mutations measures the assembly containing the specs.");
+        return 2;
+    }
+    editorPoints = new(target, widths, probe);
+    try
+    {
+        if (options.Baseline != null) baseline = CoverageBaseline.Read(options.Baseline, target.Name, options);
+        if (options.Diff != null) editorPoints.SelectChanges(options.Diff);
+    }
+    catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException or JsonException or System.ComponentModel.Win32Exception)
+    {
+        Cli.Error("Coverage setup: " + e.Message);
+        return 2;
+    }
+    if (editor) Console.WriteLine("PROVE_COVERAGE " + JsonSerializer.Serialize(editorPoints.EditorReport()));
+}
 var callers = options.CheckCallers ? probe.RequiresCallers(specs) : null;
 var done = new List<ProofResult>();
 var pending = new List<(Module Module, MethodDefinitionHandle Handle, int Width)>();
@@ -349,6 +383,9 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var checks = new HashSet<MethodRef>();
     int? bounded = null;
     var coverage = new ProofCoverage();
+    HashSet<int>? reached = editorPoints != null && (m == specs || m == editorPoints.Target) && !mustFail && trial == Trial.None ? [] : null;
+    HashSet<int>? analyzed = null;
+    bool scopeFailure = false;
     HashSet<string>? thrown = trial == Trial.Throws ? new(StringComparer.Ordinal) : null;
     // Closures and local functions with checked calls that this proof covers.
     var unvisited = trial == Trial.None && callers?.GetValueOrDefault(id) is { } check ? check.Generated.ToHashSet() : [];
@@ -367,6 +404,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             string Run(Proof candidate)
             {
                 candidate.Retry = retry;
+                if (reached != null) candidate.EditorPoints = editorPoints;
                 candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
@@ -443,6 +481,12 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             if (result == "proved")
             {
                 proof.CheckCoverage(coverage, r);
+                if (reached != null)
+                {
+                    proof.CollectPoints(reached);
+                    if (proof.ScopePoints is { Count: > 0 } points)
+                        (analyzed ??= []).UnionWith(points);
+                }
                 proof.CollectAssumes(assumed);
                 if (thrown != null) proof.CollectThrows(thrown);
                 unvisited.ExceptWith(proof.Interpreted);
@@ -471,6 +515,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     catch (PossibleEscape e)
     {
         // A conservative dataflow finding has no concrete solver witness.
+        scopeFailure = true;
         result = e.Message;
     }
     catch (Unsupported e)
@@ -521,7 +566,8 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { Intrinsics = intrinsics, DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
+        { Reached = reached, Analyzed = analyzed, ScopeFailure = scopeFailure,
+          Intrinsics = intrinsics, DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, Opaque = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
 // A failing summary can admit an outcome its implementation never
 // produces. Run a fresh proof, with its own deadline and solver, before
@@ -565,7 +611,7 @@ var held = new Dictionary<(MethodRef, int), ProofResult>();
 var shown = new List<(string Message, bool Ok)>();
 int jsonChecks = 0;
 bool stopped = false, reporting = false;
-Action<ProofResult>? live = editor || ProofProgress.HasJournal ? null : ShowLive;
+Action<ProofResult>? live = editor || options.Coverage || ProofProgress.HasJournal ? null : ShowLive;
 using var progress = ProofProgress.Open(live);
 void ShowLive(ProofResult result)
 {
@@ -604,8 +650,11 @@ void StopReport(PosixSignalContext signal)
 }
 using var interrupted = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGINT, StopReport);
 using var terminated = live == null ? null : PosixSignalRegistration.Create(PosixSignal.SIGTERM, StopReport);
-void EndJson(object totals) =>
-    Console.WriteLine((jsonChecks == 0 ? "{\"checks\":[" : "") + "]," + JsonSerializer.Serialize(totals)[1..]);
+void EndJson(object totals)
+{
+    string coverage = coverageSummary == null ? "" : "\"lineCoverage\":" + JsonSerializer.Serialize(editorPoints!.Report(coverageSummary)) + ",";
+    Console.WriteLine((jsonChecks == 0 ? "{\"checks\":[" : "") + "]," + coverage + JsonSerializer.Serialize(totals)[1..]);
+}
 var discovery = options.Json && options.Suggest ? new DiscoveryReport(widths) : null;
 // The path names a file, but it may be for another processor or no program at
 // all. Nothing was proved, so say why and still close the JSON document.
@@ -936,6 +985,7 @@ for (int di = 0; di < done.Count; di++)
 
 void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
 {
+    if (options.Coverage) editorPoints!.Record(d, ok, shims.Length != 0 || d.Conditional, jsonChecks);
     if (options.Json)
     {
         Console.Write((jsonChecks++ == 0 ? "{\"checks\":[" : ",") + JsonSerializer.Serialize(
@@ -954,9 +1004,16 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
         // Anchor the lens to the checked method. A failure's diagnostic may
         // instead point inside a helper (for example an indirect allocation).
         var start = d.Ref.M == specs ? d.Ref.M.SourceAt(d.Ref.H, 0) : null;
+        bool success = d.CoversLines(ok);
         Console.WriteLine("PROVE_EDITOR " + JsonSerializer.Serialize(new {
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
+            reached = success ? d.Reached?.Order() : null,
+            dataflow = success && d.Analyzed != null ? new {
+                analysis = d.AnalysisName,
+                points = d.Analyzed.Order()
+            } : null,
+            uncheckedPoints = !ok && d.Ref.M == specs ? editorPoints?.For(d.Ref)?.Values.Order() : null,
             bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines, opaqueAssumptions = d.Opaque.Order(),
             proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + d.Opaque.Count + d.Trusted.Count + d.Unverified.Count, ok, d.MustFail, d.ReportedResult), ok
         }));
@@ -990,15 +1047,16 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
         // One error per line: an editor reads one line as one error.
         var found = d.MustFail || d.Found.Count == 0
             ? (result.StartsWith("z3 failed", StringComparison.Ordinal) ? [result.Split('\n')[0]] : result.Split('\n'))
-                .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1, (ProofCaller?)null, (Requirement?)null)).ToList()
-            : (editor ? d.Found : Findings.Shorten(d.Found)).Select(f => (f.Text, f.At, f.Pc, f.Caller, f.Requirement)).ToList();
-        foreach (var (text, at, atPc, caller, requirement) in found)
+                .Select(l => l.Trim()).Where(l => l.Length > 0).Select(l => (l, d.Ref, -1, (ProofCaller?)null, (Requirement?)null, false)).ToList()
+            : (editor ? d.Found : Findings.Shorten(d.Found)).Select(f => (f.Text, f.At, f.Pc, f.Caller, f.Requirement, d.IsLineFailure(f))).ToList();
+        foreach (var (text, at, atPc, caller, requirement, lineFailure) in found)
         {
             var src = at?.M.SourceAt(at.H, Math.Max(atPc, 0)) ?? d.Ref.M.SourceAt(d.Ref.H, 0);
             string place = src is var (file, line, column) ? $"{file}({line},{column})" : d.Ref.M.Name;
             // Preserve the skip status when an arena finding supplies its own source location.
             var diagnostic = editor && result == "skipped: " + text ? result : text;
             Console.WriteLine($"{place}: error PROVE001: {d.Name} (nint {d.Width}): {diagnostic}");
+            if (editor && editorPoints != null && lineFailure && at != null && (at.M != specs || editorPoints.For(at) != null)) Console.WriteLine("PROVE_FAILURE");
             if (editor && requirement != null && at?.M == specs)
                 Console.WriteLine("PROVE_REQUIRE " + JsonSerializer.Serialize(new {
                     caller = MetadataTokens.GetRowNumber(at.H), pc = atPc, clause = requirement.Pc,
@@ -1014,6 +1072,35 @@ foreach (var unused in options.AllowedAssumptions.Except(done.SelectMany(d => d.
 // A misspelled or renamed spec must not pass by checking nothing, nor a
 // build whose contracts compiled away (no CONTRACTS_FULL).
 bool matched = !ResultPolicy.Missing(ran, options.Suggest, examined, only != null);
+if (options.Coverage)
+{
+    if (options.WithMutations)
+    {
+        // The selected proof may exercise many different implementation methods.
+        // Use the same complete mutation analysis as --mutate on that assembly.
+        try { failures += probe.AnalyzeMutations(options with { Mutate = true, Only = null }, deadline.Token, editorPoints); }
+        catch (System.ComponentModel.Win32Exception e) { return SolverFailed(e); }
+    }
+    coverageSummary = editorPoints!.Summary(options);
+    var current = CoverageBaseline.Create(editorPoints.Target.Name, options, coverageSummary);
+    if (baseline != null)
+    {
+        coverageSummary.regressions = current.Compare(baseline);
+        if (options.FailOnRegression) coverageSummary.violations.AddRange(coverageSummary.regressions);
+    }
+    if (options.SaveBaseline != null && matched && failures == 0 && coverageSummary.violations.Count == 0)
+    {
+        try { current.Save(options.SaveBaseline); }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+        {
+            Cli.Error("Cannot save baseline: " + e.Message);
+            if (options.Json) EndJson(new { expectationsMet = false, error = e.Message });
+            return 2;
+        }
+    }
+    if (!options.Json) coverageSummary.Print(editorPoints.Target.Name, options.Msbuild, options.WithMutations);
+    failures += coverageSummary.violations.Count;
+}
 bool expectationsMet = ResultPolicy.Success(matched, failures);
 string? selectionError = matched ? null
     : only == null ? "No checks found (is CONTRACTS_FULL defined?)"
@@ -1040,6 +1127,9 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     string Result, HashSet<MethodRef> Relies, HashSet<MethodRef> Boundaries, long Ms, List<string> Replays,
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
+    public HashSet<int>? Reached { get; init; }
+    public HashSet<int>? Analyzed { get; init; }
+    public bool ScopeFailure { get; init; }
     public string[]? BodyMethods { get; init; }
     public CheckProfile? Profile { get; init; }
     // A caller using equal results needs the comparison to pass too.
@@ -1099,7 +1189,7 @@ sealed partial class Module
     public (string File, int Line, int Column)? SourceAt(MethodDefinitionHandle h, int offset)
         => SpanAt(h, offset) is { } span ? (span.file, span.line, span.column) : null;
 
-    public SourceSpan? SpanAt(MethodDefinitionHandle h, int offset)
+    MetadataReader? PortablePdb()
     {
         lock (_metadataLock)
         {
@@ -1119,12 +1209,16 @@ sealed partial class Module
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { }
             }
         }
-        if (_pdb is null)
-            return null;
+        return _pdb;
+    }
+
+    public SourceSpan? SpanAt(MethodDefinitionHandle h, int offset)
+    {
+        if (PortablePdb() is not { } pdb) return null;
         SequencePoint? best = null;
         try
         {
-            var info = _pdb.GetMethodDebugInformation(h.ToDebugInformationHandle());
+            var info = pdb.GetMethodDebugInformation(h.ToDebugInformationHandle());
             foreach (var sp in info.GetSequencePoints())
             {
                 if (sp.IsHidden)
@@ -1136,7 +1230,7 @@ sealed partial class Module
         catch (BadImageFormatException) { return null; }
         if (best is not { } b)
             return null;
-        return new(SourcePath(_pdb, b.Document), b.StartLine, b.StartColumn, b.EndLine, b.EndColumn);
+        return new(SourcePath(pdb, b.Document), b.StartLine, b.StartColumn, b.EndLine, b.EndColumn);
     }
 
     public string TypeName(EntityHandle h) => h.Kind switch
@@ -2659,6 +2753,9 @@ sealed class Frame
     public ImmutableDictionary<int, string>? LambdaEntry;
     public HashSet<int>? OldSites;
     public int BlockEnd;
+    public bool TrackPoints;
+    public bool TracksAt(int pc) => TrackPoints && pc >= PreconditionsEnd;
+    public Dictionary<int, int>? Points;
     public bool Root;
     public int PreconditionsEnd;
     public int ExecutableGuardsEnd;
@@ -3601,7 +3698,7 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0, bool trackPoints = false)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3612,6 +3709,12 @@ sealed partial class Proof
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         f.PredicateDepth = predicateDepth;
+        if (EditorPoints != null && (root || trackPoints) && pass is not { BlockOnly: true })
+        {
+            // Temporary specs start outside the measured assembly. Follow expanded calls into it.
+            f.TrackPoints = true;
+            f.Points = EditorPoints.For(method);
+        }
         var handlers = ReadHandlers(f);
         if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))
             return CheckGridTraversal(f, args, entry, mem);
@@ -3795,6 +3898,7 @@ sealed partial class Proof
                 Add(st);
                 return;
             }
+            if (f.Points != null) VisitPoint(f, pc, st.Path);
             if (scans is not null && scans.TryGetValue(pc, out var scan) && RunScan(scan, f, st, Add, rets))
                 return;
             if (aggregates is not null && aggregates.TryGetValue(pc, out var aggregate) && RunAggregate(aggregate, f, st, Add))
@@ -10603,6 +10707,7 @@ sealed partial class Proof
             int fall = r.Offset;
             void Continue(State path, int dest)
             {
+                VisitEdge(f, pc, dest, path.Path);
                 if (path.Trace != null && f.Pass is not { After: true } && pc >= f.BlockEnd)
                     Record(path, new(pc, "Branch", Index: dest));
                 path.Pc = dest;
@@ -11101,7 +11206,8 @@ sealed partial class Proof
                     {
                         retry.Used.Add(callee.Def);
                         var inline = new Pass { Where = Where(method, pc), CheckInlineRequires = true };
-                        crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc));
+                        crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, inline, checks: f.ChecksAt(pc),
+                            trackPoints: f.TracksAt(pc));
                     }
                     finally { retry.Active.Remove(callee.Def); }
                     return JoinCall(callee, cargs, methodArgs, crets, directContinuation, out result);
@@ -11256,7 +11362,7 @@ sealed partial class Proof
                     && !IsGenerated(callee.Def) && !Contracts(callee.Def).Has)
                     _solver.Profile?.Inline(callee.Def);
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true,
-                    predicateDepth: PredicateDepth(f, pc),
+                    predicateDepth: PredicateDepth(f, pc), trackPoints: f.TracksAt(pc),
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
             }
             return JoinCall(callee, cargs, methodArgs, crets, directContinuation, out result);
@@ -11895,9 +12001,13 @@ sealed partial class Proof
                 for (int i = 0; i < count; i++)
                 {
                     Cond c = _s.Compare("=", v, Smt.Const((ulong)i, v.Width));
-                    add(st.Fork(InstructionStream.Target(fall, targets[i], r.Length), _s.And(rest, c)));
+                    int dest = InstructionStream.Target(fall, targets[i], r.Length);
+                    var taken = _s.And(rest, c);
+                    VisitEdge(f, pc, dest, taken);
+                    add(st.Fork(dest, taken));
                     rest = _s.And(rest, _s.Not(c));
                 }
+                VisitEdge(f, pc, fall, rest);
                 st.Pc = fall; st.Path = rest; add(st);
                 return;
             }
