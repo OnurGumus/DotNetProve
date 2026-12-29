@@ -44,7 +44,8 @@ sealed partial class Proof
         public int GuardSlot { get; init; } = -1;
         public int CounterBranch { get; init; } = -1;
         public int CountdownLocal { get; init; } = -1;
-        public int Cut => BlockRules.Cut(RangeGuard, Header, Test);
+        public bool Unconditional { get; init; }
+        public int Cut => Unconditional ? Header : BlockRules.Cut(RangeGuard, Header, Test);
         public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
         public readonly Dictionary<int, int> Invariants = new();
@@ -119,7 +120,12 @@ sealed partial class Proof
     Dictionary<int, Loop> ReadLoops(Frame f)
     {
         var m = f.Method.M;
-        var ins = Instructions(f, annotated: true) ?? throw new Unsupported("unrecognized control flow");
+        var ins = Instructions(f, annotated: true, forwardSwitches: true) ??
+            throw new Unsupported("unrecognized control flow or backward switch in an annotated loop");
+        var boundaries = ins.Select(x => x.Pc).ToHashSet();
+        foreach (var x in ins)
+            if (x.SwitchTargets is { } cases && cases.Append(x.End).Any(target => !boundaries.Contains(target)))
+                throw new Unsupported("a switch target inside an instruction");
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();
@@ -132,34 +138,43 @@ sealed partial class Proof
             if (enclosing.TryPeek(out var parent) && mark.Pc < parent.Measure.Pc)
                 continue; // another invariant in the same header
             var back = ins.FirstOrDefault(x => ControlFlow.LoopBackEdge(x.Pc, x.Target, mark.Pc));
-            int before = ins.FindIndex(x => x.End == back?.Target);
-            if (back == null || before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
-                throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
-            var jump = ins[before];
-            // Short-circuit OR can branch to the header several times.
-            // Use the last conditional edge in the read-only test. Walk
-            // evaluates each path and stops on every transfer to Header.
-            if (jump.Code is ILOpCode.Br or ILOpCode.Br_s && jump.Target < back.Pc)
-                foreach (var candidate in ins.Where(x => x.Pc > back.Pc))
-                {
-                    if (candidate.Code is ILOpCode.Br or ILOpCode.Br_s ||
-                        !ReadOnlyLoopExpression(m, candidate)) break;
-                    if (candidate.Target == jump.End) back = candidate;
-                    else if (candidate.Target >= 0 && candidate.Target <= candidate.Pc) break;
-                }
-            int test = jump.Target, rangeGuard = -1;
-            if (jump.Code is not (ILOpCode.Br or ILOpCode.Br_s))
+            if (back == null || back.Target < Contracts(f.Method).BlockEnd)
+                throw new Unsupported("Prove.Invariant needs a loop back edge");
+            bool unconditional = back.Code is ILOpCode.Br or ILOpCode.Br_s;
+            int before = ins.FindIndex(x => x.End == back.Target);
+            // In while (true) the header is the entry and the final br is
+            // the whole test. Returns and breaks leave from inside the body.
+            int test = back.Pc, rangeGuard = -1;
+            if (!unconditional)
             {
-                // F# inclusive ranges skip an empty range up front. After
-                // each increment the compiler compares with bound +/- 1,
-                // including wraparound. Run that actual IL in the body.
-                if (!m.IsFSharp || before < 2 || !BlockRules.RangeEntry((int)jump.Code, (int)back.Code, jump.Target, back.End)
-                    || !ins[before - 2].LoadsLocal || !ins[before - 1].LoadsLocal)
-                    throw new Unsupported("unrecognized entry test for an annotated loop");
-                rangeGuard = ins[before - 2].Pc;
+                if (before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd)
+                    throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
+                var jump = ins[before];
+                // Short-circuit OR can branch to the header several times.
+                // Use the last conditional edge in the read-only test. Walk
+                // evaluates each path and stops on every transfer to Header.
+                if (jump.Code is ILOpCode.Br or ILOpCode.Br_s && jump.Target < back.Pc)
+                    foreach (var candidate in ins.Where(x => x.Pc > back.Pc))
+                    {
+                        if (candidate.Code is ILOpCode.Br or ILOpCode.Br_s ||
+                            !ReadOnlyLoopExpression(m, candidate)) break;
+                        if (candidate.Target == jump.End) back = candidate;
+                        else if (candidate.Target >= 0 && candidate.Target <= candidate.Pc) break;
+                    }
+                test = jump.Target;
+                if (jump.Code is not (ILOpCode.Br or ILOpCode.Br_s))
+                {
+                    // F# inclusive ranges skip an empty range up front. After
+                    // each increment the compiler compares with bound +/- 1,
+                    // including wraparound. Run that actual IL in the body.
+                    if (!m.IsFSharp || before < 2 || !BlockRules.RangeEntry((int)jump.Code, (int)back.Code, jump.Target, back.End)
+                        || !ins[before - 2].LoadsLocal || !ins[before - 1].LoadsLocal)
+                        throw new Unsupported("unrecognized entry test for an annotated loop");
+                    rangeGuard = ins[before - 2].Pc;
+                }
+                else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc))
+                    throw new Unsupported("Prove.Invariant needs a separate loop condition");
             }
-            else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc))
-                throw new Unsupported("Prove.Invariant needs a separate loop condition");
             // A nested loop's measure cannot close the parent's annotations.
             int limit = ins.Where(x => x.Pc < test && x.Target > mark.Pc && x.Target < x.Pc)
                 .Select(x => x.Target).DefaultIfEmpty(test).Min();
@@ -167,16 +182,16 @@ sealed partial class Proof
             int counterBranch = -1, countdown = -1;
             if (measure == null)
             {
-                if (rangeGuard >= 0 || !CountedLoop(f, ins, before, back, out countdown))
+                if (unconditional || rangeGuard >= 0 || !CountedLoop(f, ins, before, back, out countdown))
                     throw new Unsupported("a loop invariant without Prove.Decreases");
                 int end = ins.Last(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies).End;
                 // Leave every body instruction in the induction step.
                 measure = new(end, end, ILOpCode.Nop, 0, null, -1);
                 counterBranch = back.Pc;
             }
-            var loop = new Loop(jump.End, measure, test, back.End, rangeGuard)
-                { CounterBranch = counterBranch, CountdownLocal = countdown };
-            int entry = rangeGuard >= 0 ? rangeGuard : jump.Pc;
+            var loop = new Loop(back.Target, measure, test, back.End, rangeGuard)
+                { Unconditional = unconditional, CounterBranch = counterBranch, CountdownLocal = countdown };
+            int entry = rangeGuard >= 0 ? rangeGuard : unconditional ? back.Target : ins[before].Pc;
             if (parent is not null && ControlFlow.OverlapsParent(entry, loop.Exit, parent.Measure.End, parent.Test, parent.Exit))
                 throw new Unsupported("overlapping loop invariants");
             var siblings = parent?.Children ?? roots;
@@ -200,9 +215,23 @@ sealed partial class Proof
             foreach (var x in ins)
             {
                 bool inside = BlockRules.Inside(x.Pc, loop.Header, loop.Exit);
+                // Switches are forward only. Check dispatch and default
+                // edges against every enclosing and nested induction.
+                if (x.SwitchTargets is { } cases)
+                {
+                    if (inside && (x.Pc < measure.End || x.Pc >= loop.Test))
+                        throw new Unsupported("a switch in a loop annotation or condition");
+                    foreach (int target in cases.Append(x.End))
+                    {
+                        if (!inside && BlockRules.Inside(target, loop.Header, loop.Exit))
+                            throw new Unsupported("a switch into an annotated loop");
+                        if (inside && ControlFlow.BypassesTest(x.Pc, target, loop.Test, loop.Exit))
+                            throw new Unsupported("a switch into a loop condition");
+                    }
+                }
                 if (!inside)
                 {
-                    if (ControlFlow.EntersLoop(x.Target, loop.Header, loop.Test, loop.Exit))
+                    if (ControlFlow.EntersLoop(x.Target, loop.Header, loop.Unconditional ? loop.Header : loop.Test, loop.Exit))
                         throw new Unsupported("a branch into an annotated loop");
                     continue;
                 }
@@ -601,7 +630,7 @@ sealed partial class Proof
         {
             Oblige(next, _s.Compare("bvsge", measure, Smt.Const(0, 64)), "negative loop measure", f.Method, loop.Measure.Pc);
             next.Pc = loop.Measure.End;
-            Walk(next, loop.Test, null, tail =>
+            Walk(next, loop.Unconditional ? loop.Exit : loop.Test, null, tail =>
             {
                 // A changed search flag may end the scan without preserving
                 // the prefix invariant. Execute the actual read-only guard

@@ -2209,8 +2209,14 @@ explicit invariant. Casting the result of `Math.Abs(altitude)` would be too late
 
 These checks apply to loops in sequence and to nested loops.
 
-The prover skips:
+A `while (true)` loop can exit with a return. Put an explicit
+`Prove.Decreases` after the invariants. The prover checks the entry and
+each step back to the header. A return checks the method's postconditions.
+A switch in the body can dispatch forward, including a default fall-through.
 
-- a method that has a switch as well as an annotated loop
+The prover skips
+
+- a backward switch, a switch in the annotations or condition, or a switch
+  that enters the loop or jumps past part of the condition
 - a loop that assigns directly to closure fields, meaning variables captured by a
   lambda

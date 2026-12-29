@@ -265,3 +265,12 @@ let fourStringKeys (m: Map<string,int>) =
 [<Prove>]
 let fourStringBound (m: Map<string,int>) =
     not (Map.forall (fun k _ -> k = "a" || k = "b" || k = "c" || k = "d") m) || m.Count <= 4
+
+let directLookup (e: Entry) (b: Book) : Book =
+    Contract.Ensures(Map.tryFind e.Key (Contract.Result<Book>()).Items = Some e.Value)
+    { b with Items = Map.add e.Key e.Value b.Items }
+
+[<ProveFails("breaks its Ensures")>]
+let wrongLookup (e: Entry) (b: Book) : Book =
+    Contract.Ensures(Map.tryFind e.Key (Contract.Result<Book>()).Items = Some e.Value)
+    b

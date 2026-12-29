@@ -122,6 +122,19 @@ for name in self conversions framework-values span-escape array-limits no-escape
         echo "FAIL $name"
         status=1
     fi
+    if [ "$name" = map-contracts-fsharp ]; then
+        dotnet build "$root/tests/control-flow" -c Release -o "$work/control-flow" -v quiet
+        dotnet "$work/tool/DotNetProve.dll" "$work/control-flow/Specs.dll" --widths 32,64 --report text > "$work/control-flow.txt" \
+            || { cat "$work/control-flow.txt"; exit 1; }
+        for width in 32 64; do
+            for spec in Delimiters UntilMax Width; do
+                grep -Fq "ok   $spec (nint $width): proved" "$work/control-flow.txt"
+            done
+            for spec in BadCase BadEntry NoProgress WrongWidth BadBackEdge; do
+                grep -Fq "ok   $spec (nint $width): fails, as it must:" "$work/control-flow.txt"
+            done
+        done
+    fi
     if [ "$name" = inlined-contracts-fsharp ]; then
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --check-callers --widths 32,64 --report text > "$work/plain.txt" || code=$?

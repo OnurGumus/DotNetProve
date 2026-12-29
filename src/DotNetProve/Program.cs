@@ -7767,6 +7767,9 @@ sealed partial class Proof
         // A result is available only at exit. A singleton can be stored
         // directly, but a call taking it can still read mutable state.
         var singletons = new HashSet<int>();
+        var literals = new HashSet<int>();
+        var switches = new HashSet<int>();
+        var recordReads = new Dictionary<int, (int Start, string Owner)>();
         var leaves = new HashSet<int>();
         if (md.RelativeVirtualAddress != 0)
         {
@@ -7817,8 +7820,24 @@ sealed partial class Proof
                              && BlockRules.Statement(op, callee.Sig.ReturnType == "Void", NextIsPop(il)))
                         problem ??= $"a contract block with a statement that calls {Short(callee.Key)} (IL_{start:x4})";
                 }
+                else if (code is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8)
+                {
+                    il.Offset += OperandSize(code);
+                    literals.Add(il.Offset);
+                }
+                else if (code == ILOpCode.Ldfld && m.IsFSharp && ins.Count != 0)
+                {
+                    string field = FieldName(m, il.ReadInt32());
+                    // Only a direct argument read. The reference cannot be
+                    // replaced by a preceding expression on another path.
+                    var arg = il;
+                    arg.Offset = ins[^1].Start;
+                    if ((ILOpCode)arg.ReadByte() is >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_3)
+                        recordReads[il.Offset] = (ins[^1].Start, FieldOwner(field));
+                }
                 else if (code == ILOpCode.Switch)
                 {
+                    switches.Add(start);
                     int n = IlDecoder.ReadSwitch(ref il, out int baseAt);
                     targets = Enumerable.Range(0, n).Select(_ => InstructionStream.Target(baseAt, il.ReadInt32(), il.Length)).ToArray();
                 }
@@ -7944,20 +7963,20 @@ sealed partial class Proof
             // The body's reads that some path from the end of the block
             // reaches without storing the local first. Only those could see
             // what the block left in it.
-            var exposed = new Dictionary<int, HashSet<int>>();
-            HashSet<int> Exposed(int local)
+            var exposed = new Dictionary<(int, int), HashSet<int>>();
+            HashSet<int> Exposed(int local, int from, int until)
             {
-                if (exposed.TryGetValue(local, out var found)) return found;
-                exposed[local] = found = [];
+                if (exposed.TryGetValue((local, from), out var found)) return found;
+                exposed[(local, from)] = found = [];
                 var stops = stores.Where(st => st.Local == local).Select(st => st.At).ToHashSet();
                 var uses = reads.Where(rd => rd.Local == local).Select(rd => rd.At).ToHashSet();
                 var targets = jumps.ToLookup(j => j.At, j => j.Target);
                 var seen = new HashSet<int>();
-                var pending = new Stack<int>([blockEnd]);
+                var pending = new Stack<int>([from]);
                 while (pending.TryPop(out int pc))
                 {
                     // A jump into the block is a tail call or refused above.
-                    if (pc < blockEnd || !seen.Add(pc) || stops.Contains(pc)) continue;
+                    if (pc < from || pc >= until || !seen.Add(pc) || stops.Contains(pc)) continue;
                     if (uses.Contains(pc)) found.Add(pc);
                     if (next.TryGetValue(pc, out int following)) pending.Push(following);
                     foreach (int target in targets[pc]) pending.Push(target);
@@ -7974,10 +7993,9 @@ sealed partial class Proof
                 // paths only in a body without one.
                 if (at >= blockEnd)
                     return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at)) ||
-                        m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty && !Exposed(local).Contains(at);
+                        m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty && !Exposed(local, blockEnd, int.MaxValue).Contains(at);
                 var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
-                return own.Contract != null && stores.Any(st => st.Local == local && st.At >= own.From && st.At < at &&
-                    (Straight(st.At, at) || Straight(own.From, st.At)));
+                return own.Contract != null && !Exposed(local, own.From, own.To).Contains(at);
             }
             // A value computed from Contract.Result exists after the body
             // only, so a local that holds one was never meant to keep a
@@ -8031,8 +8049,21 @@ sealed partial class Proof
             // same slots again in the next statement and in the body. In
             // the block such a local only ever holds a value that is fixed
             // or comes from the result.
+            // A switch can write one literal per arm. F# may spill the
+            // other operand of an equality after computing its Result side.
+            // Only accept values unchanged by moving to the post-state.
+            bool StableOperand(int at)
+            {
+                var part = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
+                if (part.Contract != "Ensures" || !ins.Any(x => x.Start >= part.From && x.Start < at && x.Contract == "Result"))
+                    return false;
+                if (literals.Contains(at))
+                    return switches.Any(pc => pc >= part.From && pc < at) && !jumps.Any(j => j.Target == at);
+                return recordReads.TryGetValue(at, out var read) && Straight(read.Start, at) &&
+                    RecordState(read.Owner) && ImmutableGraph(read.Owner);
+            }
             bool Temporary(int local) =>
-                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At) ||
+                stores.All(st => st.Local != local || st.At >= blockEnd || late.Contains(st.At) || StableOperand(st.At) ||
                     singletons.Contains(st.At) && !jumps.Any(j => j.Target == st.At)) &&
                 reads.All(rd => rd.Local != local || Follows(local, rd.At));
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
