@@ -111,14 +111,19 @@ both operations directly for all pairs of equal-length words over
 
 ## Try a mistake
 
-Change the different-length branch to return true. That accepts `"a"` and
-`"aa"`, even though neither operation can change the length. Run the
-same check again. The checkout finds unequal words at both widths.
+Reverse the length comparison but keep the early return of `false`.
+Even two copies of `"a"` now fail before the frequency comparison.
 
 For `CloseStrings("a", "a")`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only CloseStrings
 ```
+
+### Another experiment
+
+Change the different-length branch to return true. That accepts `"a"` and
+`"aa"`, even though neither operation can change the length. Run the original
+proof command on that version. It finds unequal words at both widths.
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

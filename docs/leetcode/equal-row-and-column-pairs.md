@@ -114,17 +114,22 @@ examples and a 200-by-200 grid whose rows all share the same array.
 
 ## Try a mistake
 
-Change `grid[k][col]` to `grid[col][k]`. The method now compares two rows.
-On `[[1,2],[3,4]]` each row matches itself and the method returns two.
-Neither row equals either column. When the inferred count fails, the
-prover tries small squares from the start of the method. It finds a
-two-by-two counterexample at both widths. Changing `pairs++` to
-`pairs += 2` needs only a single cell to expose the error.
+Initialize `pairs` to 1. A one-cell grid has one row and one column,
+and they match. The extra initial pair makes the count two.
 
 For `EqualPairs([[1]])`, the runtime exercise requires `1` from the original and `2` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only EqualPairs
 ```
+
+### Another experiment
+
+Change `grid[k][col]` to `grid[col][k]`. The method now compares two rows.
+On `[[1,2],[3,4]]` each row matches itself and the method returns two.
+Neither row equals either column. When the inferred count fails, the
+prover tries small squares from the start of the method. It finds a
+two-by-two counterexample at both widths. Changing `pairs++` to
+`pairs += 2` needs only a single cell to expose the error.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

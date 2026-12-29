@@ -125,20 +125,20 @@ arithmetic and modeled exceptions assuming sufficient memory.
 
 ## Try a mistake
 
-Remove `!plantedLeft &&` from the decision. On `[0, 0]` the original
-neighbors look empty at both steps. The method now accepts a request
-for two flowers even though they would touch. The prover also finds a
-counterexample on three empty plots with a request for three flowers.
-
-A second mistake leaves the loop correct. Change `count >= n` to
-`count > n`. The method now rejects `[0]` with a request for one flower
-and `[1]` with a request for zero. Both mistakes produce a false return
-from `FitsExactly` at both widths.
+Change `count >= n` to `count > n`. There is exactly one free spot
+in `[1, 0, 0, 0, 1]`. A request for one flower should succeed.
 
 For `CanPlaceFlowers([1, 0, 0, 0, 1], 1)`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only CanPlaceFlowers
 ```
+
+### Another experiment
+
+Remove `!plantedLeft &&` from the decision. On `[0, 0]` the original
+neighbors look empty at both steps. The method now accepts a request
+for two flowers even though they would touch. The prover also finds a
+counterexample on three empty plots with a request for three flowers.
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

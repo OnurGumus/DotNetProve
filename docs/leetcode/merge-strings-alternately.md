@@ -79,16 +79,21 @@ exceptions, assuming sufficient memory for the allocations.
 
 ## Try a mistake
 
-What happens if you swap the arguments of `Interleave` in the public method?
-For `"a"` and `"b"`, the result becomes `"ba"` instead of `"ab"`.
-The helper still merges its arguments correctly, so `Buffer` passes.
-Only `MergedString` sees the arguments in the wrong order. Keeping both
-checks tells you where to look.
+Take both letters of each pair from the second word. The first two pairs
+become `aa` and `bb`. The final `cd` still comes from the longer word.
 
 For `MergeAlternately("xy", "abcd")`, the runtime exercise requires `"xaybcd"` from the original and `"aabbcd"` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only MergeAlternately
 ```
+
+### Another experiment
+
+What happens if you swap the arguments of `Interleave` in the public method?
+For `"a"` and `"b"`, the result becomes `"ba"` instead of `"ab"`.
+The helper still merges its arguments correctly, so `Buffer` passes.
+Only `MergedString` sees the arguments in the wrong order. Keeping both
+checks tells you where to look.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

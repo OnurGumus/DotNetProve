@@ -95,6 +95,17 @@ For lengths `m` and `n` with `D` common positive divisors, the search takes
 
 ## Try a mistake
 
+Skip candidates of length one. The only possible divisor of `"AA"` and
+`"A"` is `"A"`, so the edited search misses it and returns the empty string.
+
+For `GcdOfStrings("AA", "A")`, the runtime exercise requires `"A"` from the original and `""` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only GcdOfStrings
+```
+
+### Another experiment
+
 Return `str1.Substring(0, 1)` on success. For `"ABCABC"` and `"ABC"`,
 the method now gives `"A"`, which cannot build either word. For `"AAAA"`
 and `"AA"`, `"A"` works, but `"AA"` is longer. The second case explains why
@@ -106,11 +117,5 @@ input reaches the wrong answer. The generated words can include
 nonprinting characters because the spec allows all UTF-16 code units.
 
 [How the prover learned to follow both returns](prover-gaps.md#choosing-between-strings)
-
-For `GcdOfStrings("AA", "A")`, the runtime exercise requires `"A"` from the original and `""` from the edited copy in both languages.
-
-```sh
-python3 -B examples/algorithms/check-steps.py --only GcdOfStrings
-```
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

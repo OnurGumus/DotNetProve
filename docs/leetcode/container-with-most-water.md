@@ -126,6 +126,17 @@ lengths 2 through 7 over 0 through 4, plus three examples and boundary cases.
 
 ## Try a mistake
 
+Start `best` at 1. For two walls of height zero the only pair holds
+zero water. The initial record already exceeds every possible area.
+
+The edit must refute `BestContainer` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MaxArea
+```
+
+### Another experiment
+
 Replace `height[left] <= height[right]` with `height[left] >= height[right]`.
 The scan returns 2 on `[1, 3, 3]` and misses the pair that holds 3.
 For a different mistake, change `best = area;` to `best = area + 1;`.
@@ -135,11 +146,5 @@ The checkout prover finds counterexamples to both edits at both widths.
 The reference loops also need checking. Starting at `b = a + 2`
 skips adjacent walls. On `[4, 5]` this misses the only pair and gives
 zero instead of four.
-
-The edit must refute `BestContainer` in both languages at 32 and 64 bits.
-
-```sh
-python3 -B examples/algorithms/check-steps.py --only MaxArea
-```
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

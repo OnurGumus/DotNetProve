@@ -78,14 +78,20 @@ every prefix from scratch on all arrays of lengths 1 through 7 over
 
 ## Try a mistake
 
-Initialize `highest` to `int.MinValue`. The prover finds a ride where
-the method returns the wrong answer. Try `[-3]` by hand. The only arrival
-is at −3, but the starting point at zero is higher.
+Initialize `highest` to 1. On a trip with a single change of −3,
+the rider visits altitudes 0 and −3. The extra unit creates a peak the
+rider never reached.
 
 For `LargestAltitude([-3])`, the runtime exercise requires `0` from the original and `1` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only LargestAltitude
 ```
+
+### Another experiment
+
+Initialize `highest` to `int.MinValue`. The prover finds a ride where
+the method returns the wrong answer. Try `[-3]` by hand. The only arrival
+is at −3, but the starting point at zero is higher.
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

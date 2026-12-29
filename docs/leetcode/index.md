@@ -136,6 +136,8 @@ walkthrough for the part of the problem they cover.
 
 Run the original first, then let the [mutation runner](../../examples/algorithms/check-steps.py)
 change a temporary copy. The original solution and both proof files stay intact.
+With `--only`, the runner prints the exact replacement for each language.
+A separate experiment on a lesson page is optional and uses a different edit.
 
 ```sh
 python3 examples/algorithms/check.py KidsWithCandies

@@ -91,15 +91,21 @@ with every other array and itself, then checks four larger or boundary cases.
 
 ## Try a mistake
 
-Swap the two rows in the return statement. Both widths reject the
-changed method. With `[-999]` and `[-1000, -1000]` it returns
-`[[-1000], [-999]]` instead of `[[-999], [-1000]]`.
-Each row is still free of duplicates, but both directions are wrong.
+Add the offset when converting a table slot back to an input value.
+Zero occupies slot 1,000. Adding another 1,000 produces 2,000 in the
+first output row.
 
 For `FindDifference([0], [1])[0][0]`, the runtime exercise requires `0` from the original and `2000` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only FindDifference
 ```
+
+### Another experiment
+
+Swap the two rows in the return statement. Both widths reject the
+changed method. With `[-999]` and `[-1000, -1000]` it returns
+`[[-1000], [-999]]` instead of `[[-999], [-1000]]`.
+Each row is still free of duplicates, but both directions are wrong.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

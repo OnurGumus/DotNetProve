@@ -126,17 +126,20 @@ Four more cases exercise longer inputs and other letters.
 
 ## Try a mistake
 
-Return `matched > 0`. The method accepts `"aa"` in `"a"` and rejects the
-empty pattern. Both widths find the empty-pattern counterexample. The
-[regression tests](../../tests/csharp/PrefixMatches.cs) also check the
-partial match explicitly. Changing the character comparison to `!=`
-makes even `"a"` in `"a"` fail. Both widths find counterexamples to
-this change too.
+Advance the pattern cursor on a mismatch instead of a match. Even
+`"a"` against `"a"` now fails because the cursor never moves.
 
 The edit must refute `ExactlyWhenEmbedded` in both languages at 32 and 64 bits.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only IsSubsequence
 ```
+
+### Another experiment
+
+Return `matched > 0`. The method accepts `"aa"` in `"a"` and rejects the
+empty pattern. Both widths find the empty-pattern counterexample. The
+[regression tests](../../tests/csharp/PrefixMatches.cs) also check the
+partial match explicitly.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -104,22 +104,22 @@ subtracting one value from another.
 
 ## Try a mistake
 
-Replace the first `<=` with `<`. On `[1, 1, 2]` the second `1` is now allowed
-to end a pair. The method says true, but the two ones violate the strict
-comparison. The prover finds a false return from the spec at both widths.
-It replays the scan from entry to confirm the error, so the example
-does not need to supply the failing input.
-
-Now restore the first comparison and change only the second to `<`.
-Try `[0, int.MaxValue]`. There are only two entries, yet the changed
-method returns true. The second value ties the initial `middle`, so
-it falls through both tests. This is why even the initial extreme
-needs the equality case.
+Change the second comparison from `x <= middle` to `x < middle`.
+On `[1, 2, 2]`, the last 2 ties the middle value. The edited scan mistakes
+that tie for a third, larger value.
 
 The edit must refute `ExactlyWhenPresent` in both languages at 32 and 64 bits.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only IncreasingTriplet
 ```
+
+### Another experiment
+
+Replace the first `<=` with `<`. On `[1, 1, 2]` the second `1` is now allowed
+to end a pair. The method says true, but the two ones violate the strict
+comparison. The prover finds a false return from the spec at both widths.
+It replays the scan from entry to confirm the error, so the example
+does not need to supply the failing input.
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

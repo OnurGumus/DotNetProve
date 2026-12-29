@@ -118,15 +118,20 @@ an index unused and pairing it with every possible partner.
 
 ## Try a mistake
 
-Replace `waiting[partner] = available - 1;` with
-`waiting[partner] = available;`. For `[3, 3, 3]` and target 6 the
-broken method returns two. Only one pair is possible. Replaying the
-scan from entry finds a three-element counterexample at each width.
+Look up `k + value` instead of `k - value`. At the second 3 with target 6,
+the edited scan looks for 9. It misses the waiting 3 that completes the pair.
 
 For `MaxOperations([3, 3], 6)`, the runtime exercise requires `1` from the original and `0` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only KSumPairs
 ```
+
+### Another experiment
+
+Replace `waiting[partner] = available - 1;` with
+`waiting[partner] = available;`. For `[3, 3, 3]` and target 6 the
+broken method returns two. Only one pair is possible. Replaying the
+scan from entry finds a three-element counterexample at each width.
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

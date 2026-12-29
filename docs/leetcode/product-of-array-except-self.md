@@ -117,6 +117,18 @@ contiguous products to fit would wrongly exclude this input.
 
 ## Try a mistake
 
+Change the prefix update from multiplication to addition. On `[2, 3]`,
+the prefix before the second position becomes `1 + 2` instead of `1 × 2`.
+The exercise checks just that output position.
+
+For `ProductExceptSelf([2, 3])[1]`, the runtime exercise requires `2` from the original and `3` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only ProductExceptSelf
+```
+
+### Another experiment
+
 Store `prefix * nums[i]` in the first pass. On `[2, 3]` the output becomes
 `[6, 6]` instead of `[3, 2]`. The prover retries the failed
 invariant from entry on a short array and reports that `EveryProduct`
@@ -124,11 +136,5 @@ returns false. The multiplication lemma still passes, which isolates
 the error to the choice of factors.
 
 [Why the solver can postpone multiplication](prover-gaps.md#products-inside-loops)
-
-For `ProductExceptSelf([2, 3])[1]`, the runtime exercise requires `2` from the original and `3` from the edited copy in both languages.
-
-```sh
-python3 -B examples/algorithms/check-steps.py --only ProductExceptSelf
-```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -94,15 +94,21 @@ two maximum-length inputs.
 
 ## Try a mistake
 
-Change `arr[i] + 1000` to `arr[i] + 1001` in `Profile`. The legal input
-`[1000]` now selects slot 2,001, one past the end of the table. Both
-widths report an out-of-range access. In the witness, the little-endian
-bytes `E8 03 00 00` represent 1,000.
+Reject an unclaimed frequency instead of a repeated one. With `[4]`,
+the first and only value occurs once. Its frequency has no previous owner,
+so the edited check rejects a valid input.
 
 For `UniqueOccurrences([4])`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only UniqueOccurrences
 ```
+
+### Another experiment
+
+Change `arr[i] + 1000` to `arr[i] + 1001` in `Profile`. The legal input
+`[1000]` now selects slot 2,001, one past the end of the table. Both
+widths report an out-of-range access. In the witness, the little-endian
+bytes `E8 03 00 00` represent 1,000.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

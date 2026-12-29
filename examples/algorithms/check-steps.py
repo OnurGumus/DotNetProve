@@ -299,6 +299,9 @@ if __name__ == '__main__':
         edits = [edit for edit in edits if edit[0] == args.only]
         if not edits:
             parser.error(f'Unknown lesson {args.only}')
+        name, _, old, new, *fs = edits[0]
+        for language, (before, after) in [('C#', (old, new)), ('F#', fs or (old, new))]:
+            print(f'{name} ({language})\n- {before}\n+ {after}', flush=True)
     with tempfile.TemporaryDirectory(prefix='prove-steps-') as tmp:
         work = Path(tmp).resolve()
         if not args.traversals:

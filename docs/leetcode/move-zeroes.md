@@ -97,14 +97,20 @@ through 7 over −2 through 2, plus five examples and boundary cases.
 
 ## Try a mistake
 
-Change `write != read` to `write <= read`. On `[7]` the second write clears
-the same slot that received the first write. The result is `[0]`. The
-checkout prover finds counterexamples to `StableOrder` at both widths.
+Write 1 into the vacated slot after moving a nonzero value. Moving the
+3 in `[0, 3]` now gives `[3, 1]`. The order of nonzero inputs survived,
+but the tail should contain a zero.
 
 The edit must refute `StableOrder` in both languages at 32 and 64 bits.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only MoveZeroes
 ```
+
+### Another experiment
+
+Change `write != read` to `write <= read`. On `[7]` the second write clears
+the same slot that received the first write. The result is `[0]`. The
+checkout prover finds counterexamples to `StableOrder` at both widths.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -93,14 +93,19 @@ through 6 over −2 through 2. Four further tests include both extreme sums.
 
 ## Try a mistake
 
-Initialize `best` to zero. For `[-3, -2]` with width 1, the method returns
-zero even though the best window holds −2. No real window can witness
-the invented score.
+Divide the winning sum by `k + 1`. A window containing just 4 has sum
+4 and width 1. Using a divisor of 2 cuts its average in half.
 
 For `FindMaxAverage([4], 1)`, the runtime exercise requires `4.0` from the original and `2.0` from the edited copy in both languages.
 
 ```sh
 python3 -B examples/algorithms/check-steps.py --only MaxAverage
 ```
+
+### Another experiment
+
+Initialize `best` to zero. For `[-3, -2]` with width 1, the method returns
+zero even though the best window holds −2. No real window can witness
+the invented score.
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)
