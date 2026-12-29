@@ -14,6 +14,11 @@ the count needs 64 bits. Missing
 inference or a loop still running at the exploration limit leaves the
 claim open.
 
+For an annotated `while (true)` with an early return, supply an explicit
+`Prove.Decreases` and check the invariant on entry and on every path back
+to the header. Forward switch cases are supported inside the body. Check
+the default path and at least one case that breaks a property.
+
 ## F# algorithm proofs
 
 From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.

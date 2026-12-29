@@ -114,4 +114,8 @@ ok   fourStringKeys (nint 32): fails, as it must: returns false at Rules::fourSt
 ok   fourStringKeys (nint 64): fails, as it must: returns false at Rules::fourStringKeys when m.Count = 4
 ok   fourStringBound (nint 32): proved
 ok   fourStringBound (nint 64): proved
+ok   directLookup (nint 32): proved
+ok   directLookup (nint 64): proved
+ok   wrongLookup (nint 32): fails, as it must: breaks its Ensures (IL_0029) at Rules::wrongLookup when e = { Key = string #1, Value = null }, b = { Count = 0, Items = map (entries not displayed) }
+ok   wrongLookup (nint 64): fails, as it must: breaks its Ensures (IL_0029) at Rules::wrongLookup when e = { Key = string #1, Value = string #2 }, b = { Count = 0, Items = map (entries not displayed) }
 exit 0
