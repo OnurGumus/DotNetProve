@@ -44,8 +44,8 @@ ok   noInventedBytes (nint 32): skipped, as it must: framework text result incon
 ok   noInventedBytes (nint 64): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
-ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
-ok   elevenCanExpand (nint 64): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22" (11 chars)
+ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)
+ok   elevenCanExpand (nint 64): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)
 ok   escapedSegment (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
 ok   escapedSegment (nint 64): proved (conditional on the Uri.EscapeDataString capacity in Names::escapedSegment IL_0015)
 ok   sameEscape (nint 32): proved (conditional on the Uri.EscapeDataString capacity in Names::sameEscape IL_002b, Names::sameEscape IL_0031)
@@ -94,4 +94,14 @@ ok   resultIdentity (nint 32): skipped, as it must: reference identity of a fram
 ok   resultIdentity (nint 64): skipped, as it must: reference identity of a framework text result
 ok   savedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
 ok   savedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   sevenDigitsStay (nint 32): proved (conditional on the Regex.Replace contract in Names::sevenDigitsStay IL_000f, Names::sevenDigitsStay IL_002f)
+ok   sevenDigitsStay (nint 64): proved (conditional on the Regex.Replace contract in Names::sevenDigitsStay IL_000f, Names::sevenDigitsStay IL_002f)
+ok   sixChangesSeven (nint 32): fails, as it must: returns false at Names::sixChangesSeven (conditional on the Regex.Replace contract in Names::sixChangesSeven IL_000f)
+ok   sixChangesSeven (nint 64): fails, as it must: returns false at Names::sixChangesSeven (conditional on the Regex.Replace contract in Names::sixChangesSeven IL_000f)
+ok   invariantReplace (nint 32): proved
+ok   invariantReplace (nint 64): proved
+ok   cultureDependent (nint 32): skipped, as it must: framework text result inconclusive: returns false at Names::cultureDependent
+ok   cultureDependent (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::cultureDependent
+ok   replacedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   replacedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
 exit 0

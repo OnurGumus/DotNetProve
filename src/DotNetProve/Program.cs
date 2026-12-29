@@ -14248,6 +14248,7 @@ sealed partial class Proof
             .Concat(_choiceInputs.Select(c => c.Id))
             .Concat(_choiceParameters.Select(p => p.Value.Choice!.Id.Smt))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
+            .Concat(_frameworkText.Where(c => c.Key == EscapeData).Select(c => $"(str_len {c.Output.Span!.Id!.Smt})"))
             .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].RequireLayout().Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
             .Concat(_nullInputs.Select(n => n + "_null")));
@@ -15234,12 +15235,13 @@ sealed partial class Proof
         foreach (string n in nulls)
             if (!hidden.Contains(n)) parts.Add($"{InputName(n)} = null");
         _stringInputIds.Clear();
+        var exactTexts = new Dictionary<BigInteger, string>();
         // A record field normally displays only an identity. The retry
         // supplies its exact text when the corresponding sample was used.
         if (sampledTexts != null)
             for (int i = 0; i < sampledTexts.Count; i++)
                 if (Value($"sampleInput{i}") is string sample && Literal(sample) is BigInteger id && !id.IsZero)
-                    _stringInputIds[id] = Quoted(sampledTexts[i], sampledTexts[i].Length, sampledTexts[i].Length);
+                    exactTexts[id] = _stringInputIds[id] = Quoted(sampledTexts[i], sampledTexts[i].Length, sampledTexts[i].Length);
         foreach (string name in _stringInputs)
             if (!hidden.Contains(name) && Value(name) is string bits && Literal(bits) is BigInteger iv && !iv.IsZero)
                 _stringInputIds.TryAdd(iv, InputName(name));
@@ -15448,7 +15450,8 @@ sealed partial class Proof
                 text.Append(TextMemory.Decode((byte)lo, (byte)hi));
             }
             string label = _choiceParameters.Count != 0 && _stringIdentityTests != 0 ? $" #{StringNumber(id)}" : "";
-            parts.Add($"{InputName(name)} = {Quoted(text.ToString(), n)} ({n} char{(n == 1 ? "" : "s")}){label}");
+            string shown = exactTexts.TryGetValue(id, out var exact) ? exact : Quoted(text.ToString(), n);
+            parts.Add($"{InputName(name)} = {shown} ({n} char{(n == 1 ? "" : "s")}){label}");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
         // names only the prover's own functions); one with inputs of a kind

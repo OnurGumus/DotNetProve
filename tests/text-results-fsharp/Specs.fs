@@ -120,3 +120,25 @@ type SavedName = { Name: string }
 let savedIdentity () =
     let saved = { Name = Uri.EscapeDataString("/") }
     obj.ReferenceEquals(saved.Name, "%2F")
+
+let cut (text: string) = Regex.Replace(text, @"(\.[0-9]{7})[0-9]+", "$1")
+
+[<Prove>]
+let sevenDigitsStay () =
+    cut "09:00:00.1234567" = "09:00:00.1234567" &&
+    cut "09:00:00.123456789" = "09:00:00.1234567"
+
+[<ProveFails("returns false")>]
+let sixChangesSeven () =
+    Regex.Replace("09:00:00.1234567", @"(\.[0-9]{6})[0-9]+", "$1") = "09:00:00.1234567"
+
+[<Prove>]
+let invariantReplace () =
+    Regex.Replace("I", "i", "yes", RegexOptions.IgnoreCase ||| RegexOptions.CultureInvariant,
+                  Regex.InfiniteMatchTimeout) = "yes"
+
+[<ProveFails("skipped: framework text result inconclusive")>]
+let cultureDependent () = Regex.Replace("I", "(?i)i", "yes") = "yes"
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let replacedIdentity () = obj.ReferenceEquals(Regex.Replace("a", "a", "b"), "b")
