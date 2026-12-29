@@ -1993,6 +1993,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
     public Val? OffsetTicks { get; init; }
+    public CalendarParts? Calendar { get; init; }
     public Cond? NullablePresence { get; init; }
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
@@ -9744,6 +9745,8 @@ sealed partial class Proof
         CarryListFields(region, prev, next, offset, bytes);
         if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
             _storedOffsets[next] = (offset, v.OffsetTicks);
+        if (v.Calendar != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
+            _storedCalendars[(next, offset.Smt, v.Width)] = v.Calendar;
         if (v.NullablePresence != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
             _storedPresence[(next, offset.Smt, v.Width)] = v.NullablePresence;
         if (v.Number == NumberKind.Decimal && bytes == 16)

@@ -54,6 +54,10 @@ sealed partial class Proof
                 version = store.Previous;
             }
         Val value = ReadScalar(LoadMem(memory, at, slot.Bits / 8), slot);
+        if (_storedCalendars.Count != 0 && slot.Type is DateOnlyType or "System.DateTime"
+            && memory.TryGetValue(at.Mem, out var versionOfDate)
+            && _storedCalendars.TryGetValue((versionOfDate, at.Offset.Smt, slot.Bits), out var calendar))
+            value = value with { Calendar = calendar };
         if (_storedPresence.Count != 0 && memory.TryGetValue(at.Mem, out string? versionOfNullable)
             && _storedPresence.TryGetValue((versionOfNullable, at.Offset.Smt, slot.Bits), out var present))
             return value with { NullablePresence = present };
