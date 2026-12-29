@@ -29,6 +29,9 @@ if len(LESSONS) != 75 or len(set(LESSONS)) != 75:
 path_links = re.findall(r'\]\(([a-z0-9-]+)\.md\)', (DOCS / 'leetcode/learning-path.md').read_text())
 if sorted('leetcode/' + page for page in path_links if page != 'study-plan') != sorted(LESSONS):
     raise SystemExit('Each LeetCode walkthrough must occur once in the learning path')
+EXAMPLES = json.loads((ROOT / 'examples/algorithms/lessons.json').read_text(encoding='utf-8'))
+if set(EXAMPLES) != {p.parent.name for p in (ROOT / 'examples/algorithms').glob('*/Proof.fs')}:
+    raise SystemExit('The bundled examples must match the paired proof projects')
 LEETCODE_GUIDES = ['leetcode/index', 'leetcode/learning-path', 'leetcode/study-plan',
                    'leetcode/proof-steps', 'leetcode/rounding-ratios', 'leetcode/prover-gaps']
 LEETCODE_TOPICS = ['leetcode/arrays-and-strings', 'leetcode/two-pointers',
@@ -166,8 +169,9 @@ def lesson_source(name, body):
         raise SystemExit(f'{name}: specify a proof file, main claim and source position')
     project = source[1]
     folder = ROOT / 'examples/algorithms' / project
-    if f'check-steps.py --only {project}\n' not in body:
-        raise SystemExit(f'{name}: missing exercise for {project}')
+    commands = re.findall(r'^dotnet prove example .+$', body, re.M)
+    if commands != [f'dotnet prove example {project}', f'dotnet prove example {project} --mistake']:
+        raise SystemExit(f'{name}: expected the original and mistake commands for {project}')
 
     def code(filename):
         # The linked files retain the XML documentation. Show the code and
@@ -201,6 +205,9 @@ def lesson_source(name, body):
     primary = pair('Read the main proof', *('\n\n'.join(claim(lang, m) for m in targets)
                                            for lang in ('cs', 'fs')))
     methods = re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', proofs['cs'])
+    twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (?:rec )?(\w+)\b', proofs['fs'])
+    if methods != EXAMPLES[project]['proofs'] or sorted(twins) != sorted(methods):
+        raise SystemExit(f'{name}: bundled checks must match both proof files')
     supporting = [m for m in methods if m not in targets]
     if supporting:
         names = ', '.join(f'`{m}`' for m in supporting)

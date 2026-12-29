@@ -22,14 +22,13 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 For `RemoveStars("ab*c")`, the runtime exercise requires `"ac"` from the original and `"aa"` from the edited copy in both languages.
 
 ```sh
-python3 examples/algorithms/check.py RemoveStars
-python3 examples/algorithms/check.py --fsharp RemoveStars
-python3 -B examples/algorithms/check-steps.py --only RemoveStars
+dotnet prove example RemoveStars
+dotnet prove example RemoveStars --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

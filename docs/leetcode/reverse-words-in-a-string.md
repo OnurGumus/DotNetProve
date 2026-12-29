@@ -128,11 +128,10 @@ input string. The proof stores no table of suffix sizes.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py ReverseWords
-python3 examples/algorithms/check.py --fsharp ReverseWords
+dotnet prove example ReverseWords
 ```
 
 ```text
@@ -159,7 +158,7 @@ Only the length check catches the unwanted space at the end.
 For `ReverseWords("a b")`, the runtime exercise requires `"b a"` from the original and `"b a "` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only ReverseWords
+dotnet prove example ReverseWords --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

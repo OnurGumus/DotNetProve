@@ -22,14 +22,13 @@ The proof packs all 32 parities into one integer per prefix. The first mask is z
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `OddMultiplicityBit` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py SingleNumber
-python3 examples/algorithms/check.py --fsharp SingleNumber
-python3 -B examples/algorithms/check-steps.py --only SingleNumber
+dotnet prove example SingleNumber
+dotnet prove example SingleNumber --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

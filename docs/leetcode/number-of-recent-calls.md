@@ -20,14 +20,13 @@ Ping at 1, 3001 and 3002. The counts are 1, 2 and 2. At 3001 the first call is e
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The runtime exercise checks both languages. The original must return `2` and the edited copy must return `1`.
 
 ```sh
-python3 examples/algorithms/check.py RecentCounter
-python3 examples/algorithms/check.py --fsharp RecentCounter
-python3 -B examples/algorithms/check-steps.py --only RecentCounter
+dotnet prove example RecentCounter
+dotnet prove example RecentCounter --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

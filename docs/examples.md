@@ -306,20 +306,18 @@ sorted array and a first-element pivot. The proof doesn't cover stack size.
 Follow the [LeetCode 75 study plan](leetcode/index.md) for problem-by-problem walkthroughs and proof results.
 
 The [algorithm examples](../examples/algorithms/README.md) keep the implementation,
-proof and runtime checks in separate files. Start with a dictionary search and a
-linked list reversal.
-
-You need Python 3.9+, the .NET 10 SDK or newer, and Z3 on PATH or in `Z3`. Run
-this from the repository root:
+proof and runtime checks in separate files. Try a linked list reversal and
+a comparison of letter frequencies with the [example command](leetcode/index.md#run-a-proof).
 
 ```sh
-python3 examples/algorithms/check.py TwoSum ReverseList
+dotnet prove example ReverseList
+dotnet prove example CloseStrings
 ```
 
-Omit the project names to run all 42 examples. The runner builds the local
-prover, runs each implementation against its runtime checks and verifies the
-named specs at both native integer widths (32-bit and 64-bit). A missing or
-skipped spec fails the run.
+Each command runs the C# and F# implementations against the same runtime
+checks and verifies the named specs at both native integer widths
+(32-bit and 64-bit). A missing or skipped spec fails the run.
+For other projects in the table, see the [manual build instructions](../examples/algorithms/README.md).
 
 | Project | What the spec asks |
 | --- | --- |

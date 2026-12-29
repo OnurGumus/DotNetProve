@@ -76,11 +76,10 @@ constant extra space.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py MaxVowels
-python3 examples/algorithms/check.py --fsharp MaxVowels
+dotnet prove example MaxVowels
 ```
 
 ```text
@@ -105,7 +104,7 @@ found `"ie"` with `k = 1`. The particular vowels may vary.
 The edit must refute `MostVowels` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only MaxVowels
+dotnet prove example MaxVowels --mistake
 ```
 
 [Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

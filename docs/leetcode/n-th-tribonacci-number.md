@@ -24,14 +24,13 @@ The sequence begins 0, 1, 1, 2, 4, 7. At step 5 the registers contain 1, 2, 4. T
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `ThreeTerms` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py Tribonacci
-python3 examples/algorithms/check.py --fsharp Tribonacci
-python3 -B examples/algorithms/check-steps.py --only Tribonacci
+dotnet prove example Tribonacci
+dotnet prove example Tribonacci --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

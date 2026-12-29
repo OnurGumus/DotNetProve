@@ -63,6 +63,27 @@
     <PackageReference Include="ModelContextProtocol.Core" Version="2.1.0" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
     <EmbeddedResource Include="../../annotations/Prove.cs;../../annotations/Prove.fs" LogicalName="%(Filename)%(Extension)" />
+    <!-- Only paired lessons have Proof.fs. Keep sources in the tool, independent of the caller's directory. -->
+    <_Lesson Include="../../examples/algorithms/*/Proof.fs">
+      <ProjectName>$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))</ProjectName>
+      <SolutionFile>Solution.cs</SolutionFile>
+      <SolutionFile Condition="Exists('%(RelativeDir)Trie.cs')">Trie.cs</SolutionFile>
+    </_Lesson>
+    <EmbeddedResource Include="@(_Lesson);
+                               @(_Lesson->'%(RelativeDir)%(ProjectName).csproj');
+                               @(_Lesson->'%(RelativeDir)Program.cs');
+                               @(_Lesson->'%(RelativeDir)Proof.cs');
+                               @(_Lesson->'%(RelativeDir)Solution.fs');
+                               @(_Lesson->'%(RelativeDir)%(SolutionFile)')">
+      <LogicalName>%(ProjectName).%(Filename)%(Extension)</LogicalName>
+      <Link>lessons/%(ProjectName)/%(Filename)%(Extension)</Link>
+    </EmbeddedResource>
+    <EmbeddedResource Include="../../examples/algorithms/lessons.json;
+                               ../../examples/algorithms/Directory.Build.props;
+                               ../../examples/algorithms/NuGet.Config;
+                               ../../examples/algorithms/FSharp/LeetCode.fsproj;
+                               ../../examples/algorithms/FSharp/Runtime/Runtime.csproj"
+                      LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Condition="'$(Z3Rid)' != '' and '$(Z3Rid)' != 'any'">
     <None Include="$(Z3Dir)**" Link="z3/%(RecursiveDir)%(Filename)%(Extension)"

@@ -59,11 +59,10 @@ input assumptions and the addition in the loop. See
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py LargestAltitude
-python3 examples/algorithms/check.py --fsharp LargestAltitude
+dotnet prove example LargestAltitude
 ```
 
 ```text
@@ -85,7 +84,7 @@ rider never reached.
 For `LargestAltitude([-3])`, the runtime exercise requires `0` from the original and `1` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only LargestAltitude
+dotnet prove example LargestAltitude --mistake
 ```
 
 ### Another experiment

@@ -60,11 +60,10 @@ interface so the spec can read what the caller receives.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py KidsWithCandies
-python3 examples/algorithms/check.py --fsharp KidsWithCandies
+dotnet prove example KidsWithCandies
 ```
 
 ```text
@@ -89,7 +88,7 @@ both widths because the first child can tie.
 The edit must refute `EveryChild` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only KidsWithCandies
+dotnet prove example KidsWithCandies --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

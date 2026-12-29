@@ -1,7 +1,7 @@
 """Check that all 75 lessons reject specific faults.
 
 Run check.py on the originals first. Each substitution touches Solution only.
-C# and F# share a substitution unless the final two strings specify an F# edit.
+Share the lesson edits and runtime examples with dotnet prove example.
 """
 import argparse
 import json
@@ -11,114 +11,21 @@ import shutil
 import subprocess
 import tempfile
 
-from check import build, here, root, tool
+from check import build, check_solution_text, here, root, tool
 
-faults = [
-    ('CanPlaceFlowers', 'FitsExactly', 'count >= n', 'count > n'),
-    ('CloseStrings', 'SameLettersAndFrequencies', 'word1.Length != word2.Length', 'word1.Length == word2.Length',
-     'word1.Length <> word2.Length', 'word1.Length = word2.Length'),
-    ('DeleteMiddle', 'RemovesExactlyMiddle', 'slow.next = slow.next!.next;', 'slow.next = null;',
-     'slow.next <- slow.next.next', 'slow.next <- null'),
-    ('DeleteOne', 'ExactlyOneDeletion', 'right - left;', 'right - left + 1;',
-     'best <- right - left', 'best <- right - left + 1'),
-    ('EatingSpeed', 'DeadlineBoundary', 'time <= h', 'time < h', 'time <= int64 h', 'time < int64 h'),
-    ('EditDistance', 'CheapestEdit', '1 + Math.Min', '2 + Math.Min', '1 + min', '2 + min'),
-    ('EqualPairs', 'CountsExactlyEqualPairs', 'pairs = 0', 'pairs = 1'),
-    ('FindDifference', 'BothDifferences', 'i - Offset', 'i + Offset', 'i - 1000', 'i + 1000'),
-    ('FindPeak', 'StrictPeak', 'nums[mid] < nums[mid + 1]', 'nums[mid] > nums[mid + 1]'),
-    ('GcdOfStrings', 'Longest', 'size > 0', 'size > 1',
-     'if a.Length % size', 'if size > 1 && a.Length % size'),
-    ('GuessNumber', 'FindsHiddenNumber', 'guess(mid) > 0', 'guess(mid) >= 0'),
-    ('HouseRobber', 'UpperBound', 'previous + nums[i]', 'best + nums[i]'),
-    ('IncreasingTriplet', 'ExactlyWhenPresent', 'x <= middle', 'x < middle'),
-    ('IsSubsequence', 'ExactlyWhenEmbedded', 's[matched] == t[j]', 's[matched] != t[j]',
-     's[matched] = t[j]', 's[matched] <> t[j]'),
-    ('KSumPairs', 'MaximumPairs', 'k - value', 'k + value'),
-    ('KidsWithCandies', 'EveryChild', '>= most', '> most'),
-    ('KthLargest', 'ThresholdRank', '>= k', '> k'),
-    ('LargestAltitude', 'HighestPoint', 'highest = 0', 'highest = 1'),
-    ('LongestOnes', 'LongestAffordable', 'zeroes > k', 'zeroes >= k'),
-    ('LongestSubsequence', 'BestSubsequence', 'diagonal + 1', 'diagonal + 2'),
-    ('MaxArea', 'BestContainer', 'best = 0', 'best = 1'),
-    ('MaxAverage', 'BestMean', '(double)best / k', '(double)best / (k + 1)',
-     'float best / float k', 'float best / float (k + 1)'),
-    ('MaxVowels', 'MostVowels', 'i >= k', 'i > k'),
-    ('MergeAlternately', 'Buffer', 'a[i / 2]', 'b[i / 2]', 'a[i/2]', 'b[i/2]'),
-    ('MinimumFlips', 'CheapestRepair', 'a + b', 'a'),
-    ('MoveZeroes', 'StableOrder', 'nums[read] = 0;', 'nums[read] = 1;', 'nums[read] <- 0', 'nums[read] <- 1'),
-    ('OddEvenList', 'StablePositions', 'odd.next = firstEven;', 'odd.next = null;', 'odd.next <- firstEven', 'odd.next <- null'),
-    ('PivotIndex', 'FirstPivot', 'left == right', 'left != right', 'left = right', 'left <> right'),
-    ('ProductExceptSelf', 'EveryProduct', 'prefix * nums[i]', 'prefix + nums[i]'),
-    ('RecentCounter', 'InclusiveWindow', '< t - 3000', '<= t - 3000'),
-    ('RemoveStars', 'SurvivingPrefix', "stack[size++] = s[i]", "stack[size++] = 'a'",
-     "stack[size] <- s[i]", "stack[size] <- 'a'"),
-    ('ReverseList', 'ReversesNodes', 'head.next = prev;', 'head.next = null;',
-     'current.next <- previous', 'current.next <- null'),
-    ('ReverseVowels', 'ReversesOnlyVowels', 'letters[right] = s[left]', 'letters[right] = s[right]',
-     'letters[right] <- s[left]', 'letters[right] <- s[right]'),
-    ('ReverseWords', 'WordPositions', 'written - 1', 'written'),
-    ('SearchBST', 'FindsOriginalNode', 'val < root.val', 'val > root.val',
-     'value < node.``val``', 'value > node.``val``'),
-    ('SmallestInfiniteSet', 'RestoreOne', 'missing[num - 1] = false', 'missing[num - 1] = true',
-     'missing[num - 1] <- false', 'missing[num - 1] <- true'),
-    ('StockFee', 'CashChoice', 'held + price - fee', 'held + price'),
-    ('StockSpan', 'LongestSuffix', 'history[start - 1] <= price', 'history[start - 1] < price'),
-    ('StringCompression', 'EveryRun', 'count > 1)', 'count > 2)', 'count > 1 then', 'count > 2 then'),
-    ('Tilings', 'BoardRecurrence', '2L *', '1L *'),
-    ('TreeRemove', 'PreservesOtherKeys', 'if (root.left == null) return root.right;', 'if (root.left == null) return null;',
-     'obj.ReferenceEquals(root.left, null) then root.right', 'obj.ReferenceEquals(root.left, null) then null'),
-    ('Tribonacci', 'ThreeTerms', 'a + b + c', 'a + b'),
-    ('Trie', 'PrefixTree', 'node.IsWord = true;', 'node.IsWord = false;', 'node.IsWord <- true', 'node.IsWord <- false'),
-    ('UniqueOccurrences', 'DistinctFrequencies', 'owner[frequency] != 0', 'owner[frequency] == 0',
-     'owner[frequency] <> 0', 'owner[frequency] = 0'),
-    ('UniquePaths', 'GridPaths', 'paths[k] = 1', 'paths[k] = 0', 'paths[k] <- 1', 'paths[k] <- 0'),
-    ('ClimbingCost', 'LastJump', 'b = next;', 'b = next + 1;', 'b <- next', 'b <- next + 1'),
-    ('SingleNumber', 'OddMultiplicityBit', 'unique ^= nums[i]', 'unique |= nums[i]',
-     'unique ^^^ nums[i]', 'unique ||| nums[i]'),
-    ('CountingBits', 'EveryBitCount', 'i & 1', 'i & 0', 'i &&& 1', 'i &&& 0'),
-    ('DailyTemperatures', 'FirstWarmer', 't[next] <= t[day]', 't[next] < t[day]'),
-    ('AsteroidCollision', 'ExposedPair', 'rock < 0', 'rock > 0'),
-    ('DecodeString', ('AppendBlock', 'ExpandFrame', 'NestedBlocks', 'EveryEncoding'), 'start + block.Length', 'start'),
-    ('Dota2Senate', ('LiveWindow', 'SmallSenate', 'OpeningBloc', 'TurnOrder'), 'r < d', 'r > d'),
-    ('PairSum', 'TwinMaximum', '+ values[values.Length - 1 - i]', '- values[values.Length - 1 - i]'),
-    ('MaxDepth', 'DepthMatchesLongestPath', 'MaxDepth(root.right)', 'MaxDepth(root.left)'),
-    ('GoodNodes', 'CountMatchesPaths', 'node.left, peak', 'node.left, previous'),
-    ('PathSum', 'CountPaths', 'counts[prefix]--;', 'counts[prefix]++;',
-     'counts[prefix] - 1', 'counts[prefix] + 1'),
-    ('LongestZigZag', 'LongestAlternatingPath', 'Extend(right)', 'Extend(left)',
-     'Solution.Extend right', 'Solution.Extend left'),
-    ('LowestCommonAncestor', 'FirstContainingSubtree', 'isQ ? 2', 'isQ ? 1',
-     'isQ then 2', 'isQ then 1'),
-    ('RightSideView', 'LastAtEachDepth',
-     'if (node.left != null) queue.Enqueue(node.left);\n                if (node.right != null) queue.Enqueue(node.right);',
-     'if (node.right != null) queue.Enqueue(node.right);\n                if (node.left != null) queue.Enqueue(node.left);',
-     'if not (isNull node.left) then queue.Enqueue node.left\n                if not (isNull node.right) then queue.Enqueue node.right',
-     'if not (isNull node.right) then queue.Enqueue node.right\n                if not (isNull node.left) then queue.Enqueue node.left'),
-    ('MaxLevelSum', 'FirstHighestTotal', 'sum > best', 'sum >= best'),
-    ('KeysAndRooms', 'ReachAll', 'remaining != left', 'remaining == left',
-     'remaining <> left', 'remaining = left'),
-    ('Provinces', 'CountComponents', 'edge == 1', 'edge == 0', 'edge = 1', 'edge = 0'),
-    ('ReorderRoutes', 'CountOutwardEdges', 'next == parent ? 0', 'next == parent ? 1',
-     'next = parent then 0', 'next = parent then 1'),
-    ('EvaluateDivision', 'BinaryRounding', 'comparison > 0', 'comparison >= 0'),
-    ('NearestExit', 'MinimumDistance', 'Visit(r, c + 1, next)', 'Visit(r, c - 1, next)',
-     'visit r (c + 1) next', 'visit r (c - 1) next'),
-    ('RottingOranges', 'MaximumDistance', 'layer + 1', 'layer + 2'),
-    ('MaxScore', ('ThresholdRecord', 'PrefixScores', 'BestSelection'), 'sum * threshold', 'sum + threshold',
-     'sum * int64 threshold', 'sum + int64 threshold'),
-    ('TotalCost', ('DisjointWindows', 'HiringCost'), 'lo > hi', 'lo >= hi'),
-    ('LetterCombinations', ('KeyMapping', 'EverySpelling'), "digit > '7'", "digit >= '7'"),
-    ('CombinationSum', ('IndependentRow', 'EverySubset'), 'digits.AsSpan().ToArray()', 'digits'),
-    ('EraseOverlap', 'FewestRemovals', 'start >= end', 'start > end',
-     'start >= finish', 'start > finish'),
-    ('MinimumArrows', 'MinimumShots', 'start > end', 'start >= end',
-     'start > finish', 'start >= finish'),
-    ('SuccessfulPairs', 'SharedInputs', ' * spell < success', ' * spell <= success',
-     ' * int64 spell < success', ' * int64 spell <= success'),
-    ('LeafSimilar', 'CompareTraversals', 'if (node.left != null) work.Push(node.left);', '',
-     'visit node.left', 'visit node.right'),
-    ('SearchSuggestions', ('FirstThree', 'PrefixResults'), 'left + 3', 'left + 2'),
-]
+lessons = json.loads((here / 'lessons.json').read_text())
+faults = []
+witnesses = {}
+for name, lesson in lessons.items():
+    cs = lesson['csharp']
+    fs = lesson.get('fsharp', cs)
+    methods = tuple(lesson.get('refute', []))
+    if bool(methods) == ('witness' in lesson) or not set(methods) <= set(lesson['proofs']):
+        raise SystemExit(f'{name} needs either named refutations or a runtime witness')
+    faults.append((name, methods, cs['before'], cs['after'], fs['before'], fs['after']))
+    if 'witness' in lesson:
+        w = lesson['witness']
+        witnesses[name] = (w['call'], w['original'], w['changed'], w.get('setup', 'var s = new Solution();'))
 
 
 # These edits exercise the surrounding traversal independently of the helper
@@ -169,43 +76,15 @@ def prepare(work, edits, *, changed=True):
             shutil.copy(here / name / f'Proof.{ext}', project)
             path = here / name / ('Trie.cs' if name == 'Trie' and ext == 'cs' else f'Solution.{ext}')
             text = path.read_text()
+            check_solution_text(path, text)
             if text.count(before) != 1:
                 raise SystemExit(f'Expected one occurrence of {before!r} in {path}')
-            (project / path.name).write_text(text.replace(before, after) if changed else text)
+            if changed:
+                text = text.replace(before, after)
+                check_solution_text(path, text)
+            (project / path.name).write_text(text)
     return folder
 
-
-
-# These exercises check one observable answer on the host. Keep this selection
-# explicit. A timeout or skip in a proof exercise must still fail the run.
-# Each entry gives a C# call shared by both implementations, its result on the
-# original and its result after the edit. Stateful examples also supply setup.
-witnesses = {
-    'CanPlaceFlowers': ('s.CanPlaceFlowers([1, 0, 0, 0, 1], 1)', 'true', 'false'),
-    'CloseStrings': ('s.CloseStrings("a", "a")', 'true', 'false'),
-    'EqualPairs': ('s.EqualPairs([[1]])', '1', '2'),
-    'FindDifference': ('s.FindDifference([0], [1])[0][0]', '0', '2000'),
-    'GcdOfStrings': ('s.GcdOfStrings("AA", "A")', '"A"', '""'),
-    'GuessNumber': ('s.GuessNumber(3)', '2', '3', 'var s = new Solution { Pick = 2 };'),
-    'HouseRobber': ('s.Rob([4, 7, 4])', '8', '15'),
-    'KSumPairs': ('s.MaxOperations([3, 3], 6)', '1', '0'),
-    'KthLargest': ('s.FindKthLargest([5, 5, 2], 2)', '5', '2'),
-    'LargestAltitude': ('s.LargestAltitude([-3])', '0', '1'),
-    'LongestOnes': ('s.LongestOnes([1, 0, 1], 1)', '3', '1'),
-    'MaxAverage': ('s.FindMaxAverage([4], 1)', '4.0', '2.0'),
-    'MergeAlternately': ('s.MergeAlternately("xy", "abcd")', '"xaybcd"', '"aabbcd"'),
-    'PivotIndex': ('s.PivotIndex([1])', '0', '-1'),
-    'ProductExceptSelf': ('s.ProductExceptSelf([2, 3])[1]', '2', '3'),
-    'RecentCounter': ('s.Ping(3001)', '2', '1', 'var s = new RecentCounter(); s.Ping(1);'),
-    'RemoveStars': ('s.RemoveStars("ab*c")', '"ac"', '"aa"'),
-    'ReverseWords': ('s.ReverseWords("a b")', '"b a"', '"b a "'),
-    'SmallestInfiniteSet': ('s.PopSmallest()', '1', '3',
-                            'var s = new SmallestInfiniteSet(); s.PopSmallest(); s.PopSmallest(); s.AddBack(1);'),
-    'StockSpan': ('s.Next(10)', '2', '1', 'var s = new StockSpanner(); s.Next(10);'),
-    'StringCompression': ("s.Compress(['a', 'a'])", '2', '1'),
-    'Tilings': ('s.NumTilings(3)', '5', '3'),
-    'UniqueOccurrences': ('s.UniqueOccurrences([4])', 'true', 'false'),
-}
 
 
 def check_witnesses(work, edits):
@@ -232,6 +111,12 @@ def check_witnesses(work, edits):
                 calls.append(f'''{{
     {initial}
     var actual = {expr};
+    var edited = {str(changed).lower()};
+    if (edited && actual == {original})
+    {{
+        Console.Error.WriteLine("{label} left the answer unchanged");
+        return 1;
+    }}
     if (actual != {expected})
     {{
         Console.Error.WriteLine($"{label} expected '{{{expected}}}', got '{{actual}}'");

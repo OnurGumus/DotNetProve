@@ -18,6 +18,13 @@ def build(project, config, *options):
     subprocess.run(['dotnet', 'build', project, '-c', config, '-v', 'quiet', '--nologo', *options], check=True)
 
 
+def check_solution_text(source, text):
+    for number, line in enumerate(text.splitlines(), 1):
+        if re.search(r'^\s*#\s*(if|elif|else|endif|define|undef)\b|\b(Prove|LoopProof|PROOF|CONTRACTS_FULL|Contract)\b',
+                     line.split('//', 1)[0]):
+            raise SystemExit(f'{source}:{number} keep proof code and conditional compilation out of the solution')
+
+
 def check_solution_sources(project):
     for extension in ('cs', 'fs'):
         # Include implementations named after the type (e.g. Trie.cs)
@@ -26,9 +33,7 @@ def check_solution_sources(project):
         if not sources:
             raise SystemExit(f'Missing {extension} solution in {project}')
         for source in sources:
-            for number, line in enumerate(source.read_text().splitlines(), 1):
-                if re.search(r'\b(?:Prove|LoopProof|PROOF|CONTRACTS_FULL)\b|\bContract\s*\.', line.split('//', 1)[0]):
-                    raise SystemExit(f'{source}:{number} move proof code to Proof.{extension}')
+            check_solution_text(source, source.read_text())
 
 
 def proof_methods(project):

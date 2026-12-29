@@ -97,11 +97,10 @@ lemma. On unrestricted inputs, `EveryProduct` specifies the wrapped result.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py ProductExceptSelf
-python3 examples/algorithms/check.py --fsharp ProductExceptSelf
+dotnet prove example ProductExceptSelf
 ```
 
 ```text
@@ -124,7 +123,7 @@ The exercise checks just that output position.
 For `ProductExceptSelf([2, 3])[1]`, the runtime exercise requires `2` from the original and `3` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only ProductExceptSelf
+dotnet prove example ProductExceptSelf --mistake
 ```
 
 ### Another experiment

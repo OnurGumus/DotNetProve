@@ -106,11 +106,10 @@ safe because extra text cannot undo a complete match.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py IsSubsequence
-python3 examples/algorithms/check.py --fsharp IsSubsequence
+dotnet prove example IsSubsequence
 ```
 
 ```text
@@ -132,7 +131,7 @@ Advance the pattern cursor on a mismatch instead of a match. Even
 The edit must refute `ExactlyWhenEmbedded` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only IsSubsequence
+dotnet prove example IsSubsequence --mistake
 ```
 
 ### Another experiment

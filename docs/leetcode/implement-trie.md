@@ -54,8 +54,7 @@ fixed call limit. The proof assumes successful allocation.
 ## Run it
 
 ```sh
-python3 examples/algorithms/check.py Trie
-python3 examples/algorithms/check.py --fsharp Trie
+dotnet prove example Trie
 ```
 
 ```text
@@ -71,7 +70,7 @@ histories in the model.
 The edit must refute `PrefixTree` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only Trie
+dotnet prove example Trie --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

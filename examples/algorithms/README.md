@@ -6,12 +6,20 @@ These 90 standalone projects use ordinary C# implementations. Each project has a
 
 For measurements with faulty implementations, see the [18 development cases](Validation/README.md), the [16 additional cases](Holdout/README.md) and the [50 new cases with two mutations each](Transfer/README.md).
 
-From the repository root, use Python 3.9+, the .NET 10 SDK or newer and Z3 on PATH or in `Z3`. The runner builds this checkout, executes the runtime checks and requires every named spec to prove at 32 and 64 bits.
+With the .NET 10 SDK and [DotNetProve](../../docs/leetcode/index.md#run-a-proof),
+run a bundled lesson from any directory.
 
 ```sh
-python3 examples/algorithms/check.py TwoSum ReverseList
-python3 examples/algorithms/check.py
+dotnet prove example --list
+dotnet prove example MergeAlternately
+dotnet prove example MergeAlternately --mistake
 ```
+
+The tool builds the C# and F# sources bundled with your version.
+For a checkout with a newer command, use
+`dotnet run -c Release --project src/DotNetProve -- example MergeAlternately`.
+
+## Check your own changes
 
 To inspect a single project manually, run the following with Z3 on PATH.
 
@@ -34,20 +42,23 @@ public behavior. Read the input bounds and model on each page. Both
 backtracking examples use finite model checking over every legal input. Each runtime harness exercises
 the public solution in both languages.
 
-The collections stop on the first unresolved check. Run the full set of C# walkthroughs with `python3 examples/algorithms/check.py --leetcode`.
-Omit the flag for all C# projects, including examples outside the study plan.
-
-After checking the originals in both languages, try
-`python3 -B examples/algorithms/check-steps.py --only KidsWithCandies`.
-Omit `--only KidsWithCandies` for one deliberate fault per problem. Only
-temporary copies change. For 52 edits, the named checks must refute the
+After `dotnet prove example KidsWithCandies`, try
+`dotnet prove example KidsWithCandies --mistake`. Only temporary copies change. For 52 edits, the named checks must refute the
 fault in C# and F# at both widths. A skip, timeout or missing width fails
 the run. For the other 23, a runtime test requires the exact original
 and faulty answers in both languages. The runner never falls back to
 runtime tests when a proof fails.
 
-Run
-`python3 -B examples/algorithms/check-steps.py --traversals` separately to
+## Repository maintenance
+
+The optional batch scripts use Python 3.9+, the .NET 10 SDK and Z3 on PATH or in `Z3`.
+From the repository root, run `python3 examples/algorithms/check.py --leetcode`
+for all C# lessons or omit `--leetcode` for all C# projects. The scripts
+build the checkout and stop at the first unresolved check.
+Run `python3 -B examples/algorithms/check-steps.py` for all 75 edits.
+The CLI and scripts share [the exercise definitions](lessons.json).
+
+Run `python3 -B examples/algorithms/check-steps.py --traversals` separately to
 check two faulty enumerations and five changes that prevent induction.
 The latter save the wrong frame, reverse a ratio incorrectly or break
 one of three stages of binary64 arithmetic. For each arithmetic fault the
@@ -62,10 +73,9 @@ a specification in `Proof.fs`. The [F# project](FSharp/LeetCode.fsproj) includes
 only implementations in Release. In Proof it also compiles the
 [F# annotations](../../annotations/Prove.fs) and the specifications.
 
-```sh
-python3 examples/algorithms/check.py --fsharp HouseRobber
-python3 examples/algorithms/check.py --fsharp
-```
+For a bundled example, run `dotnet prove example HouseRobber`.
+The optional batch command for just the F# projects in a checkout is
+`python3 examples/algorithms/check.py --fsharp`.
 
 The [runtime project](FSharp/Runtime/Runtime.csproj) runs the original
 `Program.cs` against the F# type under `LeetCode.<project>`. The verifier

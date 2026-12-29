@@ -59,12 +59,10 @@ cannot change the string. [How this example improved DotNetProve](prover-gaps.md
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof). The runner builds the prover
-from this checkout, including the character array constructor rule.
+Use the [example command](index.md#run-a-proof) to run the tests and check both proofs in C# and F#.
 
 ```sh
-python3 examples/algorithms/check.py MergeAlternately
-python3 examples/algorithms/check.py --fsharp MergeAlternately
+dotnet prove example MergeAlternately
 ```
 
 ```text
@@ -85,7 +83,7 @@ become `aa` and `bb`. The final `cd` still comes from the longer word.
 For `MergeAlternately("xy", "abcd")`, the runtime exercise requires `"xaybcd"` from the original and `"aabbcd"` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only MergeAlternately
+dotnet prove example MergeAlternately --mistake
 ```
 
 ### Another experiment

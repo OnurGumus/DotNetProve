@@ -6,7 +6,7 @@ so far. The proofs check the running value against what it stands for, then use 
 to rule out every better answer.
 
 Each walkthrough links the C# and F# solutions, their proofs and the tests. To
-run one, [set up the repository](index.md#run-a-proof) once.
+run one, [set up DotNetProve](index.md#run-a-proof) once.
 
 - [643. Maximum Average Subarray I](maximum-average-subarray-i.md): compose Windows, Sum and Max to verify the rounded mean.
 - [1456. Maximum Number of Vowels in a Substring of Given Length](maximum-number-of-vowels-in-a-substring-of-given-length.md): track which vowel enters and which leaves, even for tied windows.

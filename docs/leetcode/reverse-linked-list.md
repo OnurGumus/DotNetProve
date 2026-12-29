@@ -61,8 +61,7 @@ The runtime tests additionally check the payload of each node.
 ## Run it
 
 ```sh
-python3 examples/algorithms/check.py ReverseList
-python3 examples/algorithms/check.py --fsharp ReverseList
+dotnet prove example ReverseList
 ```
 
 ```text
@@ -74,7 +73,7 @@ ReverseList proved at 32, 64 bits — ReversesNodes
 The edit must refute `ReversesNodes` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only ReverseList
+dotnet prove example ReverseList --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

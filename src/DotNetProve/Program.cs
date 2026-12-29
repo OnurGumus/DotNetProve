@@ -157,6 +157,9 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["example", ..])
+    return LessonRunner.Run(args[1..]);
+
 if (args is ["annotations", ..])
 {
     if (args.Length is < 2 or > 3 || args[1] is not ("fsharp" or "csharp"))

@@ -84,11 +84,10 @@ such choice of indices.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py IncreasingTriplet
-python3 examples/algorithms/check.py --fsharp IncreasingTriplet
+dotnet prove example IncreasingTriplet
 ```
 
 ```text
@@ -111,7 +110,7 @@ that tie for a third, larger value.
 The edit must refute `ExactlyWhenPresent` in both languages at 32 and 64 bits.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only IncreasingTriplet
+dotnet prove example IncreasingTriplet --mistake
 ```
 
 ### Another experiment

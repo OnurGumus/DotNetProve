@@ -96,11 +96,10 @@ two. These facts explain why consuming one waiting copy is always safe.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py KSumPairs
-python3 examples/algorithms/check.py --fsharp KSumPairs
+dotnet prove example KSumPairs
 ```
 
 ```text
@@ -124,7 +123,7 @@ the edited scan looks for 9. It misses the waiting 3 that completes the pair.
 For `MaxOperations([3, 3], 6)`, the runtime exercise requires `1` from the original and `0` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only KSumPairs
+dotnet prove example KSumPairs --mistake
 ```
 
 ### Another experiment

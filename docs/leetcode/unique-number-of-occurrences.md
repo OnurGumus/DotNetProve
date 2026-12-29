@@ -75,11 +75,10 @@ in the solution.
 
 ## Reproduce the result
 
-Use the [repository setup](index.md#run-a-proof).
+[Set up DotNetProve](index.md#run-a-proof) and run both languages together.
 
 ```sh
-python3 examples/algorithms/check.py UniqueOccurrences
-python3 examples/algorithms/check.py --fsharp UniqueOccurrences
+dotnet prove example UniqueOccurrences
 ```
 
 ```text
@@ -101,7 +100,7 @@ so the edited check rejects a valid input.
 For `UniqueOccurrences([4])`, the runtime exercise requires `true` from the original and `false` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only UniqueOccurrences
+dotnet prove example UniqueOccurrences --mistake
 ```
 
 ### Another experiment

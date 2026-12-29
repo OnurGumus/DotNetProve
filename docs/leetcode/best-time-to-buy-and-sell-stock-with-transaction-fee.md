@@ -22,14 +22,13 @@ After day zero, holding no share is worth zero and holding one is worth the nega
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `CashChoice` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py StockFee
-python3 examples/algorithms/check.py --fsharp StockFee
-python3 -B examples/algorithms/check-steps.py --only StockFee
+dotnet prove example StockFee
+dotnet prove example StockFee --mistake
 ```
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

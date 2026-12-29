@@ -22,14 +22,13 @@ For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The runtime exercise checks both languages. The original must return `2` and the edited copy must return `3`.
 
 ```sh
-python3 examples/algorithms/check.py GuessNumber
-python3 examples/algorithms/check.py --fsharp GuessNumber
-python3 -B examples/algorithms/check-steps.py --only GuessNumber
+dotnet prove example GuessNumber
+dotnet prove example GuessNumber --mistake
 ```
 
 [Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

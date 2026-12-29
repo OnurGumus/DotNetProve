@@ -431,9 +431,8 @@ The current spec checks every earlier index with `Contract.ForAll`.
 The [inferred loop check](../../src/DotNetProve/LoopInference.cs)
 can replay the scan from entry when a proposed invariant fails.
 At both widths the altered method now produces a false return from
-the spec. The [runtime check](../../examples/algorithms/PivotIndex/check-mistake.py)
-also runs the changed method on `[0]` and `[0, 0]` to demonstrate both
-a missed pivot and a later tie.
+the spec. The runtime check also runs the changed method on `[0]` and
+`[0, 0]` to demonstrate both a missed pivot and a later tie.
 
 ## Repeated loop annotations
 

@@ -56,10 +56,12 @@ the default path and at least one case that breaks a property.
 
 ## F# algorithm proofs
 
-From a DotNetProve checkout, run `python3 examples/algorithms/check.py --fsharp HouseRobber`.
-Drop the problem name to run all [F# walkthroughs](https://onurgumus.github.io/DotNetProve/leetcode/#run-the-f-collection).
-Omit `--fsharp` to run a named C# example. Both languages use the same
-runtime cases. Check each named claim at 32 and 64 bits independently.
+Use `dotnet prove example --list` to find [bundled lessons](https://onurgumus.github.io/DotNetProve/leetcode/index.html#run-a-proof).
+Run `dotnet prove example HouseRobber` to exercise C# and F# and check
+every named proof at 32 and 64 bits. Add `--mistake` to reproduce the
+deliberate edit. Distinguish a concrete runtime mismatch from a solver
+refutation. The command builds bundled sources in a temporary directory.
+For edits to a user's code, build and check their own assembly.
 For another project, follow the [F# setup](fsharp.md) and use the prover
 and annotations from the same version.
 

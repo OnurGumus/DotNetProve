@@ -22,14 +22,13 @@ A search for 4 below a root of 7 can discard the entire right subtree. The prove
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `FindsOriginalNode` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py SearchBST
-python3 examples/algorithms/check.py --fsharp SearchBST
-python3 -B examples/algorithms/check-steps.py --only SearchBST
+dotnet prove example SearchBST
+dotnet prove example SearchBST --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

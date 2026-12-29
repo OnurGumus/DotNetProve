@@ -112,8 +112,7 @@ memory for the reference table.
 ## Run it
 
 ```sh
-python3 examples/algorithms/check.py HouseRobber
-python3 examples/algorithms/check.py --fsharp HouseRobber
+dotnet prove example HouseRobber
 ```
 
 ```text
@@ -135,7 +134,7 @@ input from entry and show the failed comparison with the reference table.
 For `Rob([4, 7, 4])`, the runtime exercise requires `8` from the original and `15` from the edited copy in both languages.
 
 ```sh
-python3 -B examples/algorithms/check-steps.py --only HouseRobber
+dotnet prove example HouseRobber --mistake
 ```
 
 [Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

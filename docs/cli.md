@@ -35,6 +35,28 @@ Now run `dotnet prove path/to/MySpecs.dll` on the assembly containing your
 specs. If you have none yet, [try a first proof](get-started/index.md#try-a-first-proof)
 in a new C# or F# project.
 
+### Run a bundled example
+
+Try a [LeetCode lesson](leetcode/index.md#run-a-proof) from any directory
+with the .NET 10 SDK. The tool builds its own copies of the C# and F#
+sources in a temporary directory.
+
+```sh
+dotnet prove example --list
+dotnet prove example MergeAlternately
+dotnet prove example MergeAlternately --mistake
+```
+
+The first command lists project names. The second runs the same tests
+in both languages and checks every named proof at 32 and 64 bits.
+The third prints a deliberate edit and checks its effect. For this lesson,
+the runtime result changes from `"xaybcd"` to `"aabbcd"`. Other lessons
+require a solver refutation at both widths. Exit code zero for
+`--mistake` means the exercise reproduced the expected failure.
+
+If your installed version lacks `example`, [run from source](#run-from-source)
+with `dotnet run -c Release --project src/DotNetProve -- example MergeAlternately`.
+
 ### Add the annotations to your project
 
 Attributes such as `[Prove]` and helpers such as `Prove.Assume` come from a

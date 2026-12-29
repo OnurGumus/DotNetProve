@@ -83,16 +83,18 @@ paths, then [checks rounding separately](rounding-ratios.md).
 
 ## Run a proof
 
-From a checkout of [DotNetProve](https://github.com/OnurGumus/DotNetProve), use
-Python 3.9+, the .NET 10 SDK or newer and [Z3](../cli.md#run-from-source)
-on your PATH or in the `Z3` environment variable.
+Install the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+and [DotNetProve](../cli.md#install-as-a-net-tool). The platform packages
+include Z3. If you use the portable package, put Z3 on your PATH or set
+the `Z3` environment variable to its executable.
 
 ```sh
-python3 examples/algorithms/check.py ReverseList
-python3 examples/algorithms/check.py --fsharp ReverseList
+dotnet prove example ReverseList
 ```
 
-Look for both lines in each run.
+One command checks both C# and F#. It builds the bundled sources in a
+temporary directory, so you can run it from any folder. For each language,
+look for the runtime result and the proof result.
 
 ```text
 Checked identity, order, payloads and null termination on 518 reversals.
@@ -100,52 +102,59 @@ ReverseList proved at 32, 64 bits — ReversesNodes
 ```
 
 The first line comes from `Program.cs` running concrete examples. The second
-comes from DotNetProve checking `Proof.cs` or `Proof.fs` against the corresponding
+comes from checking `Proof.cs` or `Proof.fs` against the corresponding
 compiled solution. The widths refer to the native integer size. An `int`
-remains 32 bits in both languages.
+remains 32 bits in both languages. Every named check must prove at both
+widths. A missing or skipped check fails the run.
 
-The full collection commands below are strict. They stop at the first
-unresolved check. Use the [study plan](study-plan.md) to select a project
-by verdict. For example, append `Tribonacci FindPeak` to either command.
-
-## Run the F# collection
-
-```sh
-python3 examples/algorithms/check.py --fsharp
-```
-
-The [F# project](../../examples/algorithms/FSharp/LeetCode.fsproj) puts each
-solution in its own namespace. The runner compiles the same `Program.cs`
-against each language, checks that the proof names match, and requires a
-proved verdict for every method at each width. A missing or skipped check fails the run.
-
-## Run the C# collection
-
-Run the same 75 problems with the C# implementations.
+**Using an older tool?** If `dotnet prove --help` doesn't list `example`,
+[run from source](../cli.md#run-from-source) in the repository root.
+Replace `dotnet prove` in any lesson command with
+`dotnet run -c Release --project src/DotNetProve --`.
 
 ```sh
-python3 examples/algorithms/check.py --leetcode
+dotnet run -c Release --project src/DotNetProve -- example ReverseList
 ```
 
-To run one topic, pass project names to either command. For example, the
-[stack examples](proof-steps.md#stacks) use `RemoveStars`, `AsteroidCollision`
-and `DecodeString`. A successful run verifies the named checks. Read each
-walkthrough for the part of the problem they cover.
+<a id="run-the-f-collection"></a>
+<a id="run-the-c-collection"></a>
+
+## Choose another lesson
+
+List the available project names or use the [study plan](study-plan.md)
+to choose a problem. For example, try two [stack problems](proof-steps.md#stacks).
+
+```sh
+dotnet prove example --list
+dotnet prove example RemoveStars
+dotnet prove example AsteroidCollision
+```
+
+To run the entire collection in a POSIX shell, stop at the first failed lesson.
+
+```sh
+(
+    set -e
+    lessons=$(dotnet prove example --list)
+    for lesson in $lessons; do
+        dotnet prove example "$lesson"
+    done
+)
+```
 
 ## Check a deliberate fault
 
-Run the original first, then let the [mutation runner](../../examples/algorithms/check-steps.py)
-change a temporary copy. The original solution and both proof files stay intact.
-With `--only`, the runner prints the exact replacement for each language.
-A separate experiment on a lesson page is optional and uses a different edit.
+Run the original first, then add `--mistake`. The second command prints
+the exact edit in each language and applies it to temporary copies.
+The proof files stay intact. Some lessons also suggest a separate
+experiment you can try by hand.
 
 ```sh
-python3 examples/algorithms/check.py KidsWithCandies
-python3 examples/algorithms/check.py --fsharp KidsWithCandies
-python3 -B examples/algorithms/check-steps.py --only KidsWithCandies
+dotnet prove example KidsWithCandies
+dotnet prove example KidsWithCandies --mistake
 ```
 
-Omit `--only KidsWithCandies` to try all 75 edits. Each page says what to expect.
+Each page says which kind of evidence to expect.
 
 - **52 proof exercises** require the named checks to refute the edit in C# and F# at 32 and 64 bits. A skip, missing width or timeout fails the exercise.
 - **23 runtime exercises** compare a specific answer before and after the edit in both languages. A crash, unchanged answer or different wrong answer fails the exercise.

@@ -24,14 +24,13 @@ The traversal argument uses induction on the number of unvisited nodes. The stac
 
 ## Check the example
 
-From the [repository root](index.md#run-a-proof), check both versions and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
 The edit must refute `CompareTraversals` in both languages at 32 and 64 bits.
 
 ```sh
-python3 examples/algorithms/check.py LeafSimilar
-python3 examples/algorithms/check.py --fsharp LeafSimilar
-python3 -B examples/algorithms/check-steps.py --only LeafSimilar
+dotnet prove example LeafSimilar
+dotnet prove example LeafSimilar --mistake
 ```
 
 [Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

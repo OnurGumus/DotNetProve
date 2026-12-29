@@ -870,8 +870,8 @@ length. It does not control how many recursive calls the verifier runs.
 
 For the two-node example, the child answers are zero and one. The reference
 chooses the larger of one and two. The faulty solution combines zero and
-zero and adds one. Run `python3 examples/algorithms/check.py --fsharp MaxDepth`
-to check the original. Use `--leetcode` for the [C# spec](../../examples/algorithms/MaxDepth/Proof.cs).
+zero and adds one. Run `dotnet prove example MaxDepth` to check the original in
+C# and F#. Add `--mistake` to see the effect of visiting the left child twice.
 
 The same comparison can check a [node count](../../tests/csharp/NodeTrees.cs)
 that visits the two children in the opposite order. See the
