@@ -1,6 +1,6 @@
 # 208. Implement Trie
 
-**Proved at 32 and 64 bits** · Trie · [Problem](https://leetcode.com/problems/implement-trie-prefix-tree/)
+**Proved at 32 and 64 bits** · [Level 4 · Structures and histories](learning-path.md#level-4) · Trie · [Problem](https://leetcode.com/problems/implement-trie-prefix-tree/)
 
 After inserting `"carpet"`, what should `Search("car")` return? A trie stores
 a shared path for every prefix, but only some paths end at a complete word.
@@ -8,10 +8,12 @@ a shared path for every prefix, but only some paths end at a complete word.
 [C# solution](../../examples/algorithms/Trie/Trie.cs) · [C# proof](../../examples/algorithms/Trie/Proof.cs) · [F# solution](../../examples/algorithms/Trie/Solution.fs) · [F# proof](../../examples/algorithms/Trie/Proof.fs) · [Runtime tests](../../examples/algorithms/Trie/Program.cs)
 
 - **Inputs** — Any finite sequential history on a fresh trie. Each argument contains 1–2,000 lowercase English letters. This includes histories beyond 30,000 calls.
-- **Checked** — Insertion, exact lookup and prefix lookup agree with a set of inserted words, even after duplicate inserts.
+- **Checked by** `PrefixTree` — Insertion, exact lookup and prefix lookup agree with a set of inserted words, even after duplicate inserts.
 - **Model** — A word must end at a marked node. A prefix needs only a path in the trie.
 - **Limit** — Allocation must succeed. Concurrent calls and empty arguments are outside the model.
-- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+- **Mutation** — Leave the final node unmarked. Even a word just inserted cannot be found by exact search.
+
+<!-- paired source -->
 
 ## Distinguish a word from a path
 
@@ -64,4 +66,12 @@ Trie proved at 32, 64 bits — PrefixTree
 The first line describes one runtime experiment. The second covers all
 histories in the model.
 
-[Setup](index.md#run-a-proof) · [How the trie proof works](../topics/prefix-sets-and-grids.md#how-the-prover-checks-a-prefix-set) · [Study plan](study-plan.md)
+[Setup](index.md#run-a-proof) · [How the trie proof works](../topics/prefix-sets-and-grids.md#how-the-prover-checks-a-prefix-set)
+
+The edit must refute `PrefixTree` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only Trie
+```
+
+[Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

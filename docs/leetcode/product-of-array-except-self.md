@@ -1,6 +1,6 @@
 # 238. Product of Array Except Self
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/product-of-array-except-self/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Array and string · [Problem](https://leetcode.com/problems/product-of-array-except-self/)
 
 For `[2, 0, -3]` the middle answer is `-6`. Multiplying everything first
 loses that information. Instead, ask which factors belong to the left
@@ -9,10 +9,12 @@ of a position and which belong to the right.
 [C# solution](../../examples/algorithms/ProductExceptSelf/Solution.cs) · [C# proof](../../examples/algorithms/ProductExceptSelf/Proof.cs) · [F# solution](../../examples/algorithms/ProductExceptSelf/Solution.fs) · [F# proof](../../examples/algorithms/ProductExceptSelf/Proof.fs) · [Runtime tests](../../examples/algorithms/ProductExceptSelf/Program.cs)
 
 - **Inputs** — 2–100,000 signed integers. The modular claim also covers factors outside −30…30.
-- **Checked** — Each slot holds the product of all other entries modulo 2³². A separate check proves exact multiplication when representable.
+- **Checked by** `EveryProduct` and `ExactWhenRepresentable` — Each slot holds the product of all other entries modulo 2³². A separate check proves exact multiplication when representable.
 - **Model** — The proof compares independent prefix and suffix scans using unchecked 32-bit arithmetic.
 - **Limit** — Exact integer results rely on the problem’s fit guarantees. The array check alone allows wraparound.
-- **Mutation** — Include the current factor in its own prefix. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Add each value to the running product. After reading 2 the prefix becomes 3.
+
+<!-- paired source -->
 
 ## Save the product before taking the next factor
 
@@ -50,7 +52,7 @@ Pick any valid index `k`. Compute two products directly from the input.
 The gap between them is exactly the factor to leave out.
 
 ```csharp
-Prove.Modifies(nums, 0, 0);
+Prove.ReadOnly(nums);
 
 int left = Prefix(nums, k);
 int right = Suffix(nums, k + 1);
@@ -115,10 +117,24 @@ contiguous products to fit would wrongly exclude this input.
 
 ## Try a mistake
 
+Change the prefix update from multiplication to addition. On `[2, 3]`,
+the prefix before the second position becomes `1 + 2` instead of `1 × 2`.
+The exercise checks just that output position.
+
+For `ProductExceptSelf([2, 3])[1]`, the runtime exercise requires `2` from the original and `3` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only ProductExceptSelf
+```
+
+### Another experiment
+
 Store `prefix * nums[i]` in the first pass. On `[2, 3]` the output becomes
 `[6, 6]` instead of `[3, 2]`. The prover retries the failed
 invariant from entry on a short array and reports that `EveryProduct`
 returns false. The multiplication lemma still passes, which isolates
 the error to the choice of factors.
 
-[Why the solver can postpone multiplication](prover-gaps.md#products-inside-loops) · [Study plan](study-plan.md)
+[Why the solver can postpone multiplication](prover-gaps.md#products-inside-loops)
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

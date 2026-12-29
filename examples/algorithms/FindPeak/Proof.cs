@@ -7,9 +7,9 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool StrictPeak(int[] nums)
     {
-        Prove.Assume(1 <= nums.Length && nums.Length <= 1000);
+        Prove.Assume(Prove.LengthBetween(nums, 1, 1000));
         Prove.Assume(Contract.ForAll(1, nums.Length, i => nums[i - 1] != nums[i]));
-        Prove.Modifies(nums, 0, 0);
+        Prove.ReadOnly(nums);
         int p = new Solution().FindPeakElement(nums);
         return 0 <= p && p < nums.Length && (p == 0 || nums[p] > nums[p - 1]) &&
             (p == nums.Length - 1 || nums[p] > nums[p + 1]);

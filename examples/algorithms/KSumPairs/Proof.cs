@@ -37,8 +37,8 @@ static class Proof
     static bool MaximumPairs(int[] nums, int k)
     {
         Prove.Assume(1 <= nums.Length && nums.Length <= 100000 && 1 <= k && k <= 1000000000);
-        Prove.Assume(Contract.ForAll(0, nums.Length, i => 1 <= nums[i] && nums[i] <= 1000000000));
-        Prove.Modifies(nums, 0, 0);
+        Prove.Assume(Prove.AllBetween(nums, 1, 1000000000));
+        Prove.ReadOnly(nums);
         var best = Optima(nums, k);
         return new Solution().MaxOperations(nums, k) == best[nums.Length];
     }

@@ -44,8 +44,9 @@ static class CSharpSource
         return receiver + "." + member.Name.Identifier.ValueText;
     }
 
-    static bool PossibleEffect(SyntaxNode n) => n switch
+    static bool PossibleEffect(SyntaxNode n, bool shadowedProve) => n switch
     {
+        InvocationExpressionSyntax call when Call(call) is "Prove.LengthBetween" or "Prove.AllBetween" => shadowedProve,
         InvocationExpressionSyntax call => Call(call) is not
             ("Contract.Result" or "Contract.OldValue" or "Contract.ForAll" or "Contract.Exists"
             or "System.Diagnostics.Contracts.Contract.Result" or "System.Diagnostics.Contracts.Contract.OldValue"
@@ -68,6 +69,7 @@ static class CSharpSource
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
             BaseTypeDeclarationSyntax t => t.Identifier.ValueText,
+            TypeParameterSyntax t => t.Identifier.ValueText,
             UsingDirectiveSyntax u => u.Alias?.Name.Identifier.ValueText,
             ParameterSyntax p => p.Identifier.ValueText,
             PropertyDeclarationSyntax p => p.Identifier.ValueText,
@@ -77,6 +79,8 @@ static class CSharpSource
             VariableDeclaratorSyntax v => v.Identifier.ValueText,
             _ => null
         }).Where(s => s is "Contract" or "Prove").ToHashSet();
+        bool shadowedProve = shadowed.Contains("Prove");
+        bool MayHaveEffect(SyntaxNode node) => PossibleEffect(node, shadowedProve);
         bool imported = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
             .Any(u => u.Alias == null && u.Name?.ToString() == "System.Diagnostics.Contracts");
         void Add(SyntaxNode node, string kind, string risk = "") =>
@@ -120,7 +124,7 @@ static class CSharpSource
                                 : method.ExpressionBody?.Expression is InvocationExpressionSyntax c
                                     && Call(c) is "Contract.Invariant" or "System.Diagnostics.Contracts.Contract.Invariant";
                             if (shadowed.Contains("Contract") || !onlyInvariants || method.DescendantNodes().OfType<InvocationExpressionSyntax>()
-                                .Any(invocation => invocation.ArgumentList.DescendantNodes().Any(PossibleEffect)))
+                                .Any(invocation => invocation.ArgumentList.DescendantNodes().Any(MayHaveEffect)))
                                 risk = "invariant method may have side effects";
                         }
                         else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) || !attrs.Contains("AssumeContract") &&
@@ -141,18 +145,19 @@ static class CSharpSource
                 case InvocationExpressionSyntax call:
                     string full = Call(call);
                     const string prefix = "System.Diagnostics.Contracts.";
-                    string name = full.StartsWith(prefix, StringComparison.Ordinal) ? full[prefix.Length..] : full;
+                    string name = full.StartsWith(prefix + "Contract.", StringComparison.Ordinal)
+                        ? full[prefix.Length..] : full;
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
                         or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
-                        or "Prove.Modifies" or "Prove.EnsuresPermutation")) break;
+                        or "Prove.Modifies" or "Prove.ReadOnly" or "Prove.EnsuresPermutation")) break;
                     var statement = call.Parent as ExpressionStatementSyntax;
                     string reason = statement?.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax
                         ? "" : "proof call is not a standalone statement in a block";
                     if (name is "Contract.Assert" or "Contract.Assume" ||
                         name == "Contract.Requires" && call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax })
                         reason = "possibly executable runtime contract";
-                    if (call.ArgumentList.DescendantNodes().Any(PossibleEffect))
+                    if (call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
                         reason = "proof argument may have side effects";
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";

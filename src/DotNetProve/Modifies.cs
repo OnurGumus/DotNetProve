@@ -14,14 +14,16 @@ sealed class WriteFrame(ImmutableDictionary<int, string> entry, bool loop = fals
 
 sealed partial class Proof
 {
+    const string ReadOnlyMarker = "Prove::ReadOnly(!!0[])Void`1";
     const string Modifies = "Prove::Modifies(!!0[],Int32,Int32)Void`1";
     readonly HashSet<MethodRef> _framedMethods = new();
     // Inline calls inherit all enclosing frames. Modular calls have to
     // fit their own declared writes inside each of them.
     Stack<WriteFrame> _frames = new();
 
-    void DeclareSegment(WriteFrame frame, State st, Frame f, int pc)
+    void DeclareSegment(WriteFrame frame, State st, Frame f, int pc, bool readOnly = false)
     {
+        if (readOnly) st.Stack.AddRange([Smt.Const(0, 32), Smt.Const(0, 32)]);
         if (st.Stack.Count != 3)
             throw new Unsupported("an invalid Prove.Modifies stack");
         Val array = st.Stack[0], lo = st.Stack[1], hi = st.Stack[2];

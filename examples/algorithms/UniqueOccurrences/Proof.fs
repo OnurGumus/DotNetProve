@@ -17,9 +17,9 @@ let private frequencies (input: int[]) =
 /// A positive frequency must differ from every earlier frequency.
 [<Prove; NoThrow; NoOverflow>]
 let DistinctFrequencies (arr: int[]) =
-    Prove.Assume(1 <= arr.Length && arr.Length <= 1000)
-    Prove.Assume(Contract.ForAll(0, arr.Length, fun i -> -1000 <= arr[i] && arr[i] <= 1000))
-    Prove.Modifies(arr, 0, 0)
+    Prove.Assume(Prove.LengthBetween(arr, 1, 1000))
+    Prove.Assume(Prove.AllBetween(arr, -1000, 1000))
+    Prove.ReadOnly(arr)
     let counts = frequencies arr
     let result = Solution().UniqueOccurrences(arr)
     let distinct =

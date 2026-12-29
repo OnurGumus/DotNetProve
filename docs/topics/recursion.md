@@ -224,7 +224,7 @@ and F# list inputs and method-level write frames keep their existing
 rules. For multiple strings, choose an explicit measure.
 
 See [range removal](../reference/text-and-numbers.md#removing-a-range)
-and the [Senate exchange proof](../leetcode/proof-steps.md#dota2-senate)
+and the [Senate exchange proof](../leetcode/dota2-senate.md)
 for a recursive step that removes a character in the middle.
 
 ### Reusing a recursive result
@@ -278,7 +278,7 @@ empty, both return false. A caller can now use `SameParity(a, b)` and
 of `Odd(b)` describe the same answer. See [the C# caller](../../tests/determinism/Specs.cs)
 and [an F# example counting marks](../../tests/determinism-fsharp/Specs.fs).
 
-A query can also run a loop. In the [Senate proof](../leetcode/proof-steps.md#dota2-senate),
+A query can also run a loop. In the [Senate proof](../leetcode/dota2-senate.md),
 `QueueWinner` runs the public method and `RadiantWins` recurses on the
 remaining seats. The proof evaluates `QueueWinner(next)` before calling
 `Agreement(next)`. The recursive postcondition then refers to that same

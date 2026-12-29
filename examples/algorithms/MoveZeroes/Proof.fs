@@ -6,7 +6,7 @@ open System
 /// Check the trailing zeroes using the same arbitrary index.
 [<Prove; NoThrow; NoOverflow>]
 let StableOrder (nums: int[]) (k: int) =
-    Prove.Assume(1 <= nums.Length && nums.Length <= 10000)
+    Prove.Assume(Prove.LengthBetween(nums, 1, 10000))
     Prove.Assume(0 <= k && k < nums.Length)
     let original = nums[k]
     let rank = k - nums.AsSpan(0, k).Count(0)

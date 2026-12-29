@@ -1,6 +1,6 @@
 # 283. Move Zeroes
 
-**Proved at 32 and 64 bits** · Two pointers · [Problem](https://leetcode.com/problems/move-zeroes/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Two pointers · [Problem](https://leetcode.com/problems/move-zeroes/)
 
 For `[0, 4, 0, -2, 4]`, both copies of `4` must survive. Checking which
 values occur would also accept `[4, 4, -2, 0, 0]`. How can we express the
@@ -9,10 +9,12 @@ order of individual occurrences?
 [C# solution](../../examples/algorithms/MoveZeroes/Solution.cs) · [C# proof](../../examples/algorithms/MoveZeroes/Proof.cs) · [F# solution](../../examples/algorithms/MoveZeroes/Solution.fs) · [F# proof](../../examples/algorithms/MoveZeroes/Proof.fs) · [Runtime tests](../../examples/algorithms/MoveZeroes/Program.cs)
 
 - **Inputs** — 1–10,000 signed 32-bit integers, including repeated values.
-- **Checked** — Every nonzero occurrence reaches its stable rank and every remaining slot becomes zero.
+- **Checked by** `StableOrder` — Every nonzero occurrence reaches its stable rank and every remaining slot becomes zero.
 - **Model** — Counting original zeroes before a position determines its rank before any writes.
 - **Limit** — The final contents give no upper bound on the number of writes.
-- **Mutation** — Clear a value even when it stayed in place. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Fill a vacated slot with 1. Moving the 3 in `[0, 3]` leaves a nonzero tail.
+
+<!-- paired source -->
 
 ## Keep a gap of zeroes
 
@@ -95,8 +97,20 @@ through 7 over −2 through 2, plus five examples and boundary cases.
 
 ## Try a mistake
 
+Write 1 into the vacated slot after moving a nonzero value. Moving the
+3 in `[0, 3]` now gives `[3, 1]`. The order of nonzero inputs survived,
+but the tail should contain a zero.
+
+The edit must refute `StableOrder` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MoveZeroes
+```
+
+### Another experiment
+
 Change `write != read` to `write <= read`. On `[7]` the second write clears
 the same slot that received the first write. The result is `[0]`. The
 checkout prover finds counterexamples to `StableOrder` at both widths.
 
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

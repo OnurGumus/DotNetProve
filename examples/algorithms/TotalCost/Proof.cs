@@ -7,7 +7,7 @@ static class Proof
     {
         Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000);
         Prove.Assume(1 <= k && k <= costs.Length);
-        Prove.Assume(Contract.ForAll(0, costs.Length, i => 1 <= costs[i] && costs[i] <= 100000));
+        Prove.Assume(Prove.AllBetween(costs, 1, 100000));
         long total = new Solution().TotalCost(costs, k, candidates);
         return total == Prove.SumOfRemovedMinima(costs, k, (before, after) =>
             before < candidates || after < candidates);
@@ -31,7 +31,7 @@ static class Proof
     static bool FirstHire(int[] costs, int candidates)
     {
         Prove.Assume(1 <= candidates && candidates <= costs.Length && costs.Length <= 100000);
-        Prove.Assume(Contract.ForAll(0, costs.Length, j => 1 <= costs[j] && costs[j] <= 100000));
+        Prove.Assume(Prove.AllBetween(costs, 1, 100000));
         long price = new Solution().TotalCost(costs, 1, candidates);
         return Contract.ForAll(0, costs.Length, j =>
                 (candidates <= j && j < costs.Length - candidates) || price <= costs[j]) &&

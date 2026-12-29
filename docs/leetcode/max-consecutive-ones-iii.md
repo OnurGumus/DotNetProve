@@ -1,6 +1,6 @@
 # 1004. Max Consecutive Ones III
 
-**Proved at 32 and 64 bits** · Sliding window · [Problem](https://leetcode.com/problems/max-consecutive-ones-iii/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Sliding window · [Problem](https://leetcode.com/problems/max-consecutive-ones-iii/)
 
 For `[1, 1, 0, 0]` with one flip, the best length is 3. The final
 three entries cost two flips. How can an algorithm return the length
@@ -9,10 +9,12 @@ of its final window and still be right?
 [C# solution](../../examples/algorithms/LongestOnes/Solution.cs) · [C# proof](../../examples/algorithms/LongestOnes/Proof.cs) · [F# solution](../../examples/algorithms/LongestOnes/Solution.fs) · [F# proof](../../examples/algorithms/LongestOnes/Proof.fs) · [Runtime tests](../../examples/algorithms/LongestOnes/Program.cs)
 
 - **Inputs** — 1–100,000 binary entries and a flip budget from zero through the length.
-- **Checked** — The reported length is achievable and bounds every interval with at most that many zeroes.
+- **Checked by** `LongestAffordable` — The reported length is achievable and bounds every interval with at most that many zeroes.
 - **Model** — A flip changes one zero into a one. The comparison ranges over contiguous intervals.
 - **Limit** — The check allows unused flips and does not require particular flip positions.
-- **Mutation** — Shrink a window as soon as it reaches the budget. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Slide as soon as the budget is reached. With one flip, `[1, 0, 1]` then scores 1 instead of 3.
+
+<!-- paired source -->
 
 ## Keep the record length
 
@@ -98,4 +100,10 @@ the scan reports 1 even though all three entries fit. Both widths find
 a false return with the original spec. Try `[0]` with one flip to see
 the bug in a single iteration. Reaching the budget is still legal.
 
-[Study plan](study-plan.md)
+For `LongestOnes([1, 0, 1], 1)`, the runtime exercise requires `3` from the original and `1` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only LongestOnes
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

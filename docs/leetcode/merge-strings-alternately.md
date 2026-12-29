@@ -1,6 +1,6 @@
 # 1768. Merge Strings Alternately
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/merge-strings-alternately/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Array and string · [Problem](https://leetcode.com/problems/merge-strings-alternately/)
 
 Merging `"xy"` with `"abcd"` should give `"xaybcd"`. How do we check the
 transition from alternating letters to copying the longer word's suffix?
@@ -8,10 +8,12 @@ transition from alternating letters to copying the longer word's suffix?
 [C# solution](../../examples/algorithms/MergeAlternately/Solution.cs) · [C# proof](../../examples/algorithms/MergeAlternately/Proof.cs) · [F# solution](../../examples/algorithms/MergeAlternately/Solution.fs) · [F# proof](../../examples/algorithms/MergeAlternately/Proof.fs) · [Runtime tests](../../examples/algorithms/MergeAlternately/Program.cs)
 
 - **Inputs** — Two strings of 1–100 characters each. Any UTF-16 code units work, beyond lowercase letters.
-- **Checked** — The returned string alternates from the first input and includes the longer suffix in order.
+- **Checked by** `MergedString` — The returned string alternates from the first input and includes the longer suffix in order.
 - **Model** — Each output index selects one original character. String construction copies the buffer.
 - **Limit** — A surrogate pair can split across positions. The claim concerns code units.
-- **Mutation** — Swap the inputs to the merge helper. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Read even positions from the second string. The result starts with `a` instead of `x`.
+
+<!-- paired source -->
 
 ## Work out the source of one character
 
@@ -77,10 +79,21 @@ exceptions, assuming sufficient memory for the allocations.
 
 ## Try a mistake
 
+Take both letters of each pair from the second word. The first two pairs
+become `aa` and `bb`. The final `cd` still comes from the longer word.
+
+For `MergeAlternately("xy", "abcd")`, the runtime exercise requires `"xaybcd"` from the original and `"aabbcd"` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MergeAlternately
+```
+
+### Another experiment
+
 What happens if you swap the arguments of `Interleave` in the public method?
 For `"a"` and `"b"`, the result becomes `"ba"` instead of `"ab"`.
 The helper still merges its arguments correctly, so `Buffer` passes.
 Only `MergedString` sees the arguments in the wrong order. Keeping both
 checks tells you where to look.
 
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

@@ -21,7 +21,7 @@ let private balanced (sums: int[]) i =
 let FirstPivot (nums: int[]) =
     Prove.Assume(1 <= nums.Length && nums.Length <= 10000)
     Prove.Assume(Contract.ForAll(0, nums.Length, fun j -> -1000 <= nums[j] && nums[j] <= 1000))
-    Prove.Modifies(nums, 0, 0)
+    Prove.ReadOnly(nums)
     let sums = prefixSums nums
     let result = Solution().PivotIndex(nums)
     (result = -1 || 0 <= result && result < nums.Length && balanced sums result) &&

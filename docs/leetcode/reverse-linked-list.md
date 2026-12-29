@@ -1,6 +1,6 @@
 # 206. Reverse Linked List
 
-**Proved at 32 and 64 bits** · Linked list · [Problem](https://leetcode.com/problems/reverse-linked-list/)
+**Proved at 32 and 64 bits** · [Level 4 · Structures and histories](learning-path.md#level-4) · Linked list · [Problem](https://leetcode.com/problems/reverse-linked-list/)
 
 Suppose three nodes hold `4 → 4 → 4`. Printing the values gives the same
 line before and after reversal. How can we tell whether any links changed?
@@ -8,10 +8,12 @@ line before and after reversal. How can we tell whether any links changed?
 [C# solution](../../examples/algorithms/ReverseList/Solution.cs) · [C# proof](../../examples/algorithms/ReverseList/Proof.cs) · [F# solution](../../examples/algorithms/ReverseList/Solution.fs) · [F# proof](../../examples/algorithms/ReverseList/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseList/Program.cs)
 
 - **Inputs** — Any finite acyclic chain, including null and repeated values.
-- **Checked** — Traversing the result visits exactly the original objects in reverse order and ends at null.
+- **Checked by** `ReversesNodes` — Traversing the result visits exactly the original objects in reverse order and ends at null.
 - **Model** — The reference reverses a snapshot of node identities taken before any links change.
 - **Limit** — Payload preservation is checked separately at runtime. Cyclic lists are outside the proof.
-- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+- **Mutation** — Clear each link instead of pointing it to the previous node. Only the last node survives.
+
+<!-- paired source -->
 
 ## Save the suffix first
 
@@ -67,4 +69,12 @@ python3 examples/algorithms/check.py --fsharp ReverseList
 ReverseList proved at 32, 64 bits — ReversesNodes
 ```
 
-[Setup](index.md#run-a-proof) · [See a reversal fail](../topics/linked-lists.md#see-a-reversal-fail) · [Study plan](study-plan.md)
+[Setup](index.md#run-a-proof) · [See a reversal fail](../topics/linked-lists.md#see-a-reversal-fail)
+
+The edit must refute `ReversesNodes` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only ReverseList
+```
+
+[Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

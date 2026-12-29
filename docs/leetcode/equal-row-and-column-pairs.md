@@ -1,6 +1,6 @@
 # 2352. Equal Row and Column Pairs
 
-**Proved at 32 and 64 bits** · Hash map / set · [Problem](https://leetcode.com/problems/equal-row-and-column-pairs/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Hash map / set · [Problem](https://leetcode.com/problems/equal-row-and-column-pairs/)
 
 In a two-by-two grid filled with sevens, each row matches both columns.
 The answer is four. Counting distinct sequences would give only one.
@@ -8,10 +8,12 @@ The answer is four. Counting distinct sequences would give only one.
 [C# solution](../../examples/algorithms/EqualPairs/Solution.cs) · [C# proof](../../examples/algorithms/EqualPairs/Proof.cs) · [F# solution](../../examples/algorithms/EqualPairs/Solution.fs) · [F# proof](../../examples/algorithms/EqualPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/EqualPairs/Program.cs)
 
 - **Inputs** — A square grid of side 1–200. Any signed integer entries and shared rows are allowed.
-- **Checked** — The count includes every ordered row and column pair that matches at every position.
+- **Checked by** `CountsExactlyEqualPairs` — The count includes every ordered row and column pair that matches at every position.
 - **Model** — Read-only comparisons use the same index along a row and down a column.
 - **Limit** — Equal rows at different indices count separately. Rectangular non-square grids are outside the domain.
-- **Mutation** — Compare two rows instead of a row and a column. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Start the count at one. Even a one-cell grid would have two matching pairs.
+
+<!-- paired source -->
 
 ## State what counts
 
@@ -112,6 +114,17 @@ examples and a 200-by-200 grid whose rows all share the same array.
 
 ## Try a mistake
 
+Initialize `pairs` to 1. A one-cell grid has one row and one column,
+and they match. The extra initial pair makes the count two.
+
+For `EqualPairs([[1]])`, the runtime exercise requires `1` from the original and `2` from the edited copy in both languages.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only EqualPairs
+```
+
+### Another experiment
+
 Change `grid[k][col]` to `grid[col][k]`. The method now compares two rows.
 On `[[1,2],[3,4]]` each row matches itself and the method returns two.
 Neither row equals either column. When the inferred count fails, the
@@ -119,4 +132,4 @@ prover tries small squares from the start of the method. It finds a
 two-by-two counterexample at both widths. Changing `pairs++` to
 `pairs += 2` needs only a single cell to expose the error.
 
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)

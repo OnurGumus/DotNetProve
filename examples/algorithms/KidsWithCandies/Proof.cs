@@ -9,11 +9,11 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool EveryChild(int[] candies, int extra, int child)
     {
-        Prove.Assume(2 <= candies.Length && candies.Length <= 100);
-        Prove.Assume(Contract.ForAll(0, candies.Length, i => 1 <= candies[i] && candies[i] <= 100));
+        Prove.Assume(Prove.LengthBetween(candies, 2, 100));
+        Prove.Assume(Prove.AllBetween(candies, 1, 100));
         Prove.Assume(1 <= extra && extra <= 50);
         Prove.Assume(0 <= child && child < candies.Length);
-        Prove.Modifies(candies, 0, 0);
+        Prove.ReadOnly(candies);
 
         IList<bool> result = new Solution().KidsWithCandies(candies, extra);
         return result.Count == candies.Length && result[child] ==

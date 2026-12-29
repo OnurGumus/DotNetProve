@@ -1,6 +1,6 @@
 # 11. Container With Most Water
 
-**Proved at 32 and 64 bits** · Two pointers · [Problem](https://leetcode.com/problems/container-with-most-water/)
+**Proved at 32 and 64 bits** · [Level 3 · Optimality and choices](learning-path.md#level-3) · Two pointers · [Problem](https://leetcode.com/problems/container-with-most-water/)
 
 If the two outside lines have heights 1 and 3, which one can we discard?
 In `[1, 3, 3]` the outer pair holds 2 units of water, but the last two lines
@@ -9,10 +9,12 @@ hold 3. Discarding the taller line would lose the best answer.
 [C# solution](../../examples/algorithms/MaxArea/Solution.cs) · [C# proof](../../examples/algorithms/MaxArea/Proof.cs) · [F# solution](../../examples/algorithms/MaxArea/Solution.fs) · [F# proof](../../examples/algorithms/MaxArea/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxArea/Program.cs)
 
 - **Inputs** — 2–100,000 heights, each 0–10,000.
-- **Checked** — The returned area equals the largest area over all distinct pairs of positions.
+- **Checked by** `BestContainer` — The returned area equals the largest area over all distinct pairs of positions.
 - **Model** — The reference uses index distance times the smaller height. The maximum fits a signed integer.
 - **Limit** — The method need not report which pair attained the area.
-- **Mutation** — Discard the taller side first. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Start the best area at 1. Two zero-height walls expose the error.
+
+<!-- paired source -->
 
 ## Define the score of one pair
 
@@ -49,7 +51,7 @@ The empty write range protects the input. The proof compares the result
 of the reference loops with the result of the two-pointer scan.
 
 ```csharp
-Prove.Modifies(height, 0, 0);
+Prove.ReadOnly(height);
 int expected = AllPairs(height);
 return new Solution().MaxArea(height) == expected;
 ```
@@ -124,6 +126,17 @@ lengths 2 through 7 over 0 through 4, plus three examples and boundary cases.
 
 ## Try a mistake
 
+Start `best` at 1. For two walls of height zero the only pair holds
+zero water. The initial record already exceeds every possible area.
+
+The edit must refute `BestContainer` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MaxArea
+```
+
+### Another experiment
+
 Replace `height[left] <= height[right]` with `height[left] >= height[right]`.
 The scan returns 2 on `[1, 3, 3]` and misses the pair that holds 3.
 For a different mistake, change `best = area;` to `best = area + 1;`.
@@ -134,4 +147,4 @@ The reference loops also need checking. Starting at `b = a + 2`
 skips adjacent walls. On `[4, 5]` this misses the only pair and gives
 zero instead of four.
 
-[Study plan](study-plan.md)
+[Learning path](learning-path.md#level-3) · [Study plan](study-plan.md)

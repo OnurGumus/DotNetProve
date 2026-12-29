@@ -9,7 +9,7 @@ static class Proof
     [Prove, NoThrow, NoOverflow]
     static bool StableOrder(int[] nums, int k)
     {
-        Prove.Assume(1 <= nums.Length && nums.Length <= 10000);
+        Prove.Assume(Prove.LengthBetween(nums, 1, 10000));
         Prove.Assume(0 <= k && k < nums.Length);
         int original = nums[k];
         int rank = k - nums.AsSpan(0, k).Count(0);

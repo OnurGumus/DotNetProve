@@ -1,6 +1,6 @@
 # 1431. Kids With the Greatest Number of Candies
 
-**Proved at 32 and 64 bits** · Array and string · [Problem](https://leetcode.com/problems/kids-with-the-greatest-number-of-candies/)
+**Proved at 32 and 64 bits** · [Level 1 · One result](learning-path.md#level-1) · Array and string · [Problem](https://leetcode.com/problems/kids-with-the-greatest-number-of-candies/)
 
 Give three extra candies to one child at a time. With starting counts
 `[2, 5]`, the first child reaches five and ties the leader. The second
@@ -9,10 +9,12 @@ child reaches eight. The answer is `[true, true]`.
 [C# solution](../../examples/algorithms/KidsWithCandies/Solution.cs) · [C# proof](../../examples/algorithms/KidsWithCandies/Proof.cs) · [F# solution](../../examples/algorithms/KidsWithCandies/Solution.fs) · [F# proof](../../examples/algorithms/KidsWithCandies/Proof.fs) · [Runtime tests](../../examples/algorithms/KidsWithCandies/Program.cs)
 
 - **Inputs** — 2–100 children with 1–100 candies each and 1–50 extra candies.
-- **Checked** — Each flag says whether that child could reach or exceed the original maximum.
+- **Checked by** `EveryChild` — Each flag says whether that child could reach or exceed the original maximum.
 - **Model** — Each comparison gives the entire extra supply to one child independently.
 - **Limit** — Several true flags need not be achievable in one distribution.
-- **Mutation** — Reject ties for the maximum. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Require a strict lead. The first flag becomes false even though five candies are enough.
+
+<!-- paired source -->
 
 ## Compare the optimization with the rule
 
@@ -49,7 +51,7 @@ Prove.Invariant(Contract.ForAll(0, i, k =>
 
 Before the first iteration, the completed prefix is empty. Each write
 settles one flag and preserves the earlier ones. When `i` reaches the
-array length the rule covers every slot. `Prove.Modifies(candies, 0, 0)`
+array length the rule covers every slot. `Prove.ReadOnly(candies)`
 checks that the original counts remain unchanged.
 
 The method returns `IList<bool>`. The prover follows the array through that
@@ -84,4 +86,10 @@ example becomes `false`. The prover can still describe the flags the loop
 writes. The independent comparison in `EveryChild` rejects the result at
 both widths because the first child can tie.
 
-[Study plan](study-plan.md)
+The edit must refute `EveryChild` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only KidsWithCandies
+```
+
+[Learning path](learning-path.md#level-1) · [Study plan](study-plan.md)

@@ -1,6 +1,6 @@
 # 450. Delete Node in a BST
 
-**Proved at 32 and 64 bits** · Binary search tree · [Problem](https://leetcode.com/problems/delete-node-in-a-bst/)
+**Proved at 32 and 64 bits** · [Level 4 · Structures and histories](learning-path.md#level-4) · Binary search tree · [Problem](https://leetcode.com/problems/delete-node-in-a-bst/)
 
 If a root with key 8 has children 3 and 12, either child can become the root
 when we remove 8. How can one check accept both valid shapes?
@@ -8,10 +8,12 @@ when we remove 8. How can one check accept both valid shapes?
 [C# solution](../../examples/algorithms/TreeRemove/Solution.cs) · [C# proof](../../examples/algorithms/TreeRemove/Proof.cs) · [F# solution](../../examples/algorithms/TreeRemove/Solution.fs) · [F# proof](../../examples/algorithms/TreeRemove/Proof.fs) · [Runtime tests](../../examples/algorithms/TreeRemove/Program.cs)
 
 - **Inputs** — Any finite binary search tree with strictly increasing in-order keys, including null. The requested key may be absent.
-- **Checked** — The remaining keys equal the original set minus the requested key and still have strict search order.
+- **Checked by** `PreservesOtherKeys` — The remaining keys equal the original set minus the requested key and still have strict search order.
 - **Model** — A set snapshot and an independent order check permit multiple valid tree shapes.
 - **Limit** — Key equality leaves node identity and balancing unspecified. Recursion needs sufficient stack.
-- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+- **Mutation** — Return an empty tree whenever the left child is absent. Removing a node with only a right child then loses its child too.
+
+<!-- paired source -->
 
 ## Keep the keys and their order
 
@@ -67,4 +69,12 @@ python3 examples/algorithms/check.py --fsharp TreeRemove
 TreeRemove proved at 32, 64 bits — PreservesOtherKeys
 ```
 
-[Setup](index.md#run-a-proof) · [How removal is checked](../topics/binary-trees.md#how-the-prover-checks-a-removal) · [Study plan](study-plan.md)
+[Setup](index.md#run-a-proof) · [How removal is checked](../topics/binary-trees.md#how-the-prover-checks-a-removal)
+
+The edit must refute `PreservesOtherKeys` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only TreeRemove
+```
+
+[Learning path](learning-path.md#level-4) · [Study plan](study-plan.md)

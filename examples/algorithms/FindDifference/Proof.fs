@@ -15,13 +15,13 @@ let private exactRow (row: IList<int>) (value: int) (belongs: bool) =
 /// Observe an arbitrary allowed value, even if both inputs are the same array.
 [<Prove; NoThrow; NoOverflow>]
 let BothDifferences (nums1: int[]) (nums2: int[]) (value: int) =
-    Prove.Assume(1 <= nums1.Length && nums1.Length <= 1000)
-    Prove.Assume(1 <= nums2.Length && nums2.Length <= 1000)
+    Prove.Assume(Prove.LengthBetween(nums1, 1, 1000))
+    Prove.Assume(Prove.LengthBetween(nums2, 1, 1000))
     Prove.Assume(-1000 <= value && value <= 1000)
-    Prove.Assume(Contract.ForAll(0, nums1.Length, fun j -> -1000 <= nums1[j] && nums1[j] <= 1000))
-    Prove.Assume(Contract.ForAll(0, nums2.Length, fun j -> -1000 <= nums2[j] && nums2[j] <= 1000))
-    Prove.Modifies(nums1, 0, 0)
-    Prove.Modifies(nums2, 0, 0)
+    Prove.Assume(Prove.AllBetween(nums1, -1000, 1000))
+    Prove.Assume(Prove.AllBetween(nums2, -1000, 1000))
+    Prove.ReadOnly(nums1)
+    Prove.ReadOnly(nums2)
     let a = nums1.AsSpan().Count(value) > 0
     let b = nums2.AsSpan().Count(value) > 0
     let result = Solution().FindDifference(nums1, nums2)

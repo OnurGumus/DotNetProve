@@ -69,6 +69,8 @@ const reference = {
         'Contract.ForAll(lo, hi, i => predicate) and Contract.Exists use an exclusive upper bound. '
             + 'Use a read-only lambda, e.g. Contract.ForAll(0, i, k => a[k] == 0).',
         'Prove.Modifies(a, lo, hi) permits writes in [lo, hi). In a loop place it between Invariant and Decreases. '
+            + 'Prove.ReadOnly(a) declares an empty range. Other declared ranges still permit writes. '
+            + 'Prove.LengthBetween and Prove.AllBetween take inclusive bounds on integer array length and elements. '
             + 'Prove.EnsuresPermutation(a) checks that a byte array preserves every element count.'
     ].join('\n'),
     limits: [

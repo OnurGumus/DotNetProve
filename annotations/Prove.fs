@@ -530,6 +530,22 @@ type Prove =
     [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
     static member Modifies(array: 'T[], fromInclusive: int, toExclusive: int) = ()
 
+    /// <summary>Declare an empty write range, equivalent to Modifies(array, 0, 0).
+    /// Other declared ranges still permit writes. Define CONTRACTS_FULL to keep this call.</summary>
+    /// <remarks>Proof-only marker. An older prover that inlines the body must fail rather
+    /// than silently treating the write restriction as an empty helper.</remarks>
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ReadOnly(array: 'T[]) : unit =
+        raise (NotSupportedException("Prove.ReadOnly requires a prover that supports read-only frames"))
+
+    /// <summary>Check the inclusive length bounds of an integer array.</summary>
+    static member LengthBetween(values: int[], minimum: int, maximum: int) =
+        minimum <= values.Length && values.Length <= maximum
+
+    /// <summary>Check inclusive bounds on every element. An empty array satisfies the predicate.</summary>
+    static member AllBetween(values: int[], minimum: int, maximum: int) =
+        System.Diagnostics.Contracts.Contract.ForAll(0, values.Length, fun i -> minimum <= values[i] && values[i] <= maximum)
+
     /// <summary>Each byte value must occur just as often in the array after the call as before it.</summary>
     /// <remarks>
     /// The check covers the whole array. Define <c>CONTRACTS_FULL</c> to retain this call.

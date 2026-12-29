@@ -1,6 +1,6 @@
 # 1456. Maximum Number of Vowels in a Substring of Given Length
 
-**Proved at 32 and 64 bits** · Sliding window · [Problem](https://leetcode.com/problems/maximum-number-of-vowels-in-a-substring-of-given-length/)
+**Proved at 32 and 64 bits** · [Level 2 · Every position](learning-path.md#level-2) · Sliding window · [Problem](https://leetcode.com/problems/maximum-number-of-vowels-in-a-substring-of-given-length/)
 
 With `s = "abciiidef"` and `k = 3`, the window `"iii"` scores three.
 The three copies of the same letter each contribute one. How can the
@@ -9,10 +9,12 @@ proof track every occurrence without enumerating substrings?
 [C# solution](../../examples/algorithms/MaxVowels/Solution.cs) · [C# proof](../../examples/algorithms/MaxVowels/Proof.cs) · [F# solution](../../examples/algorithms/MaxVowels/Solution.fs) · [F# proof](../../examples/algorithms/MaxVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxVowels/Program.cs)
 
 - **Inputs** — 1–100,000 characters and a width from one through the length. The alphabet is unrestricted.
-- **Checked** — The answer equals the largest vowel count in any full window.
+- **Checked by** `MostVowels` — The answer equals the largest vowel count in any full window.
 - **Model** — The reference counts occurrences of characters in `aeiou`, including repeats.
 - **Limit** — Uppercase vowels do not count under this definition.
-- **Mutation** — Keep the first departing vowel one step too long. [Walkthrough exercise](#try-a-mistake).
+- **Mutation** — Delay removing the outgoing vowel. On `"aa"` a window of width 1 can score 2.
+
+<!-- paired source -->
 
 ## Charge one point per vowel
 
@@ -100,4 +102,10 @@ one-character window. The prover can confirm the mistake by running the
 changed code from the beginning on two characters. In one run both widths
 found `"ie"` with `k = 1`. The particular vowels may vary.
 
-[Study plan](study-plan.md)
+The edit must refute `MostVowels` in both languages at 32 and 64 bits.
+
+```sh
+python3 -B examples/algorithms/check-steps.py --only MaxVowels
+```
+
+[Learning path](learning-path.md#level-2) · [Study plan](study-plan.md)
