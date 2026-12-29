@@ -8,6 +8,12 @@ child reaches eight. The answer is `[true, true]`.
 
 [C# solution](../../examples/algorithms/KidsWithCandies/Solution.cs) · [C# proof](../../examples/algorithms/KidsWithCandies/Proof.cs) · [F# solution](../../examples/algorithms/KidsWithCandies/Solution.fs) · [F# proof](../../examples/algorithms/KidsWithCandies/Proof.fs) · [Runtime tests](../../examples/algorithms/KidsWithCandies/Program.cs)
 
+- **Inputs** — 2–100 children with 1–100 candies each and 1–50 extra candies.
+- **Checked** — Each flag says whether that child could reach or exceed the original maximum.
+- **Model** — Each comparison gives the entire extra supply to one child independently.
+- **Limit** — Several true flags need not be achievable in one distribution.
+- **Mutation** — Reject ties for the maximum. [Walkthrough exercise](#try-a-mistake).
+
 ## Compare the optimization with the rule
 
 The solution computes `most = candies.Max()` once. In each scenario only

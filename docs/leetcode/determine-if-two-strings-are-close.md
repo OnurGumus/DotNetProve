@@ -9,6 +9,12 @@ a letter that was absent.
 
 [C# solution](../../examples/algorithms/CloseStrings/Solution.cs) · [C# proof](../../examples/algorithms/CloseStrings/Proof.cs) · [F# solution](../../examples/algorithms/CloseStrings/Solution.fs) · [F# proof](../../examples/algorithms/CloseStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/CloseStrings/Program.cs)
 
+- **Inputs** — Two words of 1–100,000 lowercase English letters each.
+- **Checked** — The decision matches equality of the letter sets and of the multisets of positive frequencies.
+- **Model** — Position swaps reorder letters and global swaps permute frequencies among present letters.
+- **Limit** — The walkthrough explains why the criterion characterizes reachability. The check produces no swap sequence.
+- **Mutation** — Accept words of different lengths. [Walkthrough exercise](#try-a-mistake).
+
 ## Why these two checks settle the question
 
 A position swap preserves every count. A global swap exchanges the counts

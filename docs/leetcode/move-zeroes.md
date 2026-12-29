@@ -8,6 +8,12 @@ order of individual occurrences?
 
 [C# solution](../../examples/algorithms/MoveZeroes/Solution.cs) · [C# proof](../../examples/algorithms/MoveZeroes/Proof.cs) · [F# solution](../../examples/algorithms/MoveZeroes/Solution.fs) · [F# proof](../../examples/algorithms/MoveZeroes/Proof.fs) · [Runtime tests](../../examples/algorithms/MoveZeroes/Program.cs)
 
+- **Inputs** — 1–10,000 signed 32-bit integers, including repeated values.
+- **Checked** — Every nonzero occurrence reaches its stable rank and every remaining slot becomes zero.
+- **Model** — Counting original zeroes before a position determines its rank before any writes.
+- **Limit** — The final contents give no upper bound on the number of writes.
+- **Mutation** — Clear a value even when it stayed in place. [Walkthrough exercise](#try-a-mistake).
+
 ## Keep a gap of zeroes
 
 At the start of each iteration, `read` points to the next unexamined

@@ -8,6 +8,12 @@ the two sums would accept the wrong answer of 1.
 
 [C# solution](../../examples/algorithms/PivotIndex/Solution.cs) · [C# proof](../../examples/algorithms/PivotIndex/Proof.cs) · [F# solution](../../examples/algorithms/PivotIndex/Solution.fs) · [F# proof](../../examples/algorithms/PivotIndex/Proof.fs) · [Runtime tests](../../examples/algorithms/PivotIndex/Program.cs)
 
+- **Inputs** — 1–10,000 integers in −1,000…1,000.
+- **Checked** — The answer is the first index with equal side sums, or −1 when none exists.
+- **Model** — The two sums exclude the pivot. An empty side contributes zero.
+- **Limit** — A later balancing index fails the first-index requirement.
+- **Mutation** — Skip index zero. [Walkthrough exercise](#try-a-mistake).
+
 ## Take the pivot out before comparing
 
 The first pass adds every number to `right`. In the second pass, each

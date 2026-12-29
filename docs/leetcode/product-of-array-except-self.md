@@ -8,6 +8,12 @@ of a position and which belong to the right.
 
 [C# solution](../../examples/algorithms/ProductExceptSelf/Solution.cs) · [C# proof](../../examples/algorithms/ProductExceptSelf/Proof.cs) · [F# solution](../../examples/algorithms/ProductExceptSelf/Solution.fs) · [F# proof](../../examples/algorithms/ProductExceptSelf/Proof.fs) · [Runtime tests](../../examples/algorithms/ProductExceptSelf/Program.cs)
 
+- **Inputs** — 2–100,000 signed integers. The modular claim also covers factors outside −30…30.
+- **Checked** — Each slot holds the product of all other entries modulo 2³². A separate check proves exact multiplication when representable.
+- **Model** — The proof compares independent prefix and suffix scans using unchecked 32-bit arithmetic.
+- **Limit** — Exact integer results rely on the problem’s fit guarantees. The array check alone allows wraparound.
+- **Mutation** — Include the current factor in its own prefix. [Walkthrough exercise](#try-a-mistake).
+
 ## Save the product before taking the next factor
 
 | Index | Input | Product to its left | Product to its right | Answer |

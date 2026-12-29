@@ -8,6 +8,12 @@ the digits of one count cannot corrupt the next run?
 
 [C# solution](../../examples/algorithms/StringCompression/Solution.cs) · [C# proof](../../examples/algorithms/StringCompression/Proof.cs) · [F# solution](../../examples/algorithms/StringCompression/Solution.fs) · [F# proof](../../examples/algorithms/StringCompression/Proof.fs) · [Runtime tests](../../examples/algorithms/StringCompression/Program.cs)
 
+- **Inputs** — 1–2,000 characters, including digits and symbols. The proof accepts any character array in this range.
+- **Checked** — The returned length and every used character encode the original maximal runs in place.
+- **Model** — An arbitrary run and output position select the symbol or a digit of its decimal count.
+- **Limit** — Slots beyond the returned length have no specified contents.
+- **Mutation** — Omit the count for runs of two. [Walkthrough exercise](#try-a-mistake).
+
 ## Leave the unread suffix alone
 
 `start` marks the beginning of the current run. `read` is the position

@@ -7,6 +7,12 @@ a shared path for every prefix, but only some paths end at a complete word.
 
 [C# solution](../../examples/algorithms/Trie/Trie.cs) · [C# proof](../../examples/algorithms/Trie/Proof.cs) · [F# solution](../../examples/algorithms/Trie/Solution.fs) · [F# proof](../../examples/algorithms/Trie/Proof.fs) · [Runtime tests](../../examples/algorithms/Trie/Program.cs)
 
+- **Inputs** — Any finite sequential history on a fresh trie. Each argument contains 1–2,000 lowercase English letters. This includes histories beyond 30,000 calls.
+- **Checked** — Insertion, exact lookup and prefix lookup agree with a set of inserted words, even after duplicate inserts.
+- **Model** — A word must end at a marked node. A prefix needs only a path in the trie.
+- **Limit** — Allocation must succeed. Concurrent calls and empty arguments are outside the model.
+- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+
 ## Distinguish a word from a path
 
 ```csharp

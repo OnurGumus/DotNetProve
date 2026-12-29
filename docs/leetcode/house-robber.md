@@ -8,6 +8,12 @@ A proof has to rule out both a missed opportunity and an impossible payout.
 
 [C# solution](../../examples/algorithms/HouseRobber/Solution.cs) · [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) · [F# solution](../../examples/algorithms/HouseRobber/Solution.fs) · [F# proof](../../examples/algorithms/HouseRobber/Proof.fs) · [Runtime tests](../../examples/algorithms/HouseRobber/Program.cs)
 
+- **Inputs** — 1–100 houses, each worth 0–400.
+- **Checked** — No legal selection earns more than the returned total and some legal selection earns exactly that much.
+- **Model** — A separate prefix table bounds any choice of nonadjacent houses. A backward walk reconstructs a winner.
+- **Limit** — Only neighbors on a line conflict. Making the first and last houses neighbors changes the problem.
+- **Mutation** — Add the current house to the best total that may include its neighbor. [Walkthrough exercise](#try-a-mistake).
+
 ## Keep two totals
 
 ```csharp

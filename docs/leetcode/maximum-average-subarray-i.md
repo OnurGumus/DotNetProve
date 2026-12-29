@@ -8,6 +8,12 @@ integer comparisons and divide just once to get 12.75.
 
 [C# solution](../../examples/algorithms/MaxAverage/Solution.cs) · [C# proof](../../examples/algorithms/MaxAverage/Proof.cs) · [F# solution](../../examples/algorithms/MaxAverage/Solution.fs) · [F# proof](../../examples/algorithms/MaxAverage/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxAverage/Program.cs)
 
+- **Inputs** — 1–100,000 integers in −10,000…10,000 and a width from one through the length.
+- **Checked** — The result equals the greatest full-window sum divided by the width as a double.
+- **Model** — The reference ranges over contiguous windows and uses binary64 division after the exact integer sum.
+- **Limit** — The result can round when the rational mean has no exact binary representation.
+- **Mutation** — Start the best sum at zero. [Walkthrough exercise](#try-a-mistake).
+
 ## Describe the answer independently
 
 The same two-argument solution runs in both builds. In the proof,

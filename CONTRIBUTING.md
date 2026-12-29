@@ -56,6 +56,14 @@ that page's list in `CHAPTERS` and in its introduction. A new LeetCode walkthrou
 joins the page for its technique and the [study plan](docs/leetcode/study-plan.md).
 Give a guide its own page when it covers a subject from the start.
 
+For each LeetCode walkthrough, keep the [verification summary](docs/leetcode/index.md#check-the-assumptions)
+next to the links to both proof files. Compare **Inputs** with the problem
+constraints and both specs. State the result under **Checked**, the assumptions
+under **Model** and what remains outside the claim under **Limit**. Under
+**Mutation**, link the exercise or name the check in [the mutation suite](examples/algorithms/check-steps.py).
+If the suite has no case, say so. When the verdict changes, update the
+[overview](docs/leetcode/index.md) and study plan together.
+
 Link each guide under the relevant heading in [Guides](docs/how-to/index.md). The
 first section linking to a page determines its sidebar group. The build checks
 that each page appears exactly once in the sidebar.

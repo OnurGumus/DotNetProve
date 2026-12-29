@@ -8,6 +8,12 @@ input earn none because 1 also appears in the first.
 
 [C# solution](../../examples/algorithms/FindDifference/Solution.cs) · [C# proof](../../examples/algorithms/FindDifference/Proof.cs) · [F# solution](../../examples/algorithms/FindDifference/Solution.fs) · [F# proof](../../examples/algorithms/FindDifference/Proof.fs) · [Runtime tests](../../examples/algorithms/FindDifference/Program.cs)
 
+- **Inputs** — Two arrays of 1–1,000 integers each, with values in −1,000…1,000.
+- **Checked** — The two output rows contain exactly the distinct values exclusive to each respective input.
+- **Model** — An arbitrary value tests membership in both directions. Strict row order excludes duplicates.
+- **Limit** — The implementation promises increasing rows even though the problem allows other orders.
+- **Mutation** — Swap the two output rows. [Walkthrough exercise](#try-a-mistake).
+
 ## Turn a value into a slot
 
 Each input has 1 to 1,000 elements between −1,000 and 1,000. Adding

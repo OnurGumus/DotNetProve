@@ -8,6 +8,12 @@ next value `5` complete a triplet?
 
 [C# solution](../../examples/algorithms/IncreasingTriplet/Solution.cs) · [C# proof](../../examples/algorithms/IncreasingTriplet/Proof.cs) · [F# solution](../../examples/algorithms/IncreasingTriplet/Solution.fs) · [F# proof](../../examples/algorithms/IncreasingTriplet/Proof.fs) · [Runtime tests](../../examples/algorithms/IncreasingTriplet/Program.cs)
 
+- **Inputs** — 1–500,000 signed 32-bit integers, including duplicates and both extremes.
+- **Checked** — The result is true exactly when three strictly increasing values occur at increasing indices.
+- **Model** — Independent searches compare values directly. Equal values cannot advance a strict chain.
+- **Limit** — The Boolean result supplies no indices or count of triples.
+- **Mutation** — Let a repeated minimum start a pair. [Walkthrough exercise](#try-a-mistake).
+
 ## Remember what each number means
 
 ```csharp

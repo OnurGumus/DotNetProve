@@ -8,6 +8,12 @@ proof track every occurrence without enumerating substrings?
 
 [C# solution](../../examples/algorithms/MaxVowels/Solution.cs) · [C# proof](../../examples/algorithms/MaxVowels/Proof.cs) · [F# solution](../../examples/algorithms/MaxVowels/Solution.fs) · [F# proof](../../examples/algorithms/MaxVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxVowels/Program.cs)
 
+- **Inputs** — 1–100,000 characters and a width from one through the length. The alphabet is unrestricted.
+- **Checked** — The answer equals the largest vowel count in any full window.
+- **Model** — The reference counts occurrences of characters in `aeiou`, including repeats.
+- **Limit** — Uppercase vowels do not count under this definition.
+- **Mutation** — Keep the first departing vowel one step too long. [Walkthrough exercise](#try-a-mistake).
+
 ## Charge one point per vowel
 
 Give each of `a`, `e`, `i`, `o` and `u` weight one and every other

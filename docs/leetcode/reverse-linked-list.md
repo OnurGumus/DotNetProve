@@ -7,6 +7,12 @@ line before and after reversal. How can we tell whether any links changed?
 
 [C# solution](../../examples/algorithms/ReverseList/Solution.cs) · [C# proof](../../examples/algorithms/ReverseList/Proof.cs) · [F# solution](../../examples/algorithms/ReverseList/Solution.fs) · [F# proof](../../examples/algorithms/ReverseList/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseList/Program.cs)
 
+- **Inputs** — Any finite acyclic chain, including null and repeated values.
+- **Checked** — Traversing the result visits exactly the original objects in reverse order and ends at null.
+- **Model** — The reference reverses a snapshot of node identities taken before any links change.
+- **Limit** — Payload preservation is checked separately at runtime. Cyclic lists are outside the proof.
+- **Mutation** — No case in [check-steps.py](../../examples/algorithms/check-steps.py).
+
 ## Save the suffix first
 
 ```csharp
