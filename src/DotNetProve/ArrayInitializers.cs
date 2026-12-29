@@ -8,8 +8,13 @@ sealed partial class Proof
     // Roslyn emits ldsflda, a constant length and the pointer constructor
     // for byte spans. No writable address is placed on the symbolic stack.
     static bool LiteralSpanConstructor(Module m, ref BlobReader r, out int length)
+        => SpanConstructor(m, ref r, out length, out var type) &&
+            type is "System.ReadOnlySpan`1<Byte>" or "System.ReadOnlySpan`1<SByte>";
+
+    static bool SpanConstructor(Module m, ref BlobReader r, out int length, out string spanType)
     {
         length = -1;
+        spanType = "";
         if (r.RemainingBytes < 6) return false;
         var op = (ILOpCode)r.ReadByte();
         length = op switch
@@ -23,14 +28,38 @@ sealed partial class Proof
             MetadataTokens.EntityHandle(r.ReadInt32()) is not { Kind: HandleKind.MemberReference } token)
             return false;
         var ctor = m.R.GetMemberReference((MemberReferenceHandle)token);
-        if (ctor.Parent.Kind != HandleKind.TypeSpecification || !m.R.StringComparer.Equals(ctor.Name, ".ctor") ||
-            m.TypeName(ctor.Parent) is not ("System.ReadOnlySpan`1<Byte>" or "System.ReadOnlySpan`1<SByte>")) return false;
+        if (ctor.Parent.Kind != HandleKind.TypeSpecification || !m.R.StringComparer.Equals(ctor.Name, ".ctor")) return false;
+        spanType = m.TypeName(ctor.Parent);
         var type = m.R.GetBlobReader(m.R.GetTypeSpecification((TypeSpecificationHandle)ctor.Parent).Signature);
         if (type.ReadSignatureTypeCode() != SignatureTypeCode.GenericTypeInstance ||
             type.ReadSignatureTypeCode() != SignatureTypeCode.TypeHandle ||
             !FrameworkTypeReference(m, type.ReadTypeHandle(), "System.Runtime")) return false;
         var sig = ctor.DecodeMethodSignature(new TypeText(m), null);
         return sig.Header.IsInstance && sig.ParameterTypes is ["Void*", "Int32"] && sig.ReturnType == "Void";
+    }
+
+    Val StackSpan(Module m, Frame f, State st, int pc, Val bytes, ref BlobReader rest)
+    {
+        // Consume both instructions together. No pointer or alias to the
+        // allocation is available before the span has been constructed.
+        var r = rest;
+        if (UsesZeroCore() || !SpanConstructor(m, ref r, out int length, out string span) ||
+            !span.StartsWith("System.Span`1<", StringComparison.Ordinal) || !span.EndsWith('>'))
+            throw new Unsupported("localloc without a fixed-size Span constructor");
+        string element = span["System.Span`1<".Length..^1];
+        int stride = PrimitiveRules.FixedBytes(element);
+        if (stride == 0 || bytes.K is not (> 0 and <= 4096 and var size) || size != (ulong)length * (ulong)stride)
+            throw new Unsupported("stackalloc needs a matching constant size of 1 to 4096 bytes");
+        CheckElementName(element);
+        int end = r.Offset;
+        if (BranchTargets(f.Il).Any(at => at > pc && at < end))
+            throw new Unsupported("a branch into a stackalloc initializer");
+        var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(f.Method.H).RelativeVirtualAddress);
+        int region = _regions.Count;
+        _regions.Add(new($"stackalloc at {Where(f.Method, pc)}", Smt.Const(size, 64)));
+        st.Mem = st.Mem.SetItem(region, body.LocalVariablesInitialized ? ZeroMem() : _s.FreshMem($"stack{region}_mem"));
+        rest = r;
+        return new("span", 0, null, Span: new(region, Smt.Const(0, 64), Smt.Const((ulong)length, 32), stride));
     }
 
     readonly Dictionary<(Module, FieldDefinitionHandle), int> _spanData = new();

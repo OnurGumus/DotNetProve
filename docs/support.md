@@ -140,11 +140,13 @@ DotNetProve skips specs that reach any of these:
 
 - members of `String` that it doesn't model
 - unsupported collections and generic types
-- `stackalloc`
+- dynamic or pointer-based `stackalloc`
 - virtual calls on an open hierarchy, where the prover can't know every override
 
 ### Hardware intrinsics
 
 .NET has faster versions of some methods that use AVX or NEON instructions when
-the processor has them. DotNetProve takes `IsSupported` as false, so it proves
-the software path in CoreLib and not the AVX or NEON path your machine runs.
+the processor has them. The report marks the software path when the prover
+takes `IsSupported` as false. This leaves the AVX or NEON implementation unchecked.
+The separate `Vector128` integer lane model checks `Create(int, int, int, int)`
+and `GetElement<int>`, including the index bounds, independently of the processor.

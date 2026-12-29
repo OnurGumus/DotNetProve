@@ -73,13 +73,21 @@ Limits:
   `int` and `char`, and `CountAny` on read-only character spans. The string
   checks cover copying characters with `ToCharArray()`, constructing a string
   from a character array or range, and searching with `Contains(char)`.
+  `IndexOf(value)` on byte and character spans returns the first match or -1.
+  Zero's two-string `Path.Combine` checks both platform separator conventions,
+  including rooted paths and empty components.
   For integer arrays, the prover recognizes `Max()` and `Count(predicate)`
   when allocation and typed exception tracking are off. These summaries
   assume the supplied Zero libraries implement those operations correctly.
 
   Run `python3 tests/zero-algorithms/check.py DotNetProve.dll ZERO_LIB_DIR`
   with the .NET 11 SDK to test the summaries against real Zero assemblies.
-- `stackalloc` isn't modelled (#2).
+  Add `--spans` to run just the span and path suite on SDKs without `CountAny`.
+- On .NET, a constant-size `stackalloc` of 1 to 4096 bytes can initialize
+  a `Span<T>` of fixed-width primitives. Each allocation gets separate storage.
+  Uninitialized bytes are unconstrained when the method disables local
+  initialization. Stack capacity, raw pointers and dynamic sizes are outside
+  this model.
 
 ## Aliases and input limits
 

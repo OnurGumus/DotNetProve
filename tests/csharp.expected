@@ -1499,7 +1499,7 @@ ok   NewBox (nint 64): proved (with the contracts of Properties::Get)
 ok   InputBox (nint 64): proved (with the contracts of Properties::Get)
 ok   NullBox (nint 64): fails, as it must: calls get_V of null at Properties::NullBox IL_0001 when b = null
 ok   ClampInRange (nint 64): proved
-ok   PopCountAtMost32 (nint 64): proved
+ok   PopCountAtMost32 (nint 64): proved (software path, IsSupported = false)
 ok   RotateBack (nint 64): proved
 ok   Ratio (nint 64): fails, as it must: divides by zero at Properties::Ratio IL_0002 when a = 0 (0x0), b = 0 (0x0)
        divides MinValue by -1 at Properties::Ratio IL_0002 when a = -2147483648 (0x80000000), b = -1 (0xFFFFFFFF)

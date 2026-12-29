@@ -1,0 +1,21 @@
+ok   Stack (nint 32): proved
+ok   Stack (nint 64): proved
+ok   Separated (nint 32): proved
+ok   Separated (nint 64): proved
+ok   Overrun (nint 32): fails, as it must: indexes a span out of range at Operations::Overrun IL_000e
+       reads outside its memory at Operations::Overrun IL_0013
+ok   Overrun (nint 64): fails, as it must: indexes a span out of range at Operations::Overrun IL_000e
+       reads outside its memory at Operations::Overrun IL_0013
+ok   Vector (nint 32): proved (Vector128 integer lane model)
+ok   Vector (nint 64): proved (Vector128 integer lane model)
+ok   Lane (nint 32): proved (Vector128 integer lane model)
+ok   Lane (nint 64): proved (Vector128 integer lane model)
+ok   WrongLane (nint 32): fails, as it must: returns false at Operations::WrongLane (Vector128 integer lane model)
+ok   WrongLane (nint 64): fails, as it must: returns false at Operations::WrongLane (Vector128 integer lane model)
+ok   WrongIndex (nint 32): fails, as it must: vector index out of range at Operations::WrongIndex IL_000a (Vector128 integer lane model)
+ok   WrongIndex (nint 64): fails, as it must: vector index out of range at Operations::WrongIndex IL_000a (Vector128 integer lane model)
+ok   Fallback (nint 32): proved (software path, IsSupported = false)
+ok   Fallback (nint 64): proved (software path, IsSupported = false)
+ok   LocalIndex (nint 32): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::IndexOf
+ok   LocalIndex (nint 64): skipped, as it must: an unrecognized implementation of System.MemoryExtensions::IndexOf
+exit 0

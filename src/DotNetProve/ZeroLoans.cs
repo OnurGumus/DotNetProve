@@ -20,8 +20,16 @@ sealed partial class Proof
 
     // Limit summaries to the primitive operations implemented by the selected
     // Zero runtime. In particular a user-defined Equals can have side effects.
+    const string ZeroByteIndex = "System.MemoryExtensions::IndexOf(System.ReadOnlySpan`1<Byte>,Byte)Int32";
     bool ZeroSpanQuery(Callee c) => !c.HasThis && c.Key switch
     {
+        // BflatLib forwards Span to ReadOnlySpan. Its Same<T> loop
+        // compares each element with IEquatable<T>.Equals and returns
+        // the first matching index, or -1. Restrict this to built-in equality.
+        "System.MemoryExtensions::IndexOf(System.Span`1<!!0>,!!0)Int32`1" or
+        "System.MemoryExtensions::IndexOf(System.ReadOnlySpan`1<!!0>,!!0)Int32`1" =>
+            c.MethodArgs is ["Byte" or "Char"] && ZeroLoanMember(c, "BflatLib"),
+        ZeroByteIndex => c.MethodArgs.Length == 0 && ZeroLoanMember(c, "BflatLib"),
         SpanCount or ReadOnlySpanCount => c.MethodArgs is ["Int32" or "Char"] && ZeroLoanMember(c, "BflatLib"),
         ReadOnlySpanCountAny => c.MethodArgs is ["Char"] && ZeroLoanMember(c, "BflatLib"),
         StringAsSpan or "System.MemoryExtensions::AsSpan(String,Int32)System.ReadOnlySpan`1<Char>"
