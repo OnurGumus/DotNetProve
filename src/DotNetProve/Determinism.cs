@@ -8,7 +8,7 @@ sealed partial class Proof
     // Only admit shapes whose observable operations and result comparison
     // respect value equality. In particular, a read-only outer record does
     // not make a mutable child immutable.
-    void CheckDeterministicType(string type, HashSet<string> active)
+    void CheckDeterministicType(string type, HashSet<string> active, bool result = false)
     {
         CheckElementName(type);
         if (PrimitiveRules.Integral(Primitive(type)) || Primitive(type) == "String" ||
@@ -16,11 +16,11 @@ sealed partial class Proof
             type == "System.Guid" && FrameworkGuid()) return;
         if (!active.Add(type))
             throw new Unsupported("[Deterministic] recursive record " + type);
-        if (OpenName(type) is OptionType or ResultType or MapType && ImmutableGraph(type))
+        if ((OpenName(type) is OptionType or ResultType or MapType || result && OpenName(type) == ListType) && ImmutableGraph(type))
         {
             var parts = FunctionalTypes(type);
             if (OpenName(type) == MapType) CheckTableTypes(parts);
-            foreach (var part in parts) CheckDeterministicType(part, active);
+            foreach (var part in parts) CheckDeterministicType(part, active, result);
         }
         else if (RecordState(type) && ImmutableGraph(type))
         {

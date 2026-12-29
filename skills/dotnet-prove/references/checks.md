@@ -70,6 +70,11 @@ unit-returning assertion or an indirect spec whose `original failed`.
 Fix that spec before relying on it. Delegate calls and specs in other assemblies can
 fall outside the search.
 
+When `PROVE013` says a method never returns `Ok`, `Some` or another case,
+check whether the implementation rejects every intended success. The proof
+still holds. Check an intended success and an intended rejection separately.
+A missing warning alone does not establish that a case is reachable.
+
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
 unchanged contracts and specs that reach the method. Use `--mutate-contracts --only Discount

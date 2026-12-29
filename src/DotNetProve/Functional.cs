@@ -1034,7 +1034,8 @@ sealed partial class Proof
             string type = find ? (loop ? c.Sig.ReturnType : c.MethodArgs[0]) : list.Records!.Type;
             var target = loop ? c : FunctionTarget(args[0], [type, "Boolean"]);
             bool readsRecord = true;
-            var test = scan ? null : RecordTest(target, type, st.Mem, args, recordLoop, out readsRecord);
+            var test = scan ? null : RecordTest(target, type, st.Mem, args, recordLoop, out readsRecord,
+                callback => RecordBody(c, false, callback, args, list, st, f, pc));
             if (test == null)
             {
                 if (find || loop && !scan && !RecordScanLoop(c, type, out exists))

@@ -3360,6 +3360,8 @@ sealed partial class Proof
             : Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
         CheckPreconditions();
+        if (pass != null && !TrustedContract(self) && OpenName(sig.ReturnType) is ResultType or OptionType or ValueOptionType)
+            (_normalReturns, _caseReturnType) = (rets, sig.ReturnType);
         if (_mustThrow != null) CheckThrowExits(rets, where);
         if (_rules != null) CheckDecisionTable(rets);
         if (_inference != null) _inference.Returns = rets;
@@ -9245,6 +9247,8 @@ sealed partial class Proof
                 return true;
             }
             case "Result":
+                if (f.Method == _self && f.Pass is { After: true, CallSite: null, Interface: null } && _normalReturns != null)
+                    _resultSite ??= pc;
                 stack.Add(f.Pass?.Result ?? (f.Pass is null && _lambdaResult.Count > 0 ? _lambdaResult.Peek() : null)
                     ?? throw new Unsupported("Contract.Result of " + Short(f.Method.Key) + ", of a type it can't stand for"));
                 return true;
