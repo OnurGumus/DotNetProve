@@ -9578,9 +9578,13 @@ sealed partial class Proof
     // --timeout in seconds, but a minute at most.
     static int ShortTimeout => QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
 
+    // A large family of symbolic text values shares lengths, identities
+    // and character functions. Solve their equalities before bit-blasting.
+    bool LargeTextQuery => _stringsOf.Count >= 16 && _frameworkText.Count > 0 && !_s.MixedTheory;
+
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer.
-    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null)
+    string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null, string? tactic = null)
     {
         if (path.K is bool k)
             return k ? "sat" : "unsat";
@@ -9596,7 +9600,7 @@ sealed partial class Proof
                 var quick = _solver.Run($"{budget}(set-option :rlimit {QuickWork})\n{question}(check-sat)\n{NoWorkLimit}");
                 if (quick.Clean && quick.Output.Trim() is "sat" or "unsat") return quick.Output.Trim();
             }
-            var response = _solver.Run($"{budget}{question}{(defs == null ? _s.CheckSat : "(check-sat)")}\n");
+            var response = _solver.Run($"{budget}{question}{tactic ?? (defs == null ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
@@ -14147,10 +14151,24 @@ sealed partial class Proof
                     : _s.CheckSat;
                 hints = _s.QuantifierHints(witnessesOnly: _quantifiedStringStore);
                 long before = _solver.Work;
-                var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
-                if (error != null) return error;
+                if (LargeTextQuery && check != ProductQuery.Check && remaining.Any(i => _obligations[i].What != ReachGoal))
+                {
+                    // Keep only proofs here. Preserve the normal solver's
+                    // counterexample selection and exact quantifier retry.
+                    var trial = Ask(defs + hints, remaining.Where(i => _obligations[i].What != ReachGoal),
+                        ProductQuery.Check, Math.Min(30, seconds), inputs, out var trialError);
+                    if (trialError != null) return trialError;
+                    foreach (var (i, value) in trial)
+                        if (QueryPlan.KeepLocal(value.Answer)) answers[i] = value;
+                    remaining.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                }
+                if (remaining.Count > 0)
+                {
+                    var shared = Ask(defs + hints, remaining, check, seconds, inputs, out var error);
+                    if (error != null) return error;
+                    foreach (var a in shared) answers[a.Key] = a.Value;
+                }
                 if (remaining.Any(i => _obligations[i].What == ReachGoal)) _goalWork += _solver.Work - before;
-                foreach (var a in shared) answers[a.Key] = a.Value;
             }
         }
         if (dependencies != null)

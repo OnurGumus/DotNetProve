@@ -825,6 +825,18 @@ PYTHON
             exit 1
         fi
         echo "ok   multi-field validation reuses string constraints"
+        dotnet build "$root/tests/parsed-texts" -c Release -o "$work/parsed-texts" -v quiet
+        mkdir "$work/parsed-queries"
+        TMPDIR="$work/parsed-queries" PROVE_KEEP=1 dotnet "$work/tool/DotNetProve.dll" "$work/parsed-texts/Specs.dll" \
+            --widths 32,64 --report text > "$work/parsed.txt" 2>&1 || { cat "$work/parsed.txt"; exit 1; }
+        grep -Fq '(check-sat-using (then simplify propagate-values solve-eqs smt))' "$work/parsed-queries"/*.smt2
+        for width in 32 64; do
+            for method in read forward; do
+                grep -F "ok   $method (nint $width): proved" "$work/parsed.txt" | grep -q 'Regex.Replace contract'
+            done
+            grep -Fq "ok   swapped (nint $width): skipped, as it must: framework text result inconclusive" "$work/parsed.txt"
+        done
+        echo "ok   parsed text retries preserve regex assumptions at both widths"
         # Release inlines the option builder. Debug exercises its base constructor.
         dotnet build "$proj" -c Debug -p:Optimize=false -o "$work/debug-fstoolkit" -v quiet -nologo \
             > "$work/debug-fstoolkit.log" 2>&1 || { cat "$work/debug-fstoolkit.log"; exit 2; }
