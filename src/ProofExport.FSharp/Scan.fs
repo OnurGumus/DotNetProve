@@ -41,7 +41,8 @@ module FSharpSource =
         | "op_LessThanOrEqual" | "op_GreaterThanOrEqual" | "op_BooleanAnd" | "op_BooleanOr"
         | "op_Addition" | "op_Subtraction" | "op_Multiply" | "op_Division" | "op_Modulus" | "op_UnaryNegation"
         | "int" | "int64" | "uint" | "uint64" | "byte" | "float" | "not" | "isNull" | "box"
-        | "Contract.Result" | "Contract.OldValue" | "Contract.ForAll" | "Contract.Exists" -> true
+        | "Contract.Result" | "Contract.OldValue" | "Contract.ForAll" | "Contract.Exists"
+        | "Prove.LengthBetween" | "Prove.AllBetween" -> true
         | _ -> false
 
     let rec private onlyInvariants = function
@@ -230,7 +231,7 @@ module FSharpSource =
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
                 | "Prove.Rule" | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
-                | "Prove.Modifies" | "Prove.EnsuresPermutation" ->
+                | "Prove.Modifies" | "Prove.ReadOnly" | "Prove.EnsuresPermutation" ->
                     // A single 'do Contract.Requires(...)' owns the entire do
                     // binding. In a sequence only remove the call itself.
                     let initializer =
@@ -253,7 +254,7 @@ module FSharpSource =
                         | _ -> "proof call is not a standalone statement before another expression"
                     let kind = if short.StartsWith("Contract.", StringComparison.Ordinal) then "contract" else "proof"
                     add (defaultArg initializer r) kind owner risk
-                | _ when shadowed.Contains(full) || (full.StartsWith("Contract.") && shadowed.Contains("Contract")) ->
+                | _ when shadowed.Contains(full) || shadowed.Contains(full.Split('.')[0]) ->
                     add r "effect" owner ""
                 | _ when not (knownFunction short) ->
                     match fn with

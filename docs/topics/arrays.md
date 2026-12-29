@@ -399,6 +399,9 @@ To use a frame:
 - Use `Prove.ReadOnly(a)` for an empty write range. It means exactly
   `Prove.Modifies(a, 0, 0)`. On its own it forbids writes to existing arrays.
   Other declared ranges still permit writes, even through an alias of `a`.
+  Use `ReadOnly` only in a proof build. Its body throws if executed. If a
+  report says `throws at Prove::ReadOnly`, upgrade the prover to match the
+  annotation file or use `Prove.Modifies(a, 0, 0)` with the older tool.
 - To permit several segments, on one or more arrays, repeat the declaration.
 
 ### Frames on a loop

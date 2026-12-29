@@ -8,7 +8,10 @@
   the value test. Preserve the requested domain.
 - With `CONTRACTS_FULL`, `Prove.ReadOnly(a)` declares the empty write range
   `Prove.Modifies(a, 0, 0)`. Other ranges still permit writes. Put it after
-  method preconditions or after a loop invariant.
+  method preconditions or after a loop invariant. This marker throws if
+  executed. If an older tool reports `throws at Prove::ReadOnly`, treat
+  the claim as unresolved. Use a matching tool or spell out the empty
+  range with `Prove.Modifies` and recheck both widths.
 
 ## Finite domains, balanced scans and weighted paths
 

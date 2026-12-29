@@ -594,8 +594,11 @@ static class Prove
 
     /// <summary>Declare an empty write range, equivalent to Modifies(array, 0, 0).
     /// Other declared ranges still permit writes. Define CONTRACTS_FULL to keep this call.</summary>
+    /// <remarks>Proof-only marker. An older prover that inlines the body must fail rather
+    /// than silently treating the write restriction as an empty helper.</remarks>
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
-    public static void ReadOnly<T>(T[] array) { }
+    public static void ReadOnly<T>(T[] array) =>
+        throw new NotSupportedException("Prove.ReadOnly requires a prover that supports read-only frames");
 
     /// <summary>Check the inclusive length bounds of an integer array.</summary>
     public static bool LengthBetween(int[] values, int minimum, int maximum) =>

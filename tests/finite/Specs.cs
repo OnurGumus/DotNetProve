@@ -155,6 +155,14 @@ static class Specs
         Prove.AllBetween([], 0, 0);
 
     [Prove]
+    static bool ReadsInput(int[] values)
+    {
+        Prove.Assume(values != null && values.Length == 1);
+        Prove.ReadOnly(values);
+        return values.Length == 1;
+    }
+
+    [Prove]
     static void WritesInput(int[] values)
     {
         Prove.Assume(values != null && values.Length == 1);

@@ -66,6 +66,7 @@ public static class Pricing
 }
 CS
 cat > Buffers.cs <<'CS'
+using System.Diagnostics.Contracts;
 using System.Collections.Generic;
 namespace Orm { [System.AttributeUsage(System.AttributeTargets.Class)] public sealed class OwnedAttribute : System.Attribute { } }
 namespace Shop
@@ -76,6 +77,13 @@ namespace Shop
 public sealed class Box { [Owned] public byte[] Data; }
 public static class Buffers
 {
+    public static int First(int[] data)
+    {
+        Prove.Assume(Prove.LengthBetween(data, 1, 100));
+        Contract.Requires(Prove.AllBetween(data, 0, 400));
+        Prove.ReadOnly(data);
+        return data[0];
+    }
     public static int Consume([Owned] byte[] data) => data.Length;
     [return: BorrowedFrom(nameof(data))]
     public static byte[] View([Borrowed] byte[] data) => data;
@@ -152,6 +160,8 @@ test "$(git rev-parse review:payload.bin)" = "$(git rev-parse HEAD:payload.bin)"
 git show review:Existing.cs | grep -q 'Contract.Requires(i > 0); return i + 1;'
 git show 'review:Price list.cs' | grep -q '"Contract.Requires(n > 0);"'
 git show 'review:Price list.cs' | grep -q 'static string Key(string value) => value;'
+git show review:Buffers.cs | grep -Fq 'return data[0];'
+if git show review:Buffers.cs | grep -Eq 'Prove\.|Contract\.'; then exit 1; fi
 # Ownership marks leave with the annotation file. An ORM's class marker stays.
 git show review:Buffers.cs | grep -q '    \[Owned\] public sealed class Address { }'
 git show review:Buffers.cs | grep -q 'public sealed class Box { public byte\[\] Data; }'
@@ -285,6 +295,12 @@ test "$(git show clean:Demo.fs)" = "$(printf 'module Demo\n\nlet key (value: str
 test "$(git ls-tree --name-only clean | wc -l | tr -d ' ')" = 2
 cat >> Demo.fs <<'FS'
 
+let first (data: int[]) =
+    Prove.Assume(Prove.LengthBetween(data, 1, 100))
+    Contract.Requires(Prove.AllBetween(data, 0, 400))
+    Prove.ReadOnly(data)
+    data[0]
+
 let countTo (n: int) =
     let mutable i = 0
     while i < n do
@@ -294,7 +310,8 @@ let countTo (n: int) =
     i
 FS
 record "Add counter"
-export_branch --branch counter --no-verify
+export_branch --branch counter
+git show counter:Demo.fs | grep -Fq '    data[0]'
 git show counter:Demo.fs | grep -q 'i <- i + 1'
 if git show counter:Demo.fs | grep -q 'Prove'; then exit 1; fi
 cat >> Demo.fs <<'FS'
@@ -421,6 +438,17 @@ git show main:Example.fs > Example.fs
 sed 's/static bool Check(int/[Prove] static bool Check(System.Int32/' Example.cs > temp && mv temp Example.cs
 expect_rejection "pre-existing member"
 git show main:Example.cs > Example.cs
+for effect in 'Prove.AllBetween(data, 0, Limit())' 'Prove.LengthBetween(data, 1, n++)'; do
+    git show main:Example.cs > Example.cs
+    echo "class Effect { void F(int[] data, int n) { Prove.Assume($effect); } }" >> Example.cs
+    expect_rejection "side effects"
+done
+git show main:Example.cs > Example.cs
+cat >> Example.cs <<'CS'
+class Prove { public static bool AllBetween(int[] a, int lo, int hi) => true; }
+class Guard { void F(int[] a) { Contract.Requires(Prove.AllBetween(a, 0, 1)); } }
+CS
+expect_rejection "side effects"
 for effect in 'using (resource) { return true; }' 'using var local = resource; return true;' 'lock (resource) { return true; }'; do
     git show main:Example.cs > Example.cs
     echo "class Effect { void F(System.IDisposable resource) { Prove.Assume(Contract.ForAll(0, 1, i => { $effect })); } }" >> Example.cs
@@ -430,6 +458,24 @@ git show main:Example.cs > Example.cs
 echo '<Project><PropertyGroup><DefineConstants>DEBUG;CONTRACTS&#95;FULL</DefineConstants></PropertyGroup></Project>' > Encoded.props
 expect_rejection "entity-encoded"
 echo '<Project />' > Encoded.props
+for effect in 'Prove.LengthBetween(data, 1, limit())' 'Prove.AllBetween(data, 0, limit())'; do
+    git show main:Example.fs > Example.fs
+    cat >> Example.fs <<FS
+let check (data: int[]) =
+    Prove.Assume($effect)
+    data[0]
+FS
+    expect_rejection "side effects"
+done
+git show main:Example.fs > Example.fs
+cat >> Example.fs <<'FS'
+module Prove =
+    let AllBetween (data, lo, hi) = true
+let check (data: int[]) =
+    Contract.Requires(Prove.AllBetween(data, 0, 1))
+    data[0]
+FS
+expect_rejection "side effects"
 for effect in 'not flag' 'use r = resource in flag' 'assert flag; flag' 'isNull (box { new Base() with member _.M() = () })'; do
     git show main:Example.fs > Example.fs
     cat >> Example.fs <<FS

@@ -85,7 +85,7 @@ branch point, and removes proof code that is new since then:
 
 | Kind | What it recognizes |
 | --- | --- |
-| Statements | Newly added standalone `Contract.Requires`, `Contract.Ensures`, invariants and `Prove` calls. |
+| Statements | New standalone `Contract.Requires`, `Contract.Ensures`, invariants and proof calls such as `Prove.ReadOnly`. |
 | Proof methods | Methods marked `Prove`, `ConcurrentProve`, `ProveFails`, `DecisionTable`, `StateMachine` or `Reachable`. |
 | Marks on ordinary methods | Marks such as `NoAlloc`, `NoOverflow`, `NoThrow`, `Throws`, `MustThrow`, `EquivalentTo`, `Deterministic`, `NoEscape`, `SeparateInputs` and F# `Impure`. |
 | Ownership marks | `CheckOwnership`, `Owned`, `OwnedElements`, `Borrowed`, `BorrowedMut`, `BorrowedFrom` and `BorrowedMutFrom` on methods, parameters, fields and results. |
@@ -110,7 +110,9 @@ exporter warns about common remaining references.
 
 - You modified an existing contract.
 - You marked an existing method as a spec.
-- A proof argument calls an unknown function.
+- A proof argument calls an unknown function. The exporter recognizes
+  `Prove.LengthBetween` and `Prove.AllBetween` inside a proof statement and
+  still checks their arguments for side effects.
 - An F# file with proof references uses conditional compilation, since inactive
   branches may contain application code.
 

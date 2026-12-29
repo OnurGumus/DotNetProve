@@ -21,6 +21,12 @@ let InclusiveBounds () =
     Prove.AllBetween([||], 0, 0)
 
 [<Prove>]
+let ReadsInput (values: int[]) =
+    Prove.Assume(not (isNull values) && values.Length = 1)
+    Prove.ReadOnly(values)
+    values.Length = 1
+
+[<Prove>]
 let WritesInput (values: int[]) =
     Prove.Assume(not (isNull values) && values.Length = 1)
     Prove.ReadOnly(values)
