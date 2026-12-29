@@ -3421,7 +3421,9 @@ sealed partial class Proof
             // An exception evaluating Ensures is a contract failure, even
             // when the method body is permitted to throw that same type.
             var postChecks = TypedThrows ? (checks & ~BodyChecks.TypedThrows) | BodyChecks.NoThrow : checks;
-            Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace);
+            _checkingResult = _normalReturns != null;
+            try { Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace); }
+            finally { _checkingResult = false; }
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
             if (ret.Value is { } rv && (rv.Items != null || rv.Choice != null || rv.Row != null || rv.Strings != null || rv.List != null || rv.Table != null || rv.Ref is not null || rv.Obj is not null || rv.Span is not null || rv.Smt == "mixed" || rv.IsNullLiteral)
@@ -8042,6 +8044,14 @@ sealed partial class Proof
             if (c is "Ensures")
             {
                 guarantees?.Add(new(method, from, ins[k].Start, ins[k].End));
+                // Discover result references statically. A short-circuit
+                // branch can hide every read on one alias arrangement.
+                if (method == _self && _resultSite == null)
+                {
+                    _firstEnsures ??= ins[k].Start;
+                    for (int j = k - 1; j >= 0 && ins[j].Start >= from; j--)
+                        if (ins[j].Contract == "Result") _resultSite = ins[j].Start;
+                }
                 // The operands of its OldValue calls, found by their stack
                 // effect, back from each call: one value made.
                 var operands = new List<(int From, int To, int CallEnd)>();
@@ -9247,8 +9257,8 @@ sealed partial class Proof
                 return true;
             }
             case "Result":
-                if (f.Method == _self && f.Pass is { After: true, CallSite: null, Interface: null } && _normalReturns != null)
-                    _resultSite ??= pc;
+                if (_checkingResult && f.Pass == null && _lambdaResult.Count > 0)
+                    _resultSite ??= _firstEnsures;
                 stack.Add(f.Pass?.Result ?? (f.Pass is null && _lambdaResult.Count > 0 ? _lambdaResult.Peek() : null)
                     ?? throw new Unsupported("Contract.Result of " + Short(f.Method.Key) + ", of a type it can't stand for"));
                 return true;

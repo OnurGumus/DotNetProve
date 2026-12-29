@@ -112,3 +112,15 @@ let aliasChoice (a: int[]) (b: int[]) : int option =
     a[0] <- 0
     b[0] <- 1
     if a[0] = 1 then Some 1 else None
+
+let guardedAlias (a: int[]) (b: int[]) : int option =
+    Contract.Requires(not (isNull a) && not (isNull b) && a.Length > 0 && b.Length > 0)
+    Contract.Ensures(a[0] = 1 || Option.isNone (Contract.Result<int option>()))
+    a[0] <- 0
+    b[0] <- 1
+    if a[0] = 1 then Some 1 else None
+
+let quantified (n: int) : int option =
+    Contract.Requires((n = 1))
+    Contract.Ensures(Contract.ForAll(0, n, fun i -> i < n && Option.isNone (Contract.Result<int option>())))
+    None
