@@ -392,6 +392,12 @@ def predicates(assembly):
 
 
 def uri_witnesses(assembly):
+    callers = json.loads(run(assembly, 'json', '--only', 'readPart', '--check-callers',
+                             '--widths', '32,64', mode='--report', code=0))
+    for method in ('readPart', 'checkCode'):
+        checks = [r for r in callers['checks'] if r['method'] == method]
+        assert [(c['width'], c['status']) for c in checks] == [(32, 'proved'), (64, 'proved')], checks
+
     result = json.loads(run(assembly, 'json', '--only', 'swapped', '--widths', '32,64', mode='--report'))
     assert {c['width'] for c in result['checks']} == {32, 64}
     for row in result['checks']:

@@ -142,3 +142,25 @@ let cultureDependent () = Regex.Replace("I", "(?i)i", "yes") = "yes"
 
 [<ProveFails("skipped: reference identity of a framework text result")>]
 let replacedIdentity () = obj.ReferenceEquals(Regex.Replace("a", "a", "b"), "b")
+
+[<Prove>]
+let unescapedBound (text: string) =
+    Prove.Assume(not (isNull text))
+    let raw = Uri.UnescapeDataString text
+    not (isNull raw) && raw.Length <= text.Length
+
+[<Prove>]
+let sameUnescaped (a: string) (b: string) =
+    Prove.Assume(not (isNull a) && a = b)
+    Uri.UnescapeDataString a = Uri.UnescapeDataString b
+
+[<Prove>]
+let unescapedLiteral () =
+    Uri.UnescapeDataString "%E6%BC%A2%2F+" = "漢/+" &&
+    Uri.UnescapeDataString "%zz" = "%zz"
+
+[<ProveFails("null input")>]
+let unescapeNull () = Uri.UnescapeDataString(null: string) = ""
+
+[<ProveFails("returns false")>]
+let unescapeKeepsSlash () = Uri.UnescapeDataString "%2F" = "%2F"

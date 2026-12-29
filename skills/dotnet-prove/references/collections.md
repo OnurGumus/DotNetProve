@@ -524,7 +524,8 @@ unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
 characters. Report any `utf8` capacity assumption.
 
 For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
-check URI bounds in UTF-16 units, use literal regex patterns and replacements,
+check URI bounds in UTF-16 units. Unescaping cannot increase that length.
+Use literal regex patterns and replacements
 and distinguish the built-in camel-case policy from custom policies.
 Report `uri` capacity and `regex` assumptions. An inconclusive result leaves
 the claim open. Never infer specific regex matches from a non-null return.

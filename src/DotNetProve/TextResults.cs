@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 sealed partial class Proof
 {
     const string EscapeData = "System.Uri::EscapeDataString(String)String";
+    const string UnescapeData = "System.Uri::UnescapeDataString(String)String";
     const string ReplacePattern = "System.Text.RegularExpressions.Regex::Replace(String,String,String)String";
     const string TimedReplace = "System.Text.RegularExpressions.Regex::Replace(String,String,String,System.Text.RegularExpressions.RegexOptions,System.TimeSpan)String";
     const string CamelGetter = "System.Text.Json.JsonNamingPolicy::get_CamelCase()System.Text.Json.JsonNamingPolicy";
@@ -26,14 +27,14 @@ sealed partial class Proof
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
         var expected = call.Key switch
         {
-            EscapeData => typeof(Uri),
+            EscapeData or UnescapeData => typeof(Uri),
             ReplacePattern or TimedReplace => typeof(Regex),
             _ => typeof(JsonNamingPolicy)
         };
         var identity = expected.Assembly.GetName();
         if (call.Def != null && !World.SatisfiesReference(call.Def.M.R.GetAssemblyDefinition().GetAssemblyName(), identity))
             return false;
-        return assembly.Culture.IsNil && (call.Key == EscapeData && FrameworkTypeReference(m, owner, "System.Runtime")
+        return assembly.Culture.IsNil && (call.Key is (EscapeData or UnescapeData) && FrameworkTypeReference(m, owner, "System.Runtime")
             || m.R.StringComparer.Equals(assembly.Name, identity.Name!) &&
                 assembly.GetAssemblyName().GetPublicKeyToken().AsSpan().SequenceEqual(identity.GetPublicKeyToken()));
     }
@@ -72,7 +73,7 @@ sealed partial class Proof
 
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
     {
-        if (call.Key is not (EscapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
+        if (call.Key is not (EscapeData or UnescapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
             || !TextReference(m, target, call)) return false;
         var stack = st.Stack;
         if (call.Key == ConvertName && !ReferenceEquals(stack[^2], CamelPolicy)) return false;
@@ -209,7 +210,7 @@ sealed partial class Proof
         }
         else if (call.Key == ConvertName)
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
-        if (nonExpanding)
+        if (nonExpanding || call.Key == UnescapeData)
             _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
         foreach (var earlier in _frameworkText)
         {
@@ -227,8 +228,13 @@ sealed partial class Proof
     static Regex SampleRegex(string pattern, RegexOptions options) =>
         new(pattern, options & ~RegexOptions.Compiled, TimeSpan.FromMilliseconds(25));
 
-    static string TransformText(string key, string text) => key == EscapeData
-        ? Uri.EscapeDataString(text) : JsonNamingPolicy.CamelCase.ConvertName(text);
+    static string TransformText(string key, string text) => key switch
+    {
+        EscapeData => Uri.EscapeDataString(text),
+        UnescapeData => Uri.UnescapeDataString(text),
+        ConvertName => JsonNamingPolicy.CamelCase.ConvertName(text),
+        _ => throw new Unsupported("unsupported text transformation")
+    };
 
     // A model of a length bound or of a non-null return need not be a
     // real execution. Recheck against concrete input/output pairs or

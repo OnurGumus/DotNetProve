@@ -48,6 +48,9 @@ conclude from these managed .NET calls.
   The output uses ASCII letters, digits and `-._~%`. Null throws
   `ArgumentNullException`. If the upper bound might exceed string capacity,
   the result depends on the output fitting. The report lists this as `uri`.
+- `Uri.UnescapeDataString(string)` returns non-null text no longer than the
+  input in UTF-16 units. Equal inputs give equal results. Literal inputs
+  are decoded directly. Null throws `ArgumentNullException`.
 - For `Regex.Replace(input, pattern, replacement)`, supply literal pattern
   and replacement strings. The verifier parses the pattern and checks for
   null arguments. For literal input it can compute the replacement exactly

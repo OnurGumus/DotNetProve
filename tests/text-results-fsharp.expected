@@ -104,4 +104,14 @@ ok   cultureDependent (nint 32): skipped, as it must: framework text result inco
 ok   cultureDependent (nint 64): skipped, as it must: framework text result inconclusive: returns false at Names::cultureDependent
 ok   replacedIdentity (nint 32): skipped, as it must: reference identity of a framework text result
 ok   replacedIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   unescapedBound (nint 32): proved
+ok   unescapedBound (nint 64): proved
+ok   sameUnescaped (nint 32): proved
+ok   sameUnescaped (nint 64): proved
+ok   unescapedLiteral (nint 32): proved
+ok   unescapedLiteral (nint 64): proved
+ok   unescapeNull (nint 32): fails, as it must: System.Uri::UnescapeDataString with null input at Names::unescapeNull IL_0001
+ok   unescapeNull (nint 64): fails, as it must: System.Uri::UnescapeDataString with null input at Names::unescapeNull IL_0001
+ok   unescapeKeepsSlash (nint 32): fails, as it must: returns false at Names::unescapeKeepsSlash
+ok   unescapeKeepsSlash (nint 64): fails, as it must: returns false at Names::unescapeKeepsSlash
 exit 0
