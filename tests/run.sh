@@ -762,8 +762,12 @@ PYTHON
         dotnet "$work/tool/DotNetProve.dll" "$work/scans/Scans.dll" \
             --widths 16,32,64 --report text > "$work/scans.txt" || { cat "$work/scans.txt"; exit 1; }
         for width in 16 32 64; do
-            for spec in overflowAfterMatch overflowAfterMiss stopBeforeOverflow overflowNative; do
+            for spec in overflowAfterMatch overflowAfterMiss stopBeforeOverflow overflowNative wrongNative; do
                 grep -Fq "ok   $spec (nint $width): fails, as it must:" "$work/scans.txt" \
+                    || { cat "$work/scans.txt"; exit 1; }
+            done
+            for spec in unsignedNative signedNative; do
+                grep -Fq "ok   $spec (nint $width): proved" "$work/scans.txt" \
                     || { cat "$work/scans.txt"; exit 1; }
             done
         done
