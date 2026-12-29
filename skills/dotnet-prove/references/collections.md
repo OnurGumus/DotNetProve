@@ -513,6 +513,8 @@ For [constant spans](https://onurgumus.github.io/DotNetProve/reference/arrays-an
 check the last valid index and the first invalid one. A writable alias can
 prevent use of the compiler's data. For [integer conversions](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#integer-conversions-and-bits)
 check both ends of the destination range and the exception just outside it.
+For enum array literals, include the assembly that defines the storage type.
+Test native literals in optimized F# list predicates at each target width.
 
 ## Text, dates and IDs
 

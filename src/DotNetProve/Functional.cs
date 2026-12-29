@@ -798,8 +798,11 @@ sealed partial class Proof
         // the last comparison. Validate every intervening call and require
         // all short-circuit edges to land at a complete exit.
         List<int>? shortcuts = null;
+        bool literal = false;
         while (il.RemainingBytes > 0)
         {
+            bool afterLiteral = literal;
+            literal = false;
             int code = il.ReadByte();
             if (code == 0xfe && il.RemainingBytes > 0) code = 0xfe00 | il.ReadByte();
             var op = (ILOpCode)code;
@@ -859,7 +862,11 @@ sealed partial class Proof
             }
             // Recognize the loop boundary even for a boxed null check or
             // setter. RecordTest validates the body before any summary.
+            // F# emits a native conversion after the literal in 1un or 1n.
+            // Leave both instructions to the regular width-aware interpreter.
+            literal = op is >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i8;
             if (!(code >= arg && code < arg + last || IlRules.PredicateInstruction((int)op)
+                || afterLiteral && op is ILOpCode.Conv_u or ILOpCode.Conv_i
                 || recordType != null && op is ILOpCode.Ldfld or ILOpCode.Stfld or ILOpCode.Call or ILOpCode.Callvirt
                 || op == ILOpCode.Box && RecordState(item))) return false;
             if (OperandSize(op) > il.RemainingBytes) return false;

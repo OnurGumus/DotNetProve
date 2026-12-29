@@ -334,7 +334,9 @@ static class Cli
             foreach (var h in r.AssemblyReferences)
             {
                 var reference = r.GetAssemblyReference(h);
-                if (!r.StringComparer.StartsWith(reference.Name, "System.") || signatures.Contains(h))
+                // ILOpCode locals need the selected runtime's actual enum storage.
+                if (!r.StringComparer.StartsWith(reference.Name, "System.") || signatures.Contains(h)
+                    || r.StringComparer.Equals(reference.Name, "System.Reflection.Metadata"))
                     pending.Enqueue(reference.GetAssemblyName());
             }
         }

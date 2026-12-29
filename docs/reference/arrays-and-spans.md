@@ -278,7 +278,10 @@ limit. Otherwise it leaves the numeric result unknown.
 An array literal such as `new[] { 1, 2, 3 }` works. C# and F# can store its bytes in
 the assembly and copy them into a fresh array with
 `RuntimeHelpers.InitializeArray`. The prover follows that copy for fixed-width
-integers, `bool`, `char`, `float` and `double`.
+integers, `bool`, `char`, `float`, `double` and enums with a single known
+fixed-width integer field. Missing or ambiguous enum definitions leave the
+check unresolved. The CLI looks for `System.Reflection.Metadata` in the
+selected runtime to resolve locals such as `ILOpCode`.
 
 For [constant spans](../../tests/framework-values/FrameworkValues.cs), the
 prover recognizes the compiler's byte and UTF-8 data constructors and
