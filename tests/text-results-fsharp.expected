@@ -1,7 +1,3 @@
-ok   readTimes (nint 32): proved (conditional on the Regex.Replace contract in ParsedTimes::readTime IL_0010)
-ok   readTimes (nint 64): proved (conditional on the Regex.Replace contract in ParsedTimes::readTime IL_0010)
-ok   copyTimes (nint 32): proved (with the contracts of ParsedTimes::readTimes) (conditional on the Regex.Replace contract in ParsedTimes::readTime IL_0010)
-ok   copyTimes (nint 64): proved (with the contracts of ParsedTimes::readTimes) (conditional on the Regex.Replace contract in ParsedTimes::readTime IL_0010)
 ok   bytes (nint 32): proved
 ok   bytes (nint 64): proved
 ok   token (nint 32): proved

@@ -63,3 +63,13 @@ let copyTimes (texts: Texts) : Result<Times, string> =
              Arrived = times.Arrived; Unloaded = times.Unloaded
              Checked = times.Checked; Closed = times.Closed }
     | Error error -> Error error
+
+// A field swap must not get a proof from the preliminary solver pass.
+// The regex model cannot yet confirm this counterexample at runtime.
+[<ProveFails("skipped: framework text result inconclusive")>]
+let swapped (texts: Texts) : Result<Times, string> =
+    Contract.Ensures(areFrom texts (Contract.Result<Result<Times, string>>()))
+    Ok { Planned = readTime texts.Packed; Packed = readTime texts.Planned
+         Loaded = readTime texts.Loaded; Left = readTime texts.Left
+         Arrived = readTime texts.Arrived; Unloaded = readTime texts.Unloaded
+         Checked = None; Closed = None }

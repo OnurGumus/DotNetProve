@@ -14129,7 +14129,8 @@ sealed partial class Proof
             // tactic still finds every counterexample.
             if (_machine == null && stringBatch && !_s.MixedTheory && !_s.Nested && remaining.Count > 0)
             {
-                var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check, seconds, inputs, out var error);
+                var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check,
+                    SolverTimeout.FirstPass(seconds, 30, true), inputs, out var error);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
