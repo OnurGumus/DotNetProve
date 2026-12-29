@@ -32,5 +32,38 @@ static class Proof
         digits[slot] = replacement;
         return copy.Length == digits.Length && copy[index] == before;
     }
+
+    // Mark each returned subset once. Independently classify all nine-bit masks.
+    [Prove, NoThrow, NoOverflow]
+    static bool EverySubset()
+    {
+        int k = Prove.EachInt(2, 9);
+        int n = Prove.EachInt(1, 60);
+        var rows = new Solution().CombinationSum3(k, n);
+        var seen = new bool[512];
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var row = rows[i];
+            if (row.Count != k) return false;
+            int mask = 0, previous = 0;
+            for (int j = 0; j < k; j++)
+            {
+                int digit = row[j];
+                if (digit <= previous || digit > 9) return false;
+                mask |= 1 << (digit - 1);
+                previous = digit;
+            }
+            if (seen[mask]) return false;
+            seen[mask] = true;
+        }
+        for (int mask = 0; mask < 512; mask++)
+        {
+            int count = 0, total = 0;
+            for (int d = 1; d <= 9; d++)
+                if ((mask & (1 << (d - 1))) != 0) { count++; total += d; }
+            if (seen[mask] != (count == k && total == n)) return false;
+        }
+        return true;
+    }
 }
 #endif

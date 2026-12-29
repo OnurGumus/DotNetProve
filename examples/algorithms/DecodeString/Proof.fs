@@ -3,6 +3,21 @@ module LeetCode.DecodeString.Proof
 open System.Linq
 open System
 
+/// Every transition of the public balanced scan preserves the decoded prefix and pending count.
+[<Prove; NoThrow; NoOverflow>]
+let EveryEncoding (text: string) (count: int) (parent: string) (times: int) (c: char) =
+    Prove.Assume(text.Length <= 100000 && 0 <= count && count <= 300)
+    Prove.Assume(('0' <= c && c <= '9') || ('a' <= c && c <= 'z') || c = '[' || c = ']')
+    Prove.Assume(c < '0' || c > '9' || 10 * count + (int c - int '0') <= 300)
+    Prove.Assume(c <> ']' || (1 <= times && times <= 300))
+    Prove.Assume(c <> ']' || int64 parent.Length + int64 times * int64 text.Length <= 100000L)
+    let result, pending =
+        Prove.FrameStep<Solution>(text, count, parent, times, c, "DecodeString", 30, '[', ']')
+    if c = '[' then result = "" && pending = 0
+    elif c = ']' then result = parent + String.Concat(Enumerable.Repeat(text, times)) && pending = 0
+    elif c >= 'a' then result = text + Char.ToString(c) && pending = count
+    else result = text && pending = 10 * count + (int c - int '0')
+
 /// Recover both the prefix and the final digit from the new repeat count.
 [<Prove; NoThrow; NoOverflow>]
 let DecimalPlace (prefix: int) (digit: char) =

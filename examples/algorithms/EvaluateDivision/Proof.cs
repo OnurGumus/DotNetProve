@@ -1,6 +1,15 @@
 #if PROOF
 static class Proof
 {
+    /// <summary>Every query agrees with the exact product on a consistent weighted graph.</summary>
+    [Prove, NoThrow, NoOverflow]
+    static bool AllRatios(IList<IList<string>> equations, double[] values, IList<IList<string>> queries)
+    {
+        Prove.Assume(Prove.ConsistentWeights(equations, values, queries, 20, 20, 20));
+        return Enumerable.SequenceEqual(new Solution().CalcEquation(equations, values, queries),
+            Prove.RelativeWeights(equations, values, queries));
+    }
+
     /// <summary>Only known, distinct variables require path search. A missing self-query still fails.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool MissingBeforeIdentity(bool known, bool same)
@@ -19,17 +28,6 @@ static class Proof
         bool up = Solution.RoundUp(comparison, even);
         return (exponent < -1022 ? unit == -1074 : unit + 52 == exponent) &&
             (up == (comparison >= 0 && (!even || comparison != 0)));
-    }
-
-    /// <summary>A newly reached endpoint is scheduled once, retaining every other discovered name.</summary>
-    [Prove, NoThrow, NoOverflow]
-    static bool FirstPath([DefaultComparer] HashSet<string> seen, string next, string other)
-    {
-        Prove.Assume(seen.Count <= 40);
-        bool known = seen.Contains(next), before = seen.Contains(other);
-        bool schedule = seen.Add(next);
-        return schedule != known && seen.Contains(next) && !seen.Add(next) &&
-            seen.Contains(other) == (before || other == next);
     }
 }
 #endif

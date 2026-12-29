@@ -13,21 +13,22 @@ public class Solution
     {
         var words = new List<string>();
         var buffer = new char[digits.Length];
-        void Visit(int index)
-        {
-            if (index == digits.Length)
-            {
-                words.Add(new string(buffer));
-                return;
-            }
-            char digit = digits[index];
-            for (int i = 0; i < Branches(digit); i++)
-            {
-                buffer[index] = Letter(digit, i);
-                Visit(index + 1);
-            }
-        }
-        if (digits.Length != 0) Visit(0);
+        if (digits.Length != 0) Visit(digits, buffer, words, 0);
         return words;
+    }
+
+    private static void Visit(string digits, char[] buffer, List<string> words, int index)
+    {
+        if (index == digits.Length)
+        {
+            words.Add(new string(buffer));
+            return;
+        }
+        char digit = digits[index];
+        for (int i = 0; i < Branches(digit); i++)
+        {
+            buffer[index] = Letter(digit, i);
+            Visit(digits, buffer, words, index + 1);
+        }
     }
 }

@@ -23,28 +23,27 @@ public class Solution
         return new string(result);
     }
 
-    /// <summary>Close the innermost block first so its parent repeats already decoded text.</summary>
+    private static Tuple<string, int> Step(string text, int count, string parent, int times, char c)
+    {
+        if (char.IsAsciiDigit(c)) return new(text, AppendDigit(count, c));
+        if (c == '[') return new("", 0);
+        if (c == ']') return new(Close(parent, text, times), 0);
+        return new(text + char.ToString(c), count);
+    }
+
+    /// <summary>Restore the innermost saved pair when a block ends.</summary>
     public string DecodeString(string s)
     {
-        var frames = new Stack<(string, int)>();
-        var text = "";
-        int count = 0;
-        foreach (char c in s)
+        var frames = new Stack<Tuple<string, int>>();
+        var empty = new Tuple<string, int>("", 0);
+        var state = empty;
+        for (int i = 0; i < s.Length; i++)
         {
-            if (char.IsAsciiDigit(c)) count = AppendDigit(count, c);
-            else if (c == '[')
-            {
-                frames.Push((text, count));
-                text = "";
-                count = 0;
-            }
-            else if (c == ']')
-            {
-                var (parent, times) = frames.Pop();
-                text = Close(parent, text, times);
-            }
-            else text += char.ToString(c);
+            char c = s[i];
+            if (c == '[') frames.Push(state);
+            var saved = c == ']' ? frames.Pop() : empty;
+            state = Step(state.Item1, state.Item2, saved.Item1, saved.Item2, c);
         }
-        return text;
+        return state.Item1;
     }
 }

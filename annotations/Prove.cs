@@ -206,6 +206,30 @@ enum Adjacency
 static class Prove
 {
 #nullable enable annotations
+    /// <summary>Ordinary pairs with consistent positive binary64 weights and bounded edge and query counts.</summary>
+    public static bool ConsistentWeights(System.Collections.Generic.IList<System.Collections.Generic.IList<string>> edges, double[] weights,
+        System.Collections.Generic.IList<System.Collections.Generic.IList<string>> queries, int maxEdges, int maxQueries, int maxWeight) =>
+        throw new NotSupportedException("Proof marker for ConsistentWeights");
+
+    /// <summary>Round the exact product along a path once. Missing or disconnected endpoints give -1.</summary>
+    public static double[] RelativeWeights(System.Collections.Generic.IList<System.Collections.Generic.IList<string>> edges, double[] weights, System.Collections.Generic.IList<System.Collections.Generic.IList<string>> queries) =>
+        throw new NotSupportedException("Proof marker for RelativeWeights");
+
+#if !ZERO || ZERO_DOTNET_BCL
+    // The native Zero core library has no System.Tuple.
+    /// <summary>Check a balanced stack fold and evaluate its compiled transition at an arbitrary step.</summary>
+    public static Tuple<string, int> FrameStep<T>(string text, int count, string parent, int times, char token,
+        string method, int maximumLength, char open, char close) =>
+        throw new NotSupportedException("Proof marker for FrameStep");
+#endif
+
+    /// <summary>Range over the inclusive integer interval in a finite Boolean proof.</summary>
+    public static int EachInt(int minimum, int maximum) => throw new NotSupportedException("Proof marker for EachInt");
+
+    /// <summary>Range over all strings on an alphabet between two inclusive lengths.</summary>
+    public static string EachString(string alphabet, int minimum, int maximum) =>
+        throw new NotSupportedException("Proof marker for EachString");
+
     /// <summary>Finite tree through a non-null T[] or List&lt;T&gt; field. Slots may be null.
     /// Non-null nodes have unique paths. Nonempty collections belong to one node each.</summary>
     public static bool IsTree<T>(T? root, string children) where T : class =>

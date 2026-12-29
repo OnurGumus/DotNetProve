@@ -11,20 +11,21 @@ public class Solution
     {
         var result = new List<IList<int>>();
         var digits = new int[k];
-        void Choose(int first, int left, int sum)
-        {
-            if (left == 0)
-            {
-                if (sum == 0) result.Add(Snapshot(digits));
-                return;
-            }
-            for (int d = first; CanStart(d, left, sum); d++)
-            {
-                digits[k - left] = d;
-                Choose(d + 1, left - 1, sum - d);
-            }
-        }
-        Choose(1, k, n);
+        Choose(digits, result, 1, k, n);
         return result;
+    }
+
+    private static void Choose(int[] digits, List<IList<int>> result, int first, int left, int sum)
+    {
+        if (left == 0)
+        {
+            if (sum == 0) result.Add(Snapshot(digits));
+            return;
+        }
+        for (int d = first; CanStart(d, left, sum); d++)
+        {
+            digits[digits.Length - left] = d;
+            Choose(digits, result, d + 1, left - 1, sum - d);
+        }
     }
 }

@@ -1,19 +1,20 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with DotNetProve. Use for counterexamples, Code
-  Contracts, Requires, Ensures, object and interface invariants, NoThrow, Throws,
-  MustThrow, NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
-  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership, scoped
-  spans, ScopedRef, NoEscape, Zero scopes and exceptions, arena lifetimes, use after
+  Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
+  Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
+  NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
+  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership,
+  scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
   move, stale views, business rules, decision tables, workflow histories,
-  concurrency, async loops, queue counts, Queue, Stack, PriorityQueue, awaits, races, deadlocks, collections,
-  algorithm proofs, loop inference, sliding windows, linked lists, trees, tries,
-  graphs, grids, sorting, interval packing, C# unions, F# records, unions, active patterns, Choice, callback purity,
-  higher-order functions, composition, partial application, list pipelines, folds,
-  closures, computation expressions, FsToolkit.ErrorHandling taskResult and
-  asyncResult, contract discovery and inference, equivalence, reachability, opaque
-  calls, mutation testing, MCP and failed, missing or skipped proofs.
+  concurrency, async loops, Queue, Stack, PriorityQueue, awaits, races, deadlocks,
+  algorithm proofs, finite model checking, loop inference, sliding windows,
+  linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
+  F# records, unions, active patterns, Choice, higher-order functions, composition,
+  partial application, list pipelines, folds, closures, computation expressions,
+  FsToolkit.ErrorHandling taskResult and asyncResult, contract inference,
+  equivalence, reachability, opaque calls, mutation testing, MCP and failed,
+  missing or skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -131,7 +132,7 @@ Read the reference for the task before selecting a specialized check.
 | Verify a policy, decision table or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup, exception promotion failure or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
-| Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, tree traversals, tries, graphs, grids, sorting or interval scans | [Algorithm proofs and data structures](references/algorithms.md) |
+| Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, tree traversals, tries, balanced stack folds, weighted graphs, grids, sorting or interval scans | [Algorithm proofs and data structures](references/algorithms.md) |
 | Model record copies, aliases, F# Choice, active patterns, list pipelines, folds, callback purity, queues, stacks, priority queues, dictionaries or sets, or use text, dates and IDs | [Collections and F# patterns](references/collections.md) |
 | Investigate shared state, async races or deadlocks | [ConcurrentProve and ConcurrentAsync](references/concurrency.md) |
 

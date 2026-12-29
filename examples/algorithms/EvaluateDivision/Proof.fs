@@ -3,6 +3,13 @@ module LeetCode.EvaluateDivision.Proof
 open System
 open System.Collections.Generic
 
+/// Every query agrees with the exact product on a consistent weighted graph.
+[<Prove; NoThrow; NoOverflow>]
+let AllRatios (equations: IList<IList<string>>) (values: double[]) (queries: IList<IList<string>>) =
+    Prove.Assume(Prove.ConsistentWeights(equations, values, queries, 20, 20, 20))
+    System.Linq.Enumerable.SequenceEqual(Solution().CalcEquation(equations, values, queries),
+                                         Prove.RelativeWeights(equations, values, queries))
+
 /// Only known, distinct variables require path search. A missing self-query still fails.
 [<Prove; NoThrow; NoOverflow>]
 let MissingBeforeIdentity (known: bool) (same: bool) =
@@ -18,12 +25,3 @@ let BinaryRounding (exponent: int) (comparison: int) (even: bool) =
     let up = Solution.RoundUp(comparison, even)
     (if exponent < -1022 then unit = -1074 else unit + 52 = exponent) &&
         (up = (comparison >= 0 && (not even || comparison <> 0)))
-
-/// A newly reached endpoint is scheduled once, retaining every other discovered name.
-[<Prove; NoThrow; NoOverflow>]
-let FirstPath ([<DefaultComparer>] seen: HashSet<string>) (next: string) (other: string) =
-    Prove.Assume(seen.Count <= 40)
-    let known, before = seen.Contains(next), seen.Contains(other)
-    let schedule = seen.Add(next)
-    schedule <> known && seen.Contains(next) && not (seen.Add(next)) &&
-        seen.Contains(other) = (before || other = next)

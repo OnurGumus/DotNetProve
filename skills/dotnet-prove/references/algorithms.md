@@ -1,5 +1,27 @@
 # Loops and data structures
 
+## Finite domains, balanced scans and weighted paths
+
+- For a [small complete domain](https://onurgumus.github.io/DotNetProve/topics/recursion.html#check-a-small-finite-domain),
+  start an optimized parameterless Boolean spec with `Prove.EachInt(lo, hi)`
+  or `Prove.EachString(alphabet, minLength, maxLength)`. Use literal inclusive
+  bounds, one local per input, and an independent result comparison. Check
+  the whole Cartesian product fits the 100,000 case limit. Never shrink a
+  requested domain to fit. Only 32-bit and 64-bit targets are supported.
+  A skipped or interrupted enumeration stays open.
+- For a [balanced stack fold](https://onurgumus.github.io/DotNetProve/leetcode/proof-steps.html#decode-string),
+  `Prove.FrameStep<T>` checks the named scan's empty seed, push and pop
+  paths, loop and final projection. Compare both fields of the extracted
+  transition on arbitrary active and saved states. Explain why valid
+  prefixes meet the bounds, including the combined size at a close.
+- For [weighted paths](https://onurgumus.github.io/DotNetProve/leetcode/proof-steps.html#evaluate-division),
+  `Prove.ConsistentWeights` requires stable pairs, aligned positive weights
+  and exact path consistency. Compare the public array with
+  `Prove.RelativeWeights` using `Enumerable.SequenceEqual`. The rule checks
+  repeated edge relaxation, exact products and one nearest-even conversion.
+  It accepts up to 64 edges. Inconsistent cycles or a different rounding
+  policy require a different spec.
+
 ## Constant-step counters
 
 For optimized C# and F# loops, try a separate result spec first. Start

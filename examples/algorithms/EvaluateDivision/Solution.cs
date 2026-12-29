@@ -8,10 +8,10 @@ public class Solution
 
     // Store each positive binary64 value as an exact fraction. Even an
     // unrepresentable intermediate reciprocal can later cancel out.
-    private static (BigInteger, BigInteger) Fraction(double value)
+    private static Tuple<BigInteger, BigInteger> Fraction(double value)
     {
         int shift = 52 - Math.ILogB(value);
-        return (new BigInteger(Math.ScaleB(value, shift)), BigInteger.One << shift);
+        return new(new BigInteger(Math.ScaleB(value, shift)), BigInteger.One << shift);
     }
 
     internal static int UnitExponent(int exponent) => Math.Max(-1074, exponent - 52);
@@ -28,45 +28,51 @@ public class Solution
         numerator <<= Math.Max(0, -unit);
         denominator <<= Math.Max(0, unit);
         var significand = BigInteger.DivRem(numerator, denominator, out var remainder);
-        if (RoundUp((2 * remainder).CompareTo(denominator), significand.IsEven)) significand++;
+        if (RoundUp(Math.Sign((remainder + remainder).CompareTo(denominator)), significand.IsEven)) significand += BigInteger.One;
         return Math.ScaleB((double)significand, unit);
     }
 
-    /// <summary>Multiply along a path. Consistency lets the search stop at the first path found.</summary>
+    // Each label is the exact ratio from the source. A first discovery
+    // always extends a simple path, so at most one factor per edge is needed.
+    private static void Extend(Dictionary<string, Tuple<BigInteger, BigInteger>> labels,
+        string source, string from, string to, BigInteger num, BigInteger den)
+    {
+        if (from == source) labels[from] = new(BigInteger.One, BigInteger.One);
+        if (labels.ContainsKey(from) && !labels.ContainsKey(to))
+        {
+            var prefix = labels[from];
+            labels[to] = new(prefix.Item1 * num, prefix.Item2 * den);
+        }
+    }
+
+    private static double Query(IList<IList<string>> equations, double[] values, string source, string target)
+    {
+        var labels = new Dictionary<string, Tuple<BigInteger, BigInteger>>();
+        for (int pass = 0; pass < values.Length; pass++)
+        {
+            for (int i = 0; i < values.Length; i++)
+            {
+                var edge = equations[i];
+                var weight = Fraction(values[i]);
+                Extend(labels, source, edge[0], edge[1], weight.Item1, weight.Item2);
+                Extend(labels, source, edge[1], edge[0], weight.Item2, weight.Item1);
+            }
+        }
+        int answer = Initial(labels.ContainsKey(target), source == target);
+        if (answer != 0) return answer;
+        var ratio = labels[target];
+        return Rounded(ratio.Item1, ratio.Item2);
+    }
+
+    /// <summary>After k passes every path of at most k edges has reached its endpoint.</summary>
     public double[] CalcEquation(IList<IList<string>> equations, double[] values, IList<IList<string>> queries)
     {
-        var graph = new Dictionary<string, List<(string, BigInteger, BigInteger)>>();
-        void Add(string a, string b, BigInteger num, BigInteger den)
+        var answers = new double[queries.Count];
+        for (int i = 0; i < queries.Count; i++)
         {
-            if (!graph.TryGetValue(a, out var edges)) graph[a] = edges = new();
-            edges.Add((b, num, den));
+            var q = queries[i];
+            answers[i] = Query(equations, values, q[0], q[1]);
         }
-        for (int i = 0; i < values.Length; i++)
-        {
-            var e = equations[i];
-            var (num, den) = Fraction(values[i]);
-            Add(e[0], e[1], num, den);
-            Add(e[1], e[0], den, num);
-        }
-        double Query(IList<string> q)
-        {
-            int answer = Initial(graph.ContainsKey(q[0]) && graph.ContainsKey(q[1]), q[0] == q[1]);
-            if (answer != 0) return answer;
-            var seen = new HashSet<string> { q[0] };
-            var queue = new Queue<(string, BigInteger, BigInteger)>();
-            queue.Enqueue((q[0], 1, 1));
-            while (queue.TryDequeue(out var item))
-            {
-                var (name, a, b) = item;
-                foreach (var (next, num, den) in graph[name])
-                {
-                    if (!seen.Add(next)) continue;
-                    if (next == q[1]) return Rounded(a * num, b * den);
-                    queue.Enqueue((next, a * num, b * den));
-                }
-            }
-            return -1;
-        }
-        return queries.Select(Query).ToArray();
+        return answers;
     }
 }

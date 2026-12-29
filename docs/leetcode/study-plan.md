@@ -1,21 +1,18 @@
 # LeetCode 75 study plan
 
-**71 proved · 2 composed · 2 exhaustive · 75 paired solutions**
+**75 proved · 75 paired solutions**
 
 Follow the [official study plan](https://leetcode.com/studyplan/leetcode-75/) in order.
 Open a problem number for its constraints or a verdict for the C# and F# proofs.
 The **Input scope** column compares the public claim with the problem.
 “As stated” uses the problem’s bounds. Other entries flag a broader input
-range, a condition worth checking or the evidence available when only
-steps have been proved. Each walkthrough gives the full bounds,
+range or a condition worth checking. Each walkthrough gives the full bounds,
 model, limitations and mutation evidence.
 [How to check the assumptions](index.md#check-the-assumptions) · [How to read a verdict](index.md#read-the-results)
 
-The verdicts count problems. For **Composed**, the prover checks the named
-steps in both languages. The walkthrough supplies the remaining
-argument by hand, such as how a stack handles nested repetitions. For **Exhaustive**, the runtime oracle
-also checks every input in the finite domain. Neither label represents
-an automated end-to-end proof of the public method.
+Each verdict counts one problem. The two backtracking examples check
+every input by interpreting the compiled code. The graph and stack
+walkthroughs explain the induction rules and their assumptions.
 
 Each solution builds without proof annotations. A time limit, missing inference or an inconclusive solver
 result leaves the corresponding claim open even if the runtime tests pass.
@@ -74,7 +71,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | --- | --- | --- | --- |
 | [2390](https://leetcode.com/problems/removing-stars-from-a-string/) | Remove the nearest surviving character before each star | [Proved](proof-steps.md#removing-stars-from-a-string) | Every pop must be legal |
 | [735](https://leetcode.com/problems/asteroid-collision/) | Resolve collisions until no pair can collide | [Proved](proof-steps.md#asteroid-collision) | Includes 0 or 1 asteroid |
-| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Composed](proof-steps.md#decode-string) | Two input patterns plus frame checks |
+| [394](https://leetcode.com/problems/decode-string/) | Expand nested repetitions in order | [Proved](proof-steps.md#decode-string) | Valid encodings, output ≤ 100,000 |
 
 ## Queue
 
@@ -124,7 +121,7 @@ result leaves the corresponding claim open even if the runtime tests pass.
 | [841](https://leetcode.com/problems/keys-and-rooms/) | Check whether the available keys unlock every room | [Proved](proof-steps.md#keys-and-rooms) | Allows repeated keys |
 | [547](https://leetcode.com/problems/number-of-provinces/) | Count groups of connected cities | [Proved](proof-steps.md#number-of-provinces) | Allows zero diagonal entries |
 | [1466](https://leetcode.com/problems/reorder-routes-to-make-all-paths-lead-to-the-city-zero/) | Minimize edge reversals needed to reach the capital | [Proved](proof-steps.md#reorder-routes-to-make-all-paths-lead-to-the-city-zero) | Underlying graph must be a tree |
-| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Composed](proof-steps.md#evaluate-division) | Decision and rounding steps |
+| [399](https://leetcode.com/problems/evaluate-division/) | Infer ratios along paths and detect missing answers | [Proved](proof-steps.md#evaluate-division) | Consistent stored binary64 ratios |
 
 ## Graphs - BFS
 
@@ -155,8 +152,8 @@ result leaves the corresponding claim open even if the runtime tests pass.
 
 | Problem | Goal | Proof | Input scope |
 | --- | --- | --- | --- |
-| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Exhaustive](proof-steps.md#letter-combinations-of-a-phone-number) | Oracle also covers empty input |
-| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Exhaustive](proof-steps.md#combination-sum-iii) | Oracle covers all 480 inputs |
+| [17](https://leetcode.com/problems/letter-combinations-of-a-phone-number/) | Enumerate all keypad spellings | [Proved](proof-steps.md#letter-combinations-of-a-phone-number) | Also covers empty input |
+| [216](https://leetcode.com/problems/combination-sum-iii/) | Enumerate distinct digit sets of the required size and sum | [Proved](proof-steps.md#combination-sum-iii) | All 480 inputs |
 
 ## One-dimensional dynamic programming
 
