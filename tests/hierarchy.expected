@@ -52,8 +52,8 @@ ok   IsZero (nint 32): fails, as it must: breaks the Ensures of IZero::IsZero (I
 ok   IsZero (nint 64): fails, as it must: breaks the Ensures of IZero::IsZero (IL_0010) at AlwaysTrue::IsZero when i = 1 (0x1), this = { }
 ok   .ctor (nint 32): proved
 ok   .ctor (nint 64): proved
-ok   .ctor (nint 32): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
-ok   .ctor (nint 64): fails, as it must: breaks the Requires of PositiveStart::.ctor at PositiveStart::.ctor IL_000a when this = { amount = 0 }
+ok   .ctor (nint 32): fails, as it must: breaks the Requires of PositiveStart::.ctor at InvalidStart::.ctor IL_0002 when this = { amount = 0 }
+ok   .ctor (nint 64): fails, as it must: breaks the Requires of PositiveStart::.ctor at InvalidStart::.ctor IL_0002 when this = { amount = 0 }
 ok   Apply (nint 32): proved
 ok   Apply (nint 64): proved
 ok   .ctor (nint 32): proved
