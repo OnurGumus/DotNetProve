@@ -22,6 +22,13 @@ Does dividing `1.0` by zero always give **positive** infinity? Ask DotNetProve t
 static bool SignedZero(double d) => d != 0 || 1 / d > 0;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove>]
+let signedZero (d: float) = d <> 0.0 || 1.0 / d > 0.0
+```
+
 Read the rule as "if `d` is zero, then `1 / d` is greater than zero."
 
 Run the [original check](../../tests/replay/Specs.cs) from the repository root with
@@ -48,6 +55,13 @@ make this one-line change:
 ```diff
 - static bool SignedZero(double d) => d != 0 || 1 / d > 0;
 + static bool SignedZero(double d) => d != 0 || double.IsInfinity(1 / d);
+```
+
+<div class="fs-alt"></div>
+
+```diff
+- let signedZero (d: float) = d <> 0.0 || 1.0 / d > 0.0
++ let signedZero (d: float) = d <> 0.0 || System.Double.IsInfinity(1.0 / d)
 ```
 
 Run both commands again:
@@ -107,6 +121,11 @@ Replay skips:
 
 ## F# list counterexamples
 
+The replay reports in this section come from F# lists. The C# tabs show the
+same checks using arrays and LINQ with the `Person` model from
+[list pipelines](list-pipelines.md#filtering-records-by-a-total). Replay
+support depends on the input types.
+
 Follow [the income cutoff guide](../how-to/check-income.md) to produce a
 failing list, replay it, and check the corrected implementation.
 
@@ -116,6 +135,18 @@ records, nested lists and both cases of a
 [decimal income union](list-pipelines.md#filtering-records-by-a-total). For
 example, this spec from [IncomeLists.fs](../../tests/fsharp/IncomeLists.fs)
 raises the cutoff to 10,001 where the policy says 10,000:
+
+```csharp
+[ProveFails("returns false")]
+static bool IncludesTooMuch(Person[] people)
+{
+    Prove.Assume(people.All(Valid));
+    var selected = people.Where(p => Total(p) <= 10_001m);
+    return selected.SequenceEqual(people.Where(p => Total(p) <= 10_000m));
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<ProveFails("returns false")>]
@@ -174,6 +205,20 @@ Strings need care. Two names displayed as `"Ada"` can be the same string object
 or two different objects, and a spec can tell them apart. This one, from the
 [same example file](../../tests/broken-fsharp/ListExample.fs), claims that two
 people never share one name object:
+
+```csharp
+[Prove]
+static bool SharedNames(Person[] people)
+{
+    Prove.Assume(people.Length == 2);
+    var a = people[0];
+    var b = people[1];
+    Prove.Assume(a.Name == "Ada" && a.Incomes.Length == 0 && b.Incomes.Length == 0);
+    return !ReferenceEquals(a.Name, b.Name);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/broken-fsharp/ListExample.fs"
 [<Prove>]

@@ -125,6 +125,12 @@ Discovery reads nullability information from the assembly. Take
 Contract.Requires(items != null && index >= 0 && index < items.Length);
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Contract in the array access function"
+Contract.Requires(not (isNull items) && index >= 0 && index < items.Length)
+```
+
 By default, discovery skips suggestions that consist of a null check alone. To
 include them, run `dotnet prove Specs.dll --suggest --suggest-null-checks` or
 enable `dotnetProve.suggestNullChecks` in VS Code. Null guards that another
@@ -147,11 +153,24 @@ last one:
 public static int Window(string text, int start, int count) => text.Substring(start, count).Length;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let window (text: string) (start: int) (count: int) = text.Substring(start, count).Length
+```
+
 Discovery finds these two lines:
 
 ```csharp
 Contract.Requires(start >= 0 && count >= 0 && count <= text.Length - start);
 Contract.Ensures(Contract.Result<int>() == count);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Contracts inside window"
+Contract.Requires(start >= 0 && count >= 0 && count <= text.Length - start)
+Contract.Ensures(Contract.Result<int>() = count)
 ```
 
 The condition subtracts `start` from the length instead of adding `start` and
@@ -183,6 +202,19 @@ static Status Apply(Status state, Command command) => (state, command) switch
     (Status.Invalid, _) => Status.Shipped,
     _ => state
 };
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the order enums including Status.Invalid"
+let apply state command =
+    match state, command with
+    | Status.Pending, Command.Pay -> Status.Paid
+    | Status.Pending, Command.Cancel -> Status.Cancelled
+    | Status.Paid, Command.Ship -> Status.Shipped
+    | Status.Paid, Command.Refund -> Status.Refunded
+    | Status.Invalid, _ -> Status.Shipped
+    | _ -> state
 ```
 
 The same file has a faulty version, `Broken`. In it, `Retry` moves a cancelled
@@ -361,6 +393,29 @@ One of the generated specs, `applyShippedRequiresPay`, checks that payment
 precedes shipment. Here it appears alongside the original transition so you can
 compile the example on its own.
 
+```csharp
+static class Orders
+{
+    enum Status { Pending, Paid, Shipped, Cancelled, Refunded }
+    enum Command { Pay, Ship, Cancel, Refund, Retry }
+
+    static Status Apply(Status state, Command command) => (state, command) switch
+    {
+        (Status.Pending, Command.Pay) => Status.Paid,
+        (Status.Pending, Command.Cancel) => Status.Cancelled,
+        (Status.Paid, Command.Ship) => Status.Shipped,
+        (Status.Paid, Command.Refund) => Status.Refunded,
+        _ => state
+    };
+
+    [StateMachine(nameof(Apply), nameof(Status.Pending), nameof(Command.Pay))]
+    static bool ApplyShippedRequiresPay(Status value, bool seen) =>
+        value != Status.Shipped || seen;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 module Orders
 
@@ -412,11 +467,24 @@ which inputs are required for it to return true. The C#
 public static bool CanApprove(bool reviewer, bool ownRequest) => reviewer && !ownRequest;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let canApprove reviewer ownRequest = reviewer && not ownRequest
+```
+
 Discovery checks that approval is possible and finds both postconditions:
 
 ```csharp
 Contract.Ensures(!Contract.Result<bool>() || reviewer);
 Contract.Ensures(!Contract.Result<bool>() || !ownRequest);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Contracts inside canApprove"
+Contract.Ensures(not (Contract.Result<bool>()) || reviewer)
+Contract.Ensures(not (Contract.Result<bool>()) || not ownRequest)
 ```
 
 The first one reads "either the answer is no, or this person is a reviewer." So
@@ -475,6 +543,13 @@ Contract.Requires(i >= 0 && i < values.Length);
 Contract.Requires(j >= 0 && j < values.Length);
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the function that reads both indices"
+Contract.Requires(i >= 0 && i < values.Length)
+Contract.Requires(j >= 0 && j < values.Length)
+```
+
 The fixture itself omits nullable annotations, so its suggestions also include
 `Contract.Requires(values != null);`.
 
@@ -526,15 +601,19 @@ FAIL Divide (nint 64): divides by zero at Examples::Divide IL_0003 when n = 0 (0
 ```
 
 The prover reports division by zero at `n = 0`, because the method as written can
-fail. It then suggests two lines for the start of the method body:
+fail. For the F# function `let divide (n: int) = 100 / n`, use `--only divide`.
+Here is the function with the suggested contracts applied.
 
 ```csharp
-Contract.Requires(n != 0);
-Contract.Ensures(Contract.Result<int>() == 100 / n);
+static int Divide(int n)
+{
+    Contract.Requires(n != 0);
+    Contract.Ensures(Contract.Result<int>() == 100 / n);
+    return 100 / n;
+}
 ```
 
-For the F# function `let divide (n: int) = 100 / n`, use `--only divide`.
-Here is the function with the suggestions applied.
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts

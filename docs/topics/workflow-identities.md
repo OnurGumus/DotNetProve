@@ -28,13 +28,50 @@ An expense can be submitted by any user. Even after a rejection and reopening, t
 original requester must not approve it.
 
 Testing this with two or three made-up users leaves all the others unchecked.
-Instead, store each user as a `uint64`, or as an F# type abbreviation for it such
-as `UserId`. Use it for record fields and for the data that commands carry.
+Use `ulong` in C# or `uint64` in F# for both the record fields and the IDs
+that commands carry. The F# example calls this type `UserId`.
 
 Each command can then carry any of the 2⁶⁴ possible values, including zero and
 `UInt64.MaxValue`. Each step can reuse an earlier ID or introduce a new one. The
 prover treats an ID as a **symbolic** value: one that stands for every possible
 number at once.
+
+```csharp
+static class Expenses
+{
+    enum Status { Draft, Pending, Rejected, Approved }
+    sealed record Expense(Status Status, ulong Requester, ulong Approver);
+    abstract record Command;
+    sealed record Submit(ulong Who) : Command;
+    sealed record Reject(ulong Who) : Command;
+    sealed record Reopen(ulong Who) : Command;
+    sealed record Approve(ulong Who) : Command;
+
+    static Expense initial() => new(Status.Draft, 0, 0);
+
+    static Expense apply(Expense state, Command command) =>
+        (state.Status, command) switch
+        {
+            (Status.Draft, Submit s) => new(Status.Pending, s.Who, 0),
+            (Status.Pending, Reject r) when r.Who != state.Requester =>
+                new(Status.Rejected, state.Requester, 0),
+            (Status.Rejected, Reopen) => new(Status.Pending, state.Requester, 0),
+            (Status.Pending, Approve a) when a.Who != state.Requester =>
+                new(Status.Approved, state.Requester, a.Who),
+            _ => state
+        };
+
+    [StateMachine(nameof(apply), nameof(initial))]
+    static bool separation(Expense state) =>
+        state.Status != Status.Approved || state.Requester != state.Approver;
+
+    [StateMachine(nameof(apply), nameof(initial))]
+    static bool preservesRequester(Expense before, Command cmd, Expense after) =>
+        before.Status == Status.Draft || before.Requester == after.Requester;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type UserId = uint64
@@ -79,16 +116,25 @@ is covered too.
 ### Run the expense example
 
 The [expense example](../../tests/histories-identities/Orders.fs) also includes a
-faulty transition named `broken`. After an expense is reopened, it checks the
-approver against the person who reopened the expense:
+faulty transition named `broken`. Its `Tracked` record adds two fields,
+`Reopened` and `Reviewer`. Look at the approval branch. Once someone reopens
+the expense, it checks the approver against that person instead of the requester.
+
+```csharp
+(Status.Pending, Approve a)
+    when a.Who != (state.Reopened ? state.Reviewer : state.Requester) =>
+    new(Status.Approved, state.Requester, a.Who, state.Reviewer, state.Reopened),
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
 | Pending, Approve who when who <> (if state.Reopened then state.Reviewer else state.Requester) ->
     { state with Status = Approved; Approver = who }
 ```
 
-Run `separation` and `preservesRequester` on `apply`. Then run `selfApproval` to
-see where `broken` allows self-approval.
+Run the F# project from the repository root to compare the two transitions.
+The first two checks use `apply`. The last checks `broken` for self-approval.
 
 ```sh
 dotnet build tests/histories-identities -c Release
@@ -110,7 +156,8 @@ so A can approve.
 ### Comparing identities
 
 `UserA`, `UserB` and `UserC` are labels. A label has the same numeric ID throughout
-one report. The report includes the actual IDs, so you can run the commands again.
+one F# report. The C# example prints numeric IDs directly. The F# report also
+includes the actual IDs, so you can run the commands again.
 Yours may differ from these:
 
 ```text
@@ -124,7 +171,9 @@ against both implementations.
 
 You can skip this part unless a check on IDs stays unresolved.
 
-The checker can't visit 2⁶⁴ users one by one. It groups records by their other
+The C# record hierarchy above uses
+[induction](workflow-invariants.md#induction-and-the-search-for-a-failure).
+For the F# expense model, the checker groups records by their other
 field values and by which ID fields are equal. For example, one group is "approved,
 with requester and approver different". It keeps a concrete history for each group.
 
@@ -138,6 +187,19 @@ checker can then distinguish additional IDs and repeat the search. Each repeat i
 called a refinement. The example file has such a case, a transition that lets one
 user approve their own expense:
 
+```csharp
+static Expense special(Expense state, Command command) =>
+    (state.Status, command) switch
+    {
+        (Status.Pending, Approve a)
+            when a.Who == 9223372036854775825UL && a.Who == state.Requester =>
+            new(Status.Approved, state.Requester, a.Who),
+        _ => apply(state, command)
+    };
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/histories-identities/Orders.fs"
 let special (state: Expense) command =
     match state.Status, command with
@@ -146,14 +208,14 @@ let special (state: Expense) command =
     | _ -> apply state command
 ```
 
-The rule `rareBypass` checks it and fails with
+The F# rule `rareBypass` checks it and fails with
 `history = [Submit(UserA), Approve(UserA)]`, where `UserA = 9223372036854775825`.
 
 A possible failure in an unreachable record never counts as a counterexample.
 
 #### Limits for identities
 
-- The prover handles up to 256 groups. A group with the
+- The F# grouping algorithm handles up to 256 groups. A group with the
   [watched-command flag](state-machines.md#what-the-flag-remembers) on and the same
   group with it off count as two.
 - If four refinements are insufficient, or Z3 can't finish, the proof stays
@@ -243,6 +305,15 @@ static State Broken(State state, Command command) => (state, command) switch
     (Active { OwnerId: 1, ApproverId: 2, TransactionId: 3 }, Retry) => new Active(2, 1, 3, 3),
     _ => Apply(state, command)
 };
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Extends the account workflow above"
+let broken state command =
+    match state, command with
+    | Active (1UL, 2UL, 3UL, _), Retry -> Active (2UL, 1UL, 3UL, 3UL)
+    | _ -> apply state command
 ```
 
 On this transition `StillDistinct`, which checks only that the two people differ,
@@ -396,13 +467,25 @@ To detect the extra write, record the decision itself. The
 [FCQRS experiment](../../experiments/fcqrs/README.md), which checks an event-sourced
 document workflow, does this in `after.WroteCompletion`. It decides the value on
 **each** step: true only for a request to persist a completion, and false for every
-other outcome.
+other outcome. The experiment generates the F# rule. The C# version uses a
+`Phase` enum for the same two waiting states.
+
+```csharp
+[StateMachine(nameof(observe), nameof(start))]
+static bool completionOnlyWhileWaiting(Snapshot before, Command cmd, Snapshot after) =>
+    !after.WroteCompletion || before.Phase == Phase.WaitingA || before.Phase == Phase.WaitingB;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from the model printed by experiments/fcqrs/Extract.fsx"
 [<StateMachine(nameof observe, nameof start)>]
 let completionOnlyWhileWaiting (before: Snapshot) (_cmd: Command) (after: Snapshot) =
     not after.WroteCompletion || before.Phase = WaitingA || before.Phase = WaitingB
 ```
+
+In C#, test for both waiting phases explicitly when deciding to write. An enum
+can hold an unnamed value, so excluding only `Published` leaves a gap.
 
 The rule requires the **previous** phase to be waiting whenever the flag is true. On
 the second completion the previous phase is already published, so an extra write
@@ -423,7 +506,8 @@ and the behavior of the actual journal open.
 Suppose a command's constructor replaces every number below 1 with 1. Can your rule
 rely on the stored value being positive? Often it can. The
 [C# construction examples](../../tests/histories-data-csharp/Orders.cs) include this
-sealed record, whose `Value` can't be set after construction:
+sealed record, whose `Value` can't be set after construction. The F# version
+keeps the raw input and applies the same lower bound whenever it reads `Value`.
 
 ```csharp
 sealed record State(int Value);
@@ -440,8 +524,24 @@ static State Apply(State s, Set command) => new(command.Value);
 static bool Positive(State state) => state.Value > 0;
 ```
 
-`Positive` proves for every finite history, including when the caller supplies zero
-or a negative number.
+<div class="fs-alt"></div>
+
+```fsharp
+type State = { Value: int }
+type Set =
+    { Input: int }
+    member cmd.Value = if cmd.Input < 1 then 1 else cmd.Input
+
+let initial () = { Value = 1 }
+let apply (_: State) (command: Set) = { Value = command.Value }
+
+[<StateMachine(nameof apply, nameof initial)>]
+let positive (state: State) = state.Value > 0
+```
+
+Both versions check positivity for every finite history, including commands
+with zero or negative inputs. Only the C# version relies on a constructor
+guarantee.
 
 ### When the guarantee holds
 
@@ -461,7 +561,8 @@ private ones. The prover also checks two things:
 - **An `init` setter**, which can replace a value after construction.
 
 The rule `InitBypass` shows the second case. Its command clamps the value in the
-constructor and also has an `init` setter:
+constructor and also has an `init` setter. In F#, copying a public record
+can bypass the same check in a factory function.
 
 ```csharp
 sealed record Editable
@@ -471,7 +572,16 @@ sealed record Editable
 }
 ```
 
-It fails with `history = [Editable(0)]`. Read the arguments in a history as stored
+<div class="fs-alt"></div>
+
+```fsharp
+type Editable = { Value: int }
+
+let create x = { Value = if x < 1 then 1 else x }
+let bypass = { (create 1) with Value = 0 }
+```
+
+The C# rule fails with `history = [Editable(0)]`. Read the arguments in a history as stored
 field values. `new Editable(0)` would store 1, so to replay this history, write
 `new Editable(1) { Value = 0 }`.
 
@@ -503,6 +613,16 @@ For an F# option, `Result` or `Choice`, only the active case supplies a payload.
 The [Choice construction example](../../tests/histories-data-fsharp/Choices.fs) wraps
 a struct inside a payment record. Its constructor stores 1 even when called with 9,
 and the default struct stores 0:
+
+```csharp
+readonly struct Code
+{
+    public readonly int Value;
+    public Code(int _) => Value = 1;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-data-fsharp/Choices.fs"
 [<Struct>]

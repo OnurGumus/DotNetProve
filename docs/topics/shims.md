@@ -13,6 +13,10 @@ The result is only as good as the model, so every full proof is reported as
 `conditional`. This page shows [one worked example](#check-a-permission-before-a-save),
 then the [rules for writing a model](#writing-a-model).
 
+The commands run the C# projects in the repository. The F# tabs show the
+corresponding application, model and proof code. Open
+`Microsoft.EntityFrameworkCore` in the application and proof files.
+
 ## Check a permission before a save
 
 Can an unauthorized caller cause a database save? The
@@ -35,6 +39,18 @@ database library for .NET, and `SaveChanges` is the call that writes.
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Microsoft.EntityFrameworkCore.DbContext in the application project"
+module Orders =
+    let trySave (db: DbContext) authorized =
+        authorized && db.SaveChanges() > 0
+
+    let trySaveTooEarly (db: DbContext) authorized =
+        let saved = db.SaveChanges()
+        authorized && saved > 0
+```
+
 Without a shim, the prover skips these checks, because it can't follow the real
 `DbContext`. The [model](../../experiments/shims/Model/DbContext.cs) replaces it
 with a class that has the same name and the one method needed:
@@ -48,6 +64,16 @@ public class DbContext
 
     public virtual int SaveChanges() => throw new System.NotSupportedException();
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Separate shim assembly with the namespace of the real package"
+namespace Microsoft.EntityFrameworkCore
+
+type DbContext() =
+    abstract member SaveChanges: unit -> int
+    default _.SaveChanges() = raise (System.NotSupportedException())
 ```
 
 The [specs](../../experiments/shims/Specs/Checks.cs) override that method with
@@ -67,6 +93,20 @@ sealed class SaveProbe : DbContext
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Microsoft.EntityFrameworkCore.DbContext in the proof project"
+[<Sealed>]
+type SaveProbe() =
+    inherit DbContext()
+    member val NextResult = 0 with get, set
+    member val SaveCalls = 0 with get, set
+
+    override this.SaveChanges() =
+        this.SaveCalls <- this.SaveCalls + 1
+        this.NextResult
+```
+
 `SavePolicy` then says that an authorized caller triggers exactly one save and
 an unauthorized caller triggers none:
 
@@ -79,6 +119,17 @@ an unauthorized caller triggers none:
         return saved == (authorized && entries > 0)
             && db.SaveCalls == (authorized ? 1 : 0);
     }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses SaveProbe and Orders above"
+[<Prove>]
+let savePolicy authorized entries =
+    let db = SaveProbe(NextResult = entries)
+    let saved = Orders.trySave db authorized
+    saved = (authorized && entries > 0) &&
+        db.SaveCalls = (if authorized then 1 else 0)
 ```
 
 ### Run it

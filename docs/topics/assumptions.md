@@ -31,6 +31,24 @@ static class Scores
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let trusted (score: int) =
+    Contract.Assume(score >= 0)
+    score
+
+[<Prove>]
+let hidden score = trusted score >= 0
+
+[<Prove>]
+let stated (score: int) =
+    Prove.Assume(score >= 0)
+    trusted score >= 0
+```
+
 `Hidden` reads as a claim about every score. It is false for `-1`, since
 `Trusted(-1)` returns `-1`. DotNetProve never looks at `-1`, because the
 `Assume` inside `Trusted` rules it out. The report says so:

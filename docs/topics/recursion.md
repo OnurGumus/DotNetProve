@@ -69,6 +69,19 @@ public static int Forever(int n)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<ProveFails("doesn't go down|breaks the Requires")>]
+let rec forever (n: int) : int =
+    Prove.Decreases(int64 n)
+    Contract.Requires(n >= 0)
+    Contract.Ensures(Contract.Result<int>() = 42)
+    forever n
+```
+
 If the prover trusted the inner call, it would conclude that `Forever(n)`
 returns 42 because `Forever(n)` returns 42. A method that calls itself forever
 could "prove" any postcondition this way.
@@ -183,6 +196,24 @@ static void SameParity(string a, string b)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Deterministic; NoThrow>]
+let rec odd (text: string) =
+    Contract.Requires(text.Length <= 10000)
+    text.Length <> 0 && not (odd (text.Substring(1)))
+
+[<Prove; NoThrow>]
+let rec sameParity (a: string) (b: string) =
+    Prove.Decreases(int64 a.Length)
+    Contract.Requires(a.Length = b.Length && a.Length <= 10000)
+    Contract.Ensures(odd a = odd b)
+    if a.Length > 0 then sameParity (a.Substring(1)) (b.Substring(1))
+```
+
 For `"cat"` and `"dog"`, the recursive call proves that `Odd("at")`
 equals `Odd("og")`. The verifier reads one step of each original call.
 Both flip their suffix's result, so they agree. If both strings are
@@ -220,6 +251,21 @@ public static long DrainLong(long[] a, int i)
     a[i]--;
     return 1 + DrainLong(a, i);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let rec drainLong (a: int64[]) (i: int) =
+    Contract.Requires(not (isNull a) && i >= 0 && i < a.Length && a[i] >= 0L)
+    Prove.Modifies(a, i, i + 1)
+    Contract.Ensures(Contract.Result<int64>() = Contract.OldValue(a[i]))
+    if a[i] = 0L then 0L
+    else
+        a[i] <- a[i] - 1L
+        1L + drainLong a i
 ```
 
 `DrainLong` promises to return the original counter. With an initial
@@ -265,6 +311,26 @@ prints `ok` followed by `fails, as it must`, because the test expects to fail.
 Two functions can also be recursive together, when each one calls the other.
 This is called **mutual recursion**. Here `even` and `odd` take turns:
 
+```csharp
+static bool Even(int n)
+{
+    Prove.Decreases(n);
+    Contract.Requires(n >= 0);
+    Contract.Ensures(Contract.Result<bool>() == (n % 2 == 0));
+    return n == 0 || Odd(n - 1);
+}
+
+static bool Odd(int n)
+{
+    Prove.Decreases(n);
+    Contract.Requires(n >= 0);
+    Contract.Ensures(Contract.Result<bool>() == (n % 2 != 0));
+    return n != 0 && Even(n - 1);
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/fsharp/Induction.fs"
 let rec even (n: int) =
     Prove.Decreases(int64 n)
@@ -294,6 +360,10 @@ You can't hide a cycle by accident:
 
 ## F# list induction
 
+The C# examples work with the same immutable lists. Reference `FSharp.Core`
+and import `Microsoft.FSharp.Collections` to use `FSharpList<int>`. The
+inference rules below describe F# compiler output.
+
 Many F# functions work through a list: they handle the first element, then call
 themselves on the rest. The length of the list gets smaller with each call, so
 it makes a natural measure.
@@ -302,6 +372,17 @@ You can leave `Prove.Decreases` out when a recursive F# function has a contract
 and exactly one immutable list parameter. The prover then uses the list length
 as the measure automatically. This function copies a list, and its contract says
 that every element stays in order:
+
+```csharp
+static FSharpList<int> Copy(FSharpList<int> xs)
+{
+    Contract.Ensures(Contract.Result<FSharpList<int>>().Equals(xs));
+    if (xs.IsEmpty) return FSharpList<int>.Empty;
+    return FSharpList<int>.Cons(xs.Head, Copy(xs.Tail));
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts
@@ -333,6 +414,16 @@ Some small helpers need no contract at all. If a simple, pure recursive function
 takes one list and returns an integer, the prover can try to prove that the
 result equals the length of the list. Pure means that it only computes a result
 and changes nothing else.
+
+```csharp
+static int Length(FSharpList<int> xs) =>
+    xs.IsEmpty ? 0 : 1 + Length(xs.Tail);
+
+[Prove]
+static bool LengthCorrect(FSharpList<int> xs) => Length(xs) == xs.Length;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 let rec length xs =
@@ -367,6 +458,18 @@ You can skip this section unless an F# check is reported as skipped.
 
 A **tail call** is a recursive call that is the very last thing a function does,
 as in this function:
+
+```csharp
+static int Countdown(int n)
+{
+    Prove.Decreases(n);
+    Contract.Requires(n >= 0);
+    Contract.Ensures(Contract.Result<int>() == 0);
+    return n == 0 ? 0 : Countdown(n - 1);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/Induction.fs"
 let rec countdown (n: int) =

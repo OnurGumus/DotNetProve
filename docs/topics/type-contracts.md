@@ -57,11 +57,58 @@ public class Credit : ICredit
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<ContractClass(typeof<CreditContract>)>]
+type ICredit =
+    abstract Apply: int -> int
+
+and [<AbstractClass; ContractClassFor(typeof<ICredit>)>] CreditContract() =
+    interface ICredit with
+        member _.Apply amount =
+            Contract.Requires(amount >= 0)
+            Contract.Ensures(Contract.Result<int>() = amount)
+            0
+
+type Credit() =
+    interface ICredit with
+        member _.Apply amount = amount
+```
+
 The companion exists only to hold the contract. The prover reads the contract calls in it, and the
 value it returns doesn't matter. `Credit` is the code that gets checked. It needs no `[Prove]` marker.
 
-In F#, define the two types together with `and`, so that their attributes can refer to each
-other:
+The price example uses the same pattern for `Quote`. In F#, define the two types
+together with `and` so their attributes can refer to each other.
+
+```csharp
+[ContractClass(typeof(PriceContract))]
+public interface IPrice
+{
+    int Quote(int amount);
+}
+
+[ContractClassFor(typeof(IPrice))]
+abstract class PriceContract : IPrice
+{
+    public int Quote(int amount)
+    {
+        Contract.Requires(amount >= 0);
+        Contract.Ensures(Contract.Result<int>() == amount);
+        return default;
+    }
+}
+
+public class ExactPrice : IPrice
+{
+    public int Quote(int amount) => amount;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Hierarchy
@@ -203,6 +250,42 @@ public sealed class Account
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Account(limit: int) =
+    do Contract.Requires(limit >= 0)
+    let mutable balance = 0
+
+    [<ContractInvariantMethod>]
+    member private this.ObjectInvariant() =
+        Contract.Invariant(balance >= 0)
+        Contract.Invariant(balance <= limit)
+
+    member this.Balance = balance
+    member this.Limit = limit
+
+    member this.Withdraw(amount: int) =
+        Contract.Requires(amount > 0 && amount <= balance)
+        Contract.Ensures((balance = Contract.OldValue(balance) - amount))
+        balance <- balance - amount
+
+    member this.TryWithdraw(amount: int) =
+        Contract.Requires(amount > 0)
+        if amount > balance then false
+        else
+            this.Withdraw amount
+            true
+
+[<Prove>]
+let neverNegative (acc: Account) (amount: int) =
+    Prove.Assume(amount > 0)
+    acc.TryWithdraw amount |> ignore
+    acc.Balance >= 0 && acc.Balance <= acc.Limit
+```
+
 All of these checks pass. `TryWithdraw` shows what the invariant gives you. When the amount is more than
 the balance, the method returns `false`. Otherwise it calls `Withdraw`, which needs
 `amount <= Balance`, and the `if` has established that. No method has to ask its caller for a valid
@@ -222,6 +305,15 @@ public void DepositUnchecked(int amount)
     Contract.Requires(amount > 0);
     Balance += amount;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Member of the Account type above"
+    [<ProveFails("breaks the invariant of Account")>]
+    member this.DepositUnchecked(amount: int) =
+        Contract.Requires(amount > 0)
+        balance <- balance + amount
 ```
 
 ```text
@@ -304,6 +396,25 @@ public sealed class DirectCounter
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Sealed>]
+type DirectCounter() =
+    let mutable n = 0
+
+    [<ContractInvariantMethod>]
+    member private _.Inv() = Contract.Invariant(n >= 0)
+
+    member _.DecOne() = System.Action(fun () -> n <- -1)
+    member private _.Value = n
+
+    [<Prove>]
+    static member DirectValid(c: DirectCounter) = c.Value >= 0
+```
+
 The prover checks the function's body as a method of its own and reports
 `breaks the invariant of DirectCounter`. `DirectValid` relies on that rule, so it isn't proved either.
 
@@ -356,6 +467,35 @@ public sealed class Restricted : Adjustable
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<AbstractClass>]
+type AccountBase =
+    val mutable internal balance: int
+    new () = { balance = 1 }
+
+    member this.Balance = this.balance
+
+    [<ContractInvariantMethod>]
+    member private this.Valid() = Contract.Invariant(this.balance >= 0)
+
+type Adjustable() =
+    inherit AccountBase()
+
+    [<ProveFails("breaks the invariant of Restricted")>]
+    member this.ResetHigh() = this.balance <- 100
+
+[<Sealed>]
+type Restricted() =
+    inherit Adjustable()
+
+    [<ContractInvariantMethod>]
+    member private this.Low() = Contract.Invariant(this.balance < 10)
+```
+
 Setting the balance to 100 is fine for the base rule. A `Restricted` object inherits `ResetHigh`, though, and 100 breaks
 its own rule that the balance is below 10. The prover reports `breaks the invariant of Restricted`. Change the method or
 the hierarchy if a subclass can't honor what the base class offers.
@@ -398,6 +538,23 @@ public sealed record Interval
     [ContractInvariantMethod]
     void ObjectInvariant() => Contract.Invariant(Lo <= Hi);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+type Interval =
+    private { Lo: int; Hi: int }
+
+    static member Create(lo: int, hi: int) =
+        Contract.Requires(lo <= hi)
+        { Lo = lo; Hi = hi }
+
+    [<ContractInvariantMethod>]
+    member private this.ObjectInvariant() =
+        Contract.Invariant(this.Lo <= this.Hi)
 ```
 
 `Create` requires `lo <= hi`, so every `Interval` satisfies `Lo <= Hi`. The [nullable

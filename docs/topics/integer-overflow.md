@@ -115,6 +115,14 @@ Prove.Assume(int.MinValue <= exact && exact <= int.MaxValue);
 return unchecked(x * y) == exact;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the product spec with two int inputs"
+let exact = System.Math.BigMul(x, y)
+Prove.Assume(int64 System.Int32.MinValue <= exact && exact <= int64 System.Int32.MaxValue)
+int64 (x * y) = exact
+```
+
 In [Product of Array Except Self](../leetcode/product-of-array-except-self.md),
 the problem supplies that bound for each multiplication. Without such a
 guarantee, check the range in the code or prove it from the actual inputs.

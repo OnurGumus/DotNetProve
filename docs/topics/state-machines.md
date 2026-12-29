@@ -267,7 +267,26 @@ the command's **payload**, which is the data the command carries. Here that is
 the approver's role.
 
 This [F# approval example](../../tests/histories-payload/Orders.fs) checks the
-role as well as the command:
+role as well as the command. In C#, the five possible commands fit in
+an enum. In F#, `Approve` carries the role as a separate value.
+
+```csharp
+enum Status { Draft, Pending, Approved, Rejected }
+enum Command { SubmitInvoice, SubmitReceipt, ApproveClerk, ApproveManager, Reject }
+
+static Status Apply(Status state, Command command) => (state, command) switch
+{
+    (Status.Draft, Command.SubmitInvoice) => Status.Pending,
+    (Status.Pending, Command.ApproveManager) => Status.Approved,
+    (Status.Pending, Command.Reject) => Status.Rejected,
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Status.Draft), nameof(Command.ApproveManager))]
+static bool RequiresManager(Status state, bool seen) => state != Status.Approved || seen;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Status = Draft | Pending | Approved | Rejected
@@ -286,8 +305,9 @@ let apply state command =
 let requiresManager (state: Status) seen = state <> Approved || seen
 ```
 
-The third attribute argument is now `"Approve(Manager)"`. It selects what the
-flag remembers:
+In C#, `nameof(Command.ApproveManager)` selects one enum member. In F#,
+`"Approve(Manager)"` selects one case and payload. The following selectors
+apply to F# union commands.
 
 | Argument | Sets the flag on |
 | --- | --- |
@@ -307,6 +327,14 @@ happens to the document, but the flag is set. To require the right role on the
 actual transition to `Approved`, also check a rule about one step. The example
 calls it `onlyManager`:
 
+```csharp
+[StateMachine(nameof(Apply), nameof(Status.Draft))]
+static bool OnlyManager(Status before, Command command, Status after) =>
+    command == Command.ApproveManager || after != Status.Approved || before == Status.Approved;
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/histories-payload/Orders.fs"
 [<StateMachine(nameof apply, nameof Status.Draft)>]
 let onlyManager (before: Status) (command: Command) (after: Status) =
@@ -322,6 +350,17 @@ into `Approved`.
 
 The example also has a transition named `broken`, with a second branch that lets a
 clerk approve a pending invoice:
+
+```csharp
+static Status Broken(Status state, Command command) =>
+    state == Status.Pending && command == Command.ApproveClerk
+        ? Status.Approved : Apply(state, command);
+
+[StateMachine(nameof(Broken), nameof(Status.Draft), nameof(Command.ApproveManager))]
+static bool Bypass(Status state, bool seen) => state != Status.Approved || seen;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-payload/Orders.fs"
 let broken state command =
@@ -623,6 +662,32 @@ requester stored by an earlier step. The
 [F# request workflow](../../tests/histories-records/Orders.fs) keeps both people,
 the status and a signature flag in one record:
 
+```csharp
+enum Person { Alice, Bob }
+enum Status { Draft, Pending, Approved }
+sealed record Request(Status Status, Person Requester, Person Approver, bool Signed);
+abstract record Command;
+sealed record Submit(Person Who) : Command;
+sealed record Approve(Person Who) : Command;
+sealed record Reset : Command;
+
+static Request Initial() => new(Status.Draft, Person.Alice, Person.Alice, false);
+static Request Apply(Request state, Command command) => (state.Status, command) switch
+{
+    (Status.Draft, Submit s) => new(Status.Pending, s.Who, state.Approver, state.Signed),
+    (Status.Pending, Approve a) when a.Who != state.Requester =>
+        new(Status.Approved, state.Requester, a.Who, true),
+    (_, Reset) => Initial(),
+    _ => state
+};
+
+[StateMachine(nameof(Apply), nameof(Initial))]
+static bool Separation(Request state) =>
+    state.Status != Status.Approved || state.Requester != state.Approver;
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 type Person = Alice | Bob
 type Status = Draft | Pending | Approved
@@ -659,6 +724,15 @@ approval.
 
 The spec `selfApproval` applies the same rule to a transition named `broken`,
 which lets Alice approve a request that Alice submitted:
+
+```csharp
+static Request Broken(Request state, Command command) =>
+    state.Status == Status.Pending && command is Approve { Who: Person.Alice }
+        ? new(Status.Approved, state.Requester, Person.Alice, true)
+        : Apply(state, command);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/histories-records/Orders.fs"
 let broken state command =

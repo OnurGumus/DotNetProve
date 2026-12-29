@@ -23,12 +23,23 @@ the algorithm you need. The exact code shapes the prover accepts are in the
 
 ## Set up and run an example
 
-Your list class and your algorithm stay as they are. The spec is a separate C#
-method that uses markers such as `Prove.Nodes`. A marker is a call that only
+Your list class and your algorithm stay as they are. The spec is a separate
+method or function that uses markers such as `Prove.Nodes`. A marker is a call that only
 the prover understands.
 
-- Copy the [annotations](../../annotations/Prove.cs) that match your version of
-  DotNetProve into the project. The node markers are in the C# file only.
+- In C#, copy [Prove.cs](../../annotations/Prove.cs) into the project. In F#,
+  [Prove.fs](../../annotations/Prove.fs) includes `Acyclic`, `Nodes` and `SameNodes`.
+  For `Disjoint`, `Sorted` and `SameNodeSet`, use the [shared markers](#share-markers-between-projects).
+- F# snippets use `open System.Linq` and nullable node classes with mutable links,
+  as in [Solution.fs](../../examples/algorithms/ReverseList/Solution.fs).
+  Place member excerpts inside `type Solution()`. The commands run the C# projects.
+  Compiler output can differ, so check the verdict for your language.
+
+The F# reversal checks prove with both native integer widths. With
+DotNetProve 0.1.27, the F# examples for the middle node, cycles, shared
+tails, sorted merge and merge sort compile but the prover skips those
+checks. Their F# proofs remain open. The results shown for those algorithms
+come from the C# projects.
 - Use an optimized build, such as Release.
 - Don't call the specs from your program or tests. The node markers throw if
   they run.
@@ -52,6 +63,25 @@ and 64-bit processes, so you get two lines. Times will vary.
 ok   ReversesNodes (nint 32): proved [553 ms]
 ok   ReversesNodes (nint 64): proved [559 ms]
 ```
+
+### Share markers between projects
+
+To use a marker declared only in [Prove.cs](../../annotations/Prove.cs) from F#,
+put that file in a C# class library. The annotations are internal. Give your
+F# proof assembly access by adding this item inside the library's project file.
+Replace `Specs` with your F# assembly name.
+
+```xml
+<ItemGroup>
+  <InternalsVisibleTo Include="Specs" />
+</ItemGroup>
+```
+
+Reference the library from the F# project. Use one set of annotations, so
+omit `Prove.fs` in that project. Build both in Release and keep the library
+beside the proof DLL. Sharing a marker makes the call available to the compiler.
+The prover still has to recognize the compiled algorithm. If it skips a check,
+the claim remains open.
 
 ## The markers in plain words
 
@@ -101,6 +131,21 @@ Here is an ordinary reversal, from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    /// Save the unread suffix before turning the current link around.
+    member _.ReverseList(head: ListNode) =
+        let mutable current = head
+        let mutable previous: ListNode = null
+        while not (obj.ReferenceEquals(current, null)) do
+            let next = current.next
+            current.next <- previous
+            previous <- current
+            current <- next
+        previous
+```
+
 The spec saves the original nodes, calls the method and compares the result
 with the saved nodes in reverse order:
 
@@ -113,6 +158,20 @@ static bool ReversesNodes(ListNode? head)
     var result = new Solution().ReverseList(head);
     return Prove.SameNodes(result, before.Reverse());
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+open System.Linq
+
+/// Reversing the snapshot checks identity and order, including an empty chain.
+[<Prove; NoThrow>]
+let ReversesNodes (head: ListNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.next))
+    let before = Prove.Nodes(head)
+    let result = Solution().ReverseList(head)
+    Prove.SameNodes(result, before.Reverse())
 ```
 
 Line by line:
@@ -154,6 +213,16 @@ static bool ReversesNodes(ListNode? head)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let ReversesNodes (head: ListNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.next))
+    let expected = Prove.Nodes(head).Reverse()
+    Prove.SameNodes(Solution().ReverseList(head), expected)
+```
+
 What matters is when `Nodes` runs. For a chain `A → B → null`, a successful
 reversal leaves `A` pointing to null. A new snapshot of `head` at that point
 would contain only `A`. DotNetProve skips a spec that takes this snapshot after
@@ -185,6 +254,19 @@ A common mistake is to overwrite a link and then read it. This method is in the
         }
         return prev;
     }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+let loseRest (head: CellNode) =
+    let mutable p = head
+    let mutable prev: CellNode = null
+    while not (obj.ReferenceEquals(p, null)) do
+        p.Rest <- prev
+        prev <- p
+        p <- p.Rest
+    prev
 ```
 
 It works for a list with one node. On `1 → 2`:
@@ -286,6 +368,21 @@ Suppose a method moves the last node to the front, so `A → B → C` becomes
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+let moveToFront (head: CellNode) =
+    if obj.ReferenceEquals(head, null) || obj.ReferenceEquals(head.Rest, null) then head
+    else
+        let mutable prev = head
+        while not (obj.ReferenceEquals(prev.Rest.Rest, null)) do
+            prev <- prev.Rest
+        let last = prev.Rest
+        prev.Rest <- null
+        last.Rest <- head
+        last
+```
+
 To describe the result, split the snapshot just before its last node and join
 the two parts in the new order:
 
@@ -297,6 +394,16 @@ static bool JoinTailAndPrefix(CellNode? head)
     var old = Prove.Nodes(head);
     return Prove.SameNodes(MoveToFront(head), old.TakeLast(1).Concat(old.SkipLast(1)));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let JoinTailAndPrefix (head: CellNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.Rest))
+    let old = Prove.Nodes(head)
+    Prove.SameNodes(moveToFront head, old.TakeLast(1).Concat(old.SkipLast(1)))
 ```
 
 For A, B, C, `TakeLast(1)` is C and `SkipLast(1)` is A, B. Joined, they give
@@ -358,6 +465,16 @@ public static bool CheckReverseThree(Link? h)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let CheckReverseThree (h: Link) =
+    Prove.Assume(Prove.Acyclic(h, nameof h.Next))
+    let old = Prove.Nodes(h)
+    Prove.SameNodes(reverseThree h, old.Take(3).Reverse().Concat(old.Skip(3)))
+```
+
 The prover follows the short counter loop with an arbitrary input length.
 It checks the guard on each pass, so empty lists and lists shorter than
 three are included. It also checks the links in the remaining suffix.
@@ -374,6 +491,16 @@ public static bool CheckOddPositions(Link? h)
     var old = Prove.Nodes(h);
     return Prove.SameNodes(OddPositions(h), old.Where((_, i) => i % 2 == 0));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let CheckOddPositions (h: Link) =
+    Prove.Assume(Prove.Acyclic(h, nameof h.Next))
+    let old = Prove.Nodes(h)
+    Prove.SameNodes(oddPositions h, old.Where(fun _ i -> i % 2 = 0))
 ```
 
 Here the loop can run arbitrarily many times. The prover checks that
@@ -412,6 +539,18 @@ moves two links for each link `slow` moves:
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+let middle (head: CellNode) =
+    let mutable slow = head
+    let mutable fast = head
+    while not (obj.ReferenceEquals(fast, null)) && not (obj.ReferenceEquals(fast.Rest, null)) do
+        slow <- slow.Rest
+        fast <- fast.Rest.Rest
+    slow
+```
+
 A list with an even number of nodes has two middle nodes. This spec asks for
 the second one. It compares the returned reference with a node in the snapshot:
 
@@ -423,6 +562,16 @@ static bool LaterMiddle(CellNode? head)
     var nodes = Prove.Nodes(head);
     return Middle(head) == nodes.ElementAtOrDefault(nodes.Count() / 2);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let LaterMiddle (head: CellNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.Rest))
+    let nodes = Prove.Nodes(head)
+    obj.ReferenceEquals(middle head, nodes.ElementAtOrDefault(nodes.Count() / 2))
 ```
 
 The index starts at zero, and an empty input returns null. For `A → B` the count
@@ -481,6 +630,24 @@ static bool CheckPartition(Link? head, int pivot)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let checkSwapPairs (head: Link) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.Next))
+    let before = Prove.Nodes(head).ToArray()
+    let result = swapPairs head
+    Prove.SameNodes(result, before.Select(fun node i ->
+        if (i ^^^ 1) < before.Length then before[i ^^^ 1] else node))
+
+[<Prove; NoThrow>]
+let checkPartition (head: Link) pivot =
+    Prove.Assume(Prove.Acyclic(head, nameof head.Next))
+    let expected = Prove.Nodes(head).OrderBy(fun n -> n.Key >= pivot).ToArray()
+    Prove.SameNodes(partition head pivot, expected)
+```
+
 The [implementations](../../examples/algorithms/Validation/Algorithms.cs)
 use different proof arguments. A recursive exchange must act on a
 strict suffix. Its result fixes every link in that suffix. A grouping
@@ -516,6 +683,21 @@ node itself, so the list never ends. Here is the usual detector, from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    member _.HasCycle(head: ListNode) =
+        let mutable slow = head
+        let mutable fast = head
+        let mutable found = false
+        while not found && not (obj.ReferenceEquals(fast, null)) &&
+              not (obj.ReferenceEquals(fast.next, null)) do
+            slow <- slow.next
+            fast <- fast.next.next
+            found <- obj.ReferenceEquals(slow, fast)
+        found
+```
+
 The spec uses `Prove.Acyclic` as the right answer to compare with. Don't wrap it
 in `Prove.Assume` here, because that would exclude every list with a cycle.
 
@@ -526,6 +708,15 @@ static bool DetectsCycles(ListNode? head)
     bool expected = !Prove.Acyclic(head, nameof(ListNode.next));
     return new Solution().HasCycle(head) == expected;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let DetectsCycles (head: ListNode) =
+    let expected = not (Prove.Acyclic(head, nameof head.next))
+    Solution().HasCycle(head) = expected
 ```
 
 The proof includes null, lists that end, a node that points to itself, and any
@@ -608,6 +799,18 @@ it continues at the head of the other. It is from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    member _.GetIntersectionNode(a: ListNode, b: ListNode) =
+        let mutable p = a
+        let mutable q = b
+        while not (obj.ReferenceEquals(p, q)) do
+            p <- if obj.ReferenceEquals(p, null) then b else p.next
+            q <- if obj.ReferenceEquals(q, null) then a else q.next
+        p
+```
+
 In the example, `p` visits 1, 2, 4, 5, null, 3, 4 and `q` visits 3, 4, 5, null,
 1, 2, 4. They are both at node 4 after six steps.
 
@@ -627,6 +830,18 @@ static bool FirstSharedNode(ListNode? a, ListNode? b)
         .FirstOrDefault();
     return ReferenceEquals(new Solution().GetIntersectionNode(a, b), expected);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let FirstSharedNode (a: ListNode) (b: ListNode) =
+    Prove.Assume(Prove.Acyclic(a, nameof a.next))
+    Prove.Assume(Prove.Acyclic(b, nameof b.next))
+    let expected =
+        Prove.Nodes(a).Intersect(Prove.Nodes(b), HashIdentity.Reference).FirstOrDefault()
+    obj.ReferenceEquals(Solution().GetIntersectionNode(a, b), expected)
 ```
 
 The proof covers these cases:
@@ -699,6 +914,26 @@ four nodes. This version is from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    member _.MergeTwoLists(list1: ListNode, list2: ListNode) =
+        let dummy = ListNode(0)
+        let mutable tail = dummy
+        let mutable a = list1
+        let mutable b = list2
+        while not (obj.ReferenceEquals(a, null)) && not (obj.ReferenceEquals(b, null)) do
+            if a.``val`` <= b.``val`` then
+                tail.next <- a
+                a <- a.next
+            else
+                tail.next <- b
+                b <- b.next
+            tail <- tail.next
+        tail.next <- if obj.ReferenceEquals(a, null) then b else a
+        dummy.next
+```
+
 The dummy node is a placeholder at the front, so the loop always has a node to
 attach to. The method skips it when it returns.
 
@@ -719,6 +954,21 @@ static bool SortedUnion(ListNode? a, ListNode? b)
     var result = new Solution().MergeTwoLists(a, b);
     return Prove.Sorted(result, nameof(ListNode.val)) && Prove.SameNodeSet(result, before);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let SortedUnion (a: ListNode) (b: ListNode) =
+    Prove.Assume(Prove.Acyclic(a, nameof a.next))
+    Prove.Assume(Prove.Acyclic(b, nameof b.next))
+    Prove.Assume(Prove.Disjoint(a, b))
+    Prove.Assume(Prove.Sorted(a, nameof a.``val``))
+    Prove.Assume(Prove.Sorted(b, nameof b.``val``))
+    let before = Prove.Nodes(a).Concat(Prove.Nodes(b))
+    let result = Solution().MergeTwoLists(a, b)
+    Prove.Sorted(result, nameof a.``val``) && Prove.SameNodeSet(result, before)
 ```
 
 What each part means here:
@@ -786,6 +1036,20 @@ public ListNode? MergeTwoLists(ListNode? a, ListNode? b)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    member this.MergeTwoLists(a: ListNode, b: ListNode) : ListNode =
+        if obj.ReferenceEquals(a, null) then b
+        elif obj.ReferenceEquals(b, null) then a
+        elif a.``val`` <= b.``val`` then
+            a.next <- this.MergeTwoLists(a.next, b)
+            a
+        else
+            b.next <- this.MergeTwoLists(a, b.next)
+            b
+```
+
 The proof uses induction on the **total number of nodes** in both lists. That
 means it may assume a recursive call works, provided the call receives fewer
 nodes in total. Take `1 → 4` and `2 → 3`. The method picks node 1 and recurses
@@ -831,6 +1095,22 @@ or passes the result of one call to the next. For example, this method from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+let rec normalize (a: OrderedNode) (b: OrderedNode) =
+    if obj.ReferenceEquals(a, null) then b
+    elif obj.ReferenceEquals(b, null) then a
+    else
+        let first, second = if b.``val`` < a.``val`` then b, a else a, b
+        let x = normalize first.next null
+        let y = normalize null second
+        if not (obj.ReferenceEquals(x, null)) && obj.ReferenceEquals(x, y) then null
+        else
+            first.next <- normalize x y
+            first
+```
+
 The prover keeps track of which original nodes each argument can reach, and which
 nodes remain under the caller's control. That is what "ownership" means here:
 
@@ -871,6 +1151,17 @@ static bool SortedPermutation(ListNode? head)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+[<Prove; NoThrow>]
+let SortedPermutation (head: ListNode) =
+    Prove.Assume(Prove.Acyclic(head, nameof head.next))
+    let before = Prove.Nodes(head)
+    let result = Solution().SortList(head)
+    Prove.Sorted(result, nameof head.``val``) && Prove.SameNodeSet(result, before)
+```
+
 You need both halves of the last line. A method that returns null for every list
 passes `Sorted`, and one that returns its input unchanged passes `SameNodeSet`.
 
@@ -901,6 +1192,23 @@ right place in a sorted output list. From the
         }
         return dummy.next;
     }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+let splice (head: OrderedNode) =
+    let dummy = OrderedNode()
+    let mutable current = head
+    while not (obj.ReferenceEquals(current, null)) do
+        let rest = current.next
+        let mutable cursor = dummy
+        while not (obj.ReferenceEquals(cursor.next, null)) && current.``val`` > cursor.next.``val`` do
+            cursor <- cursor.next
+        current.next <- cursor.next
+        cursor.next <- current
+        current <- rest
+    dummy.next
 ```
 
 The outer loop takes one node from the unsorted input. The inner loop scans the
@@ -940,6 +1248,24 @@ the merge loop shown [earlier](#merging-sorted-linked-lists).
         var right = SortList(mid);
         return Merge(left, right);
     }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the node types and operations from this section"
+    member this.SortList(head: ListNode) : ListNode =
+        if obj.ReferenceEquals(head, null) || obj.ReferenceEquals(head.next, null) then head
+        else
+            let mutable slow = head
+            let mutable fast = head.next
+            while not (obj.ReferenceEquals(fast, null)) && not (obj.ReferenceEquals(fast.next, null)) do
+                slow <- slow.next
+                fast <- fast.next.next
+            let mid = slow.next
+            slow.next <- null
+            let left = this.SortList(head)
+            let right = this.SortList(mid)
+            this.MergeTwoLists(left, right)
 ```
 
 The prover combines three checks:

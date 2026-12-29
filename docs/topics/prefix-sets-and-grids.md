@@ -17,9 +17,13 @@ Choose a property to check in an optimized build.
 
 Write the spec in a separate method. Its markers are calls that only the
 prover understands. Copy the [C# annotations](../../annotations/Prove.cs)
-into the proof build. The graph and distance examples also work with the
-[F# annotations](../../annotations/Prove.fs). The markers throw if they
-run, so don't call the specs yourself.
+into the proof build. The [F# annotations](../../annotations/Prove.fs) cover
+the trie, graph and distance examples. For `BinaryGrid` and the cell-set
+overload of `ComponentCount`, [share the C# markers with F#](linked-lists.md#share-markers-between-projects).
+The F# queue illustrates the same traversal. DotNetProve 0.1.27 skips
+the compiled F# grid loop, so that claim remains open. The component proof
+below covers the C# loop. The markers throw if they run, so don't call
+the specs yourself.
 
 The specs below carry two more attributes. `[NoThrow]` checks that no
 [exception can escape](exceptions.md#checking-for-exceptions), and `[NoOverflow]`
@@ -71,6 +75,49 @@ The `*` marks a node where a stored word ends. This one is from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+/// Each child slot represents one lowercase letter.
+[<Sealed; AllowNullLiteral>]
+type private Node =
+    val Children: Node[]
+    val mutable IsWord: bool
+    new() = { Children = Array.zeroCreate 26; IsWord = false }
+
+/// A reachable node represents a prefix. The flag distinguishes complete words.
+type Trie =
+    val private root: Node
+    new() = { root = Node() }
+
+    /// Create only missing edges so repeated inserts preserve all existing words.
+    member this.Insert(word: string) =
+        let mutable node = this.root
+        let mutable i = 0
+        while i < word.Length do
+            let slot = int word[i] - int 'a'
+            if obj.ReferenceEquals(node.Children[slot], null) then node.Children[slot] <- Node()
+            node <- node.Children[slot]
+            i <- i + 1
+        node.IsWord <- true
+
+    member private this.Find(text: string) =
+        let mutable node = this.root
+        let mutable i = 0
+        while not (obj.ReferenceEquals(node, null)) && i < text.Length do
+            node <- node.Children[int text[i] - int 'a']
+            i <- i + 1
+        node
+
+    /// A word must end at a marked node.
+    member this.Search(word: string) =
+        let node = this.Find(word)
+        not (obj.ReferenceEquals(node, null)) && node.IsWord
+
+    /// For a nonempty prefix the path alone suffices.
+    member this.StartsWith(prefix: string) = not (obj.ReferenceEquals(this.Find(prefix), null))
+```
+
 The spec has no parameters and makes a single call to `Prove.PrefixSet`. It
 compares the class with an ordinary set of strings:
 
@@ -79,6 +126,15 @@ compares the class with an ordinary set of strings:
 static void PrefixTree() => Prove.PrefixSet<Trie>(
     nameof(Trie.Insert), nameof(Trie.Search), nameof(Trie.StartsWith),
     'a', 'z', 2000);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Trie above"
+[<Prove; NoThrow; NoOverflow>]
+let PrefixTree () =
+    Prove.PrefixSet<Trie>(nameof Unchecked.defaultof<Trie>.Insert, nameof Unchecked.defaultof<Trie>.Search,
+                          nameof Unchecked.defaultof<Trie>.StartsWith, 'a', 'z', 2000)
 ```
 
 | Argument | Meaning |
@@ -232,6 +288,34 @@ queue and a table of visited cells:
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+
+let countRegions (grid: char[][]) =
+    let rows, cols = grid.Length, grid[0].Length
+    let visited = Array2D.zeroCreate<bool> rows cols
+    let queue = Queue<int * int>()
+    let directions = [| -1, 0; 1, 0; 0, -1; 0, 1 |]
+    let mutable count = 0
+    for r = 0 to rows - 1 do
+        for c = 0 to cols - 1 do
+            if grid[r][c] = '1' && not visited[r, c] then
+                count <- count + 1
+                visited[r, c] <- true
+                queue.Enqueue((r, c))
+                while queue.Count > 0 do
+                    let x, y = queue.Dequeue()
+                    for dr, dc in directions do
+                        let nr, nc = x + dr, y + dc
+                        if nr >= 0 && nr < rows && nc >= 0 && nc < cols &&
+                           grid[nr][nc] = '1' && not visited[nr, nc] then
+                            visited[nr, nc] <- true
+                            queue.Enqueue((nr, nc))
+    count
+```
+
 The spec says which grids are allowed and what the count must be:
 
 ```csharp
@@ -243,6 +327,17 @@ static bool CountsComponents(char[][] grid)
     int expected = Prove.ComponentCount(land, Adjacency.Orthogonal);
     return CountRegions(grid) == expected;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses countRegions and the C# grid markers"
+[<Prove; NoThrow; NoOverflow>]
+let countsComponents (grid: char[][]) =
+    Prove.Assume(Prove.BinaryGrid(grid, 300, 300))
+    let land = Prove.Cells(grid, '1')
+    let expected = Prove.ComponentCount(land, Adjacency.Orthogonal)
+    countRegions grid = expected
 ```
 
 `Prove.BinaryGrid(grid, 300, 300)` requires all of these:
@@ -385,6 +480,20 @@ static bool CountOutwardEdges(int n, int[][] roads)
     Prove.Assume(Prove.IsTree(n, roads, 50000));
     return new Solution().MinReorder(n, roads) == Outward(roads, Prove.TreeParents(n, roads, 0));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses examples/algorithms/ReorderRoutes/Solution.fs"
+open System
+
+let private outward (roads: int[][]) (parent: int[]) =
+    Linq.Enumerable.Count(roads, fun road -> parent[road[1]] = road[0])
+
+[<Prove; NoThrow; NoOverflow>]
+let CountOutwardEdges (n: int) (roads: int[][]) =
+    Prove.Assume(Prove.IsTree(n, roads, 50000))
+    Solution().MinReorder(n, roads) = outward roads (Prove.TreeParents(n, roads, 0))
 ```
 
 The verifier checks that the implementation builds one list per city and

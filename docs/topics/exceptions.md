@@ -356,6 +356,16 @@ canceled token and one that isn't canceled. This excerpt is from the
 static void Check(bool cancel) => new CancellationToken(cancel).ThrowIfCancellationRequested();
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Threading
+
+[<Throws(typeof<OperationCanceledException>)>]
+let check (cancel: bool) = CancellationToken(cancel).ThrowIfCancellationRequested()
+```
+
 `Check` passes. With `cancel = false` it returns, and with `cancel = true` it
 throws the listed type. Marked `NoThrow`, the same call fails for `cancel = true`.
 
@@ -628,10 +638,33 @@ static bool Requested(bool cancel)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Catch from the Zero SDK"
+[<Prove>]
+let requested (cancel: bool) =
+    let token = CancellationToken(cancel)
+    let error =
+        Catch.RunAsync(fun () ->
+            token.ThrowIfCancellationRequested()
+            Task.CompletedTask).Result
+    (error :? OperationCanceledException) = cancel &&
+        not (error :? TaskCanceledException)
+```
+
 This proves on Zero targets with recovery. On WebAssembly builds without recovery
 it fails with `cancel = true`, because the callback throws.
 
 In the second one, the callback returns a canceled task and throws nothing:
+
+```csharp
+[Prove]
+static bool Already() =>
+    Catch.RunAsync(() => Task.FromCanceled(new CancellationToken(true))).Result
+        is TaskCanceledException;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Uses the Zero SDK, checked in vscode/test/zero.js"
 [<Prove>]

@@ -79,7 +79,9 @@ The marks have no effect at run time. They only tell the checker what to verify.
   checker skips ownership verification. [Keep F# calls visible](#keep-f-calls-visible) explains why.
 
 To run the examples on this page, clone the repository and use its root folder as
-the current directory.
+the current directory. Choose C# or F# above any example. The commands use
+the C# test names. F# excerpts build on the preceding definitions and use
+`open System.Runtime.CompilerServices` for `NoInlining`.
 
 ## Move the last read before the handoff
 
@@ -103,6 +105,30 @@ static int LastUse([Owned] byte[] data)
     int n = View(data).Length;
     return n + Consume(data); // Proves. Only the integer survives.
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let consume ([<Owned>] data: byte[]) = data.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("data")>]
+let view ([<Borrowed>] data: byte[]) = data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let reuseView ([<Owned>] data: byte[]) =
+    let alias = view data
+    consume data |> ignore
+    alias.Length // Fails here. The view depends on data.
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let lastUse ([<Owned>] data: byte[]) =
+    let size = (view data).Length
+    size + consume data // Proves. Only the integer survives.
 ```
 
 `Consume` takes ownership of the array it receives. `View` returns the same array
@@ -169,6 +195,21 @@ static int EitherLifetime([Owned] byte[] a, [Owned] byte[] b, bool left)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses consume and the import from the handoff example"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("a", "b")>]
+let choose ([<Borrowed>] a: byte[]) ([<Borrowed>] b: byte[]) left =
+    if left then a else b
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let eitherLifetime ([<Owned>] a: byte[]) ([<Owned>] b: byte[]) left =
+    let alias = choose a b left
+    consume b |> ignore
+    alias.Length
+```
+
 `EitherLifetime` fails. When `left` is false, `view` is `b`, and `b` has moved.
 If either input could supply the result, moving either one before the last read
 fails.
@@ -193,7 +234,30 @@ static int Chain()
 }
 ```
 
-`Create` [returns a fresh four-byte array](../../tests/no-escape/Transfers.cs).
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses consume and the import from the handoff example"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let create (first: byte) = [| first; 0uy; 0uy; 0uy |]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let edit ([<BorrowedMut>] data: byte[]) = data[0] <- 1uy
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let handBack ([<Owned>] data: byte[]) = data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<CheckOwnership>]
+let chain () =
+    let data = handBack (create 0uy)
+    edit data
+    consume data
+```
+
+In C#, `Create` [returns a fresh four-byte array](../../tests/no-escape/Transfers.cs).
+In F#, `create 0uy` returns four zero bytes.
 `HandBack` moves it twice, into the method and back to the caller.
 `Edit` borrows it for one call. When `Edit` returns, the loan is over, so the
 caller can still pass the array to `Consume`. `Chain` proves.
@@ -217,6 +281,18 @@ a child depends on the parent.
 static byte[] Payload([Borrowed] Packet packet) => packet.Data;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+type Packet = { Data: byte[] }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedFrom("packet")>]
+let payload ([<Borrowed>] packet: Packet) = packet.Data
+```
+
 The [packet example](../../tests/no-escape/Transfers.cs) uses it in two callers.
 `Send` takes ownership of the packet:
 
@@ -237,6 +313,24 @@ static int StaleChild([Owned] Packet packet)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Packet and payload above"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let send ([<Owned>] packet: Packet) = packet.Data.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readThenSend ([<Owned>] packet: Packet) =
+    let size = (payload packet).Length
+    size + send packet
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let staleChild ([<Owned>] packet: Packet) =
+    let view = payload packet
+    send packet |> ignore
+    view.Length
+```
+
 `ReadThenSend` proves, because it reads the payload before it sends the packet to
 a new owner. `StaleChild` fails: the packet moved, and its payload went with it.
 
@@ -255,6 +349,7 @@ mutable loan tied to the box.
 public sealed class Box
 {
     [Owned] public byte[] Data;
+    public Box(byte[] data) => Data = data;
 }
 
 static void Replace([BorrowedMut] Box box, [Owned] byte[] data)
@@ -262,6 +357,25 @@ static void Replace([BorrowedMut] Box box, [Owned] byte[] data)
 
 [return: BorrowedMutFrom(nameof(box))]
 public static byte[] EditData([BorrowedMut] Box box) => box.Data;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<Sealed>]
+type Box =
+    [<Owned>] val mutable Data: byte[]
+    new (data) = { Data = data }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let replace ([<BorrowedMut>] box: Box) ([<Owned>] data: byte[]) =
+    box.Data <- data
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedMutFrom("box")>]
+let editData ([<BorrowedMut>] box: Box) = box.Data
 ```
 
 After `Replace(box, data)`, the box owns the new buffer:
@@ -282,6 +396,16 @@ static int AfterDirectReplacement([Owned] Box box)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses Box, editData and create above"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let afterDirectReplacement ([<Owned>] box: Box) =
+    let old = editData box
+    box.Data <- create 0uy
+    old.Length // Fails here. The mutable loan ended.
+```
+
 `old` was a loan on the first buffer. Assigning `box.Data` uses the box again, and
 that ends the loan. To keep the length, save the integer before replacing the
 field. To edit the replacement, call `EditData(box)` again after the assignment.
@@ -292,7 +416,9 @@ A mutable view ends when the owner uses the whole object again or lends the same
 child again. Two fields share a lifetime until the checker can establish that they
 are independent, meaning that they hold different arrays.
 
-The tests include a class whose constructor stores **one** array in both fields:
+The constructor of [`Graphs.Pair`](../../tests/no-escape/Graphs.cs) stores **one**
+array in both fields. In F#, the caller supplies a pair. Its fields might
+refer to the same array, so the checker must allow for that possibility.
 
 ```csharp
 [CheckOwnership]
@@ -305,7 +431,25 @@ static int SharedSiblings()
 }
 ```
 
-Writing `pair.Right[0]` changes what `left[0]` returns, so the check fails.
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<Sealed>]
+type Pair =
+    [<Owned>] val mutable Left: byte[]
+    [<Owned>] val mutable Right: byte[]
+    new (data) = { Left = data; Right = data }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let sharedSiblings ([<Owned>] pair: Pair) =
+    let left = pair.Left
+    pair.Right[0] <- 1uy
+    int left[0]
+```
+
+When both fields share an array, writing `pair.Right[0]` changes what `left[0]` returns, so the check fails.
 
 | Try the [graph checks](../../tests/no-escape/Graphs.cs) with `--only` | Expected result |
 | --- | --- |
@@ -318,7 +462,9 @@ Writing `pair.Right[0]` changes what `left[0]` returns, so the check fails.
 
 A sender needs the left buffer now. The editor still needs the right
 one. The [C# example](../../tests/no-escape/PartialMoves.cs) gives each
-`[Owned]` field a separate array in the constructor.
+`[Owned]` field a separate array in the constructor. The F# version takes
+ownership of a pair and fills its fields with two fresh arrays using
+[`create`](#lend-a-buffer-for-editing).
 
 ```csharp
 using System.Threading;
@@ -334,6 +480,31 @@ static int Split()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses create from the editing example"
+open System.Runtime.CompilerServices
+open System.Threading
+
+[<Sealed>]
+type Buffers =
+    [<Owned>] val mutable Left: byte[]
+    [<Owned>] val mutable Right: byte[]
+    new (left, right) = { Left = left; Right = right }
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let takeBuffer ([<Owned>] data: byte[]) = data.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let split ([<Owned>] pair: Buffers) =
+    pair.Left <- create 0uy
+    pair.Right <- create 0uy
+    let right = pair.Right
+    let left = Interlocked.Exchange<byte[]>(&pair.Left, null)
+    right[0] <- 1uy
+    takeBuffer left + right.Length
+```
+
 `Interlocked.Exchange` returns the old array and clears the field, so the pair no
 longer holds it. A plain read of `pair.Left` would only borrow the array.
 
@@ -342,7 +513,7 @@ Its aliases see the same empty field.
 
 | Next operation | Outcome |
 | --- | --- |
-| Write through `right` | Allowed. The constructor used two separate owners. |
+| Write through `right` | Allowed. The fields hold separate arrays. |
 | Read `pair.Left` or take it again | Fails. The field is empty. |
 | Pass `pair` or an alias to `SendPair` | Fails until every path refills the field. |
 | Assign `pair.Left = new byte[2]`, then pass the pair | Allowed. A saved view of the old left buffer stays invalid. |
@@ -372,6 +543,30 @@ static int BothRefilled(bool reset)
     else pair.Left = left;
     return SendPair(pair);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses create, Buffers and the imports from split"
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let sendPair ([<Owned>] pair: Buffers) = pair.Left.Length + pair.Right.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let maybeRefilled ([<Owned>] pair: Buffers) replace =
+    pair.Left <- create 0uy
+    pair.Right <- create 0uy
+    let left = Interlocked.Exchange<byte[]>(&pair.Left, null)
+    if replace then pair.Left <- left
+    sendPair pair
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let bothRefilled ([<Owned>] pair: Buffers) reset =
+    pair.Left <- create 0uy
+    pair.Right <- create 0uy
+    let left = Interlocked.Exchange<byte[]>(&pair.Left, null)
+    if reset then pair.Left <- create 0uy
+    else pair.Left <- left
+    sendPair pair
 ```
 
 ```sh
@@ -418,6 +613,21 @@ public static int Adjacent([Owned] int[] data)
     right[0] = 2;
     return left[0] + right[0];
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+open System
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let adjacent ([<Owned>] data: int[]) =
+    let left = data.AsSpan(0, 2)
+    let right = data.AsSpan(2, 2)
+    left[0] <- 1
+    right[0] <- 2
+    left[0] + right[0]
 ```
 
 **Yes.** The second argument is a count. The left span covers indices
@@ -471,7 +681,7 @@ still use that view after it sends the packet to another owner?
 | A writable `Span<int>` | `[BorrowedMut]` | `[return: BorrowedMutFrom(nameof(data))]` |
 | A `ReadOnlySpan<int>` | `[Borrowed]` | `[return: BorrowedFrom(nameof(data))]` |
 
-In this C# example, the view expires when `SendPacket` takes ownership.
+In this example, the view expires when `SendPacket` takes ownership.
 
 ```csharp
 [return: BorrowedMutFrom(nameof(data))]
@@ -487,8 +697,28 @@ static int PacketAfterSend([Owned] int[] data)
 }
 ```
 
-To fix it, save `int word = header[0]` before the handoff and return
-`word` afterwards. That integer is independent of the array. The test
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+open System
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: BorrowedMutFrom("data")>]
+let header ([<BorrowedMut>] data: int[]) = data.AsSpan(0, 2)
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let sendPacket ([<Owned>] data: int[]) = ()
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let packetAfterSend ([<Owned>] data: int[]) =
+    let words = header data
+    sendPacket data
+    words[0] // Fails here. The array has moved.
+```
+
+To fix it, save the first word as an integer before the handoff and return
+it afterwards. That integer is independent of the array. The test
 `PacketLastRead` does this.
 
 ```sh
@@ -499,11 +729,26 @@ dotnet prove tests/no-escape/bin/Release/net10.0/Specs.dll --only PacketLastRead
 
 `PacketAfterSend` fails with `possible use after move`, and `PacketLastRead` proves.
 
-### The same check in F#
+### A read-only view after a write
 
 An F# `let` binding never changes which array a name refers to. The view behind it
 can still go stale. This read fails after an overlapping write through the original
 array.
+
+```csharp
+[return: BorrowedFrom(nameof(data))]
+static ReadOnlySpan<int> ReadHeader([Borrowed] int[] data) =>
+    new ReadOnlySpan<int>(data, 0, 2);
+
+static int StaleHeader([Owned] int[] data)
+{
+    var header = ReadHeader(data);
+    data[0] = 7;
+    return header[0];
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System
@@ -563,6 +808,23 @@ static int PoolFinally()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+open System.Buffers
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<CheckOwnership>]
+let poolFinally () =
+    let b = ArrayPool<byte>.Shared.Rent 16
+    try
+        b[0] <- 1uy
+        int b[0]
+    finally
+        ArrayPool<byte>.Shared.Return b
+```
+
 This proves. Reading `b` after the `finally` block, or returning it twice,
 fails with `possible use after move`. A span taken from `b` expires too.
 
@@ -597,6 +859,29 @@ static void MovedWhenInterrupted([Owned] byte[] d)
         d[0] = 1; // Fails here. d may have moved already.
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let takeBytes ([<Owned>] d: byte[]) = d.Length
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let makeBytes first = [| first; 0uy; 0uy; 0uy |]
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<CheckOwnership>]
+let movedWhenInterrupted ([<Owned>] data: byte[]) =
+    let mutable d = data
+    try
+        takeBytes d |> ignore
+        d <- makeBytes 0uy
+    finally
+        d[0] <- 1uy // Fails here. The array may have moved.
 ```
 
 You can call framework methods, such as `File.OpenRead`, when no argument is
@@ -637,6 +922,22 @@ sealed class DefaultCfg : ICfg
 static int ReadConfig([Borrowed] ICfg cfg) => cfg.Get();
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+type ICfg =
+    [<BorrowedReceiver>]
+    abstract member Get: unit -> int
+
+type DefaultCfg() =
+    interface ICfg with member _.Get() = 3
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let readConfig ([<Borrowed>] cfg: ICfg) = cfg.Get()
+```
+
 The **receiver** is the object to the left of the dot, here `cfg`.
 The promise applies to the implementation's `this` and the mutable objects
 reachable through it. The method must neither write to them, retain them
@@ -673,6 +974,18 @@ with `MethodImplOptions.NoInlining` as described [below](#keep-f-calls-visible).
 [AssumeBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]
 static string? ReadRetries([Borrowed] IConfiguration config) =>
     config["Api:Retries"];
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Requires Microsoft.Extensions.Configuration from Microsoft.AspNetCore.App"
+open System.Runtime.CompilerServices
+open Microsoft.Extensions.Configuration
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<AssumeBorrowedReceiver(typeof<IConfiguration>, "get_Item", typeof<string>)>]
+let readRetries ([<Borrowed>] config: IConfiguration) =
+    config["Api:Retries"]
 ```
 
 This [.NET 11 example](../../tests/ownership-configuration/Program.cs) uses
@@ -714,7 +1027,31 @@ static void Grow([BorrowedMut] ref byte[] buffer)
 static int Read([Borrowed] in byte[] data) => data.Length;
 ```
 
-Pass a variable you own directly to `Grow(ref buffer)`. The method can edit
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+open System
+open System.Buffers
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+[<return: Owned>]
+let grow ([<Owned>] buffer: byte[]) =
+    let bigger = ArrayPool<byte>.Shared.Rent(buffer.Length * 2)
+    Array.Copy(buffer, bigger, buffer.Length)
+    ArrayPool<byte>.Shared.Return buffer
+    bigger
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let read ([<Borrowed>] data: byte[]) = data.Length
+```
+
+In F#, `let bigger = grow buffer` transfers the old array and returns ownership
+of the replacement. Use `read bigger` to borrow it. With the F# compiler used
+here, the checker skips direct `byref<byte[]>` and `inref<byte[]>` reads.
+The example checks the transfer by value and leaves those reference operations open.
+
+In C#, pass a variable you own directly to `Grow(ref buffer)`. The method can edit
 the array, replace it or move the old array out. Every normal return must
 leave a live owner in the variable, independent of any other output. Remove
 `buffer = bigger;` and the check fails because the pool took the old array.
@@ -769,6 +1106,31 @@ static void Twice([BorrowedMut] Totals t) => Swap(ref t.A, ref t.A);    // possi
 static void Shared([Borrowed] Totals t) => Swap(ref t.A, ref t.B);      // write through a shared borrow
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+type Totals() =
+    [<DefaultValue>] val mutable A: int
+    [<DefaultValue>] val mutable B: int
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let swap (a: byref<int>) (b: byref<int>) =
+    let old = a
+    a <- b
+    b <- old
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let exchange ([<BorrowedMut>] t: Totals) = swap &t.A &t.B // Proves
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let twice ([<BorrowedMut>] t: Totals) = swap &t.A &t.A // Possible alias
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let shared ([<Borrowed>] t: Totals) = swap &t.A &t.B // Write through a shared borrow
+```
+
 The variable can be a local, a parameter, a field, an array element or a span element. You can also
 keep it in a `ref` local. A later write to the same variable ends that reference,
 unless the write goes through the reference itself. A copy such as
@@ -795,28 +1157,9 @@ To prevent that, use `NoInlining` on every function with an ownership parameter 
 return in the assembly. Include helpers that take a number by `byref`, `outref`
 or `inref`, even when they have no ownership attributes. See [the F# callers](../../tests/no-escape-fsharp/Rows.fs).
 
-```fsharp
-open System.Runtime.CompilerServices
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-[<return: BorrowedFrom("data")>]
-let view ([<Borrowed>] data: byte[]) = data
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let consume ([<Owned>] data: byte[]) = data.Length
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let lastUse ([<Owned>] data: byte[]) =
-    let size = (view data).Length
-    size + consume data
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-let edit ([<BorrowedMut>] data: byte[]) = data[0] <- 1uy
-
-[<MethodImpl(MethodImplOptions.NoInlining)>]
-[<return: Owned>]
-let handBack ([<Owned>] data: byte[]) = data
-```
+See the [handoff](#move-the-last-read-before-the-handoff) and
+[editing](#lend-a-buffer-for-editing) examples for the placement of
+`NoInlining` on both helpers and callers.
 
 The same rule covers each F# library that the assembly references, because a
 Release build can inline a library helper into its caller. The checker reads those
@@ -829,13 +1172,30 @@ For an owned field in F#, use a mutable field as in the
 [F# box example](../../tests/no-escape-fsharp/Rows.fs). The `let` binding of a view
 can stay the same while its loan expires.
 
+```csharp
+public sealed class OwnedBox
+{
+    [Owned] public byte[] Data;
+    public OwnedBox(byte[] data) => Data = data;
+}
+
+[return: BorrowedMutFrom(nameof(box))]
+static byte[] EditData([BorrowedMut] OwnedBox box) => box.Data;
+
+[return: Owned]
+static byte[] Unpack([Owned] OwnedBox box) =>
+    System.Threading.Interlocked.Exchange(ref box.Data, null);
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 open System.Runtime.CompilerServices
 
 [<Sealed>]
-type OwnedBox() =
-    [<DefaultValue; Owned>]
-    val mutable Data: byte[]
+type OwnedBox =
+    [<Owned>] val mutable Data: byte[]
+    new (data) = { Data = data }
 
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 [<return: BorrowedMutFrom("box")>]

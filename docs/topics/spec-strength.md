@@ -26,6 +26,18 @@ proof is called **vacuous**, which means empty.
 Here is an example. The two assumptions contradict each other, because no
 number is both 1 and 2:
 
+```csharp
+[Prove]
+static bool Empty(int n)
+{
+    Prove.Assume(n == 1);
+    Prove.Assume(n == 2);
+    return false;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/vacuity-fsharp/Specs.fs"
 [<Prove>]
 let empty (n: int) =
@@ -54,6 +66,18 @@ static int Next(int n)
     Contract.Ensures(Contract.Result<int>() > n);
     return n + 1;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let next (n: int) =
+    Contract.Requires(n > 100)
+    Contract.Requires(n < 50)
+    Contract.Ensures(Contract.Result<int>() > n)
+    n + 1
 ```
 
 No integer is above 100 and below 50. The check fails with the same message. In
@@ -116,6 +140,16 @@ more. Would your spec catch a bug that rejects someone earning exactly 10,000?
 In this F# example, `eligible` decides who qualifies. The spec
 `rejectsHighIncome` checks only that applicants earning **more than** 10,000 are
 rejected.
+
+```csharp
+static bool Eligible(decimal income) => income <= 10000m;
+
+[Prove]
+static bool RejectsHighIncome(decimal income) =>
+    income <= 10000m || !Eligible(income);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<NoCompilerInlining>]
@@ -195,6 +229,15 @@ those people.
 The same file already contains `exact`, a copy of `eligible` with a
 different spec. `cutoff` compares the decision with the policy for
 every income, including incomes at or below 10,000.
+
+```csharp
+static bool Exact(decimal income) => income <= 10000m;
+
+[Prove]
+static bool Cutoff(decimal income) => Exact(income) == (income <= 10000m);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<NoCompilerInlining>]
@@ -393,6 +436,16 @@ What this check covers:
 The [F# example](../../tests/strengthen-fsharp/Specs.fs) returns the smaller
 of `n` and 100. Its contract only promises one of the two bounds.
 
+```csharp
+static int Cap(int n)
+{
+    Contract.Ensures(Contract.Result<int>() <= 100 || Contract.Result<int>() <= n);
+    return n > 100 ? 100 : n;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 open System.Diagnostics.Contracts
 
@@ -468,6 +521,22 @@ static class Discounts
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let discount (price: int) =
+    Contract.Requires(price >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    price / 10
+
+[<Prove>]
+let nonnegative (price: int) =
+    Prove.Assume(price >= 0)
+    discount price >= 0
+```
+
 There are two different mistakes to try:
 
 - `--mutate` changes the **code** and keeps the contract. It asks whether the
@@ -504,6 +573,17 @@ public static int ExactDiscount(int price)
     Contract.Ensures(Contract.Result<int>() == price / 10);
     return price / 10;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let exactDiscount (price: int) =
+    Contract.Requires(price >= 0)
+    Contract.Ensures(Contract.Result<int>() = price / 10)
+    price / 10
 ```
 
 DotNetProve changes the divisor in the return statement to 20 and leaves the
@@ -550,6 +630,18 @@ public static int TwoGuarantees(int price)
     Contract.Ensures(Contract.Result<int>() <= Contract.OldValue(price));
     return price / 10;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+let twoGuarantees (price: int) =
+    Contract.Requires(price >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    Contract.Ensures(Contract.Result<int>() <= Contract.OldValue(price))
+    price / 10
 ```
 
 Its two callers, `Receipt` and `Limit`, both claim that the discount is at most
@@ -629,6 +721,20 @@ helper `StepSize()` promises to return 1:
     }
     return i == length;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the stepSize helper under test"
+[<Prove>]
+let walk (length: int) =
+    Prove.Assume(length >= 0)
+    let mutable i = 0
+    while i < length do
+        Prove.Invariant(i >= 0 && i <= length)
+        Prove.Decreases(int64 length - int64 i)
+        i <- i + (if i = 0 then 1 else stepSize ())
+    i = length
 ```
 
 The first step is fixed at 1, and the second one calls `StepSize()`. Omit the

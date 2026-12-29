@@ -30,11 +30,19 @@ the kind of method you have. The exact code shapes the prover accepts are in the
 
 ## Set up and run an example
 
-Your tree class and your algorithm stay as they are. The spec is a separate C#
-method that uses markers such as `Prove.TreeNodes`, which only the prover
+Your tree class and your algorithm stay as they are. The spec is a separate
+method or function that uses markers such as `Prove.TreeNodes`, which only the prover
 understands. Copy the matching [C# annotations](../../annotations/Prove.cs) into
 your project and use an optimized build. The tree markers throw at runtime, so
 don't call the specs yourself.
+
+For F#, use [Prove.fs](../../annotations/Prove.fs) for binary tree queries.
+For snapshots, permutations and child collections,
+[share the C# markers](linked-lists.md#share-markers-between-projects).
+The examples use nullable node classes, `open System.Linq` for sequence
+queries and `type Solution()` for member excerpts. Define helpers before
+the specs that call them. The commands run the C# examples. Check your
+compiled version separately because the prover recognizes specific patterns.
 
 The repository has small projects for the examples on this page. To check the
 mirroring example, get Z3 and the source as described in
@@ -102,6 +110,17 @@ Here is a method that mirrors a tree, from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+    member this.InvertTree(root: TreeNode) : TreeNode =
+        if not (obj.ReferenceEquals(root, null)) then
+            let left = this.InvertTree(root.right)
+            root.right <- this.InvertTree(root.left)
+            root.left <- left
+        root
+```
+
 In the spec, name the two child fields, save the original links, and compare:
 
 ```csharp
@@ -115,10 +134,21 @@ static bool MirrorsEveryNode(TreeNode? root)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let mirrorsEveryNode (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let before = Prove.TreeNodes(root)
+    Prove.PermutedChildren(Solution().InvertTree(root), before, ChildOrder.Reverse)
+```
+
 `IsTree` allows null, or a finite tree with a unique path to each node. This
-excludes cycles and shared children. Read the two field lists together.
-`IsTree` names the destinations, left then right. `PermutedChildren` names
-the sources, right then left. The root keeps its identity and the exchange
+excludes cycles and shared children. `IsTree` names the destinations,
+left then right. The C# call to `PermutedChildren` lists the sources,
+right then left. The F# call requests the same order with `ChildOrder.Reverse`.
+The root keeps its identity and the exchange
 must hold **at every node**, including nodes with only one child.
 
 `[NoThrow]` on the spec also checks that no
@@ -139,6 +169,17 @@ root's children. Here the child fields are named `A` and `B`:
         if (p != null) (p.A, p.B) = (p.B, p.A);
         return p;
     }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+let shallow (p: BranchNode) =
+    if not (isNull p) then
+        let a = p.A
+        p.A <- p.B
+        p.B <- a
+    p
 ```
 
 The report describes a small tree that shows the mistake. It numbers the nodes,
@@ -198,6 +239,19 @@ picture a quarter turn clockwise:
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+    member this.RotateClockwise(root: Quad) : Quad =
+        if not (isNull root) then
+            let nw = root.NW
+            root.NW <- this.RotateClockwise(root.SW)
+            root.SW <- this.RotateClockwise(root.SE)
+            root.SE <- this.RotateClockwise(root.NE)
+            root.NE <- this.RotateClockwise(nw)
+        root
+```
+
 For a tree with more than two children, list the fields in order in `IsTree`.
 Then use `PermutedChildren` to say which **original** child belongs in each
 position. The sources follow the same order as the fields in `IsTree`:
@@ -212,6 +266,18 @@ static bool EveryQuadrant(Quad? root)
     return Prove.PermutedChildren(result, before,
         nameof(Quad.SW), nameof(Quad.NW), nameof(Quad.NE), nameof(Quad.SE));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let everyQuadrant (root: Quad) =
+    Prove.Assume(Prove.IsTree(root, nameof root.NW, nameof root.NE, nameof root.SE, nameof root.SW))
+    let before = Prove.TreeNodes(root)
+    let result = Solution().RotateClockwise(root)
+    Prove.PermutedChildren(result, before,
+                           nameof root.SW, nameof root.NW, nameof root.NE, nameof root.SE)
 ```
 
 Read the two lists side by side:
@@ -281,6 +347,28 @@ static bool MirrorsChildren(Node? root)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the C# child collection markers"
+[<AllowNullLiteral>]
+type Node =
+    val Children: ResizeArray<Node>
+    new () = { Children = ResizeArray() }
+
+let rec mirror (root: Node) =
+    if not (isNull root) then
+        for child in root.Children do
+            mirror child |> ignore
+        root.Children.Reverse()
+    root
+
+[<Prove; NoThrow>]
+let mirrorsChildren (root: Node) =
+    Prove.Assume(Prove.IsTree(root, nameof root.Children))
+    let before = Prove.TreeNodes(root)
+    Prove.PermutedChildren(mirror root, before, ChildOrder.Reverse)
+```
+
 For a node with `n` slots, `ChildOrder.Reverse` puts the old child from
 `n - 1 - i` into slot `i`. Use `ChildOrder.Original` to keep every slot in place.
 The earlier `Mirrored` and `SameTree` markers express these same orders.
@@ -326,6 +414,14 @@ from the [TreeEdits example](../../examples/algorithms/TreeEdits/Solution.cs):
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+let insert (parent: Node) index (child: Node) =
+    if not (isNull parent) && index >= 0 && index <= parent.Children.Count then
+        parent.Children.Insert(index, child)
+```
+
 An edit like this can change which nodes are in the tree. A good spec checks the
 number of children, the object at the edited slot and the order of every child
 that stays. The count alone would miss a method that always removes slot zero.
@@ -344,6 +440,19 @@ static bool Insertion(Node? root, int index, Node? child)
     TreeEditor.Insert(root, index, child);
     return Prove.ChildInserted(root, before, index, child);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let insertion (root: Node) index (child: Node) =
+    Prove.Assume(Prove.IsTree(root, nameof root.Children))
+    Prove.Assume(Prove.IsTree(child, nameof child.Children))
+    Prove.Assume(Prove.DisjointTrees(root, child))
+    let before = Prove.TreeNodes(root)
+    insert root index child
+    Prove.ChildInserted(root, before, index, child)
 ```
 
 `DisjointTrees` says that the two trees share no nodes and no lists that can
@@ -391,6 +500,24 @@ static bool RecursiveRemoval(Node? root, int index)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+let rec prune (root: Node) index =
+    if not (isNull root) then
+        if index >= 0 && index < root.Children.Count then
+            root.Children.RemoveAt(index)
+        for child in root.Children do
+            prune child index
+
+[<Prove; NoThrow>]
+let recursiveRemoval (root: Node) index =
+    Prove.Assume(Prove.IsTree(root, nameof root.Children))
+    let before = Prove.TreeNodes(root)
+    prune root index
+    Prove.ChildRemovedAtEveryNode(root, before, index)
+```
+
 For removal at index `i`, the prover follows a retained child at original
 position `j`. If `j > i` and the removal happened, the child must now be at
 `j - 1`. Otherwise it stays at `j`. With `[A, B, C]` and `i = 1`, C moves from 2
@@ -432,6 +559,17 @@ static bool Transfer(Node? source, int from, Node? destination, int to)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let transfer (source: Node) fromIndex (destination: Node) toIndex =
+    Prove.Assume(Prove.IsForest(source, destination, nameof source.Children))
+    let before = Prove.ForestNodes(source, destination)
+    move source fromIndex destination toIndex
+    Prove.ChildMoved(source, fromIndex, destination, toIndex, before)
+```
+
 The destination index is measured **after removal**. Take a parent with
 `[A, B, C]` and move slot 0 within it. Removing A leaves `[B, C]`:
 
@@ -470,6 +608,25 @@ static void Move(Node? source, int from, Node? destination, int to)
     source.Children.RemoveAt(from);
     destination.Children.Insert(to, child);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+let rec contains (root: Node) (target: Node) =
+    not (isNull root) &&
+        (obj.ReferenceEquals(root, target) || Seq.exists (fun n -> contains n target) root.Children)
+
+let move (source: Node) fromIndex (destination: Node) toIndex =
+    if not (isNull source) && not (isNull destination) &&
+       fromIndex >= 0 && fromIndex < source.Children.Count then
+        let limit =
+            if obj.ReferenceEquals(source, destination) then destination.Children.Count - 1
+            else destination.Children.Count
+        let child = source.Children[fromIndex]
+        if toIndex >= 0 && toIndex <= limit && not (contains child destination) then
+            source.Children.RemoveAt(fromIndex)
+            destination.Children.Insert(toIndex, child)
 ```
 
 The prover checks that each search call goes down to a child, and that no match
@@ -515,6 +672,30 @@ static bool CheckFlatten(Tree? root)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+let rec preorder (node: Tree) = seq {
+    if not (isNull node) then
+        yield node
+        yield! preorder node.Left
+        yield! preorder node.Right
+}
+
+[<Prove; NoThrow>]
+let checkFlatten (root: Tree) =
+    Prove.Assume(Prove.IsTree(root, nameof root.Left, nameof root.Right))
+    let before = preorder root |> Seq.toArray
+    flatten root
+    let mutable current = root
+    let mutable valid = true
+    for node in before do
+        if not (obj.ReferenceEquals(current, node)) || not (isNull node.Left) then
+            valid <- false
+        current <- node.Right
+    valid && isNull current
+```
+
 The [loop](../../examples/algorithms/Validation/Algorithms.cs) follows
 right links from the left child to find a free link. Attaching the
 original right subtree there puts it after every node of the left
@@ -544,6 +725,15 @@ public static bool CheckLeafCount(Tree? root)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let checkLeafCount (root: Tree) =
+    Prove.Assume(Prove.IsTree(root, nameof root.L, nameof root.R))
+    leafCount root = (walk root).LongCount(fun p -> isNull p.L && isNull p.R)
+```
+
 An empty tree has zero leaves. At a node with no children the answer is
 one. Otherwise the answer is the sum of the two subtree counts. A method
 that counts a node as a leaf whenever *either* child is null fails on a
@@ -560,6 +750,16 @@ public static bool CheckLargestKey(Tree? root)
     var keys = Prove.TreeKeys(root, nameof(Tree.Key));
     return LargestKey(root) == keys.DefaultIfEmpty(int.MinValue).Max();
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let checkLargestKey (root: Tree) =
+    Prove.Assume(Prove.IsTree(root, nameof root.L, nameof root.R))
+    let keys = Prove.TreeKeys(root, nameof root.Key)
+    largestKey root = keys.DefaultIfEmpty(System.Int32.MinValue).Max()
 ```
 
 The prover checks the empty case and each combination of present children.
@@ -583,6 +783,52 @@ and [spec](../../examples/algorithms/MaxDepth/Proof.fs) fit together.
 The solution picks the longer branch, then adds one. The spec counts
 the root on each candidate path, then picks the longer path. This
 example leaves out the unused node value and extra constructors.
+
+```csharp
+public class TreeNode
+{
+    public int val;
+    public TreeNode? left;
+    public TreeNode? right;
+
+    public TreeNode(int val = 0, TreeNode? left = null, TreeNode? right = null)
+    {
+        this.val = val;
+        this.left = left;
+        this.right = right;
+    }
+}
+
+public class Solution
+{
+    public int MaxDepth(TreeNode? root) =>
+        root == null ? 0 : Height(MaxDepth(root.left), MaxDepth(root.right));
+
+    internal static int Height(int left, int right) => 1 + Math.Max(left, right);
+}
+
+static class Proof
+{
+    static long LongestPath(TreeNode? node)
+    {
+        if (node == null) return 0;
+        long left = 1 + LongestPath(node.left);
+        long right = 1 + LongestPath(node.right);
+        return left >= right ? left : right;
+    }
+
+    [Prove, NoThrow, NoOverflow]
+    static bool DepthMatchesLongestPath(TreeNode? root)
+    {
+        Prove.Assume(Prove.IsTree(root, nameof(TreeNode.left), nameof(TreeNode.right)));
+        long expected = LongestPath(root);
+        Prove.Assume(expected <= 10000);
+        return new Solution().MaxDepth(root) == expected;
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 // Solution.fs
@@ -710,6 +956,27 @@ static bool FirstContainingSubtree(TreeNode? root, TreeNode? p, TreeNode? q)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+open System
+open System.Linq
+
+let private firstMatch (root: TreeNode) (p: TreeNode) (q: TreeNode) =
+    Prove.PostOrder(root).First(fun node ->
+        Prove.PostOrder(node).Contains(p) && Prove.PostOrder(node).Contains(q))
+
+[<Prove; NoThrow; NoOverflow>]
+let FirstContainingSubtree (root: TreeNode) (p: TreeNode) (q: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    Prove.Assume(Prove.PostOrder(root).LongCount() <= 100000L)
+    Prove.Assume(Prove.PostOrder(root).All(fun node -> (Unchecked.nonNull (box node)).GetType() = typeof<TreeNode>))
+    Prove.Assume(Prove.PostOrder(root).Contains(p))
+    Prove.Assume(Prove.PostOrder(root).Contains(q))
+    Prove.Assume(not (Object.ReferenceEquals(p, q)))
+    Object.ReferenceEquals(Solution().LowestCommonAncestor(root, p, q), firstMatch root p q)
+```
+
 The type check matters because the dictionary uses the default comparer.
 A derived class could override equality or hashing. With plain nodes,
 two nodes with the same value still have distinct identities.
@@ -778,6 +1045,36 @@ static bool CountPaths(TreeNode? root, int target)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+open System
+open System.Linq
+
+let rec private size (node: TreeNode) =
+    if isNull node then 0L
+    else 1L + size node.left + size node.right
+
+let private matches (starts: seq<int64>) (finish: int64) (target: int) =
+    Linq.Enumerable.Count(starts, fun start -> finish - start = int64 target)
+
+/// Each earlier prefix gives one possible start for a nonempty path ending here.
+let rec private countFrom (node: TreeNode) (target: int) (before: int64) (starts: seq<int64>) =
+    if isNull node then 0
+    else
+        let finish = before + int64 node.``val``
+        let next = Linq.Enumerable.Append(starts, finish)
+        matches starts finish target +
+        countFrom node.left target finish next +
+        countFrom node.right target finish next
+
+[<Prove; NoThrow; NoOverflow>]
+let CountPaths (root: TreeNode) (target: int) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    Prove.Assume(size root <= 1000L)
+    Solution().PathSum(root, target) = countFrom root target 0L [| 0L |]
+```
+
 The two children receive the same sequence. The implementation shares a
 mutable dictionary between them. To compare these representations the
 verifier asks what any key `k` would return at each step.
@@ -832,6 +1129,32 @@ static bool CompareTraversals(TreeNode? a, TreeNode? b)
             Prove.TreeValues(a, nameof(TreeNode.val), TreeOrder.Leaves),
             Prove.TreeValues(b, nameof(TreeNode.val), TreeOrder.Leaves));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+open System
+open System.Linq
+
+let rec private size (node: TreeNode) =
+    if isNull node then 0L
+    else 1L + size node.left + size node.right
+
+[<Prove; NoThrow; NoOverflow>]
+let CompareTraversals (a: TreeNode) (b: TreeNode) =
+    Prove.Assume(Prove.IsTree(a, nameof a.left, nameof a.right))
+    Prove.Assume(Prove.IsTree(b, nameof b.left, nameof b.right))
+    let n = size a
+    Prove.Assume(n > 0L)
+    Prove.Assume(n <= 200L)
+    let m = size b
+    Prove.Assume(m > 0L)
+    Prove.Assume(m <= 200L)
+    Solution().LeafSimilar(a, b) =
+        Linq.Enumerable.SequenceEqual(
+            Prove.TreeValues(a, "val", TreeOrder.Leaves),
+            Prove.TreeValues(b, "val", TreeOrder.Leaves))
 ```
 
 For each combination of present children, the verifier checks what the
@@ -910,6 +1233,20 @@ down the tree, as in the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+    member private this.Validate(node: TreeNode, low: int64, high: int64) =
+        if isNull node then true
+        else
+            let value = int64 node.``val``
+            low < value && value < high &&
+            this.Validate(node.left, low, value) && this.Validate(node.right, value, high)
+
+    member this.IsValidBST(root: TreeNode) =
+        this.Validate(root, System.Int64.MinValue, System.Int64.MaxValue)
+```
+
 The spec checks it against the traversal, which is an independent definition of
 the same thing:
 
@@ -921,6 +1258,16 @@ static bool MatchesInOrder(TreeNode? root)
     bool expected = Prove.StrictlyIncreasingInOrder(root, nameof(TreeNode.val));
     return new Solution().IsValidBST(root) == expected;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let matchesInOrder (root: TreeNode) =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    let expected = Prove.StrictlyIncreasingInOrder(root, "val")
+    Solution().IsValidBST(root) = expected
 ```
 
 Only the tree shape is assumed. Trees with keys in the wrong order and trees with
@@ -992,6 +1339,16 @@ static bool CheckContainsTree(Tree? root, int key)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let checkContainsTree (root: Tree) key =
+    Prove.Assume(Prove.IsTree(root, nameof root.Left, nameof root.Right))
+    let expected = Prove.TreeKeys(root, nameof root.Key).Contains(key)
+    containsTree root key = expected
+```
+
 For a nonempty tree, the key occurs at the root or in at least one child
 subtree. Each direct recursive call has to descend to a child and keep
 the requested key. The prover checks that the actual branches combine
@@ -1033,6 +1390,19 @@ public static bool CheckPromoteRight(Tree? root)
     return Prove.StrictlyIncreasingInOrder(result, nameof(Tree.Key))
         && before.SetEquals(Prove.TreeKeys(result, nameof(Tree.Key)));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let checkPromoteRight (root: Tree) =
+    Prove.Assume(Prove.IsTree(root, nameof root.L, nameof root.R))
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof root.Key))
+    let before = Prove.TreeKeys(root, nameof root.Key)
+    let result = promoteRight root
+    Prove.StrictlyIncreasingInOrder(result, nameof root.Key) &&
+        before.SetEquals(Prove.TreeKeys(result, nameof root.Key))
 ```
 
 The claim covers empty trees and every finite input with strictly increasing
@@ -1079,6 +1449,27 @@ static bool CheckInsert(Tree? root, int key)
     return Prove.StrictlyIncreasingInOrder(result, nameof(Tree.Key))
         && expected.SetEquals(Prove.TreeKeys(result, nameof(Tree.Key)));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let checkSearch (root: Tree) key =
+    Prove.Assume(Prove.IsTree(root, nameof root.Left, nameof root.Right))
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof root.Key))
+    let expected = Prove.TreeKeys(root, nameof root.Key).Contains(key)
+    search root key = expected
+
+[<Prove; NoThrow>]
+let checkInsert (root: Tree) key =
+    Prove.Assume(Prove.IsTree(root, nameof root.Left, nameof root.Right))
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, nameof root.Key))
+    let expected = Prove.TreeKeys(root, nameof root.Key)
+    expected.Add(key) |> ignore
+    let result = insert root key
+    Prove.StrictlyIncreasingInOrder(result, nameof root.Key) &&
+        expected.SetEquals(Prove.TreeKeys(result, nameof root.Key))
 ```
 
 For search, each iteration must either give the right answer or enter a
@@ -1137,6 +1528,28 @@ the usual method, from the
     }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+    member this.DeleteNode(root: TreeNode, key: int) : TreeNode =
+        if isNull root then null
+        elif key < root.``val`` then
+            root.left <- this.DeleteNode(root.left, key)
+            root
+        elif key > root.``val`` then
+            root.right <- this.DeleteNode(root.right, key)
+            root
+        elif isNull root.left then root.right
+        elif isNull root.right then root.left
+        else
+            let mutable successor = root.right
+            while not (isNull successor.left) do
+                successor <- successor.left
+            root.``val`` <- successor.``val``
+            root.right <- this.DeleteNode(root.right, successor.``val``)
+            root
+```
+
 When the node to delete has two children, the method copies the next larger key,
 the **successor**, into the node. It then deletes the successor from the right
 subtree.
@@ -1157,6 +1570,20 @@ static bool PreservesOtherKeys(TreeNode? root, int key)
     return Prove.StrictlyIncreasingInOrder(result, nameof(TreeNode.val))
         && expected.SetEquals(Prove.TreeKeys(result, nameof(TreeNode.val)));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tree types and helpers from this section"
+[<Prove; NoThrow>]
+let preservesOtherKeys (root: TreeNode) key =
+    Prove.Assume(Prove.IsTree(root, nameof root.left, nameof root.right))
+    Prove.Assume(Prove.StrictlyIncreasingInOrder(root, "val"))
+    let expected = Prove.TreeKeys(root, "val")
+    expected.Remove(key) |> ignore
+    let result = Solution().DeleteNode(root, key)
+    Prove.StrictlyIncreasingInOrder(result, "val") &&
+        expected.SetEquals(Prove.TreeKeys(result, "val"))
 ```
 
 - You can request any signed integer. If the key isn't in the tree, the set must

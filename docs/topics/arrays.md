@@ -475,6 +475,19 @@ public static void LostDuplicate(byte[] a)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<ProveFails("breaks Prove.EnsuresPermutation")>]
+let lostDuplicate (a: byte[]) =
+    Contract.Requires(not (isNull a) && a.Length = 3 && a[0] = 1uy && a[1] = 1uy && a[2] = 2uy)
+    Prove.EnsuresPermutation(a)
+    Contract.Ensures(a[0] <= a[1] && a[1] <= a[2])
+    a[1] <- 2uy
+```
+
 The array starts as `[1, 1, 2]` and ends as `[1, 2, 2]`. `Prove.EnsuresPermutation(a)` catches the
 mistake. It's a postcondition which says that every byte value occurs as many times after the call
 as before it. In other words, the elements may only be rearranged.

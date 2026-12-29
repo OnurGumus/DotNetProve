@@ -15,6 +15,17 @@ For simple arithmetic, start with [a result spec](#counting-two-items-per-row).
 For a walkthrough of a broken loop with a written invariant, see
 [Prove a loop for every length](../how-to/prove-a-loop.md).
 
+Use the tabs to compare the loop and its spec in C# and F#. The prover
+recognizes patterns in compiled code. Where a section describes C# inference,
+the F# tab illustrates the algorithm. Check the verdict for your build before
+relying on the same inference. Enable `<Nullable>enable</Nullable>` in the
+project for examples that take non-null arrays or strings. Define
+`CONTRACTS_FULL` to keep the contract calls in the build.
+
+The F# versions of `includesKnownHit`, `characterSlots`, `findsPair` and
+`countsExactly` timed out in a 25-second check with DotNetProve 0.1.27.
+Their proofs remain open. The inference results for those loops are for C#.
+
 ## Counting two items per row
 
 Three rows with two items each should give six items.
@@ -23,6 +34,22 @@ The [proof](../../examples/count/Proof.fs) calls the same function with
 an arbitrary integer. Negative inputs give zero rows. Here are the two
 modules together. Only [Solution.fs](../../examples/count/Solution.fs)
 is needed by the app.
+
+```csharp
+static long CountPairs(int n)
+{
+    long total = 0;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < 2; j++)
+            total++;
+    return total;
+}
+
+[Prove, NoThrow, NoOverflow]
+static bool TwoPerRow(int n) => CountPairs(n) == 2L * Math.Max(0, n);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 module Solution =
@@ -95,6 +122,26 @@ static bool RectangleSize(int rows, int columns) =>
     Cells(rows, columns) == (rows <= 0 || columns <= 0 ? 0L : (long)rows * columns);
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let cells (rows: int) (columns: int) =
+    let mutable count = 0L
+    let mutable row = 0
+    while row < rows do
+        let mutable column = 0
+        while column < columns do
+            count <- count + 1L
+            column <- column + 1
+        row <- row + 1
+    count
+
+[<Prove; NoThrow; NoOverflow>]
+let rectangleSize (rows: int) (columns: int) =
+    cells rows columns =
+        (if rows <= 0 || columns <= 0 then 0L else int64 rows * int64 columns)
+```
+
 After two rows of three columns, the total is six. Change `count++`
 to `count += 2` and the same input gives twelve. The proof checks the
 actual increment and both loop bounds. The cast to `long` happens
@@ -122,6 +169,42 @@ two costs. The [spec](../../examples/algorithms/ClimbingCost/Proof.fs)
 describes the cheapest cost of reaching every landing. Only the spec
 receives the table. Here are both files together. The last line calls
 the ordinary method.
+
+```csharp
+using System.Diagnostics.Contracts;
+
+public class Solution
+{
+    public int MinCostClimbingStairs(int[] cost)
+    {
+        int a = 0, b = 0;
+        for (int i = 2; i <= cost.Length; i++)
+        {
+            int next = Math.Min(a + cost[i - 2], b + cost[i - 1]);
+            a = b;
+            b = next;
+        }
+        return b;
+    }
+}
+
+static class Proof
+{
+    [Prove, NoThrow, NoOverflow]
+    static bool LastJump(int[] cost, int[] best)
+    {
+        Prove.Assume(2 <= cost.Length && cost.Length <= 1000);
+        Prove.Assume(Contract.ForAll(0, cost.Length, i => 0 <= cost[i] && cost[i] <= 999));
+        Prove.Assume(best.Length == cost.Length + 1 && best[0] == 0 && best[1] == 0);
+        Prove.Assume(Contract.ForAll(0, best.Length, i => 0 <= best[i] && best[i] <= 999000));
+        Prove.Assume(Contract.ForAll(2, best.Length, i =>
+            best[i] == Math.Min(best[i - 1] + cost[i - 1], best[i - 2] + cost[i - 2])));
+        return new Solution().MinCostClimbingStairs(cost) == best[cost.Length];
+    }
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts
@@ -210,6 +293,15 @@ implementation first.
 ```csharp
 for (int i = 0; i < candies.Length; i++)
     result[i] = candies[i] + extraCandies >= most;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Loop body inside the candy example"
+let mutable i = 0
+while i < candies.Length do
+    result[i] <- candies[i] + extraCandies >= most
+    i <- i + 1
 ```
 
 In [Kids With Candies](../leetcode/kids-with-the-greatest-number-of-candies.md),
@@ -307,6 +399,35 @@ static bool EachBill(int[] amounts)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<NoThrow; NoOverflow>]
+let applyFee (amount: int) =
+    Contract.Requires(0 <= amount && amount <= 1000000)
+    Contract.Ensures(Contract.Result<int>() = amount + 5)
+    amount + 5
+
+let bill (amounts: int[]) =
+    let result = Array.zeroCreate<int> amounts.Length
+    let mutable i = 0
+    while i < amounts.Length do
+        result[i] <- applyFee amounts[i]
+        i <- i + 1
+    result
+
+[<Prove; NoThrow; NoOverflow>]
+let eachBill (amounts: int[]) =
+    Prove.Assume(amounts.Length <= 100000)
+    Prove.Assume(Contract.ForAll(0, amounts.Length, fun i -> 0 <= amounts[i] && amounts[i] <= 1000000))
+    Prove.Modifies(amounts, 0, 0)
+    let result = bill amounts
+    result.Length = amounts.Length &&
+        Contract.ForAll(0, amounts.Length, fun i -> result[i] = amounts[i] + 5)
+```
+
 For example, after two iterations the prover needs to know that slots
 zero and one each contain their own input plus five. It reads the
 helper's `Ensures` with `Result` standing for the corresponding output
@@ -342,6 +463,22 @@ static bool CapturedFlags(int[] values, int limit)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Prove; NoThrow>]
+let capturedFlags (values: int[]) (limit: int) =
+    Prove.Assume(values.Length <= 100_000)
+    let flags = Array.zeroCreate<bool> values.Length
+    let mutable i = 0
+    while i < values.Length do
+        flags[i] <- values[i] > limit
+        i <- i + 1
+    Contract.ForAll(0, values.Length, fun i -> flags[i] = (values[i] > limit))
+```
+
 The lambda uses `values`, `flags` and `limit` from the enclosing method.
 C# can store all three in fields of a compiler-generated object. The
 verifier follows those fields to the original values. If two variables
@@ -375,6 +512,19 @@ static int LastLane(int[] input)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let lastLane (input: int[]) =
+    let mutable older = 0
+    let mutable current = 0
+    for i = 0 to input.Length - 1 do
+        let next = older ^^^ input[i]
+        older <- current
+        current <- next
+    current
+```
+
 In the [complete example](../../tests/csharp/RollingPrefix.cs), a separate
 helper returns a fresh table with two initial zeroes. Its loop proves
 `lane[k + 2] == (lane[k] ^ input[k])` for every completed index. Build
@@ -383,6 +533,13 @@ that table first and compare the implementation with its final entry.
 ```csharp
 var lane = Lanes(input);
 return LastLane(input) == lane[input.Length + 1];
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the lane comparison spec"
+let lane = lanes input
+lastLane input = lane[input.Length + 1]
 ```
 
 The assignments suggest `older == lane[i]` and `current == lane[i + 1]`.
@@ -433,6 +590,19 @@ static int Size(char[] chars, int end)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the run width helper"
+let size (chars: char[]) stop =
+    let mutable used = 0
+    let mutable start = 0
+    for i = 0 to stop - 1 do
+        if i + 1 >= chars.Length || chars[i] <> chars[i + 1] then
+            used <- used + width (i - start + 1)
+            start <- i + 1
+    used
+```
+
 The prover recognizes a width helper that selects constant sizes by
 comparing a run length with integer constants using `==` and `<`.
 For example, `n == 1 ? 1 : 2` allows a symbol followed by a repeat marker.
@@ -460,6 +630,16 @@ static int Before(int[] values, int stop)
         total = unchecked(total * values[i]);
     return total;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+let before (values: int[]) stop =
+    let mutable total = 1
+    for i = 0 to stop - 1 do
+        total <- total * values[i]
+    total
 ```
 
 Choose any valid `k` in the proof. Call `Before(values, k)` first,
@@ -491,6 +671,16 @@ static int[] PrefixSums(int[] input)
         sums[i + 1] = sums[i] + input[i];
     return sums;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+let prefixSums (input: int[]) =
+    let sums = Array.zeroCreate<int> (input.Length + 1)
+    for i = 0 to input.Length - 1 do
+        sums[i + 1] <- sums[i] + input[i]
+    sums
 ```
 
 Slot zero is the empty sum. Slot `i` is the total before reading
@@ -547,6 +737,21 @@ static bool IncludesKnownHit(string text, int d)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let find (text: string) =
+    let mutable stop = text.Length
+    while stop > 0 && text[stop - 1] <> '#' do
+        stop <- stop - 1
+    stop
+
+[<Prove; NoThrow; NoOverflow>]
+let includesKnownHit (text: string) d =
+    Prove.Assume(0 < d && d <= text.Length && text[d - 1] = '#')
+    find text >= d
+```
+
 The comparison suggests `end >= d`. The length bound proves it on entry.
 At `end == d` the marker forces a return, so the loop can only decrement
 when `end > d`. If you drop the marker assumption, `text = "x"` and
@@ -571,6 +776,15 @@ static void Tally(string text, int[] counts)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let tally (text: string) (counts: int[]) =
+    for i = 0 to text.Length - 1 do
+        let slot = int text[i] - int 'A'
+        counts[slot] <- counts[slot] + 1
+```
+
 Describe what the table means in the caller's proof. The alphabet assumption
 justifies every index. Without it, a lowercase letter could take the write
 past the end of the array.
@@ -593,6 +807,27 @@ static bool CharacterSlots(string text)
     Tally(text, counts);
     return Contract.ForAll(0, 26, k => counts[k] == expected[k]);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses tally above"
+open System
+open System.Diagnostics.Contracts
+
+let expectedLetters (input: string) =
+    let counts = Array.zeroCreate<int> 26
+    for i = 0 to counts.Length - 1 do
+        counts[i] <- input.AsSpan().Count(char (int 'A' + i))
+    counts
+
+[<Prove; NoThrow; NoOverflow>]
+let characterSlots (text: string) =
+    Prove.Assume(Contract.ForAll(0, text.Length, fun i -> 'A' <= text[i] && text[i] <= 'Z'))
+    let expected = expectedLetters text
+    let counts = Array.zeroCreate<int> 26
+    tally text counts
+    Contract.ForAll(0, 26, fun k -> counts[k] = expected[k])
 ```
 
 The reference loop visits each key and counts it over the whole input.
@@ -638,6 +873,14 @@ for (int i = 0; i < input.Length; i++)
     seen[input[i] + 1000] = true;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the presence table helper"
+let seen = Array.zeroCreate<bool> 2001
+for i = 0 to input.Length - 1 do
+    seen[input[i] + 1000] <- true
+```
+
 The prover checks that a flag is set exactly when the corresponding key
 has appeared in the processed prefix. Constrain the input values so every
 write is in bounds. A count of two and a count of one both set the flag.
@@ -651,6 +894,17 @@ var buffer = new int[2001];
 int count = 0;
 for (int i = 0; i < 2001; i++)
     if (include[i] && !exclude[i]) buffer[count++] = i - 1000;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the two presence tables"
+let buffer = Array.zeroCreate<int> 2001
+let mutable count = 0
+for i = 0 to 2000 do
+    if included[i] && not excluded[i] then
+        buffer[count] <- i - 1000
+        count <- count + 1
 ```
 
 Before slot `i`, at most `i` entries have been emitted. A key occurs in
@@ -696,6 +950,25 @@ static bool LongestJobPrefix(int[] jobs, int[] slots)
     return (count == 0 || possible[count - 1]) &&
         (count == jobs.Length || !possible[count]);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the scheduling algorithm being checked"
+let feasible (jobs: int[]) (slots: int[]) =
+    let possible = Array.zeroCreate<bool> jobs.Length
+    for j = 0 to slots.Length - 1 do
+        for i = jobs.Length downto 1 do
+            if jobs[i - 1] <= slots[j] && (i = 1 || possible[i - 2]) then
+                possible[i - 1] <- true
+    possible
+
+[<Prove; NoThrow; NoOverflow>]
+let longestJobPrefix (jobs: int[]) (slots: int[]) =
+    let possible = feasible jobs slots
+    let count = schedule jobs slots
+    (count = 0 || possible[count - 1]) &&
+    (count = jobs.Length || not possible[count])
 ```
 
 Here slot `k` represents **k + 1 jobs**. Leaving the empty prefix implicit
@@ -899,6 +1172,22 @@ static bool WeakInvariant(int n)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+[<ProveFails("returns false")>]
+let weakInvariant (n: int) =
+    Prove.Assume((n = 5))
+    let mutable i = 0
+    let mutable total = 0
+    while i < n do
+        Prove.Invariant(0 <= i && i <= n)
+        Prove.Decreases(int64 n - int64 i)
+        total <- total + 1
+        i <- i + 1
+    total = n
+```
+
 ```text
 returns false at LoopExits::WeakInvariant when n = 5 (0x5),
 loop IL_0034 local 1 = -6 (under invariant), loop IL_0034 local 0 = 5 (under invariant)
@@ -919,6 +1208,13 @@ Prove.Invariant(0 <= i && i <= n);
 Prove.Invariant(total == i);
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Replacement invariants in weakInvariant"
+Prove.Invariant(0 <= i && i <= n)
+Prove.Invariant(total = i)
+```
+
 Compare `WeakInvariant` and `Lockstep` in the [C# tests](../../tests/csharp/Loops.cs).
 
 If a report says `memory (under invariant)`, look at the array or object contents
@@ -930,6 +1226,22 @@ contents, as long as its invariants allow them.
 An optimized F# `while` loop can use the same counted-loop inference as C#.
 For example, [Kids With Candies](../../examples/algorithms/KidsWithCandies/Solution.fs)
 fills one slot per iteration after computing the original maximum `most`.
+
+```csharp
+static bool[] Flags(int[] candies, int extra, int most)
+{
+    var result = new bool[candies.Length];
+    int i = 0;
+    while (i < candies.Length)
+    {
+        result[i] = candies[i] + extra >= most;
+        i++;
+    }
+    return result;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 let flags (candies: int[]) (extra: int) (most: int) =
@@ -955,6 +1267,24 @@ test, supply `Prove.Decreases` explicitly and inspect the verdict.
 You can also annotate loops over inclusive
 integer ranges, with `to` and `downto`. This example counts the iterations,
 including the case where `n` is zero:
+
+```csharp
+[Prove]
+static bool CountDown(int n)
+{
+    Prove.Assume(n >= 0);
+    int total = 0;
+    for (int i = n; i >= 1; i--)
+    {
+        Prove.Invariant(0 <= i && i <= n && total == n - i);
+        Prove.Decreases((long)i);
+        total++;
+    }
+    return total == n;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -1149,6 +1479,16 @@ if (a[j] <= pivot)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the partition loop"
+if a[j] <= pivot then
+    let temp = a[i]
+    a[i] <- a[j]
+    a[j] <- temp
+    i <- i + 1
+```
+
 Both indices must be in bounds, and both writes must satisfy the loop's
 `Prove.Modifies` declaration.
 
@@ -1164,6 +1504,12 @@ An annotated loop can copy a slice directly in its body.
 
 ```csharp
 text.AsSpan(i, 1).CopyTo(copy.AsSpan(i));
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the copy loop with System open"
+text.AsSpan(i, 1).CopyTo(copy.AsSpan(i))
 ```
 
 The compiler can save a `Span<T>` or `ReadOnlySpan<T>` in a local and take
@@ -1191,6 +1537,14 @@ int before = text.AsSpan(0, i).CountAny(marks.AsSpan());
 int after = text.AsSpan(j + 1).CountAny(marks.AsSpan());
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the reversal spec with System open"
+let marks = "#?"
+let before = text.AsSpan(0, i).CountAny(marks.AsSpan())
+let after = text.AsSpan(j + 1).CountAny(marks.AsSpan())
+```
+
 Check the returned length and every unselected position. When both
 positions are selected and the counts agree, require `result[i] == text[j]`.
 Swapping the order of the characters in the set or repeating one of them
@@ -1215,6 +1569,15 @@ Prove.Assume(0 <= p && p < text.Length && text[p] != ' ');
 int start = text.LastIndexOf(' ', p) + 1;
 int next = text.IndexOf(' ', p);
 int end = next < 0 ? text.Length : next;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the word position spec"
+Prove.Assume(0 <= p && p < text.Length && text[p] <> ' ')
+let start = text.LastIndexOf(' ', p) + 1
+let next = text.IndexOf(' ', p)
+let stop = if next < 0 then text.Length else next
 ```
 
 Searching both ways from the same position gives the maximal run
@@ -1274,12 +1637,45 @@ In this example, one `let` selects an account before the loop, and each iteratio
 calls `applyCredit`. The helper adds a credit to the account only if the customer is
 active:
 
+```csharp
+static bool ApplyCredit(Customer customer, Account ledger)
+{
+    Contract.Ensures(Contract.Result<bool>());
+    if (customer.Active) Add(customer.Credit, ledger);
+    return true;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/immutability-fsharp/Effects.fs"
 let applyCredit (customer: Customer) (ledger: Account) =
     Contract.Ensures(Contract.Result<bool>())
     if customer.Active then add customer.Credit ledger
     true
 ```
+
+```csharp
+[Prove]
+static bool RepeatCredit(Customer customer, Account left, Account right, bool pickLeft, int n)
+{
+    Prove.Assume(n >= 0);
+    var selected = pickLeft ? left : right;
+    var other = pickLeft ? right : left;
+    int tag = selected.Tag, balance = selected.Balance, untouched = other.Balance;
+    bool active = customer.Active;
+    for (int i = 0; i < n; i++)
+    {
+        Prove.Invariant(0 <= i && i <= n);
+        Prove.Decreases((long)n - i);
+        ApplyCredit(customer, selected);
+    }
+    return selected.Tag == tag && (active || selected.Balance == balance) &&
+        (ReferenceEquals(left, right) || other.Balance == untouched);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/immutability-fsharp/Effects.fs"
 [<Prove>]
@@ -1312,6 +1708,25 @@ and proves [`repeatCredit`](../../tests/immutability-fsharp/Effects.fs):
 
 The last point needs care. A condition can rule out a write in every iteration only
 if the loop can't change the condition. Here it does:
+
+```csharp
+[ProveFails("returns false")]
+static bool RepeatActivation()
+{
+    var customer = new Customer { Active = false, Credit = 1 };
+    var account = new Account { Balance = 0, Tag = 1 };
+    for (int i = 0; i < 2; i++)
+    {
+        Prove.Invariant(0 <= i && i <= 2);
+        Prove.Decreases(2L - i);
+        ApplyCredit(customer, account);
+        customer.Active = true;
+    }
+    return account.Balance == 0;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/immutability-fsharp/Effects.fs"
 [<ProveFails("returns false")>]
@@ -1350,6 +1765,23 @@ static bool LoopGuardAlias(Account check, Account owner)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses an Account with mutable Tag and Balance fields"
+[<ProveFails("returns false")>]
+let loopGuardAlias (check: Account) (owner: Account) =
+    Prove.Assume(check.Tag = 0)
+    let before = check.Balance
+    let mutable i = 0
+    while i < 2 do
+        Prove.Invariant(0 <= i && i <= 2)
+        Prove.Decreases(2L - int64 i)
+        if check.Tag <> 0 then check.Balance <- before + 1
+        owner.Tag <- 1
+        i <- i + 1
+    check.Balance = before
+```
+
 If a caller passes the same account twice, `owner.Tag = 1` also changes
 `check.Tag`. The second iteration then writes the balance. The report points this
 out with `(when owner is check)`. See
@@ -1367,6 +1799,28 @@ iteration, as long as the method doesn't reassign the variable.
 **A reference chosen inside the body** can be a different object in each iteration.
 This loop picks a ledger depending on whether `i` is even or odd, then checks that a
 write through `selected` is visible through `alias`:
+
+```csharp
+[Prove]
+static bool PerIteration(Ledger left, Ledger right, int n)
+{
+    Prove.Assume(n >= 0);
+    int i = 0;
+    while (i < n)
+    {
+        Prove.Invariant(0 <= i && i <= n);
+        Prove.Decreases((long)n - i);
+        var selected = i % 2 == 0 ? left : right;
+        var alias = selected;
+        selected.Posted = i;
+        if (i > 0) Contract.Assert(alias.Posted == i);
+        i++;
+    }
+    return i == n;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/immutability-fsharp/Bindings.fs"
 [<Prove>]
@@ -1416,6 +1870,23 @@ for (int j = 0; j < nums.Length; j++)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+
+let twoSum (nums: int[]) (target: int) =
+    let seen = Dictionary<int, int>()
+    let mutable pair = [||]
+    let mutable j = 0
+    while j < nums.Length && pair.Length = 0 do
+        match seen.TryGetValue(target - nums[j]) with
+        | true, i -> pair <- [| i; j |]
+        | _ -> seen[nums[j]] <- j
+        j <- j + 1
+    pair
+```
+
 For `[2, 7, 11, 15]` with target 9, the loop stores that value 2 is at position 0.
 Then it reaches 7, looks up `9 - 7 = 2`, finds position 0 and returns `[0, 1]`.
 
@@ -1439,6 +1910,25 @@ static bool FindsPair(int[] nums, int target, int p, int q)
     return pair.Length == 2 && 0 <= pair[0] && pair[0] < pair[1] &&
         pair[1] < nums.Length && (long)nums[pair[0]] + nums[pair[1]] == target;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses twoSum above"
+open System.Diagnostics.Contracts
+
+[<Prove; NoThrow; NoOverflow>]
+let findsPair (nums: int[]) (target: int) p q =
+    Prove.Assume(not (isNull nums) && nums.Length >= 2 && nums.Length <= 10000)
+    Prove.Assume(-1_000_000_000 <= target && target <= 1_000_000_000)
+    Prove.Assume(Contract.ForAll(0, nums.Length, fun t ->
+        -1_000_000_000 <= nums[t] && nums[t] <= 1_000_000_000))
+    Prove.Assume(0 <= p && p < q && q < nums.Length)
+    Prove.Assume(int64 nums[p] + int64 nums[q] = int64 target)
+    Prove.Modifies(nums, 0, 0)
+    let pair = twoSum nums target
+    pair.Length = 2 && 0 <= pair[0] && pair[0] < pair[1] &&
+    pair[1] < nums.Length && int64 nums[pair[0]] + int64 nums[pair[1]] = int64 target
 ```
 
 `NoThrow` also checks that no exception escapes, and `NoOverflow` that no integer
@@ -1555,6 +2045,22 @@ static void Merge(int[] nums1, int m, int[] nums2, int n)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let merge (nums1: int[]) m (nums2: int[]) n =
+    let mutable i = m
+    let mutable j = n
+    while j > 0 do
+        let dest = i + j - 1
+        if i > 0 && nums1[i - 1] > nums2[j - 1] then
+            i <- i - 1
+            nums1[dest] <- nums1[i]
+        else
+            j <- j - 1
+            nums1[dest] <- nums2[j]
+```
+
 The two positions `i` and `j` start at the lengths of the sorted inputs. While `j`
 is positive, the loop writes the larger remaining element at `i + j - 1` and moves
 one position back. The prover checks two facts:
@@ -1594,6 +2100,18 @@ static int RemoveDuplicates(int[] nums)
     }
     return k;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+let removeDuplicates (nums: int[]) =
+    let mutable k = 1
+    for i = 1 to nums.Length - 1 do
+        if nums[i] <> nums[k - 1] then
+            nums[k] <- nums[i]
+            k <- k + 1
+    k
 ```
 
 The read position `i` and the write position `k` both start at one. The loop copies
@@ -1646,6 +2164,22 @@ static class CountScans
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Linq
+
+let countAbove (a: int[]) limit =
+    let mutable count = 0
+    for x in a do
+        if x > limit then count <- count + 1
+    count
+
+[<Prove; NoThrow; NoOverflow>]
+let countsExactly (a: int[]) limit =
+    countAbove a limit = a.Count(fun x -> x > limit)
+```
+
 [Run the example](#run-the-examples) with `--only CountsExactly` in Release.
 The non-null `int[]` can have any length, including zero. The limit and
 every reading can be any `int`. For `[8, 5, 9]` and a limit of 5, the
@@ -1692,6 +2226,15 @@ int cut = Cut(values, limit);
 return 0 <= cut && cut <= values.Length &&
     (cut == 0 || values[cut - 1] <= limit) &&
     (cut == values.Length || values[cut] > limit);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the spec for findCut"
+let cut = findCut values limit
+0 <= cut && cut <= values.Length &&
+(cut = 0 || values[cut - 1] <= limit) &&
+(cut = values.Length || values[cut] > limit)
 ```
 
 When the lower bound moves, the element just tested becomes its left
@@ -1780,6 +2323,19 @@ static bool EarliestMinimum(int[] a)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses minimum and System.Diagnostics.Contracts"
+[<Prove; NoThrow; NoOverflow>]
+let earliestMinimum (a: int[]) =
+    let i = minimum a
+    if a.Length = 0 then i = -1
+    else
+        i >= 0 && i < a.Length &&
+        Contract.ForAll(0, a.Length, fun k ->
+            if k < i then a[i] < a[k] else a[i] <= a[k])
+```
+
 The [complete example](../../tests/csharp/OrderedScans.cs) enables nullable
 reference types. The prover infers which comparison wins a tie from the
 branch that updates the selected index. Changing `>` to `>=` in that update
@@ -1863,6 +2419,13 @@ Contract.Exists(0, a.Length, j =>
     Contract.Exists(j + 1, a.Length, i => a[j] > a[i]))
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the pair spec"
+Contract.Exists(0, a.Length, fun j ->
+    Contract.Exists(j + 1, a.Length, fun i -> a[j] > a[i]))
+```
+
 At the outer loop head, every completed row passed the comparison that
 continues the search. At the inner loop head, the same fact holds for
 the visited part of the current row. The prover checks both facts and
@@ -1884,6 +2447,15 @@ arbitrarily far apart.
 bool expected = Contract.Exists(0, values.Length, j =>
     Contract.Exists(0, j, i => values[i] < values[j]) &&
     Contract.Exists(j + 1, values.Length, k => values[j] < values[k]));
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the triplet spec"
+let expected =
+    Contract.Exists(0, values.Length, fun j ->
+        Contract.Exists(0, j, fun i -> values[i] < values[j]) &&
+        Contract.Exists(j + 1, values.Length, fun k -> values[j] < values[k]))
 ```
 
 A single forward pass can answer the same question. Keep the best
@@ -1936,6 +2508,16 @@ static bool BothWindowBounds()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove; NoThrow; NoOverflow>]
+let bothWindowBounds () =
+    let windows = Prove.Windows("##!#", 2)
+    let scores = Prove.Count(windows, "##")
+    Prove.Min(scores) = 1 && Prove.Max(scores) = 2
+```
+
 These expressions belong in proof code. The prover evaluates both
 extremes directly for inputs with a known length of at most eight
 and a known width. For larger or symbolic inputs, use one
@@ -1966,6 +2548,19 @@ static int MaxLower(int[] values)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+let lower (values: int[]) i j = min values[i] values[j]
+
+let maxLower (values: int[]) =
+    let mutable best = System.Int32.MinValue
+    for i = 0 to values.Length - 1 do
+        for j = i + 1 to values.Length - 1 do
+            best <- max best (lower values i j)
+    best
+```
+
 For `[4, 9, 7]` the three scores are 4, 4 and 7. For `[9, 9, 7]`,
 the two distinct positions holding 9 give a score of 9. Starting at
 `int.MinValue` also works when all the entries are negative.
@@ -1975,6 +2570,14 @@ See the [complete example and negative tests](../../tests/csharp/PairMaximum.cs)
 Prove.Assume(values.Length >= 2);
 int expected = MaxLower(values);
 return Scan(values) == expected;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the scan comparison spec"
+Prove.Assume(values.Length >= 2)
+let expected = maxLower values
+scan values = expected
 ```
 
 The [loop rule](../../src/DotNetProve/PairExtremum.cs) checks the
@@ -2025,6 +2628,13 @@ Contract.ForAll(1, a.Length, k => (long)a[k - 1] + a[k] >= r) &&
 Contract.Exists(1, a.Length, k => (long)a[k - 1] + a[k] == r)
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the two-element window spec"
+Contract.ForAll(1, a.Length, fun k -> int64 a[k - 1] + int64 a[k] >= r) &&
+Contract.Exists(1, a.Length, fun k -> int64 a[k - 1] + int64 a[k] = r)
+```
+
 The first predicate excludes any smaller sum. The second requires
 an actual pair with that sum. The cast widens the addition before it
 can overflow an `int`.
@@ -2047,6 +2657,16 @@ var windows = Prove.Windows(s, k);
 var counts = Prove.Count(windows, "aeiou");
 int expected = Prove.Max(counts);
 return new Solution().MaxVowels(s, k) == expected;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the vowel count spec"
+Prove.Assume(1 <= k && k <= s.Length)
+let windows = Prove.Windows(s, k)
+let counts = Prove.Count(windows, "aeiou")
+let expected = Prove.Max(counts)
+Solution().MaxVowels(s, k) = expected
 ```
 
 Each length-`k` substring scores one point per position whose UTF-16
@@ -2080,6 +2700,16 @@ Prove.Assume(Contract.ForAll(0, nums.Length, i => -10000 <= nums[i] && nums[i] <
 var windows = Prove.Windows(nums, k);
 var sums = Prove.Sum(windows);
 int best = Prove.Max(sums);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the window sum spec"
+Prove.Assume(1 <= k && k <= nums.Length && nums.Length <= 100000)
+Prove.Assume(Contract.ForAll(0, nums.Length, fun i -> -10000 <= nums[i] && nums[i] <= 10000))
+let windows = Prove.Windows(nums, k)
+let sums = Prove.Sum(windows)
+let best = Prove.Max(sums)
 ```
 
 Every block of exactly `k` consecutive entries contributes one score.
@@ -2117,6 +2747,17 @@ return 0 <= width && width <= values.Length &&
     (cost > budget || width >= b - a) &&
     Contract.Exists(0, values.Length - width + 1, j =>
         values.AsSpan(j, width).Count(key) <= budget);
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Inside the variable-width window spec with System open"
+let cost = values.AsSpan(a, b - a).Count(key)
+let width = longest values key budget
+0 <= width && width <= values.Length &&
+(cost > budget || width >= b - a) &&
+Contract.Exists(0, values.Length - width + 1, fun j ->
+    values.AsSpan(j, width).Count(key) <= budget)
 ```
 
 Require `0 <= a && a <= b && b <= values.Length` and the actual bounds

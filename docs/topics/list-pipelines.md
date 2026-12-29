@@ -26,6 +26,12 @@ The page starts with `List.fold` and moves on to larger pipelines:
 For a lookup of supported element types and operations, see the
 [F# lists reference](../reference/fsharp-lists.md).
 
+The proof results here refer to F# lists unless a section explicitly covers
+C#. The C# tabs use LINQ to show the corresponding computations. They use
+arrays where the code needs indexing or a stable snapshot. `ToArray()` runs
+a query immediately, as F# `List.map` does. The F# list markers have their
+own proof rules, so a LINQ translation can leave the proof open.
+
 ## Folding a list of payments
 
 An account pays a list of bills. It should skip any payment that isn't
@@ -70,6 +76,14 @@ proof says that no balance and no list of payments can end below zero.
 
 In F#, you can also filter the list before folding. This example sums
 only positive credits and checks that the 64-bit total stays nonnegative.
+
+```csharp
+[Prove]
+static bool FilteredCredits(int[] payments) =>
+    payments.Where(p => p > 0).Aggregate(0L, (total, p) => checked(total + p)) >= 0L;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 [<Prove>]
@@ -128,6 +142,20 @@ follows the actual function that the caller supplies.
 This [counting example](../../tests/functions-fsharp/HigherOrder.fs) counts the
 elements that a caller's predicate accepts:
 
+```csharp
+static int CountList(Func<int, bool> accept, int[] xs) =>
+    xs.Aggregate(0, (n, x) => accept(x) ? n + 1 : n);
+
+[Prove, NoOverflow]
+static bool CapturedPredicate(int limit, int[] xs)
+{
+    int n = CountList(x => x >= limit, xs);
+    return n >= 0 && n <= xs.Length;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 let countList (accept: int -> bool) (xs: int list) =
     List.fold (fun n x -> if accept x then n + 1 else n) 0 xs
@@ -147,6 +175,19 @@ zero. `NoOverflow` adds a check that `n + 1` never overflows.
 `List.foldBack` and `Array.foldBack` visit the last element first and pass
 the element before the accumulator. This spec comes from the same file:
 
+```csharp
+[Prove]
+static bool ReverseDigits()
+{
+    var list = new List<int> { 1, 2, 3 };
+    int[] array = [1, 2, 3];
+    return list.AsEnumerable().Reverse().Aggregate(4, (n, x) => n * 10 + x) == 4321 &&
+        array.Reverse().Aggregate(4, (n, x) => n * 10 + x) == 4321;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 [<Prove>]
 let reverseDigits () =
@@ -162,6 +203,28 @@ order-sensitive example like this to catch a reversed traversal.
 
 A folder can write to a variable outside it. Whether the prover can follow
 those writes depends on the list. Both of these specs come from the same file:
+
+```csharp
+static int RunList(Func<int, int, int> step, int[] xs) => xs.Aggregate(0, step);
+
+[Prove]
+static bool OrderedCapture()
+{
+    int seen = 0;
+    int result = RunList((n, x) => { seen = seen * 10 + x; return n + x; }, [1, 2, 3]);
+    return seen == 123 && result == 6;
+}
+
+[Prove]
+static bool ChangingCapture(int[] xs)
+{
+    int n = 0;
+    int result = CountList(_ => { n++; return true; }, xs);
+    return n == 0 && result == xs.Length;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/functions-fsharp/HigherOrder.fs"
 let runList (step: int -> int -> int) (xs: int list) = List.fold step 0 xs
@@ -198,6 +261,25 @@ pipeline below keeps the live units, turns each into 1 or 0, and adds them up.
 `calculateDamage armor` supplies only the first argument, so the result is a
 function that still waits for a unit. This is called partial application.
 
+```csharp
+sealed record UnitStats(int Hp, int Power);
+
+static bool IsAlive(UnitStats unit) => unit.Hp > 0;
+static int CalculateDamage(int armor, UnitStats unit) => unit.Power > armor ? 1 : 0;
+
+static int DamageFromUnits(int armor, UnitStats[] units) =>
+    units.Where(IsAlive).Select(u => CalculateDamage(armor, u)).Aggregate(0, (n, x) => n + x);
+
+[Prove, NoOverflow]
+static bool DamageBounds(int armor, UnitStats[] units)
+{
+    int n = DamageFromUnits(armor, units);
+    return n >= 0 && n <= units.Length;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 type UnitStats = { Hp: int; Power: int }
 
@@ -226,6 +308,15 @@ repeat a live unit to check that both occurrences count. The
 [pipeline tests](../../tests/functions-fsharp/Pipelines.fs) do the second part
 like this:
 
+```csharp
+[Prove]
+static bool RepeatedUnit(int armor, UnitStats u) =>
+    DamageFromUnits(armor, [u, new UnitStats(0, 10), u]) ==
+        (u.Hp > 0 && u.Power > armor ? 2 : 0);
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/functions-fsharp/Pipelines.fs"
 [<Prove>]
 let repeatedUnit armor (u: UnitStats) =
@@ -242,6 +333,25 @@ because equal power isn't enough.
 Filtering out zero before mapping `fun x -> 6 / x` avoids division by zero.
 Mapping first still evaluates zero, even if a later stage ignores the result.
 The pipeline tests have one spec for each order:
+
+```csharp
+static bool Positive(int x) => x > 0;
+
+[NoThrow]
+static int ExcludedZero(int[] xs) =>
+    xs.Where(Positive).Select(x => 6 / x).Aggregate(0, (n, x) => n + x);
+
+static int Divide(int x) => 6 / x;
+
+[NoThrow, ProveFails("divides by zero")]
+static int EagerMap()
+{
+    var mapped = new[] { 1, 0 }.Select(Divide).ToArray();
+    return mapped.Where(Positive).Aggregate(0, (n, x) => n + x);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/functions-fsharp/Pipelines.fs"
 [<NoThrow>]
@@ -280,6 +390,67 @@ A benefit goes to people whose total income is at most 10,000. Each person has
 their own list of incomes, so there is a list inside every element of the
 outer list. The [executable specs](../../tests/fsharp/IncomeLists.fs) use both
 kinds of income, freelance and salary, when calculating a person's total.
+
+```csharp
+abstract record Income(decimal Amount);
+sealed record Freelancer(decimal Fee) : Income(Fee);
+sealed record Salary(decimal Pay) : Income(Pay);
+sealed record Person(string Name, Income[] Incomes);
+
+static decimal Total(Person p) => p.Incomes.Sum(i => i.Amount);
+static bool InRange(Income i) => i.Amount >= 0m && i.Amount <= 100_000m;
+static bool Valid(Person p) => p.Incomes.All(InRange);
+
+static Person[] EligibleAt(decimal cutoff, Person[] people) =>
+    people.Where(p => Total(p) <= cutoff).ToArray();
+
+static Person[] Eligible(Person[] people) => EligibleAt(10_000m, people);
+
+[Prove]
+static bool CorrectFilter(Person[] people)
+{
+    Prove.Assume(people.All(Valid));
+    return Eligible(people).SequenceEqual(people.Where(p => Total(p) <= 10_000m));
+}
+
+[Prove]
+static bool NonnegativeTotal(Person p)
+{
+    Prove.Assume(Valid(p));
+    return Total(p) >= 0m;
+}
+
+[Prove]
+static bool BoundedTotal(Person p)
+{
+    Prove.Assume(Valid(p));
+    return Total(p) <= p.Incomes.Length * 100_000m;
+}
+
+[Prove]
+static bool MonotoneTotal(Person p, Income income)
+{
+    Prove.Assume(p.Incomes.Length < int.MaxValue);
+    Prove.Assume(Valid(p) && InRange(income));
+    var updated = p with { Incomes = [income, .. p.Incomes] };
+    return Total(updated) >= Total(p);
+}
+
+[Prove]
+static bool RaisingCutoff(Person[] people, decimal lower, decimal higher)
+{
+    Prove.Assume(lower <= higher);
+    Prove.Assume(people.All(Valid));
+    var required = EligibleAt(lower, people);
+    var result = EligibleAt(higher, people);
+    int i = 0;
+    foreach (var person in result)
+        if (i < required.Length && ReferenceEquals(person, required[i])) i++;
+    return i == required.Length;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Income = Freelancer of decimal | Salary of decimal
@@ -368,6 +539,24 @@ The spec shares `total` with the implementation, so a mistake in that helper
 can affect both sides. The separate `mixedAtLimit` and `mixedAboveLimit`
 specs check concrete amounts from both kinds of income independently:
 
+```csharp
+[Prove]
+static bool MixedAtLimit()
+{
+    var p = new Person("Ada", [new Salary(7_000m), new Freelancer(3_000m)]);
+    return Eligible([p]).Length != 0;
+}
+
+[Prove]
+static bool MixedAboveLimit()
+{
+    var p = new Person("Ben", [new Salary(7_000m), new Freelancer(3_000.01m)]);
+    return Eligible([p]).Length == 0;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<Prove>]
 let mixedAtLimit () =
@@ -451,6 +640,23 @@ subsequence is what remains when you delete some elements and keep the others in
 order. The [`raisingCutoff` spec](../../tests/fsharp/IncomeLists.fs) from the
 example above compares the same people under two cutoffs:
 
+```csharp
+[Prove]
+static bool RaisingCutoff(Person[] people, decimal lower, decimal higher)
+{
+    Prove.Assume(lower <= higher);
+    Prove.Assume(people.All(Valid));
+    var required = EligibleAt(lower, people);
+    var result = EligibleAt(higher, people);
+    int i = 0;
+    foreach (var person in result)
+        if (i < required.Length && ReferenceEquals(person, required[i])) i++;
+    return i == required.Length;
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<Prove>]
 let raisingCutoff (people: Person list) (lower: decimal) (higher: decimal) =
@@ -495,6 +701,17 @@ Supply a pure predicate, one that only computes an answer, and state the rule
 independently of the filter under test. For example, two filters can implement a
 single rule:
 
+```csharp
+[Prove]
+static bool CombinedFilters(int[] xs, int limit)
+{
+    var result = xs.Where(x => x > 0).Where(x => x < limit);
+    return result.SequenceEqual(xs.Where(x => x > 0 && x < limit));
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 [<Prove>]
 let combinedFilters (xs: int list) limit =
@@ -528,6 +745,34 @@ A payroll change adds 100 to each salary and leaves freelance income
 unchanged. A useful first check is that no person's total decreases.
 `List.map` preserves positions, so `List.forall2` can compare each
 original record with its update.
+
+```csharp
+abstract record Income(decimal Amount);
+sealed record Freelancer(decimal Fee) : Income(Fee);
+sealed record Salary(decimal Pay) : Income(Pay);
+sealed record Person(string Name, Income[] Incomes);
+
+static decimal Total(Person p) => p.Incomes.Sum(i => i.Amount);
+static bool InRange(Income i) => i.Amount >= 0m && i.Amount <= 100_000m;
+static bool Valid(Person p) => p.Incomes.All(InRange);
+
+static Income RaiseSalary(Income income) =>
+    income is Salary s ? new Salary(s.Pay + 100m) : income;
+
+static Person IncreaseSalary(Person p) =>
+    p with { Incomes = p.Incomes.Select(RaiseSalary).ToArray() };
+
+[Prove]
+static bool SalaryIncrease(Person[] people)
+{
+    Prove.Assume(people.All(Valid));
+    var updated = people.Select(IncreaseSalary).ToArray();
+    return updated.Length == people.Length &&
+        people.Zip(updated, (a, b) => Total(b) >= Total(a)).All(ok => ok);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 type Income = Freelancer of decimal | Salary of decimal
@@ -574,6 +819,21 @@ rounding preserves that order.
 
 `salaryIncrease` alone would accept an update that did nothing. Use a
 separate example like `mixedRaise` to check the actual increase:
+
+```csharp
+[Prove]
+static bool MixedRaise()
+{
+    var p = new Person("Ada", [new Salary(9_900m), new Freelancer(100m)]);
+    var q = new Person("Ben", []);
+    Person[] people = [p, q];
+    var updated = people.Select(IncreaseSalary).ToArray();
+    return Total(updated[0]) == 10_100m && updated.Length == people.Length &&
+        people.Zip(updated, (a, b) => Total(b) >= Total(a)).All(ok => ok);
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/fsharp/IncomeLists.fs"
 [<Prove>]

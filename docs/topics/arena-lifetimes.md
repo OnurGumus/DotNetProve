@@ -82,6 +82,22 @@ static int Count(Arena arena, DbDataReader reader)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+open System.Data.Common
+
+[<NoEscape>]
+let count (arena: Arena) (reader: DbDataReader) =
+    let mutable total = 0
+    while reader.Read() do
+        use scope = arena.OpenObjectScope()
+        let name = reader.GetString(0)
+        System.Console.WriteLine(name)
+        total <- total + name.Length
+    total
+```
+
 The caller owns the arena and the reader. Each pass through the loop opens a scope,
 creates `name` in the arena and frees it at the end of the block. If the first name
 is "Ada", `total` becomes 3. That integer is a copied value, so it can cross the
@@ -115,6 +131,15 @@ static string KeepCopy(Arena arena, DbDataReader reader)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+[<NoEscape>]
+let keepCopy (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    scope.CopyOut(reader.GetString(0))
+```
+
 The copy belongs to the previous allocator, the one that was active before this scope
 opened, and follows **its** lifetime. That allocator must outlive the row and allocate
 outside the storage being rewound, meaning the arena memory about to be reused.
@@ -131,6 +156,15 @@ static string ReturnRow(Arena arena, DbDataReader reader)
 {
     using (arena.OpenObjectScope()) return reader.GetString(0);
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+[<NoEscape>]
+let returnRow (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    reader.GetString(0)
 ```
 
 ```sh
@@ -168,6 +202,18 @@ static int MeasureRow(Arena arena, DbDataReader reader)
             return Measure(Name(reader));
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+let name (reader: DbDataReader) = reader.GetString(0)
+let measure (text: string) = text.Length
+
+[<NoEscape>]
+let measureRow (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    measure (name reader)
 ```
 
 Here `Name` allocates in the caller's active scope. `Measure` reads the
@@ -227,6 +273,16 @@ static int CountInRow(Arena arena, DbDataReader reader)
     using var counter = new Counter();
     return counter.Add(reader.GetString(0));
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+[<NoEscape>]
+let countInRow (arena: Arena) (reader: DbDataReader) =
+    use scope = arena.OpenObjectScope()
+    use counter = new Usings.Counter()
+    counter.Add(reader.GetString(0))
 ```
 
 `Dispose` runs on every way out of a `using` block: at its end, on an early `return` and
@@ -350,6 +406,24 @@ static int TemporaryLate()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+[<NoEscape>]
+let temporaryReadCell () =
+    use round = Temporary.Open()
+    let cells = Array.zeroCreate<int> 1
+    cells[0] <- 20
+    cells[0]
+
+[<NoEscape>]
+let temporaryLate () =
+    let data =
+        use round = Temporary.Open()
+        Array.zeroCreate<byte> 4
+    data.Length
+```
+
 `TemporaryReadCell` proves. It reads the number 20 while the scope is open and returns
 the number. `TemporaryLate` fails with `possible use after object scope disposal`,
 because `data.Length` is read after the scope closed. Such a read fails even if the next
@@ -376,6 +450,29 @@ disposal. For F#, check both optimization modes.
 
 F# can also open the scope with a builder, a block that wraps your code. This is from
 the [F# tests](../../tests/zero-temporary/Rounds.fs):
+
+```csharp
+static int[]? saved;
+
+[NoEscape]
+static int Size(int n)
+{
+    using var round = Temporary.Open();
+    var cells = new int[n];
+    return cells.Length;
+}
+
+[NoEscape]
+static int Stash(int n)
+{
+    using var round = Temporary.Open();
+    var cells = new int[n];
+    saved = cells;
+    return cells.Length;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp no-check reason="Excerpt from tests/zero-temporary/Rounds.fs"
 [<NoEscape>]
@@ -451,6 +548,24 @@ static async Task<int> Drop(int id)
     int first = await Read(id);
     _ = Read(first);
     return first;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the Zero SDK types described in this section"
+[<NoEscape>]
+let count (id: int) = task {
+    let! first = read id
+    let! next = read first
+    return next
+}
+
+[<NoEscape>]
+let drop (id: int) = task {
+    let! first = read id
+    read first |> ignore
+    return first
 }
 ```
 

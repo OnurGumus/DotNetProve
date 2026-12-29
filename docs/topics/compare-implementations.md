@@ -73,6 +73,17 @@ static int NonNegative(int x)
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses half from the first example"
+open System.Diagnostics.Contracts
+
+[<EquivalentTo(nameof half)>]
+let nonNegative (x: int) =
+    Contract.Requires(x >= 0)
+    x >>> 1
+```
+
 ```text
 ok   NonNegative (nint 64): proved (equivalent to Half)
 ```

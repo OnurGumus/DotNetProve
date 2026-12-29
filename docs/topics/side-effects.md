@@ -40,6 +40,24 @@ sealed class Counter
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Sealed>]
+type Counter() =
+    let mutable count = 0
+
+    [<Pure>]
+    member _.Read() = count
+
+    [<Pure>]
+    member _.ReadAndAdvance() =
+        count <- count + 1
+        count
+```
+
 `Read` passes, because it only reads the field. `ReadAndAdvance` fails at the
 increment:
 
@@ -52,6 +70,18 @@ FAIL ReadAndAdvance (nint 64): violates [Pure]: writes to pre-existing memory at
 
 A pure method may still set up things it creates itself. This function writes to
 an array, but the array is new, so nobody else can notice:
+
+```csharp
+[Pure]
+static int[] Singleton(int n)
+{
+    var a = new int[1];
+    a[0] = n;
+    return a;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts
@@ -106,13 +136,28 @@ method.
 
 ### Automatic purity inference for F# callbacks
 
-This section and the next are for F#. You can skip to
-[determinism](#checking-determinism) if you use C#.
+This section and the next explain F# purity inference. The C# examples use
+LINQ and explicit `[Pure]` annotations to show which operations read or
+change data. The `--fsharp-purity` option applies to F#.
 
 When you pass a function to `List.fold`, `List.map` or a similar function, the
 prover needs to know whether that function changes anything. For an ordinary fold,
 map or predicate you don't have to add an attribute. DotNetProve works it out from
 the compiled code, whether the F# compiler inlines a helper or keeps the call.
+
+```csharp
+static bool Clears(int limit, int x) => x > limit;
+static int Score(int limit, int n, int x) => Clears(limit, x) ? n + 1 : n;
+
+[Prove, NoOverflow]
+static bool ListScore(int limit, int[] xs)
+{
+    int n = xs.Aggregate(0, (count, x) => Score(limit, count, x));
+    return 0 <= n && n <= xs.Length;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 let clears limit x = x > limit
@@ -192,6 +237,23 @@ still gets its own convention check if its signature qualifies.
 If a function has a side effect on purpose, mark the function, method or property with
 `[<Impure>]` from [Prove.fs](../../annotations/Prove.fs):
 
+```csharp
+sealed class Meter
+{
+    public int Value;
+    [Pure] public int Current() => Value;
+
+    public int Take()
+    {
+        int value = Value;
+        Value = 0;
+        return value;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp
 type Meter =
     { mutable Value: int }
@@ -268,6 +330,13 @@ If the offset is really an input, pass it as one. This version proves:
 public static int Price(int n, int offset) => n + offset;
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+[<Deterministic>]
+let price (n: int) (offset: int) = n + offset
+```
+
 ### How the comparison works
 
 DotNetProve compares two runs of the compiled body. It uses unknown values in place of
@@ -279,6 +348,13 @@ concrete ones, so the comparison covers every input at once.
 - The model assumes that nothing else writes to the fields while a call runs.
 
 ### Clock readings and generated values
+
+```csharp
+[Pure, Deterministic]
+static long Ticks() => DateTime.UtcNow.Ticks;
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System
@@ -321,6 +397,24 @@ predicates, mappings or constructor replay can still be skipped. A check that
 also requires `NoAlloc` needs allocation details these models do not provide.
 
 ### Immutable inputs and results
+
+```csharp
+sealed record Limits(int? Last);
+sealed record Request(int Version);
+
+[Pure, Deterministic]
+static bool IsOld(Limits limits, Request request)
+{
+    Contract.Ensures(limits.Last.HasValue || !Contract.Result<bool>());
+    return limits.Last is int last && request.Version <= last;
+}
+
+[Prove]
+static bool NothingIsOldAtFirst(Request request) =>
+    !IsOld(new Limits(null), request);
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts
@@ -428,6 +522,17 @@ static int ScratchSize(int n)
     Contract.Requires(n >= 0 && n <= 8);
     return n <= 8 ? 8 : new byte[n].Length;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<NoAlloc>]
+let scratchSize (n: int) =
+    Contract.Requires(n >= 0 && n <= 8)
+    if n <= 8 then 8 else (Array.zeroCreate<byte> n).Length
 ```
 
 There is a `new byte[n]` in the code, but no allowed input gets there. The precondition

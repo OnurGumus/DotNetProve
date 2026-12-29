@@ -43,6 +43,33 @@ static class Checks
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+module ExternalScoring =
+    [<NoCompilerInlining>]
+    let calculate (customer: int) = int (System.Math.Sin(float customer) * 100.0)
+
+module TrustedContracts =
+    [<AssumeContract("ExternalScoring::calculate")>]
+    let scoring (customer: int) =
+        Contract.Requires(customer > 0)
+        Contract.Ensures(Contract.Result<int>() >= 0)
+        Contract.Ensures(Contract.Result<int>() <= 100)
+        0
+
+module Checks =
+    [<Prove>]
+    let inRange (customer: int) =
+        Prove.Assume(customer > 0)
+        ExternalScoring.calculate customer <= 100
+
+    [<Prove>]
+    let anyCustomer customer = ExternalScoring.calculate customer <= 100
+```
+
 The attribute names the real method. `Scoring` has the same parameters and
 result, and its `Requires` and `Ensures` are the contract. The specs call the
 real method as usual.
@@ -61,7 +88,22 @@ Here the contract is wrong: the real method returns a negative number for some
 customers. DotNetProve can't tell you that. Test the real method against the
 contract, or check its result at run time.
 
-The same contract in F#:
+Here is the trusted declaration on its own. For F#, place the modules
+above in `namespace global` so the compiled target name is
+`ExternalScoring::calculate`.
+
+```csharp
+[AssumeContract("ExternalScoring::Calculate")]
+static int Scoring(int customer)
+{
+    Contract.Requires(customer > 0);
+    Contract.Ensures(Contract.Result<int>() >= 0);
+    Contract.Ensures(Contract.Result<int>() <= 100);
+    return 0;
+}
+```
+
+<div class="fs-alt"></div>
 
 ```fsharp
 open System.Diagnostics.Contracts
@@ -106,6 +148,24 @@ static class Rates
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+module Rates =
+    [<NoCompilerInlining>]
+    let rate (region: int) = int (System.Math.Tan(float region))
+
+    [<AssumeContract("Rates::rate"); OpaqueDeterministic>]
+    let trustedRate (region: int) =
+        Contract.Ensures(Contract.Result<int>() >= 1)
+        1
+
+    [<Prove>]
+    let sameRate region = rate region = rate region
+```
+
 ## Check call sites across an await
 
 ```csharp
@@ -118,6 +178,17 @@ public async Task Recheck()
             Save(stock);
     }
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Member of the client with stock, Send and Save"
+    [<Prove>]
+    member this.Recheck() = task {
+        while stock > 0 do
+            let! sent = this.Send()
+            if sent && stock > 0 then this.Save(stock)
+    }
 ```
 
 In the [C# test](../../tests/trusted-contracts/Specs.cs), `Save` requires a
@@ -176,6 +247,18 @@ static int Send(int n)
     Contract.Ensures(Contract.Result<int>() >= n);
     return n;
 }
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<AssumeContract("Client::Send")>]
+let send (n: int) =
+    Contract.Requires(n >= 0)
+    Contract.Ensures(Contract.Result<int>() >= n)
+    n
 ```
 
 Here `Client.Send(1)` returns a `Task<int>`. Its awaited value must be at

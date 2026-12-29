@@ -33,6 +33,29 @@ The message above comes from a small
 [F# storage workflow](../../tests/histories-data-fsharp/Orders.fs). It starts
 `Empty`, and a `Save` command stores a number, but only an even one:
 
+```csharp
+closed record Status;
+sealed record Empty : Status;
+sealed record Stored(int Value) : Status;
+sealed record Released : Status;
+
+closed record Command;
+sealed record Save(int Value) : Command;
+sealed record Release(int Key) : Command;
+sealed record Retry : Command;
+
+static Status Initial() => new Empty();
+
+static Status SaveEven(Status state, Command command) =>
+    command is Save s && s.Value % 2 == 0 ? new Stored(s.Value) : state;
+
+[StateMachine(nameof(SaveEven), nameof(Initial))]
+static bool needsParity(Status before, Command command, Status after) =>
+    before is not Stored { Value: 3 };
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/histories-data-fsharp/Orders.fs"
 type Status = Empty | Stored of int | Released
 type Command = Save of int | Release of int | Retry
@@ -96,6 +119,30 @@ The [search depth example](../../tests/histories-data-fsharp/Orders.fs) shows wh
 you shouldn't treat `skipped` as "probably fine". This workflow counts up to six
 and then fails:
 
+```csharp
+closed record State;
+sealed record Count(int Value) : State;
+sealed record Failed : State;
+closed record Command;
+sealed record Advance : Command;
+sealed record Finish : Command;
+
+static State initial() => new Count(0);
+static State next() => new Count(1);
+
+static State apply(State state, Command command) => (state, command) switch
+{
+    (Count { Value: 6 }, Finish) => new Failed(),
+    (Count c, Advance) => new Count(c.Value + 1),
+    _ => state
+};
+
+[StateMachine(nameof(apply), nameof(initial), nameof(Advance))]
+static bool beyondSearch(State state, bool seen) => state is not Failed || !seen;
+```
+
+<div class="fs-alt"></div>
+
 ```fsharp no-check reason="Excerpt from tests/histories-data-fsharp/Orders.fs"
 type State = Count of int | Failed
 type Command = Advance | Finish
@@ -119,11 +166,12 @@ let beyondSearch state seen =
 ```
 
 Starting at `Count 0`, six advances and one `Finish` reach `Failed`. That is seven
-commands, one more than the search tries. The prover reports `Count(6)` as
-hypothetical, although it can really occur.
+commands, one more than the search tries. The F# report names `Count(6)` as a
+hypothetical predecessor. The C# report can instead name `Failed` with
+`Advance seen = false`. Neither report gives a history that breaks the rule.
 
-Starting at `Count 1`, the same failure takes six commands, and the prover shows
-the full history:
+Change `initial` to `next` in the `StateMachine` attribute to start at `Count 1`.
+The same failure now takes six commands, and the prover shows the full history.
 
 ```text
 history = [Advance, Advance, Advance, Advance, Advance, Finish], state = Failed, Advance seen = true
@@ -205,8 +253,8 @@ A helper also works with rules about a state and with rules that
 [watch for a command](state-machines.md#what-the-flag-remembers). In the
 [C# shipping example](../../tests/histories-data-csharp/Orders.cs), an order goes
 from `Pending` to `Paid` to `Shipped`, and shipping copies the amount from `Paid`.
-The rule is about `Shipped`, so the helper states the fact about `Paid` that the
-rule needs:
+The F# version uses `Paid of int` and `Shipped of int`. The rule checks the
+shipped amount, so the helper checks the payment it came from.
 
 ```csharp
 static bool ValidPayment(Status state) => state is not Paid p || p.Amount > 0;
@@ -214,6 +262,15 @@ static bool ValidPayment(Status state) => state is not Paid p || p.Amount > 0;
 [StateMachine(nameof(Apply), nameof(Initial))]
 [Invariant(nameof(ValidPayment))]
 static bool ShipsPositiveAmount(Status state) => state is not Shipped s || s.Amount > 0;
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Uses the shipping workflow with Paid and Shipped cases"
+let validPayment = function Paid amount -> amount > 0 | _ -> true
+
+[<StateMachine(nameof apply, nameof initial); Invariant(nameof validPayment)>]
+let shipsPositiveAmount = function Shipped amount -> amount > 0 | _ -> true
 ```
 
 ### Several helpers

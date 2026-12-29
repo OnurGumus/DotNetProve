@@ -14,6 +14,9 @@
   "what-the-witness-includes": "../topics/replay.html#what-the-witness-includes",
   "writing-a-model": "../topics/shims.html#writing-a-model"
  },
+ "topics/ownership-transfers.html": {
+  "the-same-check-in-f": "../topics/ownership-transfers.html#a-read-only-view-after-a-write"
+ },
  "concepts/proofs.html": {
   "array-frame-conditions": "../topics/arrays.html#array-frame-conditions",
   "array-predicates": "../topics/arrays.html#array-predicates",

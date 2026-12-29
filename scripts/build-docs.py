@@ -153,12 +153,20 @@ def headings(body, change):
 def check_language_pairs(source, body):
     """The tab widget pairs the two code blocks closest to each marker."""
     blocks = re.findall(r'^```(\w+)|^(<div class="fs-alt"></div>)', body, re.M)
+    paired = set()
     for i, (_, marker) in enumerate(blocks):
         if not marker:
             continue
         if (i == 0 or i + 1 == len(blocks) or
                 (blocks[i - 1][0], blocks[i + 1][0]) not in [('csharp', 'fsharp'), ('diff', 'diff')]):
             raise SystemExit(f'{source}: language tabs need adjacent C#/F# examples or two diffs')
+        if i - 1 in paired:
+            raise SystemExit(f'{source}: a code block cannot belong to two tab groups')
+        paired.update((i - 1, i + 1))
+    if source.parent.name == 'topics':
+        for i, (language, _) in enumerate(blocks):
+            if language in ('csharp', 'fsharp', 'diff') and i not in paired:
+                raise SystemExit(f'{source}: unpaired {language} example at position {i + 1}')
 
 
 def read_chapter(name):
@@ -410,6 +418,21 @@ TOOLTIP_TEXT = {
     "OldValue: 'T -> 'T": 'The value of the expression when the method was called.',
     'ReferenceEquals: obj * obj -> bool': (
         'Returns true when both arguments refer to the same object or both are null.'),
+    'float': 'A double-precision floating-point number (System.Double).',
+    'Sin: float -> float': 'Returns the sine of an angle measured in radians.',
+    'Tan: float -> float': 'Returns the tangent of an angle measured in radians.',
+    'Sum: unit -> int': 'Adds the integers in the sequence using checked arithmetic.',
+    'char': 'A UTF-16 code unit (System.Char).',
+    "Count: System.Func<'TSource,bool> -> int": 'Counts elements that satisfy the predicate.',
+    'Count: int': 'The number of elements in the collection.',
+    'Enqueue: int * int -> unit': 'Adds a pair of integers to the back of the queue.',
+    'Dequeue: unit -> int * int': 'Removes and returns the first pair. Throws if the queue is empty.',
+    'TryGetValue: int * byref<int> -> bool': (
+        'Looks up an integer key. Returns true if found and writes the value to the output argument.'),
+    'Copy: Array * Array * int -> unit': (
+        'Copies the requested number of elements from the start of one array to the start of another.'),
+    'Return: byte array * bool -> unit': (
+        'Returns a rented byte array to its pool. Pass true to clear the contents before reuse.'),
     'Requires: bool -> unit': 'Callers must satisfy this condition before calling the method.',
     "Result: unit -> 'T": 'The value the method returns. Use it in an Ensures condition.',
     'MinValue: int': 'The smallest signed 32-bit integer (−2,147,483,648).',
@@ -489,6 +512,10 @@ def format_tooltip(match):
     description = html.unescape(match[2])
     if signature in TOOLTIP_TEXT:
         description = TOOLTIP_TEXT[signature]
+    elif signature == '``.ctor``: bool -> unit' and description.startswith('Initializes the .'):
+        description = 'Initializes the instance with the supplied Boolean value.'
+    elif signature == 'Assume: bool -> unit' and 'code analysis' in description:
+        description = 'Tells analysis tools to assume this condition holds.'
     elif signature.startswith('Value: ') and 'valid underlying value' in description:
         description = 'Returns the stored value. Throws InvalidOperationException if HasValue is false.'
     elif signature == 'IsEmpty: bool' and 'current span' in description:

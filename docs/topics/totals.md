@@ -83,6 +83,20 @@ static int OverflowBeforeRefund()
 }
 ```
 
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Linq
+
+[<ProveFails("overflows (checked arithmetic)")>]
+let overflowBeforeRefund () =
+    let lines = Array.zeroCreate<int> 3
+    lines[0] <- System.Int32.MaxValue
+    lines[1] <- 1
+    lines[2] <- -1
+    lines.Sum()
+```
+
 The final total would fit, but `int.MaxValue + 1` already overflows at the second line.
 
 **Longer arrays, or arrays of any length.** For integers, the prover uses limits instead of single additions.
