@@ -799,7 +799,7 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
     // says so, it must rely on a contract that isn't proved. With a reason,
     // every problem found must be for that reason (or one of "a|b"): another
     // failure beside it is a failure of its own. No question may go
-    // unanswered either: "z3 says unknown" beside the expected failure isn't
+    // unanswered either: an unknown solver answer beside the expected failure isn't
     // a counterexample.
     // A reason "skipped: ..." says what the prover can't decide: the spec
     // must be skipped for it, never proved.
@@ -13844,7 +13844,7 @@ sealed partial class Proof
         if (_obligations.Count == 0)
             return "proved";
         _goalWork = 0;
-        // An answer of "unknown" (out of time) fails like a counterexample.
+        // An unknown answer leaves the obligation undecided and fails the check.
         int seconds = QueryRules.Timeout(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         // Span arguments: their length and first bytes.
         string inputs = _machine != null ? _machine.ModelInputs : string.Join(" ", _inputs.Select(i => i.Name)
@@ -14139,7 +14139,11 @@ sealed partial class Proof
                 // Share large sets of instances across push/pop. Simplify
                 // integer operands before expanding a floating-point division.
                 // For nested induction, solve equalities before products.
-                string check = _s.Quantifiers.Count >= 10 ? "(check-sat)"
+                // Small quantified validation batches also share string constraints.
+                // Keep loop induction on its existing tactics.
+                bool validation = stringBatch && _s.Quantifiers.Count > 0 &&
+                    _loopValues.Count == 0 && _loopMemory.Count == 0 && !_s.MixedTheory && !_s.Nested;
+                string check = _s.Quantifiers.Count >= 10 || validation ? "(check-sat)"
                     : _integerRatios.Count != 0 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))"
                     : HasNestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     // Substitute fixed inputs before expanding exact IEEE operations.
@@ -14502,7 +14506,12 @@ sealed partial class Proof
                     ExplainFailure(o, model, shown);
             }
             else
-                problems.Add($"{o.What} at {o.Where}: z3 says {answer}");
+            {
+                string subject = o.What.StartsWith("breaks ", StringComparison.Ordinal) ? o.What["breaks ".Length..]
+                    : o.What == "returns false" ? "the return value" : $"the check for ‘{o.What}’";
+                string hint = seconds == 0 ? "" : $" Try increasing --timeout (currently {seconds} s per query).";
+                problems.Add($"could not decide {subject} at {o.Where}. Z3 returned {answer}." + hint);
+            }
             var requirement = answer == "sat" ? o.Requirement : null;
             if (!Found.Any(x => EvidenceRules.Duplicate(x.Text == problems[^1], options.Msbuild,
                 x.Caller == o.Caller, x.Requirement == requirement)))

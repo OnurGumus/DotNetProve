@@ -66,6 +66,19 @@ test('preserve the complete witness for hover and show a compact inline example'
     assert.equal(describeIssue(issue('throws at D::next')).witness, undefined);
 });
 
+test('undecided obligations stay warnings even with timeout and helper hints', () => {
+    const reason = 'could not decide its Ensures (IL_000b) at D::next. Z3 returned unknown. '
+        + 'Try increasing --timeout (currently 2 s per query). Repeatedly inlined D::read (8 times).';
+    for (const prefix of ['', 'should fail but ']) {
+        const result = prefix + reason;
+        assert.equal(proofCounts('FAIL next (nint 64): ' + result).undecided, 1);
+        const [d] = parseReport('D.cs(3,4): error PROVE001: next (nint 64): ' + result, 'D.csproj');
+        assert.ok(d.warning);
+        assert.match(describeIssue(d).message, /undecided/);
+        assert.equal(describeIssue(d).witness, undefined);
+    }
+});
+
 test('warnings retain the original reason and never invent a counterexample', () => {
     for (const [reason, explanation] of [
         ['new Microsoft.FSharp.Core.PrintfFormat\u00605::.ctor', 'F# formatting'],

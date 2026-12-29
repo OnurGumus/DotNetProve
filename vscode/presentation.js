@@ -50,6 +50,7 @@ function statusText(results) {
 
 function inconclusive(result) {
     return result.startsWith('relies on the contract of ') || result.startsWith('relies on the object checks in ')
+        || /^(?:should fail but )?could not decide .*\. Z3 returned unknown\./.test(result)
         || /: z3 says unknown(?: \(when .*\))?(?: \(assuming .*\))?(?: \[\d+ ms\])?$/.test(result);
 }
 

@@ -187,7 +187,7 @@ for batch in partial unknown mixed extra unanimous; do
     calls=2
     case "$batch" in
         partial) message='z3 failed: 1 of 2 answered' ;;
-        unknown) message='z3 says unknown' ;;
+        unknown) message='could not decide .*Z3 returned unknown' ;;
         mixed) message='returns false .* when x = 0' ;;
         extra) message='unexpected solver output: #2' ;;
         unanimous) message='^ok   ClampInRange'; code=0; calls=1 ;;
@@ -254,9 +254,33 @@ grep -q 'fails, as it must' "$work/retried"
 code=0
 UNDECIDED=1 "${cmd[@]}" > "$work/unknown" || code=$?
 [ "$code" = 1 ]
-grep -q 'z3 says unknown' "$work/unknown"
+grep -q 'could not decide .*Z3 returned unknown' "$work/unknown"
+grep -Fq 'Try increasing --timeout (currently 12 s per query).' "$work/unknown"
 [ "$(grep -c '^retry$' "$LOG")" = 2 ]
 echo "ok   solver workers, interrupted output and isolated retries"
+
+# A missing answer must not accuse either a caller or its callee of a violation.
+cat > "$work/solver/unanswered" <<'SH'
+#!/usr/bin/env bash
+sed -n 's/^(echo "\(#[0-9]*\)")$/\1/p' "$1" | while read -r id; do printf '%s\nunknown\n' "$id"; done
+SH
+chmod +x "$work/solver/unanswered"
+mkdir -p "$work/unanswered"
+code=0
+TMPDIR="$work/unanswered" PROVE_KEEP=1 dotnet "$tool" "$work/csharp/Specs.dll" --only Overdraw \
+    --timeout 2 --z3 "$work/solver/unanswered" --report json > "$work/unanswered.json" 2> "$work/unanswered.log" || code=$?
+[ "$code" = 1 ]
+python3 - "$work/unanswered.json" <<'PYTHON'
+import json, sys
+checks = {row["method"]: row for row in json.load(open(sys.argv[1]))["checks"]}
+for name, reason in (("Overdraw", "the Requires of Account::Withdraw"), ("Withdraw", "its Ensures")):
+    row = checks[name]
+    assert row["status"] == "unknown" and not row["expectationMet"], row
+    messages = [p["message"] for p in row["problems"]]
+    assert any(m.startswith("could not decide " + reason) for m in messages), row
+    assert all("breaks " not in m and "currently 2 s per query" in m for m in messages), row
+PYTHON
+echo "ok   unknown answers distinguish undecided preconditions and postconditions from refutations"
 
 # Drive both quantified paths through the CLI. Make just #1 unknown in
 # the selected batch and record every timeout sent for that kind of query.
@@ -298,7 +322,12 @@ check_retry() {
     if [ -n "${4:-}" ]; then echo "#1 $4" >> "$work/budget.expected"; fi
     diff -u "$work/budget.expected" "$LOG"
     if [ "$1" = obligation ] && [ -z "${4:-}" ]; then
-        [ "$code" = 1 ] && grep -q 'z3 says unknown' "$work/budget.out"
+        [ "$code" = 1 ] && grep -q 'could not decide .*Z3 returned unknown' "$work/budget.out"
+        if [ "$2" = 0 ]; then
+            ! grep -q -- '--timeout' "$work/budget.out" || exit 1
+        else
+            grep -Fq "Try increasing --timeout (currently $2 s per query)." "$work/budget.out"
+        fi
     else
         [ "$code" = 0 ] && grep -q '^ok   Min ' "$work/budget.out"
     fi
