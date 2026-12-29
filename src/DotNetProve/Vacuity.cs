@@ -4,7 +4,11 @@ using System.Text;
 // in any alias case is enough for reachability. Only unanimous unsat can
 // establish that an entry, assertion or rejection of a condition is impossible.
 enum ProbeKind { Body, Accept, Reject, Assertion, Rule, Ok, Error, Some, None, ValueSome, ValueNone }
-readonly record struct Probe(ProbeKind Kind, int Pc, int Receiver = -1);
+readonly record struct Probe(ProbeKind Kind, int Pc, int Receiver = -1)
+{
+    public bool IsReturnCase => Kind is ProbeKind.Ok or ProbeKind.Error or ProbeKind.Some or ProbeKind.None
+        or ProbeKind.ValueSome or ProbeKind.ValueNone;
+}
 sealed record ProofDiagnostic(string Code, int Pc, string Message, MethodRef? Site = null)
 {
     public bool IsError => ProofRules.ErrorDiagnostic(Code);
@@ -54,8 +58,7 @@ sealed class ProofCoverage
                     : new("PROVE009", probe.Pc, $"skipped: could not establish reachability of decision rule {row}"));
             }
             if (answer != Reachability.Impossible) continue;
-            if (ResultSite is int site && probe.Kind is ProbeKind.Ok or ProbeKind.Error or ProbeKind.Some or ProbeKind.None
-                or ProbeKind.ValueSome or ProbeKind.ValueNone)
+            if (ResultSite is int site && probe.IsReturnCase)
                 diagnostics.Add(new("PROVE013", site,
                     $"never returns {probe.Kind}: no allowed input exercises this case in Ensures"));
             if (probe.Kind == ProbeKind.Assertion)
@@ -205,20 +208,33 @@ sealed partial class Proof
         bool quantified = _s.Quantifiers.Count != 0;
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
+        // A return-case warning is optional. A shared predicate must still
+        // get the full search if it also decides entry or another check.
+        bool ReturnOnly(int i) => batch[i].Value.All(probe => probe.IsReturnCase);
         string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
         {
             // Include the full timeout in the cache identity, even when
             // only the first part of it is spent on the initial batch.
             var script = new StringBuilder();
             script.Append($"; budget {budget} ms\n(set-option :timeout {timeout})\n").Append(defs).Append(assumptions);
+            int current = timeout;
             foreach (int i in indices)
+            {
+                // Even with --timeout 0, bound the optional warning search.
+                int limit = timeout == 0 && quantified && ReturnOnly(i) ? 1000 : timeout;
+                if (limit != current)
+                {
+                    script.Append($"(set-option :timeout {limit})\n");
+                    current = limit;
+                }
                 script.Append($"(push)\n(assert {batch[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
+            }
             return script.ToString();
         }
 
         // Start quantified queries with independent SMT tactics. If one
-        // stalls, ask only that question in a clean default solver with the
-        // remaining budget. Never interpret unknown as a witness or proof.
+        // stalls, reserve the long retry for checks other than return-case
+        // warnings. Never interpret unknown as a witness or proof.
         var indices = Enumerable.Range(0, batch.Length).ToList();
         // Try empty arrays for inferred scans. An explicit loop may need
         // a nonempty input or a pair of items. Try short arrays before
@@ -307,7 +323,8 @@ sealed partial class Proof
         if (failure != null) throw new Unsupported(failure);
         foreach (int i in indices)
         {
-            int retryBudget = quantified ? QueryPlan.RetryBudget(answers[i].Answer, available, firstPass) : 0;
+            int retryBudget = quantified && !ReturnOnly(i)
+                ? QueryPlan.RetryBudget(answers[i].Answer, available, firstPass) : 0;
             if (retryBudget > 0)
             {
                 var retry = Solve(Script([i], retryBudget, "(check-sat)"), [i], null, out failure);
