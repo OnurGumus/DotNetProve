@@ -38,7 +38,7 @@ sealed partial class Proof
         }
         void LinqCall(Callee call, string name, params string[] args)
         {
-            if (call.ReferencedAssembly != "System.Linq" || call.Key != Linq + name || call.HasThis ||
+            if (!EnumerableMember(call) || call.Key != Linq + name || call.HasThis ||
                 !call.MethodArgs.SequenceEqual(args)) throw Bad();
         }
         void Load(int index)
@@ -88,7 +88,7 @@ sealed partial class Proof
             if (ctor.Key != "System.Func`2::.ctor(Object,IntPtr)Void" ||
                 !ctor.TypeArgs.SequenceEqual(["Int32[]", result])) throw Bad();
             var call = Invoke();
-            if (call.Key != consumer || call.HasThis || call.ReferencedAssembly != "System.Linq" ||
+            if (call.Key != consumer || call.HasThis || !EnumerableMember(call) ||
                 !call.MethodArgs.SequenceEqual(operation == "Select" ? ["Int32[]", "Int32"] : ["Int32[]"])) throw Bad();
             if (fn.Def is { } local && local.M == m)
             {
@@ -101,7 +101,7 @@ sealed partial class Proof
                 if (body is not [_, { Code: ILOpCode.Call } inner, { Code: Ret }]) throw Bad();
                 fn = Target(inner);
             }
-            if (result != "Int32" || fn.HasThis || fn.ReferencedAssembly != "System.Linq") throw Bad();
+            if (result != "Int32" || fn.HasThis || !EnumerableMember(fn)) throw Bad();
             return (fn.Key, fn.MethodArgs) switch
             {
                 (Linq + "First(" + LinqSource + ")!!0`1", ["Int32"]) => RowOperation.First,

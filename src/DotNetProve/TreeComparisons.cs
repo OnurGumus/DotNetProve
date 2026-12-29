@@ -103,7 +103,7 @@ sealed partial class Proof
                 {
                     var b = st.Pop();
                     var a = st.Pop();
-                    if (a.Width != 32 || b.Width != 32) throw Bad(at);
+                    if (a.Width != b.Width || a.Width is not (32 or 64)) throw Bad(at);
                     st.Stack.Add(S.FromCond(S.Compare(x.Code == Clt ? "bvslt" : "bvsgt", a, b)));
                 }
                 else if (x.Code is Add or Add_ovf or Sub or Sub_ovf)
@@ -127,7 +127,8 @@ sealed partial class Proof
                 {
                     var callee = proof.world.Resolve(method.M, MetadataTokens.EntityHandle(x.Operand));
                     var parameters = callee.Sig.ParameterTypes;
-                    string scalar = extend != null && callee.Sig.ReturnType == "Boolean" ? "Int32" : callee.Sig.ReturnType;
+                    bool predicate = extend != null && callee.Sig.ReturnType == "Boolean";
+                    string scalar = predicate && parameters.Length > 0 ? parameters[0] : callee.Sig.ReturnType;
                     int bits = scalar switch { "Int32" => 32, "Int64" => 64, _ => 0 };
                     if (callee.HasThis || bits == 0 || parameters.Length != 2 && !(extend != null && parameters.Length == 1)
                         || parameters.Any(t => t != scalar)) throw Bad(at);
@@ -149,7 +150,7 @@ sealed partial class Proof
                         var helper = new LinkProgram(proof, fn, proof.NodeBody(fn), link, false) { example = example };
                         var call = new Path(st.Guard, st.Heap) { Slots = { [Input] = a } };
                         if (b != null) call.Slots[Second] = b;
-                        st.Stack.Add(helper.FoldBody(call, null, node, other, null, a.Width, noOverflow));
+                        st.Stack.Add(helper.FoldBody(call, null, node, other, null, predicate ? 32 : a.Width, noOverflow));
                         failed |= helper.failed;
                     }
                 }

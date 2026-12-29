@@ -9,9 +9,9 @@ sealed partial class Proof
     const string PostAll = Linq + "All" + WithPredicate;
     sealed record PostorderSearch(MethodRef Reference, int Limit) : NodeValue;
 
-    static bool LinqOn(Callee call, string operation, string type) =>
-        call is { ReferencedAssembly: "System.Linq", HasThis: false, MethodArgs: [var arg] } &&
-        call.Key == operation && arg == type && DefinedBy(call, "System.Linq");
+    bool LinqOn(Callee call, string operation, string type) =>
+        call is { HasThis: false, MethodArgs: [var arg] } &&
+        call.Key == operation && arg == type && EnumerableMember(call);
 
     static bool PostOrderOf(Callee call, string node) =>
         call is { HasThis: false, MethodArgs: [var arg], Key: "Prove::PostOrder(!!0)" + LinqSource + "`1" } && arg == node;
@@ -149,7 +149,7 @@ sealed partial class Proof
                     if (path.Pop() != Id(3)) throw Bad(at);
                     path.Stack.Add(sequence);
                 }
-                else if (op.Code == ILOpCode.Call && LinqOn(ResolveWork(op), PostContains, node))
+                else if (op.Code == ILOpCode.Call && proof.LinqOn(ResolveWork(op), PostContains, node))
                 {
                     if (path.Pop() is not { Width: 64, K: 1 or 2 } target || path.Pop() != sequence) throw Bad(at);
                     path.Stack.Add(Scalar((set & (int)target.K) == 0 ? 0 : 1));

@@ -69,7 +69,7 @@ sealed partial class Proof
             bool Execute(Path path, Instruction op)
             {
                 int at = code.IndexOf(op);
-                if (!prefix && op.Argument >= 0 || op.Code is Starg or Starg_s or Ldc_i8 or Conv_i8) throw Bad(at);
+                if (!prefix && op.Argument >= 0 || op.Code is Starg or Starg_s) throw Bad(at);
                 if (prefix && at >= loop.Outer) throw Bad(at);
                 if (at == loop.Back)
                 {
@@ -189,7 +189,7 @@ sealed partial class Proof
                 if (carried.Where(setup.Contains).ToArray() is not [var depth] ||
                     carried.Where(i => i != depth).ToArray() is not [var score] ||
                     setup.Where(i => i != loop.Cursor && modified.Contains(i)).ToArray() is not [var accumulator] ||
-                    initial[depth].K != 0 || initial[loop.Result].K != 0 || initial[score].Width != 32)
+                    initial[depth].K != 0 || initial[loop.Result].K != 0 || initial[score].Width is not (32 or 64))
                     throw new Unsupported("expected an initially zero level and index and a running score");
                 level = depth;
                 best = score;
@@ -212,6 +212,10 @@ sealed partial class Proof
             var width = S.Fresh("level_width", 32);
             var index = S.Fresh("processed_parents", 32);
             var value = S.Fresh("parent_key", 32);
+            // LINQ Sum is still checked in Int32. The implementation may
+            // use wider signed accumulators for the same bounded values.
+            int bits = select ? 32 : initial[best].Width;
+            Val Score(Val x) => S.Resize(x, bits, true);
             var total = S.Fresh("level_total", 32);
             var partial = S.Fresh("partial_total", 32);
             var completed = S.Fresh("completed_levels", 32);
@@ -227,13 +231,13 @@ sealed partial class Proof
                 begin.Guard = S.And(allowed, S.Or(first, S.And(Total(highest),
                     S.And(Le(one, answer), Le(answer, completed)))));
                 begin.Slots[level] = completed;
-                begin.Slots[best] = S.Ite(first, initial[best], highest);
+                begin.Slots[best] = S.Ite(first, initial[best], Score(highest));
                 begin.Slots[loop.Result] = S.Ite(first, zero, answer);
             }
             foreach (var ready in BeginRow(begin, width))
             {
                 Check(ready.Guard, Enters(loop, ready), loop.Outer, "skips a nonempty level");
-                if (!select) Check(ready.Guard, Eq(ready.Get(sum), zero), loop.Outer, "nonzero initial total");
+                if (!select) Check(ready.Guard, Eq(ready.Get(sum), Score(zero)), loop.Outer, "nonzero initial total");
                 Val Position(Val i) => loop.Down ? Sub32(ready.Get(loop.Cursor), i) : Add32(ready.Get(loop.Cursor), i);
                 var next = Add32(index, one);
                 var more = Lt(next, width);
@@ -250,7 +254,7 @@ sealed partial class Proof
                     var cell = new TreeCell(value, (mask & 1) == 0 ? Nil : Id(2), (mask & 2) == 0 ? Nil : Id(3));
                     var iteration = ready.Copy(guard);
                     iteration.Slots[loop.Cursor] = Position(index);
-                    if (!select) iteration.Slots[sum] = partial;
+                    if (!select) iteration.Slots[sum] = Score(partial);
                     foreach (var step in Visit(iteration, cell))
                     {
                         var expected = new[] { cell.Left, cell.Right }.Where(x => x != Nil);
@@ -269,7 +273,7 @@ sealed partial class Proof
                         {
                             if (step.Slots.ContainsKey(Emit)) throw Bad(loop.Body);
                             var updated = step.Get(sum);
-                            Check(step.Guard, Eq(updated, Add32(partial, value)),
+                            Check(step.Guard, Eq(updated, Score(Add32(partial, value))),
                                 loop.Body, "wrong prefix total");
                         }
                     }
@@ -278,7 +282,7 @@ sealed partial class Proof
                 // iteration temporaries before checking the outer transition.
                 var exit = ready.Copy(select ? ready.Guard : S.And(ready.Guard, Total(total)));
                 exit.Slots[loop.Cursor] = Position(width);
-                if (!select) exit.Slots[sum] = total;
+                if (!select) exit.Slots[sum] = Score(total);
                 foreach (var done in EndRow(exit))
                 {
                     if (select)
@@ -289,7 +293,7 @@ sealed partial class Proof
                     var replace = S.Or(first, S.Compare(query.Winner == RowOperation.Max ? "bvsgt" : "bvslt", total, highest));
                     var nextLevel = Add32(completed, one);
                     Check(done.Guard, Eq(done.Get(level), nextLevel), loop.Test, "wrong level number");
-                    Check(done.Guard, Eq(done.Get(best), S.Ite(replace, total, highest)), loop.Test, "wrong extremum");
+                    Check(done.Guard, Eq(done.Get(best), Score(S.Ite(replace, total, highest))), loop.Test, "wrong extremum");
                     Check(done.Guard, Eq(done.Get(loop.Result), S.Ite(replace, nextLevel, answer)),
                         loop.Test, "wrong first index of the extremum");
                 }

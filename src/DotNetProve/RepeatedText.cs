@@ -10,7 +10,7 @@ sealed partial class Proof
     {
         if (c.HasThis) return false;
         if (c.Key == Linq + "Repeat(!!0,Int32)" + LinqSource + "`1" && methods is ["String"] &&
-            c.ReferencedAssembly == "System.Linq" && DefinedBy(c, "System.Linq") && !UsesZeroCore())
+            EnumerableMember(c))
         {
             if (f.NoAlloc) throw new Unsupported("allocation checks on Enumerable.Repeat");
             var count = PopNumber(st);

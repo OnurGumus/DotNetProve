@@ -13387,12 +13387,12 @@ sealed partial class Proof
         if (method.M.IsFSharp && key.StartsWith("Prove::", StringComparison.Ordinal))
             key = key.Replace("ProveIntWindows", "Prove/IntWindows").Replace("ProveTextWindows", "Prove/TextWindows")
                 .Replace("ProveScores", "Prove/Scores").Replace("ProveSubset", "Prove/Subset");
-        if (key == RemovedMinima && !callee.HasThis && methodArgs.Length == 0 && !UsesZeroCore())
+        if (key == RemovedMinima && !callee.HasThis && methodArgs.Length == 0)
         {
             RemovalMarker(st, f, pc);
             return true;
         }
-        if (key is MaxSubsets or SumSubset or MinSubset && !callee.HasThis && methodArgs.Length == 0 && !UsesZeroCore())
+        if (key is MaxSubsets or SumSubset or MinSubset && !callee.HasThis && methodArgs.Length == 0)
         {
             SubsetMarker(key, st, f, pc);
             return true;
@@ -14454,7 +14454,10 @@ sealed partial class Proof
                 // Exact products and remainders interpret these functions.
                 // Only unsat transfers. Retry every other result with exact
                 // arithmetic before reporting a failure or a counterexample.
-                int cap = _columns.Count != 0 ? 30 : _s.BoundWideProducts ? 12 : _sortedSnapshots.Count != 0 ? 4 : 1;
+                // Give ordered products and repeated block offsets time
+                // to use their bounds before bit-blasting multiplication.
+                int cap = _columns.Count != 0 || _sortedSnapshots.Count != 0 ? 30
+                    : _s.BoundWideProducts ? 12 : _repeatedCopy ? 10 : 1;
                 var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
                     inputs, out var error, dependencies, Instances.All);
                 if (error != null) return error;

@@ -28,10 +28,10 @@ sealed partial class Proof
             Resolve(model) is not { HasThis: false, Key: "Prove::RelativeWeights(" + WeightArgs + ")Double[]" } ||
             Resolve(compare) is not
             {
-                HasThis: false, ReferencedAssembly: "System.Linq", MethodArgs: ["Double"],
+                HasThis: false, MethodArgs: ["Double"],
                 Key: Linq + "SequenceEqual(" + LinqSource + "," + LinqSource + ")Boolean`1"
             } eq ||
-            !DefinedBy(eq, "System.Linq") || UsesZeroCore() ||
+            !EnumerableMember(eq) ||
             Resolve(create) is not { Def: { } ctor, Sig.ParameterTypes: [] } || ctor.M != m || !IsCtor(ctor) ||
             Resolve(invoke) is not
             {
