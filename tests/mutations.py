@@ -343,7 +343,59 @@ def coverage(assembly):
     print('ok   conditional contracts, reused locals, field and argument edits and sequence predicates at both widths')
 
 
+def regressions(assembly, expected, refuted, conditions):
+    proc = subprocess.run(['dotnet', tool, assembly, '--report', 'json', '--widths', '32,64'],
+                          capture_output=True, text=True, timeout=90)
+    assert proc.returncode == 0, proc
+    result = json.loads(proc.stdout)
+    for width in (32, 64):
+        rows = {c['method']: c for c in result['checks'] if c['width'] == width}
+        assert set(rows) == set(expected.split()) | set(refuted.split()) | set(conditions), rows
+        for name in expected.split():
+            assert rows[name]['status'] == 'proved', rows[name]
+        for name in refuted.split():
+            assert rows[name]['status'] == 'refuted', rows[name]
+        for name, reason in conditions.items():
+            row = rows[name]
+            assert row['status'] == 'conditional' and len(row['assumptions']) == 1, row
+            assert row['assumptions'][0]['message'] == reason, row
+
+
+def predicates(assembly):
+    regressions(assembly, 'listErrors genericHelper plainDate pair nested optional union report viaGeneric noTimeout noEdit keep',
+                'lost', {'trimDigits': 'Assumes the match finishes within the configured timeout.',
+                                   'lookahead': 'Assumes the replacement fits in a string.',
+                                   'insensitive': 'Assumes the culture stays stable.'})
+    for name in ['listErrors', 'genericHelper', 'plainDate', 'pair', 'keep']:
+        result = report(assembly, '--only', name, '--jobs', '4')
+        assert not result['errors'] and not result['partial'] and 'inconclusive' not in result['counts'], result
+        for width in (32, 64):
+            survivors = [r['change'] for r in result['mutations'] if r['width'] == width and r['status'] == 'survived']
+            assert survivors, result
+            if name in ('listErrors', 'genericHelper'):
+                assert any('> -> >=' in edit for edit in survivors), survivors
+        if name == 'listErrors':
+            serial = report(assembly, '--only', name, '--jobs', '1')
+            assert serial == result, (serial, result)
+    for name, helper, change in [('nested', 'inBounds', '|| -> &&'), ('viaGeneric', 'generic5', '<= -> <')]:
+        results = json.loads(run(assembly, '--only', name, '--report', 'json', '--widths', '32,64',
+                                 mode='--strengthen-contracts', code=0))
+        assert {r['width'] for r in results['strengthenings'] if r['status'] == 'candidate' and
+                helper in r['expression'] and r['change'] == change} == {32, 64}, results
+    assert 'no supported strengthening site' in run(assembly, '--only', 'noEdit', mode='--strengthen-contracts', code=0)
+
+
 with tempfile.TemporaryDirectory() as work:
+    for name in ['collection-inputs', 'predicates-fsharp']:
+        out = Path(work) / name
+        subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
+        if name == 'collection-inputs':
+            regressions(out / 'Specs.dll', 'Prefix Text Numbers Links Segment Append View Sign Round',
+                        'WrongPrefix NoNulls Alias NaN Beyond AtEnd BadDigits NullArray', {})
+        else:
+            predicates(out / 'Specs.dll')
+        print(f'ok   {name} at both widths')
+
     out = Path(work) / 'mutation-coverage'
     subprocess.run(['dotnet', 'build', tests / 'mutation-coverage', '-o', out, '-c', 'Release', '-v:q'], check=True)
     coverage(out / 'Coverage.dll')

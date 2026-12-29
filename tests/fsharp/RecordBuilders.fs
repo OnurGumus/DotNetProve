@@ -101,7 +101,7 @@ let separate (a: Part) (b: Part) =
     y.Add b
     Object.ReferenceEquals(x[0], a) && Object.ReferenceEquals(y[0], b)
 
-[<Prove; ProveFails("skipped: a value of type System.Collections.Generic.List")>]
+[<Prove>]
 let incoming (xs: ResizeArray<Part>) = xs.Count >= 0
 
 type Writable = { mutable Count: int }

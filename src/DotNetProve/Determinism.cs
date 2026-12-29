@@ -82,6 +82,20 @@ sealed partial class Proof
     Cond SameResult(Val a, Val b, string type, ImmutableDictionary<int, string> left,
         ImmutableDictionary<int, string> right, Cond path)
     {
+        if (ReferenceTuple(type) && a.Items is { } xs && b.Items is { } ys)
+        {
+            var parts = FunctionalTypes(type);
+            if (xs.Count() != parts.Length || ys.Count() != parts.Length)
+                throw new Unsupported("tuple result arity");
+            Cond equal = Cond.True;
+            foreach (var part in parts)
+            {
+                equal = _s.And(equal, SameResult(xs.Peek(), ys.Peek(), part, left, right, path));
+                xs = xs.Pop();
+                ys = ys.Pop();
+            }
+            return equal;
+        }
         var slot = SlotOf(type);
         if (slot.Kind == 's')
             return _s.Compare("=", _s.Resize(a, slot.Bits, false), _s.Resize(b, slot.Bits, false));
@@ -96,6 +110,23 @@ sealed partial class Proof
         Cond same;
         if (slot.Kind == 'p' && a.Some is { } x && b.Some is { } y)
             same = SameResult(x, y, FunctionalTypes(type)[0], left, right, path);
+        else if (OpenName(type) == ListType && a.List is { } l1 && b.List is { } l2)
+        {
+            var first = Indexed(l1);
+            var second = Indexed(l2);
+            same = _s.Compare("=", first.Length, second.Length);
+            if (same.K != false && !ReferenceEquals(first, second))
+            {
+                if (first.Length.K is not ulong length || length > ExactItems)
+                    throw new Unsupported("comparing results needs a short known list");
+                for (ulong i = 0; i < length; i++)
+                {
+                    var index = Smt.Const(i, 32);
+                    same = _s.And(same, SameResult(first.At(index), second.At(index),
+                        FunctionalTypes(type)[0], left, right, _s.And(path, same)));
+                }
+            }
+        }
         else if (slot.Kind == 'D' && a.Table is { } first && b.Table is { } second)
             same = SameMap(first.Version, second.Version, FunctionalTypes(type), left, right, path);
         else if (SingletonUnion(type) && ObjectId(a) is { } ia && ObjectId(b) is { } ib)

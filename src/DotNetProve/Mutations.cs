@@ -152,8 +152,10 @@ sealed partial class Proof
         // need no result comparator.
         bool Supported(string type) => contracts || PrimitiveRules.Integral(type)
             || RecordState(type) && ImmutableGraph(type)
-            || OpenName(type) == ResultType && TrySlotOf(type)?.Kind == 'V'
-                && FunctionalTypes(type).All(t => t == FSharpUnit && m.IsFSharp || ImmutableGraph(t));
+            || OpenName(type) is ResultType or OptionType && TrySlotOf(type)?.Kind is 'V' or 'p'
+                && FunctionalTypes(type).All(Payload);
+        bool Payload(string type) => type == FSharpUnit && m.IsFSharp ||
+            (ReferenceTuple(type) ? FunctionalTypes(type).All(Payload) : ImmutableGraph(type));
         return !sig.Header.IsInstance && sig.GenericParameterCount == 0
             && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count == 0
             && (spec ? sig.ReturnType == "Boolean" : Supported(sig.ReturnType));
@@ -161,7 +163,9 @@ sealed partial class Proof
 
     bool MutationHelper(Callee call, MethodRef target) =>
         !call.HasThis && call.Def is { } helper && helper.M == target.M && helper != target
-        && DirectHelper(call) && DeclaringType(helper) != "Prove"
+        && DirectHelperBody(call) && call.MethodArgs.Length == call.Sig.GenericParameterCount
+        && call.MethodArgs.All(t => !t.Contains('!') && !t.EndsWith('*') && !t.EndsWith('&'))
+        && DeclaringType(helper) != "Prove"
         && !ExcludedMutationTrial(helper) && !helper.M.HasAttribute(helper.H, "ProveAttribute")
         && !TrustedContract(helper);
 
@@ -198,7 +202,9 @@ sealed partial class Proof
                     !c.Key.StartsWith("Prove::", StringComparison.Ordinal) &&
                     (c.Def?.M != m || ins.Code == Call && MutationHelper(c, method) ||
                      ins.Code == Newobj && c.Def is { } ctor &&
-                        (ClosureModelled(DeclaringType(ctor)) || RecordState(DeclaringType(ctor)) && PlainSentinelCtor(m, c)) ||
+                        (ClosureModelled(DeclaringType(ctor)) || RecordState(DeclaringType(ctor)) &&
+                            (PlainSentinelCtor(m, c) || ImmutableGraph(DeclaringType(ctor)) &&
+                             CopiesArguments(ctor, c.Sig.ParameterTypes.Length, false))) ||
                      ins.Code != Newobj && FieldGetter(c))) continue;
                 throw new Unsupported("unsupported call in target: " + c.Key);
             }
@@ -441,8 +447,6 @@ sealed partial class Proof
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs)
     {
         var inline = Contracts(method).Has ? method : null;
-        var callers = direct.ToList();
-        var untried = new Queue<MethodRef>(indirect);
         var original = new SortedSet<string>(StringComparer.Ordinal);
         var baseline = MutationTrial(options, solver, method, width);
         original.UnionWith(baseline.Opaque);
@@ -453,8 +457,44 @@ sealed partial class Proof
             original.UnionWith(check.Opaque);
             if (!check.Proved) baseline = new(spec.Key + " " + check.Message);
         }
+        var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
+        if (workers == 1 || !baseline.Proved)
+            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, original);
+
+        // Each worker owns a solver and all mutable proof/dependency state.
+        // Only the verified baseline and deadline are shared. Collect results
+        // by site so scheduling never determines the order of the report.
+        var results = new (MutationRow Row, List<ExcludedSpec> Excluded, bool Partial)[edits.Count];
+        int next = -1;
+        Parallel.For(0, workers, _ =>
+        {
+            using var local = new Solver(options.Z3) { Budget = solver.Budget };
+            var worker = new Proof(world, width);
+            int index;
+            while ((index = Interlocked.Increment(ref next)) < edits.Count)
+            {
+                List<ExcludedSpec> excluded = [];
+                var row = worker.CheckEdits(options, local, method, width, [edits[index]], direct,
+                    indirect, excluded, baseline, original).Single();
+                results[index] = (row, excluded, worker._partialMutations);
+            }
+        });
+        _partialMutations |= results.Any(r => r.Partial);
+        excludedSpecs.AddRange(results.SelectMany(r => r.Excluded).Distinct());
+        return results.Select(r => r.Row);
+    }
+
+    IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
+        List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
+        TrialResult baseline, SortedSet<string> original)
+    {
+        var inline = Contracts(method).Has ? method : null;
+        var indirectChecks = new Dictionary<MethodRef, TrialResult>();
         foreach (var edit in edits)
         {
+            // Each edit starts with the same caller set and assumptions.
+            var callers = direct.ToList();
+            var untried = new Queue<MethodRef>(indirect);
             _editedDependencies.Clear();
             var assumed = new SortedSet<string>(original, StringComparer.Ordinal);
             TrialResult Trial(TrialResult trial)
@@ -500,10 +540,10 @@ sealed partial class Proof
             {
                 while (untried.TryDequeue(out var spec))
                 {
-                    var check = MutationTrial(options, solver, spec, width, inline: inline);
+                    if (!indirectChecks.TryGetValue(spec, out var check))
+                        indirectChecks[spec] = check = MutationTrial(options, solver, spec, width, inline: inline);
                     if (check.Proved)
                     {
-                        original.UnionWith(check.Opaque);
                         assumed.UnionWith(check.Opaque);
                         callers.Add(spec);
                         return true;
@@ -513,7 +553,8 @@ sealed partial class Proof
                         unresolved = Row("inconclusive", detail, witness, failure: spec.Key + " " + check.Message);
                         return false;
                     }
-                    excludedSpecs.Add(new(method.Key, spec.Key, $"original failed (nint {width}): {check.Message}"));
+                    var exclusion = new ExcludedSpec(method.Key, spec.Key, $"original failed (nint {width}): {check.Message}");
+                    if (!excludedSpecs.Contains(exclusion)) excludedSpecs.Add(exclusion);
                 }
                 return false;
             }

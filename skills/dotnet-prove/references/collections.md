@@ -18,6 +18,13 @@ For a small fixed-length array of structs, check both native widths. On the
 32-bit CLR the prover can bound [allocation size even with unknown padding](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#reference-and-struct-arrays).
 An unresolved size check does not establish an allocation failure.
 
+For a `List<string>` parameter, check null items and two arguments that alias
+before relying on a count after `Add`. Other reference lists can support
+`Count` alone. For a local scalar `ArraySegment<T>`, bound indices by the
+segment count and check writes against the source array at `Offset + i`.
+A read-only F# `List.map` can preserve length when it builds immutable
+records with option or fieldless union fields.
+
 ## F# record builders
 
 For a fresh `ResizeArray<Record>`, use a sealed F# reference record with

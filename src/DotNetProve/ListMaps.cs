@@ -196,7 +196,8 @@ sealed partial class Proof
                 continue;
             if (x.Code is not (ILOpCode.Call or ILOpCode.Newobj)) return false;
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
-            if (ListMapCall(call) || GenericComparison(call) != null) continue;
+            if (ListMapCall(call) || GenericComparison(call) != null || SingletonCase(call) ||
+                FSharpMember(call) && Short(call.Key) is OptionType + "::Some" or OptionType + "::get_None") continue;
             if (call.Def is not { } target) return false;
             string type = DeclaringType(target);
             if (x.Code == ILOpCode.Newobj)

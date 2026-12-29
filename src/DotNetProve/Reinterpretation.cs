@@ -18,8 +18,30 @@ sealed partial class Module
 
 sealed partial class Proof
 {
-    string? ReinterpretSite(string type) => world.Reinterpreted
-        .FirstOrDefault(entry => entry.Value != null && (entry.Key.Contains('!') || Holds(entry.Key, type))).Value;
+    string? ReinterpretSite(string type)
+    {
+        foreach (var (target, site) in world.Reinterpreted)
+            if (target.Contains('!') || Holds(target, type)) return site;
+        // Keep all struct targets conservative. An unmanaged parameter
+        // cannot name a reference record or contain one as a field.
+        if (world.UnmanagedPointerSite != null && (world.Types.GetValueOrDefault(type) is not { } d ||
+            IsValueType(d.M, d.M.R.GetTypeDefinition(d.H)))) return world.UnmanagedPointerSite;
+        return null;
+    }
+
+    public static bool UnmanagedParameter(Module m, TypeDefinitionHandle owner, MethodDefinitionHandle method, string target)
+    {
+        target = target.TrimEnd('*');
+        bool own = target.StartsWith("!!", StringComparison.Ordinal);
+        if (!target.StartsWith('!') || own && method.IsNil ||
+            !int.TryParse(target.AsSpan(own ? 2 : 1), out int index)) return false;
+        var parameters = own ? m.R.GetMethodDefinition(method).GetGenericParameters()
+            : m.R.GetTypeDefinition(owner).GetGenericParameters();
+        if ((uint)index >= parameters.Count) return false;
+        var p = m.R.GetGenericParameter(parameters[index]);
+        return (p.Attributes & GenericParameterAttributes.NotNullableValueTypeConstraint) != 0 &&
+            m.Has(p.GetCustomAttributes(), "System.Runtime.CompilerServices.IsUnmanagedAttribute", exact: true);
+    }
 
     // An enum has only its integral storage. A struct constraint alone is
     // insufficient: an arbitrary struct can still contain a record reference.
@@ -47,8 +69,16 @@ sealed partial class Proof
             // Only private methods on non-generic owners have all their
             // direct instantiations here as MethodSpecs over this MethodDef.
             // Keep the wildcard for missing or still-open substitutions.
+            var access = method.Attributes & (MethodAttributes.MemberAccessMask | MethodAttributes.Virtual);
+            // Roslyn shares internal generic helpers for inline array access.
+            // Inspect the concrete MethodSpecs, never discard a cast solely
+            // because of a compiler-generated name.
+            bool internalHelper = access == MethodAttributes.Assembly &&
+                m.TypeName(method.GetDeclaringType()) == "<PrivateImplementationDetails>" &&
+                m.Has(m.R.GetTypeDefinition(method.GetDeclaringType()).GetCustomAttributes(), "CompilerGeneratedAttribute") && m.R.IsAssembly &&
+                !m.Has(m.R.GetAssemblyDefinition().GetCustomAttributes(), "InternalsVisibleToAttribute");
             if (target.Contains("!!", StringComparison.Ordinal) &&
-                (method.Attributes & (MethodAttributes.MemberAccessMask | MethodAttributes.Virtual)) == MethodAttributes.Private &&
+                (access == MethodAttributes.Private || internalHelper) &&
                 m.R.GetTypeDefinition(method.GetDeclaringType()).GetGenericParameters().Count == 0)
             {
                 bool seen = false;

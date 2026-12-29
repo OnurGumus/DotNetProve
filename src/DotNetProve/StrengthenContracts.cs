@@ -4,17 +4,25 @@ using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
 {
-    // Call identifies one use of a predicate, even if Requires, the body or
+    // The call path identifies one use of a predicate, even if Requires, the body or
     // another Ensures calls the very same method.
-    sealed record Strengthening(OmittedEnsures Clause, int? Call = null, int? TrueArm = null, int? Guard = null);
+    sealed record Strengthening(OmittedEnsures Clause, int[] Calls, int? TrueArm = null, int? Guard = null);
     bool _strengtheningTrial;
 
     bool CheckingClause(Frame f, Strengthening scope) =>
         f.Method == scope.Clause.Method && _calls.Count == 1 && f.Pass is { After: true, CallSite: null };
 
+    int PredicateDepth(Frame f, int pc)
+    {
+        if (_mutation?.Scope is not { } scope || f.PredicateDepth >= scope.Calls.Length ||
+            scope.Calls[f.PredicateDepth] != pc || f.PredicateDepth == 0 && !CheckingClause(f, scope)) return 0;
+        return f.PredicateDepth + 1;
+    }
+
     Mutation? ClauseEdit(Frame f, int pc, Strengthening scope)
     {
-        if (f.Method != _mutation!.Method || !(scope.Call == null ? CheckingClause(f, scope) : f.StrengthenPredicate))
+        if (f.Method != _mutation!.Method || f.PredicateDepth != scope.Calls.Length ||
+            f.PredicateDepth == 0 && !CheckingClause(f, scope))
             return null;
         // A true arm can be unreachable. Its actual controlling branch
         // must have been evaluated before we can credit that fact.
@@ -23,7 +31,7 @@ sealed partial class Proof
         return pc == _mutation.Pc ? _mutation : null;
     }
 
-    IEnumerable<Mutation> StrongerClauses(MethodRef method, List<Instruction> code, Strengthening scope)
+    IEnumerable<Mutation> StrongerClauses(MethodRef method, List<Instruction> code, Strengthening scope, List<string> notes)
     {
         // Only strengthen a value returned directly as the predicate or
         // passed directly to Ensures. A negation or another consumer can
@@ -40,7 +48,7 @@ sealed partial class Proof
                     if (i < 0) return false;
                     continue;
                 }
-                return scope.Call != null ? ins.Code == Ret : ins.Pc == scope.Clause.Pc;
+                return scope.Calls.Length > 0 ? ins.Code == Ret : ins.Pc == scope.Clause.Pc;
             }
             return false;
         }
@@ -79,13 +87,22 @@ sealed partial class Proof
                 foreach (var edit in Bound(ins.Pc, op[..3], op.EndsWith("gt", StringComparison.Ordinal), true))
                     yield return edit;
             }
-            if (ins.Code == Call && scope.Call == null && Terminal(i + 1))
+            if (ins.Code == Call && Terminal(i + 1))
             {
                 var call = world.Resolve(method.M, MetadataTokens.EntityHandle(ins.Operand));
-                if (call.Sig.ReturnType == "Boolean" && MutationHelper(call, method) &&
-                    call.Def is { } helper && !Contracts(helper).Has)
-                    foreach (var edit in StrongerClauses(helper, MutationBody(helper, false), scope with { Call = ins.Pc }))
-                        yield return edit;
+                if (call.Sig.ReturnType == "Boolean")
+                {
+                    if (scope.Calls.Length >= 4)
+                        notes.Add($"{Short(call.Key)} was not searched beyond four predicate calls.");
+                    else if (!MutationHelper(call, method) || call.Def is not { } helper || Contracts(helper).Has)
+                        notes.Add($"{Short(call.Key)} is not an eligible local predicate without a contract.");
+                    else
+                    {
+                        var nested = scope with { Calls = [.. scope.Calls, ins.Pc] };
+                        foreach (var edit in StrongerClauses(helper, MutationBody(helper, false), nested, notes))
+                            yield return edit;
+                    }
+                }
             }
             if (ins.Code is not (>= Brfalse_s and <= Blt_un_s or >= Brfalse and <= Blt_un)
                 || i + 1 >= code.Count) continue;
@@ -130,7 +147,7 @@ sealed partial class Proof
     int StrengthenContracts(Options options, Solver solver, MethodRef[] methods)
     {
         List<StrengtheningResult> rows = [];
-        List<string> errors = [];
+        List<string> errors = [], notes = [];
         int clauses = 0;
         foreach (var method in methods)
         {
@@ -145,17 +162,23 @@ sealed partial class Proof
                 clauses += guarantees.Count;
                 var body = MutationBody(method, false);
                 foreach (var clause in guarantees)
-                foreach (var edit in StrongerClauses(method, body.Where(x => x.Pc >= clause.Start && x.Pc <= clause.Pc).ToList(), new(clause)))
-                foreach (int width in options.Widths.Distinct())
                 {
-                    var original = ContractBaseline(options, solver, method, width);
-                    var trial = original.Proved ? MutationTrial(options, solver, method, width, edit) : original;
-                    string status = !original.Proved ? "inconclusive" : trial.Proved ? "candidate"
-                        : trial.Failure != null ? "refuted" : "inconclusive";
-                    rows.Add(new(method.Key, width, $"IL_{clause.Pc:x4}", edit.Method.Key, $"IL_{edit.Pc:x4}",
-                        edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change,
-                        status, !original.Proved ? "original check: " + original.Message : trial.Failure?.Text ?? trial.Message,
-                        original.Opaque.Union(trial.Opaque).ToArray()));
+                    var code = body.Where(x => x.Pc >= clause.Start && x.Pc <= clause.Pc).ToList();
+                    var edits = StrongerClauses(method, code, new(clause, []), notes).ToList();
+                    if (edits.Count == 0)
+                        notes.Add($"{Short(method.Key)} Ensures IL_{clause.Pc:x4} has no supported strengthening site. No stronger claim was checked.");
+                    foreach (var edit in edits)
+                    foreach (int width in options.Widths.Distinct())
+                    {
+                        var original = ContractBaseline(options, solver, method, width);
+                        var trial = original.Proved ? MutationTrial(options, solver, method, width, edit) : original;
+                        string status = !original.Proved ? "inconclusive" : trial.Proved ? "candidate"
+                            : trial.Failure != null ? "refuted" : "inconclusive";
+                        rows.Add(new(method.Key, width, $"IL_{clause.Pc:x4}", edit.Method.Key, $"IL_{edit.Pc:x4}",
+                            edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change,
+                            status, !original.Proved ? "original check: " + original.Message : trial.Failure?.Text ?? trial.Message,
+                            original.Opaque.Union(trial.Opaque).ToArray()));
+                    }
                 }
             }
             catch (Unsupported e) { errors.Add(method.Key + ": " + e.Message); }
@@ -165,10 +188,11 @@ sealed partial class Proof
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status != "inconclusive");
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
-            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, counts, strengthenings = rows }));
+            Console.WriteLine(JsonSerializer.Serialize(new { expectationsMet = ok, partial = _partialMutations, errors, notes = notes.Distinct(), counts, strengthenings = rows }));
         else
         {
             foreach (string error in errors) Console.WriteLine(error);
+            foreach (string note in notes.Distinct()) Console.WriteLine(note);
             foreach (var row in rows.Where(r => r.status != "refuted"))
             {
                 string label = row.status == "candidate" ? "stronger contract also holds" : "inconclusive";

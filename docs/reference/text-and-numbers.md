@@ -51,8 +51,12 @@ conclude from these managed .NET calls.
 - For `Regex.Replace(input, pattern, replacement)`, supply literal pattern
   and replacement strings. The verifier parses the pattern and checks for
   null arguments. It treats the result as unknown non-null text. A proof
-  depends on a stable culture, successful completion without a match timeout
-  and space for the result. The report lists this as `regex`. A malformed
+  lists any remaining assumptions under `regex`. A case-sensitive pattern
+  needs no culture assumption. Deleting a match, keeping the whole match
+  or using a single existing digit capture in a simple pattern cannot
+  increase the length. For example, replacing `([0-9])[0-9]+` with `$1`
+  leaves only the timeout assumption. To remove it, pass `RegexOptions.None`
+  and `Regex.InfiniteMatchTimeout` as the last two arguments. A malformed
   pattern can throw `RegexParseException`. Computed patterns and replacements
   are unsupported.
 - `JsonNamingPolicy.CamelCase.ConvertName(name)` preserves null and length.
@@ -453,6 +457,11 @@ room for the extra 1, so `x + 1` rounds back to `x`.
 - You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
 - Arithmetic can produce a quiet NaN with any sign and payload (the spare bits inside a
   `NaN`). A rule that depends on those bits can fail.
+
+`Math.Sign(double)` throws for NaN and returns zero for either signed zero.
+`Math.Round(double, int)` supports constant arguments with 0 through 15
+digits. For base-10 rounding with variable inputs, consider `decimal` if
+its range and precision fit the application.
 
 ### Comparing scaled ratios
 

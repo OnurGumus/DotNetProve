@@ -195,7 +195,14 @@ PYTHON
         for width in 32 64; do
             grep -Fq "addOne (nint $width): skipped: [Deterministic] Helpers::Bits may reinterpret Stable/Order" "$work/open-cast.txt"
         done
-        echo "ok   generic casts in neighboring assemblies"
+        dotnet build "$helper" -c Release -o "$out" -v quiet -p:DefineConstants=OPEN_POINTER
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only addOne --widths 32,64 > "$work/open-pointer.txt" || code=$?
+        [ "$code" = 1 ]
+        for width in 32 64; do
+            grep -Fq "addOne (nint $width): skipped: [Deterministic] NativeValues::Open may reinterpret Stable/Order" "$work/open-pointer.txt"
+        done
+        echo "ok   generic casts, pointers and inline arrays in neighboring assemblies"
     fi
     if [ "$name" = hierarchy ]; then
         for spec in Unguarded Guarded GuardedLocal; do

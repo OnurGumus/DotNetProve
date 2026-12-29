@@ -23,6 +23,12 @@ to the same array or object.
 
 ## Span operations
 
+For a local `ArraySegment<T>` over a scalar array, both the whole-array
+constructor and the offset/count constructor check the array and range.
+Use `Array`, `Offset`, `Count`, indexing and `AsSpan()` to inspect the view.
+Writes through the segment or its span change the original array. The
+segment index starts at zero and must be less than `Count`.
+
 Spans of numbers behave as .NET defines them. Each exception that .NET throws
 is reported: a range past the end, a destination that is too short, or null.
 

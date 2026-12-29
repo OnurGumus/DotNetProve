@@ -136,6 +136,17 @@ sealed partial class Proof
             if (back == null || before < 0 || ins[before].Pc < Contracts(f.Method).BlockEnd || back.Code is ILOpCode.Br or ILOpCode.Br_s)
                 throw new Unsupported("Prove.Invariant needs a while or for loop with a condition test");
             var jump = ins[before];
+            // Short-circuit OR can branch to the header several times.
+            // Use the last conditional edge in the read-only test. Walk
+            // evaluates each path and stops on every transfer to Header.
+            if (jump.Code is ILOpCode.Br or ILOpCode.Br_s && jump.Target < back.Pc)
+                foreach (var candidate in ins.Where(x => x.Pc > back.Pc))
+                {
+                    if (candidate.Code is ILOpCode.Br or ILOpCode.Br_s ||
+                        !ReadOnlyLoopExpression(m, candidate)) break;
+                    if (candidate.Target == jump.End) back = candidate;
+                    else if (candidate.Target >= 0 && candidate.Target <= candidate.Pc) break;
+                }
             int test = jump.Target, rangeGuard = -1;
             if (jump.Code is not (ILOpCode.Br or ILOpCode.Br_s))
             {
@@ -231,7 +242,8 @@ sealed partial class Proof
                 // at run time. A guard like i++ < n would change their reads.
                 if (x.Pc >= loop.Test && !ReadOnlyLoopExpression(m, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
-                if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit))
+                if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit) &&
+                    !(x.Pc >= loop.Test && x.Target == loop.Header && x.Code is not (ILOpCode.Br or ILOpCode.Br_s)))
                     throw new Unsupported("an additional back edge or jump into the loop test");
                 // Span locals live outside ordinary memory. initobj and
                 // an in-place constructor can replace one without stloc,
@@ -239,6 +251,7 @@ sealed partial class Proof
                 if (x.Code == ILOpCode.Initobj
                     && TrySlotOf(Subst(m.TypeName(MetadataTokens.EntityHandle(x.Operand)), f.TypeArgs)) is { Kind: 'S' }
                     || x.Code == ILOpCode.Call && x.Call != null && (x.Call.StartsWith("System.Span`1::.ctor(", StringComparison.Ordinal)
+                        || x.Call.StartsWith(SegmentType + "::.ctor(", StringComparison.Ordinal)
                         || x.Call.StartsWith("System.ReadOnlySpan`1::.ctor(", StringComparison.Ordinal)))
                     throw new Unsupported("an annotated loop changing a span or array by address");
                 // Add and Close update a collector local without stloc.

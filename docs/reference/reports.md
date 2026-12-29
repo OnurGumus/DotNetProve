@@ -343,6 +343,8 @@ Read `strengthenings` for the original `method` and `clause`, the
 `status`. A `candidate` proved on its own. A `refuted` change failed, and
 `inconclusive` leaves the question open. Check `opaqueAssumptions` before
 relying on a conditional result. Zero trials means no edit was tested.
+Read `notes` for clauses without supported edits and predicates the search
+could not follow.
 
 Candidates and refutations are informational and return exit 0. Errors,
 a partial run or an inconclusive trial return exit 1. Invalid options return

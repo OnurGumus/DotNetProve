@@ -803,6 +803,10 @@ Although they sit inside the body, the
 invariants describe the state before the condition is tested, even for an empty
 array whose body never runs.
 
+A read-only test can use short-circuit alternatives, for example
+`i < a.Length && (a[i] == 0 || a[i] == 1)`. Each successful branch must
+enter at the first annotation.
+
 ### Follow one array through the loop
 
 Take the array `[7, 8, 9]`. Each row shows the moment just before `i < a.Length`

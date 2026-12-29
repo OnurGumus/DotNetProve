@@ -1553,6 +1553,7 @@ sealed partial class World
     // Types exposed through raw pointers, Unsafe or MemoryMarshal:
     // their bytes may be written as another type's.
     public readonly Dictionary<string, string?> Reinterpreted = new();
+    public string? UnmanagedPointerSite;
 
     // Enum types by name, with their underlying type ("Int32"), and the
     // names of their values (for counterexamples).
@@ -1744,11 +1745,27 @@ sealed partial class World
             bool fsharpCore = m != Specs && m.ShimTarget == null && m.R.IsAssembly &&
                 m.R.StringComparer.Equals(m.R.GetAssemblyDefinition().Name, "FSharp.Core") &&
                 Convert.ToHexString(identities[m].GetPublicKeyToken() ?? []) == "B03F5F7F11D50A3A";
-            // A pinned byref or pointer may appear only in a local signature,
-            // with no ldloca. Decode each distinct signature once per module.
-            var localTypes = new Dictionary<StandaloneSignatureHandle, ImmutableArray<string>>();
+            // The same local signature can mean different things in methods
+            // with different constraints. Bind pointer targets at each use.
+            void Pointers(TypeDefinitionHandle owner, MethodDefinitionHandle method, string site)
+            {
+                foreach (string target in pointers)
+                {
+                    if (m == core && m != Specs && target.Contains('!')) continue;
+                    if (Proof.UnmanagedParameter(m, owner, method, target))
+                        UnmanagedPointerSite ??= site;
+                    else
+                        Reinterpreted.TryAdd(target, site);
+                }
+                pointers.Clear();
+            }
             foreach (var fh in m.R.FieldDefinitions)
-                m.R.GetFieldDefinition(fh).DecodeSignature(types, null);
+            {
+                var field = m.R.GetFieldDefinition(fh);
+                field.DecodeSignature(types, null);
+                if (pointers.Count > 0)
+                    Pointers(field.GetDeclaringType(), default, m.TypeName(field.GetDeclaringType()) + "::" + m.R.GetString(field.Name));
+            }
             foreach (var h in m.R.MethodDefinitions)
             {
                 var md = m.R.GetMethodDefinition(h);
@@ -1777,21 +1794,18 @@ sealed partial class World
                     owners.Add(m.Name);
                 }
                 if (md.RelativeVirtualAddress == 0)
+                {
+                    if (pointers.Count > 0) Pointers(md.GetDeclaringType(), h, owner + "::" + name);
                     continue;
+                }
                 var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
-                var locals = ImmutableArray<string>.Empty;
-                var handle = body.LocalSignature;
-                if (!handle.IsNil && !localTypes.TryGetValue(handle, out locals))
-                    localTypes[handle] = locals = m.R.GetStandaloneSignature(handle).DecodeLocalSignature(types, null);
+                var locals = body.LocalSignature.IsNil ? ImmutableArray<string>.Empty :
+                    m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(types, null);
                 foreach (string target in Proof.Reinterpreted(m, body.GetILReader(), owner, sig, locals, pointers))
                     foreach (string actual in Proof.ReinterpretTargets(m, h, target))
                         Reinterpreted.TryAdd(actual, owner + "::" + name);
+                if (pointers.Count > 0) Pointers(md.GetDeclaringType(), h, owner + "::" + name);
             }
-            // CoreLib has open T* signatures independent of the specs. Keep
-            // concrete targets everywhere and open ones in application code.
-            foreach (string target in pointers)
-                if (m != core || m == Specs || !target.Contains('!'))
-                    Reinterpreted.TryAdd(target, null);
         }
         ReadTrustedContracts();
     }
@@ -1913,6 +1927,7 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Span = null, RefV? Ref = null, HeldV? Held = null, Cond? Null = null, ObjV? Obj = null, DelegateV? Del = null, Closure? Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public SegmentV? Segment { get; init; }
     public Proof.ScoreExpression? Scores { get; init; }
     public Val? GridRow { get; init; }
     // A native pointer derived from a scalar stack slot may be offset
@@ -2249,6 +2264,8 @@ sealed partial class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.Segment != null || b.Segment != null)
+            throw new Unsupported("different array segments meet");
         // With a common domain the branch can select the scoring function.
         // Never merge different sources by their shared SMT placeholder.
         if (a.Scores is Proof.WindowScores yes && b.Scores is Proof.WindowScores no && yes.Windows == no.Windows)
@@ -2573,7 +2590,7 @@ sealed class Frame
 {
     public ImmutableArray<ExceptionRegion> Regions;
     public bool CatchResults;
-    public bool StrengthenPredicate;
+    public int PredicateDepth;
     public required MethodRef Method;
     public BlobReader Il;
     public Slot[] ArgSlots = [], LocalSlots = [];
@@ -2932,7 +2949,24 @@ sealed partial class Proof
             if (slot.Kind == 'Q')
             {
                 if (slot.Type == StringList)
-                    throw new Unsupported("a List<string> input");
+                {
+                    if (Shared(i) && First(i) != i)
+                    {
+                        args[i] = args[First(i)];
+                        _aliases.Add($"{InputName(name)} is {InputName(inNames[First(i)])}");
+                        continue;
+                    }
+                    bool required = Enumerable.Range(0, args.Length).Any(k =>
+                        (k == i || Shared(i) && block[k] == block[i]) &&
+                        DeclaredNonNull(self, k + (instance ? 0 : 1), StringList));
+                    int region = _regions.Count;
+                    _regions.Add(new(name, Smt.Const(4 + StringIdBytes * MaxArrayLength, 64),
+                        Logical: true, PreExisting: true));
+                    mem = mem.SetItem(region, _s.FreshMem(name + "_mem"));
+                    args[i] = new Val("strings", 0, null, Null: required ? null : NullInput(name))
+                        { Strings = new(region, null) };
+                    continue;
+                }
                 int seq = i + (instance ? 0 : 1);
                 args[i] = UnknownStringArray(name, DeclaredNonNull(self, seq, slot.RequireType()) ? null : NullInput(name));
                 _inputStringArrays.Add(args[i].Strings!);
@@ -3499,7 +3533,7 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, bool strengthenPredicate = false)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3509,7 +3543,7 @@ sealed partial class Proof
         Interpreted.Add(method);
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
-        f.StrengthenPredicate = strengthenPredicate;
+        f.PredicateDepth = predicateDepth;
         var handlers = ReadHandlers(f);
         if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))
             return CheckGridTraversal(f, args, entry, mem);
@@ -3539,7 +3573,7 @@ sealed partial class Proof
         var loops = pass is not { BlockOnly: true } && _loopMethods.Contains(method) ? ReadLoops(f) : null;
         // Scan shortcuts recognize the original IL. A changed predicate
         // must execute its own branches, including the loop header.
-        bool editedPredicate = strengthenPredicate || _mutation?.Scope is { Call: null } scope &&
+        bool editedPredicate = predicateDepth != 0 || _mutation?.Scope is { } scope &&
             method == scope.Clause.Method && pass is { After: true, CallSite: null };
         if (editedPredicate && loops != null) throw new Unsupported("induction inside an edited predicate");
         var watched = !editedPredicate && _shortInputs && pass == null && handlers.Length == 0 && !m.IsFSharp ? WatchedScan(f, args) : null;
@@ -3734,6 +3768,8 @@ sealed partial class Proof
 
     Slot LocalSlot(string type, bool initializedFSharp = false) =>
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
+        : OpenName(type) == SegmentType && !UsesZeroCore() ?
+            ArraySlot(FunctionalTypes(type)[0]) with { Type = "segment" }
         : type == StringRowsInterface ? new Slot(0, 0, false, 'D') { Type = type }
         : CollectionView(type)
         ? new Slot(0, 0, false, 'R') { Type = type }
@@ -3752,6 +3788,7 @@ sealed partial class Proof
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
         't' or 'Q' or 'D' or 'p' or 'l' or 'u' or 'P' or 'R' or 'C' or 'J' or 'W' or 'I' => NullLiteral,
+        'S' when l.Type == "segment" => EmptySpan(l.ElemBytes) with { Segment = new(NullLiteral, ZeroIndex) },
         'S' => new(l.Type == "array" ? "null" : "span", 0, null, Span: new(EmptyRegion(), Smt.Const(0, 64), Smt.Const(0, 32), Math.Max(l.ElemBytes, 1)),
             Null: l.Type == "array" ? Cond.True : null),
         _ => new("null ref", 0, null, Ref: new(EmptyRegion(), Smt.Const(0, 64)), Null: l.Type is null ? null : Cond.True),
@@ -4176,7 +4213,10 @@ sealed partial class Proof
             || typeArgs.Length != 1 || !callee.HasThis)
             return false;
         bool rows = view && typeArgs[0].StartsWith(ListInterface + "<", StringComparison.Ordinal);
-        if (!rows && BuilderElement(typeArgs[0]) == null) return false;
+        // Count reads just the list header. No representation of the
+        // element or assumption about its nullness is needed.
+        bool countOnly = callee.Key == "System.Collections.Generic.List`1::get_Count()Int32";
+        if (!countOnly && !rows && BuilderElement(typeArgs[0]) == null) return false;
         string elemType = typeArgs[0];
         RequireFrameworkMember(callee);
         var stack = st.Stack;
@@ -4201,7 +4241,8 @@ sealed partial class Proof
         }
         if (strings && name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Clear" or "ToArray"))
             throw new Unsupported($"List<string>.{name}");
-        Slot es = rows ? LocalSlot(elemType) : SlotOf(elemType);
+        Slot es = rows ? LocalSlot(elemType) : countOnly && !strings && ListElem(ListPrefix + elemType + ">") == null
+            ? ScalarSlot("Byte") : SlotOf(elemType);
         bool records = es.Kind == 'r';
         // A search would need the element type's own equality.
         if ((records || IsStruct(es)) && (view || name is not ("get_Count" or "get_Item" or "set_Item" or "Add" or "Insert" or "RemoveAt" or "Clear")))
@@ -4247,6 +4288,8 @@ sealed partial class Proof
             k = at.Mem;
         else
             throw new Unsupported($"List.{name} on something not a list");
+        if (!strings && _regions[k].Fields is { Size: 0 })
+            throw new Unsupported("an opaque list field");
         if (records && !FreshRecordBuilder(k, elemType))
             throw new Unsupported("an external list of records");
         UseArray(st, k, method, pc);
@@ -5234,7 +5277,7 @@ sealed partial class Proof
     }
 
     // An unresolved type parameter could stand for any of the inputs.
-    bool MayReinterpret(string type) => world.Reinterpreted.Keys.Any(t => t.Contains('!') || Holds(t, type));
+    bool MayReinterpret(string type) => ReinterpretSite(type) != null;
 
     // Is `inner` the struct `outer`, or among its fields at any depth?
     bool Holds(string outer, string inner, int depth = 0)
@@ -9641,7 +9684,7 @@ sealed partial class Proof
             return known ?? throw new Unsupported("a struct that holds itself: " + type);
         // A List<T> of numbers: its Count here, its elements after it in
         // its own memory (ListMember).
-        if (ListElem(type) is not null)
+        if (type.StartsWith(ListPrefix, StringComparison.Ordinal) && type.EndsWith('>'))
             return _layouts[type] = ListLayout(type);
         if (type.StartsWith(NullableType + "<", StringComparison.Ordinal) && type.EndsWith('>'))
             return _layouts[type] = NullableLayout(type);
@@ -9686,6 +9729,10 @@ sealed partial class Proof
             Slot slot;
             try
             {
+                // Reference lists model Count for direct inputs. Keep other
+                // list fields opaque until their backing storage is modelled.
+                if (ft.StartsWith(ListPrefix, StringComparison.Ordinal) && ListElem(ft) == null)
+                    throw new Unsupported("a non-numeric list field");
                 // A C# union's field holding its case: an object of one of the
                 // case types, typed as the union.
                 slot = isValue && Primitive(ft) == "Object" && UnionCases(type) is not null
@@ -9774,6 +9821,7 @@ sealed partial class Proof
         bool newThis = !md.Attributes.HasFlag(MethodAttributes.Static) && m.R.GetString(md.Name) == ".ctor";
         var candidates = Enumerable.Range(0, n).Where(i => !(newThis && i == 0) && (
             slots[i].Kind == 'r' && slots[i].Type is string type && !LayoutOf(type).IsValueType
+            || slots[i] is { Kind: 'Q', Type: StringList }
             || slots[i].Kind == 'D' && MutableTable(slots[i].RequireType())
             || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && arrays))).ToList();
         bool CanBeOne(int a, int b)
@@ -9781,7 +9829,7 @@ sealed partial class Proof
             Slot x = slots[a], y = slots[b];
             if (x.Kind != y.Kind)
                 return false;
-            if (x.Kind == 'D')
+            if (x.Kind is 'D' or 'Q')
                 return x.Type == y.Type;
             if (x.Kind == 'S')
                 // Arrays are one only as the runtime lets one array be seen
@@ -10960,7 +11008,7 @@ sealed partial class Proof
                     && !IsGenerated(callee.Def) && !Contracts(callee.Def).Has)
                     _solver.Profile?.Inline(callee.Def);
                 crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, checks: f.ChecksAt(pc), inline: true,
-                    strengthenPredicate: _mutation?.Scope is { } site && site.Call == pc && CheckingClause(f, site),
+                    predicateDepth: PredicateDepth(f, pc),
                     caller: f.Checks == BodyChecks.None && _purity == null ? null : new(f.Method, pc, f.Caller));
             }
             result = null;
@@ -11097,6 +11145,11 @@ sealed partial class Proof
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
+                if (InfiniteRegexTimeout(m, token))
+                {
+                    Push(Smt.Const(unchecked((ulong)System.Text.RegularExpressions.Regex.InfiniteMatchTimeout.Ticks), 64));
+                    Next(); return;
+                }
                 if (EmptyGuid(m, token))
                 {
                     Push(Smt.Const(0, 128));
@@ -11624,6 +11677,11 @@ sealed partial class Proof
             {
                 if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
                 var callee = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
+                if (SegmentMember(callee, st, f, pc, construct: true))
+                {
+                    if (st.Path.K != false) Next();
+                    return;
+                }
                 if (FinishInterpolation(m, callee, st, f, pc, ref r)) { Next(); return; }
                 if (callee.Key == NullableCtor && callee.TypeArgs is [var underlying])
                 {
@@ -11813,7 +11871,8 @@ sealed partial class Proof
                     callee = world.Resolve(m, target);
                     CheckContractName(callee, method, pc);
                 }
-                if (FrameworkStringResult(m, target, callee, st, f, pc))
+                if (SegmentMember(callee, st, f, pc, construct: false) ||
+                    FrameworkStringResult(m, target, callee, st, f, pc))
                 {
                     if (st.Path.K != false) Next();
                     return;
