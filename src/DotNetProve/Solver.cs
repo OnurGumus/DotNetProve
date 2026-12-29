@@ -38,7 +38,7 @@ sealed class Solver(Options options) : IDisposable
     SolverFailure MemoryFailure()
     {
         MemoryPressure = true;
-        return new SolverFailure($"z3 failed: out of memory (--solver-memory {options.SolverMemoryMb} MB per process)");
+        return new SolverFailure($"z3 failed: out of memory (--solver-memory {options.SolverMemoryMb} MB per process)", unknown: true);
     }
 
     // A solver in the middle of a question does not notice that its parent has

@@ -118,12 +118,14 @@ import json, subprocess, sys
 from pathlib import Path
 work, tool = Path(sys.argv[1]), sys.argv[2]
 for width in (32, 64):
-    def limited(project, method, *args):
+    def limited(project, method, *args, expected_exit=0):
         report = subprocess.run(['dotnet', tool, work / project / 'Specs.dll', *args, '--only', method,
                                  '--widths', str(width), '--solver-memory', '1', '--report', 'json'],
                                 text=True, capture_output=True)
-        assert report.returncode == 0, report
+        assert report.returncode == expected_exit, report
         return json.loads(report.stdout)
+    check, = limited('diagnostics', 'Wrong', expected_exit=1)['checks']
+    assert check['status'] == 'unknown' and 'out of memory' in check['message'], check
     # The constant is safe without Z3. Failure of the optional suggestion
     # query must leave that verdict intact and publish no suggestion.
     check, = limited('inference', 'Fixed', '--infer')['checks']
