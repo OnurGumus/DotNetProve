@@ -1994,7 +1994,7 @@ ok   EmptyStringsRead (nint 64): fails, as it must: indexes a list out of range 
 ok   EmptyPartsRead (nint 64): fails, as it must: reads a string array out of range at StringSequenceSpecs::EmptyPartsRead IL_0007
 ok   BadPartWrite (nint 64): fails, as it must: writes a string array out of range at StringSequenceSpecs::BadPartWrite IL_000c
 ok   StringInputItem (nint 64): skipped, as it must: reference element access outside a fresh string array
-ok   StringListInput (nint 64): skipped, as it must: a List<string> input
+ok   StringListInput (nint 64): proved
 ok   CompareSnapshots (nint 64): skipped, as it must: comparing collection or option references
 ok   SortStrings (nint 64): skipped, as it must: List<string>.Sort
 ok   StringNullResult (nint 64): fails, as it must: breaks its Ensures (IL_0008) at StringSequenceGuards::StringNullResult

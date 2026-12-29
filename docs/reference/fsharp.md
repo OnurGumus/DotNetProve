@@ -666,7 +666,9 @@ checks](../../tests/values-fsharp/Specs.fs).
 
 For a list of records with `int` and `string` fields, `List.map` can project a
 field or construct a new immutable record from those fields. The prover
-checks the mapper even if the spec only reads the length. A write or a
+can also track the length when the new record has an option or a fieldless
+union, or the list is returned inside another record. It checks the mapper
+even if the spec only reads the length. A write or a
 safety check it cannot discharge can prevent the proof.
 
 An ordinary F# tuple can have two to seven items too. `<`, `<=`, `>`, `>=` and `=`

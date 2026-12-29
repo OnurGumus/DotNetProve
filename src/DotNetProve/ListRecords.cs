@@ -10,7 +10,7 @@ sealed partial class Proof
     // Like reference array elements, immutable records have values but no
     // modelled identity. A list field needs two indices, one for its owner
     // and one for the element. Declare all functions outside the predicate.
-    readonly Dictionary<string, Layout> _listRecords = new();
+    readonly Dictionary<(string, bool), Layout> _listRecords = new();
 
     // The row model represents nested lists of scalars and decimal unions.
     // Records containing shared objects or mutable scalar lists need heap
@@ -54,9 +54,9 @@ sealed partial class Proof
                 slots[i] = slots[i] with { Kind = 'R' };
     }
 
-    Layout ListRecord(string type)
+    Layout ListRecord(string type, bool mapped = false)
     {
-        if (_listRecords.TryGetValue(type, out var known)) return known;
+        if (_listRecords.TryGetValue((type, mapped), out var known)) return known;
         var (m, h) = world.Types[type]!.Value;
         var td = m.R.GetTypeDefinition(h);
         if (!IsSealed(type) || m.TypeName(td.BaseType) != "System.Object" || InvariantOf(type) != null
@@ -80,11 +80,12 @@ sealed partial class Proof
                 if (slot.Nullness == 2 || m.FieldNullness(fh, 1) == 2)
                     throw new Unsupported("nullable list field or element in " + type);
             }
-            else if (slot.Kind != 't' && (slot.Kind != 's' || IsStruct(slot)))
+            else if (slot.Kind != 't' && (slot.Kind != 's' || IsStruct(slot)) &&
+                !(mapped && ImmutableGraph(type) && (slot.Kind == 'p' || SingletonUnion(ft))))
                 throw new Unsupported("list element field of type " + ft);
             layout.Fields.Add((name, layout.Fields.Count, slot));
         }
-        return _listRecords[type] = layout;
+        return _listRecords[(type, mapped)] = layout;
     }
 
     static Val ListRow(Layout layout, ImmutableDictionary<string, Val> fields) =>
@@ -93,7 +94,8 @@ sealed partial class Proof
     bool MapRecordConstructor(Callee c, string type) =>
         c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
             ? UsesListRows(type)
-            : _machine == null && c.Sig.ParameterTypes.All(t => t is "String" or "Int32");
+            : _machine == null && c.Sig.ParameterTypes.All(t => t is "String" or "Int32" ||
+                OpenName(t) == OptionType || SingletonUnion(t));
 
     // Only substitute the generated copying constructor. Use its actual
     // stfld operands, including the argument index, independent of field order.
@@ -102,7 +104,7 @@ sealed partial class Proof
         result = null!;
         if (_mapping == 0 && !c.Sig.ParameterTypes.Any(t => t.StartsWith(ListType + "<", StringComparison.Ordinal))
             || !RecordState(type) || !MapRecordConstructor(c, type) || c.Def is not { } ctor) return false;
-        var layout = ListRecord(type);
+        var layout = ListRecord(type, mapped: _mapping != 0);
         var copies = new Dictionary<string, int>();
         if (!CopiesArguments(ctor, c.Sig.ParameterTypes.Length, false, copies) || copies.Count != layout.Fields.Count
             || copies.Values.Distinct().Count() != c.Sig.ParameterTypes.Length || CctorOf(type) != null)

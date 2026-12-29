@@ -58,7 +58,11 @@ equivalent change needs no distinguishing test. Report uncovered and
 inconclusive results separately. Check that the compiled assembly contains a
 call path from a `[Prove]` spec, especially with F# inlining. Body mutation
 follows resolved calls through helpers in the same assembly. The target can
-call static, non-generic helpers directly. Named predicates in `Requires`
+call static helpers directly with concrete generic arguments. Use `--jobs`
+to run body edits in parallel. Compare immutable option and Result payloads,
+including pairs and short lists of records with known length. For
+`--strengthen-contracts`, check `notes` when there are no trials. The search
+can follow up to four nested predicate calls. Named predicates in `Requires`
 and `Ensures` stay fixed. If the helper bodies cannot be compared, a failing
 spec can still kill the edit. A passing spec alone leaves it inconclusive. Check
 `excludedSpecs` for callers that cannot participate in a trial, such as a

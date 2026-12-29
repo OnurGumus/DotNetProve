@@ -188,7 +188,11 @@ don't affect it.
 
 You can use `Count` in a loop invariant, for both numeric and string lists.
 
-`List<string>` inputs and fields are skipped.
+A `List<string>` parameter supports `Count`, indexing and `Add`. Items may
+be null. Two parameters can refer to the same list, so adding to one can
+change the count of the other. For other reference elements such as
+`List<Uri>`, you can read `Count` even when item access is unsupported.
+String list fields remain unsupported.
 
 ### Folds with a record
 

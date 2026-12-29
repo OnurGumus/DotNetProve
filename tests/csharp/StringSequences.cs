@@ -91,7 +91,7 @@ public static class StringSequenceSpecs
     [ProveFails("reads a string array out of range")] static string EmptyPartsRead() => (new string[0])[0];
     [ProveFails("writes a string array out of range")] static void BadPartWrite() => (new string[1])[1] = "bad";
     [ProveFails("skipped: reference element access")] static string StringInputItem(string[] a) => a[0];
-    [ProveFails("skipped: a List<string> input")] static int StringListInput(List<string> xs) => xs.Count;
+    [Prove] static bool StringListInput(List<string> xs) => xs.Count >= 0;
     [ProveFails("skipped: comparing collection")] static bool CompareSnapshots() =>
         new List<string>().ToArray() == new List<string>().ToArray();
     [ProveFails("skipped: List<string>.Sort")] static void SortStrings() => new List<string>().Sort();

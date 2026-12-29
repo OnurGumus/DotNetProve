@@ -31,7 +31,9 @@ sealed partial class Proof
     {
         if (list.Records != null || list.Length.K == 0) return Cond.False;
         if (list.IsNullAt != null) return list.IsNullAt(index);
-        var id = ObjectId(list.At(index)) ?? throw new Unsupported("checking a record list element");
+        var element = list.At(index);
+        if (element.Row != null) return Smt.NullOf(element);
+        var id = ObjectId(element) ?? throw new Unsupported("checking a record list element");
         return _s.Not(_s.NonZero(id));
     }
 

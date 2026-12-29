@@ -181,6 +181,27 @@ sealed partial class Proof
     Val FloatCall(Callee callee, string name, string type, Val? a, Val? b, State st, Frame f, int pc)
     {
         var unsupported = new Unsupported("a call to " + callee.Key);
+        if (a is { Width: 64, Number: NumberKind.Float } && !callee.HasThis && !UsesZeroCore())
+        {
+            if (callee.Key == "System.Math::Sign(Double)Int32")
+            {
+                RequireFrameworkMember(callee);
+                string value = FP(a);
+                NumericGuard(st, _s.Name($"(not (fp.isNaN {value}))"), "Math.Sign of NaN", f, pc, "System.ArithmeticException");
+                return _s.Ite(_s.Name($"(fp.isZero {value})"), ZeroIndex,
+                    _s.Ite(_s.Name($"(fp.isNegative {value})"), Smt.Const(uint.MaxValue, 32), OneIndex));
+            }
+            if (callee.Key == "System.Math::Round(Double,Int32)Double" && b is { Width: 32 })
+            {
+                RequireFrameworkMember(callee);
+                NumericGuard(st, _s.Compare("bvule", b, Smt.Const(15, 32)), "Math.Round digits outside 0..15", f, pc,
+                    "System.ArgumentOutOfRangeException");
+                if (st.Path.K == false) return a;
+                if (a.K is not ulong bits || b.K is not (<= 15))
+                    throw new Unsupported("Math.Round(double, int) needs constant arguments. Consider decimal for base-10 rounding");
+                return FloatBits(BitConverter.DoubleToUInt64Bits(Math.Round(BitConverter.UInt64BitsToDouble(bits), (int)b.K.Value)), 64);
+            }
+        }
         if (type == "System.Half")
         {
             if (a is null)

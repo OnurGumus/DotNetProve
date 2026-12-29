@@ -18,3 +18,18 @@ public static class Helpers
     public static uint Order(Stable.Order order) => Bits(order);
 #endif
 }
+
+public static class NativeValues
+{
+    public static unsafe bool Same<T>(T value) where T : unmanaged { T* p = &value; return p != null; }
+    static int Sum(ReadOnlySpan<int> items) { int sum = 0; foreach (int n in items) sum += n; return sum; }
+    public static int Total(int a, int b, int c) => Sum([a, b, c]);
+#if OPEN_POINTER
+    public static unsafe bool Open<T>(T* value) => value != null;
+#endif
+}
+
+public unsafe class Handle<T> where T : unmanaged
+{
+    public T* Value { get; set; }
+}

@@ -251,12 +251,16 @@ why it can't be checked.
 - static and non-generic
 - parameters of any type the prover can model, such as integers, decimals,
   records and options
-- an integer, Boolean, immutable F# reference record or `Result` with
-  supported immutable payloads
-- no loops in the selected method. It can call ordinary static, non-generic
-  helpers in the same assembly directly. The ordinary interpreter checks
+- an integer, Boolean, immutable F# reference record, option or `Result` with
+  supported immutable payloads. Examples include records with `DateTimeOffset`
+  fields, pairs in `Ok` and short, known-length lists of records in `Error`
+- no loops in the selected method. It can call static helpers in the same
+  assembly directly, including helpers with concrete generic arguments. The ordinary interpreter checks
   library calls, including reads such as `DateTimeOffset.UtcTicks`. An
   unmodeled operation can leave the trial inconclusive.
+
+Use `--jobs 4` to check up to four independent body edits at once. The
+workers share the time budget. Results stay in edit order.
 
 A named predicate in `Requires` or `Ensures` stays fixed. For example,
 [`note`](../../tests/mutation-fsharp/Helpers.fs) promises that
@@ -419,8 +423,9 @@ The check tries these changes in supported compiled expressions.
 - Replace a branch returning `true` with `false`. If the proof still holds,
   check whether that case is unreachable.
 
-It follows a direct call to a static, non-generic Boolean predicate in the
-same assembly when the predicate supplies the clause result and has no
+The search follows up to four direct calls to static Boolean predicates
+in the same assembly, including closed generic calls. Each predicate must
+supply the result of the clause or its enclosing predicate and have no
 contract of its own. Only that call in that postcondition changes during the
 trial. The implementation, preconditions and other uses stay fixed.
 An `Assume` in the method or a dependency makes these trials inconclusive.

@@ -7,10 +7,11 @@ sealed partial class Proof
 {
     const string EscapeData = "System.Uri::EscapeDataString(String)String";
     const string ReplacePattern = "System.Text.RegularExpressions.Regex::Replace(String,String,String)String";
+    const string TimedReplace = "System.Text.RegularExpressions.Regex::Replace(String,String,String,System.Text.RegularExpressions.RegexOptions,System.TimeSpan)String";
     const string CamelGetter = "System.Text.Json.JsonNamingPolicy::get_CamelCase()System.Text.Json.JsonNamingPolicy";
     const string ConvertName = "System.Text.Json.JsonNamingPolicy::ConvertName(String)String";
     static readonly Val CamelPolicy = Smt.Mixed with { Null = Cond.False };
-    sealed record TextResult(string Key, string? Pattern, string? Replacement, Val Input, Val Output, Cond Path);
+    sealed record TextResult(string Key, string? Pattern, string? Replacement, RegexOptions Options, Val Input, Val Output, Cond Path);
     readonly List<TextResult> _frameworkText = [];
     readonly HashSet<string> _transformIds = [];
 
@@ -25,7 +26,7 @@ sealed partial class Proof
         var expected = call.Key switch
         {
             EscapeData => typeof(Uri),
-            ReplacePattern => typeof(Regex),
+            ReplacePattern or TimedReplace => typeof(Regex),
             _ => typeof(JsonNamingPolicy)
         };
         var identity = expected.Assembly.GetName();
@@ -36,9 +37,41 @@ sealed partial class Proof
                 assembly.GetAssemblyName().GetPublicKeyToken().AsSpan().SequenceEqual(identity.GetPublicKeyToken()));
     }
 
+    bool InfiniteRegexTimeout(Module m, int token)
+    {
+        var h = System.Reflection.Metadata.Ecma335.MetadataTokens.EntityHandle(token);
+        if (h.Kind != HandleKind.MemberReference || UsesZeroCore()) return false;
+        var field = m.R.GetMemberReference((MemberReferenceHandle)h);
+        if (!m.R.StringComparer.Equals(field.Name, "InfiniteMatchTimeout") ||
+            field.Parent.Kind != HandleKind.TypeReference || m.TypeName(field.Parent) != typeof(Regex).FullName ||
+            field.DecodeFieldSignature(new TypeText(m), null) != "System.TimeSpan") return false;
+        var scope = m.R.GetTypeReference((TypeReferenceHandle)field.Parent).ResolutionScope;
+        return scope.Kind == HandleKind.AssemblyReference &&
+            World.SatisfiesReference(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).GetAssemblyName(), typeof(Regex).Assembly.GetName());
+    }
+
+    // Only enabling IgnoreCase needs the culture assumption. A minus
+    // disables subsequent options until a plus enables them again.
+    static bool EnablesIgnoreCase(string pattern)
+    {
+        for (int i = 0; i + 2 < pattern.Length; i++)
+        {
+            if (pattern[i] != '(' || pattern[i + 1] != '?') continue;
+            bool enabled = true;
+            for (int j = i + 2; j < pattern.Length; j++)
+            {
+                char flag = char.ToLowerInvariant(pattern[j]);
+                if (flag is '+' or '-') enabled = flag == '+';
+                else if (flag == 'i' && enabled) return true;
+                else if (flag is not ('m' or 'n' or 's' or 'x' or 'i')) break;
+            }
+        }
+        return false;
+    }
+
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
     {
-        if (call.Key is not (EscapeData or ReplacePattern or CamelGetter or ConvertName) || UsesZeroCore()
+        if (call.Key is not (EscapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
             || !TextReference(m, target, call)) return false;
         var stack = st.Stack;
         if (call.Key == ConvertName && !ReferenceEquals(stack[^2], CamelPolicy)) return false;
@@ -51,8 +84,23 @@ sealed partial class Proof
         }
         Val Pop() { var v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         string? pattern = null, replacement = null;
-        if (call.Key == ReplacePattern)
+        bool regex = call.Key is ReplacePattern or TimedReplace;
+        bool nonExpanding = false;
+        var options = RegexOptions.None;
+        var conditions = new List<string>();
+        if (regex)
         {
+            if (call.Key == TimedReplace)
+            {
+                if (Pop().K != unchecked((ulong)Regex.InfiniteMatchTimeout.Ticks))
+                    throw new Unsupported("Regex.Replace needs Regex.InfiniteMatchTimeout");
+                if (Pop().K is not ulong flags ||
+                    (flags & ~(ulong)(RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Multiline |
+                        RegexOptions.Singleline | RegexOptions.ExplicitCapture | RegexOptions.Compiled)) != 0)
+                    throw new Unsupported("unsupported Regex.Replace options");
+                options = (RegexOptions)flags;
+            }
+            else conditions.Add("the match finishes within the configured timeout");
             var repl = Pop();
             var pat = Pop();
             if (pat.IsNullLiteral || repl.IsNullLiteral)
@@ -65,7 +113,19 @@ sealed partial class Proof
             pattern = p;
             replacement = r;
             // Parse the pattern but never run the matcher on symbolic or user text.
-            try { _ = new Regex(p); }
+            try
+            {
+                var parsed = new Regex(p, options, Regex.InfiniteMatchTimeout);
+                // Lookarounds and balancing groups can capture outside the
+                // match. Unknown group numbers are literal replacement text.
+                nonExpanding = r is "" or "$&" or "$0" ||
+                    !p.Contains("(?", StringComparison.Ordinal) && r.Length == 2 && r[0] == '$' &&
+                    r[1] is >= '1' and <= '9' && parsed.GetGroupNumbers().Contains(r[1] - '0');
+                if (!nonExpanding) conditions.Add("the replacement fits in a string");
+                if (!options.HasFlag(RegexOptions.CultureInvariant) &&
+                    (options.HasFlag(RegexOptions.IgnoreCase) || EnablesIgnoreCase(p)))
+                    conditions.Add("the culture stays stable");
+            }
             catch (RegexParseException e)
             {
                 StringThrows(st, Cond.False, "invalid pattern in Regex.Replace", f, pc, e.GetType().FullName!);
@@ -84,7 +144,7 @@ sealed partial class Proof
             StringThrows(st, _s.Not(nil), Short(call.Key) + " with null input", f, pc, "System.ArgumentNullException");
             if (nil.K == true) return true;
         }
-        if (call.Key != ReplacePattern && LiteralText(input) is { } text && nil.K == false)
+        if (!regex && LiteralText(input) is { } text && nil.K == false)
         {
             // A computed string may have the same contents as an interned
             // literal without sharing its identity. Keep the literal's bytes
@@ -98,9 +158,8 @@ sealed partial class Proof
             return true;
         }
         RequireExactWitness(Short(call.Key));
-        if (call.Key == ReplacePattern)
-            RuntimeContract(f, st, pc, "regex", "Regex.Replace contract",
-                "The match completes with a stable culture and the replacement fits in a string.");
+        if (conditions.Count != 0)
+            RuntimeContract(f, st, pc, "regex", "Regex.Replace contract", "Assumes " + string.Join(" and ", conditions) + ".");
         var id = _s.Fresh("textResult" + _frameworkText.Count, 32);
         _transformIds.Add(id.Smt);
         var result = StringOf(id);
@@ -129,15 +188,17 @@ sealed partial class Proof
         }
         else if (call.Key == ConvertName)
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
+        if (nonExpanding)
+            _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
         foreach (var earlier in _frameworkText)
         {
-            if (earlier.Key != call.Key || earlier.Pattern != pattern || earlier.Replacement != replacement) continue;
+            if (earlier.Key != call.Key || earlier.Options != options || earlier.Pattern != pattern || earlier.Replacement != replacement) continue;
             var both = _s.And(path, earlier.Path);
             var same = _s.And(both, StringsEqual(earlier.Input, input, st.Mem, both));
             var equal = StringsEqual(earlier.Output, result, st.Mem, same);
             _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
         }
-        _frameworkText.Add(new(call.Key, pattern, replacement, input, result, path));
+        _frameworkText.Add(new(call.Key, pattern, replacement, options, input, result, path));
         stack.Add(result);
         return true;
     }
@@ -155,7 +216,7 @@ sealed partial class Proof
         foreach (var summary in _textSummaries)
             facts.Append($"(assert (not {summary.Path.Smt}))\n");
         foreach (var call in _frameworkText)
-            Samples(call.Path, call.Key == ReplacePattern ? null : call.Input.Span?.Id?.Smt,
+            Samples(call.Path, call.Key is ReplacePattern or TimedReplace ? null : call.Input.Span?.Id?.Smt,
                 text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)));
         foreach (var call in _utf8Results)
             Samples(call.Path, call.Source, text =>
