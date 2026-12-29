@@ -11990,7 +11990,9 @@ sealed partial class Proof
                     throw new Unsupported("a member of a generic type: " + Short(key));
                 // Some JIT intrinsics have a throwing stub in place of a body.
                 var def = callee.Def;
-                if (def.M.HasAttribute(def.H, "IntrinsicAttribute") &&
+                if (world.Types.GetValueOrDefault("System.Object")?.M == def.M && !UsesZeroCore() &&
+                    def.M.Has(def.M.R.GetMethodDefinition(def.H).GetCustomAttributes(),
+                        "System.Runtime.CompilerServices.IntrinsicAttribute", exact: true) &&
                     def.M.R.GetMethodDefinition(def.H).RelativeVirtualAddress is > 0 and var rva)
                 {
                     var body = def.M.Pe.GetMethodBody(rva);

@@ -72,9 +72,10 @@ sealed partial class Proof
         Val a = stack[^2], b = stack[^1];
         stack.RemoveRange(stack.Count - 2, 2);
         // None sorts before every Some, including Some TimeSpan.MinValue.
+        var zero = option ? Smt.Const(0, SlotOf(FunctionalTypes(type)[0]).Bits) : ZeroIndex;
         var cmp = option
             ? _s.Ite(Smt.NullOf(a), _s.Ite(Smt.NullOf(b), ZeroIndex, Smt.Const(uint.MaxValue, 32)),
-                _s.Ite(Smt.NullOf(b), OneIndex, CompareTicks(a.Some ?? Smt.Const(0, 64), b.Some ?? Smt.Const(0, 64))))
+                _s.Ite(Smt.NullOf(b), OneIndex, CompareTicks(a.Some ?? zero, b.Some ?? zero)))
             : CompareTicks(a, b);
         if (order) stack.Add(cmp);
         else

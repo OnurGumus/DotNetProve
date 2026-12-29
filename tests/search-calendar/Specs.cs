@@ -134,4 +134,22 @@ static class Calls
     [Prove] static bool SetHit() => "ABCD".AsSpan().IndexOfAny("DC") == 2;
     [Prove] static bool EmptySpan() => ReadOnlySpan<int>.Empty.LastIndexOf(3) == -1;
     [ProveFails("null character set")] static int NullSet(string s) => s.IndexOfAny(null!);
+
+    [Prove] static bool IntegerSearch()
+    {
+        long[] values = [3L, -1L, 0x100000003L, -1L];
+        var span = values.AsSpan();
+        return span.IndexOfAny(-1L, 0x100000003L) == 1 && span.LastIndexOf(-1L) == 3 &&
+            span.LastIndexOfAny(0x100000003L, -2L) == 2 && span.IndexOfAny(-2L, 0x200000003L) == -1;
+    }
+
+    [Prove] static bool SignedBytes()
+    {
+        sbyte[] items = [-128, 1, -128];
+        return items.AsSpan().IndexOfAny((sbyte)-1, (sbyte)-128) == 0 && items.AsSpan().LastIndexOf((sbyte)-128) == 2;
+    }
+
+    sealed class IntrinsicAttribute : Attribute { }
+    [Intrinsic] static bool Throws() => throw new InvalidOperationException();
+    [ProveFails("throws")] static bool OrdinaryThrow() => Throws();
 }

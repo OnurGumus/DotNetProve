@@ -114,7 +114,7 @@ sealed partial class Proof
         if (!Collection(type) || ClosureModelled(FieldOwner(FieldName(f.Method.M, next.ReadInt32())))) return false;
         next.Offset -= 4;
         if (!Field(f.Method.M, next.ReadInt32()).Slot.Opaque) return false;
-        RequireFrameworkMember(callee);
+        if (!CollectionMember(callee)) RequireFrameworkMember(callee);
         var layout = LayoutOf(type);
         _regions.Add(new("new " + TypeShort(type), Smt.Const((ulong)layout.Size, 64), IsObject: true, Logical: true, Fields: layout, Exact: true));
         st.Mem = st.Mem.SetItem(_regions.Count - 1, ZeroMem());

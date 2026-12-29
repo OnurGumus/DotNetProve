@@ -1009,6 +1009,12 @@ if [ "$mode" != "--self" ]; then
             grep -F "FAIL $method (nint $width): requires an unconditional proof" "$work/conditional-write.txt" | grep -q 'changes confined to the collection'
         done
     done
+    collections=$(dotnet --list-runtimes | sed -n 's/^Microsoft\.NETCore\.App \(10\.[^ ]*\) \[\(.*\)\]$/\2\/\1/p' | tail -1)
+    if [ -f "$collections/System.Collections.dll" ]; then
+        dotnet "$work/tool/DotNetProve.dll" "$work/search-calendar/Specs.dll" --widths 32,64 \
+            --only AddKeepsTotal --ref "$collections/System.Collections.dll" > "$work/linked-ref.txt"
+        [ "$(grep -c 'changes confined to the collection' "$work/linked-ref.txt")" = 2 ]
+    fi
     echo "ok   searches, calendar dates and conditional collection writes at both widths"
     python3 "$root/tests/framework-calls/check.py" "$work"
     bash "$root/tests/solver.sh" "$work"
