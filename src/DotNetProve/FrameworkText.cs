@@ -204,6 +204,14 @@ sealed partial class Proof
         return _s.Resize(_s.Name($"({name} {_s.Resize(value, width, false)})", 8), 32, false);
     }
 
+    Cond NullOrWhiteSpace(Val text, State st, Frame f)
+    {
+        Cond isNull = Smt.NullOf(text);
+        if (isNull.K == true) return isNull;
+        SpanV value = Text(text, "IsNullOrWhiteSpace");
+        return _s.Or(isNull, EachChar(value, ZeroIndex, value.Length, st, f, c => InRanges(c, WhiteSpace)));
+    }
+
     Cond InRanges(Val character, (int From, int To)[] ranges)
     {
         Val c = _s.Resize(character, 16, false);
@@ -351,13 +359,7 @@ sealed partial class Proof
 
         if (name == "IsNullOrWhiteSpace")
         {
-            Cond isNull = Smt.NullOf(args[0]);
-            if (isNull.K != true)
-            {
-                SpanV value = Text(args[0], name);
-                isNull = _s.Or(isNull, EachChar(value, ZeroIndex, value.Length, st, f, c => InRanges(c, WhiteSpace)));
-            }
-            stack.Add(_s.FromCond(isNull));
+            stack.Add(_s.FromCond(NullOrWhiteSpace(args[0], st, f)));
             return true;
         }
         if (name == "CompareOrdinal")

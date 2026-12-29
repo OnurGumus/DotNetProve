@@ -286,8 +286,20 @@ method itself must then be proved safe where that guard runs.
 | `ArgumentException.ThrowIfNullOrEmpty(s)` | `!string.IsNullOrEmpty(s)` |
 | `ArgumentOutOfRangeException.ThrowIfNegative(n)` | `n >= 0` |
 | `ArgumentOutOfRangeException.ThrowIfZero(n)` | `n != 0` |
+| `ArgumentException.ThrowIfNullOrWhiteSpace(s)` | `!string.IsNullOrWhiteSpace(s)` |
+| `ArgumentOutOfRangeException.ThrowIfNegativeOrZero(n)` | `n > 0` |
+| `ThrowIfLessThan(n, bound)` or `ThrowIfLessThanOrEqual(n, bound)` | `n >= bound` or `n > bound`, respectively |
+| `ThrowIfGreaterThan(n, bound)` or `ThrowIfGreaterThanOrEqual(n, bound)` | `n <= bound` or `n < bound`, respectively |
+| `ThrowIfEqual(n, bound)` or `ThrowIfNotEqual(n, bound)` | `n != bound` or `n == bound`, respectively |
 
 The numeric guards support signed and unsigned 8-, 16-, 32-, 64-bit and native integers.
+A comparison bound can be another parameter or an integer literal.
+The supported ZeroCore overloads use the same comparisons.
+
+A direct parameter check like `if (n < 3) throw new ArgumentOutOfRangeException(nameof(n));`
+before `Contract.Ensures` runs on entry. The caller must establish `n >= 3`.
+This form accepts a single branch that skips the throw, a standard argument
+exception and literal string or null constructor arguments.
 
 ## Set up contracts
 

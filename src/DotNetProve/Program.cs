@@ -6816,6 +6816,8 @@ sealed partial class Proof
             var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
             var il = body.GetILReader();
             bool inBody = false, prefix = true;
+            bool instance = (md.Attributes & MethodAttributes.Static) == 0;
+            Dictionary<int, int>? throws = null;
             foreach (var (callee, end) in Calls(m, il, method))
             {
                 if (registerSites && callee != null)
@@ -6828,10 +6830,19 @@ sealed partial class Proof
                     prefix = false;
                     continue;
                 }
+                // Split a leading direct throw from a following Ensures only.
+                // A method without a contract keeps its executable throws.
+                if (prefix && callee != null && body.ExceptionRegions.IsEmpty &&
+                    DirectThrow(il, guardEnd, end, instance, callee, out int branch))
+                {
+                    (throws ??= [])[branch] = end + 1;
+                    guardEnd = end + 1;
+                    continue;
+                }
                 // Typed exception checks execute guards, even in inline helpers.
                 if (prefix && callee != null && (ArgumentGuard(callee) || ZeroArgumentGuard(callee))
                     && !body.ExceptionRegions.Any(r => end - 5 >= r.TryOffset && end - 5 < r.TryOffset + r.TryLength)
-                    && DirectGuard(il, guardEnd, end, (md.Attributes & MethodAttributes.Static) == 0))
+                    && DirectGuard(il, guardEnd, end, instance, callee.Sig.ParameterTypes.Length == 3))
                 {
                     guardEnd = end;
                     if (!TypedThrows)
@@ -6863,6 +6874,7 @@ sealed partial class Proof
                     blockEnd = end;
                 }
             }
+            if (throws != null && blockEnd >= guardEnd) _throwGuards[method] = throws;
         }
         return (has, blockEnd, guardEnd);
     }
@@ -7759,6 +7771,7 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(method.H);
         int blockEnd = Contracts(method).BlockEnd;
         int setup = ConstructorSetupEnd(method, blockEnd);
+        var throwGuards = _throwGuards.GetValueOrDefault(method);
         if (setup > 0) after.Add((0, setup, -1));
         // The block's instructions: where each starts, its stack effect, the
         // contract member it calls, the branch targets it has.
@@ -7860,6 +7873,8 @@ sealed partial class Proof
                 // is checked below.
                 if (InstructionEffects.DroppedOrThrown((int)code))
                     throws.Add(start);
+                if (code == ILOpCode.Throw && throwGuards?.ContainsValue(il.Offset) == true)
+                    contract = "EndContractBlock";
                 ins.Add((start, il.Offset, pops, pushes, contract, targets));
             }
         }
@@ -8059,7 +8074,7 @@ sealed partial class Proof
             int PartOf(int offset) => ends.Count(e => e <= offset);
             foreach (var x in ins)
                 foreach (int t in x.Targets)
-                    if (ControlFlow.CrossesClause(t, setup, PartOf(x.Start), PartOf(t)))
+                    if (throwGuards?.GetValueOrDefault(x.Start, -1) != t && ControlFlow.CrossesClause(t, setup, PartOf(x.Start), PartOf(t)))
                         problem ??= $"a contract block with a branch from one statement into another (IL_{x.Start:x4} to IL_{t:x4})";
             // A throw, or a value computed and dropped, beside an Ensures
             // would be skipped on entry, where it speaks (a division by a
@@ -13133,7 +13148,8 @@ sealed partial class Proof
         if (ModelledArgumentGuard(callee))
         {
             string? parameter = TextOf(Pop());
-            CheckArgumentGuard(callee, Pop(), parameter, st, f, pc);
+            Val? other = callee.Sig.ParameterTypes.Length == 3 ? Pop() : null;
+            CheckArgumentGuard(callee, Pop(), other, parameter, st, f, pc);
             return true;
         }
         // Result means nothing outside the method that stated the Ensures.

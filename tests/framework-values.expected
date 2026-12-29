@@ -40,4 +40,44 @@ ok   AnyBuffer (nint 32): fails, as it must: start index out of range at Framewo
        reads four bytes out of range at FrameworkValues::AnyBuffer IL_000b when b = 1 items [00]
 ok   AnyBuffer (nint 64): fails, as it must: start index out of range at FrameworkValues::AnyBuffer IL_000b when b = 0 items []
        reads four bytes out of range at FrameworkValues::AnyBuffer IL_000b when b = 1 items [00]
+ok   Positive (nint 32): proved
+ok   Positive (nint 64): proved
+ok   Below (nint 32): proved
+ok   Below (nint 64): proved
+ok   Between (nint 32): proved
+ok   Between (nint 64): proved
+ok   Same (nint 32): proved
+ok   Same (nint 64): proved
+ok   NonBlank (nint 32): proved
+ok   NonBlank (nint 64): proved
+ok   Direct (nint 32): proved
+ok   Direct (nint 64): proved
+ok   BadPositive (nint 32): fails, as it must: breaks the Requires of Guards::Positive: System.ArgumentOutOfRangeException::ThrowIfNegativeOrZero(n) at Guards::BadPositive IL_0001
+ok   BadPositive (nint 64): fails, as it must: breaks the Requires of Guards::Positive: System.ArgumentOutOfRangeException::ThrowIfNegativeOrZero(n) at Guards::BadPositive IL_0001
+ok   TooBig (nint 32): fails, as it must: breaks the Requires of Guards::Below: System.ArgumentOutOfRangeException::ThrowIfGreaterThanOrEqual(n) at Guards::TooBig IL_0002
+ok   TooBig (nint 64): fails, as it must: breaks the Requires of Guards::Below: System.ArgumentOutOfRangeException::ThrowIfGreaterThanOrEqual(n) at Guards::TooBig IL_0002
+ok   Min (nint 32): fails, as it must: breaks the Requires of Guards::Between: System.ArgumentOutOfRangeException::ThrowIfLessThanOrEqual(n) at Guards::Min IL_0003
+ok   Min (nint 64): fails, as it must: breaks the Requires of Guards::Between: System.ArgumentOutOfRangeException::ThrowIfLessThanOrEqual(n) at Guards::Min IL_0003
+ok   Max (nint 32): fails, as it must: breaks the Requires of Guards::Between: System.ArgumentOutOfRangeException::ThrowIfGreaterThan(n) at Guards::Max IL_0003
+ok   Max (nint 64): fails, as it must: breaks the Requires of Guards::Between: System.ArgumentOutOfRangeException::ThrowIfGreaterThan(n) at Guards::Max IL_0003
+ok   Different (nint 32): fails, as it must: breaks the Requires of Guards::Same: System.ArgumentOutOfRangeException::ThrowIfNotEqual(n) at Guards::Different IL_0002
+ok   Different (nint 64): fails, as it must: breaks the Requires of Guards::Same: System.ArgumentOutOfRangeException::ThrowIfNotEqual(n) at Guards::Different IL_0002
+ok   Forbidden (nint 32): fails, as it must: breaks the Requires of Guards::Same: System.ArgumentOutOfRangeException::ThrowIfEqual(n) at Guards::Forbidden IL_0002
+ok   Forbidden (nint 64): fails, as it must: breaks the Requires of Guards::Same: System.ArgumentOutOfRangeException::ThrowIfEqual(n) at Guards::Forbidden IL_0002
+ok   Blank (nint 32): fails, as it must: breaks the Requires of Guards::NonBlank: System.ArgumentException::ThrowIfNullOrWhiteSpace(value) at Guards::Blank IL_0005
+ok   Blank (nint 64): fails, as it must: breaks the Requires of Guards::NonBlank: System.ArgumentException::ThrowIfNullOrWhiteSpace(value) at Guards::Blank IL_0005
+ok   BadThrow (nint 32): fails, as it must: throws at Guards::Direct IL_000e
+ok   BadThrow (nint 64): fails, as it must: throws at Guards::Direct IL_000e
+ok   Computed (nint 32): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfLessThan(n - 1) at Guards::Computed IL_0009 when n = 2 (0x2)
+ok   Computed (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfLessThan(n - 1) at Guards::Computed IL_0009 when n = 2 (0x2)
+ok   ComputedWithPost (nint 32): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfLessThan(n - 1) at Guards::ComputedWithPost IL_0009 when n = 2 (0x2)
+ok   ComputedWithPost (nint 64): fails, as it must: throws in System.ArgumentOutOfRangeException::ThrowIfLessThan(n - 1) at Guards::ComputedWithPost IL_0009 when n = 2 (0x2)
+ok   ComputedThrow (nint 32): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0010)
+ok   ComputedThrow (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0010)
+ok   Custom (nint 32): skipped, as it must: a contract block with a statement that calls System.ArgumentOutOfRangeException::ThrowIfLessThan (IL_0007) (when other is n)
+ok   Custom (nint 64): skipped, as it must: a contract block with a statement that calls System.ArgumentOutOfRangeException::ThrowIfLessThan (IL_0007) (when other is n)
+ok   Minimum (nint 32): proved
+ok   Minimum (nint 64): proved
+ok   Violation (nint 32): fails, as it must: breaks the Requires of IntegerRange::Minimum: System.ArgumentOutOfRangeException::ThrowIfLessThan(n) at IntegerRange::Violation IL_0001
+ok   Violation (nint 64): fails, as it must: breaks the Requires of IntegerRange::Minimum: System.ArgumentOutOfRangeException::ThrowIfLessThan(n) at IntegerRange::Violation IL_0001
 exit 0
