@@ -124,7 +124,7 @@ sealed partial class Proof
             if (_mapping != 0 || _indices.Count != 0 && _foldAccumulator != null)
                 NumericGuard(st, valid, failure, f, pc);
             else
-                Oblige(st, valid, failure, f.Method, pc);
+                Oblige(st, valid, failure, f.Method, pc, exception: exception);
             return;
         }
         if (_indices.Count != 0 || _quiet != 0)

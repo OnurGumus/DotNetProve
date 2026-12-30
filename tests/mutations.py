@@ -438,7 +438,8 @@ def validation_mutations(assembly):
 
 def solver_regressions(assembly):
     regressions(assembly, 'transfer splitTransfer known upTo okOnlyWhenOrdered orderedBounded wellFormed '
-                'plain readNotes visible noComma noSemicolon check readRow repeatedIsUniform', 'extraFee reversedLimit', {})
+                'plain readNotes visible noComma noSemicolon check readRow repeatedIsUniform '
+                'label nestedLabel xmlOnly xmlRecord keepsDirect nonemptySafe read blankAndLimit', 'extraFee reversedLimit', {})
     for name, expected in [
         ('ordered', {'killed': 7}),
         ('orderedBounded', {'killed': 7}),
@@ -446,17 +447,60 @@ def solver_regressions(assembly):
         ('readNotes', {'killed': 13, 'survived': 5, 'equivalent': 2}),
         ('readRow', {'killed': 21, 'survived': 3}),
         ('uniform', {'killed': 2, 'survived': 5}),
+        ('label', {'killed': 1, 'survived': 1}),
+        ('nestedLabel', {'killed': 1, 'survived': 1}),
+        ('xmlOnly', {'killed': 5, 'survived': 2}),
+        ('xmlRecord', {'killed': 3, 'survived': 2}),
+        ('one', {'uncovered': 2}),
+        ('readSuffix', {'uncovered': 1}),
+        ('readAccepted', {'equivalent': 1}),
+        ('direct', {'killed': 6, 'survived': 2, 'equivalent': 1}),
+        ('blankAndLimit', {'killed': 16, 'equivalent': 2}),
+        ('sharedFailure', {'killed': 1, 'inconclusive': 2}),
     ]:
         # Allow for slower CI hosts while keeping the memory cap below the
         # default that exhausted the solver on neighbouring UTF-16 reads.
         result = report(assembly, '--only', name, '--solver-memory', '384', '--budget', '150000',
-                        code=1 if 'survived' in expected else 0, timeout=180)
+                        code=int(bool(expected.keys() - {'killed', 'equivalent'})), timeout=180)
         assert not result['errors'] and not result['partial'], result
         for width in (32, 64):
             rows = [r for r in result['mutations'] if r['width'] == width]
+            if name == 'nestedLabel':
+                # SDK 11 flattens both interpolations into one Concat array,
+                # allowing one more swap across the two pairs.
+                middle = [r for r in rows if r['change'] == 'arg 1 <-> arg 0']
+                assert len(middle) <= 1 and all(r['status'] == 'survived' and r['counterexample'] for r in middle), rows
+                rows = [r for r in rows if r not in middle]
             assert Counter(r['status'] for r in rows) == expected, rows
             assert all('out of memory' not in r['message'] for r in rows), rows
             survived = {r['change'] for r in rows if r['status'] == 'survived' and r['counterexample']}
+            if name == 'label':
+                swap, = [r for r in rows if r['change'] == 'arg 1 <-> arg 2']
+                assert swap['status'] == 'killed' and 'Ensures' in swap['failure'], rows
+                assert any(change.startswith('negate') for change in survived), rows
+            if name == 'nestedLabel':
+                assert all(r['change'] == 'arg 0 <-> arg 1' and r['counterexample'] for r in rows), rows
+                assert len({r['site'] for r in rows}) == 2, rows
+            if name in ('xmlOnly', 'xmlRecord'):
+                assert 'Seq.forall -> Seq.exists' in survived, rows
+                assert any(r['change'] == 'arg 1 -> arg 0' and r['status'] == 'killed' for r in rows), rows
+            if name in ('one', 'direct'):
+                crashes = [r for r in rows if r['change'].startswith('arg ') and r['change'].endswith('-> null')]
+                assert len(crashes) == (1 if name == 'one' else 2), rows
+                assert all('reads the Length of null' in r['message'] and r['counterexample'] for r in crashes), rows
+                if name == 'direct':
+                    assert all(r['status'] == 'killed' and '::keepsDirect(' in r['detectedBy'] for r in crashes), rows
+            if name == 'readSuffix':
+                crash, = rows
+                assert crash['change'] == 'arg 0 -> null' and 'calls Substring of null' in crash['message'] and crash['counterexample'], rows
+            if name == 'readAccepted':
+                caught, = rows
+                assert caught['change'] == 'arg 0 -> null' and not caught['counterexample'], rows
+            if name == 'sharedFailure':
+                crash, = [r for r in rows if r['change'] == 'arg 0 -> null']
+                assert crash['status'] == 'inconclusive' and not crash['counterexample'], rows
+            if name == 'blankAndLimit':
+                assert {r['change'] for r in rows if r['status'] == 'equivalent'} == {'local 1 -> arg 2'}, rows
             if name == 'uniform':
                 # Empty input fails on both bodies. The distinguishing
                 # witnesses have length three and four respectively.

@@ -410,7 +410,7 @@ sealed partial class Proof
 
     string QuantifiedDefinitions(string defs)
     {
-        if (_scanConditions.Count > 0 && !_s.Nested)
+        if (_compareMutation && _scanConditions.Count > 0 && !_s.Nested)
             return defs + string.Concat(_s.Quantifiers.Select(x => $"(assert (= {x.Name} {x.Real}))\n"));
         foreach (var x in _s.Quantifiers)
             defs = defs.Replace($"(declare-const {x.Name} Bool)\n", $"(define-fun {x.Name} () Bool {x.Real})\n");

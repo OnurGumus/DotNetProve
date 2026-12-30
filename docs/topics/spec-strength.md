@@ -276,6 +276,11 @@ and select `Eligible` or `Exact` in that project's `Mutation.dll`.
 | **uncovered** | The behavior differs, and no compiled call path from a `[Prove]` spec was found in the assembly. | Write a spec that calls it. In F#, a small function can be inlined into its spec. Keep the call visible with `[<NoCompilerInlining>]`. |
 | **inconclusive** | The run could not settle the comparison or a required check. | Check whether a spec already fails before mutation, or whether its assumptions contradict each other. |
 
+A `null` substitution can make a string access throw. It counts as a difference
+when the same input reaches the access in the changed body and returns normally
+in the original. The report names the failing access. A crash shared by both
+versions cannot establish a difference.
+
 An example of an equivalent change is `x < y ? y : x` becoming
 `x <= y ? y : x`. Both return the larger number. The only difference is which of
 two equal operands is chosen.
@@ -353,7 +358,7 @@ supply safe inputs. For example, a spec can pass a short label to a helper
 that appends text and could overflow the string length limit for longer
 labels. When the prover finds such a failure in the helper, it still tries
 the proving callers. Look for `Standalone original failed` in the report.
-A survivor needs a distinguishing input where both versions run safely.
+A survivor needs a distinguishing input where the original returns safely.
 The prover does not report equivalence in this case. Run the ordinary
 proof separately to investigate the standalone failure.
 
@@ -384,6 +389,9 @@ can fall outside the search.
 - simple call arguments replaced by up to two same-type parameters or
   previously assigned locals, swaps of adjacent loads, and substitutions
   of `None` for an option or `null` for a string
+- swaps of string arguments captured in an F# interpolated string. The
+  compiler's capture array sizes and indexes stay fixed when the initializer
+  is recognized. Expressions inside the braces can still change
 - edits inside recognized compiler-generated lambdas, and exchanges between
   F# `Seq.forall` and `Seq.exists` on supported sequences
 - `Ok` and `Error` swapped when both arms take the same payload type

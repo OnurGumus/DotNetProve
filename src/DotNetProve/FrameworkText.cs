@@ -461,7 +461,20 @@ sealed partial class Proof
         Val rest = _s.Binary("bvsub", text.Length, part.Length);
         if (name != "Contains")
         {
-            stack.Add(_s.FromCond(_s.And(fits, TextAt(text, name == "StartsWith" ? ZeroIndex : rest, part, st, f))));
+            // For an ordinal suffix, the last nonempty operand itself is
+            // sufficient. The array form of Concat reloads its string ID.
+            // A nullable operand contributes nothing on its null path.
+            Cond suffix = Cond.False;
+            if (name == "EndsWith" && _concatSuffix.TryGetValue(text, out var lastPart) &&
+                lastPart.Span is { } lastSpan)
+            {
+                Cond same = ReferenceEquals(lastSpan, part) ? Cond.True
+                    : lastSpan.Id is { } a && part.Id is { } b ? _s.Compare("=", a, b) : Cond.False;
+                suffix = _s.And(_s.Not(Smt.NullOf(lastPart)), same);
+            }
+            if (suffix.K == true) stack.Add(_s.FromCond(suffix));
+            else stack.Add(_s.FromCond(_s.Or(suffix, _s.And(fits,
+                TextAt(text, name == "StartsWith" ? ZeroIndex : rest, part, st, f)))));
             return true;
         }
         if (LiteralText(self) is { } whole && LiteralText(args[0]) is { } sought)

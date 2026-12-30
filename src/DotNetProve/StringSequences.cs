@@ -203,6 +203,7 @@ sealed partial class Proof
     }
 
     bool _quantifiedStringStore;
+    readonly HashSet<string> _storedTextPredicates = [];
 
     // Cache literal slots by the exact memory version. An unknown index,
     // an alias write or a join cannot reuse facts from an older version.
@@ -221,6 +222,7 @@ sealed partial class Proof
             SpanV stored = StringOf(made.Id).Span ?? throw new Unsupported("missing stored string");
             Cond same = Quantify(Smt.Const(0, 32), source.Length, st, f, false, false,
                 (i, _) => _s.Compare("=", ElementOf(st, stored, i), ElementOf(st, source, i)));
+            if (_compareMutation) _storedTextPredicates.Add(same.Smt);
             st.Path = _s.And(st.Path, _s.Or(Smt.NullOf(value), same));
         }
         return id;

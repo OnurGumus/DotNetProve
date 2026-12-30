@@ -2873,7 +2873,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null, bool NullThrow = false);
 
 sealed partial class Proof
 {
@@ -3597,12 +3597,15 @@ sealed partial class Proof
             CheckEquivalent(args, mem, entry, rets, sig.ReturnType);
         if (_compareMutation)
         {
+            int mutantChecks = _obligations.Count;
             _mutation = null;
             // Both runs take the same Requires. Check the mutant's own
             // postconditions separately, so they cannot mask a difference.
             var originalPass = pass == null ? null : new Pass { Where = where, Result = FreshResult(sig.ReturnType) };
             var original = Run(self, args, [], entry, mem, originalPass);
-            CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, DefinedExecution());
+            var defined = DefinedExecution();
+            CompareNullThrows(mutantChecks, original);
+            CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, defined);
             pass = null;
         }
         // Use the actual return when scalar equality loses information.
@@ -9368,17 +9371,22 @@ sealed partial class Proof
             string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
             if (casts.Count > 0)
                 CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
-            bool sampleRange = _compareMutation && inclusive && lo.K == 0 && !filter && !allWords && _indices.Count == 0;
+            bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } && _stringInputs.Count > 1)
+                && inclusive && lo.K == 0 && !filter && !allWords && _indices.Count == 0;
             if (sampleRange) _shortScans.Add(q, canThrow);
             Cond ScanCondition(string kind, string expression)
             {
                 if (!sampleRange) return _s.Name(expression);
-                // Expanding a definition containing a quantifier at every
-                // downstream use can take longer than the solve itself.
+                // In a comparison, avoid expanding the same quantifier
+                // throughout both bodies. A single body keeps its usual
+                // definitions for the full proof and reachability checks.
+                // Both forms can be replaced for an exact short trial.
                 string name = $"{kind}_{q}";
-                string fact = $"(assert (= {name} {expression}))\n";
-                _s.Defs.Append($"(declare-const {name} Bool)\n");
-                _scanConditions.Add((_s.Defs.Length, fact));
+                string declaration = $"(declare-const {name} Bool)\n";
+                string fact = _compareMutation ? $"(assert (= {name} {expression}))\n"
+                    : $"(define-fun {name} () Bool {expression})\n";
+                if (_compareMutation) _s.Defs.Append(declaration);
+                _scanConditions.Add((_s.Defs.Length, fact, _compareMutation ? "" : declaration));
                 _s.Defs.Append(fact);
                 return new(name, null);
             }
@@ -10688,7 +10696,7 @@ sealed partial class Proof
             return;
         }
         if (_constructing == 0)
-            Oblige(st, ok, what, f.Method, pc, stopsScan: stopsScan);
+            Oblige(st, ok, what, f.Method, pc, stopsScan: stopsScan, exception: exception);
         else if (ok.K != true)
             _replayNarrowed++;
         st.Path = _s.And(st.Path, ok);
@@ -10698,7 +10706,7 @@ sealed partial class Proof
     int _replayNarrowed;
 
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null,
-        bool blocksComparison = true)
+        bool blocksComparison = true, string? exception = null)
     {
         var action = ProofRules.Obligation(prop.K == true, st.Path.K == false, _quiet);
         if (action == ObligationAction.Discard) return;
@@ -10708,7 +10716,9 @@ sealed partial class Proof
             return;
         }
         _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison,
-            PredicateIndex: _indices.TryPeek(out var index) ? index : null));
+            PredicateIndex: _indices.TryPeek(out var index) ? index : null,
+            NullThrow: exception == "System.NullReferenceException" && _indices.Count == 0 &&
+                _compareMutation && _mutation?.Slot is { Index: -1, Type: "String" }));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.
@@ -14215,6 +14225,8 @@ sealed partial class Proof
         return _constantUnits.TryGetValue(span.Mem, out var units) && at < (ulong)units.Length ? units[(int)at] : null;
     }
 
+    readonly Dictionary<SpanV, Val> _concatSuffix = new(ReferenceEqualityComparer.Instance);
+
     // A string made of others, one after another (null as empty): memory of
     // its own, read from theirs. (.NET throws OutOfMemoryException past its
     // longest string: reported.)
@@ -14282,7 +14294,9 @@ sealed partial class Proof
                 if (_textOffsets.ContainsKey(pieces[k].Text.Mem))
                     TextOffsets(region, pieces[k].Text, (uint)(from.Value / 2));
             }
-        return MadeString(new(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2), st.Path);
+        var joined = new SpanV(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2);
+        _concatSuffix.Add(joined, rest[^1]);
+        return MadeString(joined, st.Path);
     }
 
     // The string itself, as .NET returns it for s.Substring(0) or s + "":
@@ -14707,7 +14721,7 @@ sealed partial class Proof
             dependencies = null;
         }
         else if (_mutationTrial && (_compareMutation || _mutation != null) && !quick && !_s.Nested &&
-            !options.MutateContracts && MutationWitness(defs, inputs, all) is { } earlyFailure)
+            !options.MutateContracts && MutationWitness(defs, inputs, all, seconds) is { } earlyFailure)
         {
             answers = earlyFailure;
             dependencies = null;
@@ -14878,7 +14892,7 @@ sealed partial class Proof
                 // Share string constraints and the large Unicode scalar
                 // category table even across small validation batches.
                 // Keep loop induction on its existing tactics.
-                bool validation = (stringBatch || _hasScalarTable) && _s.Quantifiers.Count > 0 &&
+                bool validation = (stringBatch || _hasScalarTable || _mutationTrial && _parses.Count > 0) && _s.Quantifiers.Count > 0 &&
                     _loopValues.Count == 0 && _loopMemory.Count == 0 && !_s.MixedTheory && !_s.Nested;
                 // Successive decimal list maps repeat scale conversions at
                 // each witness. Simplify before SMT expands the shared batch.
@@ -15263,7 +15277,7 @@ sealed partial class Proof
                 x.Caller == o.Caller, x.Requirement == requirement)))
             {
                 Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What,
-                    IsComparison(index) && _comparisons![index] == Comparison.Mutation));
+                    IsComparison(index) && _comparisons![index] is Comparison.Mutation or Comparison.MutationThrow));
                 if (options.Replay && answer == "sat")
                     Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
             }
