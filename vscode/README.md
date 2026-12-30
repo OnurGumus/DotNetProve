@@ -90,7 +90,11 @@ The status bar counts green lines out of lines with visible sequence points in t
 
 **Ownership and NoEscape** use static dataflow analysis. The hover identifies which analysis checked a line. Green means the analysis checked the operation and the proof succeeded. Static analysis can consider branches that never run. Red can flag a possible escape without a concrete failing input.
 
-**Symbolic path** coverage follows the ordinary symbolic execution of method bodies and directly expanded helpers in the same assembly. A callee’s contract can permit more results than its implementation returns, so a green branch may be unreachable at runtime. Coverage can miss contract blocks, specialized checks, summarized calls and code after a loop induction step. Each input arrangement gets up to 64 distinct path queries with 50 ms per query. Unknown answers leave coverage open.
+**Symbolic path** coverage follows the ordinary symbolic execution of method bodies and directly expanded helpers in the same assembly. A callee’s contract can permit more results than its implementation returns, so a green branch may be unreachable at runtime. Coverage can miss contract blocks, specialized checks, summarized calls and code after a loop induction step.
+
+A predicate passed to `Seq.exists` can earn coverage up to the first match. If the F# compiler inlines a helper, the compiled caller may have no link to the original lines. To preserve the call, open `System.Runtime.CompilerServices`, add `[<MethodImpl(MethodImplOptions.NoInlining)>]` to the helper and rebuild.
+
+Each input arrangement gets up to 64 distinct path queries with 50 ms per query. Unanswered queries that could add coverage share up to 10 seconds for one retry, capped at 5 seconds each. If a query remains undecided, the hover reports that the solver gave no answer within the coverage budget.
 
 Agents can request [line coverage over MCP](https://onurgumus.github.io/DotNetProve/reference/mcp.html#inspect-line-coverage) with `"lineCoverage": true` on `prove_project` or `prove_temporary`. Read `lineCoverage.summary.modules` for line percentages and the highest CRAP score in each module. Use `suggest_proof_targets` with `withMutations: true` to rank uncovered branches and surviving mutations.
 

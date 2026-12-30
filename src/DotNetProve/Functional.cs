@@ -1078,10 +1078,11 @@ sealed partial class Proof
                 _listPredicateDepth++;
                 try
                 {
-                    if (!loop) return Predicate(d!, item, path, st, f);
+                    if (!loop) return Predicate(d!, item, path, st, f, pc);
                     var inputs = (Val[])args.Clone();
                     inputs[^1] = ListValue(new(OneIndex, _ => item));
-                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc)));
+                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc),
+                        trackPoints: f.TracksAt(pc)));
                 }
                 finally { _listPredicateDepth--; }
             }

@@ -1,5 +1,6 @@
 """Exercise coverage, exclusions and CI exit codes on real portable PDBs."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -289,6 +290,108 @@ let same (n:int) = n = n
     data = report("--min-line-coverage", "100", "--max-crap", "1")
     row, = data["lineCoverage"]["summary"]["modules"]
     assert row["name"] == "Rates" and row["lines"] == row["covered"] == 1, row
+
+    # Preserve the calls in Release so the predicate has its own sequence points.
+    dll = build(root / "predicates", "fs", """module Predicates
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+open System.Text
+open System.Globalization
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let isSeven (i: int) =
+    if i = 7 then
+        true
+    else
+        false
+
+let range (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let restricted (n: int) =
+    Contract.Requires(n < 7)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let empty (n: int) =
+    Contract.Requires(n < 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let stops (n: int) =
+    Contract.Requires(n > 7)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 7 .. n }) then 1 else 2
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private isControl (rune: Rune) =
+    match Rune.GetUnicodeCategory rune with
+    | UnicodeCategory.Control -> true
+    | _ -> false
+
+let categoryText (text: string) =
+    Contract.Requires(not (isNull text))
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isControl (text.EnumerateRunes()) then
+        1
+    else
+        2
+
+let list (xs: int list) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if List.exists isSeven xs then 1 else 2
+
+let array (xs: int array) =
+    Contract.Requires(not (isNull xs))
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Array.forall isSeven xs then 1 else 2
+
+let direct (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if isSeven n then 1 else 2
+""")
+    for method, expected in [("range", [9, 10, 12]), ("restricted", [9, 12]), ("empty", []), ("stops", [9, 10]),
+                             ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12])]:
+        data = report("--coverage", "--only", method, "--widths", "32,64")
+        assert [check["status"] for check in data["checks"]] == ["proved", "proved"], data
+        lines, = data["lineCoverage"]["files"]
+        assert [line for line in lines["proved"] if line <= 12] == expected, lines
+        helper, = (m for m in data["lineCoverage"]["summary"]["methods"] if "::isSeven(" in m["metric"]["method"])
+        assert helper["branches"]["covered"] == max(0, len(expected) - 1), helper
+        assert helper["guarantees"] == ({"Ensures": len(expected)} if expected else {}), helper
+    data = report("--coverage", "--only", "categoryText")
+    assert [check["status"] for check in data["checks"]] == ["proved"], data
+    lines, = data["lineCoverage"]["files"]
+    assert lines["proved"] == [35, 36, 37, 42, 43, 45], lines
+
+    # Force a mixed response independently of machine speed. Only the two
+    # unknown paths should be retried, one of which remains undecided.
+    solver = root / "coverage-solver"
+    solver.write_text(r"""#!/usr/bin/env python3
+import json, os, re, sys
+from pathlib import Path
+script = Path(sys.argv[1]).read_text()
+if not script.startswith("(set-option :timeout "):
+    os.execvp(os.environ.get("Z3", "z3"), ["z3", *sys.argv[1:]])
+ids = re.findall(r'\(echo "(#\d+)"\)', script)
+ms = int(script.split(")")[0].split()[-1])
+with Path(__file__).with_suffix(".log").open("a") as log:
+    print(json.dumps([ms, ids]), file=log)
+for i in ids:
+    print(i)
+    print("unknown" if i == "#2" or i == "#1" and ms == 50 else "sat")
+""")
+    solver.chmod(0o755)
+    output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", "range",
+                                      "--timeout", "1", "--z3", solver], text=True, timeout=60,
+                                     env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1"))
+    first, retry = map(json.loads, solver.with_suffix(".log").read_text().splitlines())
+    assert first[0] == 50 and len(first[1]) > 2 and retry == [950, ["#1", "#2"]], (first, retry)
+    badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
+              if row.startswith("PROVE_EDITOR ")]
+    assert badge["proved"] and badge["reached"] and badge["undecidedPoints"], badge
+    assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
 
     dll = build(root / "legacy", "fs", """module Shop
 open System.Diagnostics.Contracts

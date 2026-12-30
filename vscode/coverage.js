@@ -32,6 +32,7 @@ function coverageByFile(results) {
                 } else {
                     row.branches++;
                     if (proved(branch.hits)) row.coveredBranches++;
+                    for (const note of branch.notes ?? []) (row.notes ??= new Set()).add(note);
                 }
             }
             if (declaration) continue;

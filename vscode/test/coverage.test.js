@@ -35,6 +35,18 @@ test('line coverage aggregates points by build and requires full evidence for gr
     assert.match([...lines[4].details][0], /bounded/);
 });
 
+test('undecided paths explain gaps without granting line or branch evidence', () => {
+    const result = run([1, 2, 3], [{ reached: [0], undecidedPoints: [-1, 1] }],
+        'net10.0', [64], [], [{ point: 0 }]);
+    const [decision, arm, untouched] = rows(result);
+    assert.equal(decision.kind, 'proved');
+    assert.equal(decision.coveredBranches, 0);
+    assert.equal(arm.kind, 'unknown');
+    assert.equal(untouched.notes, undefined);
+    for (const row of [decision, arm])
+        assert.match([...row.notes].join(' '), /Pricing::Charge.*64-bit.*coverage budget/);
+});
+
 test('only a counterexample at this line overrides a proof, never a skipped or expected result', () => {
     const result = run([3, 4, 5], [
         { reached: [0, 1] }, { result: 'fails, as it must: returns false', reached: [2] }

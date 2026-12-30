@@ -62,7 +62,7 @@ function parseReport(output, project, proofs = [], run, methods = [], target, bi
         }
         if (row.startsWith('PROVE_EDITOR ')) {
             const { name, file, line, ms, result, explanations, suggestions, bindings: calls,
-                reached, dataflow, uncheckedPoints, coverageConditional, ...identity } = JSON.parse(row.slice(13));
+                reached, dataflow, uncheckedPoints, undecidedPoints, coverageConditional, ...identity } = JSON.parse(row.slice(13));
             proof = { ...identity, run };
             proofs.push(proof);
             if ((reached?.length || dataflow) && proof.ok && result) {
@@ -76,6 +76,10 @@ function parseReport(output, project, proofs = [], run, methods = [], target, bi
                         for (const id of dataflow.points) points[id]?.hits.push(checked);
                     }
                 }
+            }
+            for (const id of undecidedPoints ?? []) {
+                if (points[id]) (points[id].notes ??= []).push(
+                    proof.method + ' · ' + proof.width + '-bit · No solver answer within the coverage budget.');
             }
             if (!proof.ok && uncheckedPoints) {
                 for (const id of uncheckedPoints)

@@ -57,6 +57,12 @@ without establishing that its result is correct. Look for surviving edits
 when the user asks about spec strength. A project trust policy can accept
 an assumption. The dependent proof still earns no unconditional coverage.
 
+[Expanded predicates](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)
+can earn coverage only where the scan can reach them. If an F# helper
+remains unknown, check for compiler inlining. Keep the call visible with
+`MethodImplOptions.NoInlining` and rebuild. An unanswered coverage retry
+leaves the path open even if the method proved.
+
 Treat `partial: true` as incomplete. An interrupted CLI proof can return
 finished checks without a coverage summary. For `suggest_proof_targets`,
 a deadline can leave an incomplete ranking or only the finished proof
