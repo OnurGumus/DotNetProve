@@ -669,6 +669,11 @@ ok   doubleDivision (nint 64): proved
 ok   decimalDifference (nint 64): proved
 ok   decimalPrice (nint 64): proved
 ok   halfClassification (nint 64): proved
+ok   positiveSignBit (nint 64): proved
+ok   nonnegativeSignBit (nint 64): fails, as it must: returns false at Numbers::nonnegativeSignBit when x = -0
+ok   acceptOrKeep (nint 64): proved
+ok   branchForm (nint 64): proved
+ok   alwaysAccept (nint 64): fails, as it must: returns false at Numbers::alwaysAccept when old = 1.5, proposed = -0
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved

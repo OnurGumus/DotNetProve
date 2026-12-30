@@ -526,6 +526,9 @@ room for the extra 1, so `x + 1` rounds back to `x`.
   a shared nonzero divisor makes equality equivalent to equality of
   the numerators. The prover also handles zero divisors and unequal divisors. See [comparing averages](../leetcode/prover-gaps.md#comparing-averages).
 - You can use `IsFinite`, `IsInfinity` and `IsNaN` in assumptions and contracts.
+- `BitConverter.SingleToInt32Bits(x)` reads all 32 bits of a `float`.
+  For `x > 0f` the result is nonnegative. The weaker guard `x >= 0f` also
+  admits negative zero, whose high bit is set.
 - Arithmetic can produce a quiet NaN with any sign and payload (the spare bits inside a
   `NaN`). A rule that depends on those bits can fail.
 
@@ -533,6 +536,19 @@ room for the extra 1, so `x + 1` rounds back to `x`.
 `Math.Round(double, int)` supports constant arguments with 0 through 15
 digits. For base-10 rounding with variable inputs, consider `decimal` if
 its range and precision fit the application.
+
+### Unchecked casts to integers
+
+For 32-bit and 64-bit integer targets, a cast truncates toward zero.
+On ZeroCore and other targets without a known saturation rule, the prover
+checks that the truncated value fits on every path to the cast. For example,
+`x >= 1f && x < 12f` guarantees that `(int)x` is between 1 and 11.
+Testing only `x < 1f || x >= 12f` to reject invalid inputs lets `NaN` through.
+
+If the value can be `NaN`, infinite or outside the range after truncation,
+the prover skips the cast on these targets. With .NET 9 or later CoreLib,
+it maps `NaN` to zero and clamps out-of-range values to the nearest endpoint.
+See the [ZeroCore cast checks](../../tests/zero/FloatingPoint.cs).
 
 ### Comparing scaled ratios
 

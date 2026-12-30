@@ -1,8 +1,6 @@
 namespace System
 {
-    public struct UIntPtr { }
     public struct UInt16 { }
-    public struct UInt32 { }
     public struct UInt64 { }
 }
 
