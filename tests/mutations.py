@@ -568,9 +568,15 @@ def solver_regressions(assembly):
             if name in ('one', 'direct'):
                 crashes = [r for r in rows if r['change'].startswith('arg ') and r['change'].endswith('-> null')]
                 assert len(crashes) == (1 if name == 'one' else 2), rows
-                assert all('reads the Length of null' in r['message'] and r['counterexample'] for r in crashes), rows
+                assert all(r['counterexample'] for r in crashes), rows
                 if name == 'direct':
+                    # The spec detects the bad argument at the contracted call.
                     assert all(r['status'] == 'killed' and '::keepsDirect(' in r['detectedBy'] for r in crashes), rows
+                    assert all('passes null to Regressions/Issue439::check' in r['failure']
+                               and r['message'] == r['failure'] for r in crashes), rows
+                else:
+                    # With no spec the comparison must reach the actual dereference.
+                    assert all('reads the Length of null' in r['message'] for r in crashes), rows
             if name == 'readSuffix':
                 crash, = rows
                 assert crash['change'] == 'arg 0 -> null' and 'calls Substring of null' in crash['message'] and crash['counterexample'], rows
