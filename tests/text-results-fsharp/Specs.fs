@@ -164,3 +164,45 @@ let unescapeNull () = Uri.UnescapeDataString(null: string) = ""
 
 [<ProveFails("returns false")>]
 let unescapeKeepsSlash () = Uri.UnescapeDataString "%2F" = "%2F"
+
+[<Prove>]
+let upperKeepsLength (text: string) =
+    isNull text || text.ToUpperInvariant().Length = text.Length
+
+[<Prove>]
+let sameInputSameResult (a: string) (b: string) =
+    isNull a || a <> b || a.ToUpperInvariant() = b.ToUpperInvariant()
+
+[<Prove>]
+let lowerKeepsLength (text: string) =
+    isNull text || text.ToLowerInvariant().Length = text.Length
+
+[<Prove>]
+let sameLower (a: string) (b: string) =
+    isNull a || a <> b || a.ToLowerInvariant() = b.ToLowerInvariant()
+
+[<Prove>]
+let invariantCodes () =
+    "abc".ToUpperInvariant() = "ABC" && "ABC".ToLowerInvariant() = "abc"
+
+[<ProveFails("returns false")>]
+let sameCase (text: string) =
+    isNull text || text.ToUpperInvariant() = text.ToLowerInvariant()
+
+[<MustThrow(typeof<NullReferenceException>)>]
+let nullCase () = (null: string).ToLowerInvariant()
+
+[<ProveFails("skipped: reference identity of a framework text result")>]
+let caseIdentity () = obj.ReferenceEquals("abc".ToUpperInvariant(), "ABC")
+
+[<Prove>]
+let upperMatchesLiteral (a: string) =
+    isNull a || a <> "abc" || a.ToUpperInvariant() = "abc".ToUpperInvariant()
+
+[<Prove>]
+let lowerMatchesLiteral (a: string) =
+    isNull a || a <> "ABC" || "ABC".ToLowerInvariant() = a.ToLowerInvariant()
+
+[<ProveFails("returns false")>]
+let differentFromLiteral (a: string) =
+    isNull a || a <> "a" || a.ToLowerInvariant() <> "A".ToLowerInvariant()

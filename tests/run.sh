@@ -714,6 +714,17 @@ PYTHON
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        # The ordinary timeout would also pass the minute-long search in #448.
+        for spec in move positions; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 32,64 \
+                --timeout 10 --require-unconditional --report text > "$work/movement.txt" \
+                || { cat "$work/movement.txt"; exit 1; }
+            for width in 32 64; do
+                grep -Fq "ok   $spec (nint $width): proved" "$work/movement.txt" \
+                    || { cat "$work/movement.txt"; exit 1; }
+            done
+        done
+        echo "ok   F# coordinate checks with a 10-second query limit"
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/RecordRuntime.fsx"
         echo "ok   F# record fold and null comparisons at runtime"
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only subtractsFreelance --replay \

@@ -52,3 +52,37 @@ let branchForm old proposed =
 let alwaysAccept old proposed =
     Prove.Assume(old = 1.5f && proposed = 0.0f)
     if inside old then inside proposed else true
+
+let clear x y = inside x && inside y
+
+[<Prove>]
+let move x y dx dy dt =
+    if clear x y then
+        let scale = 1.5f - 0.5f * (dx * dx + dy * dy)
+        let a, b = x + dx * scale * dt, y + dy * scale * dt
+        let u = if clear a y then a else x
+        let v = if clear u b then b else y
+        clear u v
+    else true
+
+[<Prove>]
+let positions x y a b =
+    if clear x y then
+        let u = if clear a y then a else x
+        let v = if clear u b then b else y
+        clear u v
+    else true
+
+// Keeping a rejected proposal on the second axis can leave the grid.
+[<ProveFails("returns false")>]
+let wrongAxis b =
+    Prove.Assume((b = -1.0f))
+    let v = if clear 2.0f b then 1.5f else b
+    clear 2.0f v
+
+[<Prove>]
+let selectedBits choose (x: float32) (y: float32) =
+    let a, b = x + y, x - y
+    let selected = if choose then a else b
+    BitConverter.SingleToInt32Bits(selected) =
+        (if choose then BitConverter.SingleToInt32Bits(a) else BitConverter.SingleToInt32Bits(b))

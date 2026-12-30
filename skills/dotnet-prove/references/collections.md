@@ -536,6 +536,12 @@ depends on a split, check that the prover established an allowed input.
 For a split after `Regex.Replace`, the witness must also reproduce the
 replacement. An inconclusive entry check leaves the claim open.
 
+For [invariant casing](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#invariant-casing)
+on managed .NET, call `ToUpperInvariant()` or `ToLowerInvariant()` directly.
+Check null receivers, unchanged UTF-16 length and equal results for equal
+inputs to the same method. Use literal inputs for exact character checks.
+Leave unconfirmed counterexamples open.
+
 For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
 check URI bounds in UTF-16 units. Unescaping cannot increase that length.
 Use literal regex patterns and replacements
