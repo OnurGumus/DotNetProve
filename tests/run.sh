@@ -714,8 +714,8 @@ PYTHON
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
-        # The ordinary timeout would also pass the minute-long search in #448.
-        for spec in move positions; do
+        # Reuse branch facts both directly (#448) and across struct returns (#471).
+        for spec in move positions tuplePositions recordPositions; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 32,64 \
                 --timeout 10 --require-unconditional --report text > "$work/movement.txt" \
                 || { cat "$work/movement.txt"; exit 1; }

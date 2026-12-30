@@ -2350,7 +2350,8 @@ sealed partial class Smt
     // instances read memory at many indices, each read one more.
     public bool MixedTheory;
     const string BitBlast = "(using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat";
-    // Hoist a floating-point choice out of subsequent operations so
+    // Simplify byte stores and loads first so a struct field read exposes
+    // the original choice. Hoist it out of subsequent operations so
     // repeated predicates share the terms already tested on each branch.
     // Many independent choices can expand exponentially. Bound just the
     // rewrite and try the Boolean structure before solving the arithmetic.
@@ -2358,7 +2359,7 @@ sealed partial class Smt
     bool _floatChoice;
     public string CheckSat => !MixedTheory ? $"(check-sat-using (then simplify {BitBlast}))"
         : _floatChoice && !Nested && Quantifiers.Count == 0
-            ? "(check-sat-using (then (or-else (try-for blast-term-ite 100) skip) " +
+            ? "(check-sat-using (then (or-else (try-for (then simplify blast-term-ite) 100) skip) " +
               "(or-else (try-for (then simplify sat fail-if-undecided) 100) smt)))"
             : "(check-sat)";
     public const string CheckInstances = $"(check-sat-using (then simplify propagate-values solve-eqs {BitBlast}))";
