@@ -2,6 +2,13 @@ using System.Diagnostics.Contracts;
 
 static class Discounts
 {
+    public static int ExternalIncrement(int n)
+    {
+        Contract.Requires(n >= 0 && n <= 100);
+        Contract.Ensures(Contract.Result<int>() == n + 1);
+        return Identity.Value(n) + 1;
+    }
+
     public static int Discount(int price)
     {
         Contract.Requires(price >= 0);

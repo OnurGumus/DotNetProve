@@ -74,6 +74,10 @@ def check(assembly, fs):
             for name in ("bump", "judge", "chooseCase", "approve"):
                 assert {r["status"] for r in rows(name)} == {"killed"}, rows(name)
             assert {"Ok -> Error", "Error -> Ok"} <= {r["change"] for r in rows("chooseCase")}
+        else:
+            external = rows('ExternalIncrement')
+            assert external and all(r['status'] == 'killed' and 'breaks its Ensures' in r['failure']
+                                    for r in external), external
         weak_discount = 'discount' if fs else 'Discount'
         exact_discount = 'exactDiscount' if fs else 'ExactDiscount'
         assert {r['status'] for r in rows(weak_discount)} == {'survived'}
@@ -449,9 +453,10 @@ def validation_mutations(assembly):
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
                 'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate '
                 'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item',
-                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList differentKey wrongHandler',
+                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList '
+                'differentKey overwritten shorterSpan wrongHandler',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
-    for name in ['neverDate', 'tokenWithList', 'bytesWithList']:
+    for name in ['neverDate', 'tokenWithList', 'bytesWithList', 'overwritten', 'shorterSpan']:
         replay = run(assembly, '--only', name, mode='--replay', code=0)
         assert 'replay #1 confirmed (returned false)' in replay, replay
     for name in ['ordered', 'withoutHidden', 'nonempty', 'readName', 'isWeekend', 'shifted']:

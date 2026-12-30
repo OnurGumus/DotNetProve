@@ -268,6 +268,23 @@ module Issue465 =
         let id = { Name = name; Key = key }
         encode id <> token || encode { id with Key = name } = token
 
+    [<ProveFails("returns false")>]
+    let overwritten (name: string) (token: string) =
+        if name.Length <> 1 then true
+        else
+            let data = Encoding.UTF8.GetBytes name
+            let before = Base64Url.EncodeToString data + "."
+            data[0] <- 0uy
+            before <> token || Base64Url.EncodeToString data + "." = token
+
+    [<ProveFails("returns false")>]
+    let shorterSpan (name: string) (token: string) =
+        if name.Length <> 2 then true
+        else
+            let data = Encoding.UTF8.GetBytes name
+            let before = Base64Url.EncodeToString data + "."
+            before <> token || Base64Url.EncodeToString(ReadOnlySpan<byte>(data, 0, 1)) + "." = token
+
 module Issue466 =
     open FsToolkit.ErrorHandling
 
