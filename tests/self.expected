@@ -116,6 +116,8 @@ ok   Milliseconds (nint 32): proved (deterministic)
 ok   Milliseconds (nint 64): proved (deterministic)
 ok   FirstPass (nint 32): proved
 ok   FirstPass (nint 64): proved
+ok   DefaultMemoryMb (nint 32): proved
+ok   DefaultMemoryMb (nint 64): proved
 ok   ParseAnswer (nint 32): proved
 ok   ParseAnswer (nint 64): proved
 ok   CleanExit (nint 32): proved

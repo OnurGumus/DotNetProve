@@ -11,5 +11,6 @@
     <Compile Include="Pipelines.fs" />
     <Compile Include="InferredPurity.fs" />
     <Compile Include="Interpolation.fs" />
+    <Compile Include="Split.fs" />
   </ItemGroup>
 </Project>

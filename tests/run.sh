@@ -905,6 +905,10 @@ PYTHON
                 grep -F "ok   $method (nint $width): proved" "$work/parsed.txt" | grep -q 'Regex.Replace contract'
             done
             grep -Fq "ok   swapped (nint $width): fails, as it must: breaks its Ensures" "$work/parsed.txt"
+            grep -F "ok   swappedPair (nint $width): fails, as it must: breaks its Ensures" "$work/parsed.txt" \
+                | grep -F '2001-02-03T04:05:06+00:00' | grep -Fq '2001-02-04T04:05:06+00:00'
+            grep -F "ok   lastTimestamp (nint $width): fails, as it must: returns false" "$work/parsed.txt" \
+                | grep -Fq '2001-02-03T04:05:06+00:00'
             # A many-field confirmation must get more than the small
             # retry budget even when the local solver happens to be fast.
             awk '
@@ -926,6 +930,24 @@ PYTHON
         echo "ok   FsToolkit runtime examples and Debug option builder"
     fi
     if [ "$name" = functions-fsharp ]; then
+        # The length guarantee catches unsafe indexing but permits a
+        # different separator. Every surviving change needs a real input.
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --mutate --only secondPart --widths 32,64 \
+            --solver-memory 256 --jobs 2 > "$work/split-mutations.txt" || code=$?
+        [ "$code" = 1 ] || { cat "$work/split-mutations.txt"; exit 1; }
+        for width in 32 64; do
+            grep -F "survived  Split::secondPart(String)String (nint $width)" "$work/split-mutations.txt" | grep -Fq '46 -> 45'
+            grep -Fq "killed  Split::secondPart(String)String (nint $width)" "$work/split-mutations.txt"
+        done
+        if grep -q inconclusive "$work/split-mutations.txt"; then cat "$work/split-mutations.txt"; exit 1; fi
+        code=0
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --mutate --only secondPart --widths 64 \
+            --solver-memory 1 > "$work/split-oom.txt" || code=$?
+        [ "$code" = 1 ] || { cat "$work/split-oom.txt"; exit 1; }
+        grep -Fq 'out of memory (--solver-memory 1 MB per process)' "$work/split-oom.txt"
+        grep -Eq '^([1-9][0-9]*) mutations: \1 inconclusive$' "$work/split-oom.txt"
+        echo "ok   split mutations distinguish separator changes and unsafe indexing"
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/Runtime.fsx"
         # A 65,534-byte array and the one-reference capture need 65,536 bytes.
         code=0
@@ -1091,7 +1113,9 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/finite/check.py" "$work/tool/DotNetProve.dll"
     dotnet build "$root/tests/quantified-callers" -c Release -o "$work/quantified-callers" -v quiet
     code=0
-    dotnet "$work/tool/DotNetProve.dll" "$work/quantified-callers/Specs.dll" --widths 32,64 --jobs 1 \
+    # Keep Unicode table expansion bounded in both the proof and the
+    # optional return-case queries, even on a host with abundant memory.
+    dotnet "$work/tool/DotNetProve.dll" "$work/quantified-callers/Specs.dll" --widths 32,64 --jobs 1 --solver-memory 256 \
         > "$work/promises.txt" || code=$?
     [ "$code" = 1 ] || { cat "$work/promises.txt"; exit 1; }
     for width in 32 64; do
@@ -1102,7 +1126,7 @@ if [ "$mode" != "--self" ]; then
     done
     echo "ok   optional and required quantified callee promises at both widths"
     dotnet build "$root/tests/result-cases" -c Release -o "$work/result-cases" -v quiet
-    dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 > "$work/cases.txt" || {
+    dotnet "$work/tool/DotNetProve.dll" "$work/result-cases/Specs.dll" --widths 32,64 --solver-memory 256 > "$work/cases.txt" || {
         cat "$work/cases.txt"
         exit 1
     }

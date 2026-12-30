@@ -97,7 +97,7 @@ sealed partial class Proof
                 if (common == null) common = facts;
                 else common = common.Intersect(facts).ToList();
             }
-            catch (Unsupported e)
+            catch (Exception e) when (e is Unsupported or SolverFailure)
             {
                 return [new("Incomplete", $"Workflow discovery (nint {width}) stopped. {e.Message}")];
             }

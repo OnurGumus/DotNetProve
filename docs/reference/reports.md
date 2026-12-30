@@ -91,8 +91,9 @@ the real loop may never get there.
 
 For a skipped check, `profile.budgetExpired` tells you whether the overall
 `--budget` interrupted the check. Other skips have a reason in `message`.
-A solver answer of `unknown` can have several causes, including a per-query
-timeout. All three outcomes leave the claim unresolved.
+An `unknown` check can result from a per-query timeout or solver memory
+exhaustion. For an out-of-memory result, `message` includes the per-process
+limit. All three outcomes leave the claim unresolved.
 
 The profile reports elapsed milliseconds in three separate phases. The
 totals can be lower than `elapsedMs` because setup and other work are excluded.

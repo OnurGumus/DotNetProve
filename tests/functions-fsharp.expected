@@ -1,3 +1,29 @@
+ok   secondPart (nint 32): proved
+ok   secondPart (nint 64): proved
+ok   secondPartIsNeverLonger (nint 32): proved (with the contracts of Split::secondPart)
+ok   secondPartIsNeverLonger (nint 64): proved (with the contracts of Split::secondPart)
+ok   parts (nint 32): proved
+ok   parts (nint 64): proved
+ok   allParts (nint 32): proved
+ok   allParts (nint 64): proved
+ok   emptyParts (nint 32): proved
+ok   emptyParts (nint 64): proved
+ok   fresh (nint 32): proved
+ok   fresh (nint 64): proved
+ok   neverTwo (nint 32): fails, as it must: returns false at Split::neverTwo when text = "." (1 char)
+ok   neverTwo (nint 64): fails, as it must: returns false at Split::neverTwo when text = "." (1 char)
+ok   noInventedParts (nint 32): proved
+ok   noInventedParts (nint 64): proved
+ok   splitBeforeLiteral (nint 32): proved
+ok   splitBeforeLiteral (nint 64): proved
+ok   samePartition (nint 32): proved
+ok   samePartition (nint 64): proved
+ok   noInventedDelimiter (nint 32): skipped, as it must: framework text result inconclusive: returns false at Split::noInventedDelimiter
+ok   noInventedDelimiter (nint 64): skipped, as it must: framework text result inconclusive: returns false at Split::noInventedDelimiter
+ok   nullInput (nint 32): fails, as it must: calls Split of null at Split::nullInput IL_0004
+ok   nullInput (nint 64): fails, as it must: calls Split of null at Split::nullInput IL_0004
+ok   otherOptions (nint 32): skipped, as it must: String.Split requires StringSplitOptions.None
+ok   otherOptions (nint 64): skipped, as it must: String.Split requires StringSplitOptions.None
 ok   intHole (nint 32): proved
 ok   intHole (nint 64): proved
 ok   stringOfIntHole (nint 32): proved

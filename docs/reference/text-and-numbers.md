@@ -22,10 +22,11 @@ A string is a value that never changes. These work:
 | Searching | `IndexOfAny(char[])`, `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
 | Unicode | `Char.GetUnicodeCategory`, `Rune.GetUnicodeCategory`, `XmlConvert.IsXmlChar`, `XmlConvert.IsXmlSurrogatePair` and F# predicates over `string.EnumerateRunes()` |
+| Splitting | [`Split(char)` with `StringSplitOptions.None`](#splitting-on-one-character) on managed .NET |
 | Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
-Other members of `String` are skipped. That includes other overloads of `IndexOf` and `LastIndexOf`,
-`Split`, `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
+Other members of `String` are skipped. That includes other overloads of `IndexOf`, `LastIndexOf` and
+`Split`, as well as `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
 see [validation messages](#f-interpolated-validation-messages).
 
 For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is proved:
@@ -85,8 +86,11 @@ counterexample.
 For a possible counterexample involving `Regex.Replace`, the verifier can run
 the literal pattern on short sample strings with a finite match timeout. If
 `DateTimeOffset.TryParseExact` reads the result, it also checks the parse,
-UTC ticks and offset using the supplied invariant formats. Only a failing
-example can come from this search. The samples cannot establish a proof.
+UTC ticks and offset using the supplied invariant formats. Of the 48 regex
+samples across calls, at most 16 go to second dates for detecting swapped
+timestamps. This leaves room for the first date and invalid inputs on later
+calls. A sample can confirm a counterexample or an allowed input. Missing
+a sample cannot establish that a claim holds for every input.
 Reference identity of transformed text is unsupported.
 
 ### UTF-8 and Base64Url
@@ -277,6 +281,32 @@ syntax around symbolic payloads, build short pieces with two to four
 arguments to `Concat`. The prover tracks literal positions in concatenations
 of known length up to 64 UTF-16 code units. `char.ToString(c)` preserves
 one code unit and `char.IsAsciiDigit(c)` checks exactly `0` through `9`.
+
+### Splitting on one character
+
+For `text.Split('.')` in C# or `text.Split '.'` in F#, the result is a fresh
+array with between one and `text.Length + 1` entries. Each original entry is
+non-null, has at most `text.Length` UTF-16 code units and contains no separator.
+The separator can be a `char` parameter. Keep the default `StringSplitOptions.None`.
+A null receiver throws `NullReferenceException`.
+
+The [F# pattern match](../../tests/functions-fsharp/Split.fs) returns the
+second part when there are exactly two parts. Either way the result fits
+within the input length. For a literal of up to 64 code units and a constant
+separator, the prover computes the parts, including empty entries. For
+example, `".a.."` gives `["", "a", "", ""]`. A guard such as `text == "X.Y"`
+can also fix the parts. The prover considers up to 16 short literals,
+including those encountered after the split. Repeated splits of the same
+input with the same separator start with matching counts and contents.
+Writing to one array leaves the other unchanged.
+
+For symbolic text the bounds alone cannot establish where the delimiters
+occur. When a failure or the reachability of a precondition depends on a
+split, the prover looks for an input with concrete parts. Missing a witness
+leaves the check inconclusive unless the prover can rule out the whole
+domain. If the input comes from `Regex.Replace`, the same witness must
+reproduce the replacement and the split. An unrelated assertion can still
+fail on any allowed input, even after reading and discarding the first part.
 
 ### Arrays and lists of strings
 
