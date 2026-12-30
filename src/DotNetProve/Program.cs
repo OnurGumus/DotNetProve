@@ -14901,6 +14901,7 @@ sealed partial class Proof
                 continue;
             }
             List<string>? sampledTexts = null;
+            string textFacts = "";
             bool underInvariant = false;
             List<string>? witness = null;
             ConcurrentSchedule? schedule = null;
@@ -14993,7 +14994,7 @@ sealed partial class Proof
                 }
                 if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || HasDecoding || _splits.Count > 0)
                 {
-                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts);
+                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts, out textFacts);
                     if (confirmed == null)
                     {
                         uncertain ??= "framework text result inconclusive: " + o.What + " at " + o.Where;
@@ -15024,9 +15025,9 @@ sealed partial class Proof
                 }
                 sat = true;
                 _listExample = null;
-                // A fresh list query would discard the concrete text constraints.
+                // Named text examples also require sampleInput terms in the model.
                 if (sampledTexts is not { Count: > 0 } && _listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
-                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index), unitMapExample, seconds, ref model);
+                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index) + textFacts, unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
                     : Describe(model, index, out underInvariant, sampledTexts);
                 string shown = string.Join(", ", witness);

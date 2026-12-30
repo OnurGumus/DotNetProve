@@ -244,7 +244,8 @@ sealed partial class Proof
     // A model of a length bound or of a non-null return need not be a
     // real execution. Recheck against concrete input/output pairs or
     // paths that avoid these calls. A miss cannot establish a proof.
-    string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model, out List<string> sampledTexts)
+    string? ConfirmTextResult(int index, string defs, int seconds, string inputs, string model,
+        out List<string> sampledTexts, out string witnessFacts)
     {
         var facts = new StringBuilder();
         var examples = new List<string>();
@@ -258,7 +259,8 @@ sealed partial class Proof
             string match = SplitSamples(split, facts, examples);
             facts.Append($"(assert {match})\n");
         }
-        if (facts.Length == 0) return model;
+        witnessFacts = facts.ToString();
+        if (witnessFacts.Length == 0) return model;
         if (examples.Count != 0)
             inputs += " " + string.Join(" ", Enumerable.Range(0, examples.Count).Select(i => $"sampleInput{i}"));
         // Confirmation pins every input and output byte. Multiple fields
@@ -271,11 +273,15 @@ sealed partial class Proof
             c.Input.Span?.Id is { } id && !_stringInputs.Contains(id.Smt)))
         {
             string small = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv16 32)))\n"));
-            var probe = Ask(quantified + facts + small, [index], "(check-sat)", 1, inputs, out var failed);
+            var probe = Ask(quantified + witnessFacts + small, [index], "(check-sat)", 1, inputs, out var failed);
             if (failed != null) throw new Unsupported(failed);
-            if (probe[index].Answer == "sat") return probe[index].Model;
+            if (probe[index].Answer == "sat")
+            {
+                witnessFacts += small;
+                return probe[index].Model;
+            }
         }
-        var retry = Ask(quantified + facts, [index], "(check-sat)",
+        var retry = Ask(quantified + witnessFacts, [index], "(check-sat)",
             seconds == 0 ? cap : Math.Min(seconds, cap), inputs, out var error);
         if (error != null) throw new Unsupported(error);
         return retry[index].Answer == "sat" ? retry[index].Model : null;
@@ -312,11 +318,12 @@ sealed partial class Proof
                 for (int i = 0; i < bytes.Length; i++)
                     facts.Append($" (= ({call.Bytes} (_ bv{i} 64)) (_ bv{bytes[i]} 8))");
             });
-        if (examples.Count != 0 || _splits.Count != 0)
+        if (HasDecoding || examples.Count != 0 || _splits.Count != 0)
         {
             // Do not let a separate, unconstrained parse supply the witness.
             foreach (var parse in _parses)
-                if (LiteralText(parse.Input) == null && !_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
+                if (LiteralText(parse.Input) == null && !_utf8Reads.Any(c => c.Result == parse.Input.Span)
+                    && !_frameworkText.Any(c => c.Pattern != null && c.Output.Span == parse.Input.Span))
                     facts.Append($"(assert (not {parse.Path.Smt}))\n");
         }
         return regexExamples;
@@ -371,18 +378,7 @@ sealed partial class Proof
                     facts.Append($"(define-fun sample{n} () Bool (and {call.Path.Smt}");
                     Exact(source, text);
                     Exact(call.Output.Span!.Id!.Smt, result);
-                    // Equal parse results alone do not imply that a given
-                    // string parses. Pin success, the instant and the offset.
-                    foreach (var parse in parses)
-                    {
-                        bool ok = parse.Format.TryParse(result, out var value);
-                        facts.Append($" (=> {parse.Path.Smt} ");
-                        if (ok)
-                            facts.Append($"(and {parse.Success.Smt} (= {parse.Time.Smt} {OffsetConstant(value).Smt}) " +
-                                $"(= {OffsetOf(parse.Time).Smt} {Smt.Const(unchecked((ulong)value.Offset.Ticks), 64).Smt}))");
-                        else facts.Append($"(not {parse.Success.Smt})");
-                        facts.Append(')');
-                    }
+                    PinParses(facts, call.Output.Span, result);
                     FinishSample(n, source, choices);
                 }
             }
@@ -441,6 +437,22 @@ sealed partial class Proof
         }
 
         void Exact(string id, string text) => ExactText(facts, id, text);
+    }
+
+    void PinParses(StringBuilder facts, SpanV output, string result)
+    {
+        // Equal parse results alone do not imply that a given
+        // string parses. Pin success, the instant and the offset.
+        foreach (var parse in _parses.Where(p => p.Input.Span == output))
+        {
+            bool ok = parse.Format.TryParse(result, out var value);
+            facts.Append($" (=> {parse.Path.Smt} ");
+            if (ok)
+                facts.Append($"(and {parse.Success.Smt} (= {parse.Time.Smt} {OffsetConstant(value).Smt}) " +
+                    $"(= {OffsetOf(parse.Time).Smt} {Smt.Const(unchecked((ulong)value.Offset.Ticks), 64).Smt}))");
+            else facts.Append($"(not {parse.Success.Smt})");
+            facts.Append(')');
+        }
     }
 
     static void ExactText(StringBuilder facts, string id, string text)

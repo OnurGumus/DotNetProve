@@ -396,9 +396,12 @@ def predicates(assembly):
 def validation_mutations(assembly):
     regressions(assembly, 'explicitLength implicitLength tokenOrNone emptySpan sameValidity literalValidity readToken '
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
-                'onlyTwoDaysAreWeekend shiftedDays filled escaped',
-                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped',
+                'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate',
+                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
+    for name in ['neverDate', 'tokenWithList', 'bytesWithList']:
+        replay = run(assembly, '--only', name, mode='--replay', code=0)
+        assert 'replay #1 confirmed (returned false)' in replay, replay
     for name in ['ordered', 'withoutHidden', 'nonempty', 'readName', 'isWeekend', 'shifted']:
         limits = ['--solver-memory', '400'] if name in ('withoutHidden', 'nonempty') else []
         result = report(assembly, '--only', name, '--budget', '50000', *limits,

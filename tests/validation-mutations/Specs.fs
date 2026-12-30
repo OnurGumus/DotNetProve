@@ -72,6 +72,44 @@ module Issue421 =
     let wrongDecodedLength (text: string) =
         not (Base64Url.IsValid text) || (Base64Url.DecodeFromChars text).Length = text.Length
 
+    [<Prove>]
+    let eightCharToken (text: string) =
+        Contract.Requires(text.Length = 8)
+        not (Base64Url.IsValid text) || (Base64Url.DecodeFromChars text).Length <= text.Length
+
+    [<Prove>]
+    let eightBytes (bytes: byte[]) =
+        Contract.Requires(bytes.Length = 8)
+        (Encoding.UTF8.GetString bytes).Length <= bytes.Length
+
+    [<Prove>]
+    let shortDate (bytes: byte[]) =
+        Prove.Assume(bytes.Length = 1)
+        let text = Encoding.UTF8.GetString bytes
+        let ok, _ = DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None)
+        not ok
+
+    [<ProveFails("returns false")>]
+    let neverDate (suffix: string) =
+        Prove.Assume(suffix.Length <= 16)
+        // The prefix encodes "2001-02-03T0". Keep the variable part short enough for replay.
+        let token = "MjAwMS0wMi0wM1Qw" + suffix
+        if Base64Url.IsValid token then
+            let text = Encoding.UTF8.GetString(Base64Url.DecodeFromChars token)
+            let ok, _ = DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)
+            not ok
+        else true
+
+    [<ProveFails("returns false")>]
+    let tokenWithList (xs: int list) (text: string) =
+        Prove.Assume(text.Length = 2)
+        not (List.isEmpty xs) || not (Base64Url.IsValid text)
+
+    [<ProveFails("returns false")>]
+    let bytesWithList (xs: int list) (bytes: byte[]) =
+        Prove.Assume(bytes.Length = 3)
+        not (List.isEmpty xs) || (Encoding.UTF8.GetString bytes).Length = bytes.Length
+
 module Issue422 =
     let isEarlierMinute (first: DateTimeOffset) (second: DateTimeOffset) =
         first.UtcTicks / TimeSpan.TicksPerMinute < second.UtcTicks / TimeSpan.TicksPerMinute

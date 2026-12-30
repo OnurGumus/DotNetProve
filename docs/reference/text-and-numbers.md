@@ -128,7 +128,10 @@ Check the `utf8` capacity assumption for large input arrays.
 The [decoding checks](../../tests/validation-mutations/Specs.fs) include
 the literal `"SGk"`, which decodes to `"Hi"`. For symbolic input the model
 uses length bounds. It checks potential failures against short inputs
-with the runtime decoder. A failure it cannot confirm stays inconclusive.
+with the runtime decoder. If `DateTimeOffset.TryParseExact` reads that text,
+the check also uses the actual parse result, UTC ticks and offset. A failure
+it cannot confirm stays inconclusive. The samples do not limit preconditions
+that only constrain the input length.
 
 ### Unicode categories and runes
 

@@ -125,4 +125,20 @@ static class Coverage
         Prove.Assume(n >= 0);
         throw new System.ArgumentException();
     }
+
+    // The unrestricted model admits these inputs. Coverage needs a
+    // concrete decoding result before it can accept either entry.
+    [Prove]
+    static bool EmptyDecodedByte(byte[] bytes)
+    {
+        Contract.Requires(bytes != null && bytes.Length == 1 && System.Text.Encoding.UTF8.GetString(bytes).Length == 0);
+        return true;
+    }
+
+    [Prove]
+    static bool InvalidAsValid(string text)
+    {
+        Contract.Requires(text == "!" && System.Buffers.Text.Base64Url.IsValid(text));
+        return true;
+    }
 }

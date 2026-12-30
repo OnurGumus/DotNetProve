@@ -376,15 +376,16 @@ sealed partial class Proof
         // A split of a transformed string can be exact and still use
         // an impossible receiver. Pin the transformation and the split
         // together, including any earlier splits that fed the call.
-        var usesTransform = _frameworkText.Count == 0 ? null : ExpressionReach(defs,
+        var usesTransform = _frameworkText.Count == 0 && !HasDecoding ? null : ExpressionReach(defs,
             _frameworkText.Select(c => c.Output.Span!.Id!.Smt)
-                .Concat(_parses.SelectMany(p => new[] { p.Success.Smt, p.Time.Smt })), includeAssertions: false);
+                .Concat(DecodingOutputs())
+                .Concat(_parses.Where(p => p.Success.K == null).SelectMany(p => new[] { p.Success.Smt, p.Time.Smt })), includeAssertions: false);
         string? frameworkGuard = null;
         for (int i = 0; i < batch.Length; i++)
         {
             string question = batch[i].Key;
             var splits = RelevantSplits(defs, question).ToList();
-            if (HasDecoding || usesTransform != null && (usesTransform(question) ||
+            if (usesTransform != null && (usesTransform(question) ||
                 splits.Any(s => usesTransform(s.Dependencies))))
             {
                 if (frameworkGuard == null)

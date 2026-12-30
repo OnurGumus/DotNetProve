@@ -211,7 +211,12 @@ sealed partial class Proof
             time = OffsetConstant(value);
         }
         else
+        {
             (success, time) = (_s.FreshBool($"parsed{n}"), FreshScalar($"parsedUtc{n}", slot));
+            // Every format accepted by ParseFormat requires at least the
+            // 19 characters of yyyy-MM-ddTHH:mm:ss before the zone.
+            _s.Defs.Append($"(assert (=> {success.Smt} (bvuge {text.Length.Smt} (_ bv19 32))))\n");
+        }
         foreach (var earlier in _parses)
         {
             if (earlier.Format != key || earlier.Success.Smt == success.Smt) continue;

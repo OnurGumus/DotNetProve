@@ -102,8 +102,21 @@ sealed partial class Proof
 
     sealed record UrlRead(Cond Path, SpanV Text, string Memory, Cond Valid, Val? Length, string? Bytes);
     readonly List<UrlRead> _urlReads = [];
-    readonly List<(Cond Path, Val Length, string Bytes, string Result)> _utf8Reads = [];
+    readonly List<(Cond Path, Val Length, string Bytes, SpanV Result)> _utf8Reads = [];
     bool HasDecoding => _urlReads.Any(c => c.Valid.K == null) || _utf8Reads.Count != 0;
+
+    IEnumerable<string> DecodingOutputs()
+    {
+        foreach (var call in _urlReads)
+        {
+            if (call.Valid.K != null) continue;
+            yield return call.Valid.Smt;
+            if (call.Length != null) yield return call.Length.Smt;
+            if (call.Bytes != null) yield return call.Bytes;
+        }
+        foreach (var call in _utf8Reads)
+            yield return call.Result.Id!.Smt;
+    }
 
     void ReadUrl(SpanV input, bool decode, State st, Frame f, int pc)
     {
@@ -172,7 +185,7 @@ sealed partial class Proof
         _transformIds.Add(id.Smt);
         var result = StringOf(id);
         _s.Defs.Append($"(assert (=> {st.Path.Smt} (and (not {Smt.NullOf(result).Smt}) (bvule {result.Span!.Length.Smt} {length.Smt}))))\n");
-        _utf8Reads.Add((st.Path, length, bytes, id.Smt));
+        _utf8Reads.Add((st.Path, length, bytes, result.Span!));
         return result with { Null = null };
     }
 
@@ -180,7 +193,13 @@ sealed partial class Proof
     // decoded bytes it must use exactly the bytes produced by the token.
     void DecodingSamples(StringBuilder facts)
     {
-        string[] tokens = ["", "!", "AA", "SGk", "5ryi", "_w"];
+        List<string> tokens = ["", "!", "AA", "SGk", "5ryi", "_w"];
+        if (_utf8Reads.Any(c => _parses.Any(p => p.Input.Span == c.Result)))
+        {
+            // Exercise success as well as failure for both supported zones.
+            tokens.Add(Base64Url.EncodeToString("2001-02-03T04:05:06+00:00"u8));
+            tokens.Add(Base64Url.EncodeToString("2001-02-03T04:05:06Z"u8));
+        }
         foreach (var call in _urlReads)
         {
             if (call.Valid.K != null) continue;
@@ -204,7 +223,9 @@ sealed partial class Proof
                 var data = Base64Url.DecodeFromChars(token);
                 facts.Append(" (and");
                 Pin(call.Length, call.Bytes, data);
-                ExactText(facts, call.Result, Encoding.UTF8.GetString(data));
+                string text = Encoding.UTF8.GetString(data);
+                ExactText(facts, call.Result.Id!.Smt, text);
+                PinParses(facts, call.Result, text);
                 facts.Append(')');
             }
             facts.Append("))\n");
