@@ -402,3 +402,11 @@ module Issue469 =
             and! reference = itemPart "reference" reference
             return { Kind = kind; Key = key; Place = place; Ref = reference }
         }
+
+module NullTuple =
+    [<Prove; ProveFails("reads an item of a null pair")>]
+    let wrongHandler () =
+        try
+            let pair: int * string = Unchecked.defaultof<_>
+            fst pair = 0
+        with :? ArgumentException -> true

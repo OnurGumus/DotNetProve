@@ -260,7 +260,7 @@ sealed partial class Proof
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
         HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
-        bool earlierApplied = false)
+        bool earlierApplied = false, BodyRetry? retry = null)
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
@@ -293,7 +293,7 @@ sealed partial class Proof
             {
                 _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase,
-                _strengtheningTrial = options.StrengthenContracts
+                Retry = retry, _strengtheningTrial = options.StrengthenContracts
             };
             proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
             CollectAssumptions();
@@ -362,6 +362,20 @@ sealed partial class Proof
             // unchanged code and cannot witness a difference in results.
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant
                 && (!compare || f.MutationDifference));
+            // A weak postcondition can admit a failure the helper never
+            // produces. Confirm the failing check with helper bodies, without
+            // comparing both implementations or bypassing call-site checks.
+            if (failure != null && edit != null && !options.MutateContracts && !compare &&
+                proof.Relies.Any(d => !TrustedContract(d)))
+            {
+                if (retry != null)
+                    return Unresolved("could not confirm the failure without helper summaries");
+                var concrete = MutationTrial(options, solver, method, width, edit, inline: inline,
+                    anySignature: anySignature, aliasCase: aliasCase, earlierApplied: earlierApplied,
+                    retry: new BodyRetry(proof.Relies));
+                Include(concrete);
+                return concrete with { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
+            }
             // A loop invariant can admit unreachable states. Look for a failure
             // from the entry state in a fresh trial. A successful prefix can
             // never establish that a clause is dispensable.
@@ -800,9 +814,12 @@ sealed partial class Proof
             if (own?.Failure is { } broken)
             {
                 if (options.BudgetMs == null && broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) == true &&
-                    PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType) &&
-                    Trial(MutationTrial(options, solver, method, width, edit, compare: true)).Failure is { } example)
-                    return Row("killed", example.Text, example, method, broken.Text);
+                    PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType))
+                {
+                    var examples = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
+                    if (examples.Proved && !restricted) return Row("equivalent", "same result for every input");
+                    if (examples.Failure is { } example) return Row("killed", example.Text, example, method, broken.Text);
+                }
                 return Row("killed", broken.Text, broken, method, broken.Text);
             }
             // A proven caller can kill the edit without comparing two

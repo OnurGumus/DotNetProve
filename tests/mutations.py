@@ -62,7 +62,8 @@ def check(assembly, fs):
             assert branch['status'] == 'killed' and 'Requires of Notes::short' in branch['failure'], branch
             assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['failure'], branch
             assert swap['change'] == 'Error -> Ok' and swap['status'] == 'survived', swap
-            assert {r['status'] for r in rows('throughConstant')} == {'equivalent'}
+            for name in ('throughConstant', 'zeroBranch', 'zeroPromise'):
+                assert {r['status'] for r in rows(name)} == {'equivalent'}, rows(name)
             broken = rows('throughBroken')
             assert broken and all(r['status'] == 'inconclusive' and 'unchecked dependency Notes::broken' in
                                   r['message'] for r in broken), broken
@@ -448,7 +449,7 @@ def validation_mutations(assembly):
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
                 'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate '
                 'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item',
-                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList differentKey',
+                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList differentKey wrongHandler',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
     for name in ['neverDate', 'tokenWithList', 'bytesWithList']:
         replay = run(assembly, '--only', name, mode='--replay', code=0)

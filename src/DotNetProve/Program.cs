@@ -11431,7 +11431,9 @@ sealed partial class Proof
                 if (code == ILOpCode.Newobj && _catchSite == null && argumentInvariants.Count == 0 &&
                     FieldInitializer(callee.Def))
                     return JoinCall(callee, cargs, methodArgs, Initialize(callee.Def), directContinuation, out result);
-                if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
+                if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 &&
+                    (_mutationTrial ? MutationHelper(callee, _self) && !Recursive(callee.Def) &&
+                        clauses is { GuardEnd: 0, BlockEnd: > 0 } : CanUseBody(callee)))
                 {
                     if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
                     try
@@ -13667,7 +13669,7 @@ sealed partial class Proof
             NumericGuard(st, _s.Not(Smt.NullOf(stack[^1])), "reads an item of a null pair", f, pc, "System.NullReferenceException");
             // An Error can leave the entire Ok tuple at its default value.
             // The null guard has no normal successor in that case.
-            dies = st.Path.K == false;
+            dies = stack[^1].IsNullLiteral || st.Path.K == false;
             if (!dies) stack[^1] = stack[^1].Items!.ElementAt(item);
             return true;
         }

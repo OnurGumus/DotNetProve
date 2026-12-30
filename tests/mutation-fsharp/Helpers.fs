@@ -69,3 +69,16 @@ let broken n =
     n
 
 let throughBroken n = broken (n + 3)
+
+// A changed branch reaches a weak summary on the only input the
+// spec checks. The helper body still returns exactly zero.
+[<NoCompilerInlining>]
+let zeroBranch n = if n = 0 then 0 else alwaysZero n
+
+[<Prove>]
+let zeroCase () = zeroBranch 0 = 0
+
+let zeroPromise n =
+    Contract.Requires((n = 0))
+    Contract.Ensures(Contract.Result<int>() = 0)
+    if n = 0 then 0 else alwaysZero n

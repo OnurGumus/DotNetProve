@@ -328,8 +328,9 @@ branch in one trial and leaves `fits` alone. The change survives because
 
 DotNetProve tries the method's own contract and previously proved specs
 before comparing the two bodies. A failing spec supplies its own example.
-It can use a helper's verified contract even when comparing the two
-implementations would be expensive.
+If the failure relies on a helper's postcondition, the prover retries the
+check using the helper body. A weak promise can allow an output the helper
+never returns. That alone cannot kill the edit.
 
 To report a survivor, DotNetProve still needs an input that distinguishes
 the results. It runs the helper body on both sides and checks its preconditions.
