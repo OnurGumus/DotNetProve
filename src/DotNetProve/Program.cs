@@ -3251,7 +3251,8 @@ sealed partial class Proof
                 }
                 bool required = DeclaredNonNull(self, seq, tableType) || Shared(i) &&
                     Enumerable.Range(0, args.Length).Any(j => block[i] == block[j] && DeclaredNonNull(self, j + (instance ? 0 : 1), tableType));
-                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem);
+                bool requiredValue = m.IsFSharp && OpenName(tableType) == MapType && m.Nullness(h, seq, argument: 2) != 2;
+                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem, requiredValue);
                 continue;
             }
             if (slot.Kind == 'S' && FrameworkRune(slot.Elem)) _runeInputs.Add(name);
@@ -3743,10 +3744,12 @@ sealed partial class Proof
                 f.ExecutableGuardsEnd = Contracts(method).GuardEnd;
             _entrySites.RemoveWhere(pc => pc >= f.PreconditionsEnd);
         }
+        var ownerArgs = typeArgs.Length > 0 && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count > 0
+            && RecordState(DeclaringType(method)) ? typeArgs : null;
         f.LocalSlots = body.LocalSignature.IsNil ? []
-            : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), null)
+            : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), ownerArgs)
                 .Select(t => LocalSlot(Subst(t, typeArgs), m.IsFSharp && body.LocalVariablesInitialized)).ToArray();
-        var sig = md.DecodeSignature(new TypeText(m), null);
+        var sig = md.DecodeSignature(new TypeText(m), ownerArgs);
         if (f.NoOverflow)
         {
             string resultType = Primitive(Subst(sig.ReturnType, typeArgs));
@@ -5715,6 +5718,7 @@ sealed partial class Proof
 
     List<string>? FindConcreteTypes(string type)
     {
+        if (ClosedRecord(type)) return [type];
         // A union's object is one of its cases': a struct case boxed.
         if (UnionCases(type) is { } cases)
         {
@@ -10146,6 +10150,17 @@ sealed partial class Proof
     // prover reads this layout, through ldfld, stfld and ldflda. Fields
     // hold numbers, bools, chars, enums and structs of those.
     readonly Dictionary<string, Layout?> _layouts = new();
+
+    // Keep metadata queries on the definition, but layouts and receiver
+    // types on the instantiation. Only field reads and construction use
+    // owner type arguments. Generic methods still use their own arguments.
+    bool ClosedRecord(string type)
+    {
+        if (!type.EndsWith('>') || type.Contains('!')) return false;
+        string open = OpenName(type);
+        return open != type && ReferenceRecord(open) && IsSealed(open) && InvariantOf(open) == null;
+    }
+
     Layout LayoutOf(string type)
     {
         if (FrameworkTime(type)) throw new Unsupported("physical layout of " + type);
@@ -10160,23 +10175,25 @@ sealed partial class Proof
             return _layouts[type] = NullableLayout(type);
         if (StructTuple(type))
             return _layouts[type] = TupleLayout(type);
-        if (!world.Types.TryGetValue(type, out var def))
+        string definition = ClosedRecord(type) ? OpenName(type) : type;
+        if (!world.Types.TryGetValue(definition, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
             throw new Unsupported("type " + type + ", which two assemblies define");
         var td = m.R.GetTypeDefinition(h);
-        if (td.GetGenericParameters().Count > 0)
+        string[]? arguments = definition == type ? null : FunctionalTypes(type);
+        if (td.GetGenericParameters().Count != (arguments?.Length ?? 0))
             throw new Unsupported("generic type " + type);
         if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
             throw new Unsupported("explicit layout of " + type);
         string? baseType = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
         bool isValue = baseType == "System.ValueType" && type != "System.Enum";
         _layouts[type] = null;
-        try { return _layouts[type] = Lay(m, td, type, baseType, isValue); }
+        try { return _layouts[type] = Lay(m, td, type, baseType, isValue, arguments); }
         catch (Unsupported) { _layouts.Remove(type); throw; }
     }
 
-    Layout Lay(Module m, TypeDefinition td, string type, string? baseType, bool isValue)
+    Layout Lay(Module m, TypeDefinition td, string type, string? baseType, bool isValue, string[]? arguments = null)
     {
         var fields = new List<(string, int, Slot)>();
         int size = 0;
@@ -10195,7 +10212,7 @@ sealed partial class Proof
             var fd = m.R.GetFieldDefinition(fh);
             if ((fd.Attributes & FieldAttributes.Static) != 0)
                 continue;
-            string ft = fd.DecodeSignature(new TypeText(m), null);
+            string ft = fd.DecodeSignature(new TypeText(m), arguments);
             Slot slot;
             try
             {
@@ -10225,10 +10242,10 @@ sealed partial class Proof
                 // with a null payload, so a result stays out of structs.
                 if (slot.Kind is 'p' or 'V' && (!isValue || FunctionalTypes(ft).Length == 1))
                     slot = CaseField(slot, m, i => m.FieldNullness(fh, i));
-                else if (!isValue && slot.Kind == 'D' && RecordState(type) && OpenName(ft) == MapType)
+                else if (!isValue && slot.Kind == 'D' && RecordState(OpenName(type)) && OpenName(ft) == MapType)
                 {
-                    CheckTableTypes(FunctionalTypes(ft));
-                    slot = slot with { Bits = 32, Nullness = m.FieldNullness(fh) };
+                    CheckTableTypes(FunctionalTypes(ft), immutableMap: true);
+                    slot = slot with { Bits = 32, Nullness = m.FieldNullness(fh), NonNullElements = m.IsFSharp && m.FieldNullness(fh, 2) != 2 };
                 }
                 else if (!isValue && slot.Kind == 'l' && RecordState(type) &&
                     (ImmutableGraph(ft) || ReferenceListElement(FunctionalTypes(ft)[0])))
@@ -10240,7 +10257,7 @@ sealed partial class Proof
             {
                 slot = opaque;
             }
-            catch (Unsupported e) when (RecordState(type))
+            catch (Unsupported e) when (RecordState(OpenName(type)))
             {
                 string path = TypeShort(type) + "." + FieldShown(m.R.GetString(fd.Name));
                 throw new Unsupported($"{path}: {e.Message}. Try a pure projection onto supported fields and check it against the original operation.");
@@ -10375,6 +10392,15 @@ sealed partial class Proof
     // other type implements or could (a type not read: yes).
     bool Related(string type, string of)
     {
+        // A sealed F# record cannot share an instance with a different
+        // concrete class, including another instantiation of the record.
+        if (type != of && (ClosedRecord(type) || ClosedRecord(of)))
+        {
+            string other = ClosedRecord(type) ? of : type;
+            if (ClosedRecord(other)) return false;
+            if (other is not ("Object" or "System.Object") && world.Types.GetValueOrDefault(other) is { } def &&
+                (def.M.R.GetTypeDefinition(def.H).Attributes & TypeAttributes.Interface) == 0) return false;
+        }
         // Closed List<T> types with different element types are distinct.
         // Subclasses and interfaces can still match a list input.
         if (ListElem(type) is not null || ListElem(of) is not null)
@@ -10503,15 +10529,25 @@ sealed partial class Proof
     // class) unless it is marked [<AllowNullLiteral>]; arrays and types from
     // C# it can.
     bool NeverNullInFSharp(Module m, string type)
-        => m.IsFSharp && world.Types.TryGetValue(type, out var def) && def is var (dm, dh) && dm.IsFSharp
+        => m.IsFSharp && world.Types.TryGetValue(ClosedRecord(type) ? OpenName(type) : type, out var def) && def is var (dm, dh) && dm.IsFSharp
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "AllowNullLiteralAttribute")
            // A union with UseNullAsTrueValue (Option-like) is null for a case.
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "CompilationRepresentationAttribute");
 
     // The field a ldfld, stfld or ldflda names: its layout and place.
-    (Layout Of, int Offset, Slot Slot) Field(Module m, int token)
+    (Layout Of, int Offset, Slot Slot) Field(Module m, int token, Frame? frame = null)
     {
         string full = FieldName(m, token);
+        if (frame is { TypeArgs.Length: > 0 } && full.Contains('!') &&
+            MetadataTokens.EntityHandle(token) is { Kind: HandleKind.MemberReference } handle)
+        {
+            var mr = m.R.GetMemberReference((MemberReferenceHandle)handle);
+            if (mr.Parent.Kind == HandleKind.TypeSpecification && RecordState(OpenName(FieldOwner(full))))
+            {
+                var owner = m.R.GetTypeSpecification((TypeSpecificationHandle)mr.Parent);
+                full = Subst(owner.DecodeSignature(new TypeText(m), frame.TypeArgs), frame.TypeArgs) + "::" + m.R.GetString(mr.Name);
+            }
+        }
         int at = full.LastIndexOf("::", StringComparison.Ordinal);
         Layout l = LayoutOf(full[..at]);
         string name = full[(at + 2)..];
@@ -12348,11 +12384,19 @@ sealed partial class Proof
                     Push(tuple);
                     Next(); return;
                 }
-                if (callee.Def is null || callee.TypeArgs.Length > 0)
+                if (callee.Def is null)
                     throw new Unsupported("new " + Short(key));
                 // A new object (or struct) in memory of its own, zero, made
                 // by running its constructor on it.
                 string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
+                var recordArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (recordArgs.Length > 0)
+                {
+                    type += "<" + string.Join(",", recordArgs) + ">";
+                    if (!ClosedRecord(type)) throw new Unsupported("new " + Short(key));
+                    var ctor = callee.Def;
+                    callee = callee with { Sig = ctor.M.R.GetMethodDefinition(ctor.H).DecodeSignature(new TypeText(ctor.M), recordArgs) };
+                }
                 if (_mapping > 0 && MappedCase(callee, type, () => Pop(), out var mappedCase))
                 {
                     Push(mappedCase);
@@ -12370,7 +12414,7 @@ sealed partial class Proof
                 int region = _regions.Count - 1;
                 st.Mem = st.Mem.SetItem(region, ZeroMem());
                 cargs[0] = new("object", 0, null, Ref: new(region, Smt.Const(0, 64)));
-                if (!Invoke(callee, cargs, [], out _))
+                if (!Invoke(callee, cargs, recordArgs, out _))
                     return;
                 if (!l.IsValueType && NewObjectNeedsCheck(callee.Def, out var newInvariant))
                     st.Path = RunInvariant(newInvariant, cargs[0], st.Path, st.Mem,
@@ -12590,7 +12634,11 @@ sealed partial class Proof
                 if (callee.Def is null)
                     throw new Unsupported("a call to " + key + ", not in the assemblies given");
                 if (typeArgs.Length > 0)
-                    throw new Unsupported("a member of a generic type: " + Short(key));
+                {
+                    if (!FieldGetter(callee) || !ClosedRecord(DeclaringType(callee.Def) + "<" + string.Join(",", typeArgs) + ">"))
+                        throw new Unsupported("a member of a generic type: " + Short(key));
+                    methodArgs = typeArgs;
+                }
                 // Some JIT intrinsics have a throwing stub in place of a body.
                 var def = callee.Def;
                 if (world.Types.GetValueOrDefault("System.Object")?.M == def.M && !UsesZeroCore() &&
@@ -12922,7 +12970,7 @@ sealed partial class Proof
                     Push(member);
                     Next(); return;
                 }
-                var (l, offset, slot) = Field(m, fieldToken);
+                var (l, offset, slot) = Field(m, fieldToken, f);
                 Val? v = code == ILOpCode.Stfld ? StoreTo(Pop(), slot) : null;
                 Val o = Pop();
                 if ((o.IsNullLiteral || o.Ref is not null || o.Row != null) && !NotNull(o, "uses a field"))
@@ -14536,6 +14584,7 @@ sealed partial class Proof
         // even when the abstract exit satisfies the spec. Try a concrete
         // false return before solving the window induction obligations.
         if (_windowWitnesses.Count != 0) SearchShortInputs();
+        ConstrainMapExtrema();
         ConstrainTableCounts();
         ConstrainSplitLiterals();
         if (_machine == null) return CheckObligations(options);

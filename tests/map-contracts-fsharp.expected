@@ -1,3 +1,49 @@
+ok   recordValue (nint 32): proved
+ok   recordValue (nint 64): proved
+ok   unionKey (nint 32): proved
+ok   unionKey (nint 64): proved
+ok   genericRecord (nint 32): proved
+ok   genericRecord (nint 64): proved
+ok   lowestKey (nint 32): proved
+ok   lowestKey (nint 64): proved
+ok   lowestContract (nint 32): proved (the contract is possible, QueueRules::lowest(Microsoft.FSharp.Collections.FSharpMap`2<Int64,String>)Int64 is not checked)
+ok   lowestContract (nint 64): proved (the contract is possible, QueueRules::lowest(Microsoft.FSharp.Collections.FSharpMap`2<Int64,String>)Int64 is not checked)
+ok   highestKey (nint 32): proved
+ok   highestKey (nint 64): proved
+ok   literal (nint 32): proved
+ok   literal (nint 64): proved
+ok   wrappedSame (nint 32): proved
+ok   wrappedSame (nint 64): proved
+ok   replace (nint 32): proved
+ok   replace (nint 64): proved
+ok   copied (nint 32): proved
+ok   copied (nint 64): proved
+ok   changed (nint 32): fails, as it must: returns false at QueueRules::changed when p = { Note = 0, Last = None }
+ok   changed (nint 64): fails, as it must: returns false at QueueRules::changed when p = { Note = 0, Last = None }
+ok   combined (nint 32): proved
+ok   combined (nint 64): proved
+ok   trustedCaller (nint 32): proved (conditional on the trusted contract QueueRules::lowestContract for QueueRules::lowest(Microsoft.FSharp.Collections.FSharpMap`2<Int64,String>)Int64)
+ok   trustedCaller (nint 64): proved (conditional on the trusted contract QueueRules::lowestContract for QueueRules::lowest(Microsoft.FSharp.Collections.FSharpMap`2<Int64,String>)Int64)
+ok   updated (nint 32): proved
+ok   updated (nint 64): proved
+ok   empty (nint 32): fails, as it must: reads an extremum of an empty map at QueueRules::empty IL_0005
+ok   empty (nint 64): fails, as it must: reads an extremum of an empty map at QueueRules::empty IL_0005
+ok   wrongBound (nint 32): fails, as it must: returns false at QueueRules::wrongBound
+ok   wrongBound (nint 64): fails, as it must: returns false at QueueRules::wrongBound
+ok   wrongValue (nint 32): fails, as it must: returns false at QueueRules::wrongValue
+ok   wrongValue (nint 64): fails, as it must: returns false at QueueRules::wrongValue
+ok   distinctKeys (nint 32): fails, as it must: returns false at QueueRules::distinctKeys
+ok   distinctKeys (nint 64): fails, as it must: returns false at QueueRules::distinctKeys
+ok   mutableValue (nint 32): skipped, as it must: collection value of type QueueRules/Editable
+ok   mutableValue (nint 64): skipped, as it must: collection value of type QueueRules/Editable
+ok   customKey (nint 32): skipped, as it must: collection key of type QueueRules/ByMagnitude
+ok   customKey (nint 64): skipped, as it must: collection key of type QueueRules/ByMagnitude
+ok   updateQueue (nint 32): proved
+ok   updateQueue (nint 64): proved
+ok   sameMinimum (nint 32): proved
+ok   sameMinimum (nint 64): proved
+ok   twoTypes (nint 32): proved
+ok   twoTypes (nint 64): proved
 ok   add (nint 32): proved
 ok   add (nint 64): proved
 ok   recordUnchanged (nint 32): proved (with the contracts of Rules::add)

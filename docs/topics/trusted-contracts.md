@@ -296,7 +296,10 @@ fully qualified contract and fails its precondition at `n = 0`.
   generic method, name the type arguments as in `Client::Echo<Int32>`. The
   compiled call must be present. Ambiguous matches are skipped.
 - **Types.** In addition to strings, Booleans, characters, integers and enums,
-  use supported records, unions, options and F# results. See the
+  use supported records, unions, options and F# results. A contract can
+  also take a supported [F# map](../reference/collections.md#f-map-and-set)
+  as a parameter. Its body must still satisfy the postcondition for every
+  allowed map. See the
   [F# examples](../../tests/trusted-contracts-fsharp/Specs.fs). Keep
   `OpaqueDeterministic` contracts on scalar inputs and outputs.
 - **Tasks.** State the contract on the result of a directly awaited `Task<T>`

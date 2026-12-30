@@ -648,6 +648,12 @@ with string or integer entries, use equality against `Map.add k v before`
 in a helper called from `Ensures` to guarantee all other keys survive. Use a read-only `Map.forall` predicate
 for individual bindings. A predicate that allows just one key implies
 `Count <= 1` because every entry needs a distinct key.
+For point lookups and updates, keep single-case reference union IDs
+over strings or integers with generated comparison. Values can be those IDs
+or immutable F# reference records with scalar or string fields. Check fields
+after matching `Map.tryFind`. Use a concrete type such as `Queue<int>` for
+record copies. Guard `Map.minKeyValue` and `Map.maxKeyValue` with a nonempty
+check on integer-keyed maps. Use the returned pair for the next lookup.
 Map equality can allocate. The prover skips equality for floating-point
 values, even when comparing a map to itself. Guard indexer reads. Map
 witnesses show observed input entries and can omit other keys. Use partial active patterns directly,

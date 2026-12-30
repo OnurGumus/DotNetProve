@@ -188,7 +188,8 @@ sealed partial class Proof
         bool Supported(string type) => OpaqueValue(type) || !OpaqueHelper(self) && !type.EndsWith('&') &&
             TrySlotOf(type) is { Kind: 'p' or 'V' } or { Kind: 'r', Type: not null and not "array" }
                 or { Kind: 's', Number: NumberKind.Bits, Type: not null };
-        if (callee.Sig.GenericParameterCount != 0 || !Supported(callee.Sig.ReturnType) || !callee.Sig.ParameterTypes.All(Supported))
+        bool Parameter(string type) => Supported(type) || !OpaqueHelper(self) && OpenName(type) == MapType;
+        if (callee.Sig.GenericParameterCount != 0 || !Supported(callee.Sig.ReturnType) || !callee.Sig.ParameterTypes.All(Parameter))
             throw new Unsupported("[AssumeContract] cannot model " + target);
         // A throw would meet any Ensures, even an impossible one.
         foreach (string marker in new[] { "Throws", "MustThrow" })

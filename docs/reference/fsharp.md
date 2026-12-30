@@ -657,6 +657,13 @@ let sorted (a: int64) (b: int64) =
 - A tuple holding a string, record, option or other reference is skipped. The report
   says `a struct tuple holding` and names the type.
 
+For an F# reference record such as
+`type Playlist<'note> = { Note: 'note; Last: int64 option }`, use a
+concrete type in a spec. Field reads and record updates use the layout of
+that instantiation. For example, with `p: Playlist<int>`, you can check
+`{ p with Last = Some 1L }.Note = p.Note`. This support covers the record
+constructor and field getters. Other generic members can still be skipped.
+
 You can also compare two records with `=` or `<>`. The prover runs the equality code
 that the F# compiler generated, including for records inside records. For custom
 equality, compare the fields that matter in the spec.

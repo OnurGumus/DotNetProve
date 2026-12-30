@@ -29,8 +29,8 @@ sealed partial class Proof
         if (!_initialMaps.TryGetValue(key, out string? version))
         {
             var count = _s.Name($"((_ zero_extend 1) (mapSize {id.Smt}))", 32);
-            version = TableVersion(count,
-                $"(ite (= {count.Smt} (_ bv0 32)) {Absent} (mapEntry {id.Smt} k))");
+            string entry = InitialMapEntry($"(mapEntry {id.Smt} k)", FunctionalTypes(slot.RequireType()), slot.NonNullElements);
+            version = TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} {entry})");
             _initialMaps.Add(key, version);
         }
         var input = new MapSource(version, slot.RequireType(), id.Smt);
