@@ -93,7 +93,10 @@ input even though its selected Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
 For record copies, check which input supplies each output. Inspect field
 and argument swaps, null or None substitutions, lambda edits and changes
-between Seq.forall and Seq.exists. Rebuild and rerun both commands. A killed change has a failing spec. An
+between Seq.forall and Seq.exists. In F# interpolation, check which captured
+arguments were swapped. A null edit can differ by throwing on an input where
+the original returns normally. Inspect the reported access and detector.
+Rebuild and rerun both commands. A killed change has a failing spec. An
 equivalent change needs no distinguishing test. Report uncovered and
 inconclusive results separately. Check that the compiled assembly contains a
 call path from a `[Prove]` spec, especially with F# inlining. Body mutation

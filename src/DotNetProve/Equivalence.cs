@@ -7,7 +7,7 @@ sealed partial class Proof
 {
     MethodRef? _equivalentTo;
     Slot? _comparisonType;
-    enum Comparison { Equivalent, Deterministic, Mutation }
+    enum Comparison { Equivalent, Deterministic, Mutation, MutationThrow }
     Dictionary<int, Comparison>? _comparisons;
 
     void CheckComparisonSignature(MethodRef self, MethodSignature<string> signature, Comparison kind)
@@ -65,14 +65,17 @@ sealed partial class Proof
         CompareReturns(actual, expected, resultType, Comparison.Equivalent, DefinedExecution());
     }
 
-    Cond DefinedExecution()
+    Cond DefinedExecution(int start = 0, int? end = null)
     {
         // A failing operation has its own obligation. Never present the
         // solver's value for a division by zero as a .NET return value.
         Cond defined = Cond.True;
-        foreach (var check in _obligations)
+        for (int i = start; i < (end ?? _obligations.Count); i++)
+        {
+            var check = _obligations[i];
             if (check.BlocksComparison)
                 defined = _s.And(defined, _s.Or(_s.Not(check.Path), check.Prop));
+        }
         return defined;
     }
 
@@ -116,9 +119,12 @@ sealed partial class Proof
 
     bool IsComparison(int index) => _comparisons?.ContainsKey(index) == true;
 
+    bool HasComparedValues(int index) => _comparisonType != null && IsComparison(index) &&
+        _comparisons![index] != Comparison.MutationThrow;
+
     string ComparedValues(int index, string model)
     {
-        if (!IsComparison(index) || _comparisonType == null) return "";
+        if (!HasComparedValues(index)) return "";
         string? Value(string label)
         {
             var m = Regex.Match(model, $@"\({label}{index}\s+(#x[0-9a-f]+|#b[01]+|\(_ bv\d+ \d+\))\)");

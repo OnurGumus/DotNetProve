@@ -55,6 +55,9 @@ sealed partial class Proof
 
     IEnumerable<Mutation> Edits(MethodRef method, List<Instruction> body)
     {
+        List<Mutation> swaps = [];
+        var hidden = InterpolationSites(method, body, swaps);
+        foreach (var swap in swaps) yield return swap;
         for (int index = 0; index < body.Count; index++)
         {
             var ins = body[index];
@@ -80,7 +83,7 @@ sealed partial class Proof
                 var replacement = code == Add ? Sub : Add;
                 yield return new(method, pc, $"{code} -> {replacement}", Opcode: replacement);
             }
-            if (IntLiteral(ins) is int n)
+            if (IntLiteral(ins) is int n && !hidden.Contains(pc))
             {
                 // Avoid Boolean encodings and the zero operands of decimal
                 // constructors. A subtracted switch base is a numeric offset.
@@ -400,7 +403,26 @@ sealed partial class Proof
         }
     }
 
-    readonly List<(int Start, string Assertion)> _scanConditions = [];
+    // A thrown null dereference distinguishes the bodies only if the same
+    // input reaches it safely and the original completes normally. Keep the
+    // separate safety checks, including those shared by both executions.
+    void CompareNullThrows(int mutantChecks, List<Return> original)
+    {
+        if (!_obligations.Any(o => o.NullThrow)) return;
+        Cond returns = original.Aggregate(Cond.False, (path, ret) => _s.Or(path, ret.Path));
+        Cond safe = _s.And(returns, DefinedExecution(mutantChecks));
+        for (int index = 0; index < mutantChecks; index++)
+        {
+            var check = _obligations[index];
+            if (!check.NullThrow) continue;
+            Cond path = _s.And(safe, _s.And(DefinedExecution(0, index), check.Path));
+            if (path.K == false) continue;
+            (_comparisons ??= new()).Add(_obligations.Count, Comparison.MutationThrow);
+            _obligations.Add(check with { Path = path, What = "differs from original: " + check.What });
+        }
+    }
+
+    readonly List<(int Start, string Assertion, string Replacement)> _scanConditions = [];
     readonly Dictionary<string, bool> _shortScans = [];
 
     // For an inclusive range starting at zero, unsigned (last + 1) <= 2
@@ -437,11 +459,11 @@ sealed partial class Proof
         // Copy once, even when the two bodies contain dozens of scans.
         var relaxed = new System.Text.StringBuilder(defs.Length);
         int cursor = 0;
-        foreach (var (start, assertion) in _scanConditions)
+        foreach (var (start, assertion, replacement) in _scanConditions)
         {
             if (start < cursor || start > defs.Length || !defs.AsSpan(start).StartsWith(assertion, StringComparison.Ordinal))
                 continue;
-            relaxed.Append(defs, cursor, start - cursor);
+            relaxed.Append(defs, cursor, start - cursor).Append(replacement);
             cursor = start + assertion.Length;
         }
         return relaxed.Append(defs, cursor, defs.Length - cursor).ToString();
@@ -449,7 +471,7 @@ sealed partial class Proof
 
     // One concrete failure settles a body-edit trial. Never transfer an
     // unsat answer from a restricted domain to a proof or equivalence check.
-    Dictionary<int, (string Answer, string Model)>? MutationWitness(string defs, string inputs, IEnumerable<int> all)
+    Dictionary<int, (string Answer, string Model)>? MutationWitness(string defs, string inputs, IEnumerable<int> all, int seconds)
     {
         if (_scanConditions.Count > 0)
         {
@@ -457,24 +479,46 @@ sealed partial class Proof
             // Try result differences before the many safety obligations
             // from both copies of a validator. Only a witness transfers.
             string shortQuery = relaxed + ShortScanSample();
-            var sample = Ask(shortQuery, all.Where(IsComparison), "(check-sat)", 1, inputs, out var error);
+            var sample = Ask(shortQuery, _compareMutation ? all.Where(IsComparison) : all, "(check-sat)", 1, inputs, out var error);
             if (error != null) throw new Unsupported(error);
             var failures = sample.Where(p => p.Value.Answer == "sat").ToDictionary();
             if (failures.Count != 0) return failures;
+            if (!_compareMutation) return null;
 
             var weak = Ask(relaxed, all, "(check-sat)", 1, "", out error);
             if (error != null) throw new Unsupported(error);
             var open = weak.Where(p => p.Value.Answer != "unsat").Select(p => p.Key).ToList();
             if (open.Count == 0) return weak;
-            // Only comparison trials name scan conditions. They need all
-            // safety checks for equivalence, but a safety failure alone
-            // cannot witness a difference. Leave it to the full search.
+            // In a comparison, a safety failure alone cannot witness a
+            // difference. Leave it to the full search.
             var exact = Ask(QuantifiedDefinitions(defs), open, "(check-sat)", 1, inputs, out error);
             if (error != null) throw new Unsupported(error);
             foreach (var pair in exact) weak[pair.Key] = pair.Value;
             if (weak.All(p => p.Value.Answer == "unsat")) return weak;
             failures = exact.Where(p => IsComparison(p.Key) && p.Value.Answer == "sat").ToDictionary();
             if (failures.Count != 0) return failures;
+        }
+        else if (_stringInputs.Count > 1 && _s.Quantifiers.Count > 0 && (_parses.Count > 0 || _quantifiedStringStore))
+        {
+            if (_compareMutation && _quantifiedStringStore && _textDiffs > 0)
+            {
+                // A different message must differ in length or at its
+                // text_diff position. Instantiate the character stores
+                // there, keeping the other predicates' own witnesses.
+                // Only unsat transfers from these partial instances.
+                var positions = Enumerable.Range(0, _textDiffs).Select(i => $"text_diff{i}");
+                var tests = _s.Quantifiers.Select(x => x.Name).Except(_storedTextPredicates).ToHashSet();
+                var instances = _s.QuantifierHints(path: tests, goals: tests, accesses: [])
+                    + _s.QuantifierHints(path: _storedTextPredicates, goals: [], accesses: positions);
+                var weak = Ask(defs + instances, all, "(check-sat)", QueryPlan.LocalSeconds(seconds), "", out var error);
+                if (error != null) throw new Unsupported(error);
+                if (weak.All(p => p.Value.Answer == "unsat")) return weak;
+            }
+            defs = QuantifiedDefinitions(defs);
+            // Short invalid text can already expose a changed guard or
+            // error payload. A miss falls through to the unbounded proof.
+            string shortTexts = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
+            if (Try(shortTexts) is { } found) return found;
         }
         else if (_hasScalarTable && _stringInputs.Count != 0 && _s.Quantifiers.Count != 0 &&
             _s.Quantifiers.All(q => _runePredicates.Contains(q.Name)))
@@ -668,10 +712,12 @@ sealed partial class Proof
             }
             // An edit that extends a scan can fail on its first extra read.
             // A safety violation in the edited method kills it directly.
-            // For a broken postcondition, still compare the return values
-            // so the report can show how the two results differ.
+            // Compare scalar returns to show both values. For structured
+            // results the report only shows the inputs, already supplied
+            // by the failing proof. Avoid a second proof over both bodies.
             var own = inline == null ? null : Trial(MutationTrial(options, solver, method, width, edit));
-            if (own?.Failure is { } broken && broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true)
+            if (own?.Failure is { } broken && (broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true ||
+                !PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType)))
             {
                 yield return Row("killed", "fails the method's own proof", broken, method, broken.Text);
                 continue;

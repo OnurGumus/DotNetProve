@@ -78,6 +78,65 @@ sealed partial class Proof
         }
     }
 
+    // fsc lowers interpolation to a PrintfFormat capture array or a
+    // String.Concat initializer. Match the complete sequence of stores
+    // and its consumer. Constants inside each expression remain editable.
+    HashSet<int> InterpolationSites(MethodRef method, List<Instruction> body, List<Mutation> swaps)
+    {
+        var m = method.M;
+        HashSet<int> hidden = [];
+        if (!m.IsFSharp) return hidden;
+        var sig = m.R.GetMethodDefinition(method.H).DecodeSignature(new TypeText(m), null);
+        for (int i = 1; i < body.Count; i++)
+        {
+            if (body[i].Code != Newarr || IntLiteral(body[i - 1]) is not int count || count <= 0) continue;
+            var element = MetadataTokens.EntityHandle(body[i].Operand);
+            bool boxed = FrameworkType(m, element, "System.Object");
+            if (boxed ? i < 2 || body[i - 2].Code != Ldstr ||
+                !m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(body[i - 2].Operand)))
+                    .Contains("%P(", StringComparison.Ordinal) : !FrameworkType(m, element, "System.String")) continue;
+
+            List<int> constants = [body[i - 1].Pc];
+            List<(Instruction Load, int Arg)> holes = [];
+            int j = i + 1;
+            for (int k = 0; k < count && j + 2 < body.Count && body[j].Code == Dup && IntLiteral(body[j + 1]) == k; k++)
+            {
+                int start = j + 2;
+                int store = body.FindIndex(start, x => x.Code == Stelem && x.Operand == body[i].Operand);
+                if (store < 0 || boxed && body[store - 1].Code != Box) break;
+                constants.Add(body[j + 1].Pc);
+                var load = body[start];
+                int arg = IlDecoder.ArgumentLoad((int)load.Code, load.Operand);
+                if (!sig.Header.IsInstance && store == start + (boxed ? 2 : 1) &&
+                    arg >= 0 && arg < sig.ParameterTypes.Length && sig.ParameterTypes[arg] == "String")
+                    holes.Add((load, arg));
+                j = store + 1;
+            }
+            if (constants.Count - 1 != count || j >= body.Count) continue;
+            if (boxed)
+            {
+                if (body[j].Code != Ldnull || ++j >= body.Count || body[j].Code != Newobj) continue;
+                var ctor = world.Resolve(m, MetadataTokens.EntityHandle(body[j].Operand));
+                if (!FSharpMember(ctor) || ctor.Key != "Microsoft.FSharp.Core.PrintfFormat`5::.ctor(String,Object[],System.Type[])Void") continue;
+            }
+            else if (body[j].Code != Call || world.Resolve(m, MetadataTokens.EntityHandle(body[j].Operand)).Key !=
+                "System.String::Concat(String[])String") continue;
+
+            hidden.UnionWith(constants);
+            for (int k = 1; k < holes.Count; k++)
+            {
+                var (first, a) = holes[k - 1];
+                var (last, b) = holes[k];
+                bool Between(int pc) => pc > first.Pc && pc <= last.Pc;
+                if (a == b || body.Any(x => Between(x.Target) || x.SwitchTargets?.Any(Between) == true)) continue;
+                string swap = $"arg {a} <-> arg {b}";
+                swaps.Add(new(method, first.Pc, swap, Slot: new(true, b, "String"),
+                    Pair: new(method, last.Pc, swap, Slot: new(true, a, "String"))));
+            }
+        }
+        return hidden;
+    }
+
     sealed record SlotEdit(bool Argument, int Index, string Type)
     {
         public override string ToString() => (Argument ? "arg " : "local ") + Index;

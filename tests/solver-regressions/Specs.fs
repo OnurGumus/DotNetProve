@@ -198,3 +198,125 @@ module ComparisonWitness =
 
     [<Prove>]
     let repeatedIsUniform () = uniform "xxxxx"
+
+module Issue442 =
+    type Color = Red | Blue
+
+    let name color =
+        match color with
+        | Red -> "red"
+        | Blue -> "blue"
+
+    let label (color: Color) (first: string) (last: string) : string =
+        Contract.Requires(first.Length <= 100 && last.Length <= 100)
+        Contract.Ensures(Contract.Result<string>().EndsWith(last, StringComparison.Ordinal))
+        $"x/{name color}/{first}/{last}"
+
+module Issue443 =
+    open System.Xml
+
+    let keeps (text: string) (result: Result<string, string>) =
+        match result with
+        | Ok kept -> kept = text
+        | Error error -> error <> ""
+
+    let isFineAt (text: string) (index: int) =
+        let pairStartsAt first =
+            first >= 0
+            && first + 1 < text.Length
+            && XmlConvert.IsXmlSurrogatePair(text[first + 1], text[first])
+        XmlConvert.IsXmlChar(text[index]) || pairStartsAt index || pairStartsAt (index - 1)
+
+    let xmlOnly (field: string) (text: string) : Result<string, string> =
+        Contract.Requires(field.Length <= 100)
+        Contract.Ensures(keeps text (Contract.Result<Result<string, string>>()))
+        if seq { 0 .. text.Length - 1 } |> Seq.forall (isFineAt text) then Ok text
+        else Error $"{field} has a bad character"
+
+    type Problem = { Field: string; Message: string }
+
+    let keptRecord (text: string) (result: Result<string, Problem>) =
+        match result with
+        | Ok kept -> kept = text
+        | Error problem -> problem.Message <> ""
+
+    let xmlRecord (field: string) (text: string) : Result<string, Problem> =
+        Contract.Requires(field.Length <= 100)
+        Contract.Ensures(keptRecord text (Contract.Result<Result<string, Problem>>()))
+        if seq { 0 .. text.Length - 1 } |> Seq.forall (isFineAt text) then Ok text
+        else Error { Field = field; Message = $"{field} has a bad character" }
+
+module Issue444 =
+    open Issue439
+
+    let direct (a: string) (b: string) : Result<string, string list> =
+        check "a" a |> Result.bind (fun kept -> check "b" b |> Result.map (fun _ -> kept))
+
+    [<Prove>]
+    let keepsDirect (a: string) (b: string) =
+        match direct a b with
+        | Ok kept -> kept = a
+        | Error _ -> true
+
+    let one (a: string) (b: string) : Result<string, string list> = check "a" a
+
+    // The original has already failed on the only branch with a null edit.
+    [<NoCompilerInlining>]
+    let size (s: string) = s.Length
+
+    let sharedFailure (s: string) =
+        if s.Length = 0 then int s[0] + size s else 0
+
+    [<Prove>]
+    let nonemptySafe () = sharedFailure "x" = 0
+
+module Issue445 =
+    open System.Globalization
+
+    type Problem = { Field: string; Message: string }
+
+    let tryRead (text: string) : DateTimeOffset option =
+        let formats = [| "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"; "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'" |]
+        match DateTimeOffset.TryParseExact(text, formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal) with
+        | true, time -> Some time
+        | _ -> None
+
+    let isFrom (text: string | null) (time: DateTimeOffset) =
+        match text with
+        | null -> false
+        | text ->
+            match tryRead text with
+            | Some read -> read.UtcTicks = time.UtcTicks
+            | None -> false
+
+    let isRead (text: string | null) (result: Result<DateTimeOffset, Problem list>) =
+        match result with
+        | Ok time -> isFrom text time
+        | Error problems -> List.length problems = 1
+
+    let isReadOrBlank (limit: DateTimeOffset) (text: string | null) (result: Result<DateTimeOffset option, Problem list>) =
+        match result with
+        | Ok None -> String.IsNullOrWhiteSpace text
+        | Ok(Some time) -> not (String.IsNullOrWhiteSpace text) && time.UtcTicks <= limit.UtcTicks + 5L * TimeSpan.TicksPerMinute && isFrom text time
+        | Error problems -> not (String.IsNullOrWhiteSpace text) && List.length problems = 1
+
+    let read (field: string) (text: string) : Result<DateTimeOffset, Problem list> =
+        Contract.Requires(field.Length <= 100)
+        Contract.Ensures(isRead text (Contract.Result<Result<DateTimeOffset, Problem list>>()))
+        match tryRead text with
+        | Some time ->
+            if time >= DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)
+            then Ok time
+            else Error [ { Field = field; Message = $"{field} is too early." } ]
+        | None -> Error [ { Field = field; Message = $"{field} is not a time." } ]
+
+    let notAfter (limit: DateTimeOffset) (field: string) (time: DateTimeOffset) : Result<DateTimeOffset, Problem list> =
+        if not (time - limit > TimeSpan(0, 5, 0)) then Ok time else Error [ { Field = field; Message = $"{field} is too late." } ]
+
+    let blankAndLimit (limit: DateTimeOffset) (field: string) (text: string | null) : Result<DateTimeOffset option, Problem list> =
+        Contract.Requires(field.Length <= 100)
+        Contract.Ensures(isReadOrBlank limit text (Contract.Result<Result<DateTimeOffset option, Problem list>>()))
+        match text with
+        | NonNull text when not (String.IsNullOrWhiteSpace text) ->
+            read field text |> Result.bind (notAfter limit field) |> Result.map Some
+        | _ -> Ok None
