@@ -1242,6 +1242,7 @@ ok   DecimalBoundary (nint 64): proved
 ok   SaturatingCast (nint 64): proved
 ok   ReplaceZero (nint 64): proved
 ok   StaticLimits (nint 64): proved
+ok   SignBits (nint 64): proved
 ok   AddZero (nint 64): proved
 ok   ReplaceBoth (nint 64): proved
 ok   IndependentNaNs (nint 64): fails, as it must: breaks its Ensures (IL_0047) at Numbers::IndependentNaNs when x = 0

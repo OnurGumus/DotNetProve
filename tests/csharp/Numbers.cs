@@ -222,6 +222,13 @@ public static class Numbers
     [Prove]
     static bool StaticLimits() => Limits.Min == -1.5f && Limits.Max == 1.5;
 
+    public static void SignBits(float[] xs)
+    {
+        Contract.Requires(xs != null);
+        Contract.Ensures(Contract.ForAll(0, xs.Length, i =>
+            (BitConverter.SingleToInt32Bits(xs[i]) < 0) == float.IsNegative(xs[i])));
+    }
+
     public static void AddZero(double[] xs)
     {
         Contract.Requires(xs != null);

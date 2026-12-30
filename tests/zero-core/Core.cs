@@ -7,6 +7,9 @@ namespace System
     public struct Boolean { }
     public struct Byte { }
     public struct Int32 { }
+    public struct UInt32 { }
+    public struct Single { }
+    public struct Double { }
     public abstract class Array { public int Length { get; } }
     public sealed class String { }
     public abstract class Attribute { }
@@ -29,12 +32,14 @@ namespace System
 {
     public abstract class Type { }
     public struct IntPtr { }
+    public struct UIntPtr { }
     public abstract class Delegate { }
     public abstract class MulticastDelegate : Delegate { }
     public interface IAsyncResult { }
     public delegate void AsyncCallback(IAsyncResult result);
     public delegate void Action();
     public delegate T Func<T>();
+    public delegate bool Predicate<T>(T value);
     public class Exception { }
     public class ArgumentException : Exception { }
     public class ArgumentNullException : ArgumentException { }

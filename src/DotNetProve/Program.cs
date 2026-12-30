@@ -1679,7 +1679,7 @@ sealed partial class World
     // Keys more than one assembly defines: a reference to one can't be told
     // apart by name, so it isn't followed.
     readonly Dictionary<string, HashSet<string>> _ambiguous = new();
-    readonly Dictionary<(Module, string), MethodRef?> _taskDefinitions = new();
+    readonly Dictionary<(Module, string), MethodRef?> _scopedDefinitions = new();
     public readonly List<Module> Modules;
     // Cli appends the specs after all references. The --raw form also
     // takes the specs last, even when the specs are CoreLib itself.
@@ -1750,6 +1750,10 @@ sealed partial class World
         loaded.Name == reference.Name && loaded.CultureName == reference.CultureName &&
         loaded.Version >= reference.Version &&
         loaded.GetPublicKeyToken().AsSpan().SequenceEqual(reference.GetPublicKeyToken());
+
+    // Custom runtimes can also ship System.Private.CoreLib.dll with
+    // an arbitrary version. Only the framework's version selects .NET rules.
+    public readonly Version? FrameworkCoreVersion;
 
     public World(List<Module> modules)
     {
@@ -1912,6 +1916,10 @@ sealed partial class World
                     }
             }
         var core = Types.GetValueOrDefault("System.Object")?.M;
+        if (core != null && identities.TryGetValue(core, out var identity) &&
+            identity.Name == "System.Private.CoreLib" && string.IsNullOrEmpty(identity.CultureName) &&
+            FrameworkReference(identity.Name, Convert.ToHexString(identity.GetPublicKeyToken() ?? [])))
+            FrameworkCoreVersion = identity.Version;
         foreach (Module m in modules)
         {
             var pointers = new HashSet<string>();
@@ -1955,12 +1963,12 @@ sealed partial class World
                         "Microsoft.FSharp.NativeInterop.NativePtrModule::ToILSigPtrInlined(IntPtr)!!0*`1";
                 var sig = md.DecodeSignature(intrinsic ? new TypeText(m) : types, null);
                 string key = Key(owner, name, sig);
-                if (owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
+                if (key == SingleBitsKey || owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
                     || owner.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.AsyncTask", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.TaskAwaiter", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.YieldAwaitable", StringComparison.Ordinal))
-                    if (!_taskDefinitions.TryAdd((m, key), new(m, h, key))) _taskDefinitions[(m, key)] = null;
+                    if (!_scopedDefinitions.TryAdd((m, key), new(m, h, key))) _scopedDefinitions[(m, key)] = null;
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
                 {
                     if (!_ambiguous.TryGetValue(key, out var owners))
@@ -1984,7 +1992,7 @@ sealed partial class World
         ReadTrustedContracts();
     }
 
-    public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
+    public MethodRef? TaskDefinition(Module owner, string key) => _scopedDefinitions.GetValueOrDefault((owner, key));
 
     public List<MethodRef> Overloads(string name) => _byKey
         .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.ContainsKey(k.Key)).Select(k => k.Value).ToList();
@@ -2012,6 +2020,7 @@ sealed partial class World
         MethodSignature<string> sig;
         MethodDefinitionHandle? local = null;
         string? referencedAssembly = null;
+        AssemblyReferenceHandle reference = default;
         Module? localOwner = null;
         if (token.Kind == HandleKind.MethodDefinition)
         {
@@ -2043,7 +2052,10 @@ sealed partial class World
             while (owner.Kind == HandleKind.TypeReference)
                 owner = m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
             if (owner is { Kind: HandleKind.AssemblyReference } scope)
-                referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+            {
+                reference = (AssemblyReferenceHandle)scope;
+                referencedAssembly = m.R.GetString(m.R.GetAssemblyReference(reference).Name);
+            }
         }
         else
             throw new Unsupported("a call through " + token.Kind);
@@ -2059,7 +2071,13 @@ sealed partial class World
         string key = Key(type, name, sig);
         if (local is { } own)
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
-        if (_ambiguous.TryGetValue(key, out var owners))
+        MethodRef? definition;
+        if (key == SingleBitsKey)
+        {
+            var owner = localOwner ?? ResolveSingleBitsOwner(m, reference);
+            definition = owner == null ? null : _scopedDefinitions.GetValueOrDefault((owner, key));
+        }
+        else if (_ambiguous.TryGetValue(key, out var owners))
         {
             // The Zero SDK ships its own task implementation alongside CoreLib.
             // Only resolve duplicates with an explicit, unique SDK owner.
@@ -2077,7 +2095,7 @@ sealed partial class World
             }
             throw new Unsupported($"a call to {key}, which more than one assembly defines ({string.Join(", ", owners.Order(StringComparer.Ordinal))})");
         }
-        var definition = _byKey.GetValueOrDefault(key);
+        else definition = _byKey.GetValueOrDefault(key);
         // A matching signature cannot grant the policy of another assembly.
         // Check before substituting a witness or dispatching an opaque call.
         if (definition is { } found && Trust.HasRule(found) && localOwner != found.M
@@ -2324,7 +2342,15 @@ sealed partial class Smt
     // instances read memory at many indices, each read one more.
     public bool MixedTheory;
     const string BitBlast = "(using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat";
-    public string CheckSat => MixedTheory ? "(check-sat)" : $"(check-sat-using (then simplify {BitBlast}))";
+    // Hoist a floating-point choice out of subsequent operations so
+    // repeated predicates share the terms already tested on each branch.
+    // Many independent choices can expand exponentially. Bound just the
+    // rewrite and fall back to the original goal if it runs out of time.
+    bool _floatChoice;
+    public string CheckSat => !MixedTheory ? $"(check-sat-using (then simplify {BitBlast}))"
+        : _floatChoice && !Nested && Quantifiers.Count == 0
+            ? "(check-sat-using (then (or-else (try-for blast-term-ite 100) skip) smt))"
+            : "(check-sat)";
     public const string CheckInstances = $"(check-sat-using (then simplify propagate-values solve-eqs {BitBlast}))";
     // A histogram slot or an Int32 endpoint occupies four bytes. Reduce
     // scaled indices to concatenations before comparing byte addresses.
@@ -2613,6 +2639,7 @@ sealed partial class Smt
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
         if (a.Number == NumberKind.Decimal) return DecimalValue(expr);
+        if (a.Number == NumberKind.Float) _floatChoice = true;
         var result = Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
         if (BoundWideProducts && a.Width == 64 && b.Width == 64)
         {
@@ -8473,9 +8500,14 @@ sealed partial class Proof
     // A field read or a call (including newobj) can run a static
     // constructor first. It has no arguments, so if it reaches only
     // its own statics and fresh objects it can't change caller memory.
-    bool LocalInitialization(string type, int depth)
+    bool LocalInitialization(string type, int depth) =>
+        world.Types.GetValueOrDefault(OpenName(type)) is { } owner && LocalInitialization(owner.M, owner.H, depth);
+
+    // A resolved method already identifies its declaring type, even when
+    // another assembly defines a type with the same name.
+    bool LocalInitialization(Module m, TypeDefinitionHandle owner, int depth)
     {
-        try { return CctorOf(OpenName(type)) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+        try { return CctorOf(m, owner) is not { } c || ReachesOnlyArguments(c, depth + 1); }
         catch (Unsupported) { return false; }
     }
 
@@ -8514,7 +8546,7 @@ sealed partial class Proof
         // instance method can trigger type initialization on entry.
         bool initializes = (md.Attributes & MethodAttributes.Static) != 0 || IsCtor(method)
             || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()));
-        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(DeclaringType(method), depth);
+        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(m, md.GetDeclaringType(), depth);
         if (writes && md.RelativeVirtualAddress != 0 && m.IsFSharp)
             _predicateWriteReasons[method] = "cannot rule out writes in the static constructor of " + DeclaringType(method);
         if (!writes)
@@ -8613,7 +8645,8 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || TimeExpression(callee, code) || ConcreteListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ModelledStringMember(callee) || TimeExpression(callee, code) || ConcreteListRead(callee) || FloatPredicate(callee)
+                            || SingleToInt32Bits(callee) || DecimalComparison(callee)
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
@@ -8972,6 +9005,11 @@ sealed partial class Proof
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             throw new Unsupported("the static constructor of a type not read: " + type);
+        return CctorOf(m, h);
+    }
+
+    MethodRef? CctorOf(Module m, TypeDefinitionHandle h)
+    {
         foreach (var mh in m.R.GetTypeDefinition(h).GetMethods())
             if (m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor")
                 return world.Resolve(m, mh).Def;
@@ -9256,13 +9294,22 @@ sealed partial class Proof
             _forAllNames.Add(q);
         }
         _indices.Push(q);
+        var enclosingCasts = _predicateCasts;
+        List<Cond> casts = _predicateCasts = [];
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
         bool relates = _s.StateDivisionFacts;
         _s.StateDivisionFacts = false;
         Cond body;
         try { body = predicate(qv, range); }
-        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; _s.StateDivisionFacts = relates; }
+        finally
+        {
+            _predicateCasts = enclosingCasts;
+            _lambdaResult.Pop();
+            _indices.Pop();
+            _s.JoinStrings = joins;
+            _s.StateDivisionFacts = relates;
+        }
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         // A numeric guard cuts the throwing path out of the predicate's
@@ -9281,20 +9328,20 @@ sealed partial class Proof
         // time out. Expand only a complete, statically known range. Keep
         // nested quantifiers and loop storage tracking on the general path.
         bool canThrow = completion.K != true;
-        bool expand = shortCircuit && !inclusive && !firstMatch && canThrow && lo.K == 0 && hi.K is <= ExactItems
+        bool expand = shortCircuit && !inclusive && !firstMatch && (canThrow || casts.Count > 0) && lo.K == 0 && hi.K is <= ExactItems
             && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
         lift?.Invoke(q, atIndex);
         if (expand)
-            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore);
+            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore, casts);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
+        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0 || casts.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
             if (exists) earlier = $"(not {earlier})";
@@ -9305,6 +9352,8 @@ sealed partial class Proof
                 earlier = filter ? $"(done_{q} p_{q})" : $"(and (done_{q} p_{q}) {earlier})";
             }
             string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
+            if (casts.Count > 0)
+                CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
             reached = _s.And(reached, _s.Name(prior));
             // Each read may be reached at a different index. Its path
             // already includes the range and branches inside the predicate.
@@ -9318,6 +9367,11 @@ sealed partial class Proof
             // the caller needs every reached callback to have completed.
             if (canThrow)
                 st.Path = _s.And(st.Path, _s.Name($"(forall (({q} (_ BitVec 32))) (=> {prior} (done_{q} {q})))"));
+        }
+        else
+        {
+            foreach (var outside in casts)
+                CheckCastRange(_s.And(reached, outside));
         }
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
@@ -9357,7 +9411,7 @@ sealed partial class Proof
     }
 
     Cond ExactScan(State st, bool exists, int length, string q, Func<string, string> atIndex,
-        Cond each, Cond completion, int checksBefore)
+        Cond each, Cond completion, int checksBefore, List<Cond> casts)
     {
         // Instantiate the same indexed body as the quantified scan, including
         // separate NaN choices and the path to each check within the callback.
@@ -9373,15 +9427,23 @@ sealed partial class Proof
             more = _s.And(more, _s.And(completed, exists ? _s.Not(match) : match));
         }
 
+        Cond SafeOnVisitedIndices(string condition)
+        {
+            string required = atIndex(condition);
+            Cond safe = Cond.True;
+            for (int i = 0; i < length; i++)
+                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            return safe;
+        }
+
+        foreach (var outside in casts)
+            CheckCastRange(_s.And(st.Path, _s.Not(SafeOnVisitedIndices($"(not {outside.Smt})"))));
         // Keep one obligation per source check. A failure at any visited
         // index must still be visible on the original entry path.
         for (int k = checksBefore; k < _obligations.Count; k++)
         {
             var check = _obligations[k];
-            string required = atIndex($"(=> {check.Path.Smt} {check.Prop.Smt})");
-            Cond safe = Cond.True;
-            for (int i = 0; i < length; i++)
-                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            Cond safe = SafeOnVisitedIndices($"(=> {check.Path.Smt} {check.Prop.Smt})");
             _obligations[k] = check with { Path = st.Path, Prop = safe };
         }
         // On a normal exit, reaching the end means All held or Any missed.
@@ -13380,6 +13442,14 @@ sealed partial class Proof
         {
             RequireFrameworkMember(callee);
             st.Stack.Add(IntegerDecimal(PopNumber(st), callee.Sig.ParameterTypes[0]));
+            return true;
+        }
+        if (SingleToInt32Bits(callee))
+        {
+            // Keep the original bits, including negative zero and NaN payloads.
+            if (PopNumber(st) is not { Number: NumberKind.Float, Width: 32 } value)
+                throw new Unsupported("expected a Single at BitConverter.SingleToInt32Bits");
+            st.Stack.Add(value with { Number = NumberKind.Bits, View = IntegerView.Signed });
             return true;
         }
         if (!NumericCalls.NumericType(type))

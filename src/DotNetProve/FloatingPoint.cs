@@ -1,4 +1,31 @@
 using System.Globalization;
+using System.Reflection.Metadata;
+
+sealed partial class World
+{
+    internal const string SingleBitsKey = "System.BitConverter::SingleToInt32Bits(Single)Int32";
+
+    // A signature lookup alone can bind an unread dependency to CoreLib.
+    // Resolve the owner before either execution or predicate write analysis.
+    Module? ResolveSingleBitsOwner(Module caller, AssemblyReferenceHandle handle)
+    {
+        if (handle.IsNil) return null;
+        var reference = caller.R.GetAssemblyReference(handle);
+        var requested = reference.GetAssemblyName();
+        if (reference.Culture.IsNil && FrameworkReference(requested.Name!, Convert.ToHexString(requested.GetPublicKeyToken() ?? [])))
+            return Types.GetValueOrDefault("System.Object")?.M;
+
+        Module? owner = null;
+        foreach (var m in Modules)
+        {
+            if (!m.R.IsAssembly || !SatisfiesReference(requested, m.ShimTarget ?? m.R.GetAssemblyDefinition().GetAssemblyName()))
+                continue;
+            if (owner != null) return null;
+            owner = m;
+        }
+        return owner;
+    }
+}
 
 sealed partial class Proof
 {
@@ -76,18 +103,13 @@ sealed partial class Proof
         return result;
     }
 
-    // Since .NET 9 an unchecked cast gives the nearest long, and zero for
-    // NaN. Before that the processor decided.
-    bool SaturatingCasts => world.Types.TryGetValue("System.Double", out var def) && def is var (m, _)
-        && m.R.GetAssemblyDefinition().Version.Major >= 9;
+    bool SaturatingCasts => world.FrameworkCoreVersion?.Major >= 9;
 
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
     {
         // Small unchecked casts changed between .NET 10 and 11.
         if (NumericCalls.ConversionWidth(bits, check) == 0)
             throw new Unsupported("unchecked floating-point conversion to a small integer");
-        if (!check && !SaturatingCasts)
-            throw new Unsupported("unchecked floating-point conversion before .NET 9");
         if (v.Width == 16) v = ToFloat(v, NumericCalls.Promote(v.Width));
         string format = FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
@@ -98,6 +120,12 @@ sealed partial class Proof
         Val result = _s.Name($"((_ fp.to_{(signed ? "s" : "u")}bv {bits}) RTZ {x})", bits);
         if (check)
             NumericGuard(st, ok, "overflows (checked conversion)", f, pc, "System.OverflowException");
+        else if (!SaturatingCasts)
+        {
+            // The target only matters outside the range after truncation.
+            // NaN and infinities also fail ok. Never assume the guard.
+            CheckCastRange(_s.And(st.Path, _s.Not(ok)));
+        }
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
@@ -106,6 +134,46 @@ sealed partial class Proof
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }
         return _s.Resize(result, stackWidth, signed);
+    }
+
+    // A predicate runs on its index range alone. Wait until its caller
+    // knows which indices it visits before asking about a possible bad cast.
+    List<Cond>? _predicateCasts;
+
+    void CheckScanCasts(List<Cond> casts, Cond entry, string q, Val lo, string earlier, string prior)
+    {
+        // Reaching any later index requires the first callback to continue.
+        // This necessary condition is exact for the first two positions.
+        string first = $"(let ((p_{q} {lo.Smt})) {earlier})";
+        Cond visits = _s.Name($"(or (= {q} {lo.Smt}) {first})");
+        Cond initial = _s.Name($"(bvule (bvsub {q} {lo.Smt}) #x00000001)");
+        foreach (var outside in casts)
+        {
+            Cond possible = _s.And(entry, _s.And(visits, outside));
+            if (Answer(possible, 500) == "unsat") continue;
+            CheckCastRange(_s.And(possible, initial));
+            // Building a model for a quantified floating-point array can
+            // exhaust the solver's memory. A timeout here still skips.
+            CheckCastRange(_s.And(possible, _s.Name(prior)), 500);
+        }
+    }
+
+    void CheckCastRange(Cond outside, int limitMs = 60000)
+    {
+        if (_predicateCasts != null)
+        {
+            _predicateCasts.Add(outside);
+            return;
+        }
+        // A preceding ForAll may supply the bounds on an array element.
+        string answer = _s.Quantifiers.Count == 0 ? Answer(outside, limitMs)
+            : Answer(outside, limitMs, hints: _s.QuantifierHints());
+        if (answer != "unsat" && _s.Quantifiers.Count != 0)
+            answer = Answer(outside, limitMs, defs: QuantifiedDefinitions(_s.Defs.ToString()));
+        if (answer != "unsat")
+            throw new Unsupported(answer == "sat"
+                ? "unchecked floating-point conversion outside the integer range is target-dependent"
+                : "could not establish the range of an unchecked floating-point conversion");
     }
 
     Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(NumericCalls.FloatMask(a.Width, sign: true), a.Width)) with { Number = NumberKind.Float };
@@ -169,6 +237,10 @@ sealed partial class Proof
         }
         return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
     }
+
+    bool SingleToInt32Bits(Callee callee) =>
+        !callee.HasThis && callee.Key == World.SingleBitsKey && world.FrameworkCoreVersion != null &&
+        callee.Def is { } method && method.M == world.Types.GetValueOrDefault("System.Object")?.M;
 
     // These predicates read the operand's bits. Their framework bodies
     // may use intrinsics for which WritesMemory has no IL to inspect.
