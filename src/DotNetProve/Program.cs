@@ -10696,13 +10696,7 @@ sealed partial class Proof
             return;
         }
         if (_constructing == 0)
-        {
-            int before = _obligations.Count;
-            Oblige(st, ok, what, f.Method, pc, stopsScan: stopsScan);
-            if (_compareMutation && _mutation?.Slot is { Index: -1, Type: "String" } &&
-                exception == "System.NullReferenceException" && _indices.Count == 0 && _obligations.Count > before)
-                _obligations[before] = _obligations[before] with { NullThrow = true };
-        }
+            Oblige(st, ok, what, f.Method, pc, stopsScan: stopsScan, exception: exception);
         else if (ok.K != true)
             _replayNarrowed++;
         st.Path = _s.And(st.Path, ok);
@@ -10712,7 +10706,7 @@ sealed partial class Proof
     int _replayNarrowed;
 
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null,
-        bool blocksComparison = true)
+        bool blocksComparison = true, string? exception = null)
     {
         var action = ProofRules.Obligation(prop.K == true, st.Path.K == false, _quiet);
         if (action == ObligationAction.Discard) return;
@@ -10722,7 +10716,9 @@ sealed partial class Proof
             return;
         }
         _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison,
-            PredicateIndex: _indices.TryPeek(out var index) ? index : null));
+            PredicateIndex: _indices.TryPeek(out var index) ? index : null,
+            NullThrow: exception == "System.NullReferenceException" && _indices.Count == 0 &&
+                _compareMutation && _mutation?.Slot is { Index: -1, Type: "String" }));
     }
 
     // Two operands of one width: IL lets int32 meet a native int.

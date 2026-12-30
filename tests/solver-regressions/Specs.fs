@@ -265,6 +265,20 @@ module Issue444 =
 
     let one (a: string) (b: string) : Result<string, string list> = check "a" a
 
+    [<NoCompilerInlining>]
+    let suffix (s: string) = s.Substring(0)
+
+    let readSuffix (s: string) = suffix s
+
+    [<NoCompilerInlining>]
+    let accepts (s: string) =
+        try
+            s.Equals("a") |> ignore
+            true
+        with :? NullReferenceException -> true
+
+    let readAccepted (s: string) = accepts s
+
     // The original has already failed on the only branch with a null edit.
     [<NoCompilerInlining>]
     let size (s: string) = s.Length

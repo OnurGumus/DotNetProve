@@ -452,6 +452,8 @@ def solver_regressions(assembly):
         ('xmlOnly', {'killed': 5, 'survived': 2}),
         ('xmlRecord', {'killed': 3, 'survived': 2}),
         ('one', {'uncovered': 2}),
+        ('readSuffix', {'uncovered': 1}),
+        ('readAccepted', {'equivalent': 1}),
         ('direct', {'killed': 6, 'survived': 2, 'equivalent': 1}),
         ('blankAndLimit', {'killed': 16, 'equivalent': 2}),
         ('sharedFailure', {'killed': 1, 'inconclusive': 2}),
@@ -488,6 +490,12 @@ def solver_regressions(assembly):
                 assert all('reads the Length of null' in r['message'] and r['counterexample'] for r in crashes), rows
                 if name == 'direct':
                     assert all(r['status'] == 'killed' and '::keepsDirect(' in r['detectedBy'] for r in crashes), rows
+            if name == 'readSuffix':
+                crash, = rows
+                assert crash['change'] == 'arg 0 -> null' and 'calls Substring of null' in crash['message'] and crash['counterexample'], rows
+            if name == 'readAccepted':
+                caught, = rows
+                assert caught['change'] == 'arg 0 -> null' and not caught['counterexample'], rows
             if name == 'sharedFailure':
                 crash, = [r for r in rows if r['change'] == 'arg 0 -> null']
                 assert crash['status'] == 'inconclusive' and not crash['counterexample'], rows
