@@ -8,7 +8,7 @@ DotNetProve uses the [Z3 theorem prover](https://github.com/Z3Prover/z3) to chec
 
 In a trusted local workspace, open **MCP: List Servers** and select the DotNetProve
 server for your folder. Start it to make `prove_project`, `prove_temporary`,
-`discover_rules`, `mutate_project` and `mutate_contracts` available.
+`discover_rules`, `mutate_project`, `mutate_contracts` and `suggest_proof_targets` available.
 Builds can execute project targets. Only check projects
 and temporary specs you trust.
 
@@ -74,6 +74,27 @@ Contract.Requires(n >= 0 && n < System.Int32.MaxValue)
 ```
 
 Save again. The squiggle disappears when the proof succeeds.
+
+### Proof coverage
+
+Run **DotNetProve: Toggle Proof Coverage** in the Command Palette. The extension remembers your choice privately for this workspace and rechecks the project. Changing the `dotnetProve.lineCoverage` setting resets that choice. With automatic checks off, run **DotNetProve: Check Workspace**. Hover over a marked line to see the proof methods, target frameworks and integer widths that reached it.
+
+| Gutter | Meaning |
+| --- | --- |
+| Green bar | An unconditional check covers every mapped point starting here in each reported build containing that point. |
+| Amber diamond | Only some points have coverage, or coverage depends on bounds or assumptions. This includes assumptions accepted by the project's trust policy. |
+| Red cross | A diagnostic reports a failing input or an ownership or lifetime violation here. This takes precedence over other results. |
+| Grey dot | No successful check covers this point. Hover for any failure or skip in the enclosing method. |
+
+The status bar counts green lines out of lines with visible sequence points in the active file. Standalone `Contract.Requires`, `Contract.Ensures` and separately mapped `Assume` declarations are excluded from the count. Mark code with `ExcludeFromCodeCoverage` to omit it from coverage while keeping proof checks active. A failing declaration still gets a red cross. The status bar also counts covered branch outcomes. Hover over a decision line to see how many outcomes have proof evidence. Outcomes without a source location appear only in the file totals. Click the count to turn coverage off. The compiler can combine expressions, omit optimized code or map a multiline statement to its first line. Lines without a mapped point are excluded.
+
+**Ownership and NoEscape** use static dataflow analysis. The hover identifies which analysis checked a line. Green means the analysis checked the operation and the proof succeeded. Static analysis can consider branches that never run. Red can flag a possible escape without a concrete failing input.
+
+**Symbolic path** coverage follows the ordinary symbolic execution of method bodies and directly expanded helpers in the same assembly. A callee’s contract can permit more results than its implementation returns, so a green branch may be unreachable at runtime. Coverage can miss contract blocks, specialized checks, summarized calls and code after a loop induction step. Each input arrangement gets up to 64 distinct path queries with 50 ms per query. Unknown answers leave coverage open.
+
+Agents can request [line coverage over MCP](https://onurgumus.github.io/DotNetProve/reference/mcp.html#inspect-line-coverage) with `"lineCoverage": true` on `prove_project` or `prove_temporary`. Read `lineCoverage.summary.modules` for line percentages and the highest CRAP score in each module. Use `suggest_proof_targets` with `withMutations: true` to rank uncovered branches and surviving mutations.
+
+Check the actual guarantee in CodeLens. For example, a proof of arithmetic safety can reach a discount calculation even if the discount rate is wrong. Use mutation analysis to see whether your specs detect a change.
 
 ### Verified Quick Fixes
 
@@ -458,6 +479,7 @@ Search for `dotnetProve` in VS Code Settings.
 | `dotnetProve.liveDelay` | 1500 ms | Wait after the last edit before checking unsaved files |
 | `dotnetProve.warmBuild` | `true` | Keep one MSBuild process ready for repeat checks. Turn off to release it after every build. |
 | `dotnetProve.proofCache` | `true` | Reuse successful solver answers across saves and restarts |
+| `dotnetProve.lineCoverage` | `false` | Show [proof coverage](#proof-coverage) in the gutter and status bar. Adds solver queries. |
 | `dotnetProve.inlineCounterexamples` | `true` | Show one failing input beside the affected line. Turn off to keep squiggles and Problems without the extra text. |
 | `dotnetProve.restoreMissingAssets` | `true` | Restore missing editor references before checking. Turn off to manage the normal restore yourself. |
 | `dotnetProve.delay` | 900 ms | Wait after the last save before checking |

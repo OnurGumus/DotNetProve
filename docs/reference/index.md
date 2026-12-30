@@ -10,6 +10,7 @@ the problem you want to solve, [browse the guides](../how-to/index.md).
 | [Command line](../cli.md) | [Options](../cli.md#options), [assembly discovery](../cli.md#assembly-discovery) and [exit codes](../cli.md#exit-codes) |
 | [CLI cookbook](../how-to/cli-cookbook.md) | Which options to use for a task, and how to [troubleshoot a result](../how-to/troubleshooting.md) |
 | [Reports](reports.md#json-reports) | Status values, counterexamples and [build diagnostics](reports.md#build-diagnostics) |
+| [Proof coverage](../cli.md#proof-coverage-and-crap) | Line and branch thresholds, CRAP scores, exclusions, baselines and [JSON fields](reports.md#coverage-fields) |
 | [Mutation reports](reports.md#mutation-reports) | Results of testing [spec strength](../topics/spec-strength.md#checking-spec-strength-with-mutations) and [contract dependencies](../topics/spec-strength.md#which-guarantees-do-callers-need) |
 | [MCP tools](../mcp.md#tools) | Project checks, temporary specs, rule discovery and [mutation checks](../mcp.md#mutation-checks) |
 | [Agent skill](../agents/index.md) | Setup for [Codex](../agents/codex.md) and [Claude Code](../agents/claude-code.md), with [example prompts](../agents/prompts.md) |

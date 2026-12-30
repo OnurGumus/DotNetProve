@@ -127,7 +127,7 @@ assert [line.split()[1] for line in text.splitlines() if line.startswith("ok  ")
 solvers_stopped()
 
 # These print only at the end, but a stopped run still closes its report.
-for mode in ("--infer", "--suggest"):
+for mode in ("--infer", "--suggest", "--coverage"):
     run = start("--report", "json", mode)
     while not pids.read_text():
         time.sleep(0.1)
@@ -136,8 +136,12 @@ for mode in ("--infer", "--suggest"):
     report = json.loads(run.communicate(timeout=20)[0])
     assert report["partial"] and not report["expectationsMet"], report
     # --infer also selects the unannotated scalar helper.
-    assert mode == "--suggest" or statuses(report) == {
-        "first": "proved", "square": "proved", "last": "proved", "wrong": "refuted"}, report
+    if mode == "--coverage":
+        assert statuses(report) == {"first": "proved", "last": "proved", "wrong": "refuted"}, report
+        assert "lineCoverage" not in report, report
+    elif mode == "--infer":
+        assert statuses(report) == {
+            "first": "proved", "square": "proved", "last": "proved", "wrong": "refuted"}, report
     solvers_stopped()
 
 # Z3 stops with the wrapper that started it.
