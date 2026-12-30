@@ -11,6 +11,9 @@ sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrig
         _ => ""
     };
 
+    public static string InvalidWitness(MethodRef method, IEnumerable<TrustedAssume> sites) =>
+        $"skipped: [AssumeContract] {method.Key[..method.Key.IndexOf('(')]} must hold without {Describe(sites)}";
+
     public static string Describe(IEnumerable<TrustedAssume> sites) => string.Join(", ", sites
         .GroupBy(a => a.Clause).OrderBy(g => g.Key, StringComparer.Ordinal)
         .Select(g => $"the {g.Key} in " + string.Join(", ", g.Select(a => a.Place).Order(StringComparer.Ordinal))));

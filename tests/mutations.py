@@ -347,6 +347,11 @@ def trusted_calls(assembly):
     invalid = report(assembly, '--only', 'invalidBaseline')['mutations']
     assert invalid and all(r['status'] == 'inconclusive' and 'unchecked dependency Notes::brokenWitness' in r['message']
                            for r in invalid), invalid
+    for name, site in [('directBaseline', 'directWitness'), ('indirectBaseline', 'positiveHelper')]:
+        rows = report(assembly, '--only', name)['mutations']
+        assert {r['width'] for r in rows} == {32, 64}, rows
+        assert all(r['status'] == 'inconclusive' and 'must hold without the Assume in Notes::' + site in r['message']
+                   for r in rows), rows
     print('ok   caller checks and body mutations with direct and transitive trusted contracts')
 
 

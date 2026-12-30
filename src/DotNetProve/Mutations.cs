@@ -245,6 +245,7 @@ sealed partial class Proof
         // Helpers the answer takes as pure, total and deterministic.
         public IReadOnlyList<string> Opaque { get; init; } = [];
         public IReadOnlyList<string> Trusted { get; init; } = [];
+        public IReadOnlyList<TrustedAssume> Assumptions { get; init; } = [];
     }
     bool _mutationTrial;
 
@@ -263,6 +264,13 @@ sealed partial class Proof
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
+        var assumptions = new HashSet<TrustedAssume>();
+        void Include(TrialResult dependency)
+        {
+            assumed.UnionWith(dependency.Opaque);
+            trusted.UnionWith(dependency.Trusted);
+            assumptions.UnionWith(dependency.Assumptions);
+        }
         Proof? proof = null;
         void CollectAssumptions()
         {
@@ -311,14 +319,12 @@ sealed partial class Proof
                     // Its original body must meet the promise before a failure
                     // can be attributed to the edit, even if both run the site.
                     var original = DependencyTrial(options, solver, dependency, width, null, inline);
-                    assumed.UnionWith(original.Opaque);
-                    trusted.UnionWith(original.Trusted);
+                    Include(original);
                     if (!original.Proved)
                         return Unresolved($"unchecked dependency {dependency.Key}: {original.Message}");
                     if (edit == null) continue;
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
-                    assumed.UnionWith(verified.Opaque);
-                    trusted.UnionWith(verified.Trusted);
+                    Include(verified);
                     if (verified.Message == NotApplied) continue;
                     applied = true;
                     if (verified.Proved) continue;
@@ -336,8 +342,7 @@ sealed partial class Proof
                 foreach (var dependency in proof.Relies)
                 {
                     var verified = ContractBaseline(options, solver, dependency, width);
-                    assumed.UnionWith(verified.Opaque);
-                    trusted.UnionWith(verified.Trusted);
+                    Include(verified);
                     if (!verified.Proved)
                         return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
@@ -345,8 +350,7 @@ sealed partial class Proof
             foreach (string type in proof.AssumesInitialized)
             {
                 var constructors = InitializerTrial(options, solver, type, width, method, omit);
-                assumed.UnionWith(constructors.Opaque);
-                trusted.UnionWith(constructors.Trusted);
+                Include(constructors);
                 if (!constructors.Proved) return constructors with { Opaque = [.. assumed], Trusted = [.. trusted] };
             }
             string result = proof.Check(options);
@@ -370,13 +374,20 @@ sealed partial class Proof
                 {
                     var prefix = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites,
                         anySignature: anySignature, aliasCase: aliasCase);
-                    assumed.UnionWith(prefix.Opaque);
-                    trusted.UnionWith(prefix.Trusted);
+                    Include(prefix);
                     failure = prefix.Failure;
                 }
             }
             if (result == "proved")
             {
+                // A trusted witness must hold on the whole promised domain.
+                // Carry restrictions through helpers, even across cached trials.
+                var sites = new TrustedAssumes();
+                proof.CollectAssumes(sites);
+                assumptions.UnionWith(sites.Own);
+                assumptions.UnionWith(sites.Hidden);
+                if (TrustedContract(method) && assumptions.Count != 0)
+                    return Unresolved(TrustedAssume.InvalidWitness(method, assumptions));
                 var coverage = new ProofCoverage();
                 proof.CheckCoverage(coverage, -1);
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
@@ -385,14 +396,14 @@ sealed partial class Proof
                 {
                     var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites,
                         anySignature, aliasCase + 1, earlierApplied || applied);
-                    assumed.UnionWith(next.Opaque);
-                    trusted.UnionWith(next.Trusted);
-                    return next with { Opaque = [.. assumed], Trusted = [.. trusted] };
+                    Include(next);
+                    return next with { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
                 }
                 if (trial && !earlierApplied && !applied)
                     return new(NotApplied) { Opaque = [.. assumed], Trusted = [.. trusted] };
             }
-            return new(result, trial && !applied ? null : failure) { Opaque = [.. assumed], Trusted = [.. trusted] };
+            return new(result, trial && !applied ? null : failure)
+                { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
         }
         catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
         {
@@ -623,6 +634,7 @@ sealed partial class Proof
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
+        var assumptions = new HashSet<TrustedAssume>();
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
         {
@@ -638,10 +650,11 @@ sealed partial class Proof
             }
             assumed.UnionWith(verified.Opaque);
             trusted.UnionWith(verified.Trusted);
+            assumptions.UnionWith(verified.Assumptions);
             if (!verified.Proved)
                 return new($"unchecked initializer {method.Key}: {verified.Message}") { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
-        return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted] };
+        return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,

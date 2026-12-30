@@ -231,6 +231,6 @@ sealed partial record ProofResult
     {
         var assumes = Assumed.Union(HiddenAssumes).ToList();
         return assumes.Count == 0 || !Result.StartsWith("proved", StringComparison.Ordinal) || !Ref.M.HasAttribute(Ref.H, "AssumeContractAttribute")
-            ? this : this with { Result = $"skipped: [AssumeContract] {Ref.Key[..Ref.Key.IndexOf('(')]} must hold without {TrustedAssume.Describe(assumes)}" };
+            ? this : this with { Result = TrustedAssume.InvalidWitness(Ref, assumes) };
     }
 }

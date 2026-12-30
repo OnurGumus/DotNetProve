@@ -117,3 +117,34 @@ let brokenWitness (n: int) =
 let invalidBaseline (n: int) =
     Contract.Ensures(Contract.Result<int>() >= 0)
     outside n - 1
+
+[<NoCompilerInlining>]
+let direct (n: int) = n
+
+[<AssumeContract("Notes::direct")>]
+let directWitness (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    Prove.Assume(n > 0)
+    n
+
+let directBaseline (n: int) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    direct n - 1
+
+[<NoCompilerInlining>]
+let indirect (n: int) = n
+
+[<NoCompilerInlining>]
+let positiveHelper (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    Prove.Assume(n > 0)
+    n
+
+[<AssumeContract("Notes::indirect")>]
+let indirectWitness (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    positiveHelper n
+
+let indirectBaseline (n: int) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    indirect n - 1
