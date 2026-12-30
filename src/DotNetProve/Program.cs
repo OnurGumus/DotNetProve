@@ -9231,6 +9231,9 @@ sealed partial class Proof
     // Boolean held by its instances), then with it.
     int _forAlls;
     readonly Stack<string> _indices = new();
+    // For immediate checks inside a predicate, including nested predicates.
+    // The caller's path must stay out of the predicate's Boolean value.
+    readonly Stack<Cond> _predicatePaths = new();
     // The outermost one's: the path at its call, and where its body's
     // definitions start (what a string comparison in a body may be said on).
     Cond _forAllOuterPath = Cond.True;
@@ -9294,13 +9297,21 @@ sealed partial class Proof
             _forAllNames.Add(q);
         }
         _indices.Push(q);
+        _predicatePaths.Push(st.Path);
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
         bool relates = _s.StateDivisionFacts;
         _s.StateDivisionFacts = false;
         Cond body;
         try { body = predicate(qv, range); }
-        finally { _lambdaResult.Pop(); _indices.Pop(); _s.JoinStrings = joins; _s.StateDivisionFacts = relates; }
+        finally
+        {
+            _predicatePaths.Pop();
+            _lambdaResult.Pop();
+            _indices.Pop();
+            _s.JoinStrings = joins;
+            _s.StateDivisionFacts = relates;
+        }
         // Each q's own: true outside the range (forall), false (exists).
         Cond each = exists ? _s.And(range, body) : _s.Or(_s.Not(range), body);
         // A numeric guard cuts the throwing path out of the predicate's

@@ -1,3 +1,5 @@
+using System.Diagnostics.Contracts;
+
 static class ZeroCasts
 {
     [Prove]
@@ -6,6 +8,18 @@ static class ZeroCasts
         if (x >= 1f && x < 12f) return (int)x >= 1 && (int)x <= 11;
         return true;
     }
+
+    [Prove]
+    static bool CapturedTile(float x) => !(x >= 1f && x < 12f) ||
+        Contract.ForAll(0, 1, i => (int)x >= 1 && (int)x < 12);
+
+    [Prove]
+    static bool FirstTile(float[] a) => a == null || a.Length == 0 ||
+        !Contract.ForAll(0, a.Length, i => a[i] >= 1f && a[i] < 12f) ||
+        (int)a[0] >= 1 && (int)a[0] < 12;
+
+    [ProveFails("skipped: unchecked floating-point conversion outside the integer range is target-dependent")]
+    static bool UnboundedPredicate(float x) => Contract.ForAll(0, 1, i => (int)x >= 1);
 
     // Check representability after truncating toward zero.
     [Prove]

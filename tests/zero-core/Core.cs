@@ -32,12 +32,14 @@ namespace System
 {
     public abstract class Type { }
     public struct IntPtr { }
+    public struct UIntPtr { }
     public abstract class Delegate { }
     public abstract class MulticastDelegate : Delegate { }
     public interface IAsyncResult { }
     public delegate void AsyncCallback(IAsyncResult result);
     public delegate void Action();
     public delegate T Func<T>();
+    public delegate bool Predicate<T>(T value);
     public class Exception { }
     public class ArgumentException : Exception { }
     public class ArgumentNullException : ArgumentException { }
@@ -62,5 +64,13 @@ namespace System.Runtime
         internal static bool SupportsWasmExceptions() => true;
 #endif
         public static Exception Run() => null;
+    }
+}
+
+namespace System.Diagnostics.Contracts
+{
+    public static class Contract
+    {
+        public static bool ForAll(int from, int to, System.Predicate<int> predicate) => false;
     }
 }

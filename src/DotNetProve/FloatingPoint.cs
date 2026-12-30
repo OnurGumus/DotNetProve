@@ -124,7 +124,14 @@ sealed partial class Proof
         {
             // The target only matters outside the range after truncation.
             // NaN and infinities also fail ok. Never assume the guard.
-            string answer = Answer(_s.And(st.Path, _s.Not(ok)));
+            Cond outside = _s.And(st.Path, _s.Not(ok));
+            foreach (var caller in _predicatePaths)
+                outside = _s.And(caller, outside);
+            // A preceding ForAll may supply the bounds on an array element.
+            string answer = _s.Quantifiers.Count == 0 ? Answer(outside)
+                : Answer(outside, hints: _s.QuantifierHints(predicateIndex: _indices.FirstOrDefault()));
+            if (answer != "unsat" && _s.Quantifiers.Count != 0)
+                answer = Answer(outside, defs: QuantifiedDefinitions(_s.Defs.ToString()));
             if (answer != "unsat")
                 throw new Unsupported(answer == "sat"
                     ? "unchecked floating-point conversion outside the integer range is target-dependent"
