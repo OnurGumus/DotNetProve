@@ -9404,7 +9404,10 @@ sealed partial class Proof
         {
             if (casts.Count > 0)
                 CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
-            bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } && _stringInputs.Count > 1)
+            // Concrete retries can scan several fields of a record even
+            // when the method takes no individual string arguments.
+            bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } &&
+                (Retry != null || _stringInputs.Count > 1))
                 && inclusive && lo.K == 0 && !filter && !allWords && _indices.Count == 0;
             if (sampleRange) _shortScans.Add(q, canThrow);
             Cond ScanCondition(string kind, string expression)
