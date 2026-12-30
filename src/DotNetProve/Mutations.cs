@@ -429,12 +429,24 @@ sealed partial class Proof
     // forces last to be -1, 0 or 1. Outside the range each is neutral and
     // done is true. Expand both the result and the short-circuit guards,
     // including the prefix at the arbitrary index used for safety checks.
-    string ShortScanSample()
+    string ShortScanSample(bool shortStores)
     {
         var sample = new System.Text.StringBuilder();
         foreach (var x in _s.Quantifiers)
         {
             string q = x.Q;
+            // SequenceStringId copies a string over [0, length). Even a
+            // two-character scan may build a longer diagnostic. Expand
+            // these copies exactly on the short-message trial so the
+            // solver need not find a model for quantified byte stores.
+            if (shortStores && _storedTextPredicates.Contains(x.Name))
+            {
+                const int limit = 64;
+                sample.Append($"(assert (bvule {x.Hi} (_ bv{limit} 32)))\n(assert (= {x.Name} (and");
+                for (int i = 0; i < limit; i++) sample.Append($" (each_{q} (_ bv{i} 32))");
+                sample.Append(")))\n");
+                continue;
+            }
             if (!_shortScans.TryGetValue(q, out bool canThrow))
             {
                 sample.Append($"(assert (= {x.Name} {x.Real}))\n");
@@ -478,14 +490,21 @@ sealed partial class Proof
             string relaxed = WithoutScanConditions(defs);
             // Try result differences before the many safety obligations
             // from both copies of a validator. Only a witness transfers.
-            string shortQuery = relaxed + ShortScanSample();
-            var sample = Ask(shortQuery, _compareMutation ? all.Where(IsComparison) : all, "(check-sat)", 1, inputs, out var error);
-            if (error != null) throw new Unsupported(error);
-            var failures = sample.Where(p => p.Value.Answer == "sat").ToDictionary();
+            var sites = _compareMutation ? all.Where(IsComparison) : all;
+            Dictionary<int, (string Answer, string Model)> ScanFailures(bool shortStores)
+            {
+                string query = relaxed + ShortScanSample(shortStores);
+                var sample = Ask(query, sites, "(check-sat)", 1, inputs, out var failure);
+                if (failure != null) throw new Unsupported(failure);
+                return sample.Where(p => p.Value.Answer == "sat").ToDictionary();
+            }
+            if (_storedTextPredicates.Count != 0 && ScanFailures(true) is { Count: > 0 } shortFailures)
+                return shortFailures;
+            var failures = ScanFailures(false);
             if (failures.Count != 0) return failures;
             if (!_compareMutation) return null;
 
-            var weak = Ask(relaxed, all, "(check-sat)", 1, "", out error);
+            var weak = Ask(relaxed, all, "(check-sat)", 1, "", out var error);
             if (error != null) throw new Unsupported(error);
             var open = weak.Where(p => p.Value.Answer != "unsat").Select(p => p.Key).ToList();
             if (open.Count == 0) return weak;
