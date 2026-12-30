@@ -387,9 +387,11 @@ let findSecond () =
     lines, = data["lineCoverage"]["files"]
     assert {9, 10, 12}.issubset(lines["proved"]) and 70 in lines["unknown"], lines
 
-    # Force mixed responses independently of machine speed.
-    solver = root / "coverage-solver"
-    solver.write_text(r"""#!/usr/bin/env python3
+    # Process.Start can launch a script by its shebang only on POSIX.
+    if os.name == "posix":
+        # Force mixed responses independently of machine speed.
+        solver = root / "coverage-solver"
+        solver.write_text(r"""#!/usr/bin/env python3
 import json, os, re, sys
 from pathlib import Path
 script = Path(sys.argv[1]).read_text()
@@ -408,30 +410,30 @@ for i in ids:
     pending = {"#1", "#4"} if mode == "overlap" else {"#1", "#2"}
     print("unknown" if (ms == 50 and i in pending) or (mode == "mixed" and i == "#2") else "sat")
 """)
-    solver.chmod(0o755)
+        solver.chmod(0o755)
 
-    def editor(mode, method="range"):
-        log = solver.with_suffix(".log")
-        log.write_text("")
-        output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", method,
-                                          "--timeout", "1", "--z3", solver], text=True, timeout=60,
-                                         env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1",
-                                                  COVERAGE_TEST=mode))
-        first, retry = map(json.loads, log.read_text().splitlines())
-        assert first[0] == 50 and len(first[1]) > 2 and retry[0] == 950, (first, retry)
-        badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
-                  if row.startswith("PROVE_EDITOR ")]
-        assert badge["proved"] and badge["reached"], badge
-        assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
-        return retry[1], set(badge["undecidedPoints"])
+        def editor(mode, method="range"):
+            log = solver.with_suffix(".log")
+            log.write_text("")
+            output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", method,
+                                              "--timeout", "1", "--z3", solver], text=True, timeout=60,
+                                             env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1",
+                                                      COVERAGE_TEST=mode))
+            first, retry = map(json.loads, log.read_text().splitlines())
+            assert first[0] == 50 and len(first[1]) > 2 and retry[0] == 950, (first, retry)
+            badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
+                      if row.startswith("PROVE_EDITOR ")]
+            assert badge["proved"] and badge["reached"], badge
+            assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
+            return retry[1], set(badge["undecidedPoints"])
 
-    retried, open_points = editor("mixed")
-    assert retried == ["#1", "#2"] and open_points, (retried, open_points)
-    retried, rejected = editor("reject")
-    assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
-    assert editor("memory") == (retried, rejected)
-    # The second scan would revisit exactly the same helper entry.
-    assert editor("overlap", "scans") == (["#1"], set())
+        retried, open_points = editor("mixed")
+        assert retried == ["#1", "#2"] and open_points, (retried, open_points)
+        retried, rejected = editor("reject")
+        assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
+        assert editor("memory") == (retried, rejected)
+        # The second scan would revisit exactly the same helper entry.
+        assert editor("overlap", "scans") == (["#1"], set())
 
     dll = build(root / "legacy", "fs", """module Shop
 open System.Diagnostics.Contracts
