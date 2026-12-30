@@ -16,6 +16,7 @@ sealed partial class Proof
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
+    int? _comparisonConstant;
 
     static string? OperatorSymbol(string name) => name switch
     {
@@ -291,7 +292,8 @@ sealed partial class Proof
                 return new("requires a supported static contract or Boolean spec");
             proof = new Proof(world, width)
             {
-                _mutation = edit, _compareMutation = compare, _inlineMutationTarget = inline, _omitEnsures = omit,
+                _mutation = edit, _compareMutation = compare, _comparisonConstant = edit?.Constant,
+                _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase,
                 Retry = retry, _strengtheningTrial = options.StrengthenContracts
             };
@@ -520,19 +522,36 @@ sealed partial class Proof
             // Try result differences before the many safety obligations
             // from both copies of a validator. Only a witness transfers.
             var sites = _compareMutation ? all.Where(IsComparison) : all;
-            Dictionary<int, (string Answer, string Model)> ScanFailures(bool shortStores)
+            Dictionary<int, (string Answer, string Model)> ScanFailures(string query)
             {
-                string query = relaxed + ShortScanSample(shortStores);
                 var sample = Ask(query, sites, "(check-sat)", 1, inputs, out var failure);
                 if (failure != null) throw new Unsupported(failure);
                 return sample.Where(p => p.Value.Answer == "sat").ToDictionary();
             }
-            if (_storedTextPredicates.Count != 0 && ScanFailures(true) is { Count: > 0 } shortFailures)
+            if (_storedTextPredicates.Count != 0 && ScanFailures(relaxed + ShortScanSample(true)) is { Count: > 0 } shortFailures)
                 return shortFailures;
-            var failures = ScanFailures(false);
+            var failures = ScanFailures(relaxed + ShortScanSample(false));
             if (failures.Count != 0) return failures;
             if (!_compareMutation) return null;
 
+            // A changed length limit can only show up beyond the
+            // two-character trial. Try printable inputs at the new limit
+            // and one past it, allowing unrelated fields to be empty.
+            // Keep every quantifier and use only concrete differences.
+            if (_comparisonConstant is int n and > 2 and < 128 && _stringInputs.Count is > 0 and <= 4)
+            {
+                var limits = new System.Text.StringBuilder();
+                foreach (var text in _stringInputs)
+                {
+                    limits.Append($"(assert (or (= (str_len {text}) (_ bv0 32)) (and");
+                    ExactText(limits, text, new string('A', n));
+                    limits.Append(") (and");
+                    ExactText(limits, text, new string('A', n + 1));
+                    limits.Append(")))\n");
+                }
+                failures = ScanFailures(QuantifiedDefinitions(defs) + limits);
+                if (failures.Count != 0) return failures;
+            }
             var weak = Ask(relaxed, all, "(check-sat)", 1, "", out var error);
             if (error != null) throw new Unsupported(error);
             var open = weak.Where(p => p.Value.Answer != "unsat").Select(p => p.Key).ToList();
