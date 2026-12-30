@@ -116,7 +116,7 @@ examples and a 200-by-200 grid whose rows all share the same array.
 Initialize `pairs` to 1. A one-cell grid has one row and one column,
 and they match. The extra initial pair makes the count two.
 
-For `EqualPairs([[1]])`, the runtime exercise requires `1` from the original and `2` from the edited copy in both languages.
+For `EqualPairs([[1]])`, expect `1` from the original and `2` from the edited copy. The edit must refute `CountsExactlyEqualPairs` in both languages at 32 and 64 bits.
 
 ```sh
 dotnet prove example EqualPairs --mistake

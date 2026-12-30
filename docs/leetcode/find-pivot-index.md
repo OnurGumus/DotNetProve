@@ -31,7 +31,7 @@ between those two operations.
 
 ## Describe both sides with one table
 
-The spec builds [prefix sums](../topics/loops.md#signed-prefix-sums)
+The spec calls [`Prove.PrefixSums`](../topics/loops.md#signed-prefix-sums)
 before calling the solution. Slot zero holds zero and slot `i` contains
 the sum of everything strictly before index `i`. For the example above
 the table is `[0, 1, 8, 11, 17, 22, 28]`.

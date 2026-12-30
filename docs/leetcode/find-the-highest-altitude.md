@@ -23,31 +23,28 @@ There are two legs and three points. Counting only the arrivals would give −1.
 | 1 | −3 | −3 | 0 |
 | 2 | +2 | −1 | 0 |
 
-The submission keeps two integers, `altitude` and `highest`. The spec
-builds the whole ride independently. After `i` legs the current point
-is `i`, so leg `i` takes us to point `i + 1`.
-
-```csharp
-var height = new int[gain.Length + 1];
-for (int i = 0; i < gain.Length; i++)
-    height[i + 1] = height[i] + gain[i];
-```
-
-A new array starts full of zeroes. Leaving slot zero alone makes the
-starting point a candidate even on a ride that only goes downhill.
+The solution tracks the current altitude and updates a running record.
+The proof needs the altitude at each boundary to state what a record means.
+`Prove.PrefixSums(gain)` gives those points names. Slot zero is the start.
+Slot `k` is the sum of the first `k` changes. The helper uses checked addition
+and never chooses a winner.
 
 ## Prove both halves of a maximum
 
 ```csharp
-int expected = Heights(gain).Max();
-return new Solution().LargestAltitude(gain) == expected;
+var heights = Prove.PrefixSums(gain);
+int result = new Solution().LargestAltitude(gain);
+return Contract.ForAll(0, heights.Length, k => heights[k] <= result) &&
+    Contract.Exists(0, heights.Length, k => heights[k] == result);
 ```
 
-An answer of 50,000 beats every legal altitude. How do we reject it?
-DotNetProve checks that some visited point actually reached `highest`.
-It also checks that no visited point was higher. A new record satisfies
-both conditions because the current altitude comes from the next point
-in the table. Otherwise the previous record still qualifies.
+Try two wrong answers on the same ride.
+
+- **−1** is a real altitude, but the start is higher. The universal check fails at point zero.
+- **1** beats every point, but the rider never reached it. The existence check fails.
+
+Only **0** passes both checks. The specification shares the definition of
+altitude with the solution. It leaves the choice of how to find the peak open.
 
 ## Bound the running total
 
@@ -81,7 +78,7 @@ Initialize `highest` to 1. On a trip with a single change of −3,
 the rider visits altitudes 0 and −3. The extra unit creates a peak the
 rider never reached.
 
-For `LargestAltitude([-3])`, the runtime exercise requires `0` from the original and `1` from the edited copy in both languages.
+For `LargestAltitude([-3])`, expect `0` from the original and `1` from the edited copy. The edit must refute `HighestPoint` in both languages at 32 and 64 bits.
 
 ```sh
 dotnet prove example LargestAltitude --mistake

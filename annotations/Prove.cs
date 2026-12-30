@@ -629,6 +629,16 @@ static class Prove
     public static void ReadOnly<T>(T[] array) =>
         throw new NotSupportedException("Prove.ReadOnly requires a prover that supports read-only frames");
 
+    /// <summary>Entry k sums the first k values, including the empty prefix at zero.</summary>
+    /// <remarks>Ordinary checked code. Call before the scan and keep both arrays unchanged.</remarks>
+    public static int[] PrefixSums(int[] values)
+    {
+        var sums = new int[checked(values.Length + 1)];
+        for (int i = 0; i < values.Length; i++)
+            sums[i + 1] = checked(sums[i] + values[i]);
+        return sums;
+    }
+
     /// <summary>Check the inclusive length bounds of an integer array.</summary>
     public static bool LengthBetween(int[] values, int minimum, int maximum) =>
         minimum <= values.Length && values.Length <= maximum;

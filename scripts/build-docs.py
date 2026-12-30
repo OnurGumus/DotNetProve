@@ -29,11 +29,16 @@ if len(LESSONS) != 75 or len(set(LESSONS)) != 75:
 path_links = re.findall(r'\]\(([a-z0-9-]+)\.md\)', (DOCS / 'leetcode/learning-path.md').read_text())
 if sorted('leetcode/' + page for page in path_links if page != 'study-plan') != sorted(LESSONS):
     raise SystemExit('Each LeetCode walkthrough must occur once in the learning path')
+review_links = re.findall(r'^\| \[[^\]]+\]\(([a-z0-9-]+)\.md\) \|',
+                          (DOCS / 'leetcode/proof-independence.md').read_text(encoding='utf-8'), re.M)
+if sorted('leetcode/' + page for page in review_links) != sorted(LESSONS):
+    raise SystemExit('Each LeetCode walkthrough must occur once in the proof review')
 EXAMPLES = json.loads((ROOT / 'examples/algorithms/lessons.json').read_text(encoding='utf-8'))
 if set(EXAMPLES) != {p.parent.name for p in (ROOT / 'examples/algorithms').glob('*/Proof.fs')}:
     raise SystemExit('The bundled examples must match the paired proof projects')
 LEETCODE_GUIDES = ['leetcode/index', 'leetcode/learning-path', 'leetcode/study-plan',
-                   'leetcode/proof-steps', 'leetcode/rounding-ratios', 'leetcode/prover-gaps']
+                   'leetcode/proof-independence', 'leetcode/proof-steps',
+                   'leetcode/rounding-ratios', 'leetcode/prover-gaps']
 LEETCODE_TOPICS = ['leetcode/arrays-and-strings', 'leetcode/two-pointers',
                    'leetcode/windows-and-prefix-sums', 'leetcode/hash-maps-and-sets',
                    'leetcode/nodes-tries-and-choices']

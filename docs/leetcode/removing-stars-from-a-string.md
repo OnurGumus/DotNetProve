@@ -24,7 +24,7 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 [Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
 
-For `RemoveStars("ab*c")`, the runtime exercise requires `"ac"` from the original and `"aa"` from the edited copy in both languages.
+For `RemoveStars("ab*c")`, expect `"ac"` from the original and `"aa"` from the edited copy. The edit must refute `SurvivingPrefix` in both languages at 32 and 64 bits.
 
 ```sh
 dotnet prove example RemoveStars

@@ -3,17 +3,7 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
-    /// <summary>Point zero is the start. Each leg adds its gain to the previous point.</summary>
-    static int[] Heights(int[] gain)
-    {
-        var height = new int[gain.Length + 1];
-        for (int i = 0; i < gain.Length; i++)
-            height[i + 1] = height[i] + gain[i];
-        return height;
-    }
-
-    /// <summary>The maximum must be reached on the ride, even if the start
-    /// is the only point that reaches it.</summary>
+    /// <summary>No point is higher, and some point reaches the result.</summary>
     [Prove, NoThrow, NoOverflow]
     static bool HighestPoint(int[] gain)
     {
@@ -21,8 +11,10 @@ static class Proof
         Prove.Assume(Contract.ForAll(0, gain.Length, i => -100 <= gain[i] && gain[i] <= 100));
         Prove.ReadOnly(gain);
 
-        int expected = Heights(gain).Max();
-        return new Solution().LargestAltitude(gain) == expected;
+        var heights = Prove.PrefixSums(gain);
+        int result = new Solution().LargestAltitude(gain);
+        return Contract.ForAll(0, heights.Length, k => heights[k] <= result) &&
+            Contract.Exists(0, heights.Length, k => heights[k] == result);
     }
 }
 #endif

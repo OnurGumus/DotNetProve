@@ -3,7 +3,9 @@ using System.Diagnostics.Contracts;
 
 static class Proof
 {
-    /// <summary>The cash result bounds both legal choices and attains one of them.</summary>
+    static bool Best(int value, int wait, int trade) =>
+        value >= wait && value >= trade && (value == wait || value == trade);
+
     [Prove, NoThrow, NoOverflow]
     static bool CashChoice(int cash, int held, int price, int fee)
     {
@@ -13,7 +15,7 @@ static class Proof
         Prove.Assume(0 <= fee && fee <= 50000);
         int next = Solution.Sell(cash, held, price, fee);
         int sale = held + price - fee;
-        return cash <= next && sale <= next && (next == cash || next == sale);
+        return Best(next, cash, sale);
     }
 
     /// <summary>The two states cover all legal final actions. A completed trade ends with no stock.</summary>
@@ -27,8 +29,8 @@ static class Proof
         Prove.Assume(Contract.ForAll(0, n, i => 0 <= flat[i] && flat[i] <= 1250000000 &&
             -50000 <= owned[i] && owned[i] <= 1250000000));
         Prove.Assume(Contract.ForAll(1, n, i =>
-            flat[i] == Math.Max(flat[i - 1], owned[i - 1] + prices[i] - fee) &&
-            owned[i] == Math.Max(owned[i - 1], flat[i - 1] - prices[i])));
+            Best(flat[i], flat[i - 1], owned[i - 1] + prices[i] - fee) &&
+            Best(owned[i], owned[i - 1], flat[i - 1] - prices[i])));
         return new Solution().MaxProfit(prices, fee) == flat[n - 1];
     }
 }

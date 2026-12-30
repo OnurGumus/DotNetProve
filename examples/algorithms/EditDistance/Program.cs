@@ -1,14 +1,35 @@
-var words = Enumerable.Range(1,63).Select(i => Convert.ToString(i,2)[1..]).ToArray();
-foreach (string a in words)
-foreach (string b in words)
+// Generate actual one-edit neighbors. A shortest alignment can put deletions
+// before insertions, so no intermediate word needs more than five letters.
+IEnumerable<string> Neighbors(string word)
 {
-    int Solve(int i, int j)
+    for (int i = 0; i < word.Length; i++)
     {
-        if (i == 0 || j == 0) return i + j;
-        if (a[i-1] == b[j-1]) return Solve(i-1,j-1);
-        return 1 + Math.Min(Solve(i-1,j-1), Math.Min(Solve(i-1,j), Solve(i,j-1)));
+        yield return word.Remove(i, 1);
+        yield return word[..i] + (word[i] == '0' ? '1' : '0') + word[(i + 1)..];
     }
-    if (new Solution().MinDistance(a,b) != Solve(a.Length,b.Length)) throw new Exception();
+    if (word.Length < 5)
+        for (int i = 0; i <= word.Length; i++)
+        {
+            yield return word.Insert(i, "0");
+            yield return word.Insert(i, "1");
+        }
 }
-if (new Solution().MinDistance(new string('a',500),new string('b',500)) != 500) throw new Exception();
+
+var words = Enumerable.Range(1, 63).Select(i => Convert.ToString(i, 2)[1..]).ToArray();
+var solution = new Solution();
+foreach (string source in words)
+{
+    var distance = new Dictionary<string, int> { [source] = 0 };
+    var queue = new Queue<string>();
+    queue.Enqueue(source);
+    while (queue.TryDequeue(out string? word))
+        foreach (string next in Neighbors(word))
+            if (distance.TryAdd(next, distance[word] + 1)) queue.Enqueue(next);
+
+    foreach (string target in words)
+        if (solution.MinDistance(source, target) != distance[target])
+            throw new Exception($"Wrong distance from '{source}' to '{target}'.");
+}
+if (solution.MinDistance(new string('a', 500), new string('b', 500)) != 500)
+    throw new Exception("Every character needs replacing.");
 Console.WriteLine("Edit Distance passed.");

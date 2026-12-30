@@ -16,7 +16,9 @@ Changing `"cat"` to `"cut"` costs one replacement. The matching first and last l
 
 ## How the proof works
 
-Changing `cat` to `cut` costs one replacement. The diagonal represents a match or replacement, the cell to the left an insertion and the cell above a deletion. The first row and column charge one operation per character. Tests compare all short binary strings against a direct recursive search.
+Changing `cat` to `cut` costs one replacement. The diagonal represents a match or replacement, the cell to the left an insertion and the cell above a deletion. The first row and column charge one operation per character. For a mismatch the proof requires the cost of one real choice and rules out any cheaper choice.
+
+The runtime test searches a graph of actual words. Each edge inserts, deletes or replaces one character. Breadth-first search gives the fewest operations for every pair of binary words through length five.
 
 `CheapestEdit` checks the local minimum. `EditDistanceTable` checks the complete method against a table of prefix distances. An empty prefix costs the length of the other prefix. Each distance fits within 500 because substitutions followed by insertions or deletions cost at most the longer length.
 

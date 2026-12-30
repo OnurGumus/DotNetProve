@@ -41,6 +41,17 @@ test "$(grep -Fc "Returned 'xaybcd' at runtime" runtime)" = 2
 test "$(grep -Fc "Returned 'aabbcd' at runtime" runtime)" = 2
 example KidsWithCandies --mistake > proof
 test "$(grep -Fc 'KidsWithCandies refuted at 32, 64 bits — EveryChild' proof)" = 2
+# Require an actual counterexample from both compilers, including where
+# FSharp.Core inlines Array.map or Array.init without an empty-array branch.
+check_refutation() {
+    example "$1" --mistake > refutation
+    test "$(grep -Fc "$1 refuted at 32, 64 bits — $2" refutation)" = 2
+}
+check_refutation EqualPairs CountsExactlyEqualPairs
+check_refutation LargestAltitude HighestPoint
+check_refutation EraseOverlap FewestRemovals
+check_refutation NearestExit MinimumDistance
+check_refutation ReorderRoutes CountOutwardEdges
 # An unavailable solver must never count as finding the intentional mistake.
 if Z3="$work/no-such-z3" example KidsWithCandies --mistake > unresolved 2>&1; then exit 1; fi
 grep -Fq 'z3 not found' unresolved

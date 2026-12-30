@@ -1,7 +1,9 @@
 module LeetCode.StockFee.Proof
 
-open System
 open System.Diagnostics.Contracts
+
+let inline private best (value: int) wait trade =
+    value >= wait && value >= trade && (value = wait || value = trade)
 
 /// The cash result bounds both legal choices and attains one of them.
 [<Prove; NoThrow; NoOverflow>]
@@ -12,7 +14,7 @@ let CashChoice (cash: int) (held: int) (price: int) (fee: int) =
     Prove.Assume(0 <= fee && fee <= 50000)
     let next = Solution.Sell(cash, held, price, fee)
     let sale = held + price - fee
-    cash <= next && sale <= next && (next = cash || next = sale)
+    best next cash sale
 
 /// Compare every day with the best possible outcomes for both legal holdings.
 [<Prove; NoThrow; NoOverflow>]
@@ -24,6 +26,6 @@ let TradingHistory (prices: int[]) (fee: int) (flat: int[]) (owned: int[]) =
     Prove.Assume(Contract.ForAll(0, n, fun i ->
         0 <= flat[i] && flat[i] <= 1250000000 && -50000 <= owned[i] && owned[i] <= 1250000000))
     Prove.Assume(Contract.ForAll(1, n, fun i ->
-        flat[i] = Math.Max(flat[i - 1], owned[i - 1] + prices[i] - fee) &&
-        owned[i] = Math.Max(owned[i - 1], flat[i - 1] - prices[i])))
+        best flat[i] flat[i - 1] (owned[i - 1] + prices[i] - fee) &&
+        best owned[i] owned[i - 1] (flat[i - 1] - prices[i])))
     Solution().MaxProfit(prices, fee) = flat[n - 1]

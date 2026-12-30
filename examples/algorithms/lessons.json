@@ -74,7 +74,7 @@
   "EqualPairs": {
     "proofs": ["CountsExactlyEqualPairs"],
     "csharp": {"before": "pairs = 0", "after": "pairs = 1"},
-    "witness": {"call": "s.EqualPairs([[1]])", "original": "1", "changed": "2"}
+    "refute": ["CountsExactlyEqualPairs"]
   },
   "EraseOverlap": {
     "proofs": ["EarlierFinish", "FewestRemovals"],
@@ -154,7 +154,7 @@
   "LargestAltitude": {
     "proofs": ["HighestPoint"],
     "csharp": {"before": "highest = 0", "after": "highest = 1"},
-    "witness": {"call": "s.LargestAltitude([-3])", "original": "0", "changed": "1"}
+    "refute": ["HighestPoint"]
   },
   "LeafSimilar": {
     "proofs": ["LeafOrder", "CompareTraversals"],
@@ -293,7 +293,7 @@
     "proofs": ["SurvivingPrefix"],
     "csharp": {"before": "stack[size++] = s[i]", "after": "stack[size++] = 'a'"},
     "fsharp": {"before": "stack[size] <- s[i]", "after": "stack[size] <- 'a'"},
-    "witness": {"call": "s.RemoveStars(\"ab*c\")", "original": "\"ac\"", "changed": "\"aa\""}
+    "refute": ["SurvivingPrefix"]
   },
   "ReorderRoutes": {
     "proofs": ["ForcedDirection", "EdgeAccounting", "CountOutwardEdges"],
@@ -316,7 +316,7 @@
   "ReverseWords": {
     "proofs": ["WordPositions"],
     "csharp": {"before": "written - 1", "after": "written"},
-    "witness": {"call": "s.ReverseWords(\"a b\")", "original": "\"b a\"", "changed": "\"b a \""}
+    "refute": ["WordPositions"]
   },
   "RightSideView": {
     "proofs": ["RightmostPosition", "LevelBoundary", "LastAtEachDepth"],

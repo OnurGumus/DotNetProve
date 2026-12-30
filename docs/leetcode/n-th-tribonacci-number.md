@@ -8,7 +8,7 @@ Starting at 0, 1, 1, the next two terms are 2 and 4. Three previous entries dete
 
 - **Inputs** — An index from zero through 37.
 - **Checked by** `ThreeTerms` — The answer equals the entry of the sequence starting 0, 1, 1 with each later term the sum of the preceding three.
-- **Model** — A separate 64-bit table provides the reference for the 32-bit return value.
+- **Model** — The three base cases and an equation relating four calls define the sequence.
 - **Limit** — The next term exceeds the signed 32-bit result range.
 - **Mutation** — Drop the final addend. The first computed term becomes 1.
 
@@ -16,9 +16,16 @@ Starting at 0, 1, 1, the next two terms are 2 and 4. Three previous entries dete
 
 ## How the proof works
 
-[Why a reference table works](proof-steps.md#reading-a-reference-table)
+Check the method at indices 0, 1 and 2. The answers must be 0, 1 and 1.
+For any later index, compare the answer with the sum of the three earlier
+answers in 64-bit arithmetic. A wrong sequence has a first wrong term.
+It must break a base case or this equation, even though every call uses
+the same method.
 
-The sequence begins 0, 1, 1, 2, 4, 7. At step 5 the registers contain 1, 2, 4. The spec builds all 38 entries from the three seeds using 64-bit sums and compares the result at an arbitrary legal index. The tests independently build every entry through 37 and check the last value is 2,082,876,103.
+The runtime test counts ordered ways to write `n - 1` using 1, 2 and 3.
+At `n = 4`, the possibilities are `1+1+1`, `1+2`, `2+1` and `3`.
+Grouping by the final part explains the recurrence. The test counts
+permutations with factorials and checks all 38 inputs, including zero separately.
 
 **Checked by `ThreeTerms`** — The three starting values and the recurrence uniquely determine every legal answer.
 

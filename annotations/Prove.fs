@@ -576,6 +576,17 @@ type Prove =
     static member ReadOnly(array: 'T[]) : unit =
         raise (NotSupportedException("Prove.ReadOnly requires a prover that supports read-only frames"))
 
+    /// <summary>Entry k sums the first k values, including the empty prefix at zero.</summary>
+    /// <remarks>Ordinary checked code. Call before the scan and keep both arrays unchanged.</remarks>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member PrefixSums(values: int[]) =
+        let sums = Array.zeroCreate<int> (Checked.(+) values.Length 1)
+        let mutable i = 0
+        while i < values.Length do
+            sums[i + 1] <- Checked.(+) sums[i] values[i]
+            i <- i + 1
+        sums
+
     /// <summary>Check the inclusive length bounds of an integer array.</summary>
     [<Impure>]
     static member LengthBetween(values: int[], minimum: int, maximum: int) =

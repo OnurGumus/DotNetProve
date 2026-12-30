@@ -7,11 +7,12 @@ static class Proof
     static bool ThreeTerms(int n)
     {
         Prove.Assume(0 <= n && n <= 37);
-        var terms = new long[38];
-        terms[1] = terms[2] = 1;
-        for (int i = 3; i < terms.Length; i++)
-            terms[i] = terms[i - 3] + terms[i - 2] + terms[i - 1];
-        return new Solution().Tribonacci(n) == terms[n];
+        var solution = new Solution();
+        int value = solution.Tribonacci(n);
+        if (n == 0) return value == 0;
+        if (n <= 2) return value == 1;
+        return value == (long)solution.Tribonacci(n - 1) +
+            solution.Tribonacci(n - 2) + solution.Tribonacci(n - 3);
     }
 }
 #endif

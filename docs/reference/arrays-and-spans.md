@@ -479,7 +479,7 @@ current bound requires proving that the side is at most 46,340 so even
 the largest possible count fits in an `int`. A simple loop returning
 early on an unequal pair of cells can also use inference.
 
-When induction fails, the prover can run both methods from entry on
+When induction fails in C# or F#, the prover can retry from entry on
 squares of side one and two to confirm a false return or a bad index.
 Those small examples can only refute a claim. An inconclusive induction
 leaves the proof open.

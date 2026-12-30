@@ -2,7 +2,7 @@
 
 How do you prove a solution works for every allowed input? Pick a problem from
 [LeetCode 75](study-plan.md) and choose C# or F#. Each walkthrough links
-both implementations and their independent proof files.
+both implementations and their separate proof files.
 
 **All 75 problems have machine-checked proofs of the stated public behavior in C# and F#.**
 Each walkthrough lists its input assumptions and the limits of the model.
@@ -18,6 +18,7 @@ to see the smallest detail that matters.
 | --- | --- |
 | Learn one proof technique at a time | [Five levels with worked examples](learning-path.md) |
 | Find a problem by topic or number | [All 75 problems and their input scopes](study-plan.md) |
+| Check whether a proof repeats the solution | [How independent is each proof?](proof-independence.md) |
 | Run an example on your machine | [Setup and first command](#run-a-proof) |
 | Understand a verdict | [Assumptions](#check-the-assumptions) and [results](#read-the-results) |
 
@@ -107,7 +108,8 @@ compiled solution. The widths refer to the native integer size. An `int`
 remains 32 bits in both languages. Every named check must prove at both
 widths. A missing or skipped check fails the run.
 
-**Using an older tool?** If `dotnet prove --help` doesn't list `example`,
+**Using an older tool?** The installed tool runs the lessons packaged with
+its version. To try a newer lesson or use a tool that predates `example`,
 [run from source](../cli.md#run-from-source) in the repository root.
 Replace `dotnet prove` in any lesson command with
 `dotnet run -c Release --project src/DotNetProve --`.
@@ -156,8 +158,8 @@ dotnet prove example KidsWithCandies --mistake
 
 Each page says which kind of evidence to expect.
 
-- **52 proof exercises** require the named checks to refute the edit in C# and F# at 32 and 64 bits. A skip, missing width or timeout fails the exercise.
-- **23 runtime exercises** compare a specific answer before and after the edit in both languages. A crash, unchanged answer or different wrong answer fails the exercise.
+- **56 proof exercises** require the named checks to refute the edit in C# and F# at 32 and 64 bits. A skip, missing width or timeout fails the exercise.
+- **19 runtime exercises** compare a specific answer before and after the edit in both languages. A crash, unchanged answer or different wrong answer fails the exercise.
 
 A runtime example shows one way an implementation can fail. Only the separate
 proof run checks the original claim across the stated domain. See the

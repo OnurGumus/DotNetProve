@@ -170,16 +170,19 @@ sealed partial class Proof
             {
                 if (fs)
                 {
-                    // Array.init guards negative and zero lengths. Rows
-                    // are strictly positive throughout the declared domain.
+                    // Array.init guards negative lengths. Some FSharp.Core
+                    // versions also branch on zero. Rows are strictly positive.
                     LoadRole(Heights); Op(Ldc_i4_0);
                     if (Take() is not { Code: Bge or Bge_s } valid) throw Invalid();
                     Go(valid.Target); LoadRole(Heights);
-                    if (Take() is not { Code: Brtrue or Brtrue_s } nonempty) throw Invalid();
-                    Go(nonempty.Target);
+                    if (Here().Code is Brtrue or Brtrue_s)
+                    {
+                        Go(Take().Target);
+                        LoadRole(Heights);
+                    }
                 }
-                else Address();
-                LoadRole(Heights); Typed(Newarr, "Boolean[]");
+                else { Address(); LoadRole(Heights); }
+                Typed(Newarr, "Boolean[]");
                 int marks = -1;
                 if (fs) marks = StoreLocal(); else Bind(MarksSlot);
                 var scan = Range(Heights, marks);

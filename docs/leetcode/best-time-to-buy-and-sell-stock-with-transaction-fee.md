@@ -16,7 +16,9 @@ Buy at 1 and sell at 5 with a fee of 2. The net gain is 2.
 
 ## How the proof works
 
-After day zero, holding no share is worth zero and holding one is worth the negative purchase price. Each later state either persists or comes from the other state via one trade. A sale pays the fee once. At most 25,000 completed sales at 50,000 per sale bound both balances from above. Tests enumerate all buy, sell and skip choices on eight-day histories over three prices.
+After day zero, holding no share is worth zero and holding one is worth the negative purchase price. Each later state either persists or comes from the other state via one trade. A sale pays the fee once. At most 25,000 completed sales at 50,000 per sale bound both balances from above. Each balance must equal a legal choice and dominate both choices.
+
+Runtime tests enumerate even-sized subsets of eight trading days over three prices. Pairing consecutive selected days gives complete purchases and sales. The empty plan earns zero.
 
 **Checked by `CashChoice` and `TradingHistory`** — Each balance matches the optimum over legal choices for its holding state. The final result uses the cash state.
 
