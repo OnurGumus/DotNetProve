@@ -599,7 +599,9 @@ static class Prove
 
     /// <summary>States a condition that must hold before each loop test, including the final test.</summary>
     /// <remarks>
-    /// Put invariants first in the loop body. For an optimized C# loop of the form
+    /// Put invariants first in the loop body. In a checked async while loop, use local
+    /// values and a read-only test. No termination measure is needed for that check.
+    /// For an optimized synchronous C# loop of the form
     /// <c>for (int i = 0; i &lt; n; i++)</c>, the prover can infer the index bounds
     /// and remaining distance. Otherwise follow the invariants with <c>Prove.Decreases</c>.
     /// </remarks>

@@ -694,6 +694,7 @@ sealed partial class Proof
                     paths.Add(Merge(group.ToList()));
                 foreach (var st in paths)
                 {
+                    if (f.Points != null) VisitPoint(f, pc, st.Path);
                     if (loop.Children.TryGetValue(pc, out var child))
                     {
                         // Resume the parent only after the child's frame

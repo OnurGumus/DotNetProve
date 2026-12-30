@@ -229,13 +229,59 @@ Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks, user exception handlers and mutable static inputs. A
 single while loop can change shared fields, create objects and carry a
-Boolean, `int`, `uint`, `long` or `ulong` into the next iteration. If the
-value changes, the prover allows any value of its type at the next test.
-Check it again before relying on it. The prover skips a loop if it carries
+Boolean, `int`, `uint`, `long` or `ulong` into the next iteration. By default,
+a changing local can take any value of its type at the next test.
+The prover skips a loop if it carries
 a changing object or an F# reference cell holding a
 record, creates arrays or F# choices, or has more complex control flow.
 Custom awaiters can be skipped too. The check makes no claim about
 termination, cancellation or task faults.
+
+### Remember a local across iterations
+
+```csharp no-check reason="Checked by tests/proof-coverage.py in the async loop sample"
+[Prove]
+static async Task<bool> Correct(int n, bool stop)
+{
+    bool close = false;
+    while (n > 0 && !close)
+    {
+        Prove.Invariant(!close || stop);
+        await Task.FromResult(1);
+        if (stop) close = true;
+    }
+    return n <= 0 || stop;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Checked by tests/proof-coverage.py in the task loop sample"
+[<Prove>]
+let correctInvariant (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+        Prove.Invariant(not close || stop)
+        let! _ = Task.FromResult 1
+        if stop then
+            close <- true
+    return n <= 0 || stop
+}
+```
+
+When `n = 1` and `stop` is false, the loop never exits. Without the
+invariant, the prover can imagine that `close` became true. The invariant
+rules out that state. It holds initially because `close` is false, and only
+the `stop` branch sets `close` to true. Remove that guard and the prover
+reports `loop invariant is not preserved`.
+
+Put one or more `Prove.Invariant` calls first in the body of a `while` with
+a read-only test. The prover checks them before the first test, even for
+zero iterations, and on every path back to the test. It assumes them when
+checking the next iteration and the exit. Use local scalar values and
+arguments. A private F# reference cell can hold a mutable local, but
+passing the cell to another method can prevent the proof. Recheck shared
+fields after an await. These task checks do not require `Prove.Decreases`.
 
 ## Describe the outside call
 

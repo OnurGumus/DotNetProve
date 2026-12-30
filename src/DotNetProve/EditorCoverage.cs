@@ -117,9 +117,9 @@ sealed partial class Proof
 
     void VisitEvidence(int id, Cond path)
     {
-        // An arbitrary induction state can satisfy an invariant without
-        // being reachable from entry. Keep the evidence from before the cut.
-        if (_loopValues.Count != 0 || _loopMemory.Count != 0 || path.K == false) return;
+        // Coverage follows the proof's symbolic paths, including induction
+        // states allowed by a loop invariant. It does not imply runtime reachability.
+        if (path.K == false) return;
         _pointPaths ??= [];
         if (!_pointPaths.TryGetValue(path.Smt, out var points))
         {
