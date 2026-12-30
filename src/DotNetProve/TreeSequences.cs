@@ -7,8 +7,8 @@ sealed partial class Proof
     const string ValuesMarker = "Prove::TreeValues(!!0,String,TreeOrder)Int32[]`1";
     sealed record TreeSequences(MethodRef Size, int Limit, string Key, bool Leaves) : NodeValue;
 
-    static bool IntSequenceEqual(Callee call) =>
-        call is { ReferencedAssembly: "System.Linq", HasThis: false, MethodArgs: ["Int32"],
+    bool IntSequenceEqual(Callee call) =>
+        EnumerableMember(call) && call is { HasThis: false, MethodArgs: ["Int32"],
             Key: Linq + "SequenceEqual(" + LinqSource + "," + LinqSource + ")Boolean`1" };
 
     TreeSequences ReadTreeValues(MethodRef spec, List<Instruction> code, int pos, string node,

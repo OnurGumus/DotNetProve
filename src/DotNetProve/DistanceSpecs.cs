@@ -36,7 +36,7 @@ sealed partial class Proof
         {
             var call = Target(Op(ILOpCode.Call));
             if (call.Key != key || call.HasThis || !call.MethodArgs.SequenceEqual(types) ||
-                key.StartsWith(Linq, StringComparison.Ordinal) && call.ReferencedAssembly != "System.Linq") throw Bad();
+                key.StartsWith(Linq, StringComparison.Ordinal) && !EnumerableMember(call)) throw Bad();
         }
         void Assume() => Invoke("Prove::Assume(Boolean)Void");
         Arg(0);

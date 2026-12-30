@@ -105,6 +105,10 @@ sealed partial class Proof
                     case Ldelem_r8:
                         if (Pop() is not Symbol.Index || Pop() is not Symbol.Weights) throw Error();
                         Push(Symbol.Input); break;
+                    case Ldelem when module.TypeName(MetadataTokens.EntityHandle(x.Operand)) == Pair:
+                    case Ldelem_ref:
+                        if (Pop() is not Symbol.Index || Pop() is not Symbol.Fractions) throw Error();
+                        Push(Weight); break;
                     case Newobj:
                     case ILOpCode.Call:
                     case Callvirt:

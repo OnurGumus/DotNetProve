@@ -38,12 +38,18 @@ sealed partial class Proof
         _ => false
     };
 
+    // Resolve LINQ through the selected core library on Zero. A method with
+    // the same name in an application or an unrelated library is not enough.
+    bool EnumerableMember(Callee c) => UsesZeroCore() ? ZeroEnumerable(c) :
+        !c.HasThis && c.ReferencedAssembly == "System.Linq" && DefinedBy(c, "System.Linq");
+
     bool ZeroEnumerable(Callee c) => !c.HasThis && c.ReferencedAssembly == "System.Private.CoreLib"
         && c.Key.StartsWith(Linq, StringComparison.Ordinal) && ZeroLoanMember(c, "System.Private.CoreLib");
 
-    bool ZeroCharacterOperation(Callee c) => c.HasThis &&
-        c.Key is "System.String::ToCharArray()Char[]" or "System.String::Contains(Char)Boolean" &&
-        ZeroLoanMember(c, "System.Private.CoreLib");
+    bool ZeroCharacterOperation(Callee c) => ZeroLoanMember(c, "System.Private.CoreLib") &&
+        (c.HasThis ? c.Key is "System.String::ToCharArray()Char[]" or "System.String::Contains(Char)Boolean" or
+            "System.String::Remove(Int32,Int32)String" :
+            c.Key is "System.Char::IsAsciiDigit(Char)Boolean" or "System.Char::ToString(Char)String");
 
     bool ZeroCharConstructor(Callee c) => UsesZeroCore() && c.HasThis &&
         c.ReferencedAssembly == "System.Private.CoreLib" && c.Def is { } def &&

@@ -31,6 +31,9 @@ XML
 TMPDIR="$PWD/parent/tmp" PROVE_ONLY=Buffer PROVE_WIDTHS=32 example MergeAlternately > original
 test "$(grep -Fc '10003 tests passed.' original)" = 2
 test "$(grep -Fc 'MergeAlternately proved at 32, 64 bits — Buffer, MergedString' original)" = 2
+# Both the C# and F# loops must preserve the input index when caching weights.
+example EvaluateDivision > weights
+test "$(grep -Fc 'EvaluateDivision proved at 32, 64 bits — AllRatios, MissingBeforeIdentity, BinaryRounding' weights)" = 2
 example MergeAlternately --mistake > runtime
 grep -Fxq -- '+ b[i / 2]' runtime
 grep -Fxq -- '+ b[i/2]' runtime

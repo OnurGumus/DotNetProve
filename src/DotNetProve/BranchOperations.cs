@@ -113,7 +113,7 @@ sealed partial class Proof
         MethodRef ReadFilterBody(string element, string operation, out List<Instruction> source)
         {
             if (code is not [.., { Code: Ldftn } fn, { Code: Newobj } create, { Code: ILOpCode.Call } call, { Code: Ret }] ||
-                !LinqOn(ResolveWork(call), operation, element) ||
+                !proof.LinqOn(ResolveWork(call), operation, element) ||
                 ResolveWork(fn) is not { HasThis: true, Def: { } body, Sig.ParameterTypes: [var arg],
                     Sig.ReturnType: "Boolean" } lambda || arg != element || body.M != method.M ||
                 !proof.FoldMethod(lambda)) throw Bad(0);

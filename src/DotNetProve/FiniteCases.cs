@@ -447,7 +447,11 @@ sealed partial class Proof
                     MethodArgs: [var element]
                 })
                 return Allocate(element, Number(args[0]), zeroCreate: true);
-            if (validated.Add(call)) proof.RequireFrameworkMember(call);
+            // Zero supplies the array-to-span extension in BflatLib. Only the
+            // resolved implementation on the supported element type qualifies.
+            if (validated.Add(call) && !(call.Key == ArrayAsSpanFull && !call.HasThis &&
+                call.MethodArgs is ["Int32"] && proof.ZeroLoanMember(call, "BflatLib")))
+                proof.RequireFrameworkMember(call);
             switch (call.Key)
             {
                 case List + "::.ctor()Void" when create: Reserve(1); return new List<object>();
