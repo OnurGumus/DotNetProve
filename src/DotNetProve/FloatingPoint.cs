@@ -1,4 +1,31 @@
 using System.Globalization;
+using System.Reflection.Metadata;
+
+sealed partial class World
+{
+    internal const string SingleBitsKey = "System.BitConverter::SingleToInt32Bits(Single)Int32";
+
+    // A signature lookup alone can bind an unread dependency to CoreLib.
+    // Resolve the owner before either execution or predicate write analysis.
+    Module? ResolveSingleBitsOwner(Module caller, AssemblyReferenceHandle handle)
+    {
+        if (handle.IsNil) return null;
+        var reference = caller.R.GetAssemblyReference(handle);
+        var requested = reference.GetAssemblyName();
+        if (reference.Culture.IsNil && FrameworkReference(requested.Name!, Convert.ToHexString(requested.GetPublicKeyToken() ?? [])))
+            return Types.GetValueOrDefault("System.Object")?.M;
+
+        Module? owner = null;
+        foreach (var m in Modules)
+        {
+            if (!m.R.IsAssembly || !SatisfiesReference(requested, m.ShimTarget ?? m.R.GetAssemblyDefinition().GetAssemblyName()))
+                continue;
+            if (owner != null) return null;
+            owner = m;
+        }
+        return owner;
+    }
+}
 
 sealed partial class Proof
 {
@@ -175,14 +202,9 @@ sealed partial class Proof
         return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
     }
 
-    bool SingleToInt32Bits(Callee callee)
-    {
-        if (callee.HasThis || callee.Key != "System.BitConverter::SingleToInt32Bits(Single)Int32"
-            || world.FrameworkCoreVersion == null)
-            return false;
-        RequireFrameworkMember(callee);
-        return true;
-    }
+    bool SingleToInt32Bits(Callee callee) =>
+        !callee.HasThis && callee.Key == World.SingleBitsKey && world.FrameworkCoreVersion != null &&
+        callee.Def is { } method && method.M == world.Types.GetValueOrDefault("System.Object")?.M;
 
     // These predicates read the operand's bits. Their framework bodies
     // may use intrinsics for which WritesMemory has no IL to inspect.

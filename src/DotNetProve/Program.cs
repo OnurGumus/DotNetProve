@@ -1679,7 +1679,7 @@ sealed partial class World
     // Keys more than one assembly defines: a reference to one can't be told
     // apart by name, so it isn't followed.
     readonly Dictionary<string, HashSet<string>> _ambiguous = new();
-    readonly Dictionary<(Module, string), MethodRef?> _taskDefinitions = new();
+    readonly Dictionary<(Module, string), MethodRef?> _scopedDefinitions = new();
     public readonly List<Module> Modules;
     // Cli appends the specs after all references. The --raw form also
     // takes the specs last, even when the specs are CoreLib itself.
@@ -1963,12 +1963,12 @@ sealed partial class World
                         "Microsoft.FSharp.NativeInterop.NativePtrModule::ToILSigPtrInlined(IntPtr)!!0*`1";
                 var sig = md.DecodeSignature(intrinsic ? new TypeText(m) : types, null);
                 string key = Key(owner, name, sig);
-                if (owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
+                if (key == SingleBitsKey || owner is "System.Threading.CancellationToken" or "System.OperationCanceledException"
                     || owner.StartsWith("System.Threading.Tasks.Task", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.AsyncTask", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.TaskAwaiter", StringComparison.Ordinal)
                     || owner.StartsWith("System.Runtime.CompilerServices.YieldAwaitable", StringComparison.Ordinal))
-                    if (!_taskDefinitions.TryAdd((m, key), new(m, h, key))) _taskDefinitions[(m, key)] = null;
+                    if (!_scopedDefinitions.TryAdd((m, key), new(m, h, key))) _scopedDefinitions[(m, key)] = null;
                 if (!_byKey.TryAdd(key, new MethodRef(m, h, key)))
                 {
                     if (!_ambiguous.TryGetValue(key, out var owners))
@@ -1992,7 +1992,7 @@ sealed partial class World
         ReadTrustedContracts();
     }
 
-    public MethodRef? TaskDefinition(Module owner, string key) => _taskDefinitions.GetValueOrDefault((owner, key));
+    public MethodRef? TaskDefinition(Module owner, string key) => _scopedDefinitions.GetValueOrDefault((owner, key));
 
     public List<MethodRef> Overloads(string name) => _byKey
         .Where(k => k.Key.StartsWith(name + "(", StringComparison.Ordinal) && !_ambiguous.ContainsKey(k.Key)).Select(k => k.Value).ToList();
@@ -2020,6 +2020,7 @@ sealed partial class World
         MethodSignature<string> sig;
         MethodDefinitionHandle? local = null;
         string? referencedAssembly = null;
+        AssemblyReferenceHandle reference = default;
         Module? localOwner = null;
         if (token.Kind == HandleKind.MethodDefinition)
         {
@@ -2051,7 +2052,10 @@ sealed partial class World
             while (owner.Kind == HandleKind.TypeReference)
                 owner = m.R.GetTypeReference((TypeReferenceHandle)owner).ResolutionScope;
             if (owner is { Kind: HandleKind.AssemblyReference } scope)
-                referencedAssembly = m.R.GetString(m.R.GetAssemblyReference((AssemblyReferenceHandle)scope).Name);
+            {
+                reference = (AssemblyReferenceHandle)scope;
+                referencedAssembly = m.R.GetString(m.R.GetAssemblyReference(reference).Name);
+            }
         }
         else
             throw new Unsupported("a call through " + token.Kind);
@@ -2067,7 +2071,13 @@ sealed partial class World
         string key = Key(type, name, sig);
         if (local is { } own)
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
-        if (_ambiguous.TryGetValue(key, out var owners))
+        MethodRef? definition;
+        if (key == SingleBitsKey)
+        {
+            var owner = localOwner ?? ResolveSingleBitsOwner(m, reference);
+            definition = owner == null ? null : _scopedDefinitions.GetValueOrDefault((owner, key));
+        }
+        else if (_ambiguous.TryGetValue(key, out var owners))
         {
             // The Zero SDK ships its own task implementation alongside CoreLib.
             // Only resolve duplicates with an explicit, unique SDK owner.
@@ -2085,7 +2095,7 @@ sealed partial class World
             }
             throw new Unsupported($"a call to {key}, which more than one assembly defines ({string.Join(", ", owners.Order(StringComparer.Ordinal))})");
         }
-        var definition = _byKey.GetValueOrDefault(key);
+        else definition = _byKey.GetValueOrDefault(key);
         // A matching signature cannot grant the policy of another assembly.
         // Check before substituting a witness or dispatching an opaque call.
         if (definition is { } found && Trust.HasRule(found) && localOwner != found.M
@@ -8490,9 +8500,14 @@ sealed partial class Proof
     // A field read or a call (including newobj) can run a static
     // constructor first. It has no arguments, so if it reaches only
     // its own statics and fresh objects it can't change caller memory.
-    bool LocalInitialization(string type, int depth)
+    bool LocalInitialization(string type, int depth) =>
+        world.Types.GetValueOrDefault(OpenName(type)) is { } owner && LocalInitialization(owner.M, owner.H, depth);
+
+    // A resolved method already identifies its declaring type, even when
+    // another assembly defines a type with the same name.
+    bool LocalInitialization(Module m, TypeDefinitionHandle owner, int depth)
     {
-        try { return CctorOf(OpenName(type)) is not { } c || ReachesOnlyArguments(c, depth + 1); }
+        try { return CctorOf(m, owner) is not { } c || ReachesOnlyArguments(c, depth + 1); }
         catch (Unsupported) { return false; }
     }
 
@@ -8531,7 +8546,7 @@ sealed partial class Proof
         // instance method can trigger type initialization on entry.
         bool initializes = (md.Attributes & MethodAttributes.Static) != 0 || IsCtor(method)
             || IsValueType(m, m.R.GetTypeDefinition(md.GetDeclaringType()));
-        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(DeclaringType(method), depth);
+        bool writes = md.RelativeVirtualAddress == 0 || initializes && !LocalInitialization(m, md.GetDeclaringType(), depth);
         if (writes && md.RelativeVirtualAddress != 0 && m.IsFSharp)
             _predicateWriteReasons[method] = "cannot rule out writes in the static constructor of " + DeclaringType(method);
         if (!writes)
@@ -8990,6 +9005,11 @@ sealed partial class Proof
     {
         if (!world.Types.TryGetValue(type, out var d) || d is not var (m, h))
             throw new Unsupported("the static constructor of a type not read: " + type);
+        return CctorOf(m, h);
+    }
+
+    MethodRef? CctorOf(Module m, TypeDefinitionHandle h)
+    {
         foreach (var mh in m.R.GetTypeDefinition(h).GetMethods())
             if (m.R.GetString(m.R.GetMethodDefinition(mh).Name) == ".cctor")
                 return world.Resolve(m, mh).Def;
