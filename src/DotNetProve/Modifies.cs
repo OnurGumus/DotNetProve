@@ -132,7 +132,7 @@ sealed partial class Proof
             // A reference graph or an array with an unknown identity can
             // alias other regions. A known scalar array has no children.
             if (!PrimitiveArray(type) || WholeArray(args[i]) is not int region)
-                return Havoc(mem, keepRecords: true);
+                return Havoc(mem, keepRecords: true, call: true);
             if (!_constantMem.ContainsKey(region))
                 mem = mem.SetItem(region, _s.FreshMem($"havoc{_havocs++}"));
         }

@@ -47,7 +47,10 @@ the saved target. For a full report, avoid limiting proof selection with
 `--only` or `method`.
 
 Read `lineCoverage.summary.modules` for each module's line percentage,
-branch counts and highest method CRAP score. Compare the intended property
+branch counts and highest method CRAP score. When available, check
+`conditional` and `bounded` on the summary, module and method metric before
+calling a line unchecked. Both counts require evidence at every point and
+width and earn no unconditional credit. Compare the intended property
 with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
 from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits

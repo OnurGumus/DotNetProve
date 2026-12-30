@@ -77,6 +77,11 @@ sealed partial class Proof
         }
     }
 
+    // Bounds and identity checks only prune impossible result arms. Free
+    // the scan flags here and retain every sat or unknown path.
+    bool ResultFeasible(Cond path) => _scanConditions.Count == 0 || path.K != null
+        ? Feasible(path) : Answer(path, defs: WithoutScanConditions(_s.Defs.ToString())) != "unsat";
+
     // Compare only live payloads. Wrapper IDs and freshly allocated record
     // addresses are not observations of the returned value.
     Cond SameResult(Val a, Val b, string type, ImmutableDictionary<int, string> left,
@@ -127,7 +132,7 @@ sealed partial class Proof
                 var length = first.Length.K == null ? second.Length : first.Length;
                 var matching = _s.And(path, same);
                 if (length.K is not <= ExactItems &&
-                    Feasible(_s.And(matching, _s.Compare("bvugt", length, Smt.Const(ExactItems, 32)))))
+                    ResultFeasible(_s.And(matching, _s.Compare("bvugt", length, Smt.Const(ExactItems, 32)))))
                     throw new Unsupported("comparing results needs a short known list");
                 // A longer constant can only reach this point if the
                 // equal-length arm is unreachable.
@@ -137,7 +142,7 @@ sealed partial class Proof
                     var index = Smt.Const(i, 32);
                     var present = _s.Compare("bvult", index, length);
                     var active = _s.And(_s.And(path, same), present);
-                    if (present.K == null && !Feasible(active)) break;
+                    if (present.K == null && !ResultFeasible(active)) break;
                     var equal = SameResult(first.At(index), second.At(index),
                         FunctionalTypes(type)[0], left, right, active);
                     same = _s.And(same, _s.Or(_s.Not(present), equal));
@@ -153,7 +158,7 @@ sealed partial class Proof
             // The same immutable object is equal even if the caller only
             // forwarded it and never materialized its fields in the pool.
             if (ObjectId(a) is { } uId && ObjectId(b) is { } vId &&
-                !Feasible(_s.And(path, _s.Not(_s.Compare("=", uId, vId)))))
+                !ResultFeasible(_s.And(path, _s.Not(_s.Compare("=", uId, vId)))))
                 return _s.Or(nil, live);
             var layout = LayoutOf(type);
             Val l = RecordBits(a, layout, left, path), r = RecordBits(b, layout, right, path);

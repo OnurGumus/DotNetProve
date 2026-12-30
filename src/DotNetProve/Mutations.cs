@@ -400,11 +400,83 @@ sealed partial class Proof
         }
     }
 
+    readonly List<(int Start, string Assertion)> _scanConditions = [];
+    readonly Dictionary<string, bool> _shortScans = [];
+
+    // For an inclusive range starting at zero, unsigned (last + 1) <= 2
+    // forces last to be -1, 0 or 1. Outside the range each is neutral and
+    // done is true. Expand both the result and the short-circuit guards,
+    // including the prefix at the arbitrary index used for safety checks.
+    string ShortScanSample()
+    {
+        var sample = new System.Text.StringBuilder();
+        foreach (var x in _s.Quantifiers)
+        {
+            string q = x.Q;
+            if (!_shortScans.TryGetValue(q, out bool canThrow))
+            {
+                sample.Append($"(assert (= {x.Name} {x.Real}))\n");
+                continue;
+            }
+            string Each(int i) => $"(each_{q} (_ bv{i} 32))";
+            string Done(int i) => canThrow ? $"(done_{q} (_ bv{i} 32))" : "true";
+            string More(int i) => $"(and {Done(i)} {(x.Exists ? $"(not {Each(i)})" : Each(i))})";
+            sample.Append($"(assert (bvule {x.Hi} (_ bv2 32)))\n")
+                .Append($"(assert (= {x.Name} ({(x.Exists ? "or" : "and")} {Each(0)} {Each(1)})))\n")
+                .Append($"(assert (= prior_{q} (and (=> (bvsgt {q} (_ bv0 32)) {More(0)}) (=> (bvsgt {q} (_ bv1 32)) {More(1)}))))\n");
+            if (canThrow)
+                sample.Append($"(assert (= complete_{q} (and {Done(0)} (=> {More(0)} {Done(1)}))))\n");
+        }
+        return sample.ToString();
+    }
+
+    // Freeing the scan's prefix and completion flags only adds paths.
+    // Use this relaxation solely to rule out impossible cases.
+    string WithoutScanConditions(string defs)
+    {
+        // Copy once, even when the two bodies contain dozens of scans.
+        var relaxed = new System.Text.StringBuilder(defs.Length);
+        int cursor = 0;
+        foreach (var (start, assertion) in _scanConditions)
+        {
+            if (start < cursor || start > defs.Length || !defs.AsSpan(start).StartsWith(assertion, StringComparison.Ordinal))
+                continue;
+            relaxed.Append(defs, cursor, start - cursor);
+            cursor = start + assertion.Length;
+        }
+        return relaxed.Append(defs, cursor, defs.Length - cursor).ToString();
+    }
+
     // One concrete failure settles a body-edit trial. Never transfer an
     // unsat answer from a restricted domain to a proof or equivalence check.
     Dictionary<int, (string Answer, string Model)>? MutationWitness(string defs, string inputs, IEnumerable<int> all)
     {
-        if (_hasScalarTable && _stringInputs.Count != 0 && _s.Quantifiers.Count != 0 &&
+        if (_scanConditions.Count > 0)
+        {
+            string relaxed = WithoutScanConditions(defs);
+            // Try result differences before the many safety obligations
+            // from both copies of a validator. Only a witness transfers.
+            string shortQuery = relaxed + ShortScanSample();
+            var sample = Ask(shortQuery, all.Where(IsComparison), "(check-sat)", 1, inputs, out var error);
+            if (error != null) throw new Unsupported(error);
+            var failures = sample.Where(p => p.Value.Answer == "sat").ToDictionary();
+            if (failures.Count != 0) return failures;
+
+            var weak = Ask(relaxed, all, "(check-sat)", 1, "", out error);
+            if (error != null) throw new Unsupported(error);
+            var open = weak.Where(p => p.Value.Answer != "unsat").Select(p => p.Key).ToList();
+            if (open.Count == 0) return weak;
+            // Only comparison trials name scan conditions. They need all
+            // safety checks for equivalence, but a safety failure alone
+            // cannot witness a difference. Leave it to the full search.
+            var exact = Ask(QuantifiedDefinitions(defs), open, "(check-sat)", 1, inputs, out error);
+            if (error != null) throw new Unsupported(error);
+            foreach (var pair in exact) weak[pair.Key] = pair.Value;
+            if (weak.All(p => p.Value.Answer == "unsat")) return weak;
+            failures = exact.Where(p => IsComparison(p.Key) && p.Value.Answer == "sat").ToDictionary();
+            if (failures.Count != 0) return failures;
+        }
+        else if (_hasScalarTable && _stringInputs.Count != 0 && _s.Quantifiers.Count != 0 &&
             _s.Quantifiers.All(q => _runePredicates.Contains(q.Name)))
         {
             // Rune scans start at zero and each(i) includes the range
@@ -428,8 +500,11 @@ sealed partial class Proof
                 if (Try(sample.ToString()) is { } found) return found;
             }
         }
-        else if (_s.Quantifiers.Count == 0 && _inputs is [{ Bits: 64 } first, { Bits: 64 } second])
+        else if (_inputs is [{ Bits: 64 } first, { Bits: 64 } second] && _s.WideDivisors.Any())
         {
+            // An interpolated error message can introduce text predicates.
+            // Bind them to their exact meanings before accepting a witness.
+            defs = QuantifiedDefinitions(defs);
             // For x/k < y/k, shifting either divisor is visible immediately
             // on one side of a bucket boundary. Keep all offset constraints.
             foreach (ulong k in _s.WideDivisors.Take(3))
@@ -591,6 +666,16 @@ sealed partial class Proof
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
                 continue;
             }
+            // An edit that extends a scan can fail on its first extra read.
+            // A safety violation in the edited method kills it directly.
+            // For a broken postcondition, still compare the return values
+            // so the report can show how the two results differ.
+            var own = inline == null ? null : Trial(MutationTrial(options, solver, method, width, edit));
+            if (own?.Failure is { } broken && broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true)
+            {
+                yield return Row("killed", "fails the method's own proof", broken, method, broken.Text);
+                continue;
+            }
             var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
             if (comparison.Proved && !restricted)
             {
@@ -602,16 +687,12 @@ sealed partial class Proof
             // needs an input that distinguishes the two implementations.
             var witness = comparison.Failure;
             string detail = witness?.Text ?? comparison.Message;
-            if (inline != null)
+            if (own is { Proved: false })
             {
-                var own = Trial(MutationTrial(options, solver, method, width, edit));
-                if (!own.Proved)
-                {
-                    yield return own.Failure is { } violation
-                        ? Row("killed", detail, witness ?? violation, method, violation.Text)
-                        : Row("inconclusive", detail, witness, failure: own.Message);
-                    continue;
-                }
+                yield return own.Failure is { } violation
+                    ? Row("killed", detail, witness ?? violation, method, violation.Text)
+                    : Row("inconclusive", detail, witness, failure: own.Message);
+                continue;
             }
             MutationRow? unresolved = null, killed = null;
             // An indirect spec that fails or cannot run on the original

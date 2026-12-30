@@ -80,7 +80,11 @@ sealed partial class Module
     {
         var owner = R.GetMethodDefinition(h).GetDeclaringType();
         string name = TypeName(owner);
+        string outer = name.Split('/', 2)[0];
         return name is "Prove" or "CellSet" || name.StartsWith("Prove/", StringComparison.Ordinal)
+            // F# moves local functions from the legacy Prove.fs into generated module types.
+            || IsFSharp && outer.EndsWith(">.$Prove", StringComparison.Ordinal)
+                && (name.StartsWith("<StartupCode$", StringComparison.Ordinal) || name.StartsWith("<TopLevelFunctions$", StringComparison.Ordinal))
             || name.EndsWith("Attribute", StringComparison.Ordinal) && TypeName(R.GetTypeDefinition(owner).BaseType) == "System.Attribute";
     }
 
@@ -191,17 +195,21 @@ sealed partial class Proof
     }
 }
 
-sealed record CoverageMethod(string method, int covered, int lines, int complexity, decimal crap);
+sealed record CoverageMethod(string method, int covered, int lines, int complexity, decimal crap, int conditional, int bounded);
 sealed record CoverageModule(string name, int covered, int lines, decimal lineCoverage, CoverageMethod worstMethod,
-    CoverageCount branches, CoverageCount? changedLines, CoverageCount? changedBranches);
+    CoverageCount branches, CoverageCount? changedLines, CoverageCount? changedBranches, int conditional, int bounded);
 
 sealed record CoverageSummary(int covered, int lines, decimal? lineCoverage, decimal? maxCrap,
     CoverageModule[] modules, List<string> violations, CoverageCount branches, CoverageCount? changedLines,
-    CoverageCount? changedBranches, List<MethodEvidence> methods)
+    CoverageCount? changedBranches, List<MethodEvidence> methods, int conditional, int bounded)
 {
     public List<string> regressions { get; set; } = [];
     public void Print(string assembly, bool msbuild, bool combined)
     {
+        static string Limited(int conditional, int bounded) =>
+            (conditional == 0 ? "" : $" ({conditional} conditional)") +
+            (bounded == 0 ? "" : $" ({bounded} bounded)");
+
         Console.WriteLine($"Proof coverage for {assembly}");
         if (lines == 0) Console.WriteLine("Unavailable: no eligible mapped lines. Check the portable PDB and exclusions.");
         else
@@ -210,12 +218,12 @@ sealed record CoverageSummary(int covered, int lines, decimal? lineCoverage, dec
             foreach (var m in modules)
             {
                 Console.WriteLine(FormattableString.Invariant(
-                    $"{m.covered,4}/{m.lines,-5} {m.lineCoverage,7:0.00}% {m.branches,10} {m.worstMethod.crap,10:0.00}   {m.worstMethod.method} (CC {m.worstMethod.complexity})"));
+                    $"{m.covered,4}/{m.lines,-5} {m.lineCoverage,7:0.00}% {m.branches,10} {m.worstMethod.crap,10:0.00}   {m.worstMethod.method} (CC {m.worstMethod.complexity}){Limited(m.conditional, m.bounded)}"));
                 if (m.changedLines is { total: > 0 } diff)
                     Console.WriteLine(FormattableString.Invariant($"    Changed lines {diff} ({diff.percent:0.00}%), branches {m.changedBranches}"));
             }
             Console.WriteLine(FormattableString.Invariant(
-                $"{covered,4}/{lines,-5} {lineCoverage,7:0.00}% {branches,10} {maxCrap,10:0.00}   Total"));
+                $"{covered,4}/{lines,-5} {lineCoverage,7:0.00}% {branches,10} {maxCrap,10:0.00}   Total{Limited(conditional, bounded)}"));
             if (changedLines != null) Console.WriteLine($"Changed lines {changedLines}, branches {changedBranches}");
             Console.WriteLine("Method coverage by check (unconditional lines)");
             foreach (var m in methods)
@@ -233,7 +241,7 @@ sealed record CoverageSummary(int covered, int lines, decimal? lineCoverage, dec
                     }
                 }
                 Console.WriteLine(FormattableString.Invariant(
-                    $"  {metric.method}  lines {metric.covered}/{metric.lines}  branches {m.branches}  CRAP {metric.crap:0.00}  {properties}{score}"));
+                    $"  {metric.method}  lines {metric.covered}/{metric.lines}{Limited(metric.conditional, metric.bounded)}  branches {m.branches}  CRAP {metric.crap:0.00}  {properties}{score}"));
             }
         }
         foreach (var change in regressions.Except(violations)) Console.WriteLine("Regression: " + change);
@@ -244,21 +252,26 @@ sealed record CoverageSummary(int covered, int lines, decimal? lineCoverage, dec
 
 sealed partial class CoverageIndex
 {
-    (int Covered, int Lines) CountLines(IEnumerable<int> ids, Func<int, bool>? hit = null)
+    (int Covered, int Lines, int Conditional, int Bounded) CountLines(IEnumerable<int> ids, Func<int, bool>? hit = null)
     {
-        int covered = 0, lines = 0;
+        int covered = 0, lines = 0, conditional = 0, bounded = 0;
         foreach (var group in ids.Where(i => !_declarations.Contains(i)).GroupBy(i => (Points[i].file, Points[i].line)))
         {
             lines++;
-            if (group.All(hit ?? Proved) && !Failed(group.Key)) covered++;
+            if (Failed(group.Key)) continue;
+            if (group.All(hit ?? Proved)) covered++;
+            // Classify each whole line once, at the strongest level
+            // supported by every point across all requested widths.
+            else if (hit == null && group.All(id => Supported(id, false))) conditional++;
+            else if (hit == null && group.All(id => Supported(id, true))) bounded++;
         }
-        return (covered, lines);
+        return (covered, lines, conditional, bounded);
     }
 
     CoverageCount? ChangedLines(IEnumerable<int> ids)
     {
         if (_changed == null) return null;
-        var (hits, total) = CountLines(ids.Where(Changed));
+        var (hits, total, _, _) = CountLines(ids.Where(Changed));
         return new(hits, total);
     }
 
@@ -279,7 +292,7 @@ sealed partial class CoverageIndex
         {
             string name = Target.TypeName(group.Key);
             var ids = group.SelectMany(p => p.Value.Values).Where(id => !_declarations.Contains(id)).ToArray();
-            var (covered, lines) = CountLines(ids);
+            var (covered, lines, conditional, bounded) = CountLines(ids);
             if (lines == 0) continue;
             var edges = group.SelectMany(p => _byMethod[p.Key]).ToArray();
             var branches = Branches(edges);
@@ -296,27 +309,27 @@ sealed partial class CoverageIndex
             foreach (var method in group.GroupBy(p => SourceMethod(p.Key)))
             {
                 var points = method.SelectMany(p => p.Value.Values).Where(id => !_declarations.Contains(id)).ToArray();
-                var (hits, total) = CountLines(points);
+                var (hits, total, assumed, limited) = CountLines(points);
                 if (total == 0) continue;
                 int cc = 1 + method.Sum(p => _complexity[p.Key] - 1);
                 decimal score = Crap(cc, hits, total);
                 var md = r.GetMethodDefinition(method.Key);
                 string key = World.Key(name, r.GetString(md.Name), md.DecodeSignature(new TypeText(Target), null));
-                var metric = new CoverageMethod(key, hits, total, cc, score);
+                var metric = new CoverageMethod(key, hits, total, cc, score, assumed, limited);
                 methods.Add(Evidence(method.Key, metric, points, method.SelectMany(p => _byMethod[p.Key]).ToArray()));
                 if (worst == null || score > worst.crap) worst = metric;
                 if (options.MaxCrap is decimal max && score > max && points.Any(Changed))
                     violations.Add(FormattableString.Invariant($"{key} CRAP {score:0.####} exceeds {max} (CC {cc}, {hits}/{total} lines)"));
             }
-            modules.Add(new(name, covered, lines, 100m * covered / lines, worst!, branches, changed, changedEdges));
+            modules.Add(new(name, covered, lines, 100m * covered / lines, worst!, branches, changed, changedEdges, conditional, bounded));
         }
         var all = Enumerable.Range(0, Points.Count);
-        var (allCovered, allLines) = CountLines(all);
+        var (allCovered, allLines, allConditional, allBounded) = CountLines(all);
         if (allLines == 0 && (options.MinLineCoverage != null || options.MaxCrap != null ||
             options.MinBranchCoverage != null || options.FailOnRegression))
             violations.Add("Cannot evaluate coverage thresholds without eligible mapped lines.");
         return new(allCovered, allLines, allLines == 0 ? null : 100m * allCovered / allLines,
             modules.Max(m => (decimal?)m.worstMethod.crap), modules.ToArray(), violations, Branches(_branches),
-            ChangedLines(all), _changed == null ? null : Branches(_branches.Where(b => !b.Unmapped && Changed(b.Point))), methods);
+            ChangedLines(all), _changed == null ? null : Branches(_branches.Where(b => !b.Unmapped && Changed(b.Point))), methods, allConditional, allBounded);
     }
 }

@@ -291,7 +291,9 @@ cover the same line. A temporary spec reports the target's lines even though
 the check originates in the temporary assembly.
 
 Read `lineCoverage.summary.modules[]` for each module's percentage and
-`worstMethod` with its complexity and CRAP score. Set `minLineCoverage` to
+`worstMethod` with its complexity and CRAP score. The summary, each module
+and each `methods[].metric` report [conditional and bounded line counts](cli.md#proof-coverage-and-crap)
+separately from `covered`. Set `minLineCoverage` to
 a percentage or `maxCrap` to a score to enable coverage and enforce
 [thresholds](cli.md#proof-coverage-and-crap). Check
 `lineCoverage.summary.violations[]` when `expectationsMet` is false.

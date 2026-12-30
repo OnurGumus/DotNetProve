@@ -19,9 +19,16 @@ sealed partial class Proof
         world.Types.GetValueOrDefault(type) is { } def &&
         world.Types.GetValueOrDefault("System.Object") is { } core && core.M == def.M;
 
-    // An immediate call to a framework tick getter consumes the field
+    // Only addresses consumed immediately by tick getters. No call can
+    // reach these slots, even if its heap write set is unknown.
+    readonly HashSet<int> _privateTickSlots = [];
+
+    // An immediate call to a framework tick getter consumes the field or slot
     // address without writing through it or letting the address escape.
-    static bool ReadsTicks(Module m, int field, BlobReader next)
+    static bool ReadsTicks(Module m, int field, BlobReader next) =>
+        ReadsTicks(m, FieldTypeOf(m, field), next);
+
+    static bool ReadsTicks(Module m, string? slotType, BlobReader next)
     {
         if (next.RemainingBytes < 5 || next.ReadByte() != (byte)ILOpCode.Call) return false;
         var token = MetadataTokens.EntityHandle(next.ReadInt32());
@@ -29,7 +36,7 @@ sealed partial class Proof
         var member = m.R.GetMemberReference((MemberReferenceHandle)token);
         if (member.Parent.Kind != HandleKind.TypeReference) return false;
         string type = m.TypeName(member.Parent);
-        return TimeType(type) && FieldTypeOf(m, field) == type &&
+        return TimeType(type) && slotType == type &&
             m.R.StringComparer.Equals(member.Name, type == "System.DateTimeOffset" ? "get_UtcTicks" : "get_Ticks") &&
             FrameworkTypeReference(m, member.Parent, "System.Runtime") &&
             member.DecodeMethodSignature(new TypeText(m), null) is

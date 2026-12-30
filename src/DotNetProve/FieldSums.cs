@@ -10,6 +10,12 @@ sealed partial class Smt
     readonly Dictionary<string, List<(string Guard, string Value)>> _wordChoices = new();
     readonly Dictionary<string, (string Test, string Yes, string No)> _wordJoins = new();
 
+    // Match a load to a full-width store in exactly this memory version.
+    // Keep the equality as a guard so the byte model checks the substitution.
+    readonly Dictionary<(string Memory, ulong Offset, int Width), string> _storedWords = new();
+    public void StoreWord(string memory, ulong offset, Val bits) =>
+        _storedWords[(memory, offset, bits.Width)] = bits.Smt;
+
     readonly HashSet<string> _originalWords = [];
     readonly HashSet<(int Region, ulong Offset, int Width)> _firstReads = [];
 
@@ -31,6 +37,8 @@ sealed partial class Smt
         // Prefer substituting a new field value in terms of older reads.
         // Never substitute away the first read of a field.
         if (_firstReads.Add((region, offset, read.Width))) _originalWords.Add(read.Smt);
+        if (_storedWords.TryGetValue(key, out var stored))
+            Choice(read.Smt, $"(= {read.Smt} {stored})", Word(stored));
         if (!_wordJoins.TryGetValue(memory, out var join)) return;
         if (_words.TryGetValue((join.Yes, offset, read.Width), out var yes))
             Choice(read.Smt, join.Test, yes);
