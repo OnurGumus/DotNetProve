@@ -300,7 +300,7 @@ why it can't be checked.
 - static and non-generic
 - parameters of any type the prover can model, such as integers, decimals,
   records and options
-- an integer, Boolean, immutable F# reference record, option or `Result` with
+- an integer, Boolean, string, immutable F# reference record, option or `Result` with
   supported immutable payloads. Examples include records with `DateTimeOffset`
   fields, pairs in `Ok` and short, known-length lists of records in `Error`
 - no loops in the selected method. It can call static helpers in the same
@@ -309,7 +309,8 @@ why it can't be checked.
   unmodeled operation can leave the trial inconclusive.
 
 Use `--jobs 4` to check up to four independent body edits at once. The
-workers share the time budget. Results stay in edit order.
+workers share the time budget. Each solver has its own
+[memory limit](../cli.md#set-limits). Results stay in edit order.
 
 A named predicate in `Requires` or `Ensures` stays fixed. For example,
 [`note`](../../tests/mutation-fsharp/Helpers.fs) promises that

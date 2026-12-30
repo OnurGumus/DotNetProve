@@ -38,14 +38,15 @@ type Solution() =
             let a, b = labels[origin]
             labels[dest] <- a * num, b * den
 
-    static member private Query(equations: IList<IList<string>>, values: double[], source: string, target: string) =
+    static member private Query(equations: IList<IList<string>>, weights: (BigInteger * BigInteger)[],
+                                source: string, target: string) =
         let labels = Dictionary<string, BigInteger * BigInteger>()
         let mutable pass = 0
-        while pass < values.Length do
+        while pass < weights.Length do
             let mutable i = 0
-            while i < values.Length do
+            while i < weights.Length do
                 let edge = equations[i]
-                let num, den = Solution.Fraction values[i]
+                let num, den = weights[i]
                 Solution.Extend(labels, source, edge[0], edge[1], num, den)
                 Solution.Extend(labels, source, edge[1], edge[0], den, num)
                 i <- i + 1
@@ -58,10 +59,15 @@ type Solution() =
 
     /// After k passes every path of at most k edges has reached its endpoint.
     member _.CalcEquation(equations: IList<IList<string>>, values: double[], queries: IList<IList<string>>) =
+        let weights = Array.zeroCreate<BigInteger * BigInteger> values.Length
+        let mutable edge = 0
+        while edge < values.Length do
+            weights[edge] <- Solution.Fraction values[edge]
+            edge <- edge + 1
         let answers = Array.zeroCreate<double> queries.Count
         let mutable i = 0
         while i < queries.Count do
             let q = queries[i]
-            answers[i] <- Solution.Query(equations, values, q[0], q[1])
+            answers[i] <- Solution.Query(equations, weights, q[0], q[1])
             i <- i + 1
         answers

@@ -152,6 +152,7 @@ sealed partial class Proof
         "System.Char::GetUnicodeCategory(Char)System.Globalization.UnicodeCategory" or
         "System.Char::IsWhiteSpace(Char)Boolean" or "System.Char::IsDigit(Char)Boolean"
         or "System.String::IsNullOrWhiteSpace(String)Boolean"
+        or "System.String::Split(Char,System.StringSplitOptions)String[]"
         or "System.String::ToCharArray()Char[]" or "System.String::Remove(Int32,Int32)String"
         or "System.String::StartsWith(Char)Boolean" or "System.String::EndsWith(Char)Boolean" or "System.String::Contains(Char)Boolean"
         or "System.String::Contains(String)Boolean" or "System.String::Contains(String,System.StringComparison)Boolean"
@@ -416,6 +417,12 @@ sealed partial class Proof
                 }
                 stack.Add(result);
             }
+            return true;
+        }
+        if (name == "Split")
+        {
+            if (args[1].K != 0) throw new Unsupported("String.Split requires StringSplitOptions.None");
+            stack.Add(SplitText(self, text, args[0], st, f, pc));
             return true;
         }
         if (name == "ToCharArray")

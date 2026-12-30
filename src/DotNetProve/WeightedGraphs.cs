@@ -28,10 +28,10 @@ sealed partial class Proof
             Resolve(model) is not { HasThis: false, Key: "Prove::RelativeWeights(" + WeightArgs + ")Double[]" } ||
             Resolve(compare) is not
             {
-                HasThis: false, ReferencedAssembly: "System.Linq", MethodArgs: ["Double"],
+                HasThis: false, MethodArgs: ["Double"],
                 Key: Linq + "SequenceEqual(" + LinqSource + "," + LinqSource + ")Boolean`1"
             } eq ||
-            !DefinedBy(eq, "System.Linq") || UsesZeroCore() ||
+            !EnumerableMember(eq) ||
             Resolve(create) is not { Def: { } ctor, Sig.ParameterTypes: [] } || ctor.M != m || !IsCtor(ctor) ||
             Resolve(invoke) is not
             {
@@ -107,7 +107,7 @@ sealed partial class Proof
             }
             public void Count() { Op(Ldarg_3); Member(Callvirt, VertexCount, NamePair); }
             public void Item(string type) => Member(Callvirt, ListInterface + "::get_Item(Int32)!0", type);
-            public (int Slot, int From, int To) Range(bool queries)
+            public (int Slot, int From, int To) Range(bool queries, ILOpCode array = Ldarg_1)
             {
                 Op(Ldc_i4_0);
                 int index = Store();
@@ -119,53 +119,90 @@ sealed partial class Proof
                 if (Store() != index) throw Error();
                 Load(index);
                 if (queries) Count();
-                else { Op(Ldarg_1); Op(Ldlen); Op(Conv_i4); }
+                else { Op(array); Op(Ldlen); Op(Conv_i4); }
                 if (Next() is not { Code: Blt or Blt_s } back || back.Target != block.Code[start].Pc) throw Error();
                 return (index, start, test - 4);
             }
+        }
+
+        void ReadAllocation(Block body, Reader r, string type)
+        {
+            var alloc = r.Next();
+            if (alloc.Code == Newarr)
+            {
+                string element = module.TypeName(MetadataTokens.EntityHandle(alloc.Operand));
+                if (element != (type == "Double" ? "System.Double" : type)) throw r.Error();
+            }
+            else if (alloc.Code != ILOpCode.Call || body.Calls[r.At - 1] is not
+                { Key: ArrayModule + "ZeroCreate(Int32)!!0[]`1", MethodArgs: [var item] } zero ||
+                item != type || !FSharpMember(zero)) throw r.Error();
+        }
+
+        // A projection before the query loop may decompose each input once.
+        // Check the length and both indices, then verify the actual converter
+        // over the same exponent range as an inline conversion.
+        int ReadProjection(Block body, Reader r)
+        {
+            r.Op(Ldarg_2); r.Op(Ldlen); r.Op(Conv_i4);
+            ReadAllocation(body, r, Pair);
+            int array = r.Store();
+            var loop = r.Range(false, Ldarg_2);
+            if (array == loop.Slot) throw r.Error();
+            int exit = r.At;
+            r.At = loop.From;
+            r.Load(array); r.Load(loop.Slot);
+            r.Op(Ldarg_2); r.Load(loop.Slot); r.Op(Ldelem_r8);
+            r.Op(ILOpCode.Call);
+            var convert = body.Calls[r.At - 1];
+            if (convert is not { HasThis: false, Sig.ParameterTypes: ["Double"], Sig.ReturnType: Pair })
+                throw r.Error();
+            VerifyFraction(Read(convert));
+            var store = r.Next();
+            if (store.Code != Stelem_ref && (store.Code != Stelem ||
+                module.TypeName(MetadataTokens.EntityHandle(store.Operand)) != Pair)) throw r.Error();
+            if (r.At != loop.To) throw r.Error();
+            r.At = exit;
+            return array;
         }
 
         public void Verify(Callee map)
         {
             var body = Read(map);
             var r = new Reader(body);
+            int? projection = body.Code[0].Code == Ldarg_2 ? ReadProjection(body, r) : null;
             r.Count();
-            var alloc = r.Next();
-            if (alloc.Code == Newarr)
-            {
-                if (module.TypeName(MetadataTokens.EntityHandle(alloc.Operand)) != "System.Double") throw r.Error();
-            }
-            else if (alloc.Code != ILOpCode.Call || body.Calls[r.At - 1] is not
-            { Key: ArrayModule + "ZeroCreate(Int32)!!0[]`1", MethodArgs: ["Double"] } zero || !FSharpMember(zero))
-                throw r.Error();
+            ReadAllocation(body, r, "Double");
             int output = r.Store();
             var loop = r.Range(true);
             int exit = r.At;
             r.At = loop.From;
             r.Op(Ldarg_3); r.Load(loop.Slot); r.Item(NamePair);
             int row = r.Store();
-            if (new HashSet<int> { output, row, loop.Slot }.Count != 3) throw r.Error();
-            r.Load(output); r.Load(loop.Slot); r.Op(Ldarg_1); r.Op(Ldarg_2);
+            var live = new HashSet<int> { output, row, loop.Slot };
+            if (live.Count != 3 || projection is int slot && live.Contains(slot)) throw r.Error();
+            r.Load(output); r.Load(loop.Slot); r.Op(Ldarg_1);
+            if (projection is int array) r.Load(array);
+            else r.Op(Ldarg_2);
             r.Load(row); r.Op(Ldc_i4_0); r.Item("String");
             r.Load(row); r.Op(Ldc_i4_1); r.Item("String");
             r.Op(ILOpCode.Call);
             var query = body.Calls[r.At - 1];
             if (query is not
                 {
-                    HasThis: false, Sig.ParameterTypes: [Pairs, "Double[]", "String", "String"],
+                    HasThis: false, Sig.ParameterTypes: [Pairs, var weights, "String", "String"],
                     Sig.ReturnType: "Double"
-                }) throw r.Error();
+                } || weights != (projection.HasValue ? Pair + "[]" : "Double[]")) throw r.Error();
             r.Op(Stelem_r8);
             if (r.At != loop.To) throw r.Error();
             r.At = exit;
             r.Load(output); r.Op(Ret);
             if (r.At != body.Code.Count) throw r.Error();
-            VerifyQuery(Read(query));
+            VerifyQuery(Read(query), projection.HasValue ? Symbol.Fractions : Symbol.Weights);
         }
 
         enum Symbol
         {
-            Edges, Weights, Edge, Index, Input, Table, Result, One, Zero, Num, Den, Quotient,
+            Edges, Weights, Fractions, Edge, Index, Input, Table, Result, One, Zero, Num, Den, Quotient,
             Incremented, Remainder, Twice, Mantissa, Up, Down, Rounded, NumLength, DenLength, Comparison
         }
         sealed record Vertex(int Id);
@@ -181,7 +218,7 @@ sealed partial class Proof
         readonly Dictionary<Vertex, Ratio> labels = [];
         Vertex left = Source, right = Source;
 
-        void VerifyQuery(Block body)
+        void VerifyQuery(Block body, Symbol weights)
         {
             var r = new Reader(body);
             r.Member(Newobj, DictionaryType + "::.ctor()Void", "String", Pair);
@@ -209,7 +246,7 @@ sealed partial class Proof
                         var slots = new object?[body.Locals];
                         slots[table] = Symbol.Table;
                         slots[edges.Slot] = Symbol.Index;
-                        Execute(body, [Symbol.Edges, Symbol.Weights, Source, null], slots, edges.From, edges.To);
+                        Execute(body, [Symbol.Edges, weights, Source, null], slots, edges.From, edges.To);
                         if (slots[table] is not Symbol.Table || slots[edges.Slot] is not Symbol.Index ||
                             slots[passes.Slot] != null || labels.ContainsKey(left) != incident || labels.ContainsKey(right) != incident)
                             throw Bad("edge coverage");

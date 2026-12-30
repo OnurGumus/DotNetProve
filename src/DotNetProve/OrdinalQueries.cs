@@ -115,14 +115,14 @@ sealed partial class Proof
         string key = c.Key;
         Val Pop() => PopNumber(st);
         void Guard(Cond ok, string why) => NumericGuard(st, ok, why, f, pc);
-        if (_inputStringArrays.Count == 0 || _indices.Count != 0 || UsesZeroCore()) return false;
+        if (_inputStringArrays.Count == 0 || _indices.Count != 0) return false;
         if (key == "System.StringComparer::get_Ordinal()System.StringComparer" && !c.HasThis)
         {
             RequireFrameworkMember(c);
             stack.Add(OrdinalComparer);
             return true;
         }
-        if (methods is ["String"] && c.ReferencedAssembly == "System.Linq" && !c.HasThis && DefinedBy(c, "System.Linq"))
+        if (methods is ["String"] && EnumerableMember(c))
         {
             if (f.NoAlloc) throw new Unsupported("allocation checks on ordered string queries");
             if (key is OrderStrings or Linq + "Contains(" + LinqSource + ",!!0)Boolean`1" &&

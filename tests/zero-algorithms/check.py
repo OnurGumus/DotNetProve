@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(["dotnet", csc, "-nologo", "-noconfig", "-nostdlib", "-define:ZERO", "-langversion:preview",
                     "-features:updated-memory-safety-rules", "-unsafe", "-target:library",
                     "-define:CONTRACTS_FULL", "-nullable:enable", "-optimize+", f"-out:{target}", f"-r:{core}", f"-r:{lib}",
-                    here / "Spans.cs", *([] if spans_only else [here / "Checks.cs"]), here.parents[1] / "annotations/Prove.cs"], check=True)
+                    here / "Spans.cs", *([] if spans_only else [here / "Checks.cs", here / "Sequences.cs"]), here.parents[1] / "annotations/Prove.cs"], check=True)
     run = subprocess.run(["dotnet", tool, target, "--corelib", core, "--ref", lib,
                           "--no-neighbours", "--widths", "32,64", "--report", "json"],
                          stdout=subprocess.PIPE, text=True)
@@ -34,9 +34,9 @@ with tempfile.TemporaryDirectory() as tmp:
     mutations = {"WrongPath", "LastMatch"}
     if not spans_only:
         expected.update({"CopiesCharacters", "SliceCounts", "IntegerQueries", "Rows", "ReadOnlyLoop",
-                         "EmptyCopyIdentity", "NullCopyIdentity", "EmptyRangeIdentity"})
+                         "EmptyCopyIdentity", "NullCopyIdentity", "EmptyRangeIdentity", "SortedCopy", "PairedSort", "DeleteMiddle", "Coordinates"})
         mutations.update({"MutatedCopyChangesSource", "RepeatedNeedlesCountTwice", "WrongMaximum",
-                          "LoopChangesArray", "EmptyCopyAllocates", "EmptyCopyIsInterned"})
+                          "LoopChangesArray", "EmptyCopyAllocates", "EmptyCopyIsInterned", "WrongDigit", "RepeatOnce"})
     want = {(name, width, "proved" if name in expected else "refuted")
             for name in expected | mutations for width in (32, 64)}
     got = {(c["method"], c["width"], c["status"]) for c in report["checks"]}

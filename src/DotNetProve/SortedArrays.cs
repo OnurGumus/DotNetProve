@@ -129,7 +129,8 @@ sealed partial class Proof
         const string Clone = "System.Array::Clone()Object";
         const string Sort = "System.Array::Sort(!!0[])Void`1";
         const string Copy = ArrayModule + "Sort(!!0[])!!0[]`1";
-        if (call.Key is not (Index or Clone or Sort or Copy) || UsesZeroCore()) return false;
+        if (call.Key is not (Index or Clone or Sort or Copy)) return false;
+        if (UsesZeroCore() && call.Key != Index && !ZeroLoanMember(call, "System.Private.CoreLib")) return false;
         if (call.HasThis != (call.Key == Clone) || (call.Key is Sort or Copy ? types is not ["Int32"] : types.Length != 0))
             return false;
         if (call.Key is Clone or Sort) RequireFrameworkMember(call);

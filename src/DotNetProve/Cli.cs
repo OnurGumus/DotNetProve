@@ -33,6 +33,7 @@
 //                      process's)
 //   --object-limit <n> additional objects per type or arrays per element type (default 4)
 //   --jobs <n>         maximum simultaneous proofs (default up to 4)
+//   --solver-memory <MB>  memory limit per Z3 process
 //   --timeout <s>      seconds per Z3 question (default 300)
 //   --budget <ms>      milliseconds for the whole run (default: no limit)
 //   --zero-promotion-oom    check recoverable allocation failure during Zero exception promotion
@@ -59,6 +60,8 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public IReadOnlySet<string> AllowedAssumptions { get; init; } = new HashSet<string>();
     public bool ZeroPromotionOom { get; init; }
     public bool RequireUnconditional { get; init; }
+    public int SolverMemoryMb { get; init; } = SolverRules.DefaultMemoryMb(
+        GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Jobs);
     public int? BudgetMs { get; init; }
     public bool UseBodies { get; init; }
     public bool CheckCallers { get; init; }
@@ -80,7 +83,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -115,7 +118,7 @@ static class Cli
         var shims = new List<Shim>();
         var opaque = new List<string>();
         var allowed = new HashSet<string>(StringComparer.Ordinal);
-        int? budget = null, runBudget = null;
+        int? budget = null, runBudget = null, solverMemory = null;
         int objectLimit = Options.DefaultObjectLimit;
         bool coverage = false;
         string? coverageAssembly = null;
@@ -224,6 +227,11 @@ static class Cli
                     if (!int.TryParse(Next(), out jobs) || jobs < 1)
                         return Fail("--jobs needs a positive number of workers");
                     break;
+                case "--solver-memory":
+                    if (!int.TryParse(Next(), out int mb) || mb < 1)
+                        return Fail("--solver-memory needs a positive number of megabytes");
+                    solverMemory = mb;
+                    break;
                 case "--timeout":
                     if (Next() is var t && (!int.TryParse(t, out int seconds) || seconds < 0))
                         return Fail("--timeout needs a nonnegative number of seconds");
@@ -326,7 +334,7 @@ static class Cli
                 Console.Error.WriteLine($"modeling {shim.Target} with {shim.Path}");
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+        return options is null ? null : options with { SolverMemoryMb = solverMemory ?? options.SolverMemoryMb, Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             MinBranchCoverage = minBranchCoverage, WithMutations = withMutations, Diff = diff,
             SaveBaseline = saveBaseline, Baseline = baseline, FailOnRegression = failOnRegression,
             Coverage = coverage, CoverageAssembly = coverageAssembly, MinLineCoverage = minLineCoverage, MaxCrap = maxCrap,

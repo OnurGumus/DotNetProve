@@ -167,7 +167,7 @@ alternatives.
 
 ```text
 dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path]
-                         [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]
+                         [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
 dotnet prove annotations <fsharp|csharp> [output-file]
@@ -246,10 +246,21 @@ method that both creates and runs the lambda instead.
 
 | Option | Effect |
 | --- | --- |
+| `--solver-memory MB` | Limit each Z3 process to a positive number of megabytes. By default, the prover divides one eighth of the memory available to .NET among the requested jobs, with a minimum of 64 MB and a maximum of 1,024 MB per process. An `out of memory` result leaves the check unresolved. |
 | `--timeout s` | Set the time limit per Z3 query in seconds. The default is 300. Zero disables the timeout. One check can ask many queries, so this does not limit the whole run. A “could not decide” message means Z3 gave no answer. Increasing the timeout may help. The check still fails with JSON status `unknown`. |
 | `--budget ms` | Set the time limit for the whole run in milliseconds. There is none by default. When it ends, the report keeps every finished result and lists the others as skipped. The assemblies are always read first, usually in under a second. With `--mutate` or `--mutate-contracts`, unfinished trials are `inconclusive` and JSON sets `partial` to true. Use `--suggest-budget` for `--suggest` instead. |
 | `--jobs n` | Check up to `n` methods or native widths concurrently. The default is the number of available processors, capped at four. Use `--jobs 1` to limit memory use. Replay always runs serially. |
 | `--object-limit n` | Allow up to `n` additional objects per type and `n` arrays per element type. Use a positive integer. The default is 4. See [following object references](reference/objects.md#following-object-references). |
+
+For example, `--mutate --jobs 2 --solver-memory 512` allows two solvers
+with a 512 MB limit each. If an interactive solver reaches half its limit
+in peak resident memory, the remaining edits for that method run serially
+after the active trials finish. Z3 enforces the limit on its own allocations.
+The prover and other processes use additional memory. A custom `--z3`
+wrapper must forward the `-memory:MB` argument. If a workflow query runs out
+of memory, `--suggest` reports incomplete analysis. If only an optional
+`--infer` query runs out of memory, the report keeps the original check
+verdict and omits the suggestion.
 
 Results appear while the run goes on. The report keeps its usual order, so a
 finished check can wait for a slower one above it. If you press Ctrl+C, the

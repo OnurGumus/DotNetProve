@@ -28,7 +28,7 @@ sealed partial class Proof
                 if (code is not [var a, { Code: ILOpCode.Call } readA, var b, { Code: ILOpCode.Call } readB,
                     { Code: ILOpCode.Call } compare, { Code: Ret }] || Load(a) != Input || Load(b) != Second ||
                     readA.Operand != readB.Operand) throw Bad(0);
-                if (!IntSequenceEqual(ResolveWork(compare)))
+                if (!proof.IntSequenceEqual(ResolveWork(compare)))
                     comparator = SequenceHelper(compare, "Boolean", "Int32[]", "Int32[]");
                 reader = SequenceHelper(readA, "Int32[]", node);
             }

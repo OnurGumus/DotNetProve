@@ -82,7 +82,7 @@ These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for any CLI mutation mode. Treat `partial` reports and
 inconclusive rows as unresolved. For static methods returning integers,
-Booleans, immutable F# records or supported `Result` values, inspect
+Booleans, strings, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its selected Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
