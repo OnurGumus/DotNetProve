@@ -719,7 +719,7 @@ sealed partial class Proof
             if (own?.Failure is { } broken && (broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true ||
                 !PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType)))
             {
-                yield return Row("killed", "fails the method's own proof", broken, method, broken.Text);
+                yield return Row("killed", broken.Text, broken, method, broken.Text);
                 continue;
             }
             var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
@@ -976,7 +976,7 @@ sealed partial class Proof
                 if (r.killedBy != null)
                     foreach (string rule in r.killedBy) Console.WriteLine("    detected by " + rule);
                 else if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
-                if (r.failure != null) Console.WriteLine("    " + r.failure);
+                if (r.failure != null && r.failure != r.message) Console.WriteLine("    " + r.failure);
                 if (r.opaqueAssumptions != null)
                     Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", r.opaqueAssumptions));
                 if (r.status == "uncovered") Console.WriteLine("    no eligible [Prove] callers found through compiled calls in this assembly");
