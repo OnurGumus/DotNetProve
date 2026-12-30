@@ -17,6 +17,8 @@ sealed partial class Proof
     static readonly Val CamelPolicy = Smt.Mixed with { Null = Cond.False };
     sealed record TextResult(string Key, string? Pattern, string? Replacement, RegexOptions Options, Val Input, Val Output, Cond Path);
     readonly List<TextResult> _frameworkText = [];
+    // Exact calls participate in equality but need no witness sampling.
+    readonly List<TextResult> _literalCasing = [];
     readonly HashSet<string> _transformIds = [];
 
     static bool TextReference(Module m, EntityHandle target, Callee call)
@@ -181,7 +183,14 @@ sealed partial class Proof
             RuntimeContract(f, st, pc, "regex", "Regex.Replace contract", "Assumes " + string.Join(" and ", conditions) + ".");
         if (transformed != null)
         {
-            stack.Add(ComputedLiteral(transformed));
+            var literal = ComputedLiteral(transformed);
+            if (casing)
+            {
+                var exact = new TextResult(call.Key, pattern, replacement, options, input, literal, st.Path);
+                ConstrainEqualText(st, exact, _frameworkText);
+                _literalCasing.Add(exact);
+            }
+            stack.Add(literal);
             return true;
         }
         RequireExactWitness(Short(call.Key));
@@ -215,17 +224,25 @@ sealed partial class Proof
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
         if (nonExpanding || call.Key == UnescapeData)
             _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
-        foreach (var earlier in _frameworkText)
-        {
-            if (earlier.Key != call.Key || earlier.Options != options || earlier.Pattern != pattern || earlier.Replacement != replacement) continue;
-            var both = _s.And(path, earlier.Path);
-            var same = _s.And(both, StringsEqual(earlier.Input, input, st.Mem, both));
-            var equal = StringsEqual(earlier.Output, result, st.Mem, same);
-            _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
-        }
-        _frameworkText.Add(new(call.Key, pattern, replacement, options, input, result, path));
+        var current = new TextResult(call.Key, pattern, replacement, options, input, result, path);
+        ConstrainEqualText(st, current, _frameworkText);
+        if (casing) ConstrainEqualText(st, current, _literalCasing);
+        _frameworkText.Add(current);
         stack.Add(result);
         return true;
+    }
+
+    void ConstrainEqualText(State st, TextResult current, List<TextResult> previous)
+    {
+        foreach (var earlier in previous)
+        {
+            if (earlier.Key != current.Key || earlier.Options != current.Options ||
+                earlier.Pattern != current.Pattern || earlier.Replacement != current.Replacement) continue;
+            var both = _s.And(current.Path, earlier.Path);
+            var same = _s.And(both, StringsEqual(earlier.Input, current.Input, st.Mem, both));
+            var equal = StringsEqual(earlier.Output, current.Output, st.Mem, same);
+            _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
+        }
     }
 
     Val ComputedLiteral(string transformed)
