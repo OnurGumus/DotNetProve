@@ -45,6 +45,7 @@ sealed partial class Proof
     readonly List<(MethodRef Method, Val[] Arguments, Val Result, Cond Path)> _opaqueCalls = [];
     readonly HashSet<MethodRef> _opaqueTargets = [];
     MethodRef? _acceptedOpaqueTarget;
+    bool _callerOnly;
     // Two calls with different arguments and the same result. Allowed, but a
     // witness that needs one fails for a helper that never repeats a result.
     readonly List<Cond> _collisions = [];
@@ -222,7 +223,7 @@ sealed partial class Proof
         bool approved = method == _acceptedOpaqueTarget || OpaqueHelper(method) && world.AcceptedMarker(method)
             || world.AcceptsTarget(name, TrustFact.OpaqueDeterministic);
         if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || frame.NoOverflow || frame.NoThrow && approved ||
-            Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
+            Stated(_self) || _code.RequiresPurity(_self.H) || _callerOnly || _mutationTrial))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers");
         // A local marker applies only to the named helper or the marked
         // implementation. An unrelated assumption in the same spec stays open.

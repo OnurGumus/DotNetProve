@@ -164,7 +164,7 @@ sealed class ProofServer(string root)
     [McpServerTool(Name = "mutate_project")]
     [Description("Check whether contracts or specs detect symbolic changes to a trusted C# or F# implementation. " +
         "Select the implementation method. Specs may call it through helpers in the same assembly. For StateMachine transitions check killedBy and unresolved for each branch. Inspect mutations[] for surviving changes and distinguishing inputs. " +
-        "Run prove_project separately. Does not edit source or assemblies.")]
+        "Report trustedContracts and opaqueAssumptions on each conditional row. Run prove_project separately. Does not edit source or assemblies.")]
     public Task<CallToolResult> MutateProject(
         [Description("Path to a trusted .csproj or .fsproj under the server root.")] string project,
         [Description("Exact implementation name or signature, e.g. eligible. Omit to scan all supported methods.")] string? method = null,

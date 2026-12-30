@@ -342,6 +342,8 @@ Other fields:
 | --- | --- |
 | `counterexample` | Inputs where the original and modified methods return different results. |
 | `detectedBy`, `failure` | For a killed mutation, the check that failed and why. The input that breaks a spec can differ from the input in `counterexample`. |
+| `trustedContracts` | Signatures of the `[AssumeContract]` witnesses used directly or through other proofs. A nonempty list makes the result conditional. |
+| `opaqueAssumptions` | Helpers assumed pure, total and deterministic. Report this condition even when the same helper has a trusted contract. |
 | `counts` | Totals by status, for the whole report. |
 | `errors`, `expectationsMet` | Problems with the run, and whether it exits with 0. |
 

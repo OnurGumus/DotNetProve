@@ -734,9 +734,14 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
         && !specs.HasAttribute(h, "EquivalentToAttribute") && !specs.HasAttribute(h, "DeterministicAttribute") && !specs.HasAttribute(h, "AssumeContractAttribute")
         && !world.ReceiverChecks.Contains(implementation)
         && !boundaries.Contains(h) && !specs.HasOwnership(h) && !specs.HasAttribute(h, "NoEscapeAttribute") && !specs.RequiresPurity(h)
-        && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h)
-        && callers?.ContainsKey(implementation) != true && !(options.Infer && Proof.CanInfer(specs, h)))
-        continue;
+        && !inherited.ContainsKey(implementation) && !world.Implementations.ContainsKey(implementation) && !HasContract(h) && !MakesChecked(h))
+    {
+        // Enabling caller checks must not relax an independent obligation
+        // such as NoThrow on a method that happens to call a contract.
+        if (callers != null && callers.TryGetValue(implementation, out var caller))
+            callers[implementation] = caller with { CallerOnly = true };
+        else if (!(options.Infer && Proof.CanInfer(specs, h))) continue;
+    }
     if (only is { Length: > 0 } && specs.R.GetString(specs.R.GetMethodDefinition(h).Name) != only
         && !(world.Implementations.TryGetValue(implementation, out var rules)
             && rules.Values.SelectMany(rs => rs).Any(r => r.Slot.M.R.GetString(r.Slot.M.R.GetMethodDefinition(r.Slot.H).Name) == only)))
@@ -2951,6 +2956,7 @@ sealed partial class Proof
         string where = m.TypeName(md.GetDeclaringType()) + "::" + m.R.GetString(md.Name);
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
+        _callerOnly = caller?.CallerOnly == true;
         ReadOpaqueTargets();
         CheckTrustedContract(self);
         bool reach = m.HasAttribute(h, "ReachableAttribute");

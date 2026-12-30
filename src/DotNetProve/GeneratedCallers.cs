@@ -3,7 +3,7 @@ using System.Reflection.Metadata.Ecma335;
 
 // Task: run the continuations too. Generated: closures, local functions and
 // inlined loops whose checked calls belong to this method.
-sealed record CallerCheck(bool Task, HashSet<MethodRef> Generated);
+sealed record CallerCheck(bool Task, HashSet<MethodRef> Generated, bool CallerOnly = false);
 
 sealed partial class Proof
 {

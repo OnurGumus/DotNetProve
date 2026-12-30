@@ -303,7 +303,10 @@ To have the prover check that a helper is deterministic, use `[<Deterministic>]`
   repeatability. [`Reachable`](#reachable-states) checks have extra rules.
 - A method with `Pure`, `Deterministic`, `Requires` or `Ensures` can call a helper
   that carries the marker itself. Its proof and the proofs of callers that
-  rely on its contract are conditional on that helper.
+  rely on its contract are conditional on that helper. With
+  [`--check-callers`](../cli.md), this includes unannotated callers checking
+  a precondition when the callee's promise uses an opaque helper. The
+  caller still has to establish the precondition.
 - A caller checking only `NoThrow` can rely on an
   [approved opaque model](../topics/assumptions.md#approve-external-contracts).
   A `NoAlloc` check also needs explicit approval of `NoAlloc`.

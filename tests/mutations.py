@@ -187,6 +187,8 @@ def check(assembly, fs):
         survivors = rows('Positive')
         assert {r['status'] for r in survivors} == {'survived'}, survivors
         assert {r['change'].split()[-1]: r['opaqueAssumptions'] for r in survivors} == {'>=': None, '<': helper}, survivors
+        assert {r['change'].split()[-1]: r['trustedContracts'] for r in survivors} == {
+            '>=': None, '<': ['OpaqueTrials::TrustedValue(Int32)Int32']}, survivors
         # Only the first guarantee is needed by the caller's input constructor.
         nonnull, zero = rows('Name', contracts=True)
         assert nonnull['status'] == 'inconclusive' and 'unchecked initializer GeneratedLabel::.ctor' in nonnull['callers'][0]['message'], nonnull
@@ -303,6 +305,49 @@ def strengthen(assembly, fs):
     for flag in ['--mutate', '--mutate-contracts', '--suggest', '--check-callers']:
         run(assembly, flag, code=2, mode=mode)
     assert assembly.read_bytes() == before
+
+
+def trusted_calls(assembly):
+    helper = ['Notes::upper(String)String']
+    witness = ['Notes::upperKeepsTheLength(String)String']
+    for name, status, code in [('caller', 'conditional', 0), ('badCaller', 'refuted', 1),
+                               ('noThrowCaller', 'skipped', 1)]:
+        data = json.loads(run(assembly, '--only', name, '--report', 'json', '--widths', '32,64',
+                              mode='--check-callers', code=code))
+        checks = [c for c in data['checks'] if c['method'] == name]
+        assert {(c['width'], c['status']) for c in checks} == {(32, status), (64, status)}, checks
+        for check in checks:
+            if name == 'noThrowCaller':
+                assert '[OpaqueDeterministic] requires' in check['message'], check
+                continue
+            assert check['opaqueAssumptions'] == helper, check
+            assert [a['contract'] for a in check['assumptions'] if a['kind'] == 'trustedContract'] == witness, check
+            if name == 'badCaller':
+                assert 'breaks the Requires of Notes::label' in check['message'], check
+    run(assembly, '--only', 'caller', '--require-unconditional', mode='--check-callers', code=1)
+
+    for name, count in [('label', 1), ('twiceLabel', 2)]:
+        result = report(assembly, '--only', name, '--jobs', '2', code=0)
+        assert result['counts'] == {'killed': 2 * count}, result
+        for width in (32, 64):
+            rows = [r for r in result['mutations'] if r['width'] == width]
+            assert len(rows) == count, rows
+            for row in rows:
+                assert row['trustedContracts'] == witness and row['opaqueAssumptions'] == helper, row
+                assert 'breaks the Requires' in row['failure'], row
+    text = run(assembly, '--only', 'twiceLabel', code=0)
+    assert text.count('conditional on [AssumeContract] ' + witness[0]) == 2, text
+    assert text.count('conditional on pure, total, deterministic ' + helper[0]) == 2, text
+
+    # A weak, non-deterministic summary cannot witness a difference by itself.
+    rows = report(assembly, '--only', 'twice')['mutations']
+    assert {r['status'] for r in rows} == {'killed', 'inconclusive'}, rows
+    assert all(r['trustedContracts'] == ['Notes::escaped(String)String'] and not r['opaqueAssumptions']
+               for r in rows), rows
+    invalid = report(assembly, '--only', 'invalidBaseline')['mutations']
+    assert invalid and all(r['status'] == 'inconclusive' and 'unchecked dependency Notes::brokenWitness' in r['message']
+                           for r in invalid), invalid
+    print('ok   caller checks and body mutations with direct and transitive trusted contracts')
 
 
 def coverage(assembly):
@@ -565,6 +610,7 @@ with tempfile.TemporaryDirectory() as work:
 
     out = Path(work) / 'mutation-coverage'
     subprocess.run(['dotnet', 'build', tests / 'mutation-coverage', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    trusted_calls(out / 'Coverage.dll')
     coverage(out / 'Coverage.dll')
 
     for name in ['strengthen', 'strengthen-fsharp']:

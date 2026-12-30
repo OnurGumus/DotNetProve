@@ -450,6 +450,8 @@ These rules apply to `mutate_project` and `mutate_contracts`:
 - Inspect `errors`, `counts` and the individual rows even when
   `expectationsMet` is false. A surviving change or preserved proof is a normal
   [mutation result](reference/reports.md#mutation-reports).
+- A row with `trustedContracts` or `opaqueAssumptions` depends on the listed
+  assumptions, including those inherited through helper calls. Report both.
 - Missing, uncovered or inconclusive results leave the question open.
   On an uncovered clause, inspect `uncheckedCallers` for direct calls found in
   the assembly and the reason each was excluded.
