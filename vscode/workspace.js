@@ -9,6 +9,7 @@ const include = '**/{*.cs,*.fs,*.fsi,*.csproj,*.fsproj,*.props,*.targets,global.
 const ignored = /(?:^|[\\/])(?:bin|obj|node_modules|\.git|\.vs|artifacts|\.claude|\.codex|\.worktrees)[\\/]/i;
 const isSource = file => /\.(cs|fsi?)$/i.test(file);
 const isProject = file => /\.[cf]sproj$/i.test(file);
+const isPolicy = file => path.basename(file).toLowerCase() === 'dotnet-prove.json';
 const isBuildFile = file => /\.(props|targets|editorconfig)$/i.test(file)
     || /^((global|dotnet-prove|packages\.lock)\.json|Directory\.Build\.rsp)$/i.test(path.basename(file));
 
@@ -112,6 +113,15 @@ class WorkspaceIndex {
     }
 
     affects(project, file) {
+        if (isPolicy(file)) {
+            // A policy only applies below its directory. A nearer policy
+            // shadows it, including for siblings in the same solution.
+            const directory = path.dirname(file);
+            for (let dir = path.dirname(project); ; dir = path.dirname(dir)) {
+                if (dir === directory) return true;
+                if (dir === path.dirname(dir) || this.files.has(path.join(dir, 'dotnet-prove.json'))) return false;
+            }
+        }
         return isBuildFile(file) || file === project || this.owners(file).includes(project)
             || !this.inputs.has(project) || this.inputs.get(project).has(file);
     }
@@ -198,6 +208,10 @@ class WorkspaceIndex {
         }
         for (const file of changed) {
             if (queue.size === next.size) break;
+            if (isPolicy(file)) {
+                for (const project of next) if (this.affects(project, file)) queue.add(project);
+                continue;
+            }
             if (isBuildFile(file)) {
                 for (const project of next) queue.add(project);
                 break;

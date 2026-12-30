@@ -111,6 +111,30 @@ static class Cases
         Remote.Log(n);
         return Remote.Read(n);
     }
+    [Prove] static bool BoundaryWrite()
+    {
+        var a = new int[1];
+        Remote.Set(a);
+        return a[0] == 1;
+    }
+    [Prove] static bool BoundaryReachable()
+    {
+        var a = new int[1];
+        Remote.Set(a);
+        return false;
+    }
+    [Prove] static bool BoundaryMutable()
+    {
+        var a = new int[1];
+        Remote.Modify(a);
+        return a[0] == 0;
+    }
+    [Prove] static bool BoundaryReadOnly()
+    {
+        var a = new int[1];
+        Remote.Observe(a);
+        return a[0] == 0;
+    }
     [Prove] static bool BoundaryContract() => Remote.Limit(1) >= 0;
     [Prove] static bool BoundaryBadInput() => Remote.Limit(0) >= 0;
     [Prove] static bool BoundaryUnknown(int n) => Remote.Read(n) == 42;

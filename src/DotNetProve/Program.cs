@@ -1973,7 +1973,17 @@ sealed partial class World
             }
             throw new Unsupported($"a call to {key}, which more than one assembly defines ({string.Join(", ", owners.Order(StringComparer.Ordinal))})");
         }
-        return new(_byKey.GetValueOrDefault(key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
+        var definition = _byKey.GetValueOrDefault(key);
+        // A matching signature cannot grant the policy of another assembly.
+        // Check before substituting a witness or dispatching an opaque call.
+        if (definition is { } found && Trust.HasRule(found) && localOwner != found.M
+            && (referencedAssembly == null || referencedAssembly != (found.M.ShimTarget?.Name ?? found.M.AssemblyName)))
+        {
+            bool facade = referencedAssembly is "System.Runtime" or "netstandard" or "mscorlib"
+                && Types.GetValueOrDefault("System.Object")?.M == found.M;
+            if (!facade) throw new Unsupported("assembly mismatch for trust target " + key);
+        }
+        return new(definition, key, typeArgs, methodArgs, sig, sig.Header.IsInstance, referencedAssembly, localOwner);
     }
 }
 
@@ -11190,8 +11200,7 @@ sealed partial class Proof
                 if (ExecutionRules.CheckMeasure(Recursive(callee.Def), _measure != null, _quiet, pass.MeasuredWhen.K == true))
                     _obligations.Add(new(path, pass.MeasuredWhen, StepName(callee.Def) + " with no callee measure", pass.CallSite, method, pc));
                 bool model = !trustedBoundary && TextModel(callee, cargs);
-                var changed = trustedBoundary && pass.Writes == null ? mem0
-                    : AfterCall(callee.Def, cargs, pass, mem0, path, effects);
+                var changed = AfterCall(callee.Def, cargs, pass, mem0, path, effects, trustedBoundary);
                 if (allocated.Count != 0) changed = changed.SetItems(allocated);
                 // RunSpec checks the same objects on both exits, except that
                 // a failed constructor need not establish its own invariant.

@@ -18,7 +18,13 @@ sealed class TrustPolicy
 {
     readonly Dictionary<MethodRef, TrustFact> _facts = [];
     readonly Dictionary<string, TrustFact> _closedFacts = [];
-    public void AddClosed(string key, TrustFact facts) => _closedFacts[key] = _closedFacts.GetValueOrDefault(key) | facts;
+    public void AddClosed(string key, MethodRef definition, TrustFact facts)
+    {
+        // Require an assembly match for the definition without granting
+        // facts to any other instantiation.
+        _facts.TryAdd(definition, 0);
+        _closedFacts[key] = _closedFacts.GetValueOrDefault(key) | facts;
+    }
     // All is a separate call boundary, not a combination of flags. In
     // particular it does not imply equal results for equal inputs.
     static bool Covers(TrustFact granted, TrustFact required) =>
@@ -27,6 +33,7 @@ sealed class TrustPolicy
         Covers(_closedFacts.GetValueOrDefault(key) | _facts.GetValueOrDefault(definition), facts);
     public IEnumerable<MethodRef> Receivers => _facts.Where(p => p.Value.HasFlag(TrustFact.BorrowedReceiver)).Select(p => p.Key);
     public bool Accepts(MethodRef target, TrustFact facts) => Covers(_facts.GetValueOrDefault(target), facts);
+    public bool HasRule(MethodRef target) => _facts.ContainsKey(target);
     public bool SuppliesOpaque(MethodRef target) =>
         (_facts.GetValueOrDefault(target) & TrustFact.OpaqueDeterministic) == TrustFact.OpaqueDeterministic;
     public void Add(MethodRef target, TrustFact facts) => _facts[target] = _facts.GetValueOrDefault(target) | facts;
@@ -98,7 +105,7 @@ sealed partial class World
             module.R.GetMethodDefinition(definition.H).GetDeclaringType() != type) return false;
         if (facts.HasFlag(TrustFact.BorrowedReceiver))
             throw new Unsupported("a borrowed receiver cannot be a generic method: " + key);
-        Trust.AddClosed(key, facts);
+        Trust.AddClosed(key, definition, facts);
         return true;
     }
 }

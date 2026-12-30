@@ -15,6 +15,14 @@ public static class Library
 
 public static class Remote
 {
+    public static void Set(int[] a)
+    {
+        Contract.Requires(a != null && a.Length > 0);
+        Contract.Ensures(a[0] == 1);
+        a[0] = 1;
+    }
+    public static void Modify(int[] a) => a[0] = 2;
+    public static void Observe([Borrowed] int[] a) { }
     public static void Consume([Owned] int[] items) => throw new System.NotImplementedException();
     public static int Length(int[] items) => throw new System.NotImplementedException();
     public static int Read(int key) => 42;

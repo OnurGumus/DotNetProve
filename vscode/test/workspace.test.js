@@ -337,3 +337,27 @@ test('projects share watchers for missing and existing policies above the worksp
     watchers.remove('B');
     assert.equal(watched.size, 0);
 });
+
+test('a policy edit leaves siblings and projects with a nearer policy alone', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-scoped-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const projects = ['A', 'A/child', 'B'].map(dir => path.join(root, dir, 'Demo.csproj'));
+    for (const project of projects) {
+        await fs.mkdir(path.dirname(project), { recursive: true });
+        await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    }
+    const policy = project => path.join(path.dirname(project), 'dotnet-prove.json');
+    const [a, child, b] = projects;
+    await fs.writeFile(policy(child), '{"trust":[]}');
+    const index = new WorkspaceIndex();
+    await index.update([...projects, policy(child)], true);
+    assert.ok(index.affects(a, policy(a)));
+    assert.ok(!index.affects(child, policy(a)));
+    assert.ok(!index.affects(b, policy(a)));
+    await fs.writeFile(policy(a), '{}');
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
+    await fs.writeFile(policy(a), '{"trust":[]}');
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
+    await fs.unlink(policy(a));
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
+});

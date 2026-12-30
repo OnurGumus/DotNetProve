@@ -144,7 +144,9 @@ for reviewed external facts. Check the declared scope before adding approvals.
   `{"type":"Remote","members":"*","contracts":["*"]}` in the `trust` array.
   The caller still owes preconditions and ownership permissions. The checker
   trusts effects and declared contracts at the call. It continues with a
-  fresh unknown result unless the contract constrains it. Report
+  fresh unknown result unless the contract constrains it. Without a write
+  frame, allow mutable arguments to change. Read-only borrows preserve
+  their contents. Report
   `trustedBoundary` and unchecked receivers. Real writes or throws inside
   the dependency can be missed. Keep unrelated dependencies out of scope.
 - The CLI searches upward from the DLL directory to the Git root. For builds

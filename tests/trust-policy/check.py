@@ -52,6 +52,16 @@ with TemporaryDirectory() as tmp:
     accepted(run(dll, "--only", "Mixed", "--require-trusted", "--trust-file",
                  foreign / "dotnet-prove.json", cwd=foreign)["Mixed"])
 
+    # Change only the call's assembly reference. The serialized trust
+    # attribute still names Library, which supplies an identical signature.
+    mismatch = project / "Mismatch.dll"
+    image = cs.read_bytes()
+    assert image.count(b"\0Library\0") == 1
+    mismatch.write_bytes(image.replace(b"\0Library\0", b"\0Missing\0"))
+    for c in run(mismatch, "--only", "BoundaryEffects", "--trust-file", "none",
+                 "--no-neighbours", "--ref", project / "Library.dll", code=1)["BoundaryEffects"]:
+        assert c["status"] == "skipped" and "assembly mismatch for trust target" in c["message"], c
+
 policy = cs.parent / "dotnet-prove.json"
 policy.write_text(json.dumps({"trust": [
     {"type": "Microsoft.Extensions.Configuration.IConfiguration", "members": "getters",
@@ -70,12 +80,13 @@ for c in rows["ClosedString"]:
 for method in ("CheckThrow", "CheckBoth", "ClosedInt", "Exact", "Getter", "Any", "ReadDirectly",
                "ReadHost", "Local", "Indirect", "Value", "Stable", "Named", "Native", "Effects",
                "Allocation", "Quote", "ApprovedCaller", "Referenced", "NamedAllocation",
-               "BoundaryContract", "BoundaryBorrow", "BoundaryEffects", "BoundaryMixed"):
+               "BoundaryWrite", "BoundaryReadOnly", "BoundaryContract", "BoundaryBorrow", "BoundaryEffects", "BoundaryMixed"):
     accepted(rows[method])
 for c in rows["BoundaryEffects"]:
     assert [a["kind"] for a in c["assumptions"]] == ["trustedBoundary", "trustedBoundary"], c
 for name, reason in (("BoundaryBadInput", "breaks the Requires"), ("BoundaryArgument", "divides by zero"),
                      ("BoundaryUnknown", "returns false"), ("BoundaryIndependent", "returns false"),
+                     ("BoundaryMutable", "returns false"), ("BoundaryReachable", "returns false"),
                      ("BoundaryAfter", "returns false")):
     for c in rows[name]:
         assert c["status"] == "refuted" and not c["expectationMet"] and reason in c["message"], c

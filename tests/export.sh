@@ -43,13 +43,13 @@ using System.Diagnostics.Contracts;
 public static class Pricing
 {
     public const string Text = "Contract.Requires(n > 0);";
-    [AssumeContract("System.Math::Abs")]
+    [Trusted, AssumeContract("System.Math::Abs")]
     static int Magnitude(int value)
     {
         Contract.Ensures(Contract.Result<int>() >= 0);
         return 0;
     }
-    [OpaqueDeterministic]
+    [TrustedAttribute, OpaqueDeterministic]
     static string Key(string value) => value;
     [MustThrow(typeof(System.ArgumentException))]
     static void Reject() => throw new System.ArgumentException();
@@ -241,12 +241,12 @@ sed '/<Compile Include="Demo.fs"/i\
 cat >> Demo.fs <<'FS'
 open System.Diagnostics.Contracts
 
-[<AssumeContract("System.Math::Abs")>]
+[<Trusted; AssumeContract("System.Math::Abs")>]
 let magnitude (value: int) : int =
     Contract.Ensures((Contract.Result<int>() >= 0))
     0
 
-[<OpaqueDeterministic>]
+[<TrustedAttribute; OpaqueDeterministic>]
 let key (value: string) = value
 
 [<MustThrow(typeof<System.ArgumentException>)>]

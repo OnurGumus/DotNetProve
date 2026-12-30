@@ -286,6 +286,10 @@ and writes to borrowed data. It uses declared contracts such as `Ensures`
 and still checks `Requires`. Separate checks of the dependency's own
 methods are unaffected.
 
+A writable argument can change across the call. Without a declared
+`Prove.Modifies` frame, the checker forgets its previous contents before
+applying postconditions. A read-only borrow preserves the borrowed data.
+
 Each call gets a fresh unknown result unless a declaration constrains it.
 In the [boundary tests](../../tests/trust-policy/Specs.cs),
 `Remote.Read(n)` always returns `42` in the

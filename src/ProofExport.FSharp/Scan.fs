@@ -129,7 +129,7 @@ module FSharpSource =
 
         let isMark attribute =
             match attribute with
-            | "Impure" | "ImpureAttribute"
+            | "Trusted" | "TrustedAttribute" | "Impure" | "ImpureAttribute"
             | "NoAlloc" | "NoEscape" | "NoOverflow" | "NoThrow" | "MustThrow" | "Throws" | "EquivalentTo" | "Deterministic" | "OpaqueDeterministic" | "SeparateInputs" | "DefaultComparer"
             | "NoAllocAttribute" | "NoEscapeAttribute" | "NoOverflowAttribute" | "NoThrowAttribute" | "MustThrowAttribute" | "ThrowsAttribute" | "EquivalentToAttribute" | "DeterministicAttribute" | "OpaqueDeterministicAttribute" | "SeparateInputsAttribute" | "DefaultComparerAttribute" -> true
             | "CheckOwnership" | "Owned" | "OwnedElements" | "Borrowed" | "BorrowedMut" | "BorrowedFrom" | "BorrowedMutFrom"
@@ -190,7 +190,7 @@ module FSharpSource =
                             "expected a static Boolean proof function (use an explicit bool result for an inferred spec)"
                         | _ when invariant && shadowed.Contains("Contract") -> "Contract is also declared in this file"
                         | _ when names |> List.exists (fun a -> not (isSpec a || isInvariant a || a = "Invariant" || a = "InvariantAttribute" ||
-                             List.contains a ["Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "NoThrow"; "NoThrowAttribute"; "MustThrow"; "MustThrowAttribute"; "Throws"; "ThrowsAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "OpaqueDeterministic"; "OpaqueDeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
+                             List.contains a ["Trusted"; "TrustedAttribute"; "Impure"; "ImpureAttribute"; "NoAlloc"; "NoAllocAttribute"; "NoOverflow"; "NoOverflowAttribute"; "NoThrow"; "NoThrowAttribute"; "MustThrow"; "MustThrowAttribute"; "Throws"; "ThrowsAttribute"; "EquivalentTo"; "EquivalentToAttribute"; "Deterministic"; "DeterministicAttribute"; "OpaqueDeterministic"; "OpaqueDeterministicAttribute"; "NoEscape"; "NoEscapeAttribute"; "SeparateInputs"; "SeparateInputsAttribute"])) ->
                             "proof binding also has non-proof attributes"
                         | _ when invariant && not (onlyInvariants body) -> "invariant contains other statements"
                         | SynPat.LongIdent _, SyntaxNode.SynModule(SynModuleDecl.Let(bindings = [_])) :: _
