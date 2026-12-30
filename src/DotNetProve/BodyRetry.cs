@@ -14,8 +14,12 @@ sealed partial class Proof
 
     bool CanUseBody(Callee call)
     {
-        if (call.Def is not { } def || Retry?.Candidates.Contains(def) != true ||
-            def.M.ShimTarget != null || Recursive(def) || TrustedContract(def) ||
+        if (call.Def is not { } def || Retry is not { } retry) return false;
+        // A mutation retry can expose another summary inside a helper
+        // that the first trial never entered. Check that body on this
+        // pass too, subject to the same safety checks as the outer call.
+        if (!retry.Candidates.Contains(def) && !(_mutationTrial && retry.Active.Count > 0)) return false;
+        if (def.M.ShimTarget != null || Recursive(def) || TrustedContract(def) ||
             _opaqueTargets.Contains(def) || OpaqueHelper(def) || !DirectHelperBody(call) ||
             ExcludedMutationTrial(def) || def.M.HasAttribute(def.H, "MustThrowAttribute") ||
             def.M.HasAttribute(def.H, "ThrowsAttribute") ||
