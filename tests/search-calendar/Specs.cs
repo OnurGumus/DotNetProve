@@ -15,6 +15,87 @@ static class Calls
         return new DateTime(year, 1, 1).Year == year;
     }
 
+    [Prove] static bool DateParts(int year, int month, int day)
+    {
+        Contract.Requires(year >= 1 && year <= 9999);
+        Contract.Requires(month >= 1 && month <= 12 && day >= 1 && day <= 28);
+        var date = new DateTime(year, month, day);
+        return date.Year == year && date.Month == month && date.Day == day;
+    }
+
+    // The cast from uint can disappear in IL. The getters still return
+    // Int32, even when the prover reuses the constructor arguments.
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateTimeYearOverflow(uint year)
+    {
+        Contract.Requires(year == 1);
+        return unchecked(new DateTime((int)year, 1, 1).Year + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateTimeMonthOverflow(uint month)
+    {
+        Contract.Requires(month == 1);
+        return unchecked(new DateTime(2000, (int)month, 1).Month + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateTimeDayOverflow(uint day)
+    {
+        Contract.Requires(day == 1);
+        return unchecked(new DateTime(2000, 1, (int)day).Day + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateOnlyYearOverflow(uint year)
+    {
+        Contract.Requires(year == 1);
+        return unchecked(new DateOnly((int)year, 1, 1).Year + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateOnlyMonthOverflow(uint month)
+    {
+        Contract.Requires(month == 1);
+        return unchecked(new DateOnly(2000, (int)month, 1).Month + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool DateOnlyDayOverflow(uint day)
+    {
+        Contract.Requires(day == 1);
+        return unchecked(new DateOnly(2000, 1, (int)day).Day + int.MaxValue) < 0;
+    }
+
+    [NoOverflow, ProveFails("overflows (unchecked add, Int32)")]
+    static bool ConstantDayOverflow(uint n)
+    {
+        Contract.Requires(n == int.MaxValue);
+        return unchecked(new DateOnly(2000, 1, 1).Day + (int)n) < 0;
+    }
+
+    [Prove, NoOverflow] static bool SignedDay(uint day)
+    {
+        Contract.Requires(day >= 1 && day <= 28);
+        return new DateOnly(2000, 1, (int)day).Day - 29 < 0;
+    }
+
+    [ProveFails("returns false")] static bool SameYearAfterShift(int year)
+    {
+        Contract.Requires(year == 1999 || year == 2000);
+        var date = new DateTime(year, 12, 31);
+        return date.AddDays(1).Year == year;
+    }
+
+    [ProveFails("returns false")] static bool SameMonthAfterWrite(int month)
+    {
+        Contract.Requires(month >= 1 && month <= 12);
+        var date = new DateOnly(2024, month, 1);
+        ref var alias = ref date;
+        alias = new DateOnly(2024, 1, 1);
+        return date.Month == month;
+    }
+
     [Prove] static bool InJanuary(int day)
     {
         Contract.Requires(day >= 1 && day <= 31);

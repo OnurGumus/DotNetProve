@@ -320,7 +320,9 @@ def coverage(assembly):
         assert proof.returncode == code and proof.stdout.count(verdict) == 2 and 'skipped' not in proof.stdout, proof
 
     for name in ['copyFields', 'pack', 'localArgs', 'isPresent', 'isMissing', 'isBefore', 'noTabs']:
-        result = report(assembly, '--only', name, '--timeout', '30', timeout=420,
+        # Comparing both sequence predicates used to exhaust a 499 MB solver.
+        limits = ['--solver-memory', '256'] if name == 'noTabs' else []
+        result = report(assembly, '--only', name, '--timeout', '30', *limits, timeout=420,
                         code=0 if name in ('isPresent', 'isMissing') else 1)
         assert not result['errors'] and not result['partial'], result
         for width in (32, 64):

@@ -1,8 +1,14 @@
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 
+sealed record CalendarParts(Val Year, Val Month, Val Day);
+
 sealed partial class Proof
 {
+    // A struct getter reads through an address. Only reuse constructor
+    // arguments for the exact write, including its memory version.
+    readonly Dictionary<(string Version, string Address, int Bits), CalendarParts> _storedCalendars = new();
+
     // The scalar is the comparison key. DateTimeOffset also carries a local offset.
     // In particular DateTimeOffset.Ticks is *not* the represented value.
     const string DateOnlyType = "System.DateOnly";
@@ -141,7 +147,7 @@ sealed partial class Proof
         if (call.HasThis && call.Sig.ParameterTypes.Length == 0 &&
             op == (type == "System.DateTimeOffset" ? "get_UtcTicks" : "get_Ticks"))
         {
-            stack.Add(Receiver() with { OffsetTicks = null });
+            stack.Add(Receiver() with { OffsetTicks = null, Calendar = null });
             return true;
         }
         if (TimeKey(call.Key))
@@ -304,7 +310,10 @@ sealed partial class Proof
                 {
                     var (day, valid) = GregorianDay(args[0], args[1], args[2]);
                     Check(valid, "makes a date out of range", OutOfRange);
-                    return type == DateOnlyType ? day : Binary("bvmul", _s.Resize(day, 64, false), PerDay);
+                    var date = type == DateOnlyType ? day : Binary("bvmul", _s.Resize(day, 64, false), PerDay);
+                    // A successful constructor preserves its components. Keep
+                    // the numeric value for comparisons and date arithmetic.
+                    return date with { Calendar = new(args[0], args[1], args[2]) };
                 }
                 if (!args.All(a => a.K is not null)) throw new Unsupported("a DateTime made from a calendar date that isn't constant");
                 // Without a Kind of its own, an invalid one still throws.
@@ -316,16 +325,26 @@ sealed partial class Proof
                 return args[0] with { OffsetTicks = null };
             case "get_Offset":
                 return OffsetOf(args[0]);
-            case "get_DayNumber": return args[0];
+            case "get_DayNumber": return args[0] with { Calendar = null };
             case "get_Year" or "get_Month" or "get_Day" when type != OffsetType:
             {
-                var part = CalendarPart(type == DateOnlyType ? args[0] :
-                    _s.Resize(Binary("bvudiv", args[0], PerDay), 32, false), op);
-                // Expose the calendar component's range without requiring a
-                // solver to expand every division in a bounds-only proof.
-                var max = Smt.Const(op == "get_Year" ? 9999u : op == "get_Month" ? 12u : 31u, 32);
-                st.Path = _s.And(st.Path, _s.And(_s.Compare("bvuge", part, OneIndex), _s.Compare("bvule", part, max)));
-                return part;
+                Val part;
+                if (args[0].Calendar is { } known)
+                    part = op == "get_Year" ? known.Year : op == "get_Month" ? known.Month : known.Day;
+                else
+                {
+                    part = CalendarPart(type == DateOnlyType ? args[0] :
+                        _s.Resize(Binary("bvudiv", args[0], PerDay), 32, false), op);
+                    // Expose the calendar component's range without requiring a
+                    // solver to expand every division in a bounds-only proof.
+                    var max = Smt.Const(op == "get_Year" ? 9999u : op == "get_Month" ? 12u : 31u, 32);
+                    st.Path = _s.And(st.Path, _s.And(_s.Compare("bvuge", part, OneIndex), _s.Compare("bvule", part, max)));
+                }
+                // The getter returns Int32 even if its input came from a uint.
+                // ArithmeticViews ignores literals, so keep a known component
+                // as a typed result when checking unchecked arithmetic.
+                if (f.NoOverflow && part.K != null) part = _s.Name(part.Smt, 32);
+                return new Val(part.Smt, 32, part.K) { View = IntegerView.Signed };
             }
             case "get_Ticks" or "get_Year":
                 Val local = _s.Binary("bvadd", args[0], OffsetOf(args[0]));

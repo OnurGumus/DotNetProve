@@ -474,6 +474,13 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (result == "proved" && bounded is int bound)
             result = $"proved for spans up to {bound} items";
     }
+    catch (SolverFailure e)
+    {
+        // Discard partial findings, including any earlier expected failure.
+        return new(m.R.GetString(m.R.GetMethodDefinition(h).Name), width, id, mustFail, reason, false,
+            e.Message, [], [], sw.ElapsedMilliseconds, [], null, [], null, [], null)
+            { Profile = profile, SolverUnknown = e.Unknown };
+    }
     catch (PossibleEscape e)
     {
         // A conservative dataflow finding has no concrete solver witness.
@@ -547,7 +554,7 @@ ProofResult CheckCaller(ProofResult original)
     var retry = new BodyRetry(original.Relies);
     using var limit = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
     limit.CancelAfter(TimeSpan.FromSeconds(2));
-    using var solver = new Solver(z3) { Budget = limit.Token };
+    using var solver = new Solver(options) { Budget = limit.Token };
     ProofResult check;
     try { check = ProveMethod(original.Ref.M, original.Ref.H, original.Width, solver, retry: retry); }
     catch (OperationCanceledException) when (limit.IsCancellationRequested) { return original; }
@@ -716,7 +723,7 @@ while (pending.Count > 0)
     {
         Parallel.For(0, workers, _ =>
         {
-            using var solver = new Solver(z3) { Budget = deadline.Token };
+            using var solver = new Solver(options) { Budget = deadline.Token };
             int i;
             while ((i = Interlocked.Increment(ref next)) < pending.Count)
             {
@@ -743,7 +750,7 @@ while (pending.Count > 0)
 // the edges that close cycles, independently for each native width.
 foreach (int width in widths)
 {
-    using var solver = new Solver(z3) { Budget = deadline.Token };
+    using var solver = new Solver(options) { Budget = deadline.Token };
     var graph = done.Where(d => d.Width == width).ToDictionary(d => d.Ref, d => d.Relies);
     var rechecks = new Dictionary<MethodRef, HashSet<MethodRef>>();
     foreach (var d in done)
@@ -1080,7 +1087,8 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     public IReadOnlyCollection<TrustedAssume> Unverified => Result.StartsWith("proved", StringComparison.Ordinal)
         ? Assumed : Refuted ? Assumed.Where(a => a.RuntimeKind != null).ToArray() : [];
     public bool Conditional => Opaque.Count != 0 || Trusted.Count != 0 || Unverified.Count != 0;
-    public bool HasUnknown => Found.Any(f => f.Answer == "unknown");
+    public bool SolverUnknown { get; init; }
+    public bool HasUnknown => SolverUnknown || Found.Any(f => f.Answer == "unknown");
     public string? InferredBounds { get; init; }
     public SortedSet<string> Intrinsics { get; init; } = [];
     public bool ReleaseOpen { get; init; }
@@ -2023,6 +2031,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
     public Val? OffsetTicks { get; init; }
+    public CalendarParts? Calendar { get; init; }
     public Cond? NullablePresence { get; init; }
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
@@ -9337,7 +9346,7 @@ sealed partial class Proof
             if (_s.BoundWideProducts) _s.LiftProduct(rest, _s.Defs.Length + sb.Length);
             sb.Append(rest).Append('\n');
             deps[name] = parms.Length > 0;
-            if (name.StartsWith("search_fact_", StringComparison.Ordinal))
+            if (name.StartsWith("search_fact_", StringComparison.Ordinal) || name.StartsWith("split_fact_", StringComparison.Ordinal))
                 sb.Append($"(assert (forall (({q} (_ BitVec 32))) ({name}_{q} {q})))\n");
             // At a witness w for a predicate reading a[i-1] and a[i], the
             // frame and value bounds also matter at w-1. Instantiate them
@@ -9774,6 +9783,8 @@ sealed partial class Proof
         CarryListFields(region, prev, next, offset, bytes);
         if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
             _storedOffsets[next] = (offset, v.OffsetTicks);
+        if (v.Calendar != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
+            _storedCalendars[(next, offset.Smt, v.Width)] = v.Calendar;
         if (v.NullablePresence != null && bytes * 8 == v.Width && !_s.SharesDefinitions)
             _storedPresence[(next, offset.Smt, v.Width)] = v.NullablePresence;
         if (v.Number == NumberKind.Decimal && bytes == 16)
@@ -11611,7 +11622,7 @@ sealed partial class Proof
                 Push(_s.Resize(length, nativeWidth, false));
                 Next(); return;
             }
-            case ILOpCode.Ldelem when stack[^2].Strings?.Slice != null:
+            case ILOpCode.Ldelem when stack[^2].Strings != null:
             case ILOpCode.Ldelem_ref when stack[^2].Strings != null:
             case ILOpCode.Stelem_ref when stack[^3].Strings != null:
             case ILOpCode.Stelem when stack[^3].Strings != null:
@@ -14289,6 +14300,7 @@ sealed partial class Proof
         // false return before solving the window induction obligations.
         if (_windowWitnesses.Count != 0) SearchShortInputs();
         ConstrainTableCounts();
+        ConstrainSplitLiterals();
         if (_machine == null) return CheckObligations(options);
         // Force a single interpretation across the whole trace, even
         // when the ordinary finite graph could solve the edges separately.
@@ -14633,12 +14645,17 @@ sealed partial class Proof
                 // Share large sets of instances across push/pop. Simplify
                 // integer operands before expanding a floating-point division.
                 // For nested induction, solve equalities before products.
-                // Small quantified validation batches also share string constraints.
+                // Share string constraints and the large Unicode scalar
+                // category table even across small validation batches.
                 // Keep loop induction on its existing tactics.
-                bool validation = stringBatch && _s.Quantifiers.Count > 0 &&
+                bool validation = (stringBatch || _hasScalarTable) && _s.Quantifiers.Count > 0 &&
                     _loopValues.Count == 0 && _loopMemory.Count == 0 && !_s.MixedTheory && !_s.Nested;
-                string check = _s.Quantifiers.Count >= 10 || validation ? "(check-sat)"
-                    : _integerRatios.Count != 0 ? "(check-sat-using (then simplify propagate-values solve-eqs smt))"
+                // Successive decimal list maps repeat scale conversions at
+                // each witness. Simplify before SMT expands the shared batch.
+                bool mixedList = _s.MixedTheory && _listInputs.Count > 0 && _s.Quantifiers.Count > 1;
+                string check = mixedList ? ProductQuery.Check
+                    : _s.Quantifiers.Count >= 10 || validation ? "(check-sat)"
+                    : _integerRatios.Count != 0 ? ProductQuery.Check
                     : HasNestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     // Substitute fixed inputs before expanding exact IEEE operations.
                     : _ratioTests.Count >= 2 && dependencies == null ? ProductQuery.Check
@@ -14735,7 +14752,9 @@ sealed partial class Proof
                     if (stalled.Count > 0)
                     {
                         string single = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
-                        var sampled = Ask(real + single, stalled, "(check-sat)",
+                        // Substitute the fixed length before instantiating
+                        // both copies of a mutated sequence predicate.
+                        var sampled = Ask(real + single, stalled, _compareMutation ? ProductQuery.Check : "(check-sat)",
                             SolverTimeout.FirstPass(seconds, 1, true), inputs, out error);
                         if (error != null) return error;
                         foreach (var (i, result) in sampled)
@@ -14958,7 +14977,7 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
-                if (_frameworkText.Count > 0 || _utf8Results.Count > 0)
+                if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || _splits.Count > 0)
                 {
                     var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts);
                     if (confirmed == null)
@@ -15213,7 +15232,12 @@ sealed partial class Proof
                     else if (_nestedDecimalScan == null) tactic = Smt.CheckInstances;
                 }
             }
-            if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
+            // Comparing two queue schedules gives both sets of reads to
+            // every obligation. Keep them as functions instead of expanding
+            // the equality constraints for every pair of symbolic indices.
+            if (tactic == Smt.CheckInstances && _orderedSchedules > 1)
+                tactic = ProductQuery.Check;
+            else if (tactic == Smt.CheckInstances && (_shiftedReads.Count != 0 || _sortedSnapshots.Count != 0 || _s.HasRangeAccesses || _frequencies.Count > 0 || _tailIndices != 0 ||
                 _s.Quantifiers.Count >= MaxPairedQuantifiers && _loopValues.Count > 0))
                 tactic = Smt.CheckScaledIndices;
             sb.Append($"(assert (and {o.Path.Smt} (not {o.Prop.Smt})))\n(echo \"#{i}\")\n{tactic}\n");

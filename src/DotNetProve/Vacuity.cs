@@ -208,10 +208,11 @@ sealed partial class Proof
         bool quantified = _s.Quantifiers.Count != 0;
         string defs = QuantifiedDefinitions(_s.Defs.ToString());
         var batch = queries.ToArray();
+        var textGuards = TextCoverageGuards(ref defs, batch);
         // A return-case warning is optional. A shared predicate must still
         // get the full search if it also decides entry or another check.
         bool ReturnOnly(int i) => batch[i].Value.All(probe => probe.IsReturnCase);
-        string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "")
+        string Script(IEnumerable<int> indices, int timeout, string check, string assumptions = "", bool confirmText = false)
         {
             // Include the full timeout in the cache identity, even when
             // only the first part of it is spent on the initial batch.
@@ -227,7 +228,16 @@ sealed partial class Proof
                     script.Append($"(set-option :timeout {limit})\n");
                     current = limit;
                 }
-                script.Append($"(push)\n(assert {batch[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
+                // Quantified scans (including XML character checks without
+                // a category table) can exhaust memory before the timeout.
+                // Limit only optional warnings, never a shared entry probe.
+                bool limitWork = quantified && ReturnOnly(i);
+                script.Append($"(push)\n(assert {batch[i].Key})\n");
+                if (confirmText) script.Append(textGuards.GetValueOrDefault(i));
+                script.Append($"(echo \"#{i}\")\n");
+                if (limitWork) script.Append("(set-option :rlimit 250000)\n");
+                script.Append(check).Append("\n(pop)\n");
+                if (limitWork) script.Append(NoWorkLimit);
             }
             return script.ToString();
         }
@@ -236,6 +246,21 @@ sealed partial class Proof
         // stalls, reserve the long retry for checks other than return-case
         // warnings. Never interpret unknown as a witness or proof.
         var indices = Enumerable.Range(0, batch.Length).ToList();
+        // An abstract text result can establish impossibility, but only
+        // concrete inputs and outputs can witness a reachable entry or case.
+        if (textGuards.Count > 0)
+        {
+            var selected = textGuards.Keys.ToList();
+            var trial = Script(selected, budget == 0 ? 1000 : Math.Min(1000, budget), "(check-sat)", confirmText: true);
+            var witnesses = Solve(trial, selected, null, out string? error);
+            if (error != null) throw new Unsupported(error);
+            foreach (int i in selected.Where(i => witnesses[i].Answer == "sat"))
+            {
+                foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
+                indices.Remove(i);
+            }
+            if (indices.Count == 0) return;
+        }
         // Try empty arrays for inferred scans. An explicit loop may need
         // a nonempty input or a pair of items. Try short arrays before
         // asking Z3 for an unbounded quantified witness. Only sat with
@@ -309,9 +334,10 @@ sealed partial class Proof
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)
             {
-                foreach (int i in indices.Where(i => QueryRules.TrialWitness(witnesses[i].Answer)))
+                bool Witness(int i) => !textGuards.ContainsKey(i) && QueryRules.TrialWitness(witnesses[i].Answer);
+                foreach (int i in indices.Where(Witness))
                     foreach (var probe in batch[i].Value) coverage.Include(probe, Reachability.Possible);
-                indices.RemoveAll(i => QueryRules.TrialWitness(witnesses[i].Answer));
+                indices.RemoveAll(Witness);
                 if (indices.Count == 0) return;
             }
         }
@@ -331,9 +357,54 @@ sealed partial class Proof
                 if (failure != null) throw new Unsupported(failure);
                 answers[i] = retry[i];
             }
+            var answer = textGuards.ContainsKey(i) && answers[i].Answer == "sat"
+                ? Reachability.Unknown : SolverProtocol.Coverage(answers[i].Answer);
             foreach (var probe in batch[i].Value)
-                coverage.Include(probe, SolverProtocol.Coverage(answers[i].Answer));
+                coverage.Include(probe, answer);
         }
+    }
+
+    // Only the conditional split facts apply to the unrestricted proof.
+    // Keep the sample restrictions local to each witness query.
+    Dictionary<int, string> TextCoverageGuards(ref string defs, KeyValuePair<string, List<Probe>>[] batch)
+    {
+        var textGuards = new Dictionary<int, string>();
+        if (_splits.Count == 0 && _frameworkText.Count == 0) return textGuards;
+        var samples = new List<string>();
+        var facts = new StringBuilder();
+        var guards = new Dictionary<SplitResult, string>();
+        // A split of a transformed string can be exact and still use
+        // an impossible receiver. Pin the transformation and the split
+        // together, including any earlier splits that fed the call.
+        var usesTransform = _frameworkText.Count == 0 ? null : ExpressionReach(defs,
+            _frameworkText.Select(c => c.Output.Span!.Id!.Smt)
+                .Concat(_parses.SelectMany(p => new[] { p.Success.Smt, p.Time.Smt })), includeAssertions: false);
+        string? frameworkGuard = null;
+        for (int i = 0; i < batch.Length; i++)
+        {
+            string question = batch[i].Key;
+            var splits = RelevantSplits(defs, question).ToList();
+            if (usesTransform != null && (usesTransform(question) ||
+                splits.Any(s => usesTransform(s.Dependencies))))
+            {
+                if (frameworkGuard == null)
+                {
+                    var restricted = new StringBuilder();
+                    FrameworkSamples(restricted, samples, "");
+                    frameworkGuard = restricted.ToString();
+                }
+                textGuards[i] = frameworkGuard;
+                splits = RelevantSplits(defs, question + FrameworkInputs()).ToList();
+            }
+            foreach (var split in splits)
+            {
+                if (!guards.TryGetValue(split, out string? guard))
+                    guards.Add(split, guard = SplitSamples(split, facts, samples));
+                textGuards[i] = textGuards.GetValueOrDefault(i) + $"(assert {guard})\n";
+            }
+        }
+        defs += facts;
+        return textGuards;
     }
 
     string QuantifiedDefinitions(string defs)

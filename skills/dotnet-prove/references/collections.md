@@ -523,6 +523,15 @@ bound the UTF-16 length before encoding. UTF-8 uses one to three bytes per
 unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
 characters. Report any `utf8` capacity assumption.
 
+For [one separator](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#splitting-on-one-character),
+use `text.Split('.')` or F# `text.Split '.'` with `StringSplitOptions.None`.
+Check the receiver's nullability and include empty parts. Each original
+part is non-null, no longer than the source and free of the separator.
+For symbolic text, leave unconfirmed counterexamples open. If a precondition
+depends on a split, check that the prover established an allowed input.
+For a split after `Regex.Replace`, the witness must also reproduce the
+replacement. An inconclusive entry check leaves the claim open.
+
 For [framework text results](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#uri-escaping-regex-replacement-and-json-names),
 check URI bounds in UTF-16 units. Unescaping cannot increase that length.
 Use literal regex patterns and replacements

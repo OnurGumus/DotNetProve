@@ -24,4 +24,27 @@ FAIL ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableF
 tests/vacuity/Specs.cs(117,21): error PROVE001: ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableFailure IL_0011 when n = 1 (0x1)
 FAIL NoInvalidInputs (nint 64): contradictory preconditions: no allowed input reaches the method body
 tests/vacuity/Specs.cs(125,9): error PROVE004: NoInvalidInputs (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0010)
+FAIL ImpossibleSplit (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/SplitCases.cs(11,9): error PROVE004: ImpossibleSplit (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_001e)
+FAIL DifferentCounts (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/SplitCases.cs(19,9): error PROVE004: DifferentCounts (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0021)
+FAIL DifferentParts (nint 64): contradictory preconditions: no allowed input reaches the method body
+tests/vacuity/SplitCases.cs(27,9): error PROVE004: DifferentParts (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_002f)
+ok   ReachableSplit (nint 64): proved
+FAIL UnsampledSplit (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/SplitCases.cs(44,9): error PROVE007: UnsampledSplit (nint 64): skipped: could not establish whether the preconditions admit any input (IL_001d)
+FAIL BeforeSplit (nint 64): fails a Contract.Assert at SplitCases::BeforeSplit IL_000b when s = "X" (1 char)
+tests/vacuity/SplitCases.cs(51,9): error PROVE001: BeforeSplit (nint 64): fails a Contract.Assert at SplitCases::BeforeSplit IL_000b when s = "X" (1 char)
+FAIL UnrelatedSplit (nint 64): returns false at SplitCases::UnrelatedSplit when s = "Z" (1 char)
+tests/vacuity/SplitCases.cs(60,9): error PROVE001: UnrelatedSplit (nint 64): returns false at SplitCases::UnrelatedSplit when s = "Z" (1 char)
+FAIL DiscardedPart (nint 64): returns false at SplitCases::DiscardedPart when s = "Z" (1 char)
+tests/vacuity/SplitCases.cs(67,9): error PROVE001: DiscardedPart (nint 64): returns false at SplitCases::DiscardedPart when s = "Z" (1 char)
+FAIL RemovedSeparator (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/SplitCases.cs(75,9): error PROVE007: RemovedSeparator (nint 64): skipped: could not establish whether the preconditions admit any input (IL_001d)
+FAIL RemovedBeforeSplit (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/SplitCases.cs(82,9): error PROVE007: RemovedBeforeSplit (nint 64): skipped: could not establish whether the preconditions admit any input (IL_0023)
+ok   KeptBeforeSplit (nint 64): proved
+FAIL NestedSplit (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/SplitCases.cs(96,9): error PROVE007: NestedSplit (nint 64): skipped: could not establish whether the preconditions admit any input (IL_0018)
+ok   FixedParts (nint 64): proved
 exit 1

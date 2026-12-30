@@ -150,7 +150,7 @@ sealed partial class Proof
         var sig = md.DecodeSignature(new TypeText(m), null);
         // Body edits compare immutable data by value. Contract omissions
         // need no result comparator.
-        bool Supported(string type) => contracts || PrimitiveRules.Integral(type)
+        bool Supported(string type) => contracts || type == "String" || PrimitiveRules.Integral(type)
             || RecordState(type) && ImmutableGraph(type)
             || OpenName(type) is ResultType or OptionType && TrySlotOf(type)?.Kind is 'V' or 'p'
                 && FunctionalTypes(type).All(Payload);
@@ -377,7 +377,7 @@ sealed partial class Proof
             if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
             return BudgetEnded(options) with { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
-        catch (Exception e) when (e is Unsupported or PossibleEscape)
+        catch (Exception e) when (e is Unsupported or PossibleEscape or SolverFailure)
         {
             // RunSpec or Check may have used a helper before stopping.
             if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
@@ -448,6 +448,7 @@ sealed partial class Proof
     {
         var inline = Contracts(method).Has ? method : null;
         var original = new SortedSet<string>(StringComparer.Ordinal);
+        if (solver.MemoryPressure) solver.ReleaseProcess();
         var baseline = MutationTrial(options, solver, method, width);
         original.UnionWith(baseline.Opaque);
         // A caller can establish safety on a smaller domain than an
@@ -466,7 +467,7 @@ sealed partial class Proof
             }
         }
         var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
-        if (workers == 1 || !baseline.Proved)
+        if (workers == 1 || !baseline.Proved || solver.MemoryPressure)
             return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, original, restricted);
 
         // Each worker owns a solver and all mutable proof/dependency state.
@@ -474,17 +475,22 @@ sealed partial class Proof
         // by site so scheduling never determines the order of the report.
         var results = new (MutationRow Row, List<ExcludedSpec> Excluded, bool Partial)[edits.Count];
         int next = -1;
-        Parallel.For(0, workers, _ =>
+        // Release the baseline process before starting the workers. Once
+        // a trial approaches its cap, finish this target with one worker.
+        solver.ReleaseProcess();
+        int reduce = 0;
+        Parallel.For(0, workers, workerIndex =>
         {
-            using var local = new Solver(options.Z3) { Budget = solver.Budget };
+            using var local = new Solver(options) { Budget = solver.Budget };
             var worker = new Proof(world, width);
             int index;
-            while ((index = Interlocked.Increment(ref next)) < edits.Count)
+            while ((workerIndex == 0 || System.Threading.Volatile.Read(ref reduce) == 0) && (index = Interlocked.Increment(ref next)) < edits.Count)
             {
                 List<ExcludedSpec> excluded = [];
                 var row = worker.CheckEdits(options, local, method, width, [edits[index]], direct,
                     indirect, excluded, baseline, original).Single();
                 results[index] = (row, excluded, worker._partialMutations);
+                if (local.MemoryPressure) System.Threading.Volatile.Write(ref reduce, 1);
             }
         });
         _partialMutations |= results.Any(r => r.Partial);
@@ -640,7 +646,7 @@ sealed partial class Proof
         var methods = m.R.MethodDefinitions.Select(h => world.Resolve(m, h).RequireDefinition()).ToArray();
         if (options.StrengthenContracts)
         {
-            using var trials = new Solver(options.Z3) { Budget = budget };
+            using var trials = new Solver(options) { Budget = budget };
             return StrengthenContracts(options, trials, methods);
         }
         var callers = new Dictionary<MethodRef, List<MethodRef>>();
@@ -687,7 +693,7 @@ sealed partial class Proof
             }
             catch (Unsupported e) { errors.Add($"Could not scan {spec.Key}: {e.Message}"); }
         }
-        using var solver = new Solver(options.Z3) { Budget = budget };
+        using var solver = new Solver(options) { Budget = budget };
         if (options.MutateContracts)
             return AnalyzeContractMutations(options, solver, methods, callers, errors);
         bool Selected(MethodRef method) => options.Only is not { } only ||

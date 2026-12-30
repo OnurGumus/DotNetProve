@@ -169,7 +169,11 @@ even on refutations. Both tools accept `objectLimit` (default 4) and a
 total `budgetMs` (default 120000). On a partial report, inspect `checks`.
 Treat `running`, `pendingDependencies` and missing checks as unresolved.
 On the command line, `--budget <ms>` limits the whole run and still reports the
-finished checks. `--timeout` limits only one solver query.
+finished checks. `--timeout` limits only one solver query. For an
+`out of memory` result, check the [per-process limit](https://onurgumus.github.io/DotNetProve/reference/cli.html#set-limits)
+and reduce `--jobs` before increasing `--solver-memory MB`. An exhausted
+workflow query leaves `--suggest` incomplete. A failed optional `--infer`
+query can leave a check with a verdict and no suggestion.
 If a call says the tool was updated, ask the user to reconnect the MCP server.
 Mark a managed async method or F# task with `Prove` to check preconditions
 across direct awaits. Recheck mutable fields after suspension and at each
@@ -291,6 +295,8 @@ dotnet prove bin/proof/Specs.dll
   must match a nonempty alternative separated by `|`. Use a failure description
   or a specific assignment such as `n = 5`. A solver `unknown` alongside a
   counterexample still fails the test. See the [examples](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#what-makes-an-expected-failure-pass).
+  “Could not decide F# record coverage” means the solver could not rule
+  out a missing record. Keep the check open even for a supported type.
   Treat “could not decide” as unresolved. An unknown answer can have causes other than a timeout.
   Keep warnings visible.
 
