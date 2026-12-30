@@ -9,11 +9,42 @@ sealed partial class Module
         FindAttribute(method, "OpaqueDeterministicAttribute") is { } attr && AttributeParameters(attr).IsEmpty;
 }
 
+// A caller can reach the same helper through both an approved spec and
+// an unapproved one. Carry the decision with the signature through every
+// merge, including the partial reports published before the final pass.
+sealed class OpaqueUses
+{
+    readonly Dictionary<string, bool> _accepted;
+    public OpaqueUses() => _accepted = [];
+    public OpaqueUses(OpaqueUses other) => _accepted = new(other._accepted);
+    public IReadOnlyCollection<string> Names => _accepted.Keys;
+    public bool Accepted(string name) => _accepted[name];
+    public bool NeedsApproval => _accepted.ContainsValue(false);
+
+    public bool Add(string name, bool accepted)
+    {
+        if (_accepted.TryAdd(name, accepted)) return true;
+        if (accepted || !_accepted[name]) return false;
+        _accepted[name] = false;
+        return true;
+    }
+
+    public bool Include(OpaqueUses other)
+    {
+        if (other == this) return false;
+        bool changed = false;
+        foreach (var (name, accepted) in other._accepted) changed |= Add(name, accepted);
+        return changed;
+    }
+}
+
 sealed partial class Proof
 {
-    public HashSet<string> OpaqueAssumptions { get; } = [];
+    public OpaqueUses OpaqueCalls { get; } = new();
+    public IReadOnlyCollection<string> OpaqueAssumptions => OpaqueCalls.Names;
     readonly List<(MethodRef Method, Val[] Arguments, Val Result, Cond Path)> _opaqueCalls = [];
     readonly HashSet<MethodRef> _opaqueTargets = [];
+    MethodRef? _acceptedOpaqueTarget;
     // Two calls with different arguments and the same result. Allowed, but a
     // witness that needs one fails for a helper that never repeats a result.
     readonly List<Cond> _collisions = [];
@@ -58,6 +89,7 @@ sealed partial class Proof
             throw new Unsupported("[OpaqueDeterministic] needs a separate helper on a non-generic type");
         CheckOpaqueHelper(call);
         if (!global || AllowsOpaque) _opaqueTargets.Add(target);
+        if (!global && world.AcceptedMarker(_self)) _acceptedOpaqueTarget = target;
     }
 
     // A name selects the only overload with a supported signature. The full
@@ -76,6 +108,10 @@ sealed partial class Proof
     }
 
     const string OpaqueShape = "It needs a static method that takes and returns only string, bool, char, integer or enum values";
+
+    bool PolicyOpaque(Callee callee, MethodRef method) =>
+        method.M.R.GetMethodDefinition(method.H).RelativeVirtualAddress == 0 &&
+        world.Trust.SuppliesOpaque(method) && OpaqueSignature(callee);
 
     bool OpaqueSignature(Callee callee) => !callee.HasThis && callee.Sig.GenericParameterCount == 0 &&
         callee.Sig.ParameterTypes.Length > 0 && callee.Sig.ParameterTypes.Append(callee.Sig.ReturnType).All(OpaqueValue);
@@ -178,13 +214,19 @@ sealed partial class Proof
             throw new Unsupported($"[DecisionTable] row reachability needs a concrete helper instead of [OpaqueDeterministic] {name}");
         if (_machine is { Reach: true } && _constructing > 0)
             throw new Unsupported("[Reachable] cannot assume command construction succeeds for every [OpaqueDeterministic] helper");
-        if (frame.NoAlloc || frame.NoOverflow)
+        if (frame.NoOverflow && !AcceptedOverflow(name, frame, st, st.Pc) ||
+            frame.NoAlloc && !AcceptedEffect(method, TrustFact.NoAlloc, frame, st, st.Pc))
             throw new Unsupported("[OpaqueDeterministic] cannot check allocation or overflow");
         // A contract or purity check can report the assumption too.
         // Callers that rely on a contract inherit its assumptions.
-        if (_indices.Count != 0 || !(AllowsOpaque || Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
+        bool approved = method == _acceptedOpaqueTarget || OpaqueHelper(method) && world.AcceptedMarker(method)
+            || world.AcceptsTarget(name, TrustFact.OpaqueDeterministic);
+        if (_indices.Count != 0 || !(AllowsOpaque || frame.NoAlloc || frame.NoOverflow || frame.NoThrow && approved ||
+            Stated(_self) || _code.RequiresPurity(_self.H) || _mutationTrial))
             throw new Unsupported("[OpaqueDeterministic] requires an ordinary Boolean or workflow spec, or a method with contracts or a purity check, outside quantifiers");
-        OpaqueAssumptions.Add(name);
+        // A local marker applies only to the named helper or the marked
+        // implementation. An unrelated assumption in the same spec stays open.
+        OpaqueCalls.Add(name, approved);
         arguments = [.. arguments];
         // The callee sees each argument converted to its parameter's type.
         for (int i = 0; i < arguments.Length; i++)

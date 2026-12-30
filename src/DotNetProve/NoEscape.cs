@@ -2063,12 +2063,15 @@ sealed partial class Proof
                                     callee.LocalOwner != receiverTarget.M && callee.ReferencedAssembly != Identity(receiverTarget.M))
                                     throw Stop("open virtual dispatch to " + Short(callee.Key));
                                 var rule = world.ReceiverSlots.GetValueOrDefault(receiverTarget);
-                                if (rule == null || !rule.Declared && !rule.TrustingCallers.Contains(method))
+                                bool approvedSlot = method.M == world.Specs && world.Trust.Accepts(receiverTarget, TrustFact.BorrowedReceiver);
+                                if (rule == null || !rule.Declared && !approvedSlot && !rule.TrustingCallers.Contains(method))
                                     throw Stop("open virtual dispatch to " + Short(callee.Key));
                                 if (rule.Problem != null) throw Stop(rule.Problem);
-                                if (!rule.Declared)
+                                bool trustAll = approvedSlot && world.Trust.Accepts(receiverTarget, TrustFact.All);
+                                if (!rule.Declared || trustAll)
                                     analysis.Assumptions.Add(new(method, pc, callee.Key,
-                                        Clause: "trusted receiver contract for " + callee.Key));
+                                        Clause: "trusted receiver contract for " + callee.Key)
+                                    { Accepted = approvedSlot || world.AcceptedMarker(method) });
                                 OutsideObject receiverInputs = default;
                                 var inputsForSlot = new Lifetime[callee.Sig.ParameterTypes.Length + 1];
                                 for (int k = inputsForSlot.Length - 1; k >= 0; k--)
@@ -2080,7 +2083,8 @@ sealed partial class Proof
                                     inputsForSlot[k] = input.Life;
                                 }
                                 analysis.Unchecked.UnionWith(rule.MissingBodies);
-                                if (rule.Bodies.Count != 0)
+                                if (trustAll) analysis.Unchecked.UnionWith(rule.Bodies);
+                                else if (rule.Bodies.Count != 0)
                                 {
                                     bool returnedNormally = rule.MissingBodies.Count != 0;
                                     foreach (var bodyMethod in rule.Bodies)
@@ -2099,7 +2103,12 @@ sealed partial class Proof
                                 if (callee.Sig.ReturnType != "Void") values.Add(Lifetime.Outer);
                                 break;
                             }
-                            if (callee.MethodArgs.Length != 0 || !DirectHelperBody(callee, allowRefs: true))
+                            bool boundary = callee.Def is { } direct && world.Trust.Accepts(direct, TrustFact.All)
+                                && !IsCtor(direct) && !TrustedContract(direct);
+                            if (boundary && (callee.TypeArgs.Length != 0 || callee.Sig.ParameterTypes.Any(t => t.EndsWith('&'))
+                                || callee.Sig.ReturnType != "Void" && !OpaqueValue(callee.Sig.ReturnType)))
+                                throw Stop("unsupported ownership trust boundary for " + Short(callee.Key));
+                            if (callee.MethodArgs.Length != 0 || !boundary && !DirectHelperBody(callee, allowRefs: true))
                                 throw Stop("unmodelled call to " + Short(callee.Key));
                             int count = callee.Sig.ParameterTypes.Length + (callee.HasThis ? 1 : 0);
                             var helper = callee.RequireDefinition();
@@ -2146,7 +2155,17 @@ sealed partial class Proof
                                 if (permissions.Names(k) && ((args[k] & Origins) == 0 || (args[k] & Lifetime.Outer) != 0) &&
                                     MutableSource(callee, k))
                                     throw Stop("a borrowed result requires a tracked source for " + Short(callee.Key));
-                            var summary = analysis.Invoke(helper, allocation, args, call, pc, made: passedMade);
+                            // Even an unchecked body can consume a declared owner.
+                            // Keep the permission and alias checks at the call site.
+                            ScopeCall summary;
+                            if (boundary)
+                            {
+                                analysis.Assumptions.Add(new(method, pc, callee.Key,
+                                    Clause: "effects and declared contracts of " + callee.Key)
+                                    { RuntimeKind = "trustedBoundary", Accepted = true });
+                                summary = new(helper, allocation, args, null, false, permissions) { Returns = Lifetime.Outer };
+                            }
+                            else summary = analysis.Invoke(helper, allocation, args, call, pc, made: passedMade);
                             if (singleSpan && !summary.SliceOnly) Whole(args[0]);
                             for (int k = 0; k < count; k++)
                             {

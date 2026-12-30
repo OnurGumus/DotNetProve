@@ -1,20 +1,20 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with DotNetProve. Use for counterexamples,
+  Write, review or debug C# and F#. Use for counterexamples,
   Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
-  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership,
+  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
+  TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
-  move, stale views, business rules, decision tables, workflow histories,
-  concurrency, async loops, Queue, Stack, PriorityQueue, awaits, races, deadlocks,
-  algorithm proofs, finite model checking, loop inference, sliding windows,
+  move, stale views, business rules, decision tables, workflows,
+  concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
+  algorithms, model checking, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
-  F# records, unions, active patterns, Choice, higher-order functions, composition,
-  partial application, list pipelines, folds, closures, computation expressions,
-  FsToolkit.ErrorHandling taskResult and asyncResult, contract inference,
-  equivalence, reachability, opaque calls, mutation testing, MCP and failed,
-  missing or skipped proofs.
+  F# records, unions, active patterns, Choice, higher-order functions,
+  list pipelines, folds, closures, computation expressions,
+  FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
+  equivalence, reachability, opaque calls, mutation testing, MCP, failed or skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -89,6 +89,7 @@ caller, including saved aliases and any returned view.
 | --- | --- |
 | Verify that interface or virtual implementations borrow `this` for reading | `[BorrowedReceiver]` on the method or getter |
 | Trust one external overload in this caller | `[AssumeBorrowedReceiver]` on the caller. Report the conditional proof and [unchecked implementations](references/ownership.md#ownership-and-borrowing). An unsupported instruction can hide a later write |
+| Approve a reviewed receiver contract across callers | Choose an exact `[assembly: TrustBorrowedReceiver(...)]`, `TrustBorrowedGetters` or a [shared policy](references/ownership.md#ownership-and-borrowing). Check the scope before approving setters. |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
 | Replace an owned array or object and restore a live owner on normal return | `[BorrowedMut] ref` on a direct variable |
@@ -189,9 +190,12 @@ Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in
 `checks[].assumptions`, and pass `requireUnconditional: true` or
 `--require-unconditional` when the user needs a proof without them.
-For CI that permits specific [trusted witnesses](references/checks.md#trusted-contracts),
-repeat `--allow-assumption Type::Method` for each approved name. The proofs
-remain conditional.
+For a project that accepts reviewed dependencies, follow its
+[approval policy](references/checks.md#approve-external-contracts). Use
+`--require-trusted` or `requireTrusted: true` to reject unapproved dependencies.
+Keep approval scoped to what the user reviewed. When asked to trust all
+effects at a named dependency, see [`Contracts.All`](references/checks.md#approve-external-contracts).
+Treat undeclared results as fresh unknowns, even for repeated calls.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
@@ -249,6 +253,10 @@ dotnet prove bin/proof/Specs.dll
   [opaque helpers and trusted contracts](references/checks.md). A successful check under those
   assumptions leaves the real helper's behavior unverified.
 
+- **Approved assumptions** — VS Code can show Proven when JSON reports
+  `conditional`. Check `expectationMet` with `--require-trusted` and inspect
+  each `assumptions[].accepted`. Report the conditional status, approved facts
+  and unchecked bodies. One unapproved dependency keeps CodeLens Conditional.
 - **Counterexample** — Record the input and failing obligation. Check the
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are
@@ -280,7 +288,7 @@ dotnet prove bin/proof/Specs.dll
   consult the [supported model](https://onurgumus.github.io/DotNetProve/reference/support.html).
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were
-  met. For a CI proof, run without `--suggest` and require `proved` for the
+  met. For unconditional CI, run without `--suggest` and require `proved` for the
   requested signature at every required width. A [discovery scan](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#when-can-a-run-with-no-checks-succeed)
   can succeed with no proof checks. A `ProveFails` check can succeed by finding an expected failure or skip.
   Reserve it for testing the checker. When a reason is given, every problem

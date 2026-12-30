@@ -113,10 +113,37 @@ sealed partial class Proof
         return after;
     }
 
-    ImmutableDictionary<int, string> AfterCall(MethodRef method, Val[] args, Pass pass,
-        ImmutableDictionary<int, string> mem, Cond path, PublishedEffects? effects)
+    // No body is available to infer a smaller write set. Forget writable
+    // arguments before applying Ensures, including when the body looks pure.
+    ImmutableDictionary<int, string> BoundaryMemory(MethodRef method, Val[] args,
+        ImmutableDictionary<int, string> mem)
     {
-        if (!WritesMemory(method)) return mem;
+        if (method.M.RequiresPurity(method.H)) return mem;
+        var sig = method.M.R.GetMethodDefinition(method.H).DecodeSignature(new TypeText(method.M), null);
+        var ownership = OwnershipOf(method);
+        int offset = sig.Header.IsInstance ? 1 : 0;
+        for (int i = 0; i < args.Length; i++)
+        {
+            if (ownership.Lends(i) || args[i].IsNullLiteral) continue;
+            string type = i < offset ? DeclaringType(method) : sig.ParameterTypes[i - offset];
+            if (OpaqueValue(type) && Primitive(type) is not ("IntPtr" or "UIntPtr")) continue;
+            if (_frames.Count != 0)
+                throw new Unsupported($"a trusted call to {Short(method.Key)} without Prove.Modifies inside a frame");
+            // A reference graph or an array with an unknown identity can
+            // alias other regions. A known scalar array has no children.
+            if (!PrimitiveArray(type) || WholeArray(args[i]) is not int region)
+                return Havoc(mem, keepRecords: true);
+            if (!_constantMem.ContainsKey(region))
+                mem = mem.SetItem(region, _s.FreshMem($"havoc{_havocs++}"));
+        }
+        return mem;
+    }
+
+    ImmutableDictionary<int, string> AfterCall(MethodRef method, Val[] args, Pass pass,
+        ImmutableDictionary<int, string> mem, Cond path, PublishedEffects? effects, bool trustedBoundary)
+    {
+        if (trustedBoundary && pass.Writes == null) return BoundaryMemory(method, args, mem);
+        if (!trustedBoundary && !WritesMemory(method)) return mem;
         // Invoke already put the callee in Relies. A failed or skipped
         // proof invalidates every caller using its purity guarantee.
         if (method.M.RequiresPurity(method.H))
@@ -132,7 +159,7 @@ sealed partial class Proof
         }
         Unsupported UnknownEffect(string reason = "write memory") =>
             new($"cannot establish {PurityPromise} across a call to {Short(method.Key)} that may {reason}");
-        if (_purity != null && (pass.Writes is null || WritesMemory(method, outsideFrame: true)))
+        if (!trustedBoundary && _purity != null && (pass.Writes is null || WritesMemory(method, outsideFrame: true)))
         {
             if (!Feasible(path)) return mem;
             throw pass.Writes is null ? UnknownEffect() : UnknownEffect("have effects outside Prove.Modifies");

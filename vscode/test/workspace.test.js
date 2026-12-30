@@ -5,8 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { WorkspaceIndex, discover, ignored } = require('../workspace');
-const { parseReport } = require('../check');
+const { WorkspaceIndex, policyWatchers, discover, ignored } = require('../workspace');
+const { parseReport, projectTrustFile } = require('../check');
 
 test('startup and periodic discovery avoid VS Code recursive search', async () => {
     const manifest = require('../package.json');
@@ -24,6 +24,7 @@ test('standalone contract markers each select a project for proof', async t => {
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove . ReadOnly(a)',
         'Prove.ReadOnly<int>(a)', 'Prove.EnsuresPermutation(a)',
         '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
+        '[Trusted]', '[<Trusted>]', '[AssumeContract("External::Lookup")]',
         '[CheckOwnership]', '[<CheckOwnership>]',
         '[BorrowedReceiver]', '[<BorrowedReceiver>]', '[AssumeBorrowedReceiver(typeof(ICfg), nameof(ICfg.Get))]',
         '[Owned]', '[OwnedElements]', '[Borrowed]', '[BorrowedMut]', '[return: Owned]',
@@ -250,4 +251,113 @@ test('MSBuild reports distinguish contradictory F# assumptions from warnings', a
         ['PROVE004', false, 6, 4], ['PROVE004', false, 12, 4],
         ['PROVE005', true, 18, 4], ['PROVE006', true, 19, 18]
     ]);
+});
+
+test('adding or removing a trust file rechecks the project', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-trust-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const project = path.join(root, 'Demo.csproj'), policy = path.join(root, 'dotnet-prove.json');
+    await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    const index = new WorkspaceIndex();
+    await index.update([project], true);
+    await fs.writeFile(policy, '{"trust":[]}');
+    const files = await discover([root], new Set());
+    assert.ok(files.includes(policy));
+    assert.deepEqual((await index.update(files, true)).queue, [project]);
+    await fs.unlink(policy);
+    assert.deepEqual((await index.update([policy], false)).queue, [project]);
+});
+
+test('editor selects the closest project policy without crossing a worktree boundary', async t => {
+    const parent = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-policy-'));
+    t.after(() => fs.rm(parent, { recursive: true, force: true }));
+    const root = path.join(parent, 'repo'), project = path.join(root, 'app');
+    await fs.mkdir(project, { recursive: true });
+    await fs.writeFile(path.join(root, '.git'), 'gitdir: somewhere');
+    const policy = dir => path.join(dir, 'dotnet-prove.json');
+    await fs.writeFile(policy(parent), '{}');
+    assert.equal(await projectTrustFile(project), 'none');
+    await fs.writeFile(policy(root), '{}');
+    assert.equal(await projectTrustFile(project), policy(root));
+    await fs.writeFile(policy(project), '{}');
+    assert.equal(await projectTrustFile(project), policy(project));
+});
+
+test('a root policy selects projects in subdirectories for discovery', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-root-policy-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const project = path.join(root, 'app', 'Demo.csproj');
+    await fs.mkdir(path.dirname(project));
+    await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    assert.deepEqual(await discover([root], new Set()), []);
+    await fs.writeFile(path.join(root, 'dotnet-prove.json'), '{"trust":[]}');
+    const files = await discover([root], new Set());
+    assert.deepEqual((await new WorkspaceIndex().update(files, true)).queue, [project]);
+});
+
+test('projects share watchers for missing and existing policies above the workspace', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-above-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const app = path.join(root, 'src', 'app');
+    await fs.mkdir(app, { recursive: true });
+    await fs.mkdir(path.join(root, '.git'));
+    const policy = dir => path.join(dir, 'dotnet-prove.json');
+    const watched = new Map(), events = [];
+    const watchers = policyWatchers({
+        Uri: { file: file => file },
+        RelativePattern: class { constructor(dir, name) { this.file = path.join(dir, name); } },
+        workspace: {
+            getWorkspaceFolder: file => path.dirname(file) === app,
+            createFileSystemWatcher({ file }) {
+                assert.ok(!watched.has(file));
+                const handlers = {};
+                watched.set(file, handlers);
+                return {
+                    onDidCreate(fn) { handlers.create = fn; },
+                    onDidChange(fn) { handlers.change = fn; },
+                    onDidDelete(fn) { handlers.delete = fn; },
+                    dispose() { watched.delete(file); }
+                };
+            }
+        }
+    }, projects => events.push([...projects]));
+    t.after(() => watchers.dispose());
+    const select = name => projectTrustFile(app, file => watchers.watch(name, file));
+    assert.equal(await select('A'), 'none');
+    await fs.writeFile(policy(root), '{"trust":[]}');
+    watched.get(policy(root)).create();
+    assert.equal(await select('B'), policy(root));
+    assert.deepEqual([...watched.keys()], [policy(path.dirname(app)), policy(root)]);
+    watched.get(policy(root)).change();
+    watchers.remove('A');
+    await fs.unlink(policy(root));
+    watched.get(policy(root)).delete();
+    assert.deepEqual(events, [['A'], ['A', 'B'], ['B']]);
+    assert.equal(await select('B'), 'none');
+    watchers.remove('B');
+    assert.equal(watched.size, 0);
+});
+
+test('a policy edit leaves siblings and projects with a nearer policy alone', async t => {
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), 'prove-scoped-'));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const projects = ['A', 'A/child', 'B'].map(dir => path.join(root, dir, 'Demo.csproj'));
+    for (const project of projects) {
+        await fs.mkdir(path.dirname(project), { recursive: true });
+        await fs.writeFile(project, '<Project>CONTRACTS_FULL</Project>');
+    }
+    const policy = project => path.join(path.dirname(project), 'dotnet-prove.json');
+    const [a, child, b] = projects;
+    await fs.writeFile(policy(child), '{"trust":[]}');
+    const index = new WorkspaceIndex();
+    await index.update([...projects, policy(child)], true);
+    assert.ok(index.affects(a, policy(a)));
+    assert.ok(!index.affects(child, policy(a)));
+    assert.ok(!index.affects(b, policy(a)));
+    await fs.writeFile(policy(a), '{}');
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
+    await fs.writeFile(policy(a), '{"trust":[]}');
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
+    await fs.unlink(policy(a));
+    assert.deepEqual((await index.update([policy(a)], false)).queue, [a]);
 });

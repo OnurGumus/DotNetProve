@@ -2,6 +2,7 @@
 // too when nobody can tell whether the spec states it or F# copied it.
 sealed record TrustedAssume(MethodRef Method, int Pc, string Message, ClauseOrigin Origin = ClauseOrigin.Written, string Clause = "Assume")
 {
+    public bool Accepted { get; init; }
     public string? RuntimeKind { get; init; }
     public string Place => $"{Method.Key[..Method.Key.IndexOf('(')]} IL_{Pc:x4}" + Origin switch
     {
@@ -103,9 +104,9 @@ sealed partial class Proof
 
     // Unlike an input restriction, a runtime contract can also supply the
     // behavior observed in a counterexample. Record only reachable calls.
-    void RuntimeContract(Frame f, State st, int pc, string kind, string clause, string message)
+    void RuntimeContract(Frame f, State st, int pc, string kind, string clause, string message, bool accepted = false)
     {
-        var site = new TrustedAssume(f.Method, pc, message, Clause: clause) { RuntimeKind = kind };
+        var site = new TrustedAssume(f.Method, pc, message, Clause: clause) { RuntimeKind = kind, Accepted = accepted };
         var path = _s.Or(_assumes.GetValueOrDefault(site, (Cond.False, Cond.False)).Item1, st.Path);
         _assumes[site] = (path, path);
     }

@@ -58,6 +58,8 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public IReadOnlyList<string> Opaque { get; init; } = [];
     public IReadOnlySet<string> AllowedAssumptions { get; init; } = new HashSet<string>();
     public bool ZeroPromotionOom { get; init; }
+    public string? TrustFile { get; init; }
+    public bool RequireTrusted { get; init; }
     public bool RequireUnconditional { get; init; }
     public int SolverMemoryMb { get; init; } = SolverRules.DefaultMemoryMb(
         GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Jobs);
@@ -72,7 +74,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -111,7 +113,8 @@ static class Cli
         int objectLimit = Options.DefaultObjectLimit;
         bool zeroPromotionOom = false;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false, strengthen = false;
-        string? initial = null;
+        string? initial = null, trustFile = null;
+        bool requireTrusted = false;
         bool useBodies = false, checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
@@ -132,6 +135,11 @@ static class Cli
                     allowed.Add(witness);
                     break;
                 case "--zero-promotion-oom": zeroPromotionOom = true; break;
+                case "--trust-file":
+                    string policy = Next();
+                    trustFile = policy == "none" ? "" : Path.GetFullPath(policy);
+                    break;
+                case "--require-trusted": requireTrusted = true; break;
                 case "--require-unconditional": requireUnconditional = true; break;
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
@@ -213,6 +221,8 @@ static class Cli
             return Fail("--use-bodies requires a verification run without inference or mutation analysis");
         if (checkCallers && (mutate || mutateContracts || suggest))
             return Fail("--check-callers cannot be combined with mutation analysis or --suggest");
+        if (requireTrusted && (requireUnconditional || mutate || mutateContracts || suggest))
+            return Fail("--require-trusted cannot be combined with --require-unconditional, mutation analysis or --suggest");
         if (allowed.Count != 0 && !requireUnconditional) return Fail("--allow-assumption requires --require-unconditional");
         if (mutate && mutateContracts) return Fail("choose either --mutate or --mutate-contracts");
         if (requireUnconditional && (mutate || mutateContracts))
@@ -284,6 +294,8 @@ static class Cli
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
         return options is null ? null : options with { SolverMemoryMb = solverMemory ?? options.SolverMemoryMb, Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
+            RequireTrusted = requireTrusted, TrustFile = trustFile == "" ? null :
+                trustFile ?? TrustPolicy.Find(Path.GetDirectoryName(specs)!),
             ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, UseBodies = useBodies, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
     }
 
