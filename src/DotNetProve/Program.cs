@@ -11434,12 +11434,12 @@ sealed partial class Proof
                 if (code == ILOpCode.Newobj && _catchSite == null && argumentInvariants.Count == 0 &&
                     FieldInitializer(callee.Def))
                     return JoinCall(callee, cargs, methodArgs, Initialize(callee.Def), directContinuation, out result);
-                // Follow local mutation helpers through nested calls. For
-                // dependencies in another assembly use the ordinary retry
-                // checks, including body availability and callback safety.
+                // Mutation comparisons already support local helpers
+                // without executable guards. For guarded and referenced
+                // helpers keep the ordinary retry's safety checks.
                 if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 &&
-                    (_mutationTrial && callee.Def.M == _self.M ? MutationHelper(callee, _self) && !Recursive(callee.Def) &&
-                        clauses is { GuardEnd: 0, BlockEnd: > 0 } : CanUseBody(callee)))
+                    (_mutationTrial && MutationHelper(callee, _self) && !Recursive(callee.Def) &&
+                        clauses is { GuardEnd: 0, BlockEnd: > 0 } || CanUseBody(callee)))
                 {
                     if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
                     try

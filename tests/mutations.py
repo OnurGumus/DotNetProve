@@ -75,9 +75,9 @@ def check(assembly, fs):
                 assert {r["status"] for r in rows(name)} == {"killed"}, rows(name)
             assert {"Ok -> Error", "Error -> Ok"} <= {r["change"] for r in rows("chooseCase")}
         else:
-            external = rows('ExternalIncrement')
-            assert external and all(r['status'] == 'killed' and 'breaks its Ensures' in r['failure']
-                                    for r in external), external
+            for name in ('ExternalIncrement', 'GuardedIncrement'):
+                increment, = rows(name)
+                assert increment['status'] == 'killed' and 'breaks its Ensures' in increment['failure'], increment
         weak_discount = 'discount' if fs else 'Discount'
         exact_discount = 'exactDiscount' if fs else 'ExactDiscount'
         assert {r['status'] for r in rows(weak_discount)} == {'survived'}
