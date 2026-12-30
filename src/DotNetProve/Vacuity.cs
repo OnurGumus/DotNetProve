@@ -369,7 +369,7 @@ sealed partial class Proof
     Dictionary<int, string> TextCoverageGuards(ref string defs, KeyValuePair<string, List<Probe>>[] batch)
     {
         var textGuards = new Dictionary<int, string>();
-        if (_splits.Count == 0 && _frameworkText.Count == 0) return textGuards;
+        if (_splits.Count == 0 && _frameworkText.Count == 0 && !HasDecoding) return textGuards;
         var samples = new List<string>();
         var facts = new StringBuilder();
         var guards = new Dictionary<SplitResult, string>();
@@ -384,7 +384,7 @@ sealed partial class Proof
         {
             string question = batch[i].Key;
             var splits = RelevantSplits(defs, question).ToList();
-            if (usesTransform != null && (usesTransform(question) ||
+            if (HasDecoding || usesTransform != null && (usesTransform(question) ||
                 splits.Any(s => usesTransform(s.Dependencies))))
             {
                 if (frameworkGuard == null)

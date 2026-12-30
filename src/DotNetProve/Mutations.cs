@@ -11,7 +11,8 @@ sealed partial class Proof
     sealed record Mutation(MethodRef Method, int Pc, string Change, ILOpCode? Opcode = null,
         int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false,
         bool? Branch = null, bool SwapResult = false, Strengthening? Scope = null,
-        int? FieldToken = null, MethodRef? LambdaOwner = null, bool SwapQuantifier = false, SlotEdit? Slot = null, Mutation? Pair = null);
+        int? FieldToken = null, MethodRef? LambdaOwner = null, bool SwapQuantifier = false, SlotEdit? Slot = null, Mutation? Pair = null,
+        (int Index, int Target)? SwitchEdit = null);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
@@ -59,20 +60,32 @@ sealed partial class Proof
             var ins = body[index];
             int pc = ins.Pc;
             var code = ins.Code;
+            if (ins.SwitchTargets is { } cases)
+            {
+                // Use one representative per destination for the default,
+                // and at most one other destination per case, even for large tables.
+                var arms = cases.Index().Where(a => a.Item != ins.End).DistinctBy(a => a.Item).ToArray();
+                foreach (var (i, target) in cases.Index())
+                {
+                    if (target != ins.End)
+                        yield return new(method, pc, $"switch case {i} -> default", SwitchEdit: (i, ins.End));
+                    foreach (var (other, to) in arms.Where(a => a.Item != target).Take(1))
+                        yield return new(method, pc, $"switch case {i} -> case {other}", SwitchEdit: (i, to));
+                }
+                foreach (var (i, target) in arms)
+                    yield return new(method, pc, $"switch default -> case {i}", SwitchEdit: (-1, target));
+            }
             if (code is Add or Sub or Mul)
             {
                 var replacement = code == Add ? Sub : Add;
                 yield return new(method, pc, $"{code} -> {replacement}", Opcode: replacement);
             }
-            if (code is >= Ldc_i4_2 and <= Ldc_i4)
+            if (IntLiteral(ins) is int n)
             {
-                int n = code switch
-                {
-                    Ldc_i4 => ins.Operand, Ldc_i4_s => unchecked((sbyte)ins.Operand),
-                    _ => InstructionStream.ImplicitInt((int)code)
-                };
-                // Avoid Boolean encodings and the zero operands of decimal constructors.
-                if (n is >= -1 and <= 1) continue;
+                // Avoid Boolean encodings and the zero operands of decimal
+                // constructors. A subtracted switch base is a numeric offset.
+                bool switchBase = index + 2 < body.Count && body[index + 1].Code == Sub && body[index + 2].Code == Switch;
+                if (!switchBase && n is >= -1 and <= 1) continue;
                 if (n > int.MinValue) yield return new(method, pc, $"{n} -> {n - 1}", Constant: n - 1);
                 if (n < int.MaxValue) yield return new(method, pc, $"{n} -> {n + 1}", Constant: n + 1);
                 if (index + 1 < body.Count && body[index + 1].Code is Div or Div_un
@@ -133,14 +146,16 @@ sealed partial class Proof
         }
     }
 
-    List<Instruction> MutationBody(MethodRef method, bool scanOnly)
+    List<Instruction> MutationBody(MethodRef method, bool scanOnly, bool switches = false)
     {
         var md = method.M.R.GetMethodDefinition(method.H);
         if (md.RelativeVirtualAddress == 0) throw new Unsupported("no IL body");
         var body = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var frame = new Frame { Method = method, Il = body.GetILReader() };
-        return Instructions(frame, annotated: false, scanOnly: scanOnly)
-            ?? throw new Unsupported("switch in mutation target");
+        var code = Instructions(frame, annotated: false, forwardSwitches: switches, scanOnly: scanOnly)
+            ?? throw new Unsupported(switches ? "backward switch in mutation target" : "switch in mutation target");
+        if (switches) CheckSwitchTargets(code);
+        return code;
     }
 
     bool MutationSignature(MethodRef method, bool spec, bool contracts = false)
@@ -182,7 +197,7 @@ sealed partial class Proof
 
         // Restrict edits to the implementation. In particular an edit must
         // never alter an assumption, a contract or the loop induction domain.
-        var body = MutationBody(method, false);
+        var body = MutationBody(method, false, switches: true);
         var contract = Contracts(method);
         if (contract.GuardEnd != 0 || contract.Has && contract.BlockEnd == 0)
             throw new Unsupported("mutation requires explicit Requires and Ensures");
@@ -382,6 +397,56 @@ sealed partial class Proof
             // RunSpec or Check may have used a helper before stopping.
             if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
             return Unresolved("skipped: " + e.Message);
+        }
+    }
+
+    // One concrete failure settles a body-edit trial. Never transfer an
+    // unsat answer from a restricted domain to a proof or equivalence check.
+    Dictionary<int, (string Answer, string Model)>? MutationWitness(string defs, string inputs, IEnumerable<int> all)
+    {
+        if (_hasScalarTable && _stringInputs.Count != 0 && _s.Quantifiers.Count != 0 &&
+            _s.Quantifiers.All(q => _runePredicates.Contains(q.Name)))
+        {
+            // Rune scans start at zero and each(i) includes the range
+            // guard. Expand every possible position under the bound, keeping
+            // the exact category table. A mixed pair can distinguish exists
+            // from forall even when the contract excludes empty strings.
+            foreach (string text in new[] { "\0", "A\0", "\u200bA" })
+            {
+                var sample = new System.Text.StringBuilder();
+                foreach (var q in _s.Quantifiers)
+                {
+                    string op = q.Exists ? "or" : "and";
+                    sample.Append($"(assert (bvule {q.Hi} (_ bv{text.Length} 32)))\n(assert (= {q.Name} ({op}");
+                    for (int i = 0; i < text.Length; i++) sample.Append($" (each_{q.Q} (_ bv{i} 32))");
+                    sample.Append(")))\n");
+                }
+                foreach (var name in _stringInputs)
+                    for (int i = 0; i < text.Length; i++)
+                        sample.Append($"(assert (= (str_byte {name} (_ bv{2 * i} 64)) #x{text[i] & 255:x2}))\n")
+                            .Append($"(assert (= (str_byte {name} (_ bv{2 * i + 1} 64)) #x{text[i] >> 8:x2}))\n");
+                if (Try(sample.ToString()) is { } found) return found;
+            }
+        }
+        else if (_s.Quantifiers.Count == 0 && _inputs is [{ Bits: 64 } first, { Bits: 64 } second])
+        {
+            // For x/k < y/k, shifting either divisor is visible immediately
+            // on one side of a bucket boundary. Keep all offset constraints.
+            foreach (ulong k in _s.WideDivisors.Take(3))
+                foreach (var (a, b) in new[] { (k - 1, k), (k, k), (0UL, k), (0UL, k - 1) })
+                    if (Try($"(assert (= {first.Name} (_ bv{a} 64)))\n(assert (= {second.Name} (_ bv{b} 64)))\n")
+                        is { } found) return found;
+        }
+        return null;
+
+        Dictionary<int, (string Answer, string Model)>? Try(string sample)
+        {
+            var sites = (_compareMutation ? all.Where(IsComparison) : all).ToList();
+            if (sites.Count == 0) return null;
+            var trial = Ask(defs + sample, sites, ProductQuery.Check, 1, inputs, out var error);
+            if (error != null) throw new Unsupported(error);
+            var failures = trial.Where(p => p.Value.Answer == "sat").ToDictionary();
+            return failures.Count == 0 ? null : failures;
         }
     }
 

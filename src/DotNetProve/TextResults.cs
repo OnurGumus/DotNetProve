@@ -265,6 +265,16 @@ sealed partial class Proof
         // can each contribute a valid and an invalid parse. Allow one
         // second per pair, retaining the small retry for ordinary calls.
         int cap = Math.Clamp(regexExamples / 2, 3, 15);
+        // A helper contract can leave the other arguments arbitrarily
+        // large. Prefer a witness that fits in the displayed preview.
+        if (_stringInputs.Count > 1 && _frameworkText.Any(c => c.Key == EscapeData &&
+            c.Input.Span?.Id is { } id && !_stringInputs.Contains(id.Smt)))
+        {
+            string small = string.Concat(_stringInputs.Select(n => $"(assert (bvule (str_len {n}) (_ bv16 32)))\n"));
+            var probe = Ask(quantified + facts + small, [index], "(check-sat)", 1, inputs, out var failed);
+            if (failed != null) throw new Unsupported(failed);
+            if (probe[index].Answer == "sat") return probe[index].Model;
+        }
         var retry = Ask(quantified + facts, [index], "(check-sat)",
             seconds == 0 ? cap : Math.Min(seconds, cap), inputs, out var error);
         if (error != null) throw new Unsupported(error);
@@ -279,6 +289,7 @@ sealed partial class Proof
     {
         // Reserve the original 32 slots for the first date in each format
         // and invalid inputs. Extra dates must not crowd out later calls.
+        if (HasDecoding) DecodingSamples(facts);
         int start = examples.Count;
         int regexLimit = start + 48;
         int extraDates = 16;
@@ -290,7 +301,7 @@ sealed partial class Proof
             RegexSamples(call);
         int regexExamples = examples.Count - start;
         foreach (var call in _frameworkText.Where(c => c.Key is not (ReplacePattern or TimedReplace)))
-            Samples(call.Path, call.Input.Span?.Id?.Smt,
+            Samples(call.Path, call.Input.Span,
                 text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)),
                 call.Key == EscapeData ? call.Output.Span!.Id!.Smt : null);
         foreach (var call in _utf8Results)
@@ -385,9 +396,13 @@ sealed partial class Proof
                 ? (int)length : null;
         }
 
-        void Samples(Cond path, string? source, Action<string> output, string? escaped = null)
+        void Samples(Cond path, SpanV? span, Action<string> output, string? escaped = null)
         {
-            if (source == null || !_stringInputs.Contains(source))
+            // A helper's result can be equal by value to an input without
+            // sharing its id. Pin its own bytes and let the contract carry
+            // equality back to the caller, only on paths where it holds.
+            if (span?.Id?.Smt is not string source || !_stringsOf.TryGetValue(source, out var original)
+                || original.Span != span)
             {
                 facts.Append($"(assert (not {path.Smt}))\n");
                 return;

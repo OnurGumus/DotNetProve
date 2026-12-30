@@ -27,7 +27,7 @@ sealed partial class Proof
         foreach (var fn in lambdas)
         {
             if (Contracts(fn).Has) continue;
-            var code = MutationBody(fn, false);
+            var code = MutationBody(fn, false, switches: true);
             if (code.Any(i => i.Target >= 0 && i.Target <= i.Pc ||
                 i.Code is Call or Callvirt && world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Key is var key &&
                     (key.StartsWith("Prove::", StringComparison.Ordinal) || key.StartsWith(ContractType, StringComparison.Ordinal)))) continue;
@@ -68,7 +68,8 @@ sealed partial class Proof
             var b = body[i + 1];
             var second = body[i + 2];
             if (IlDecoder.ArgumentLoad((int)a.Code, a.Operand) < 0 || a.Code != b.Code || a.Operand != b.Operand
-                || body.Any(x => x.Target > a.Pc && x.Target <= second.Pc)) continue;
+                || body.Any(x => x.Target > a.Pc && x.Target <= second.Pc ||
+                    x.SwitchTargets?.Any(t => t > a.Pc && t <= second.Pc) == true)) continue;
             var peer = fields.FirstOrDefault(x => MetadataTokens.GetToken(x) == second.Operand);
             if (peer.IsNil || peer == h) continue;
             string swap = Name(h) + " <-> " + Name(peer);
@@ -97,7 +98,7 @@ sealed partial class Proof
         for (int i = 0; i < body.Count; i++)
         {
             var ins = body[i];
-            if (ins.Target >= 0) straight = false;
+            if (ins.Target >= 0 || ins.SwitchTargets != null) straight = false;
             if (straight && IlDecoder.StoresLocal((int)ins.Code))
             {
                 int slot = IlDecoder.LocalIndex((int)ins.Code, ins.Operand);
@@ -119,7 +120,7 @@ sealed partial class Proof
                 var source = arg >= 0 ? new SlotEdit(true, arg, parameters[arg]) : new SlotEdit(false, local, locals[local]);
                 if (source.Type.EndsWith('&') || source.Type.EndsWith('*')) break;
                 if (previous != null && source.Type == previous.Type && previous != source &&
-                    !body.Any(x => x.Target == body[i - k + 1].Pc))
+                    !body.Any(x => x.Target == body[i - k + 1].Pc || x.SwitchTargets?.Contains(body[i - k + 1].Pc) == true))
                 {
                     string swap = $"{source} <-> {previous}";
                     yield return new(method, load.Pc, swap, Slot: previous,

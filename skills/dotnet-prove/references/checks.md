@@ -67,7 +67,10 @@ call path from a `[Prove]` spec, especially with F# inlining. Body mutation
 follows resolved calls through helpers in the same assembly. The target can
 call static helpers directly with concrete generic arguments. Use `--jobs`
 to run body edits in parallel. Compare immutable option and Result payloads,
-including pairs and short lists of records with known length. For
+including pairs and lists of up to eight records even when lengths vary
+by path. For forward `switch` edits, read case numbers as zero-based IL
+table indices. Check the compiler's subtraction before mapping them to
+source values. For
 `--strengthen-contracts`, check `notes` when there are no trials. The search
 can follow up to four nested predicate calls. Named predicates in `Requires`
 and `Ensures` stay fixed. If the helper bodies cannot be compared, a failing

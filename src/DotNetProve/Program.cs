@@ -4740,10 +4740,11 @@ sealed partial class Proof
                          new(d.Mem, _s.Binary("bvadd", d.Start, _s.Binary("bvmul", di64, e)), n, d.ElemBytes), Cond.True, f.Method, pc);
             return true;
         }
-        if (!key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal))
-            return false;
+        bool implicitText = key == "System.String::op_Implicit(String)System.ReadOnlySpan`1<Char>" && !UsesZeroCore();
+        if (implicitText) RequireFrameworkMember(callee);
+        else if (!key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal)) return false;
         // A string's chars (null: an empty span).
-        if (name == "AsSpan" && pts.Length is >= 1 and <= 3 && pts[0] == "String" && pts.Skip(1).All(t => t == "Int32"))
+        if (implicitText || name == "AsSpan" && pts.Length is >= 1 and <= 3 && pts[0] == "String" && pts.Skip(1).All(t => t == "Int32"))
         {
             var a = PopN(pts.Length);
             Val str = a[0].IsNullLiteral ? a[0] : a[0] with { Span = a[0].Span is { } ss ? ss with { Id = null } : null };
@@ -11944,10 +11945,14 @@ sealed partial class Proof
                 for (int i = 0; i < count; i++)
                 {
                     Cond c = _s.Compare("=", v, Smt.Const((ulong)i, v.Width));
-                    add(st.Fork(InstructionStream.Target(fall, targets[i], r.Length), _s.And(rest, c)));
+                    int destination = edit?.SwitchEdit is { } arm && arm.Index == i
+                        ? arm.Target : InstructionStream.Target(fall, targets[i], r.Length);
+                    add(st.Fork(destination, _s.And(rest, c)));
                     rest = _s.And(rest, _s.Not(c));
                 }
-                st.Pc = fall; st.Path = rest; add(st);
+                st.Pc = edit?.SwitchEdit is { Index: -1 } other ? other.Target : fall;
+                st.Path = rest;
+                add(st);
                 return;
             }
             case ILOpCode.Ret:
@@ -14485,6 +14490,12 @@ sealed partial class Proof
                 throw new Unsupported("inconclusive short input search");
             dependencies = null;
         }
+        else if (_mutationTrial && (_compareMutation || _mutation != null) && !quick && !_s.Nested &&
+            !options.MutateContracts && MutationWitness(defs, inputs, all) is { } earlyFailure)
+        {
+            answers = earlyFailure;
+            dependencies = null;
+        }
         else if (_pairIndices.Count > 0 && dependencies != null && !_s.MixedTheory)
         {
             // Like local instances, this pass only discharges unsat.
@@ -14980,7 +14991,7 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
-                if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || _splits.Count > 0)
+                if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || HasDecoding || _splits.Count > 0)
                 {
                     var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts);
                     if (confirmed == null)

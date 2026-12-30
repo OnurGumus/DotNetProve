@@ -301,7 +301,10 @@ why it can't be checked.
   records and options
 - an integer, Boolean, string, immutable F# reference record, option or `Result` with
   supported immutable payloads. Examples include records with `DateTimeOffset`
-  fields, pairs in `Ok` and short, known-length lists of records in `Error`
+  fields, pairs in `Ok` and lists of records in `Error`. When both results
+  have the same list length, the prover must establish that it is at most
+  eight. The length can vary across paths, as in an F# validation that
+  collects one or two errors
 - no loops in the selected method. It can call static helpers in the same
   assembly directly, including helpers with concrete generic arguments. The ordinary interpreter checks
   library calls, including reads such as `DateTimeOffset.UtcTicks`. An
@@ -372,6 +375,9 @@ can fall outside the search.
 - comparisons, including the boundary and direction of operators on
   `decimal`, `DateTime`, `DateTimeOffset` and `TimeSpan`
 - conditional branches
+- forward IL `switch` tables. A case can jump to a different case or
+  the default. The default can jump to a case. Case numbers are table
+  indices after any subtraction the compiler inserted
 - reads of neighboring fields of the same type in an F# record, including
   swaps of adjacent reads from the same argument
 - simple call arguments replaced by up to two same-type parameters or
@@ -381,7 +387,8 @@ can fall outside the search.
   F# `Seq.forall` and `Seq.exists` on supported sequences
 - `Ok` and `Error` swapped when both arms take the same payload type
 - integer addition, subtraction and multiplication
-- 32-bit constants outside the range −1 to 1, changed to a nearby value
+- 32-bit constants changed by one, excluding −1 to 1 unless the constant
+  is subtracted immediately before a `switch`
 - a constant divisor, which can also double when the new value fits
 
 For example, [`copyFields`](../../tests/mutation-coverage/Specs.fs) promises

@@ -6,6 +6,7 @@ sealed record PredicateSource(Val First, Val Last, Val Step, SpanV? Text = null)
 
 sealed partial class Proof
 {
+    readonly HashSet<string> _runePredicates = [];
     const string RuneEnumerator = "System.Text.StringRuneEnumerator";
     const string IntSequence = "System.Collections.Generic.IEnumerable`1<Int32>";
     const string RuneSequence = "System.Collections.Generic.IEnumerable`1<System.Text.Rune>";
@@ -80,6 +81,7 @@ sealed partial class Proof
             Cond test = Predicate(d, item, _s.And(range, selected), st, f);
             return exists ? test : _s.Or(_s.Not(selected), test);
         }, inclusive: source.Text == null);
+        if (source.Text != null) _runePredicates.Add(result.Smt);
         stack.Add(_s.FromCond(result));
         return true;
     }

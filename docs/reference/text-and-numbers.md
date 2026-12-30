@@ -115,6 +115,21 @@ The [F# examples](../../tests/text-results-fsharp/Encoding.fs) combine
 the two operations. At most 100 UTF-16 code units give at most 300 bytes
 and then at most 400 URL-safe characters.
 
+For the reverse direction, guard `Base64Url.DecodeFromChars(text)` with
+`Base64Url.IsValid(text)`. Both read a `ReadOnlySpan<char>`. The implicit
+conversion from a null string gives an empty span. Equal characters give
+the same validity result. An invalid token throws `FormatException` when
+decoded. A valid token yields a byte array no longer than the span.
+
+`Encoding.UTF8.GetString(byte[])` throws `ArgumentNullException` on null.
+Otherwise the returned string has at most one UTF-16 unit per byte.
+Check the `utf8` capacity assumption for large input arrays.
+
+The [decoding checks](../../tests/validation-mutations/Specs.fs) include
+the literal `"SGk"`, which decodes to `"Hi"`. For symbolic input the model
+uses length bounds. It checks potential failures against short inputs
+with the runtime decoder. A failure it cannot confirm stays inconclusive.
+
 ### Unicode categories and runes
 
 `Char.GetUnicodeCategory` classifies one UTF-16 code unit using the Unicode
