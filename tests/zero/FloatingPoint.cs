@@ -39,3 +39,11 @@ static class ZeroCasts
     [ProveFails("skipped: unchecked floating-point conversion outside the integer range is target-dependent")]
     static bool MissingNaNGuard(float x) => x < 1f || x >= 12f || (int)x >= 1;
 }
+
+namespace System.Diagnostics.Contracts
+{
+    public static class Contract
+    {
+        public static bool ForAll(int from, int to, System.Predicate<int> predicate) => false;
+    }
+}

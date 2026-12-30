@@ -66,11 +66,3 @@ namespace System.Runtime
         public static Exception Run() => null;
     }
 }
-
-namespace System.Diagnostics.Contracts
-{
-    public static class Contract
-    {
-        public static bool ForAll(int from, int to, System.Predicate<int> predicate) => false;
-    }
-}
