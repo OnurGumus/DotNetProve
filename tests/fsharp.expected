@@ -676,6 +676,8 @@ ok   branchForm (nint 64): proved
 ok   alwaysAccept (nint 64): fails, as it must: returns false at Numbers::alwaysAccept when old = 1.5, proposed = -0
 ok   move (nint 64): proved
 ok   positions (nint 64): proved
+ok   tuplePositions (nint 64): proved
+ok   recordPositions (nint 64): proved
 ok   wrongAxis (nint 64): fails, as it must: returns false at Numbers::wrongAxis when b = -1
 ok   selectedBits (nint 64): proved
 ok   rename (nint 64): proved

@@ -73,6 +73,33 @@ let positions x y a b =
         clear u v
     else true
 
+let slideTuple x y a b =
+    let u = if clear a y then a else x
+    let v = if clear u b then b else y
+    struct (u, v)
+
+[<Prove>]
+let tuplePositions x y a b =
+    if clear x y then
+        let struct (u, v) = slideTuple x y a b
+        clear u v
+    else true
+
+[<Struct>]
+type Point = { X: float32; Y: float32 }
+
+let slideRecord x y a b =
+    let u = if clear a y then a else x
+    let v = if clear u b then b else y
+    { X = u; Y = v }
+
+[<Prove>]
+let recordPositions x y a b =
+    if clear x y then
+        let p = slideRecord x y a b
+        clear p.X p.Y
+    else true
+
 // Keeping a rejected proposal on the second axis can leave the grid.
 [<ProveFails("returns false")>]
 let wrongAxis b =
