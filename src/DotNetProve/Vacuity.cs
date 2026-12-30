@@ -369,16 +369,17 @@ sealed partial class Proof
     Dictionary<int, string> TextCoverageGuards(ref string defs, KeyValuePair<string, List<Probe>>[] batch)
     {
         var textGuards = new Dictionary<int, string>();
-        if (_splits.Count == 0 && _frameworkText.Count == 0) return textGuards;
+        if (_splits.Count == 0 && _frameworkText.Count == 0 && !HasDecoding) return textGuards;
         var samples = new List<string>();
         var facts = new StringBuilder();
         var guards = new Dictionary<SplitResult, string>();
         // A split of a transformed string can be exact and still use
         // an impossible receiver. Pin the transformation and the split
         // together, including any earlier splits that fed the call.
-        var usesTransform = _frameworkText.Count == 0 ? null : ExpressionReach(defs,
+        var usesTransform = _frameworkText.Count == 0 && !HasDecoding ? null : ExpressionReach(defs,
             _frameworkText.Select(c => c.Output.Span!.Id!.Smt)
-                .Concat(_parses.SelectMany(p => new[] { p.Success.Smt, p.Time.Smt })), includeAssertions: false);
+                .Concat(DecodingOutputs())
+                .Concat(_parses.Where(p => p.Success.K == null).SelectMany(p => new[] { p.Success.Smt, p.Time.Smt })), includeAssertions: false);
         string? frameworkGuard = null;
         for (int i = 0; i < batch.Length; i++)
         {

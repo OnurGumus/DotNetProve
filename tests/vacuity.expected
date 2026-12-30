@@ -24,6 +24,10 @@ FAIL ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableF
 tests/vacuity/Specs.cs(117,21): error PROVE001: ReachableFailure (nint 64): fails a Contract.Assert at Coverage::ReachableFailure IL_0011 when n = 1 (0x1)
 FAIL NoInvalidInputs (nint 64): contradictory preconditions: no allowed input reaches the method body
 tests/vacuity/Specs.cs(125,9): error PROVE004: NoInvalidInputs (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_0010)
+FAIL EmptyDecodedByte (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/Specs.cs(134,9): error PROVE007: EmptyDecodedByte (nint 64): skipped: could not establish whether the preconditions admit any input (IL_001f)
+FAIL InvalidAsValid (nint 64): skipped: could not establish whether the preconditions admit any input
+tests/vacuity/Specs.cs(141,9): error PROVE007: InvalidAsValid (nint 64): skipped: could not establish whether the preconditions admit any input (IL_001b)
 FAIL ImpossibleSplit (nint 64): contradictory preconditions: no allowed input reaches the method body
 tests/vacuity/SplitCases.cs(11,9): error PROVE004: ImpossibleSplit (nint 64): contradictory preconditions: no allowed input reaches the method body (IL_001e)
 FAIL DifferentCounts (nint 64): contradictory preconditions: no allowed input reaches the method body

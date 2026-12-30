@@ -117,15 +117,21 @@ sealed partial class Proof
         }
     }
 
+    static void CheckSwitchTargets(List<Instruction> ins)
+    {
+        if (!ins.Any(i => i.SwitchTargets != null)) return;
+        var boundaries = ins.Select(x => x.Pc).ToHashSet();
+        foreach (var x in ins)
+            if (x.SwitchTargets is { } cases && cases.Append(x.End).Any(target => !boundaries.Contains(target)))
+                throw new Unsupported("a switch target inside an instruction");
+    }
+
     Dictionary<int, Loop> ReadLoops(Frame f)
     {
         var m = f.Method.M;
         var ins = Instructions(f, annotated: true, forwardSwitches: true) ??
             throw new Unsupported("unrecognized control flow or backward switch in an annotated loop");
-        var boundaries = ins.Select(x => x.Pc).ToHashSet();
-        foreach (var x in ins)
-            if (x.SwitchTargets is { } cases && cases.Append(x.End).Any(target => !boundaries.Contains(target)))
-                throw new Unsupported("a switch target inside an instruction");
+        CheckSwitchTargets(ins);
         // Headers occur in source nesting order. A child must fit entirely
         // in its parent's body, never in the annotations or condition.
         var roots = new Dictionary<int, Loop>();

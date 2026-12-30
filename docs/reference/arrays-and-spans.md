@@ -34,7 +34,7 @@ is reported: a range past the end, a destination that is too short, or null.
 
 | Group | Supported |
 | --- | --- |
-| Create | `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` of arrays and strings |
+| Create | `Span<T>.Empty`, `new Span<T>(array[, start, length])`, `AsSpan` of arrays and strings, implicit conversion from `string` to `ReadOnlySpan<char>` (null gives an empty span) |
 | Read | The indexer, `Length`, `Slice` and ranges such as `s[1..3]` |
 | Write | `Fill`, `Clear`, `Reverse` |
 | Copy | `CopyTo` and `TryCopyTo` (as memmove, so overlapping spans are safe), `ToArray` |

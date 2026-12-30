@@ -26,6 +26,10 @@ sealed partial class Smt
 
     readonly StringBuilder _positiveDivisionFacts = new();
 
+    public IEnumerable<ulong> WideDivisors => _divisions
+        .Where(pair => pair.Key.Width == 64 && pair.Value.Quotients.Count != 0)
+        .Select(pair => pair.Key.By).Distinct();
+
     public bool HasVariableDivisions => _variableDivisions.Count > 0;
 
     // Lifted predicate definitions and scalar reads must use the same

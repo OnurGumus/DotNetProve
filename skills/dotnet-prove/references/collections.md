@@ -521,7 +521,11 @@ Test native literals in optimized F# list predicates at each target width.
 For [UTF-8 and Base64Url](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-8-and-base64url),
 bound the UTF-16 length before encoding. UTF-8 uses one to three bytes per
 unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
-characters. Report any `utf8` capacity assumption.
+characters. Guard `Base64Url.DecodeFromChars` with `Base64Url.IsValid`.
+A null string converts to an empty character span. Check that the decoded
+byte count fits the span length and the UTF-16 length from
+`Encoding.UTF8.GetString` fits the byte count. Symbolic decoding gives
+bounds. Report any `utf8` capacity assumption.
 
 For [one separator](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#splitting-on-one-character),
 use `text.Split('.')` or F# `text.Split '.'` with `StringSplitOptions.None`.

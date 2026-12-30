@@ -4846,10 +4846,11 @@ sealed partial class Proof
                          new(d.Mem, _s.Binary("bvadd", d.Start, _s.Binary("bvmul", di64, e)), n, d.ElemBytes), Cond.True, f.Method, pc);
             return true;
         }
-        if (!key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal))
-            return false;
+        bool implicitText = key == "System.String::op_Implicit(String)System.ReadOnlySpan`1<Char>" && !UsesZeroCore();
+        if (implicitText) RequireFrameworkMember(callee);
+        else if (!key.StartsWith("System.MemoryExtensions::", StringComparison.Ordinal)) return false;
         // A string's chars (null: an empty span).
-        if (name == "AsSpan" && pts.Length is >= 1 and <= 3 && pts[0] == "String" && pts.Skip(1).All(t => t == "Int32"))
+        if (implicitText || name == "AsSpan" && pts.Length is >= 1 and <= 3 && pts[0] == "String" && pts.Skip(1).All(t => t == "Int32"))
         {
             var a = PopN(pts.Length);
             Val str = a[0].IsNullLiteral ? a[0] : a[0] with { Span = a[0].Span is { } ss ? ss with { Id = null } : null };
@@ -12052,14 +12053,17 @@ sealed partial class Proof
                 for (int i = 0; i < count; i++)
                 {
                     Cond c = _s.Compare("=", v, Smt.Const((ulong)i, v.Width));
-                    int dest = InstructionStream.Target(fall, targets[i], r.Length);
+                    int destination = edit?.SwitchEdit is { } arm && arm.Index == i
+                        ? arm.Target : InstructionStream.Target(fall, targets[i], r.Length);
                     var taken = _s.And(rest, c);
-                    VisitEdge(f, pc, dest, taken);
-                    add(st.Fork(dest, taken));
+                    VisitEdge(f, pc, destination, taken);
+                    add(st.Fork(destination, taken));
                     rest = _s.And(rest, _s.Not(c));
                 }
-                VisitEdge(f, pc, fall, rest);
-                st.Pc = fall; st.Path = rest; add(st);
+                st.Pc = edit?.SwitchEdit is { Index: -1 } other ? other.Target : fall;
+                st.Path = rest;
+                VisitEdge(f, pc, st.Pc, rest);
+                add(st);
                 return;
             }
             case ILOpCode.Ret:
@@ -14597,6 +14601,12 @@ sealed partial class Proof
                 throw new Unsupported("inconclusive short input search");
             dependencies = null;
         }
+        else if (_mutationTrial && (_compareMutation || _mutation != null) && !quick && !_s.Nested &&
+            !options.MutateContracts && MutationWitness(defs, inputs, all) is { } earlyFailure)
+        {
+            answers = earlyFailure;
+            dependencies = null;
+        }
         else if (_pairIndices.Count > 0 && dependencies != null && !_s.MixedTheory)
         {
             // Like local instances, this pass only discharges unsat.
@@ -15002,6 +15012,7 @@ sealed partial class Proof
                 continue;
             }
             List<string>? sampledTexts = null;
+            string textFacts = "";
             bool underInvariant = false;
             List<string>? witness = null;
             ConcurrentSchedule? schedule = null;
@@ -15092,9 +15103,9 @@ sealed partial class Proof
                     }
                     model = retry[index].Model;
                 }
-                if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || _splits.Count > 0)
+                if (_frameworkText.Count > 0 || _utf8Results.Count > 0 || HasDecoding || _splits.Count > 0)
                 {
-                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts);
+                    var confirmed = ConfirmTextResult(index, defs, seconds, inputs, model, out sampledTexts, out textFacts);
                     if (confirmed == null)
                     {
                         uncertain ??= "framework text result inconclusive: " + o.What + " at " + o.Where;
@@ -15125,9 +15136,9 @@ sealed partial class Proof
                 }
                 sat = true;
                 _listExample = null;
-                // A fresh list query would discard the concrete text constraints.
+                // Named text examples also require sampleInput terms in the model.
                 if (sampledTexts is not { Count: > 0 } && _listInputs.Count != 0 && _concurrent == null && _machine == null && !_deterministic)
-                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index), unitMapExample, seconds, ref model);
+                    _listExample = ListExampleFor(index, inputs, exactFolds.GetValueOrDefault(index) + textFacts, unitMapExample, seconds, ref model);
                 witness = _concurrent != null ? [ScheduleWitness(model, index, out schedule)]
                     : Describe(model, index, out underInvariant, sampledTexts);
                 string shown = string.Join(", ", witness);
