@@ -155,7 +155,12 @@ sealed partial class Proof
             foreach (int i in asked)
                 script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
             var answers = Solve(script.ToString(), asked, "sat", out var failure);
-            if (failure != null) return [];
+            if (failure != null)
+            {
+                // A partial or malformed batch supplies no usable answers.
+                foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
+                return [];
+            }
             List<int> open = [];
             foreach (var (i, answer) in answers)
                 if (answer.Answer == "sat")
@@ -174,8 +179,29 @@ sealed partial class Proof
         int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
         int timeout = Math.Min(5000, 10000 / pending.Count);
         if (budget > 0) timeout = Math.Min(timeout, budget - initialTimeout);
-        foreach (int i in AskPaths(pending, timeout, "(check-sat-using (then simplify solve-eqs smt))"))
-            undecided?.UnionWith(groups[i].Value);
+        while (pending.Count > 0)
+        {
+            // Batch paths that can each add a new point. Reconsider overlapping
+            // alternatives only if the previous batch left a gap.
+            HashSet<int> scheduled = [];
+            List<int> batch = [], deferred = [];
+            foreach (int i in pending)
+            {
+                var ids = groups[i].Value;
+                if (ids.IsSubsetOf(reached)) continue;
+                if (ids.All(id => reached.Contains(id) || scheduled.Contains(id)))
+                    deferred.Add(i);
+                else
+                {
+                    batch.Add(i);
+                    scheduled.UnionWith(ids);
+                }
+            }
+            if (batch.Count == 0) break;
+            foreach (int i in AskPaths(batch, timeout, "(check-sat-using (then simplify solve-eqs smt))"))
+                undecided?.UnionWith(groups[i].Value);
+            pending = deferred;
+        }
     }
 }
 

@@ -3771,7 +3771,8 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0, bool trackPoints = false)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0,
+        bool trackPoints = false, bool trackCalleesOnly = false)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3782,11 +3783,11 @@ sealed partial class Proof
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         f.PredicateDepth = predicateDepth;
-        if (EditorPoints != null && (root || trackPoints) && pass is not { BlockOnly: true })
+        if (EditorPoints != null && (root || trackPoints || trackCalleesOnly) && pass is not { BlockOnly: true })
         {
             // Temporary specs start outside the measured assembly. Follow expanded calls into it.
             f.TrackPoints = true;
-            f.Points = EditorPoints.For(method);
+            if (!trackCalleesOnly) f.Points = EditorPoints.For(method);
         }
         var handlers = ReadHandlers(f);
         if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))

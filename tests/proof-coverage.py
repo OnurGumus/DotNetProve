@@ -350,6 +350,22 @@ let array (xs: int array) =
 let direct (n: int) =
     Contract.Ensures(Contract.Result<int>() > 0)
     if isSeven n then 1 else 2
+
+let scans (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    let a = Seq.exists isSeven (seq { 0 .. n })
+    let b = Seq.exists isSeven (seq { 2 .. n })
+    if a && b then 1 else 2
+
+let findSecond () =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    let rec loop xs =
+        match xs with
+        | [] -> false
+        | x :: tail ->
+            if isSeven x then true
+            else loop tail
+    if loop [0; 7] then 1 else 2
 """)
     for method, expected in [("range", [9, 10, 12]), ("restricted", [9, 12]), ("empty", []), ("stops", [9, 10]),
                              ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12])]:
@@ -365,8 +381,13 @@ let direct (n: int) =
     lines, = data["lineCoverage"]["files"]
     assert lines["proved"] == [35, 36, 37, 42, 43, 45], lines
 
-    # Force a mixed response independently of machine speed. Only the two
-    # unknown paths should be retried, one of which remains undecided.
+    # The first miss continues to the second element. The scan never
+    # takes the empty-list exit of the recursive loop.
+    data = report("--coverage", "--only", "findSecond")
+    lines, = data["lineCoverage"]["files"]
+    assert {9, 10, 12}.issubset(lines["proved"]) and 70 in lines["unknown"], lines
+
+    # Force mixed responses independently of machine speed.
     solver = root / "coverage-solver"
     solver.write_text(r"""#!/usr/bin/env python3
 import json, os, re, sys
@@ -378,20 +399,38 @@ ids = re.findall(r'\(echo "(#\d+)"\)', script)
 ms = int(script.split(")")[0].split()[-1])
 with Path(__file__).with_suffix(".log").open("a") as log:
     print(json.dumps([ms, ids]), file=log)
+mode = os.environ["COVERAGE_TEST"]
 for i in ids:
     print(i)
-    print("unknown" if i == "#2" or i == "#1" and ms == 50 else "sat")
+    if mode == "reject" and ms != 50:
+        print("sat")
+        sys.exit(1)
+    pending = {"#1", "#4"} if mode == "overlap" else {"#1", "#2"}
+    print("unknown" if (ms == 50 and i in pending) or (mode == "mixed" and i == "#2") else "sat")
 """)
     solver.chmod(0o755)
-    output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", "range",
-                                      "--timeout", "1", "--z3", solver], text=True, timeout=60,
-                                     env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1"))
-    first, retry = map(json.loads, solver.with_suffix(".log").read_text().splitlines())
-    assert first[0] == 50 and len(first[1]) > 2 and retry == [950, ["#1", "#2"]], (first, retry)
-    badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
-              if row.startswith("PROVE_EDITOR ")]
-    assert badge["proved"] and badge["reached"] and badge["undecidedPoints"], badge
-    assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
+
+    def editor(mode, method="range"):
+        log = solver.with_suffix(".log")
+        log.write_text("")
+        output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", method,
+                                          "--timeout", "1", "--z3", solver], text=True, timeout=60,
+                                         env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1",
+                                                  COVERAGE_TEST=mode))
+        first, retry = map(json.loads, log.read_text().splitlines())
+        assert first[0] == 50 and len(first[1]) > 2 and retry[0] == 950, (first, retry)
+        badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
+                  if row.startswith("PROVE_EDITOR ")]
+        assert badge["proved"] and badge["reached"], badge
+        assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
+        return retry[1], set(badge["undecidedPoints"])
+
+    retried, open_points = editor("mixed")
+    assert retried == ["#1", "#2"] and open_points, (retried, open_points)
+    retried, rejected = editor("reject")
+    assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
+    # The second scan would revisit exactly the same helper entry.
+    assert editor("overlap", "scans") == (["#1"], set())
 
     dll = build(root / "legacy", "fs", """module Shop
 open System.Diagnostics.Contracts
