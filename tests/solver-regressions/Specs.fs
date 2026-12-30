@@ -186,3 +186,15 @@ module Issue439 =
             and! f3 = check "F3" row.F3
             return { F0 = f0; F1 = f1; F2 = f2; F3 = f3 }
         }
+
+module ComparisonWitness =
+    // Both bodies fail on empty input. Changing the length threshold
+    // distinguishes their results only on inputs longer than two.
+    let uniform (text: string) =
+        let first = text[0]
+        if text.Length > 3 then
+            seq { 0 .. text.Length - 1 } |> Seq.forall (fun i -> text[i] = first)
+        else true
+
+    [<Prove>]
+    let repeatedIsUniform () = uniform "xxxxx"

@@ -438,13 +438,14 @@ def validation_mutations(assembly):
 
 def solver_regressions(assembly):
     regressions(assembly, 'transfer splitTransfer known upTo okOnlyWhenOrdered orderedBounded wellFormed '
-                'plain readNotes visible noComma noSemicolon check readRow', 'extraFee reversedLimit', {})
+                'plain readNotes visible noComma noSemicolon check readRow repeatedIsUniform', 'extraFee reversedLimit', {})
     for name, expected in [
         ('ordered', {'killed': 7}),
         ('orderedBounded', {'killed': 7}),
         ('wellFormed', {'killed': 4, 'survived': 2}),
         ('readNotes', {'killed': 13, 'survived': 5, 'equivalent': 2}),
         ('readRow', {'killed': 21, 'survived': 3}),
+        ('uniform', {'killed': 2, 'survived': 5}),
     ]:
         # Allow for slower CI hosts while keeping the memory cap below the
         # default that exhausted the solver on neighbouring UTF-16 reads.
@@ -456,6 +457,10 @@ def solver_regressions(assembly):
             assert Counter(r['status'] for r in rows) == expected, rows
             assert all('out of memory' not in r['message'] for r in rows), rows
             survived = {r['change'] for r in rows if r['status'] == 'survived' and r['counterexample']}
+            if name == 'uniform':
+                # Empty input fails on both bodies. The distinguishing
+                # witnesses have length three and four respectively.
+                assert {'3 -> 2', '3 -> 4'} <= survived, rows
             if name == 'wellFormed':
                 assert 'Seq.forall -> Seq.exists' in survived, rows
             if name == 'readNotes':

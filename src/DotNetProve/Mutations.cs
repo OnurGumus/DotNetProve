@@ -466,19 +466,14 @@ sealed partial class Proof
             if (error != null) throw new Unsupported(error);
             var open = weak.Where(p => p.Value.Answer != "unsat").Select(p => p.Key).ToList();
             if (open.Count == 0) return weak;
-            var safety = open.Where(i => !IsComparison(i)).ToList();
-            if (safety.Count > 0)
-            {
-                sample = Ask(shortQuery, safety, "(check-sat)", 1, inputs, out error);
-                if (error != null) throw new Unsupported(error);
-                failures = sample.Where(p => p.Value.Answer == "sat").ToDictionary();
-                if (failures.Count != 0) return failures;
-            }
+            // Only comparison trials name scan conditions. They need all
+            // safety checks for equivalence, but a safety failure alone
+            // cannot witness a difference. Leave it to the full search.
             var exact = Ask(QuantifiedDefinitions(defs), open, "(check-sat)", 1, inputs, out error);
             if (error != null) throw new Unsupported(error);
             foreach (var pair in exact) weak[pair.Key] = pair.Value;
             if (weak.All(p => p.Value.Answer == "unsat")) return weak;
-            failures = exact.Where(p => p.Value.Answer == "sat").ToDictionary();
+            failures = exact.Where(p => IsComparison(p.Key) && p.Value.Answer == "sat").ToDictionary();
             if (failures.Count != 0) return failures;
         }
         else if (_hasScalarTable && _stringInputs.Count != 0 && _s.Quantifiers.Count != 0 &&
@@ -671,6 +666,16 @@ sealed partial class Proof
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
                 continue;
             }
+            // An edit that extends a scan can fail on its first extra read.
+            // A safety violation in the edited method kills it directly.
+            // For a broken postcondition, still compare the return values
+            // so the report can show how the two results differ.
+            var own = inline == null ? null : Trial(MutationTrial(options, solver, method, width, edit));
+            if (own?.Failure is { } broken && broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true)
+            {
+                yield return Row("killed", "fails the method's own proof", broken, method, broken.Text);
+                continue;
+            }
             var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
             if (comparison.Proved && !restricted)
             {
@@ -682,16 +687,12 @@ sealed partial class Proof
             // needs an input that distinguishes the two implementations.
             var witness = comparison.Failure;
             string detail = witness?.Text ?? comparison.Message;
-            if (inline != null)
+            if (own is { Proved: false })
             {
-                var own = Trial(MutationTrial(options, solver, method, width, edit));
-                if (!own.Proved)
-                {
-                    yield return own.Failure is { } violation
-                        ? Row("killed", detail, witness ?? violation, method, violation.Text)
-                        : Row("inconclusive", detail, witness, failure: own.Message);
-                    continue;
-                }
+                yield return own.Failure is { } violation
+                    ? Row("killed", detail, witness ?? violation, method, violation.Text)
+                    : Row("inconclusive", detail, witness, failure: own.Message);
+                continue;
             }
             MutationRow? unresolved = null, killed = null;
             // An indirect spec that fails or cannot run on the original
