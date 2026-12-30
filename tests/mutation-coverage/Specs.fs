@@ -78,3 +78,73 @@ let forwarded name =
     Contract.Requires(not (isNull name) && (name:string).Length <= 10)
     Contract.Ensures(Contract.Result<int>() <= 180)
     twice name
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let upper (text: string) : string = text.ToUpperInvariant()
+
+[<AssumeContract("Notes::upper"); OpaqueDeterministic>]
+let upperKeepsTheLength (text: string) : string =
+    Contract.Requires(not (isNull text))
+    Contract.Ensures(Contract.Result<string>().Length = text.Length)
+    text
+
+let label (text: string) : string =
+    Contract.Requires(not (isNull text) && text.Length <= 10)
+    Contract.Ensures(Contract.Result<string>() = upper text)
+    upper text
+
+let caller (text: string) : string =
+    if not (isNull text) && text.Length <= 10 then label text else ""
+
+let badCaller (text: string) : string = if isNull text then "" else label text
+
+[<NoThrow>]
+let noThrowCaller (text: string) = if not (isNull text) && text.Length <= 10 then label text else ""
+
+let twiceLabel (text: string) : string =
+    Contract.Requires(not (isNull text) && text.Length <= 5)
+    Contract.Ensures(Contract.Result<string>().Length = 2 * text.Length)
+    label text + label text
+
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let outside (n: int) = n
+
+[<AssumeContract("Notes::outside")>]
+let brokenWitness (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    0
+
+let invalidBaseline (n: int) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    outside n - 1
+
+[<NoCompilerInlining>]
+let direct (n: int) = n
+
+[<AssumeContract("Notes::direct")>]
+let directWitness (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    Prove.Assume(n > 0)
+    n
+
+let directBaseline (n: int) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    direct n - 1
+
+[<NoCompilerInlining>]
+let indirect (n: int) = n
+
+[<NoCompilerInlining>]
+let positiveHelper (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    Prove.Assume(n > 0)
+    n
+
+[<AssumeContract("Notes::indirect")>]
+let indirectWitness (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    positiveHelper n
+
+let indirectBaseline (n: int) =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    indirect n - 1

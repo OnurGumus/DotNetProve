@@ -218,7 +218,7 @@ sealed partial class Proof
                 // interpreter. An unsupported operation cannot pass baseline.
                 if (!c.Key.StartsWith(ContractType, StringComparison.Ordinal) &&
                     !c.Key.StartsWith("Prove::", StringComparison.Ordinal) &&
-                    (c.Def?.M != m || ins.Code == Call && MutationHelper(c, method) ||
+                    (c.Def?.M != m || TrustedContract(c.Def) || ins.Code == Call && MutationHelper(c, method) ||
                      ins.Code == Newobj && c.Def is { } ctor &&
                         (ClosureModelled(DeclaringType(ctor)) || RecordState(DeclaringType(ctor)) &&
                             (PlainSentinelCtor(m, c) || ImmutableGraph(DeclaringType(ctor)) &&
@@ -245,6 +245,7 @@ sealed partial class Proof
         // Helpers the answer takes as pure, total and deterministic.
         public IReadOnlyList<string> Opaque { get; init; } = [];
         public IReadOnlyList<string> Trusted { get; init; } = [];
+        public IReadOnlyList<TrustedAssume> Assumptions { get; init; } = [];
     }
     bool _mutationTrial;
 
@@ -263,7 +264,23 @@ sealed partial class Proof
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
+        var assumptions = new HashSet<TrustedAssume>();
+        void Include(TrialResult dependency)
+        {
+            assumed.UnionWith(dependency.Opaque);
+            trusted.UnionWith(dependency.Trusted);
+            assumptions.UnionWith(dependency.Assumptions);
+        }
         Proof? proof = null;
+        void CollectAssumptions()
+        {
+            if (proof == null) return;
+            assumed.UnionWith(proof.OpaqueAssumptions);
+            // Both kinds of trial use the ordinary trusted summaries.
+            // Still verify their witnesses through the dependency checks.
+            if (!options.StrengthenContracts)
+                trusted.UnionWith(proof.TrustedContracts.Select(t => t.Key));
+        }
         TrialResult Unresolved(string message) => new(message) { Opaque = [.. assumed], Trusted = [.. trusted] };
         try
         {
@@ -279,11 +296,7 @@ sealed partial class Proof
                 _strengtheningTrial = options.StrengthenContracts
             };
             proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
-            assumed.UnionWith(proof.OpaqueAssumptions);
-            // Contract omission preserves the trusted summaries. Validate
-            // their declarations and proofs through ContractBaseline below.
-            if (options.MutateContracts && !options.StrengthenContracts)
-                trusted.UnionWith(proof.TrustedContracts.Select(t => t.Key));
+            CollectAssumptions();
             // For a body difference we need concrete results. For a caller
             // proof, induction is valid and each summary and constructor is
             // checked below.
@@ -306,14 +319,12 @@ sealed partial class Proof
                     // Its original body must meet the promise before a failure
                     // can be attributed to the edit, even if both run the site.
                     var original = DependencyTrial(options, solver, dependency, width, null, inline);
-                    assumed.UnionWith(original.Opaque);
-                    trusted.UnionWith(original.Trusted);
+                    Include(original);
                     if (!original.Proved)
                         return Unresolved($"unchecked dependency {dependency.Key}: {original.Message}");
                     if (edit == null) continue;
                     var verified = DependencyTrial(options, solver, dependency, width, edit, inline);
-                    assumed.UnionWith(verified.Opaque);
-                    trusted.UnionWith(verified.Trusted);
+                    Include(verified);
                     if (verified.Message == NotApplied) continue;
                     applied = true;
                     if (verified.Proved) continue;
@@ -331,8 +342,7 @@ sealed partial class Proof
                 foreach (var dependency in proof.Relies)
                 {
                     var verified = ContractBaseline(options, solver, dependency, width);
-                    assumed.UnionWith(verified.Opaque);
-                    trusted.UnionWith(verified.Trusted);
+                    Include(verified);
                     if (!verified.Proved)
                         return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}");
                 }
@@ -340,15 +350,13 @@ sealed partial class Proof
             foreach (string type in proof.AssumesInitialized)
             {
                 var constructors = InitializerTrial(options, solver, type, width, method, omit);
-                assumed.UnionWith(constructors.Opaque);
-                trusted.UnionWith(constructors.Trusted);
+                Include(constructors);
                 if (!constructors.Proved) return constructors with { Opaque = [.. assumed], Trusted = [.. trusted] };
             }
             string result = proof.Check(options);
-            // A trial answers what the proof run would report, and that run
-            // takes the same helpers as opaque. The answer is conditional.
-            assumed.UnionWith(proof.OpaqueAssumptions);
-            if ((!options.MutateContracts || options.StrengthenContracts) && proof.TrustedContracts.Any())
+            // The answer carries the same assumptions as the proof run.
+            CollectAssumptions();
+            if (options.StrengthenContracts && proof.TrustedContracts.Any())
                 return Unresolved("depends on [AssumeContract] " + string.Join(", ", proof.TrustedContracts.Select(t => t.Key).Order()));
             // A comparison also checks purity and safety. Those can fail on
             // unchanged code and cannot witness a difference in results.
@@ -366,13 +374,20 @@ sealed partial class Proof
                 {
                     var prefix = MutationTrial(options, solver, method, width, omit: omit, loopPrefixSites: sites,
                         anySignature: anySignature, aliasCase: aliasCase);
-                    assumed.UnionWith(prefix.Opaque);
-                    trusted.UnionWith(prefix.Trusted);
+                    Include(prefix);
                     failure = prefix.Failure;
                 }
             }
             if (result == "proved")
             {
+                // A trusted witness must hold on the whole promised domain.
+                // Carry restrictions through helpers, even across cached trials.
+                var sites = new TrustedAssumes();
+                proof.CollectAssumes(sites);
+                assumptions.UnionWith(sites.Own);
+                assumptions.UnionWith(sites.Hidden);
+                if (TrustedContract(method) && assumptions.Count != 0)
+                    return Unresolved(TrustedAssume.InvalidWitness(method, assumptions));
                 var coverage = new ProofCoverage();
                 proof.CheckCoverage(coverage, -1);
                 if (coverage.Diagnostics().FirstOrDefault(d => d.IsError) is { } issue)
@@ -381,24 +396,24 @@ sealed partial class Proof
                 {
                     var next = MutationTrial(options, solver, method, width, edit, compare, inline, omit, loopPrefixSites,
                         anySignature, aliasCase + 1, earlierApplied || applied);
-                    assumed.UnionWith(next.Opaque);
-                    trusted.UnionWith(next.Trusted);
-                    return next with { Opaque = [.. assumed], Trusted = [.. trusted] };
+                    Include(next);
+                    return next with { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
                 }
                 if (trial && !earlierApplied && !applied)
                     return new(NotApplied) { Opaque = [.. assumed], Trusted = [.. trusted] };
             }
-            return new(result, trial && !applied ? null : failure) { Opaque = [.. assumed], Trusted = [.. trusted] };
+            return new(result, trial && !applied ? null : failure)
+                { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
         }
         catch (OperationCanceledException) when (solver.Budget.IsCancellationRequested)
         {
-            if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
+            CollectAssumptions();
             return BudgetEnded(options) with { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
         catch (Exception e) when (e is Unsupported or PossibleEscape or SolverFailure)
         {
             // RunSpec or Check may have used a helper before stopping.
-            if (proof != null) assumed.UnionWith(proof.OpaqueAssumptions);
+            CollectAssumptions();
             return Unresolved("skipped: " + e.Message);
         }
     }
@@ -619,6 +634,7 @@ sealed partial class Proof
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
+        var assumptions = new HashSet<TrustedAssume>();
         var m = world.Specs;
         foreach (var h in m.R.MethodDefinitions)
         {
@@ -634,15 +650,17 @@ sealed partial class Proof
             }
             assumed.UnionWith(verified.Opaque);
             trusted.UnionWith(verified.Trusted);
+            assumptions.UnionWith(verified.Assumptions);
             if (!verified.Proved)
                 return new($"unchecked initializer {method.Key}: {verified.Message}") { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
-        return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted] };
+        return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
     }
 
     sealed record MutationRow(string method, int width, string site, SourceSpan? source, string change, string status,
         string message, List<string>? counterexample, string[] specs, string? detectedBy = null, string? failure = null,
-        List<string>? killedBy = null, List<string>? unresolved = null, List<string>? opaqueAssumptions = null);
+        List<string>? killedBy = null, List<string>? unresolved = null, List<string>? opaqueAssumptions = null,
+        List<string>? trustedContracts = null);
 
     // Direct specs must prove on the original. Try the others only after
     // those miss an edit, and leave out any that cannot judge it.
@@ -651,9 +669,11 @@ sealed partial class Proof
     {
         var inline = Contracts(method).Has ? method : null;
         var original = new SortedSet<string>(StringComparer.Ordinal);
+        var trusted = new SortedSet<string>(StringComparer.Ordinal);
         if (solver.MemoryPressure) solver.ReleaseProcess();
         var baseline = MutationTrial(options, solver, method, width);
         original.UnionWith(baseline.Opaque);
+        trusted.UnionWith(baseline.Trusted);
         // A caller can establish safety on a smaller domain than an
         // uncontracted helper. Still require every direct spec to prove.
         bool restricted = inline == null && baseline.Failure?.At == method &&
@@ -663,15 +683,17 @@ sealed partial class Proof
             if (!baseline.Proved && !restricted) break;
             var check = MutationTrial(options, solver, spec, width, inline: inline);
             original.UnionWith(check.Opaque);
+            trusted.UnionWith(check.Trusted);
             if (!check.Proved)
             {
                 restricted = false;
                 baseline = new(spec.Key + " " + check.Message);
             }
         }
+        baseline = baseline with { Opaque = [.. original], Trusted = [.. trusted] };
         var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
         if (workers == 1 || !baseline.Proved || solver.MemoryPressure)
-            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, original, restricted);
+            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted);
 
         // Each worker owns a solver and all mutable proof/dependency state.
         // Only the verified baseline and deadline are shared. Collect results
@@ -691,7 +713,7 @@ sealed partial class Proof
             {
                 List<ExcludedSpec> excluded = [];
                 var row = worker.CheckEdits(options, local, method, width, [edits[index]], direct,
-                    indirect, excluded, baseline, original).Single();
+                    indirect, excluded, baseline).Single();
                 results[index] = (row, excluded, worker._partialMutations);
                 if (local.MemoryPressure) System.Threading.Volatile.Write(ref reduce, 1);
             }
@@ -703,7 +725,7 @@ sealed partial class Proof
 
     IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
-        TrialResult baseline, SortedSet<string> original, bool restricted = false)
+        TrialResult baseline, bool restricted = false)
     {
         var inline = Contracts(method).Has ? method : null;
         var indirectChecks = new Dictionary<MethodRef, TrialResult>();
@@ -713,17 +735,21 @@ sealed partial class Proof
             var callers = direct.ToList();
             var untried = new Queue<MethodRef>(indirect);
             _editedDependencies.Clear();
-            var assumed = new SortedSet<string>(original, StringComparer.Ordinal);
+            var assumed = new SortedSet<string>(baseline.Opaque, StringComparer.Ordinal);
+            var trusted = new SortedSet<string>(baseline.Trusted, StringComparer.Ordinal);
             TrialResult Trial(TrialResult trial)
             {
                 assumed.UnionWith(trial.Opaque);
+                trusted.UnionWith(trial.Trusted);
                 return trial;
             }
             MutationRow Row(string status, string detail, Finding? witness = null, MethodRef? detector = null, string? failure = null)
                 => new(method.Key, width, (edit.LambdaOwner == null ? "" : Short(edit.Method.Key) + " ") + $"IL_{edit.Pc:x4}",
                     edit.Method.M.SpanAt(edit.Method.H, edit.Pc), edit.Change, status,
                     restricted ? detail + ". Standalone original failed: " + baseline.Message : detail,
-                    witness?.Inputs, callers.Concat(untried).Select(s => s.Key).ToArray(), detector?.Key, failure, opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed]);
+                    witness?.Inputs, callers.Concat(untried).Select(s => s.Key).ToArray(), detector?.Key, failure,
+                    opaqueAssumptions: assumed.Count == 0 ? null : [.. assumed],
+                    trustedContracts: trusted.Count == 0 ? null : [.. trusted]);
             if (!baseline.Proved && !restricted)
             {
                 yield return Row("inconclusive", "original failed: " + baseline.Message);
@@ -755,7 +781,7 @@ sealed partial class Proof
             if (own is { Proved: false })
             {
                 yield return own.Failure is { } violation
-                    ? Row("killed", detail, witness ?? violation, method, violation.Text)
+                    ? Row("killed", witness?.Text ?? violation.Text, witness ?? violation, method, violation.Text)
                     : Row("inconclusive", detail, witness, failure: own.Message);
                 continue;
             }
@@ -770,7 +796,7 @@ sealed partial class Proof
                         indirectChecks[spec] = check = MutationTrial(options, solver, spec, width, inline: inline);
                     if (check.Proved)
                     {
-                        assumed.UnionWith(check.Opaque);
+                        Trial(check);
                         callers.Add(spec);
                         return true;
                     }
@@ -790,7 +816,7 @@ sealed partial class Proof
                 var check = Trial(MutationTrial(options, solver, spec, width, edit, inline: inline));
                 if (check.Failure is { } failure)
                 {
-                    killed = Row("killed", detail, witness ?? failure, spec, failure.Text);
+                    killed = Row("killed", witness?.Text ?? failure.Text, witness ?? failure, spec, failure.Text);
                     break;
                 }
                 // A spec that never runs the edit still proves with it.
@@ -806,7 +832,11 @@ sealed partial class Proof
                 outcome = outcome with { message = outcome.message +
                     ". Only compiled calls were checked. For inlined helpers, rebuild with [<NoCompilerInlining>]." };
             // A surviving caller may reach a helper only under this edit.
-            yield return outcome with { opaqueAssumptions = assumed.Count == 0 ? null : [.. assumed] };
+            yield return outcome with
+            {
+                opaqueAssumptions = assumed.Count == 0 ? null : [.. assumed],
+                trustedContracts = trusted.Count == 0 ? null : [.. trusted]
+            };
         }
     }
 
@@ -972,6 +1002,18 @@ sealed partial class Proof
             {
                 foreach (string error in errors) Console.WriteLine("Mutation analysis: " + error);
                 if (_partialMutations) Console.WriteLine("Mutation analysis incomplete: budget expired.");
+                // The combined text report has no individual row for a kill.
+                foreach (var group in rows.GroupBy(r => r.method))
+                {
+                    void Conditions(string kind, IEnumerable<string> names)
+                    {
+                        var used = names.Distinct().Order(StringComparer.Ordinal).ToArray();
+                        if (used.Length != 0)
+                            Console.WriteLine($"Mutation results for {group.Key} conditional on {kind} " + string.Join(", ", used));
+                    }
+                    Conditions("[AssumeContract]", group.SelectMany(r => r.trustedContracts ?? []));
+                    Conditions("pure, total, deterministic", group.SelectMany(r => r.opaqueAssumptions ?? []));
+                }
                 foreach (var row in rows.Where(r => r.status == "survived"))
                     Console.WriteLine($"Survived: {row.method} ({row.width}-bit) {row.site} {row.change}");
             }
@@ -996,6 +1038,8 @@ sealed partial class Proof
                     foreach (string rule in r.killedBy) Console.WriteLine("    detected by " + rule);
                 else if (r.detectedBy != null) Console.WriteLine($"    detected by {r.detectedBy}");
                 if (r.failure != null && r.failure != r.message) Console.WriteLine("    " + r.failure);
+                if (r.trustedContracts != null)
+                    Console.WriteLine("    conditional on [AssumeContract] " + string.Join(", ", r.trustedContracts));
                 if (r.opaqueAssumptions != null)
                     Console.WriteLine("    conditional on pure, total, deterministic " + string.Join(", ", r.opaqueAssumptions));
                 if (r.status == "uncovered") Console.WriteLine("    no eligible [Prove] callers found through compiled calls in this assembly");

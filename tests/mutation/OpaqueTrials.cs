@@ -61,6 +61,10 @@ static class OpaqueTrials
         return 0;
     }
 
+    // Only the edit from > to < needs this witness, through an indirect spec.
+    static bool ViaHelper(int n) => Positive(n);
+    [Prove] static bool ReachesTrustedValue() => ViaHelper(1) || ExternalTrial.Value(1) >= 0;
+
     static bool MixedTrust(int n)
     {
         Contract.Ensures(Contract.Result<bool>());

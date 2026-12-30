@@ -368,7 +368,10 @@ fully qualified contract and fails its precondition at `n = 0`.
 - **Workflows.** `StateMachine` and `Reachable` can use trusted calls. The
   verdict is conditional. A witness describes a history permitted by the
   clauses. A real service may choose different results.
-- **Mutations.** Specs that use a trusted contract are not used as evidence.
+- **Mutations.** `--mutate` and `--mutate-contracts` can use a proof that
+  depends on a trusted contract. Read the [conditions on each
+  result](../reference/reports.md#changes-to-an-implementation), including
+  contracts used indirectly.
 
 ## Approve a reviewed contract
 

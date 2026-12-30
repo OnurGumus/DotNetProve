@@ -84,7 +84,7 @@ or `mutate_contracts` with the callee method. Start with one method to limit
 cost. Pass `widths: [32,64]` when both matter. If the tools are unavailable,
 use the matching CLI commands in the table. Check `errors` and the returned rows
 even when `expectationsMet` is false. An empty report leaves the question open.
-For `--mutate-contracts`, report any `trustedContracts` and `opaqueAssumptions`
+For `--mutate` and `--mutate-contracts`, report `trustedContracts` and `opaqueAssumptions`
 as conditions on the result, even for indirect calls.
 For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
@@ -266,6 +266,10 @@ normal resumptions, leaving faults, cancellation and termination open.
   arrays or F# choices.
 
 ## Opaque calls and workflow mutations
+
+With `--check-callers`, an unannotated caller can rely on a promise that
+uses an opaque helper. Verify that the caller meets the callee's preconditions
+and report the helper assumption even when it appears only in that promise.
 
 For a static helper whose arguments and result are strings, bools, chars,
 integers or enums, use

@@ -333,6 +333,15 @@ promise as evidence of a difference. If the comparison is inconclusive,
 a previously proved spec or the method's own contract can still kill the edit.
 Otherwise the edit stays inconclusive.
 
+A [trusted contract](trusted-contracts.md) can support a conditional kill.
+In the [label example](../../tests/mutation-coverage/Specs.fs), `twiceLabel`
+calls `label` twice. Changing either argument to null breaks the precondition
+of `label`. The original proof relies on `upperKeepsTheLength` through
+`label`, so both rows name that contract and the assumption that `upper` is
+pure, total and deterministic. The prover checks the witness against its
+clauses and leaves the real helper unchecked. A failed witness leaves the
+trial inconclusive.
+
 For [F# examples](../../tests/mutation-fsharp/Specs.fs), see `bump` and
 `judge`. A change to `bump` affects the returned record's `Version`. A change
 to `judge` can change which case it returns. The comparison checks the case
