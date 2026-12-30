@@ -591,7 +591,7 @@ sealed partial class Proof
                     var facts = new LoopFacts(this, f, initial, test, loop.Cut, check, beforeStep);
                     Val remaining = CounterFacts(facts, index, bound, loop.CountdownLocal);
                     test.Pc = loop.Header;
-                    Walk(test, loop.Measure.Pc, check, end =>
+                    ReadAnnotations(test, end =>
                     {
                         if (end.Stack.Count != 0) throw new Unsupported("an invalid counted loop header");
                         Continue(end, remaining);
@@ -599,7 +599,7 @@ sealed partial class Proof
                 });
                 return;
             }
-            Walk(head, loop.Measure.Pc, check, end =>
+            ReadAnnotations(head, end =>
             {
                 if (end.Stack.Count != 1 || end.Stack[0].Width != 64)
                     throw new Unsupported("an invalid loop measure");
@@ -607,6 +607,17 @@ sealed partial class Proof
                 end.Stack.Clear();
                 Continue(end, measure);
             });
+
+            void ReadAnnotations(State start, Action<State> finish)
+            {
+                if (!assume || EditorPoints == null)
+                {
+                    Walk(start, loop.Measure.Pc, check, finish);
+                    return;
+                }
+                using var visits = new InvariantVisits(this);
+                Walk(start, loop.Measure.Pc, check, end => visits.Finish(end.Path, () => finish(end)));
+            }
 
             void Continue(State end, Val measure)
             {
@@ -694,6 +705,7 @@ sealed partial class Proof
                     paths.Add(Merge(group.ToList()));
                 foreach (var st in paths)
                 {
+                    if (f.Points != null) VisitPoint(f, pc, st.Path);
                     if (loop.Children.TryGetValue(pc, out var child))
                     {
                         // Resume the parent only after the child's frame

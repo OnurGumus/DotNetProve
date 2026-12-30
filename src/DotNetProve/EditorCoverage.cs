@@ -117,9 +117,9 @@ sealed partial class Proof
 
     void VisitEvidence(int id, Cond path)
     {
-        // An arbitrary induction state can satisfy an invariant without
-        // being reachable from entry. Keep the evidence from before the cut.
-        if (_loopValues.Count != 0 || _loopMemory.Count != 0 || path.K == false) return;
+        // Coverage follows the proof's symbolic paths, including induction
+        // states allowed by a loop invariant. It does not imply runtime reachability.
+        if (path.K == false) return;
         _pointPaths ??= [];
         if (!_pointPaths.TryGetValue(path.Smt, out var points))
         {
@@ -127,6 +127,41 @@ sealed partial class Proof
             _pointPaths[path.Smt] = points = [];
         }
         points.Add(id);
+    }
+
+    // An induction head starts unconstrained. Hold its annotation
+    // visits separately until all the invariants have been assumed.
+    // Compose only the optional coverage query, leaving proof terms alone.
+    sealed class InvariantVisits : IDisposable
+    {
+        readonly Proof _proof;
+        Dictionary<string, HashSet<int>>? _outer;
+
+        public InvariantVisits(Proof proof)
+        {
+            _proof = proof;
+            _outer = proof._pointPaths;
+            proof._pointPaths = null;
+        }
+
+        public void Dispose() => _proof._pointPaths = _outer;
+
+        // A synchronous annotation can have several exits. Resume the
+        // ordinary traversal for each, then continue collecting annotations.
+        public void Finish(Cond holds, Action? resume = null)
+        {
+            var visits = _proof._pointPaths;
+            _proof._pointPaths = _outer;
+            if (visits != null && holds.K != false)
+                foreach (var (path, ids) in visits)
+                {
+                    var valid = holds.K == true ? path : $"(and {path} {holds.Smt})";
+                    foreach (int id in ids) _proof.VisitEvidence(id, new(valid, null));
+                }
+            resume?.Invoke();
+            _outer = _proof._pointPaths;
+            _proof._pointPaths = visits;
+        }
     }
 
     // Run optional questions separately, after the proof and vacuity checks.

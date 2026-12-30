@@ -185,7 +185,7 @@ sealed partial class Proof
         bool resultFactory = nested && body == null && m.IsFSharp && IsResultTask(resultType);
         if (managed && body == null && !(resultFactory && frame.Regions.Length == 0))
             throw new Unsupported("expected a compiler-generated async method or task expression");
-        var loop = managed && body != null ? TaskLoop(frame.Method, body.Type, instructions) : null;
+        var loop = managed && body != null ? TaskLoop(frame.Method, body, instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || (!managed || resultFactory) && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
@@ -207,7 +207,11 @@ sealed partial class Proof
         _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;
-        var points = EditorPoints?.For(frame.Method);
+        if (trackPoints && EditorPoints != null)
+        {
+            frame.TrackPoints = true;
+            frame.Points = EditorPoints.For(frame.Method);
+        }
         var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), resultType, frame.Regions, body);
         var pending = new Stack<Activation>();
         var returns = new List<Return>();
@@ -233,19 +237,29 @@ sealed partial class Proof
                 var x = worker.Next;
                 if (loop != null && x.Pc == loop.Test)
                 {
+                    if (loop.Body != loop.Header)
+                        TaskInvariants(worker, loop, worker.Machine?.Loop == null
+                            ? "loop invariant fails on entry" : "loop invariant is not preserved", ref steps);
                     if (CloseTaskLoop(ref worker, loop)) continue;
                     st = worker.Local;
+                    if (loop.Body != loop.Header)
+                    {
+                        st.Path = TaskInvariants(worker, loop, null, ref steps);
+                        if (st.Path.K == false) continue;
+                    }
                 }
-                if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
-                    throw new Unsupported("async loop entered outside its condition");
-                // Follow the actual MoveNext frame across suspension. An
-                // induction state can contain arbitrary locals and memory.
-                if (trackPoints && EditorPoints != null)
+                if (loop != null && x.Pc == loop.Header)
                 {
-                    frame.TrackPoints = worker.Machine?.Loop == null;
-                    frame.Points = frame.TrackPoints ? points : null;
-                    VisitPoint(frame, x.Pc, st.Path);
+                    if (worker.Machine?.Loop == null)
+                        throw new Unsupported("async loop entered outside its condition");
+                    if (loop.Body != loop.Header)
+                    {
+                        st.Pc = loop.Body;
+                        pending.Push(worker);
+                        continue;
+                    }
                 }
+                if (frame.Points != null) VisitPoint(frame, x.Pc, st.Path);
                 void Add(State next)
                 {
                     if (next.Path.K == false) return;
@@ -378,6 +392,16 @@ sealed partial class Proof
                         if (nested) throw new Unsupported("outside await in a nested F# result task");
                         if (!OutsideAwait(worker, after, call.TrustedValueTask))
                             throw new Unsupported("await the outside call directly");
+                        var beforeAwait = st.Mem;
+                        ImmutableDictionary<int, string> AfterAwait(ImmutableDictionary<int, string> memory)
+                        {
+                            var after = AwaitHavoc(memory);
+                            if (loop != null && worker.Machine is { } state)
+                                foreach (var field in loop.PrivateCells)
+                                    if (state.Fields.GetValueOrDefault(field) is { Smt: "cell", Ref: { } at })
+                                        after = after.SetItem(at.Mem, beforeAwait[at.Mem]);
+                            return after;
+                        }
                         if (call.TrustedTask)
                         {
                             // Execute the normal summary, including Requires and
@@ -385,7 +409,7 @@ sealed partial class Proof
                             Step(m, frame, st, resumed =>
                             {
                                 var value = TakeAsync(resumed);
-                                resumed.Mem = AwaitHavoc(resumed.Mem);
+                                resumed.Mem = AfterAwait(resumed.Mem);
                                 resumed.Stack.Add(CompletedTask(value));
                                 Add(resumed);
                             }, returns, awaitingContract: true);
@@ -405,7 +429,7 @@ sealed partial class Proof
                             // The task may return a caller-created object, including
                             // an argument or its receiver. Make those aliases available
                             // before FreshResult chooses the possible objects.
-                            st.Mem = AwaitHavoc(st.Mem);
+                            st.Mem = AfterAwait(st.Mem);
                             string item = AnyTaskResult(call.Sig.ReturnType)!;
                             var value = item is "Void" or FSharpUnit ? NullLiteral : FreshResult(item)
                                 ?? throw new Unsupported("unknown task result " + item);

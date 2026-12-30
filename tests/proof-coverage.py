@@ -357,6 +357,222 @@ let check (n:int) = task {
     assert job["metric"]["method"].startswith("Jobs::check(") and job["branches"]["total"] == 0, job
     assert job["metric"]["lines"] >= 2 and job["guarantees"] == {"Prove": job["metric"]["lines"]}, job
 
+    # A loop proof covers the symbolic test, body and exit at both widths.
+    # Keep the evidence conditional when the proof uses a trusted contract.
+    dll = build(root / "loops", "fs", """module Loops
+open System.Diagnostics.Contracts
+open System.Threading.Tasks
+open System.Runtime.CompilerServices
+
+[<Prove>]
+let plainLoop (n: int) =
+    Contract.Requires(n >= 0)
+    let mutable i = 0
+    while i < n do
+        Prove.Invariant(i >= 0 && i <= n)
+        Prove.Decreases(int64 (n - i))
+        i <- i + 1
+    i = n
+
+[<Prove>]
+let taskLoop (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+        let! _ = Task.FromResult 1
+        if stop then
+            close <- true
+    return n <= 0 || close
+}
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let outside () : int = failwith "outside"
+
+[<AssumeContract("Loops::outside")>]
+let outsideContract () =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    0
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let send () : Task<int> = failwith "outside"
+
+[<Prove>]
+let conditionalLoop (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+        Prove.Invariant(not close || stop)
+        let! _ = send ()
+        if stop && outside () >= 0 then
+            close <- true
+    return n <= 0 || stop
+}
+
+[<Prove>]
+let correctInvariant (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+        Prove.Invariant(not close || stop)
+        let! _ = Task.FromResult 1
+        if stop then
+            close <- true
+    return n <= 0 || stop
+}
+
+[<Prove>]
+let taskBounds (n: int) = task {
+    let mutable i = 0
+    while i < n do
+        Prove.Invariant(i >= 0 && i <= 2147483647)
+        let! _ = Task.FromResult 1
+        i <- i + 1
+    return i >= n
+}
+
+// Each marker splits the path, but evaluation rejoins before the next one.
+[<Prove>]
+let manyInvariants (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+""" + "".join(f"        Prove.Invariant(n <> {k} || n = {k})\n" for k in range(12)) + """        Prove.Invariant(not close || stop)
+        let! _ = Task.FromResult 1
+        if stop then close <- true
+    return n <= 0 || stop
+}
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let share (cell: bool ref) : Task<int> = failwith "outside"
+
+[<Prove>]
+let sharedCell (stop: bool) = task {
+    let close = ref false
+    while not close.contents do
+        Prove.Invariant(not close.contents || stop)
+        let! _ = share close
+        if stop then close.contents <- true
+    return stop
+}
+
+[<Prove>]
+let brokenInvariant (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+        Prove.Invariant(not close || stop)
+        let! _ = Task.FromResult 1
+        close <- true
+    return n <= 0 || stop
+}
+""")
+    data = report("--coverage", "--widths", "32,64", code=1)
+    rows = {m["metric"]["method"].split("(")[0]: m for m in data["lineCoverage"]["summary"]["methods"]}
+    many = [c for c in data["checks"] if c["method"] == "manyInvariants"]
+    assert {(c["width"], c["status"]) for c in many} == {(32, "proved"), (64, "proved")}, many
+    shared = [c for c in data["checks"] if c["method"] == "sharedCell"]
+    assert {c["width"] for c in shared} == {32, 64}, shared
+    assert all(c["status"] == "skipped" and "shared reference cell" in c["message"] for c in shared), shared
+    for name in ("plainLoop", "taskBounds", "taskLoop", "correctInvariant", "conditionalLoop", "brokenInvariant"):
+        checks = [c for c in data["checks"] if c["method"] == name]
+        assert {c["width"] for c in checks} == {32, 64}, checks
+        row = rows["Loops::" + name]
+        metric = row["metric"]
+        assert metric["lines"] >= 6, row
+        if name == "conditionalLoop":
+            assert all(c["status"] == "conditional" for c in checks), checks
+            assert metric["covered"] == 0 and metric["conditional"] == metric["lines"], row
+        elif name == "brokenInvariant":
+            assert all(c["status"] == "refuted" and "loop invariant is not preserved" in c["message"] for c in checks), checks
+            assert metric["covered"] == 0, row
+        else:
+            assert all(c["status"] == "proved" for c in checks), checks
+            assert metric["covered"] == metric["lines"], row
+            # The i < 0 shortcut violates the invariant even at an arbitrary head.
+            missing = 1 if name in ("plainLoop", "taskBounds") else 0
+            assert row["branches"]["covered"] == row["branches"]["total"] - missing > 0, row
+
+    dll = build(root / "async-loops", "cs", """using System.Threading.Tasks;
+class Loops {
+    [Prove] static async Task<bool> Correct(int n, bool stop) {
+        bool close = false;
+        while (n > 0 && !close) {
+            Prove.Invariant(!close || stop);
+            await Task.FromResult(1);
+            if (stop) close = true;
+        }
+        return n <= 0 || stop;
+    }
+    [Prove] static async Task<bool> BadEntry(int n) {
+        int i = 0;
+        while (i < n) {
+            Prove.Invariant(i >= 0);
+            Prove.Invariant(i <= n);
+            await Task.FromResult(1);
+            i++;
+        }
+        return i == n;
+    }
+    [Prove] static async Task<bool> BadStep(int n) {
+        int i = 0;
+        while (i < n) {
+            Prove.Invariant(i >= 0);
+            Prove.Invariant(i < 2);
+            await Task.FromResult(1);
+            i++;
+        }
+        return true;
+    }
+    [Prove] static async Task<bool> Unreachable(int n) {
+        int i = 0;
+        while (i < n) {
+            Prove.Invariant(i >= 0);
+            if (i < 0)
+                return false;
+            await Task.FromResult(1);
+            i++;
+        }
+        return true;
+    }
+    [Prove] static async Task<bool> Misplaced(int n) {
+        int i = 0;
+        while (i < n) {
+            i++;
+            Prove.Invariant(i > 0);
+            await Task.FromResult(1);
+        }
+        return true;
+    }
+    public int stock = 1;
+    static Task Send() => throw new System.NotImplementedException();
+    [Prove] async Task<bool> SharedField() {
+        while (stock > 0) {
+            Prove.Invariant(stock > 0);
+            await Send();
+        }
+        return false;
+    }
+    [Prove] async Task<bool> Stale(bool stop) {
+        bool close = false;
+        while (stock > 0 && !close) {
+            Prove.Invariant(!close || stop);
+            await Send();
+            if (stock <= 0) return false;
+            if (stop) close = true;
+        }
+        return true;
+    }
+}""")
+    data = report("--coverage", "--widths", "32,64", code=1)
+    rows = {m["metric"]["method"].split("(")[0]: m for m in data["lineCoverage"]["summary"]["methods"]}
+    assert rows["Loops::Correct"]["metric"]["covered"] == rows["Loops::Correct"]["metric"]["lines"] > 0, rows
+    unreachable = rows["Loops::Unreachable"]
+    assert unreachable["metric"]["covered"] == unreachable["metric"]["lines"] - 1, unreachable
+    assert unreachable["branches"]["covered"] == unreachable["branches"]["total"] - 1, unreachable
+    expected = {"Correct": ("proved", ""), "Unreachable": ("proved", ""), "BadEntry": ("refuted", "loop invariant fails on entry"),
+                "BadStep": ("refuted", "loop invariant is not preserved"),
+                "Misplaced": ("skipped", "async loop invariants must come first"),
+                "SharedField": ("skipped", "read only local values"), "Stale": ("refuted", "returns false")}
+    assert {(c["method"], c["width"]) for c in data["checks"]} == {(m, w) for m in expected for w in (32, 64)}, data
+    for check in data["checks"]:
+        status, message = expected[check["method"]]
+        assert check["status"] == status and message in check["message"], check
+
     dll = build(root / "assembly", "cs", """[assembly: System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 static class All {
     [Prove] static bool Wrong() => false;

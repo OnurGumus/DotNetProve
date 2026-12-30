@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
 using static System.Reflection.Metadata.ILOpCode;
 
 sealed partial class Proof
@@ -10,13 +11,13 @@ sealed partial class Proof
         ImmutableHashSet<int> AnyLocals, ImmutableHashSet<string> AnyFields,
         List<(ImmutableHashSet<int> Locals, ImmutableHashSet<string> Fields)> Started);
     // Carried: the live locals and hoisted variables that the body writes.
-    sealed record TaskLoopShape(int Test, int Header, int[] Live, HashSet<string> LiveFields,
+    sealed record TaskLoopShape(int Test, int Header, int Body, HashSet<string> PrivateCells, int[] Live, HashSet<string> LiveFields,
         Dictionary<int, string> CarriedLocals, Dictionary<string, string> CarriedFields);
 
     // A single while loop with an initial jump to the test. The body
     // may change arbitrary shared memory. A number or Boolean it carries to
-    // the next iteration is any value there. Nothing else it carries may change.
-    static TaskLoopShape? TaskLoop(MethodRef method, string? machine, List<Instruction> body)
+    // the next iteration can take any value allowed by the invariants.
+    TaskLoopShape? TaskLoop(MethodRef method, AsyncBody machine, List<Instruction> body)
     {
         var back = body.Where(x => x.Code.IsBranch() && x.Target <= x.Pc).ToArray();
         if (back.Length == 0) return null;
@@ -24,12 +25,18 @@ sealed partial class Proof
             { Code: Br or Br_s } enter || enter.Target <= jump.Target || enter.Target > jump.Pc)
             throw new Unsupported("expected one async while loop with a leading test");
 
-        // A temporary assigned before every read is dead at the test.
-        // Include exit paths and address loads in the liveness check.
         var code = body.ToDictionary(x => x.Pc);
         var m = method.M;
-        string? Hoisted(Instruction x) => machine != null && x.Code is Ldfld or Ldflda or Stfld
-            && FieldName(m, x.Operand) is var name && FieldOwner(name) == machine ? name : null;
+        string? Hoisted(Instruction x) => x.Code is Ldfld or Ldflda or Stfld
+            && FieldName(m, x.Operand) is var name && FieldOwner(name) == machine.Type ? name : null;
+
+        var cells = new HashSet<string>();
+        int start = TaskLoopHeader(m, body, jump, enter, Hoisted, cells);
+        if (cells.Overlaps(machine.Captures.Keys))
+            throw new Unsupported("a captured reference cell in an async loop invariant");
+
+        // A temporary assigned before every read is dead at the test.
+        // Include exit paths and address loads in the liveness check.
         bool Live(int slot, string? field = null)
         {
             var seen = new HashSet<int>();
@@ -64,8 +71,95 @@ sealed partial class Proof
             .DistinctBy(x => Hoisted(x)).ToDictionary(x => Hoisted(x)!, x => FieldTypeOf(m, x.Operand) ?? "");
         var signature = m.Pe.GetMethodBody(m.R.GetMethodDefinition(method.H).RelativeVirtualAddress).LocalSignature;
         var types = signature.IsNil ? [] : m.R.GetStandaloneSignature(signature).DecodeLocalSignature(new TypeText(m), null);
-        return new(enter.Target, jump.Target, live, fields,
+        return new(enter.Target, jump.Target, start, cells, live, fields,
             live.Where(i => inside.Any(x => x.Local == i && !x.LoadsLocal)).ToDictionary(i => i, i => types[i]), written);
+    }
+
+    int TaskLoopHeader(Module m, List<Instruction> body, Instruction jump, Instruction enter,
+        Func<Instruction, string?> hoisted, HashSet<string> cells)
+    {
+        // Evaluate leading invariants before the test, including on the
+        // zero-iteration path. Neither the test nor a marker may change
+        // the state between that evaluation and the original call site.
+        int start = jump.Target;
+        bool CellRead(Instruction x) => m.IsFSharp && x.Call == CellType + "::get_contents()!0" &&
+            FSharpMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
+        foreach (var mark in body.Where(x => x.Call == LoopInvariant))
+        {
+            if (mark.Pc < start || mark.Pc >= enter.Target)
+                throw new Unsupported("Prove.Invariant outside a supported loop header");
+            foreach (var x in body.Where(x => x.Pc >= start && x.Pc < mark.Pc))
+            {
+                if (ControlFlow.CrossesAnnotation(x.Pc, x.Target, start, mark.Pc))
+                    throw new Unsupported("a branch across loop annotations");
+                // Only private machine storage, locals and F# scalar cells.
+                // In particular, never constrain shared fields after havoc.
+                if (CellRead(x))
+                {
+                    var load = body.First(i => i.End == x.Pc);
+                    if (load.Code != Ldfld || hoisted(load) is not { } field || body.Any(b => b.Target == x.Pc) ||
+                        cells.Add(field) && !PrivateTaskCell(m, body, hoisted, field))
+                        throw new Unsupported("a shared reference cell in an async loop invariant");
+                    continue;
+                }
+                if (x.Call != null || x.Code is >= Ldelem_i1 and <= Ldelem_ref or Ldelem ||
+                    x.Code == Ldfld && hoisted(x) == null || !ReadOnlyLoopExpression(m, x))
+                    throw new Unsupported("async loop invariants must come first and read only local values");
+            }
+            start = mark.End;
+        }
+        if (start == jump.Target) return start;
+        bool InHeader(int pc) => pc >= jump.Target && pc < start;
+        foreach (var x in body)
+        {
+            if (x.Pc >= enter.Target && x.Pc <= jump.Pc && !CellRead(x) && !ReadOnlyLoopExpression(m, x))
+                throw new Unsupported("a loop condition must be read-only");
+            if (!InHeader(x.Pc) && x != jump && (InHeader(x.Target) || x.SwitchTargets?.Any(InHeader) == true))
+                throw new Unsupported("a branch into async loop annotations");
+        }
+        return start;
+    }
+
+    // F# can lift a mutable local to a reference cell. Keep it across an
+    // outside await only when fresh and never passed around. Follow each
+    // load to the getter or setter consuming it, counting operands above it.
+    bool PrivateTaskCell(Module m, List<Instruction> body, Func<Instruction, string?> hoisted, string field)
+    {
+        bool Accessor(Instruction x, string key) => x.Call == CellType + "::" + key &&
+            FSharpMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
+        bool Consumed(int index)
+        {
+            int depth = 0;
+            for (int j = index + 1; j < body.Count; j++)
+            {
+                var x = body[j];
+                if (Accessor(x, "get_contents()!0"))
+                {
+                    if (depth == 0) return true;
+                    continue; // replaces another cell with its value
+                }
+                if (Accessor(x, "set_contents(!0)Void")) return depth == 1;
+                if (!IlRules.AnnotationInstruction((int)x.Code)) return false;
+                var (pop, push) = StackEffect(x.Code);
+                if (depth < pop) return false;
+                depth += push - pop;
+            }
+            return false;
+        }
+        bool fresh = false;
+        for (int i = 0; i < body.Count; i++)
+        {
+            var x = body[i];
+            if (hoisted(x) != field) continue;
+            if (x.Code == Ldfld && Consumed(i)) continue;
+            if (x.Code != Stfld || i == 0 || body.Any(b => b.Target == x.Pc || b.SwitchTargets?.Contains(x.Pc) == true))
+                return false;
+            var value = body[i - 1];
+            if (value.Code == Ldnull) continue; // compiler cleanup
+            if (value.Code != Newobj || !Accessor(value, ".ctor(!0)Void")) return false;
+            fresh = true;
+        }
+        return fresh;
     }
 
     // A smaller integer may hold bits its type can't until it is stored.
@@ -73,6 +167,52 @@ sealed partial class Proof
         && before.Width == (type is "Int64" or "UInt64" ? 64 : type is "Boolean" or "Int32" or "UInt32" ? 32 : -1);
 
     Val AnyCarried(string type) => FreshResult(type) ?? throw new Unsupported("a carried " + type);
+
+    // Interpret the read-only prefix on a copy. Join the paths of
+    // short-circuit expressions without keeping any temporary stack values.
+    // In particular, never save the assumed predicate in Loop.Start: a
+    // later restart may replace more variables with fresh values.
+    Cond TaskInvariants(Activation worker, TaskLoopShape loop, string? check, ref int steps)
+    {
+        var frame = worker.Code.Frame;
+        if (worker.Local.Stack.Count != 0) throw new Unsupported("nonempty async loop stack");
+        var pending = new Stack<State>();
+        using var visits = check == null && EditorPoints != null ? new InvariantVisits(this) : null;
+        int next = loop.Header;
+        Cond holds = worker.Local.Path;
+        while (next < loop.Body && holds.K != false)
+        {
+            // Each expression is read-only and every path ends at the same
+            // marker. Join there so the next expression runs just once.
+            pending.Push(worker.Local.Fork(next, holds));
+            holds = Cond.False;
+            while (pending.TryPop(out var st))
+            {
+                _solver.Budget.ThrowIfCancellationRequested();
+                if (st.Path.K == false) continue;
+                if (++steps > MaxConcurrentSteps) throw new Unsupported("too many steps in async loop invariants");
+                var current = worker with { Local = st };
+                var x = current.Next;
+                if (frame.Points != null) VisitPoint(frame, x.Pc, st.Path);
+                if (x.Call == LoopInvariant)
+                {
+                    if (st.Stack.Count != 1) throw new Unsupported("an invalid loop invariant stack");
+                    var valid = _s.NonZero(TakeAsync(st));
+                    if (check != null) Oblige(st, valid, check, frame.Method, x.Pc);
+                    holds = _s.Or(holds, _s.And(st.Path, valid));
+                    next = x.End;
+                }
+                else if (AsyncStorage(ref current, st))
+                {
+                    st.Pc = x.End;
+                    pending.Push(st);
+                }
+                else Step(frame.Method.M, frame, st, pending.Push, []);
+            }
+        }
+        visits?.Finish(holds);
+        return holds;
+    }
 
     // True when the state at the loop's test is one already followed from there.
     bool CloseTaskLoop(ref Activation worker, TaskLoopShape loop)
