@@ -417,6 +417,16 @@ let correctInvariant (n: int) (stop: bool) = task {
     return n <= 0 || stop
 }
 
+[<Prove>]
+let taskBounds (n: int) = task {
+    let mutable i = 0
+    while i < n do
+        Prove.Invariant(i >= 0 && i <= 2147483647)
+        let! _ = Task.FromResult 1
+        i <- i + 1
+    return i >= n
+}
+
 // Each marker splits the path, but evaluation rejoins before the next one.
 [<Prove>]
 let manyInvariants (n: int) (stop: bool) = task {
@@ -458,7 +468,7 @@ let brokenInvariant (n: int) (stop: bool) = task {
     shared = [c for c in data["checks"] if c["method"] == "sharedCell"]
     assert {c["width"] for c in shared} == {32, 64}, shared
     assert all(c["status"] == "skipped" and "shared reference cell" in c["message"] for c in shared), shared
-    for name in ("plainLoop", "taskLoop", "correctInvariant", "conditionalLoop", "brokenInvariant"):
+    for name in ("plainLoop", "taskBounds", "taskLoop", "correctInvariant", "conditionalLoop", "brokenInvariant"):
         checks = [c for c in data["checks"] if c["method"] == name]
         assert {c["width"] for c in checks} == {32, 64}, checks
         row = rows["Loops::" + name]
@@ -473,7 +483,9 @@ let brokenInvariant (n: int) (stop: bool) = task {
         else:
             assert all(c["status"] == "proved" for c in checks), checks
             assert metric["covered"] == metric["lines"], row
-            assert row["branches"]["covered"] == row["branches"]["total"] > 0, row
+            # The i < 0 shortcut violates the invariant even at an arbitrary head.
+            missing = 1 if name in ("plainLoop", "taskBounds") else 0
+            assert row["branches"]["covered"] == row["branches"]["total"] - missing > 0, row
 
     dll = build(root / "async-loops", "cs", """using System.Threading.Tasks;
 class Loops {

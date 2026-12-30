@@ -177,6 +177,7 @@ sealed partial class Proof
         var frame = worker.Code.Frame;
         if (worker.Local.Stack.Count != 0) throw new Unsupported("nonempty async loop stack");
         var pending = new Stack<State>();
+        using var visits = check == null && EditorPoints != null ? new InvariantVisits(this) : null;
         int next = loop.Header;
         Cond holds = worker.Local.Path;
         while (next < loop.Body && holds.K != false)
@@ -209,6 +210,7 @@ sealed partial class Proof
                 else Step(frame.Method.M, frame, st, pending.Push, []);
             }
         }
+        visits?.Finish(holds);
         return holds;
     }
 
