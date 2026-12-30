@@ -524,8 +524,13 @@ unit on average. For `n` bytes the unpadded token has `(4L * n + 2L) / 3L`
 characters. Guard `Base64Url.DecodeFromChars` with `Base64Url.IsValid`.
 A null string converts to an empty character span. Check that the decoded
 byte count fits the span length and the UTF-16 length from
-`Encoding.UTF8.GetString` fits the byte count. Symbolic decoding gives
-bounds. Report any `utf8` capacity assumption.
+`Encoding.UTF8.GetString` fits the byte count. A complete token from
+`EncodeToString` is valid and decodes to the bytes at encoding time.
+Check the URL-safe alphabet when choosing a separator. For a UTF-8
+round trip, pass the unchanged bytes to `GetString`, directly or through
+Base64Url. UTF-8 and URI escape round trips preserve well-formed UTF-16
+and replace each lone surrogate with U+FFFD. Keep malformed inputs in
+scope when the API allows them. Report any `utf8` capacity assumption.
 
 For [one separator](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#splitting-on-one-character),
 use `text.Split('.')` or F# `text.Split '.'` with `StringSplitOptions.None`.

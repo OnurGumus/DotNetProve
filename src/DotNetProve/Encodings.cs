@@ -12,6 +12,8 @@ sealed partial class Proof
     static readonly Val Utf8Instance = Smt.Mixed with { Null = Cond.False };
     sealed record EncodedBytes(SpanV Source, string Bytes, Val Length, Cond Path);
     readonly List<EncodedBytes> _utf8Results = [];
+    // Keyed by the complete immutable token span, never a prefix or slice.
+    readonly Dictionary<SpanV, (Val Length, string Bytes)> _urlTokens = [];
 
     bool EncodingMember(Module m, EntityHandle target, Callee c, State st, Frame f, int pc)
     {
@@ -131,7 +133,12 @@ sealed partial class Proof
         Cond valid;
         Val? length = null;
         string? bytes = null;
-        if (literal != null)
+        if (_urlTokens.TryGetValue(input, out var encoded))
+        {
+            valid = Cond.True;
+            if (decode) (length, bytes) = encoded;
+        }
+        else if (literal != null)
         {
             valid = Base64Url.IsValid(literal) ? Cond.True : Cond.False;
             if (decode && valid.K == true)
@@ -185,6 +192,11 @@ sealed partial class Proof
         _transformIds.Add(id.Smt);
         var result = StringOf(id);
         _s.Defs.Append($"(assert (=> {st.Path.Smt} (and (not {Smt.NullOf(result).Smt}) (bvule {result.Span!.Length.Smt} {length.Smt}))))\n");
+        // A write through any alias changes the memory version. Only
+        // an unchanged, complete encoding carries the round-trip fact.
+        foreach (var encoded in _utf8Results)
+            if (encoded.Bytes == bytes && encoded.Length == length)
+                RoundTripText(st, f, encoded.Source, result.Span!, _s.And(encoded.Path, st.Path));
         _utf8Reads.Add((st.Path, length, bytes, result.Span!));
         return result with { Null = null };
     }
@@ -266,6 +278,10 @@ sealed partial class Proof
                 (ite (bvult x #x3e) (bvsub x #x04)
                 (ite (= x #x3e) #x2d #x5f))))))
             """.ReplaceLineEndings(" "));
-        return StringFromBytes("Base64Url text", _s.Resize(length, 32, false), bytes);
+        var token = StringFromBytes("Base64Url text", _s.Resize(length, 32, false), bytes);
+        // Decoding copies the bytes as they were at the call, even if
+        // the caller later overwrites the backing array.
+        _urlTokens.Add(token.Span!, (data.Length, data.Start.K == 0 ? memory : read));
+        return token;
     }
 }

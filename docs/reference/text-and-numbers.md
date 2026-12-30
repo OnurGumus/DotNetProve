@@ -67,6 +67,8 @@ conclude from these managed .NET calls.
 - `Uri.UnescapeDataString(string)` returns non-null text no longer than the
   input in UTF-16 units. Equal inputs give equal results. Literal inputs
   are decoded directly. Null throws `ArgumentNullException`.
+  Unescaping the complete result of `Uri.EscapeDataString(s)` recovers
+  `s` when its UTF-16 is well formed. Each lone surrogate becomes U+FFFD.
 - For `Regex.Replace(input, pattern, replacement)`, supply literal pattern
   and replacement strings. The verifier parses the pattern and checks for
   null arguments. For literal input it can compute the replacement exactly
@@ -125,10 +127,20 @@ cannot confirm one, the check remains inconclusive.
 span at the call. It returns an unpadded string of length
 `(4L * n + 2L) / 3L` for `n` bytes. The arithmetic uses 64 bits so it
 cannot wrap for large spans. The result must fit in a .NET string.
+The token contains only ASCII letters, digits, `-` and `_`. It passes
+`Base64Url.IsValid`. Decoding the complete token with
+`Base64Url.DecodeFromChars` copies the original bytes, even if the array
+behind the span has changed since encoding.
 
 The [F# examples](../../tests/text-results-fsharp/Encoding.fs) combine
 the two operations. At most 100 UTF-16 code units give at most 300 bytes
-and then at most 400 URL-safe characters.
+and then at most 400 URL-safe characters. The `roundTrip` check starts
+with up to three ASCII characters and verifies that encoding and decoding
+them through both APIs recovers the original text. The same rule applies
+to any well-formed UTF-16 input that fits the size limits. A surrogate
+pair survives the round trip. Each lone surrogate becomes U+FFFD.
+For a direct UTF-8 round trip, pass the unchanged byte array returned
+by `GetBytes` to `GetString`.
 
 For the reverse direction, guard `Base64Url.DecodeFromChars(text)` with
 `Base64Url.IsValid(text)`. Both read a `ReadOnlySpan<char>`. The implicit
@@ -141,8 +153,8 @@ Otherwise the returned string has at most one UTF-16 unit per byte.
 Check the `utf8` capacity assumption for large input arrays.
 
 The [decoding checks](../../tests/validation-mutations/Specs.fs) include
-the literal `"SGk"`, which decodes to `"Hi"`. For symbolic input the model
-uses length bounds. It checks potential failures against short inputs
+the literal `"SGk"`, which decodes to `"Hi"`. For arbitrary symbolic input outside these pairs,
+the model uses length bounds. It checks potential failures against short inputs
 with the runtime decoder. If `DateTimeOffset.TryParseExact` reads that text,
 the check also uses the actual parse result, UTC ticks and offset. A failure
 it cannot confirm stays inconclusive. The samples do not limit preconditions
@@ -409,9 +421,10 @@ for both languages.
   - Equality works in both directions, and carries over: if `a == b` and `b == c`,
     then `a == c`.
   - Unequal strings differ somewhere.
-- **Built strings that were never stored.** Two strings made by `+`, `Substring` or `new string(char[])`
-  are compared only by length. A spec that needs to know more about them fails and
-  isn't proved.
+- **Computed strings.** The prover compares lengths and every UTF-16 unit
+  of concatenations, substrings and character array copies. For example,
+  once `a + "."` equals an input token, building `a + "."` again gives
+  the same text. See [the repeated comparisons](../../tests/text-results-fsharp/Encoding.fs).
 
 ### Copying a character array
 

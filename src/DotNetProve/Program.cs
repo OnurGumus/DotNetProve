@@ -9467,6 +9467,11 @@ sealed partial class Proof
             _s.Quantifiers.Add((inner.Smt, q, lo.Smt, hi.Smt, exists, real));
             return inner;
         }
+        return RegisterQuantifier(q, lo, hi, exists, real);
+    }
+
+    Cond RegisterQuantifier(string q, Val lo, Val hi, bool exists, string real)
+    {
         // A Boolean of its own here (B_q); Check asks with the real
         // quantifier only what this can't settle.
         _s.Defs.Append($"(declare-const B_{q} Bool)\n");
@@ -9566,8 +9571,8 @@ sealed partial class Proof
                 // texts share) are true of any index: kept, unless they
                 // depend on it.
                 bool stringFact = line.StartsWith("(declare-fun str_", StringComparison.Ordinal) || line.StartsWith("(declare-fun cls_", StringComparison.Ordinal)
-                    || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff|same_text)\d+ ")
-                    || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|same_text\d+|text_diff\d+)\b");
+                    || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff|B_slice)\d+ ")
+                    || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|text_diff\d+)\b");
                 if (stringFact && Mentions(line))
                     throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
                 if (!stringFact && !System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (?:fa|rowIndex)\d+ \(_ BitVec 32\)\)$"))
@@ -14212,13 +14217,13 @@ sealed partial class Proof
     // ids (an input's, a field's, a literal's, one stored) are equal when
     // their texts' classes are (str_cls: str_len and str_byte are functions
     // of it, so equal ones have equal chars everywhere, and equality is
-    // symmetric and transitive); two without, a Boolean that says equal
-    // lengths. Either way, unequal texts differ somewhere: in length, or at
+    // symmetric and transitive). Compare computed slices over their
+    // whole byte ranges. Unequal texts differ somewhere: in length, or at
     // the char of a witness of their own. Those facts are said only on the
     // path that compares them, where neither is null: a span's length is
     // the string's only there (a Substring's may be -1 on a path where it
     // threw).
-    int _sameTexts, _textDiffs;
+    int _textDiffs;
     readonly Dictionary<(SpanV, SpanV), Cond> _sliceComparisons = [];
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
@@ -14267,6 +14272,14 @@ sealed partial class Proof
                 Cond equalBytes = new($"(forall ((pos (_ BitVec 64))) (=> (bvult pos {bytes}) (= (str_byte {xId.Smt} pos) (str_byte {yId.Smt} pos))))", null);
                 return _s.Or(same, _s.And(sameLen, equalBytes));
             }
+            // A lazy id (e.g. after GetBytes) may carry only the length.
+            // Keep its class in sync with the original computed bytes.
+            if (_madeIds.ContainsKey(x) || _madeIds.ContainsKey(y))
+            {
+                var equal = SameUnits();
+                _s.Defs.Append($"(assert (=> {when.Smt} (= {same.Smt} {equal.Smt})))\n");
+                return same;
+            }
             // (A witness for each pair of memories: one string can be read
             // through two, a made one's own and its id's.)
             var key = string.CompareOrdinal(xId.Smt, yId.Smt) <= 0 ? (xId.Smt, yId.Smt, x.Mem, y.Mem, when.Smt) : (yId.Smt, xId.Smt, y.Mem, x.Mem, when.Smt);
@@ -14276,11 +14289,7 @@ sealed partial class Proof
         else
         {
             RequireExactWitness("string comparison");
-            // Immutable slices may be compared both inside a quantifier
-            // and outside it. Give the same pair one equality decision.
-            if (!_sliceComparisons.TryGetValue((x, y), out var known) && !_sliceComparisons.TryGetValue((y, x), out known))
-                _sliceComparisons[(x, y)] = known = _s.FreshBool("same_text" + _sameTexts++);
-            same = known;
+            return SameUnits();
         }
         _s.Defs.Append($"(assert (=> (and {when.Smt} {same.Smt}) {sameLen.Smt}))\n");
         Val w = _s.Fresh("text_diff" + _textDiffs++, 32);
@@ -14289,6 +14298,28 @@ sealed partial class Proof
         Val dy = LoadMem(ImmutableDictionary<int, string>.Empty, new(y.Mem, _s.Binary("bvadd", y.Start, wAt)), 2);
         _s.Defs.Append($"(assert (=> (and {when.Smt} (not {same.Smt})) (or (not {sameLen.Smt}) (and (bvult {w.Smt} {x.Length.Smt}) (not (= {dx.Smt} {dy.Smt}))))))\n");
         return same;
+
+        Cond SameUnits()
+        {
+            // Slices made before a predicate have the same bytes inside
+            // and outside it. Reuse the exact comparison in either order.
+            if (_sliceComparisons.TryGetValue((x, y), out var known) || _sliceComparisons.TryGetValue((y, x), out known))
+                return known;
+            // A fresh region can hold exactly the same text as an earlier
+            // construction. Check every UTF-16 unit, including the witness
+            // where a later comparison claims the two texts differ.
+            // Inside a predicate, mark this independent declaration for OverIndex.
+            string q = _indices.Count == 0 ? $"fa{_forAlls++}" : $"slice{_sliceComparisons.Count}";
+            string Unit(SpanV sp)
+            {
+                string offset = $"(bvadd {sp.Start.Smt} (bvshl ((_ zero_extend 32) {q}) (_ bv1 64)))";
+                string fn = MemoryVersion(mem, sp.Mem);
+                return $"(concat ({fn} (bvadd {offset} (_ bv1 64))) ({fn} {offset}))";
+            }
+            _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool (=> (bvult {q} {x.Length.Smt}) (= {Unit(x)} {Unit(y)})))\n");
+            string real = $"(forall (({q} (_ BitVec 32))) (each_{q} {q}))";
+            return _sliceComparisons[(x, y)] = _s.And(sameLen, RegisterQuantifier(q, ZeroIndex, x.Length, false, real));
+        }
     }
 
     // A whole string's id: its own, a literal's, or the one it was stored

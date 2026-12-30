@@ -123,9 +123,7 @@ sealed partial class Proof
                 for (int k = i; k < i + 4; k++) bytes[k] = "00";
     }
 
-    // Enumerate one scalar at each leading code unit. Lone surrogates
-    // produce U+FFFD. A paired low surrogate never invokes the callback.
-    (Val Value, Cond Selected) RuneAt(State st, SpanV text, Val i)
+    (Val Unit, Val Next, Cond Pair, Cond Tail, Cond Surrogate) Utf16At(State st, SpanV text, Val i)
     {
         Val At(Val index) => _s.Resize(ElementOf(st, text, index), 32, false);
         Val Sub(Val x, uint n) => _s.Binary("bvsub", x, Smt.Const(n, 32));
@@ -134,8 +132,17 @@ sealed partial class Proof
         Cond high = Surrogate(c, 0xd800), low = Surrogate(c, 0xdc00);
         Cond tail = _s.And(low, _s.And(_s.NonZero(i), Surrogate(At(Sub(i, 1)), 0xd800)));
         Cond pair = _s.And(high, _s.And(_s.Compare("bvult", nextIndex, text.Length), Surrogate(next, 0xdc00)));
+        return (c, next, pair, tail, _s.Or(high, low));
+    }
+
+    // Enumerate one scalar at each leading code unit. Lone surrogates
+    // produce U+FFFD. A paired low surrogate never invokes the callback.
+    (Val Value, Cond Selected) RuneAt(State st, SpanV text, Val i)
+    {
+        Val Sub(Val x, uint n) => _s.Binary("bvsub", x, Smt.Const(n, 32));
+        var (c, next, pair, tail, surrogate) = Utf16At(st, text, i);
         Val scalar = _s.Binary("bvadd", _s.Binary("bvmul", Sub(c, 0xd800), Smt.Const(1024, 32)),
             _s.Binary("bvadd", Sub(next, 0xdc00), Smt.Const(0x10000, 32)));
-        return (_s.Ite(pair, scalar, _s.Ite(_s.Or(high, low), Smt.Const(0xfffd, 32), c)), _s.Not(tail));
+        return (_s.Ite(pair, scalar, _s.Ite(surrogate, Smt.Const(0xfffd, 32), c)), _s.Not(tail));
     }
 }

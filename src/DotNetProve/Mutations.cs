@@ -532,7 +532,8 @@ sealed partial class Proof
             failures = exact.Where(p => IsComparison(p.Key) && p.Value.Answer == "sat").ToDictionary();
             if (failures.Count != 0) return failures;
         }
-        else if (_stringInputs.Count > 1 && _s.Quantifiers.Count > 0 && (_parses.Count > 0 || _quantifiedStringStore))
+        else if (_stringInputs.Count > 1 && _s.Quantifiers.Count > 0 &&
+            (_parses.Count > 0 || _quantifiedStringStore || _compareMutation && _sliceComparisons.Count > 0))
         {
             if (_compareMutation && _quantifiedStringStore && _textDiffs > 0)
             {
@@ -549,8 +550,9 @@ sealed partial class Proof
                 if (weak.All(p => p.Value.Answer == "unsat")) return weak;
             }
             defs = QuantifiedDefinitions(defs);
-            // Short invalid text can already expose a changed guard or
-            // error payload. A miss falls through to the unbounded proof.
+            // Short inputs can expose a changed guard or a swap of two
+            // interpolated fields without expanding all possible offsets.
+            // A miss falls through to the unbounded proof.
             string shortTexts = string.Concat(_stringInputs.Select(n => $"(assert (= (str_len {n}) (_ bv1 32)))\n"));
             if (Try(shortTexts) is { } found) return found;
         }
