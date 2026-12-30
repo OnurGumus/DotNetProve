@@ -21,9 +21,10 @@ def report(*args, code=0, cwd=None):
     return data
 
 
-def build(folder, language, source, *, path_map=False, reference=None):
+def build(folder, language, source, *, path_map=False, reference=None, legacy=False):
     folder.mkdir(exist_ok=True)
     project = folder / (("Specs." if reference else "Sample.") + language + "proj")
+    marker_file, source_file = ("Prove.fs", "Specs.fs") if legacy else (f"Markers.{language}", f"Prove.{language}")
     project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup>
   <TargetFramework>net10.0</TargetFramework>
@@ -32,13 +33,18 @@ def build(folder, language, source, *, path_map=False, reference=None):
   <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 </PropertyGroup>
 <ItemGroup>
-  <Compile Include="Markers.{language}" />
-  <Compile Include="Prove.{language}" />
+  <Compile Include="{marker_file}" />
+  <Compile Include="{source_file}" />
   <Compile Include="Other.cs" Condition="Exists('Other.cs')" />
   {f'<ProjectReference Include="{reference}" />' if reference else ""}
 </ItemGroup></Project>""")
-    (folder / ("Markers." + language)).write_bytes((markers / ("Prove." + language)).read_bytes())
-    (folder / ("Prove." + language)).write_text(source)
+    marker = (markers / ("Prove." + language)).read_bytes()
+    if legacy:
+        # Change the checksum while keeping the generator header and the
+        # F# local functions compiled into <StartupCode$...>.$Prove.
+        marker += b"\n// Older annotations package\n"
+    (folder / marker_file).write_bytes(marker)
+    (folder / source_file).write_text(source)
     subprocess.run(["dotnet", "build", project, "-c", "Release", "--disable-build-servers",
                     "-p:NuGetAudit=false", "-v:q"], check=True, timeout=90)
     return folder / "bin/Release/net10.0" / (project.stem + ".dll")
@@ -113,7 +119,7 @@ static class Identity {
     assert identity["name"] == "Identity" and identity["worstMethod"]["crap"] == 1, identity
     assert pricing["name"] == "Pricing" and pricing["lineCoverage"] == 40, pricing
     assert pricing["worstMethod"] == dict(method="Pricing::Discount(Int32)Int32",
-        covered=2, lines=5, complexity=3, crap=4.944), pricing
+        covered=2, lines=5, complexity=3, crap=4.944, conditional=0, bounded=0), pricing
     assert summary["branches"] == dict(covered=1, total=4, percent=25), summary
     by_name = {m["metric"]["method"]: m for m in summary["methods"]}
     discount = by_name[pricing["worstMethod"]["method"]]
@@ -283,6 +289,55 @@ let same (n:int) = n = n
     data = report("--min-line-coverage", "100", "--max-crap", "1")
     row, = data["lineCoverage"]["summary"]["modules"]
     assert row["name"] == "Rates" and row["lines"] == row["covered"] == 1, row
+
+    dll = build(root / "legacy", "fs", """module Shop
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let stock () : int = failwith "outside"
+
+[<AssumeContract("Shop::stock")>]
+let stockContract () : int =
+    Contract.Ensures((Contract.Result<int>() >= 0))
+    0
+
+let reserve (wanted: int) : int =
+    Contract.Requires((wanted >= 0))
+    Contract.Ensures((Contract.Result<int>() <= wanted))
+    let available = stock ()
+    if available < wanted then
+        available
+    else
+        wanted
+
+let untouched (n: int) = n + 1
+
+""", legacy=True)
+    data = report("--coverage", "--widths", "32,64")
+    summary = data["lineCoverage"]["summary"]
+    shop, = summary["modules"]
+    assert shop["name"] == "Shop", summary
+    metrics = {m["metric"]["method"].split("::")[1].split("(")[0]: m["metric"] for m in summary["methods"]}
+    reserve = metrics["reserve"]
+    assert reserve["covered"] == 0 and reserve["conditional"] == reserve["lines"] == 4, reserve
+    assert metrics["untouched"]["conditional"] == metrics["untouched"]["bounded"] == 0
+    for row in (shop, summary):
+        assert row["covered"] == 1 and row["conditional"] == 4 and row["bounded"] == 0, row
+    text = run("--coverage")
+    assert "lines 0/4 (4 conditional)" in text and "Total (4 conditional)" in text, text
+    report("--min-line-coverage", "50", code=1)
+
+    dll = build(root / "bounded", "cs", """static class Bounds {
+    [Prove] static bool Small(int n) {
+        Prove.UpTo(n, 4);
+        return n <= 4;
+    }
+}""")
+    summary = report("--coverage", "--widths", "32,64")["lineCoverage"]["summary"]
+    for row in (summary, summary["modules"][0], summary["methods"][0]["metric"]):
+        assert row["bounded"] == row["lines"] > 0 and row["conditional"] == row["covered"] == 0, row
+    assert " bounded)" in run("--coverage")
 
     dll = build(root / "fs-task", "fs", """module Jobs
 open System.Threading.Tasks

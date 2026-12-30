@@ -191,7 +191,13 @@ sealed partial class CoverageIndex
     readonly Dictionary<(string File, int Line), HashSet<(int Check, string Kind)>> _evidence = [];
     readonly int[] _widths;
     readonly Dictionary<int, HashSet<int>> _proved = [];
-    bool Proved(int id) => _widths.All(width => _proved.TryGetValue(width, out var hits) && hits.Contains(id));
+    readonly Dictionary<int, HashSet<int>> _conditional = [];
+    readonly Dictionary<int, HashSet<int>> _bounded = [];
+    bool Proved(int id) => _widths.All(width => _proved.GetValueOrDefault(width)?.Contains(id) == true);
+    bool Supported(int id, bool includeBounded) => _widths.All(width =>
+        _proved.GetValueOrDefault(width)?.Contains(id) == true ||
+        _conditional.GetValueOrDefault(width)?.Contains(id) == true ||
+        includeBounded && _bounded.GetValueOrDefault(width)?.Contains(id) == true);
     bool Failed((string File, int Line) key) =>
         _evidence.TryGetValue(key, out var hits) && hits.Any(h => h.Kind == "failure");
 
@@ -220,9 +226,9 @@ sealed partial class CoverageIndex
                     }
                     if (!proved) _limited.Add(id);
                 }
-                if (!proved) return;
-                RecordGuarantees(result, kind, ids);
-                if (!_proved.TryGetValue(result.Width, out var hits)) _proved[result.Width] = hits = [];
+                if (proved) RecordGuarantees(result, kind, ids);
+                var evidence = proved ? _proved : result.ReportedResult == "proved" ? _conditional : _bounded;
+                if (!evidence.TryGetValue(result.Width, out var hits)) evidence[result.Width] = hits = [];
                 hits.UnionWith(ids);
             }
             RecordPoints(result.Reached, "symbolic");

@@ -979,6 +979,9 @@ ok   Scratch (nint 64): proved
 ok   EmptyPermutation (nint 64): proved (with the contracts of FramePermutations::Scratch)
 ok   Mixed (nint 64): proved
 ok   NonemptyPermutation (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at FramePermutations::NonemptyPermutation when a = 1 items [00]
+ok   SortRejectsNullComparison (nint 64): proved
+ok   RejectNullComparison (nint 64): proved
+ok   MissingComparisonGuard (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentNullException at RequiredExceptions::MissingComparisonGuard
 ok   Validate (nint 64): proved
 ok   RejectNegative (nint 64): proved
 ok   AcceptsZero (nint 64): fails, as it must: returns normally instead of throwing System.ArgumentOutOfRangeException at RequiredExceptions::AcceptsZero when n = 0 (0x0)

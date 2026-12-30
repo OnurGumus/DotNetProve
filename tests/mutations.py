@@ -436,6 +436,35 @@ def validation_mutations(assembly):
     print('ok   decoding, minute boundaries, rune predicates, validation lists, switches and URI helpers at both widths')
 
 
+def solver_regressions(assembly):
+    regressions(assembly, 'transfer splitTransfer known upTo okOnlyWhenOrdered orderedBounded wellFormed '
+                'plain readNotes visible noComma noSemicolon check readRow', 'extraFee reversedLimit', {})
+    for name, expected in [
+        ('ordered', {'killed': 7}),
+        ('orderedBounded', {'killed': 7}),
+        ('wellFormed', {'killed': 4, 'survived': 2}),
+        ('readNotes', {'killed': 13, 'survived': 5, 'equivalent': 2}),
+        ('readRow', {'killed': 21, 'survived': 3}),
+    ]:
+        # Allow for slower CI hosts while keeping the memory cap below the
+        # default that exhausted the solver on neighbouring UTF-16 reads.
+        result = report(assembly, '--only', name, '--solver-memory', '384', '--budget', '150000',
+                        code=1 if 'survived' in expected else 0, timeout=180)
+        assert not result['errors'] and not result['partial'], result
+        for width in (32, 64):
+            rows = [r for r in result['mutations'] if r['width'] == width]
+            assert Counter(r['status'] for r in rows) == expected, rows
+            assert all('out of memory' not in r['message'] for r in rows), rows
+            survived = {r['change'] for r in rows if r['status'] == 'survived' and r['counterexample']}
+            if name == 'wellFormed':
+                assert 'Seq.forall -> Seq.exists' in survived, rows
+            if name == 'readNotes':
+                assert {'50 -> 49', '50 -> 51', '100 -> 99', '100 -> 101'} <= survived, rows
+            if name == 'readRow':
+                assert all('<->' in r['change'] and r['counterexample'] for r in rows if r['status'] == 'survived'), rows
+    print('ok   direct transfers, contracted times and validation scans at both widths')
+
+
 def uri_witnesses(assembly):
     callers = json.loads(run(assembly, 'json', '--only', 'readPart', '--check-callers',
                              '--widths', '32,64', mode='--report', code=0))
@@ -476,6 +505,10 @@ with tempfile.TemporaryDirectory() as work:
     out = Path(work) / 'validation-mutations'
     subprocess.run(['dotnet', 'build', tests / 'validation-mutations', '-o', out, '-c', 'Release', '-v:q'], check=True)
     validation_mutations(out / 'Specs.dll')
+
+    out = Path(work) / 'solver-regressions'
+    subprocess.run(['dotnet', 'build', tests / 'solver-regressions', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    solver_regressions(out / 'Specs.dll')
 
     out = Path(work) / 'uri-mutations'
     subprocess.run(['dotnet', 'build', tests / 'uri-mutations', '-o', out, '-c', 'Release', '-v:q'], check=True)

@@ -3,6 +3,28 @@ using System.Diagnostics.Contracts;
 
 static class RequiredExceptions
 {
+    static void Sort<T>(T[] items, Comparison<T> comparison)
+    {
+        if (items == null) throw new ArgumentNullException(nameof(items));
+        if (comparison == null) throw new ArgumentNullException(nameof(comparison));
+    }
+
+    [MustThrow(typeof(ArgumentNullException))]
+    static void SortRejectsNullComparison() => Sort(new int[0], null);
+
+    static void Guard(Comparison<int> comparison)
+    {
+        if (comparison == null) throw new ArgumentNullException(nameof(comparison));
+    }
+
+    [MustThrow(typeof(ArgumentNullException))]
+    static void RejectNullComparison() => Guard(null);
+
+    [MustThrow(typeof(ArgumentNullException)), ProveFails("returns normally")]
+    static void MissingComparisonGuard() => Unguarded(null);
+
+    static void Unguarded(Comparison<int> comparison) { }
+
     static int Validate(int n)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(n);

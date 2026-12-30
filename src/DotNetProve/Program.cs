@@ -3766,7 +3766,8 @@ sealed partial class Proof
 
         // Arguments and locals whose address is taken live in memory of their own.
         var locals = InitialLocals(f);
-        foreach (var (isArg, index) in AddressTaken(f.Il))
+        var addresses = AddressTaken(f.Il, f);
+        foreach (var (isArg, index, ticks) in addresses)
         {
             if (isArg && ReferenceEquals(args[index], ScratchToken)) continue;
             Slot slot = isArg ? f.ArgSlots[index] : f.LocalSlots[index];
@@ -3775,6 +3776,8 @@ sealed partial class Proof
             _regions.Add(new($"{Short(method.Key)} {(isArg ? "argument" : "local")} {index}", Smt.Const((ulong)slot.Bits / 8, 64), Logical: StructOf(slot) != null, Fields: IsStruct(slot) ? LayoutOf(slot.RequireType()) : null));
             int region = _regions.Count - 1;
             (isArg ? f.ArgRegion : f.LocalRegion)[index] = region;
+            if (ticks && !addresses.Any(a => a.IsArg == isArg && a.Index == index && !a.Ticks))
+                _privateTickSlots.Add(region);
             mem = mem.SetItem(region, ZeroMem());
             if (isArg)
                 mem = StoreMem(mem, region, Smt.Const(0, 64), args[index], slot.Bits / 8);
@@ -3976,7 +3979,12 @@ sealed partial class Proof
     // A helper can accept a known view from its caller. Entry parameters
     // still go through ParameterSlot, which cannot invent an implementation.
     Slot CallSlot(string type, bool callback = false) =>
-        CollectionView(type) && type.EndsWith('>') ? LocalSlot(type) : ParameterSlot(type, callback);
+        // A null comparison needs no layout or invocation model. Keep the
+        // normal reference checks in StoreTo and entry parameter validation.
+        type.StartsWith("System.Comparison`1<", StringComparison.Ordinal) && type.EndsWith('>') &&
+            IsDelegateType(OpenName(type), strict: true)
+            ? new Slot(0, 0, false, 'r') { Type = type }
+        : CollectionView(type) && type.EndsWith('>') ? LocalSlot(type) : ParameterSlot(type, callback);
 
     Slot LocalSlot(string type, bool initializedFSharp = false) =>
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
@@ -5892,12 +5900,16 @@ sealed partial class Proof
     {
         if (key == null || !key.EndsWith("::.ctor(Object,IntPtr)Void", StringComparison.Ordinal))
             return false;
+        return IsDelegateType(OpenName(key[..key.LastIndexOf("::", StringComparison.Ordinal)]), strict);
+    }
+
+    bool IsDelegateType(string type, bool strict)
+    {
         // A type not read (the BCL's Func or Predicate when no CoreLib is,
         // in --raw): taken as a delegate where one is made (a constructor
         // given no ldftn pointer is refused there anyway); in the memory
         // analysis (strict) only the BCL's own delegate names, the rest may
         // write.
-        string type = OpenName(key[..key.LastIndexOf("::", StringComparison.Ordinal)]);
         if (!world.Types.TryGetValue(type, out var def))
             return !strict || type.StartsWith("System.Func`", StringComparison.Ordinal) || type.StartsWith("System.Action", StringComparison.Ordinal)
                 || type is "System.Predicate`1" or "System.Comparison`1" or "System.Converter`2" or "System.EventHandler" or "System.EventHandler`1";
@@ -8640,14 +8652,16 @@ sealed partial class Proof
 
     // Memory after a call that may have written it: anything, but literals.
     int _havocs;
-    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem, bool loop = false, bool keepRecords = false)
+    ImmutableDictionary<int, string> Havoc(ImmutableDictionary<int, string> mem, bool loop = false, bool keepRecords = false, bool call = false)
     {
         // Objects first met in a field too; and a field may now hold any
         // object made so far.
         _escapedAll = true;
         foreach (int region in mem.Keys.Union(_poolMem.Keys).ToList())
         {
-            if (_constantMem.ContainsKey(region)) continue;
+            // A call cannot overwrite an unexposed stack slot. Still forget
+            // the value at loop heads, where the caller may assign it.
+            if (_constantMem.ContainsKey(region) || call && _privateTickSlots.Contains(region)) continue;
             // Losing the callee's write paths does not give it a setter on
             // an immutable F# record. Do not extend this to constructors,
             // loop heads, mutable children or address-exposed fields.
@@ -8664,7 +8678,7 @@ sealed partial class Proof
     // writable arguments only. Unknown reachability still requires Havoc.
     ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
     {
-        ImmutableDictionary<int, string> UnknownWrites() => Havoc(mem, keepRecords: !IsCtor(callee));
+        ImmutableDictionary<int, string> UnknownWrites() => Havoc(mem, keepRecords: !IsCtor(callee), call: true);
         HashSet<int>? reached;
         // What can't be decided (a call Resolve refuses, a type not laid
         // out) is the old answer: every object.
@@ -9305,7 +9319,21 @@ sealed partial class Proof
                 earlier = filter ? $"(done_{q} p_{q})" : $"(and (done_{q} p_{q}) {earlier})";
             }
             string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
-            reached = _s.And(reached, _s.Name(prior));
+            bool sampleRange = _compareMutation && inclusive && lo.K == 0 && !filter && !allWords && _indices.Count == 0;
+            if (sampleRange) _shortScans.Add(q, canThrow);
+            Cond ScanCondition(string kind, string expression)
+            {
+                if (!sampleRange) return _s.Name(expression);
+                // Expanding a definition containing a quantifier at every
+                // downstream use can take longer than the solve itself.
+                string name = $"{kind}_{q}";
+                string fact = $"(assert (= {name} {expression}))\n";
+                _s.Defs.Append($"(declare-const {name} Bool)\n");
+                _scanConditions.Add((_s.Defs.Length, fact));
+                _s.Defs.Append(fact);
+                return new(name, null);
+            }
+            reached = _s.And(reached, ScanCondition("prior", prior));
             // Each read may be reached at a different index. Its path
             // already includes the range and branches inside the predicate.
             if (reads is not null)
@@ -9317,7 +9345,7 @@ sealed partial class Proof
             // Check the throwing element on the original entry path. Only
             // the caller needs every reached callback to have completed.
             if (canThrow)
-                st.Path = _s.And(st.Path, _s.Name($"(forall (({q} (_ BitVec 32))) (=> {prior} (done_{q} {q})))"));
+                st.Path = _s.And(st.Path, ScanCondition("complete", $"(forall (({q} (_ BitVec 32))) (=> {prior} (done_{q} {q})))"));
         }
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
@@ -9664,9 +9692,9 @@ sealed partial class Proof
     }
 
     // The arguments and locals a ldarga or ldloca names.
-    static List<(bool IsArg, int Index)> AddressTaken(BlobReader il)
+    static List<(bool IsArg, int Index, bool Ticks)> AddressTaken(BlobReader il, Frame? frame = null)
     {
-        var found = new List<(bool, int)>();
+        var found = new List<(bool, int, bool)>();
         il.Offset = 0;
         while (il.RemainingBytes > 0)
         {
@@ -9676,10 +9704,14 @@ sealed partial class Proof
             var code = (ILOpCode)op;
             switch (code)
             {
-                case ILOpCode.Ldarga_s: found.Add((true, il.ReadByte())); continue;
-                case ILOpCode.Ldloca_s: found.Add((false, il.ReadByte())); continue;
-                case ILOpCode.Ldarga: found.Add((true, il.ReadUInt16())); continue;
-                case ILOpCode.Ldloca: found.Add((false, il.ReadUInt16())); continue;
+                case ILOpCode.Ldarga_s or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldloca:
+                {
+                    bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
+                    int index = code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? il.ReadByte() : il.ReadUInt16();
+                    string? type = frame == null ? null : (arg ? frame.ArgSlots : frame.LocalSlots)[index].Type;
+                    found.Add((arg, index, TimeType(type) && ReadsTicks(frame!.Method.M, type, il)));
+                    continue;
+                }
                 case ILOpCode.Switch:
                 {
                     IlDecoder.SkipSwitch(ref il);
@@ -9885,6 +9917,9 @@ sealed partial class Proof
             }
         }
         string next = _s.MemFn(body);
+        if (bytes is 4 or 8 && offset.K is ulong atWord && bits.Width == bytes * 8 &&
+            _regions[region].IsObject && _indices.Count == 0 && !_s.SharesDefinitions)
+            _s.StoreWord(next, atWord, bits);
         if (count is not null)
             _counts[(region, next)] = count;
         CarryListFields(region, prev, next, offset, bytes);

@@ -349,6 +349,16 @@ A line counts as covered when **every measured sequence point starting on
 it** has unconditional proof evidence at every requested width. A violation
 on that line takes precedence. Conditional, bounded and partial results
 alone earn no credit, even if `--require-trusted` accepts every assumption.
+
+For example, `lines 0/4 (4 conditional)` means that all four lines rely on
+assumptions. The console shows nonzero conditional and bounded counts per
+method, per module and in the total. JSON includes `conditional` and `bounded`
+on `lineCoverage.summary`, its `modules[]` and each `methods[].metric`.
+Each line appears in at most one count. A line needs evidence at every
+point and width. If that requires a bound, it counts as bounded. Otherwise,
+if it requires an assumption, it counts as conditional. These counts leave
+the coverage percentage, CRAP score and thresholds unchanged.
+
 A static ownership or lifetime check can cover an
 operation without showing it executes at runtime. A symbolic path may
 rely on a contract summary. Use [mutation analysis](#test-your-specs) to
