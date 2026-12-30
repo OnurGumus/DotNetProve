@@ -50,7 +50,8 @@ branch counts and highest method CRAP score. Compare the intended property
 with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
 from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits
-when the user asks about spec strength.
+when the user asks about spec strength. A project trust policy can accept
+an assumption. The dependent proof still earns no unconditional coverage.
 
 Treat `partial: true` as incomplete. An interrupted CLI proof can return
 finished checks without a coverage summary. For `suggest_proof_targets`,
@@ -152,6 +153,40 @@ A copied `Requires` or guard fails as
 Write the clause as `Contract.Requires` or `Prove.Assume`, prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
 
+## Approve external contracts
+
+Use the [project's trust policy](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts)
+for reviewed external facts. Check the declared scope before adding approvals.
+
+- Pair `[Trusted]` with `[AssumeContract]` on a witness, `[OpaqueDeterministic]`
+  on a helper or spec, or `[AssumeBorrowedReceiver]` on a caller. It leaves
+  unrelated assumptions open. Callers still have to establish `Requires`.
+- For many callers, use [assembly receiver rules](ownership.md#ownership-and-borrowing)
+  or share `dotnet-prove.json`. For `AssumeContract`, select the external target
+  by type and signature from the report. Keep the witness in C# or F#.
+  For a witness in a referenced assembly, approve its target in the calling
+  project's policy. A dependency's own `[Trusted]` marker does not transfer.
+  An exact closed signature approves only those type arguments. A wildcard
+  can approve new members as the dependency changes.
+- When the user wants to [trust all effects at a named dependency](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#trust-a-dependency-at-the-call),
+  use `[assembly: Trust(typeof(Remote), DotNetProve.Contracts.All)]` or
+  `{"type":"Remote","members":"*","contracts":["*"]}` in the `trust` array.
+  The caller still owes preconditions and ownership permissions. The checker
+  trusts effects and declared contracts at the call. It continues with a
+  fresh unknown result unless the contract constrains it. Without a write
+  frame, allow mutable arguments to change. Read-only borrows preserve
+  their contents. Report
+  `trustedBoundary` and unchecked receivers. Real writes or throws inside
+  the dependency can be missed. Keep unrelated dependencies out of scope.
+- The CLI searches upward from the DLL directory to the Git root. For builds
+  outside the project tree, pass `--trust-file path`. Use `--trust-file none`
+  to check with source approvals alone. VS Code and MCP start at the project.
+- Use `--require-trusted` or MCP `requireTrusted: true` for policy checks.
+  Verify the intended method and widths, then inspect `expectationMet` and
+  `assumptions[].accepted`. JSON retains `conditional` even when every fact
+  is approved. Use `--require-unconditional` or `requireUnconditional: true`
+  instead when the proof must stand without approvals.
+
 ## Trusted contracts
 
 With `--require-unconditional`, use `--allow-assumption Type::Method` only
@@ -229,7 +264,8 @@ or the same attribute next to `StateMachine` or `Reachable`.
 For a whole proof call use `--opaque Rotation::fingerprint` or pass
 `opaque: ["Rotation::fingerprint"]` to `prove_temporary` or `prove_project`.
 Check the helper's own verdict separately. A run-wide override affects
-only those specs. `NoThrow` and contract methods still run the real helper.
+only those specs. A separately approved opaque model can support `NoThrow`.
+A `NoAlloc` check also needs explicit `NoAlloc` approval.
 Check the compiled name and keep the call visible in Release. An inlined
 body generally loses its marker. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for

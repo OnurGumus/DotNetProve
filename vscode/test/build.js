@@ -1214,6 +1214,16 @@ static class Consumer {
     assert.match([...at('string Trusted').notes].join(), /trusted receiver contract/);
     assert.equal(at('string Unknown').kind, 'unknown');
     assert.match([...at('string Unknown').notes].join(), /skipped:/);
+
+    await fs.writeFile(path.join(dir, 'dotnet-prove.json'), JSON.stringify({
+        trust: [{ type: 'ISettings', members: 'getters', contracts: ['BorrowedReceiver'] }]
+    }));
+    const approved = await check(project, { lineCoverage: true });
+    const updated = coverageByFile([[project, approved]]).get(file);
+    const accepted = visibleLines(updated, { fileName: file, lineCount: lines.length, getText: () => source })
+        .find(r => lines[r.line].includes('string Unknown'));
+    assert.equal(accepted.kind, 'partial');
+    assert.match([...accepted.notes].join(), /accepted by policy/);
 });
 
 test('a parameterless refutation overrides successful coverage of the same helper', async t => {

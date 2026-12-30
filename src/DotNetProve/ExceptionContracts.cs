@@ -54,7 +54,7 @@ sealed partial class Proof
                 if (!CheckingThrows(f, pc) || _allowedThrows?.Contains(type) != true)
                     CheckBody(st, Cond.False, $"calls {Short(callee.Key)}, whose contract allows {type}", f, pc);
         }
-        else if (f.NoThrow || f.TypedThrows)
+        else if ((f.NoThrow || f.TypedThrows) && !AcceptedEffect(callee, TrustFact.NoThrow, f, st, pc))
             CheckBody(st, Cond.False, $"calls {Short(callee.Key)}, whose contract doesn't say [NoThrow]", f, pc);
     }
 

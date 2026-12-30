@@ -9,7 +9,7 @@ sealed class ProofProgress : IDisposable
     readonly StreamWriter? _output;
     readonly Action<ProofResult>? _finished;
     // The assumptions each verified method passes on to its callers.
-    readonly Dictionary<(MethodRef, int), (HashSet<string> Opaque, HashSet<MethodRef> Trusted, HashSet<TrustedAssume> Assumed)> _verified = [];
+    readonly Dictionary<(MethodRef, int), (OpaqueUses Opaque, HashSet<MethodRef> Trusted, HashSet<TrustedAssume> Assumed)> _verified = [];
     readonly Dictionary<(MethodRef, int), List<ProofResult>> _waiting = [];
 
     ProofProgress(string? path, Action<ProofResult>? finished)
@@ -54,19 +54,19 @@ sealed class ProofProgress : IDisposable
                 }
 
                 // Keep the actual proof results untouched for the final report.
-                var opaque = new HashSet<string>(row.Opaque);
+                var opaque = new OpaqueUses(row.OpaqueCalls);
                 var trusted = new HashSet<MethodRef>(row.Trusted);
                 var assumed = new HashSet<TrustedAssume>(row.Assumed);
                 foreach (var dependency in dependencies)
                 {
                     var passed = _verified[(dependency, row.Width)];
-                    opaque.UnionWith(passed.Opaque);
+                    opaque.Include(passed.Opaque);
                     trusted.UnionWith(passed.Trusted);
                     assumed.UnionWith(passed.Assumed);
                 }
                 // A recursive method relies on its own contract as well.
                 if (row.Relies.Contains(row.Ref) || row.Boundaries.Contains(row.Ref)) assumed.UnionWith(row.HiddenAssumes);
-                var final = (row with { Opaque = opaque, Trusted = trusted, Assumed = assumed }).WithoutTrustedAssumes();
+                var final = (row with { OpaqueCalls = opaque, Trusted = trusted, Assumed = assumed }).WithoutTrustedAssumes();
                 Publish(final, describe);
                 if (final.Result != "proved") continue;
                 _verified[(row.Ref, row.Width)] = (opaque, trusted, [.. assumed, .. row.HiddenAssumes]);
@@ -107,7 +107,7 @@ sealed class ProofProgress : IDisposable
         }
         // Use the normal dependency and assumption rules on a copy.
         var complete = rows.Values.Where(d => ready.Contains(d.Ref))
-            .Select(d => d with { Opaque = new(d.Opaque), Trusted = new(d.Trusted), Assumed = new(d.Assumed) }).ToList();
+            .Select(d => d with { OpaqueCalls = new(d.OpaqueCalls), Trusted = new(d.Trusted), Assumed = new(d.Assumed) }).ToList();
         resolve(complete);
         foreach (var row in complete)
             if (waiting.Remove(row.Ref)) Locked(() => Publish(row, describe));

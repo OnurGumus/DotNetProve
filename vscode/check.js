@@ -62,11 +62,12 @@ function parseReport(output, project, proofs = [], run, methods = [], target, bi
         }
         if (row.startsWith('PROVE_EDITOR ')) {
             const { name, file, line, ms, result, explanations, suggestions, bindings: calls,
-                reached, dataflow, uncheckedPoints, ...identity } = JSON.parse(row.slice(13));
+                reached, dataflow, uncheckedPoints, coverageConditional, ...identity } = JSON.parse(row.slice(13));
             proof = { ...identity, run };
             proofs.push(proof);
             if ((reached?.length || dataflow) && proof.ok && result) {
-                const kind = proofKind(proof, result);
+                // Policy approval can earn a proof badge. The evidence still relies on assumptions.
+                const kind = coverageConditional ? 'conditional' : proofKind(proof, result);
                 const hit = { method: proof.method, width: proof.width, kind };
                 if (['proved', 'bounded', 'conditional'].includes(kind)) {
                     for (const id of reached ?? []) points[id]?.hits.push(hit);
@@ -275,7 +276,22 @@ async function checkSources(options) {
     }
 }
 
-async function check({ project, extension, cache, signal, timeout, log, restoreMissingAssets = true, proofCache = true, lineCoverage = false, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
+// Editor builds go into a private directory outside the project. Select
+// the project's nearest policy explicitly, including when it has none.
+async function projectTrustFile(directory, watch) {
+    async function stat(file) {
+        try { return await fs.stat(file); }
+        catch (error) { if (error.code !== 'ENOENT') throw error; }
+    }
+    for (let dir = directory; ; dir = path.dirname(dir)) {
+        const policy = path.join(dir, 'dotnet-prove.json');
+        watch?.(policy);
+        if ((await stat(policy))?.isFile()) return policy;
+        if (path.dirname(dir) === dir || await stat(path.join(dir, '.git'))) return 'none';
+    }
+}
+
+async function check({ project, extension, cache, signal, timeout, log, watchPolicy, restoreMissingAssets = true, proofCache = true, lineCoverage = false, fsharpPurity = false, inferContracts = false, suggest = false, discoveryScope, worker, onDiscovery, suggestBudget, suggestNullChecks = false },
     dir, overlay, stableDir = dir) {
     const start = performance.now();
     const cwd = path.dirname(project);
@@ -357,6 +373,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     const counts = {};
     const discoveries = [];
     const physical = await fs.realpath(cwd);
+    const trustFile = await projectTrustFile(physical, watchPolicy);
     // Use the evaluated Compile items to identify shared files. Avoid
     // running any prover for projects which did not compile this source.
     const paths = discoveryScope && (discoveryScope.paths ?? [discoveryScope.file]);
@@ -374,7 +391,7 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
                 return { ...row, file: path.resolve(cwd, row.file), line: row.line - 1, run: key };
         }
         const result = await run([
-            path.join(extension, 'tool', 'DotNetProve.dll'), assembly,
+            path.join(extension, 'tool', 'DotNetProve.dll'), assembly, '--trust-file', trustFile,
             '--report', 'msbuild', '--timeout', String(timeout), ...(fsharpPurity ? ['--fsharp-purity'] : []),
             ...(suggest ? ['--suggest'] : inferContracts ? ['--infer'] : []),
             ...(suggest && suggestNullChecks ? ['--suggest-null-checks'] : []),
@@ -438,4 +455,4 @@ async function check({ project, extension, cache, signal, timeout, log, restoreM
     return { inputs, issues, counts, timing, proofs, methods, bindings, discoveries, coverage, runCount: runs.length };
 }
 
-module.exports = { checkProject, parseReport, clearProofCache };
+module.exports = { checkProject, parseReport, clearProofCache, projectTrustFile };

@@ -324,6 +324,47 @@ fully qualified contract and fails its precondition at `n = 0`.
   clauses. A real service may choose different results.
 - **Mutations.** Specs that use a trusted contract are not used as evidence.
 
+## Approve a reviewed contract
+
+Add `[Trusted]` to the method carrying `[AssumeContract]` in C#, or put
+`Trusted` alongside `AssumeContract` in the F# attribute list. This approves
+that witness for callers in the assembly. Each caller must still satisfy
+its preconditions.
+
+For a [shared policy](assumptions.md#approve-external-contracts), use the
+external method's signature from the report. Your project can approve the
+target even when a referenced library supplies the witness. A `[Trusted]`
+marker on the library's witness stays local to the library.
+
+In the [contract tests](../../tests/trusted-contracts/Specs.cs),
+`Trusted::Pick` describes `Scoring::Pick`. The following
+`dotnet-prove.json` approves the integer overload.
+
+```json
+{
+  "trust": [
+    {
+      "type": "Scoring",
+      "members": "Pick(Int32)Int32",
+      "contracts": ["AssumeContract"]
+    }
+  ]
+}
+```
+
+Run the following from the directory containing the test DLL and policy.
+
+```sh
+dotnet prove Specs.dll --only ThroughContract --require-trusted
+```
+
+`ThroughContract` uses `Pick` through `Discount`. The CLI accepts the proof
+and JSON still records the dependency. The contract allows any result from
+zero through `count - 1`. The stronger claim in `TooStrong` that the result
+is always zero still fails.
+
+### Allow a witness for one run
+
 Use [`--require-unconditional`](../cli.md#handle-code-the-prover-cant-follow) to fail any proof that relies on a
 trusted contract. To accept just the reviewed witnesses in a CI run, name
 each one as it appears in the report. For example, this command allows

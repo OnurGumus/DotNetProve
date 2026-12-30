@@ -82,7 +82,7 @@ Run **DotNetProve: Toggle Proof Coverage** in the Command Palette. The extension
 | Gutter | Meaning |
 | --- | --- |
 | Green bar | An unconditional check covers every mapped point starting here in each reported build containing that point. |
-| Amber diamond | Only some points have coverage, or coverage depends on bounds or assumptions. |
+| Amber diamond | Only some points have coverage, or coverage depends on bounds or assumptions. This includes assumptions accepted by the project's trust policy. |
 | Red cross | A diagnostic reports a failing input or an ownership or lifetime violation here. This takes precedence over other results. |
 | Grey dot | No successful check covers this point. Hover for any failure or skip in the enclosing method. |
 
@@ -389,6 +389,10 @@ Hover uses the latest background check, including unsaved previews, and launches
 The **Prove** status bar item shows how many checks proved, failed or were skipped in the latest checks. Each method or specification counts once per project, target framework and native integer width, even if it produces several diagnostics. Click **Prove** for the original output.
 
 A warning explains why a proof was skipped or left undecided. If a skipped determinism check says **contract proved**, callers can still use the contract. The summary distinguishes bounded results, expected failures in test specifications and errors running the check. A result that depends on proof shims appears as **Conditional** and stays out of the proved total.
+
+A [trust policy](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts) can approve an external contract for many callers. Once all assumptions are approved, the lens shows **✓ Proven**. Hover to see the accepted facts. Creating, saving or deleting `dotnet-prove.json` triggers a fresh check, including when the policy sits above the open folder in the same repository. JSON reports retain the conditional status and the approval on each assumption.
+
+A [`Contracts.All` rule](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#trust-a-dependency-at-the-call) trusts the named dependency's effects and declared contracts. Checking continues after the call. Each undeclared result is unknown, even when you call the method twice with the same arguments.
 
 For an opaque helper, **Conditional · assumes hash** names the helper even when the proof reaches it through another method. Hover over the lens or open the method details to see the full signature, the assumptions about purity, totality and determinism, and the contracts used.
 

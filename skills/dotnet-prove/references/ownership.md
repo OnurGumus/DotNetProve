@@ -18,6 +18,22 @@ first, the checker relies on the promise and can miss a later write. Review
 the unchecked bodies for those writes. Investigate `PROVE012`. Value
 contracts grant no ownership permissions.
 
+For explicit approval, pair `[Trusted]` with the assumption on the caller.
+For several callers, choose the narrowest reviewed scope.
+
+| Scope | C# assembly attribute |
+| --- | --- |
+| Just the string indexer | `[assembly: TrustBorrowedReceiver(typeof(IConfiguration), "get_Item", typeof(string))]` |
+| Declared getters including indexers | `[assembly: TrustBorrowedGetters(typeof(IConfiguration))]` |
+| All supported instance members, including setters | `[assembly: TrustBorrowedReceiver(typeof(IReader))]` |
+
+In F# use `[<assembly: TrustBorrowedGetters(typeof<IConfiguration>)>]` followed
+by `do ()`. For multiple projects, see [shared JSON policies](checks.md#approve-external-contracts).
+With `Contracts.All`, the checker skips the receiver bodies at the call.
+Prefer the narrower receiver rules when writes in loaded bodies should fail.
+Inspect each new implementation for writes. A getter rule says nothing about
+which keys exist or whether two calls return the same value.
+
 ## Transfers and fields
 
 For ownership across branches, test a second alias and a move on just

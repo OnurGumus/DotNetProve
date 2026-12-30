@@ -13,7 +13,7 @@ const { contractHovers } = require('./contracts');
 const { BuildWorker } = require('./dotnet');
 const { toggleContracts } = require('./folding');
 const { describeIssue, inlineLabels, renderExamples, statusText } = require('./presentation');
-const { WorkspaceIndex, discover, include, ignored, isDotNet, isSource } = require('./workspace');
+const { WorkspaceIndex, policyWatchers, discover, include, ignored, isDotNet, isSource } = require('./workspace');
 
 function activate(context) {
     const { workspace, window, commands, languages, Uri, Range, Diagnostic, DiagnosticSeverity } = vscode;
@@ -180,6 +180,9 @@ function activate(context) {
         try {
             active.work = checkProject({
                 project, extension: context.extensionPath, cache: context.storageUri.fsPath,
+                watchPolicy: file => {
+                    if (!controller.signal.aborted) policies.watch(project, file);
+                },
                 signal: controller.signal, timeout: settings().get('timeout'), log, snapshots,
                 fsharpPurity: settings().get('fsharpPurity'), inferContracts: settings().get('inferContracts'),
                 restoreMissingAssets: settings().get('restoreMissingAssets'),
@@ -240,6 +243,7 @@ function activate(context) {
                 pending.delete(project);
                 results.delete(project);
             }
+            for (const project of removed) policies.remove(project);
             if (removed.includes(worker.session?.project)) worker.dispose();
             for (const project of queue) pending.add(project);
             if (queue.length || removed.length) publish();
@@ -322,6 +326,7 @@ function activate(context) {
         fixes.reset();
         generation++;
         changes.clear();
+        policies.dispose();
         rescan = force = false;
         clearInterval(interval);
         clearTimeout(debounce);
@@ -347,9 +352,20 @@ function activate(context) {
         }
     }
 
+    const policies = policyWatchers(vscode, projects => {
+        if (disposed) return;
+        fixes.reset();
+        for (const project of projects) {
+            if (active?.project === project) active.controller.abort();
+            results.delete(project);
+            if (settings().get('enabled')) pending.add(project);
+        }
+        publish();
+        schedule();
+    });
     const watcher = workspace.createFileSystemWatcher(include);
     const clearDiscovery = registerDiscovery(vscode, context, roots, source, settings, log, watcher);
-    context.subscriptions.push(logChannel, diagnostics, examples, status, overlay, watcher, fixes, lenses, ...unquoteActions(vscode, results), contractHovers(vscode, results),
+    context.subscriptions.push(logChannel, diagnostics, examples, status, overlay, watcher, policies, fixes, lenses, ...unquoteActions(vscode, results), contractHovers(vscode, results),
         window.onDidChangeVisibleTextEditors(decorate),
         watcher.onDidCreate(changed), watcher.onDidChange(changed), watcher.onDidDelete(changed),
         workspace.onDidSaveTextDocument(doc => {

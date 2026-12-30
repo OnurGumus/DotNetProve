@@ -410,6 +410,10 @@ PYTHON
         if [ "$mode" = "--self" ]; then break; fi
     fi
     if [ "$name" = no-escape ]; then
+        dotnet build "$root/tests/trust-policy" "${build[@]}" -o "$work/trust-cs"
+        dotnet build "$root/tests/trust-policy/FSharp" "${build[@]}" -o "$work/trust-fs"
+        python3 "$root/tests/trust-policy/check.py" "$work/tool/DotNetProve.dll" \
+            "$work/trust-cs/Specs.dll" "$work/trust-fs/Specs.dll"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only Publish --widths 64 \
             --report msbuild > "$work/escape.txt" || code=$?
