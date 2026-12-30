@@ -48,6 +48,36 @@ ok   literalBytes (nint 32): proved
 ok   literalBytes (nint 64): proved
 ok   noInventedBytes (nint 32): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
 ok   noInventedBytes (nint 64): skipped, as it must: framework text result inconclusive: returns false at Encodings::noInventedBytes
+ok   concatTwice (nint 32): proved
+ok   concatTwice (nint 64): proved
+ok   comparedAfterEncoding (nint 32): proved
+ok   comparedAfterEncoding (nint 64): proved
+ok   substringTwice (nint 32): proved
+ok   substringTwice (nint 64): proved
+ok   interpolateTwice (nint 32): proved
+ok   interpolateTwice (nint 64): proved
+ok   encodeTwice (nint 32): proved
+ok   encodeTwice (nint 64): proved
+ok   encodedIsValid (nint 32): proved
+ok   encodedIsValid (nint 64): proved
+ok   roundTrip (nint 32): proved
+ok   roundTrip (nint 64): proved
+ok   escapeRoundTrip (nint 32): proved
+ok   escapeRoundTrip (nint 64): proved
+ok   changedSuffix (nint 32): fails, as it must: returns false at Encodings::changedSuffix when a = "\u8001\u0101\u0101\u0101" (4 chars), token = "\u8001\u0101\u0101\u0101." (5 chars)
+ok   changedSuffix (nint 64): fails, as it must: returns false at Encodings::changedSuffix when a = "\u0000\u0000\u0000\u0000" (4 chars), token = "\u0000\u0000\u0000\u0000." (5 chars)
+ok   tokenAlphabet (nint 32): proved
+ok   tokenAlphabet (nint 64): proved
+ok   byteRoundTrip (nint 32): proved
+ok   byteRoundTrip (nint 64): proved
+ok   sliceSnapshot (nint 32): proved
+ok   sliceSnapshot (nint 64): proved
+ok   surrogatePair (nint 32): proved
+ok   surrogatePair (nint 64): proved
+ok   loneSurrogate (nint 32): proved
+ok   loneSurrogate (nint 64): proved
+ok   changedBytes (nint 32): fails, as it must: returns false at Encodings::changedBytes when s = "A" (1 char)
+ok   changedBytes (nint 64): fails, as it must: returns false at Encodings::changedBytes when s = "a" (1 char)
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
 ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)

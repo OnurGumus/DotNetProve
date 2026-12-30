@@ -224,12 +224,31 @@ sealed partial class Proof
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
         if (nonExpanding || call.Key == UnescapeData)
             _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
+        if (call.Key == UnescapeData)
+            foreach (var escaped in _frameworkText)
+                if (escaped.Key == EscapeData && escaped.Output.Span == source)
+                    RoundTripText(st, f, escaped.Input.Span!, output, _s.And(escaped.Path, path));
         var current = new TextResult(call.Key, pattern, replacement, options, input, result, path);
         ConstrainEqualText(st, current, _frameworkText);
         if (casing) ConstrainEqualText(st, current, _literalCasing);
         _frameworkText.Add(current);
         stack.Add(result);
         return true;
+    }
+
+    // Both UTF-8 and URI escaping preserve UTF-16 code units except
+    // for unpaired surrogates, each replaced with a single U+FFFD.
+    void RoundTripText(State st, Frame f, SpanV source, SpanV output, Cond path)
+    {
+        var sameLength = _s.Compare("=", source.Length, output.Length);
+        var contents = Quantify(ZeroIndex, source.Length, st, f, false, false, (i, _) =>
+        {
+            var (unit, _, pair, tail, surrogate) = Utf16At(st, source, i);
+            var lone = _s.And(surrogate, _s.Not(_s.Or(pair, tail)));
+            var expected = _s.Ite(lone, Smt.Const(0xfffd, 32), unit);
+            return _s.Compare("=", expected, _s.Resize(ElementOf(st, output, i), 32, false));
+        });
+        _s.Defs.Append($"(assert (=> {path.Smt} (and {sameLength.Smt} {contents.Smt})))\n");
     }
 
     void ConstrainEqualText(State st, TextResult current, List<TextResult> previous)
