@@ -14148,6 +14148,7 @@ sealed partial class Proof
     // the string's only there (a Substring's may be -1 on a path where it
     // threw).
     int _textDiffs;
+    bool _comparesComputedText;
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
     {
@@ -14224,6 +14225,7 @@ sealed partial class Proof
 
         Cond SameUnits()
         {
+            _comparesComputedText = true;
             // A fresh region can hold exactly the same text as an earlier
             // construction. Check every UTF-16 unit, including the witness
             // where a later comparison claims the two texts differ.
