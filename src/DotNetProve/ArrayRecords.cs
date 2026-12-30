@@ -310,7 +310,7 @@ sealed partial class Proof
         if (at == 0) return false;
         var il = fn.M.Pe.GetMethodBody(at).GetILReader();
         return il.Length == 7 && il.ReadByte() == (byte)ILOpCode.Ldarg_0 && il.ReadByte() == (byte)ILOpCode.Ldfld
-            && FieldOwner(FieldName(fn.M, il.ReadInt32())) == DeclaringType(fn) && il.ReadByte() == (byte)ILOpCode.Ret;
+            && OpenName(FieldOwner(FieldName(fn.M, il.ReadInt32()))) == DeclaringType(fn) && il.ReadByte() == (byte)ILOpCode.Ret;
     }
 
     bool RowRead(Module m, Instruction x)

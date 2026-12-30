@@ -8,6 +8,8 @@ sealed partial class Proof
 
     Val MapKey(Val key, string type, State st)
     {
+        if (WrappedMapKey(type) is { } payload)
+            return WrappedKeyIndex(key, type, payload, st);
         if (Primitive(type) != "String")
             return TableKey(key, type, st);
         StringFns();

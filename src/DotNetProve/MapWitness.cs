@@ -14,7 +14,7 @@ sealed partial class Proof
         if (_indices.Count != 0 || !_mapSources.TryGetValue(version, out var source)) return;
         var keySlot = SlotOf(types[0]);
         var valueSlot = SlotOf(types[1]);
-        if (valueSlot.Number != NumberKind.Bits) return;
+        if (valueSlot.Number != NumberKind.Bits || keySlot.Kind == 'r' || valueSlot.Kind == 'r') return;
         Val? id = keySlot.Kind == 't' ? StringIdOf(key) : index;
         if (id == null) return;
         // Name terms for the same get-value request as the other arguments.

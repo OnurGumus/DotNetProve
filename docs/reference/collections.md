@@ -904,6 +904,25 @@ let tryFind (m: Map<int,int>) k =
 or workflow state. Use `Map.tryFind`, `Map.containsKey`, `Add` and a guarded indexer. String
 keys compare by content.
 
+You can keep a single-case reference union such as `SongId of string` as a
+map key. The prover uses the wrapped string or integral value and requires
+the generated comparison. For lookups and updates, values can also be these
+IDs or immutable F# reference records with scalar or string fields. Match
+`Map.tryFind` and check the fields of the returned record. Whole-map equality
+and `Map.forall` still require simpler entries.
+
+For integral keys, guard `Map.minKeyValue` and `Map.maxKeyValue` against
+an empty map. Each returns a key and its associated value.
+
+```fsharp
+[<Prove>]
+let lowestKey (m: Map<int64, string>) k =
+    Map.isEmpty m || not (m.ContainsKey k) || fst (Map.minKeyValue m) <= k
+```
+
+The [queue specs](../../tests/map-contracts-fsharp/Queue.fs) take the ID at
+the lowest position and look it up in a second map of requests.
+
 The [radio example](../../tests/radio/Radio.fs) has two specs with such a map:
 
 - `mapCopy` checks that one key is replaced and that another key keeps its value. The original

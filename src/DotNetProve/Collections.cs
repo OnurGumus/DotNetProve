@@ -108,11 +108,13 @@ sealed partial class Proof
 
     // Empty implies no key. For other sizes the unknown entries
     // overapproximate the possible contents of an input or loop table.
-    string UnknownTable(Val count)
+    string UnknownTable(Val count, string[]? mapTypes = null, bool required = false)
     {
         string entries = "entries" + _tableCounts.Count;
         _s.Defs.Append($"(declare-fun {entries} ((_ BitVec 64)) {TableSort})\n");
-        return TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} ({entries} k))");
+        string entry = $"({entries} k)";
+        if (mapTypes != null) entry = InitialMapEntry(entry, mapTypes, required);
+        return TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} {entry})");
     }
 
     // One fresh map per region, so aliases see the same arbitrary loop
@@ -147,14 +149,14 @@ sealed partial class Proof
         return true;
     }
 
-    Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem)
+    Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem, bool requiredValue)
     {
         var types = World.SplitArgs(type[(type.IndexOf('<') + 1)..^1]);
-        CheckTableTypes(types);
+        CheckTableTypes(types, OpenName(type) == MapType);
         Val count = _s.Fresh("table_count" + _tableInputs.Count, 32);
         _inputs.Add((count.Smt, ScalarSlot("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {count.Smt} (_ bv0 32)))\n");
-        string version = UnknownTable(count);
+        string version = UnknownTable(count, OpenName(type) == MapType ? types : null, requiredValue);
         _tableInputs.Add(count.Smt, (name, version, types[0]));
         if (OpenName(type) == MapType) _mapSources[version] = new(version);
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
@@ -212,11 +214,12 @@ sealed partial class Proof
         }
     }
 
-    void CheckTableTypes(string[] types)
+    void CheckTableTypes(string[] types, bool immutableMap = false)
     {
         for (int i = 0; i < types.Length; i++)
         {
             if (Primitive(types[i]) == "String") continue;
+            if (immutableMap && (WrappedMapKey(types[i]) != null || i == 1 && MapRecord(types[i]))) continue;
             Slot slot = SlotOf(types[i]);
             if (!TableRules.SupportedSlot(slot.Kind == 's', IsStruct(slot), slot.Bits, types[i].EndsWith('*'),
                 i == 0, slot.Number == NumberKind.Bits))
@@ -287,11 +290,20 @@ sealed partial class Proof
         return id;
     }
 
-    Val TableValue(Val value, Slot slot, State st) => slot.Kind == 't'
-        ? StringIdToStore(value, st.Path) : StoreTo(value, slot);
+    Val TableValue(Val value, Slot slot, State st) => slot.Kind switch
+    {
+        't' => StringIdToStore(value, st.Path),
+        'r' => ObjectId(value) ?? throw new Unsupported("a map value without record identity"),
+        _ => StoreTo(value, slot)
+    };
 
     Val ReadTableValue(string entry, Slot slot)
     {
+        if (slot.Kind == 'r')
+        {
+            var id = _s.Name($"((_ extract 31 0) {entry})", 32);
+            return RecordAt(id, slot.RequireType(), "map " + entry, Cond.False, required: false);
+        }
         if (slot.Kind == 't') return StringOf(_s.Name($"((_ extract 31 0) {entry})", 32));
         int bits = TableRules.EntryBits(slot.Type == "Boolean", slot.Bits);
         return ReadScalar(_s.Name($"((_ extract {bits - 1} 0) {entry})", bits), slot);
@@ -320,7 +332,7 @@ sealed partial class Proof
     // Set.ofList to the FSharpSet constructor. Process in source order.
     void TableOfList(string[] types, State st)
     {
-        CheckTableTypes(types);
+        CheckTableTypes(types, types.Length == 2);
         var list = st.Stack[^1];
         if (list.Smt != "list" || list.Items == null || _indices.Count > 0)
             throw new Unsupported("a collection source other than an F# list literal");
@@ -331,7 +343,7 @@ sealed partial class Proof
             if (map && (item.Smt != "pair" || item.Items == null || Smt.NullOf(item).K != false))
                 throw new Unsupported("a map entry other than a non-null pair");
             Val k = map ? MapKey(item.Items!.Peek(), types[0], st) : TableKey(item, types[0], st);
-            if (!map) _observedKeys.TryAdd((types[0], k.Smt), k);
+            _observedKeys.TryAdd((types[0], k.Smt), k);
             Val value = map ? TableValue(item.Items!.Pop().Peek(), SlotOf(types[1]), st) : Smt.Const(0, 32);
             version = ChangeTable(version, k, ContainsEntry($"({version} {k.Smt})"), value);
         }
@@ -365,7 +377,7 @@ sealed partial class Proof
         string[] types = module ? methodArgs : typeArgs;
         if (!TableRules.ValidSignature(types.Length, map, module, callee.HasThis))
             throw new Unsupported("collection member " + key);
-        CheckTableTypes(types);
+        CheckTableTypes(types, owner is MapType or MapModule);
         Val zero = Smt.Const(0, 32);
         if (module && op == "OfList")
         {
@@ -420,6 +432,12 @@ sealed partial class Proof
         if (op is "get_Count" or "Count" or "get_IsEmpty" or "IsEmpty")
         {
             stack.Add(op is "get_Count" or "Count" ? _s.Resize(count, 32, false) : _s.FromCond(_s.Not(_s.NonZero(count))));
+            return true;
+        }
+        if (owner == MapModule && op is "MinKeyValue" or "MaxKeyValue" && argc == 0 && FSharpMember(callee))
+        {
+            if (f.NoAlloc) Allocates(st, "calls " + key, f, pc);
+            stack.Add(MapExtreme(version, types, op == "MinKeyValue", st, f, pc));
             return true;
         }
         if (op == "Clear" && mutable)
