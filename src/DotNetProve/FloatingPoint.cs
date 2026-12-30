@@ -124,18 +124,7 @@ sealed partial class Proof
         {
             // The target only matters outside the range after truncation.
             // NaN and infinities also fail ok. Never assume the guard.
-            Cond outside = _s.And(st.Path, _s.Not(ok));
-            foreach (var caller in _predicatePaths)
-                outside = _s.And(caller, outside);
-            // A preceding ForAll may supply the bounds on an array element.
-            string answer = _s.Quantifiers.Count == 0 ? Answer(outside)
-                : Answer(outside, hints: _s.QuantifierHints(predicateIndex: _indices.FirstOrDefault()));
-            if (answer != "unsat" && _s.Quantifiers.Count != 0)
-                answer = Answer(outside, defs: QuantifiedDefinitions(_s.Defs.ToString()));
-            if (answer != "unsat")
-                throw new Unsupported(answer == "sat"
-                    ? "unchecked floating-point conversion outside the integer range is target-dependent"
-                    : "could not establish the range of an unchecked floating-point conversion");
+            CheckCastRange(_s.And(st.Path, _s.Not(ok)));
         }
         else
         {
@@ -145,6 +134,46 @@ sealed partial class Proof
                 _s.Ite(_s.Name($"(fp.lt {x} {lower})"), min, max)));
         }
         return _s.Resize(result, stackWidth, signed);
+    }
+
+    // A predicate runs on its index range alone. Wait until its caller
+    // knows which indices it visits before asking about a possible bad cast.
+    List<Cond>? _predicateCasts;
+
+    void CheckScanCasts(List<Cond> casts, Cond entry, string q, Val lo, string earlier, string prior)
+    {
+        // Reaching any later index requires the first callback to continue.
+        // This necessary condition is exact for the first two positions.
+        string first = $"(let ((p_{q} {lo.Smt})) {earlier})";
+        Cond visits = _s.Name($"(or (= {q} {lo.Smt}) {first})");
+        Cond initial = _s.Name($"(bvule (bvsub {q} {lo.Smt}) #x00000001)");
+        foreach (var outside in casts)
+        {
+            Cond possible = _s.And(entry, _s.And(visits, outside));
+            if (Answer(possible, 500) == "unsat") continue;
+            CheckCastRange(_s.And(possible, initial));
+            // Building a model for a quantified floating-point array can
+            // exhaust the solver's memory. A timeout here still skips.
+            CheckCastRange(_s.And(possible, _s.Name(prior)), 500);
+        }
+    }
+
+    void CheckCastRange(Cond outside, int limitMs = 60000)
+    {
+        if (_predicateCasts != null)
+        {
+            _predicateCasts.Add(outside);
+            return;
+        }
+        // A preceding ForAll may supply the bounds on an array element.
+        string answer = _s.Quantifiers.Count == 0 ? Answer(outside, limitMs)
+            : Answer(outside, limitMs, hints: _s.QuantifierHints());
+        if (answer != "unsat" && _s.Quantifiers.Count != 0)
+            answer = Answer(outside, limitMs, defs: QuantifiedDefinitions(_s.Defs.ToString()));
+        if (answer != "unsat")
+            throw new Unsupported(answer == "sat"
+                ? "unchecked floating-point conversion outside the integer range is target-dependent"
+                : "could not establish the range of an unchecked floating-point conversion");
     }
 
     Val FloatNegate(Val a) => _s.Binary("bvxor", a, Smt.Const(NumericCalls.FloatMask(a.Width, sign: true), a.Width)) with { Number = NumberKind.Float };

@@ -9231,9 +9231,6 @@ sealed partial class Proof
     // Boolean held by its instances), then with it.
     int _forAlls;
     readonly Stack<string> _indices = new();
-    // For immediate checks inside a predicate, including nested predicates.
-    // The caller's path must stay out of the predicate's Boolean value.
-    readonly Stack<Cond> _predicatePaths = new();
     // The outermost one's: the path at its call, and where its body's
     // definitions start (what a string comparison in a body may be said on).
     Cond _forAllOuterPath = Cond.True;
@@ -9297,7 +9294,8 @@ sealed partial class Proof
             _forAllNames.Add(q);
         }
         _indices.Push(q);
-        _predicatePaths.Push(st.Path);
+        var enclosingCasts = _predicateCasts;
+        List<Cond> casts = _predicateCasts = [];
         bool joins = _s.JoinStrings;
         _s.JoinStrings = false;
         bool relates = _s.StateDivisionFacts;
@@ -9306,7 +9304,7 @@ sealed partial class Proof
         try { body = predicate(qv, range); }
         finally
         {
-            _predicatePaths.Pop();
+            _predicateCasts = enclosingCasts;
             _lambdaResult.Pop();
             _indices.Pop();
             _s.JoinStrings = joins;
@@ -9330,20 +9328,20 @@ sealed partial class Proof
         // time out. Expand only a complete, statically known range. Keep
         // nested quantifiers and loop storage tracking on the general path.
         bool canThrow = completion.K != true;
-        bool expand = shortCircuit && !inclusive && !firstMatch && canThrow && lo.K == 0 && hi.K is <= ExactItems
+        bool expand = shortCircuit && !inclusive && !firstMatch && (canThrow || casts.Count > 0) && lo.K == 0 && hi.K is <= ExactItems
             && _indices.Count == 0 && !_s.Nested && reads is null;
         string defs = _s.Defs.ToString(start, _s.Defs.Length - start);
         var atIndex = OverIndex(defs, q, hasWitness: !expand, out string extra);
         _s.Defs.Append(extra);
         lift?.Invoke(q, atIndex);
         if (expand)
-            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore);
+            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore, casts);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0))
+        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0 || casts.Count > 0))
         {
             string earlier = $"(each_{q} p_{q})";
             if (exists) earlier = $"(not {earlier})";
@@ -9354,6 +9352,8 @@ sealed partial class Proof
                 earlier = filter ? $"(done_{q} p_{q})" : $"(and (done_{q} p_{q}) {earlier})";
             }
             string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
+            if (casts.Count > 0)
+                CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
             reached = _s.And(reached, _s.Name(prior));
             // Each read may be reached at a different index. Its path
             // already includes the range and branches inside the predicate.
@@ -9367,6 +9367,11 @@ sealed partial class Proof
             // the caller needs every reached callback to have completed.
             if (canThrow)
                 st.Path = _s.And(st.Path, _s.Name($"(forall (({q} (_ BitVec 32))) (=> {prior} (done_{q} {q})))"));
+        }
+        else
+        {
+            foreach (var outside in casts)
+                CheckCastRange(_s.And(reached, outside));
         }
         for (int k = checksBefore; k < bodyChecks; k++)
             _obligations[k] = _obligations[k] with { Path = _s.And(reached, _obligations[k].Path) };
@@ -9406,7 +9411,7 @@ sealed partial class Proof
     }
 
     Cond ExactScan(State st, bool exists, int length, string q, Func<string, string> atIndex,
-        Cond each, Cond completion, int checksBefore)
+        Cond each, Cond completion, int checksBefore, List<Cond> casts)
     {
         // Instantiate the same indexed body as the quantified scan, including
         // separate NaN choices and the path to each check within the callback.
@@ -9422,15 +9427,23 @@ sealed partial class Proof
             more = _s.And(more, _s.And(completed, exists ? _s.Not(match) : match));
         }
 
+        Cond SafeOnVisitedIndices(string condition)
+        {
+            string required = atIndex(condition);
+            Cond safe = Cond.True;
+            for (int i = 0; i < length; i++)
+                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            return safe;
+        }
+
+        foreach (var outside in casts)
+            CheckCastRange(_s.And(st.Path, _s.Not(SafeOnVisitedIndices($"(not {outside.Smt})"))));
         // Keep one obligation per source check. A failure at any visited
         // index must still be visible on the original entry path.
         for (int k = checksBefore; k < _obligations.Count; k++)
         {
             var check = _obligations[k];
-            string required = atIndex($"(=> {check.Path.Smt} {check.Prop.Smt})");
-            Cond safe = Cond.True;
-            for (int i = 0; i < length; i++)
-                safe = _s.And(safe, _s.Or(skipped[i], At(required, i)));
+            Cond safe = SafeOnVisitedIndices($"(=> {check.Path.Smt} {check.Prop.Smt})");
             _obligations[k] = check with { Path = st.Path, Prop = safe };
         }
         // On a normal exit, reaching the end means All held or Any missed.
