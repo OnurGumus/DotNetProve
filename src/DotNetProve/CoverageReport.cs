@@ -174,13 +174,16 @@ sealed partial class Proof
         excluded.UnionWith(candidates.Except(shared));
     }
 
+    // The spec can be excluded from measurement or live in a separate assembly.
+    public bool HasPostcondition(MethodRef method) =>
+        Clauses(method).Any(c => c.Clause == "Ensures" && !Copied(method, c.Pc));
+
     // Exclude declaration-only points, even without the source text. If
     // executable IL follows within the same point, keep it in the denominator.
-    public IEnumerable<int> Declarations(Module m, MethodDefinitionHandle h, Dictionary<int, int> offsets, HashSet<MethodDefinitionHandle> postconditions)
+    public IEnumerable<int> Declarations(Module m, MethodDefinitionHandle h, Dictionary<int, int> offsets)
     {
         foreach (var (clause, pc, _) in Clauses(new(m, h, "")))
         {
-            if (clause == "Ensures") postconditions.Add(h);
             if (clause is not ("Requires" or "Ensures" or "Assume") || !offsets.ContainsKey(pc + 5)) continue;
             int start = offsets.Keys.Where(offset => offset <= pc).DefaultIfEmpty(-1).Max();
             if (start >= 0) yield return offsets[start];

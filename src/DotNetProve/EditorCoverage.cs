@@ -171,11 +171,12 @@ sealed partial class CoverageIndex
     public CoverageIndex(Module target, int[] widths, Proof probe)
     {
         Target = target;
+        _probe = probe;
         _widths = widths;
         _methods = target.EditorPoints(Points, probe, _asyncBodies);
         foreach (var (h, offsets) in _methods)
         {
-            _declarations.UnionWith(probe.Declarations(target, h, offsets, _postconditions));
+            _declarations.UnionWith(probe.Declarations(target, h, offsets));
             IndexBranches(target, h, offsets);
         }
     }

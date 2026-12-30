@@ -47,13 +47,15 @@ the saved target. For a full report, avoid limiting proof selection with
 
 Read `lineCoverage.summary.modules` for each module's line percentage,
 branch counts and highest method CRAP score. Compare the intended property
-with `summary.methods[].guarantees`. An ownership check can cover a calculation
+with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
+from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits
 when the user asks about spec strength.
 
-For `suggest_proof_targets`, treat `partial: true` as incomplete even if
-some targets are present. A deadline can leave only the finished proof
-checks, without a ranking. Never interpret a missing ranking as full coverage.
+Treat `partial: true` as incomplete. An interrupted CLI proof can return
+finished checks without a coverage summary. For `suggest_proof_targets`,
+a deadline can leave an incomplete ranking or only the finished proof
+checks. Never interpret a missing ranking as full coverage.
 
 For CI, use the requested limits. MCP accepts `minLineCoverage`,
 `minBranchCoverage` and `maxCrap`. A missing denominator leaves the measurement

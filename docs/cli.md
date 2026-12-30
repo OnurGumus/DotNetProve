@@ -253,7 +253,10 @@ method that both creates and runs the lambda instead.
 
 Results appear while the run goes on. The report keeps its usual order, so a
 finished check can wait for a slower one above it. If you press Ctrl+C, the
-report still prints the checks that had finished.
+report still prints the checks that had finished. Coverage runs normally
+wait until the end to print checks. If you interrupt the proof phase of
+`--coverage --report json`, the report keeps finished checks and sets
+`partial` to true. It omits the unfinished `lineCoverage` summary.
 
 ### Get suggestions from existing code
 
@@ -384,9 +387,11 @@ to whole-method totals only. It has no location for a changed-line gate.
 shows how many lines were covered by unconditional checks carrying that
 property. For example, a caller with `[NoThrow]` can exercise part of a
 helper. That evidence applies to the caller's inputs and guarantee. It
-does not certify the helper independently for all inputs. Missing
-categories have no confirmed evidence. Counts for different guarantees
-can overlap.
+does not certify the helper independently for all inputs. A proved
+`Contract.Ensures` can count toward the helper's guarantees even when
+the caller is excluded from coverage or sits in a separate specs assembly.
+Missing categories have no confirmed evidence. Counts for different
+guarantees can overlap.
 
 #### Prevent regressions
 

@@ -21,9 +21,9 @@ def report(*args, code=0, cwd=None):
     return data
 
 
-def build(folder, language, source, *, path_map=False):
+def build(folder, language, source, *, path_map=False, reference=None):
     folder.mkdir(exist_ok=True)
-    project = folder / ("Sample." + language + "proj")
+    project = folder / (("Specs." if reference else "Sample.") + language + "proj")
     project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
 <PropertyGroup>
   <TargetFramework>net10.0</TargetFramework>
@@ -35,16 +35,38 @@ def build(folder, language, source, *, path_map=False):
   <Compile Include="Markers.{language}" />
   <Compile Include="Prove.{language}" />
   <Compile Include="Other.cs" Condition="Exists('Other.cs')" />
+  {f'<ProjectReference Include="{reference}" />' if reference else ""}
 </ItemGroup></Project>""")
     (folder / ("Markers." + language)).write_bytes((markers / ("Prove." + language)).read_bytes())
     (folder / ("Prove." + language)).write_text(source)
     subprocess.run(["dotnet", "build", project, "-c", "Release", "--disable-build-servers",
                     "-p:NuGetAudit=false", "-v:q"], check=True, timeout=90)
-    return folder / "bin/Release/net10.0/Sample.dll"
+    return folder / "bin/Release/net10.0" / (project.stem + ".dll")
 
 
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()
+    # The guarantee belongs to the caller, even when only the helper is measured.
+    helper = "public static class Helper { public static int Keep(int n) => n; }"
+    spec = """using System.Diagnostics.Contracts;
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class Specs {
+    public static int Check(int n) {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return Helper.Keep(n);
+    }
+}
+"""
+    for separate in (False, True):
+        if separate:
+            build(root / "helper", "cs", helper)
+            dll = build(root / "specs", "cs", spec, reference=root / "helper/Sample.csproj")
+        else:
+            dll = build(root / "excluded", "cs", spec + helper)
+        data = report("--coverage-assembly", "Sample", "--widths", "32,64")
+        row, = data["lineCoverage"]["summary"]["methods"]
+        assert row["metric"]["method"].startswith("Helper::Keep(") and row["guarantees"] == {"Ensures": 1}, row
+
     dll = build(root / "cs", "cs", """using System.Diagnostics.Contracts;
 using System.Diagnostics.CodeAnalysis;
 public static class Pricing {

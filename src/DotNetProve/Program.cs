@@ -611,14 +611,15 @@ var held = new Dictionary<(MethodRef, int), ProofResult>();
 var shown = new List<(string Message, bool Ok)>();
 int jsonChecks = 0;
 bool stopped = false, reporting = false;
-Action<ProofResult>? live = editor || options.Coverage || ProofProgress.HasJournal ? null : ShowLive;
+Action<ProofResult>? live = editor || ProofProgress.HasJournal ? null : ShowLive;
 using var progress = ProofProgress.Open(live);
 void ShowLive(ProofResult result)
 {
     if (stopped) return;
     held[(result.Ref, result.Width)] = result;
-    // Suggestions depend on the other results, so these wait for the end.
-    if (options.Suggest || options.Infer) return;
+    // Suggestions and coverage evidence depend on the final results.
+    // Keep completed checks for interruption without printing them twice.
+    if (options.Suggest || options.Infer || options.Coverage) return;
     while (shown.Count < order.Count && held.Remove(order[shown.Count], out var next))
     {
         var (message, ok) = DescribeCheck(next);
@@ -985,7 +986,7 @@ for (int di = 0; di < done.Count; di++)
 
 void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
 {
-    if (options.Coverage) editorPoints!.Record(d, ok, shims.Length != 0 || d.Conditional, jsonChecks);
+    if (options.Coverage && !stopped) editorPoints!.Record(d, ok, shims.Length != 0 || d.Conditional, jsonChecks);
     if (options.Json)
     {
         Console.Write((jsonChecks++ == 0 ? "{\"checks\":[" : ",") + JsonSerializer.Serialize(

@@ -31,7 +31,7 @@ sealed partial class CoverageIndex
     readonly Dictionary<MethodDefinitionHandle, int> _complexity = [];
     readonly Dictionary<int, HashSet<int>> _branchChecks = [];
     readonly HashSet<int> _limited = [];
-    readonly HashSet<MethodDefinitionHandle> _postconditions = [];
+    readonly Proof _probe;
     readonly Dictionary<string, Dictionary<int, HashSet<int>>> _guarantees = [];
     public readonly Dictionary<string, MutationScore> MutationScores = [];
     public object? MutationReport;
@@ -74,7 +74,7 @@ sealed partial class CoverageIndex
             "EquivalentTo", "Deterministic", "DecisionTable", "StateMachine", "ConcurrentProve" })
             if (m.HasAttribute(h, name + "Attribute")) yield return name;
         if (m.RequiresPurity(h)) yield return "Pure";
-        if (m == Target && _postconditions.Contains(h)) yield return "Ensures";
+        if (_probe.HasPostcondition(result.Ref)) yield return "Ensures";
     }
 
     void RecordGuarantees(ProofResult result, string kind, HashSet<int> ids)
