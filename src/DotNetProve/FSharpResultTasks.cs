@@ -89,7 +89,8 @@ sealed partial class Proof
         if (_calls.Count >= MaxDepth || _calls.Contains(frame.Method.Key)) throw Invalid();
         var body = new AsyncBody(type, captures.Count, captures);
         tasks = RunTaskBody(frame.Method, TaskType + "`1<" + result + ">", values.ToArray(), st.Path, st.Mem,
-            checks, root: false, managed: true, frame, instructions, body);
+            checks, root: false, managed: true, frame, instructions, body,
+            trackPoints: parent.Code.Frame.TracksAt(parent.Next.Pc));
         return true;
     }
 }

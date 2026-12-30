@@ -63,6 +63,7 @@ dotnet prove --help
 - **[Approve external contracts](docs/topics/assumptions.md#approve-external-contracts)** — Review an `IConfiguration` getter once, share the approval across callers and enforce the policy in CI with `--require-trusted`.
 - **[Model a dependency](https://onurgumus.github.io/DotNetProve/topics/shims.html)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](https://onurgumus.github.io/DotNetProve/topics/review-branch.html)** — Keep your proofs locally and share the implementation and tests.
+- **[Measure proof coverage](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)** — Run `dotnet prove Specs.dll --coverage` for per-module line counts and CRAP scores. Add `--min-line-coverage 80 --max-crap 30` to enforce thresholds in CI.
 - **[Suggest contracts](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
 ## Claude Code and Codex

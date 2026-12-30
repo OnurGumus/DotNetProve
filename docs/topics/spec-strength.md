@@ -13,6 +13,7 @@ touches your source files or your DLL.
 | Question | Check | How to run it |
 | --- | --- | --- |
 | Does this proof cover any input at all? | [Vacuous proofs](#checking-for-vacuous-proofs) | Automatic, with every proof |
+| Which lines and decisions do my checks reach? | [Proof coverage](../cli.md#proof-coverage-and-crap) | `--coverage` or `--with-mutations` to compare coverage with mutation results |
 | Would my specs notice a mistake in the code? | [Mutations of the code](#checking-spec-strength-with-mutations) | `--mutate` |
 | Could this method promise more? | [Stronger postconditions](#could-the-method-promise-more) | `--strengthen-contracts` |
 | Which promises of a method do its callers rely on? | [Mutations of the contract](#which-guarantees-do-callers-need) | `--mutate-contracts` |

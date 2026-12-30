@@ -82,6 +82,10 @@
         "title": "DotNetProve: Discover Contracts"
       },
       {
+        "command": "dotnetProve.toggleCoverage",
+        "title": "DotNetProve: Toggle Proof Coverage"
+      },
+      {
         "command": "dotnetProve.toggleContracts",
         "title": "DotNetProve: Toggle Contract Folding",
         "icon": "$(fold)",
@@ -164,6 +168,11 @@
           "type": "boolean",
           "default": true,
           "description": "Reuse successful solver answers for identical proof questions in this workspace across saves and VS Code restarts."
+        },
+        "dotnetProve.lineCoverage": {
+          "type": "boolean",
+          "default": false,
+          "description": "Show proof coverage by default in the gutter and status bar. Toggle Proof Coverage overrides this privately for the workspace. Uses additional solver queries."
         },
         "dotnetProve.inlineCounterexamples": {
           "type": "boolean",

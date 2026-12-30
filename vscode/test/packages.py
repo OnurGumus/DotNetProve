@@ -35,7 +35,8 @@ for filename in sys.argv[2:]:
                      "tool/skills/dotnet-prove/references/fsharp.md", "tool/DotNetProve.runtimeconfig.json",
                      "tool/DotNetProve.deps.json", "tool/DotNetProve.dll", "tool/ProofBuild.dll", "DotNetProve.props", "DotNetProve.targets",
                      "extension.js", "discovery.js", "contractActions.js", "proofApi.js", "check.js", "quickFix.js", "codeLens.js",
-                     "counterexamples.js", "unquote.js", "contracts.js"):
+                     "counterexamples.js", "unquote.js", "contracts.js", "coverage.js",
+                     "coverage/proved.svg", "coverage/partial.svg", "coverage/failed.svg", "coverage/unknown.svg"):
             require("extension/" + name in files, f"Missing {name} in {filename}")
         require(common is None or files == common, f"Inconsistent extension payload in {filename}")
         common = files

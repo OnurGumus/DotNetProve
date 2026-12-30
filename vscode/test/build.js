@@ -578,8 +578,11 @@ let discard () =
     Random.Shared.Next(10) |> ignore
     0
 let identity (n: int) = n`);
-    const { counts, methods, issues } = await check(project, { fsharpPurity: true });
+    const { counts, methods, issues, coverage } = await check(project, { fsharpPurity: true, lineCoverage: true });
     assert.deepEqual(counts, { conditional: 1, failed: 2, proved: 2 });
+    const hits = coverage.flatMap(point => point.hits);
+    assert.ok(hits.some(h => h.method.includes('::matches(') && h.kind === 'conditional'));
+    assert.ok(!hits.some(h => /::(ticks|discard)\(/.test(h.method)));
     assert.equal(methods.some(m => m.name === 'normalize'), false);
     assert.match(methods.find(m => m.name === 'matches').result, /conditional on .*App::normalize/);
     assert.equal(issues.length, 2);
@@ -748,9 +751,12 @@ static class Pricing {
     }
 }`;
     await fs.writeFile(file, source);
-    const result = await check(project);
+    const result = await check(project, { lineCoverage: true });
     assert.deepEqual(result.counts, { failed: 1 });
     assert.equal(result.issues[0].line, 5);
+    const { coverageByFile } = require('../coverage');
+    assert.equal(coverageByFile([[project, result]]).get(file).lines.get(5).failed, true);
+    assert.ok(result.coverage.every(point => !point.hits.length));
     assert.match(result.issues[0].message, /overflows \(unchecked mul, Int32\)/);
     const steps = result.methods[0].explanations[0].steps;
     assert.ok(steps.some(s => s.detail === '46341 * 46341 = 2147488281'));
@@ -1104,4 +1110,137 @@ let nonempty (xs: int[]) = xs.Length > 0`;
     const good = fixed.methods.find(m => m.name === 'within');
     assert.equal(good.result, 'proved');
     assert.ok(!good.explanations);
+});
+
+test('proof coverage confirms only feasible lines in C# and F# helpers, including unsaved snapshots', async t => {
+    const { dir, check } = await fixture(t);
+    for (const [language, text] of [
+        ['cs', `using System.Diagnostics.Contracts;
+public static class Pricing {
+    static int Price(int n) {
+        if (n < 0)
+            return 99;
+        return n;
+    }
+    public static int Charge(int n) {
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() == n);
+        return Price(n);
+    }
+    public static int Other(int n) => n + 1;
+}`],
+        ['fs', `module Pricing
+open System.Diagnostics.Contracts
+[<System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)>]
+let Price (n: int) =
+    if n < 0 then
+        99
+    else
+        n
+let Charge (n: int) =
+    Contract.Requires(n >= 0)
+    Contract.Ensures(Contract.Result<int>() = n)
+    Price n
+let Other (n: int) = n + 1`]
+    ]) {
+        const root = path.join(dir, language);
+        await fs.mkdir(root);
+        const project = path.join(root, 'Pricing.' + language + 'proj');
+        const file = path.join(root, 'Pricing.' + language);
+        await fs.writeFile(project, `<Project Sdk="Microsoft.NET.Sdk">
+            <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>
+            ${language === 'fs' ? '<ItemGroup><Compile Include="Pricing.fs" /></ItemGroup>' : ''}
+        </Project>`);
+        await fs.writeFile(file, text);
+        const baseline = await check(project);
+        assert.deepEqual(baseline.coverage, []);
+        const snapshot = '\n' + text;
+        const result = await check(project, { lineCoverage: true, snapshots: new Map([[file, snapshot]]) });
+        assert.deepEqual(result.counts, baseline.counts);
+        assert.equal(result.counts.proved, 1);
+        const lines = snapshot.split('\n');
+        const at = fragment => {
+            const points = result.coverage.filter(p => p.file === file && lines[p.line]?.trim() === fragment);
+            assert.ok(points.length > 0, JSON.stringify(result.coverage));
+            return points.flatMap(point => point.hits);
+        };
+        assert.deepEqual(at(language === 'cs' ? 'return 99;' : '99'), []);
+        assert.deepEqual(at(language === 'cs' ? 'public static int Other(int n) => n + 1;' : 'let Other (n: int) = n + 1'), []);
+        for (const fragment of language === 'cs' ? ['return n;', 'return Price(n);'] : ['n', 'Price n'])
+            assert.ok(at(fragment).some(hit => hit.method.includes('::Charge(') && hit.kind === 'proved'), JSON.stringify(result.coverage));
+    }
+});
+
+test('ownership coverage shows reads, writes, escapes and conditional receiver checks', async t => {
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'Demo.csproj'), file = path.join(dir, 'Consumer.cs');
+    await fs.writeFile(project, sdk);
+    await fs.copyFile(path.resolve(extension, '../annotations/Prove.cs'), path.join(dir, 'Prove.cs'));
+    const source = `interface ISettings { string this[string key] { get; } }
+sealed class Settings { public int Retries { get; set; } }
+static class Consumer {
+    static Settings cache;
+    [CheckOwnership]
+    static int Read([Borrowed] Settings settings) => settings.Retries;
+    static int Change([Borrowed] Settings settings) {
+        settings.Retries = 10;
+        return Read(settings);
+    }
+    static int Copy([Borrowed] Settings settings) {
+        var copy = new Settings { Retries = settings.Retries };
+        return Read(copy);
+    }
+    static void Keep([Borrowed] Settings settings) => cache = settings;
+    [AssumeBorrowedReceiver(typeof(ISettings), "get_Item", typeof(string))]
+    static string Trusted([Borrowed] ISettings settings) => settings["key"];
+    static string Unknown([Borrowed] ISettings settings) => settings["key"];
+}`;
+    await fs.writeFile(file, source);
+    const result = await check(project, { lineCoverage: true });
+    const { coverageByFile, visibleLines } = require('../coverage');
+    const entry = coverageByFile([[project, result]]).get(file);
+    const lines = source.split('\n');
+    const rows = visibleLines(entry, { fileName: file, lineCount: lines.length, getText: () => source });
+    const at = text => rows.find(r => lines[r.line].includes(text));
+    assert.equal(at('int Read').kind, 'proved');
+    assert.ok([...at('int Read').details].every(d => d.startsWith('Ownership analysis')));
+    assert.equal(at('settings.Retries = 10').kind, 'failed');
+    assert.equal(at('return Read(settings)').kind, 'unknown');
+    assert.match([...at('return Read(settings)').notes].join(), /write through a shared borrow/);
+    assert.equal(at('var copy').kind, 'proved');
+    assert.equal(at('return Read(copy)').kind, 'proved');
+    assert.equal(at('cache = settings').kind, 'failed');
+    assert.equal(at('string Trusted').kind, 'partial');
+    assert.match([...at('string Trusted').notes].join(), /trusted receiver contract/);
+    assert.equal(at('string Unknown').kind, 'unknown');
+    assert.match([...at('string Unknown').notes].join(), /skipped:/);
+
+    await fs.writeFile(path.join(dir, 'dotnet-prove.json'), JSON.stringify({
+        trust: [{ type: 'ISettings', members: 'getters', contracts: ['BorrowedReceiver'] }]
+    }));
+    const approved = await check(project, { lineCoverage: true });
+    const updated = coverageByFile([[project, approved]]).get(file);
+    const accepted = visibleLines(updated, { fileName: file, lineCount: lines.length, getText: () => source })
+        .find(r => lines[r.line].includes('string Unknown'));
+    assert.equal(accepted.kind, 'partial');
+    assert.match([...accepted.notes].join(), /accepted by policy/);
+});
+
+test('a parameterless refutation overrides successful coverage of the same helper', async t => {
+    const { dir, check } = await fixture(t);
+    const project = path.join(dir, 'App.csproj'), file = path.join(dir, 'App.cs');
+    await fs.writeFile(project, sdk);
+    await fs.writeFile(file, `class ProveAttribute : System.Attribute {}
+static class Checks {
+    static int Divide(int n) => 10 / n;
+    [Prove] static bool Good() => Divide(1) == 10;
+    [Prove] static bool Bad() => Divide(0) == 0;
+    [Prove] static bool Broken() => false;
+}`);
+    const result = await check(project, { lineCoverage: true });
+    const { coverageByFile } = require('../coverage');
+    const { lines } = coverageByFile([[project, result]]).get(file);
+    assert.equal(lines.get(2).proved, 1);
+    assert.equal(lines.get(2).failed, true);
+    assert.equal(lines.get(5).failed, true);
 });

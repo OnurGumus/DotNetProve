@@ -1,0 +1,313 @@
+"""Exercise coverage, exclusions and CI exit codes on real portable PDBs."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+tool = Path(sys.argv[1]).resolve()
+markers = Path(__file__).resolve().parents[1] / "annotations"
+
+
+def run(*args, code=0, cwd=None):
+    result = subprocess.run(["dotnet", tool, dll, *args], text=True, capture_output=True, timeout=60, cwd=cwd)
+    assert result.returncode == code, (args, result.returncode, result.stdout, result.stderr)
+    return result.stdout
+
+
+def report(*args, code=0, cwd=None):
+    data = json.loads(run("--report", "json", *args, code=code, cwd=cwd))
+    assert data["expectationsMet"] == (code == 0), data
+    return data
+
+
+def build(folder, language, source, *, path_map=False, reference=None):
+    folder.mkdir(exist_ok=True)
+    project = folder / (("Specs." if reference else "Sample.") + language + "proj")
+    project.write_text(f"""<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup>
+  <TargetFramework>net10.0</TargetFramework>
+  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  {"<PathMap>$(MSBuildProjectDirectory)=/_/</PathMap>" if path_map else ""}
+  <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+</PropertyGroup>
+<ItemGroup>
+  <Compile Include="Markers.{language}" />
+  <Compile Include="Prove.{language}" />
+  <Compile Include="Other.cs" Condition="Exists('Other.cs')" />
+  {f'<ProjectReference Include="{reference}" />' if reference else ""}
+</ItemGroup></Project>""")
+    (folder / ("Markers." + language)).write_bytes((markers / ("Prove." + language)).read_bytes())
+    (folder / ("Prove." + language)).write_text(source)
+    subprocess.run(["dotnet", "build", project, "-c", "Release", "--disable-build-servers",
+                    "-p:NuGetAudit=false", "-v:q"], check=True, timeout=90)
+    return folder / "bin/Release/net10.0" / (project.stem + ".dll")
+
+
+with tempfile.TemporaryDirectory() as work:
+    root = Path(work).resolve()
+    # The guarantee belongs to the caller, even when only the helper is measured.
+    helper = "public static class Helper { public static int Keep(int n) => n; }"
+    spec = """using System.Diagnostics.Contracts;
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public static class Specs {
+    public static int Check(int n) {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return Helper.Keep(n);
+    }
+}
+"""
+    for separate in (False, True):
+        if separate:
+            build(root / "helper", "cs", helper)
+            dll = build(root / "specs", "cs", spec, reference=root / "helper/Sample.csproj")
+        else:
+            dll = build(root / "excluded", "cs", spec + helper)
+        data = report("--coverage-assembly", "Sample", "--widths", "32,64")
+        row, = data["lineCoverage"]["summary"]["methods"]
+        assert row["metric"]["method"].startswith("Helper::Keep(") and row["guarantees"] == {"Ensures": 1}, row
+
+    dll = build(root / "cs", "cs", """using System.Diagnostics.Contracts;
+using System.Diagnostics.CodeAnalysis;
+public static class Pricing {
+    public static int Discount(int n) {
+        if (n >= 1000)
+            return n / 5;
+        if (n >= 500)
+            return n / 10;
+        return 0;
+    }
+    [ExcludeFromCodeCoverage] public static int Cache { get; set; }
+    [ExcludeFromCodeCoverage] public static System.Func<int> Lambda() => () => 42;
+    [ExcludeFromCodeCoverage] public static async System.Threading.Tasks.Task<int> Wait() {
+        await System.Threading.Tasks.Task.Yield();
+        return 42;
+    }
+}
+[ExcludeFromCodeCoverage] class Specs {
+    [Prove] static bool Premium(int n) {
+        Prove.Assume(n >= 1000);
+        return Pricing.Discount(n) == n / 5;
+    }
+    class Nested { public int Hidden() => 0; }
+}
+static class Identity {
+    public static int Keep(int n) {
+        Contract.Requires(n >= 0);
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
+}
+""")
+    assert "lineCoverage" not in report()
+    text = run("--coverage")
+    assert "Pricing::Discount" in text and "40.00%" in text and "Total" in text, text
+    data = report("--widths", "32,64", "--min-line-coverage", "40", "--max-crap", "4.944")
+    assert {c["method"] for c in data["checks"]} == {"Premium", "Keep"}, data
+    coverage = data["lineCoverage"]
+    source, = coverage["files"]
+    assert source["proved"] == [5, 6, 29] and source["unknown"] == [7, 8, 9], source
+    summary = coverage["summary"]
+    assert (summary["covered"], summary["lines"], summary["lineCoverage"]) == (3, 6, 50), summary
+    identity, pricing = summary["modules"]
+    assert identity["name"] == "Identity" and identity["worstMethod"]["crap"] == 1, identity
+    assert pricing["name"] == "Pricing" and pricing["lineCoverage"] == 40, pricing
+    assert pricing["worstMethod"] == dict(method="Pricing::Discount(Int32)Int32",
+        covered=2, lines=5, complexity=3, crap=4.944), pricing
+    assert summary["branches"] == dict(covered=1, total=4, percent=25), summary
+    by_name = {m["metric"]["method"]: m for m in summary["methods"]}
+    discount = by_name[pricing["worstMethod"]["method"]]
+    assert discount["guarantees"] == {"Prove": 2}, discount
+    assert by_name[identity["worstMethod"]["method"]]["guarantees"] == {"Ensures": 1}
+    assert len(discount["outcomes"]) == 4 and sum(o["covered"] for o in discount["outcomes"]) == 1
+    assert coverage["targets"][0]["method"] == discount["metric"]["method"]
+    report("--min-branch-coverage", "25")
+    report("--min-branch-coverage", "25.01", code=1)
+    combined = report("--with-mutations", code=1)["lineCoverage"]
+    assert combined["mutationAnalysis"]["counts"]["survived"] > 0, combined
+    assert combined["targets"][0]["reasons"][0].endswith("surviving mutations")
+    mutation = next(m for m in combined["summary"]["methods"] if m["metric"]["method"].startswith("Pricing::"))
+    assert 0 < mutation["mutations"]["percent"] < 100, mutation
+    # Compare against full precision and fail one weak module even when the total passes.
+    for args in [("--min-line-coverage", "40.001"), ("--max-crap", "4.9439")]:
+        data = report(*args, code=1)
+        assert all(c["status"] == "proved" for c in data["checks"]), data
+        violation, = data["lineCoverage"]["summary"]["violations"]
+        assert "Pricing" in violation, violation
+    assert "error PROVE014" in run("--report", "msbuild", "--max-crap", "4", code=1)
+    for args in [("--min-line-coverage", "101"), ("--max-crap", "-1"), ("--max-crap", "NaN"),
+                 ("--min-line-coverage", "0", "--mutate"), ("--coverage", "--suggest")]:
+        run(*args, code=2)
+    # An unchanged baseline passes despite existing gaps. A new uncovered
+    # branch fails both the baseline and changed-line gates.
+    folder = root / "cs"
+    path = folder / "Prove.cs"
+    original = path.read_text()
+    baseline = root / "baseline.json"
+    run("--save-baseline", baseline)
+    run("--baseline", baseline, "--fail-on-regression")
+    run("--baseline", baseline, "--widths", "32,64", code=2)
+    run("--fail-on-regression", code=2)
+    for args in [["init", "-q"], ["add", "Prove.cs", "Markers.cs"],
+                 ["-c", "user.name=Tests", "-c", "user.email=test@example.invalid",
+                  "-c", "commit.gpgSign=false", "commit", "-qm", "original"]]:
+        subprocess.run(["git", *args], cwd=folder, check=True)
+    assert report("--diff", "HEAD", "--min-line-coverage", "100", cwd=folder)["lineCoverage"]["summary"]["changedLines"]["total"] == 0
+    changed = original.replace("        return 0;", "        if (n > 100)\n            return n / 20;\n        return 0;")
+    path.write_text(changed)
+    run("--diff", "HEAD", code=2, cwd=folder)  # stale PDB
+    dll = build(folder, "cs", changed)
+    delta = report("--diff", "HEAD", "--min-line-coverage", "90", cwd=folder, code=1)
+    assert delta["lineCoverage"]["summary"]["changedLines"] == dict(covered=0, total=2, percent=0), delta
+    assert delta["lineCoverage"]["summary"]["changedBranches"]["total"] == 2, delta
+    comparison = report("--baseline", baseline)["lineCoverage"]["summary"]
+    assert len(comparison["regressions"]) == 3 and not comparison["violations"], comparison
+    before = baseline.read_bytes()
+    run("--baseline", baseline, "--fail-on-regression", "--save-baseline", baseline, code=1)
+    assert before == baseline.read_bytes()
+    dll = build(folder, "cs", original.replace("return n / 5;", "return n / 5; // covered edit"))
+    delta = report("--diff", "HEAD", "--min-line-coverage", "100", cwd=folder)
+    assert delta["lineCoverage"]["summary"]["changedLines"]["covered"] == 1
+    pdb = dll.with_suffix(".pdb")
+    pdb.rename(pdb.with_suffix(".hidden"))
+    assert not report("--coverage")["lineCoverage"]["available"]
+    assert report("--min-line-coverage", "0", code=1)["lineCoverage"]["summary"]["violations"]
+
+    # One matching document must not hide a second, stale PathMap document.
+    other = folder / "Other.cs"
+    other.write_text("public static class Other { public static int Add(int n) => n + 1; }")
+    dll = build(folder, "cs", original, path_map=True)
+    other.write_text(other.read_text().replace("+ 1", "+ 2"))
+    run("--diff", "HEAD", "--min-line-coverage", "100", cwd=folder, code=2)
+    dll = build(folder, "cs", original, path_map=True)
+    delta = report("--diff", "HEAD", "--min-line-coverage", "100", cwd=folder, code=1)
+    assert delta["lineCoverage"]["summary"]["changedLines"] == dict(covered=0, total=1, percent=0), delta
+
+    # A recursive local function refers to itself. An async lambda is created
+    # by MoveNext, not by the method carrying the exclusion.
+    dll = build(root / "tasks", "cs", """using System.Diagnostics.CodeAnalysis;
+using System.Threading.Tasks;
+public static class Tasks {
+    [ExcludeFromCodeCoverage]
+    public static int Fib(int n) {
+        static int Step(int k) => k <= 1 ? k : Step(k - 1) + Step(k - 2);
+        return Step(n);
+    }
+    [ExcludeFromCodeCoverage]
+    public static async Task<int> HiddenAsync(int n) {
+        System.Func<int> value = () => n + 1;
+        await Task.Yield();
+        return value();
+    }
+    public static int Twice(int n) => 2 * n;
+    [Prove] public static async Task<bool> AsyncProof(int n) {
+        await Task.Yield();
+        return Twice(n) == n + n;
+    }
+    [Prove] public static async Task<bool> Branch(int n) {
+        await Task.Yield();
+        if (n == 0)
+            return Twice(n) == 0;
+        await Task.Yield();
+        return n != 0;
+    }
+}""")
+    data = report("--widths", "32,64", "--min-line-coverage", "100", "--min-branch-coverage", "100", "--max-crap", "2")
+    assert {(c["method"], c["width"], c["status"]) for c in data["checks"]} == {
+        (name, width, "proved") for name in ("AsyncProof", "Branch") for width in (32, 64)}, data
+    summary = data["lineCoverage"]["summary"]
+    module, = summary["modules"]
+    assert module["name"] == "Tasks" and module["branches"] == dict(covered=2, total=2, percent=100), module
+    rows = {m["metric"]["method"].split("(")[0]: m for m in summary["methods"]}
+    assert set(rows) == {"Tasks::AsyncProof", "Tasks::Branch", "Tasks::Twice"}, rows
+    assert rows["Tasks::AsyncProof"]["metric"]["complexity"] == 1 and rows["Tasks::Branch"]["metric"]["complexity"] == 2
+    assert rows["Tasks::Twice"]["guarantees"] == {"Prove": 1}
+    only = report("--only", "AsyncProof", "--coverage")["lineCoverage"]["files"][0]
+    assert 17 in only["proved"] and 23 in only["unknown"], only
+
+    # Only the accepted retry may supply caller evidence for a helper body.
+    dll = build(root / "retry", "cs", """using System.Diagnostics.Contracts;
+public static class Retry {
+    public static int Guarded(int n) {
+        Contract.Requires(n > 0);
+        return n * 3;
+    }
+    [Prove] public static bool Checks(int n) {
+        Prove.Assume(n > 0);
+        return Guarded(n) == n * 3;
+    }
+}""")
+    before = report("--only", "Checks", "--coverage", code=1)
+    assert not any(before["checks"][e["check"]]["method"] == "Checks"
+                   for e in before["lineCoverage"]["files"][0]["evidence"] if 5 in e["lines"]), before
+    retry = report("--only", "Checks", "--widths", "32,64", "--use-bodies", "--min-line-coverage", "100")
+    assert all(c["usedBodies"] and c["status"] == "proved" for c in retry["checks"]), retry
+    assert retry["lineCoverage"]["files"][0]["proved"] == [5, 9], retry
+
+    dll = build(root / "decisions", "cs", """public static class Choices {
+    public static int Choose(int n) => n > 0 ? n + 1 : n - 1;
+    [Prove] static bool Positive(int n) {
+        Prove.Assume(n > 0);
+        return Choose(n) == n + 1;
+    }
+    [NoThrow, NoOverflow] public static int Half(int x) => x / 2;
+    public static int Classify(int n) {
+        switch (n) {
+            case 0: case 2: return 7;
+            case 1: return 42;
+            case 3: return 5;
+            case 4: return 12;
+            case 5: return 100;
+            default: return 0;
+        }
+    }
+    [Prove] static bool First() => Classify(0) == 7;
+}""")
+    result = report("--coverage")["lineCoverage"]
+    by_name = {m["metric"]["method"].split("::")[1].split("(")[0]: m for m in result["summary"]["methods"]}
+    assert by_name["Choose"]["metric"]["covered"] == by_name["Choose"]["metric"]["lines"] == 1, by_name
+    assert by_name["Choose"]["branches"] == dict(covered=1, total=2, percent=50), by_name
+    assert by_name["Classify"]["branches"]["total"] == 6, by_name
+    assert by_name["Classify"]["branches"]["covered"] == 1, by_name
+    assert by_name["Half"]["guarantees"] == {"NoOverflow": 1, "NoThrow": 1}, by_name
+    choice, = (t for t in result["targets"] if "::Choose(" in t["method"])
+    assert len(choice["uncoveredBranches"]) == 1 and choice["gaps"] == [], choice
+
+    dll = build(root / "fs", "fs", """module Rates
+open System.Diagnostics.CodeAnalysis
+[<ExcludeFromCodeCoverage>]
+let ignored (n:int) = n + 1
+[<Prove>]
+let same (n:int) = n = n
+""")
+    data = report("--min-line-coverage", "100", "--max-crap", "1")
+    row, = data["lineCoverage"]["summary"]["modules"]
+    assert row["name"] == "Rates" and row["lines"] == row["covered"] == 1, row
+
+    dll = build(root / "fs-task", "fs", """module Jobs
+open System.Threading.Tasks
+[<System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage>]
+let ignored (n:int) = task {
+    do! Task.Yield()
+    return n + 1
+}
+[<Prove>]
+let check (n:int) = task {
+    do! Task.Yield()
+    return n + n = 2 * n
+}
+""")
+    data = report("--widths", "32,64", "--min-line-coverage", "100", "--max-crap", "1")
+    job, = data["lineCoverage"]["summary"]["methods"]
+    assert job["metric"]["method"].startswith("Jobs::check(") and job["branches"]["total"] == 0, job
+    assert job["metric"]["lines"] >= 2 and job["guarantees"] == {"Prove": job["metric"]["lines"]}, job
+
+    dll = build(root / "assembly", "cs", """[assembly: System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+static class All {
+    [Prove] static bool Wrong() => false;
+}""")
+    data = report("--max-crap", "100", code=1)
+    assert data["checks"][0]["status"] == "refuted" and not data["lineCoverage"]["available"], data
+    assert data["lineCoverage"]["summary"]["violations"], data
+
+print("ok   proof lines, branches, guarantees, CRAP, mutation scores, thresholds, exclusions, PDBs, baselines and diff")
