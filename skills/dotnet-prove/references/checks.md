@@ -21,6 +21,7 @@ failure. JSON lists `weakContracts` or, on opt-in success, `usedBodies`.
 | Do two percentage formulas agree at the threshold? | Keep the [actual floating-point operations](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#comparing-scaled-ratios) and the full denominator range. Check the equality boundary and its neighbors. Rounding a ratio before scaling can change the decision. |
 | Can intermediate integer arithmetic wrap? | Use [NoOverflow](https://onurgumus.github.io/DotNetProve/topics/integer-overflow.html) or a checked operation. Catching or allowing an overflow still violates `NoOverflow`. A final result in range can hide earlier overflow. |
 | Does an optimization preserve results? | Use [EquivalentTo](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) with an independent reference, or compare both in a boolean spec. Keep the original domain. |
+| Which lines or branches still need proofs? | Use `prove_project` with `lineCoverage: true` or run [proof coverage](#measure-proof-coverage). Use `suggest_proof_targets` to rank gaps. |
 | Would a spec catch a wrong boundary or operation? | Run [mutation analysis](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `mutate_project` or `dotnet prove Rules.dll --mutate --only eligible --report json`. Select the implementation. |
 | Could an existing postcondition be stronger? | Build with `CONTRACTS_FULL` and run `dotnet prove Rules.dll --strengthen-contracts --only cap --report json`. Inspect `strengthenings`. Each candidate holds independently. Check the intended contract before adopting a hint and reprove combined changes. |
 | Which guarantees do callers rely on? | Call `mutate_contracts` or run `dotnet prove Rules.dll --mutate-contracts --only Discount --report json`. Select the callee and build with `CONTRACTS_FULL`. |
@@ -36,6 +37,34 @@ For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a 
 Discovery respects nullability metadata and skips standalone null checks by default. Use `--suggest --suggest-null-checks` when reviewing nullable or unannotated parameters. Keep any null guard needed to evaluate a bound safely.
 
 Read the [evidence labels](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#reading-a-discovery-result) before proposing edits. **Suggested** can include preconditions projected from a helper, collection bounds or result guarantees. It can exclude valid inputs or overstate a result. Keep a verified range condition and any postcondition that depends on it together. Use `CONTRACTS_FULL` to retain callee contracts. **Required for proof** points to something to review. **Refuted** identifies a failing execution or caller. **Incomplete** leaves open questions after the per-method budget (default 1000 ms, set with `--suggest-budget`). Never report a hint as proved or apply it automatically. A solver-checked safety condition still needs domain review.
+
+## Measure proof coverage
+
+Build the saved sources with portable symbols. Use `--coverage-assembly Pricing`
+when specs in another assembly check Pricing. A temporary MCP proof measures
+the saved target. For a full report, avoid limiting proof selection with
+`--only` or `method`.
+
+Read `lineCoverage.summary.modules` for each module's line percentage,
+branch counts and highest method CRAP score. Compare the intended property
+with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
+from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
+without establishing that its result is correct. Look for surviving edits
+when the user asks about spec strength. A project trust policy can accept
+an assumption. The dependent proof still earns no unconditional coverage.
+
+Treat `partial: true` as incomplete. An interrupted CLI proof can return
+finished checks without a coverage summary. For `suggest_proof_targets`,
+a deadline can leave an incomplete ranking or only the finished proof
+checks. Never interpret a missing ranking as full coverage.
+
+For CI, use the requested limits. MCP accepts `minLineCoverage`,
+`minBranchCoverage` and `maxCrap`. A missing denominator leaves the measurement
+open. Inspect `summary.violations` even when all proof checks passed.
+Save a CLI baseline only from a successful build and proof run. Match the
+assembly, widths and method selection on comparison. With `--diff`, rebuild
+the worktree first. Only mapped changed points count toward the percentages,
+and the CRAP threshold applies to whole touched methods.
 
 ## Check specification strength
 
@@ -54,7 +83,7 @@ These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for any CLI mutation mode. Treat `partial` reports and
 inconclusive rows as unresolved. For static methods returning integers,
-Booleans, immutable F# records or supported `Result` values, inspect
+Booleans, strings, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its selected Boolean specs still prove. Check that input
 against the intended domain and add an independent requirement if justified.
@@ -67,7 +96,10 @@ call path from a `[Prove]` spec, especially with F# inlining. Body mutation
 follows resolved calls through helpers in the same assembly. The target can
 call static helpers directly with concrete generic arguments. Use `--jobs`
 to run body edits in parallel. Compare immutable option and Result payloads,
-including pairs and short lists of records with known length. For
+including pairs and lists of up to eight records even when lengths vary
+by path. For forward `switch` edits, read case numbers as zero-based IL
+table indices. Check the compiler's subtraction before mapping them to
+source values. For
 `--strengthen-contracts`, check `notes` when there are no trials. The search
 can follow up to four nested predicate calls. Named predicates in `Requires`
 and `Ensures` stay fixed. If the helper bodies cannot be compared, a failing
@@ -123,6 +155,40 @@ A copied `Requires` or guard fails as
 `unknown` means the compiled source was not found or does not settle it.
 Write the clause as `Contract.Requires` or `Prove.Assume`, prove from the build
 checkout or put `MethodImplOptions.NoInlining` on the helper.
+
+## Approve external contracts
+
+Use the [project's trust policy](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#approve-external-contracts)
+for reviewed external facts. Check the declared scope before adding approvals.
+
+- Pair `[Trusted]` with `[AssumeContract]` on a witness, `[OpaqueDeterministic]`
+  on a helper or spec, or `[AssumeBorrowedReceiver]` on a caller. It leaves
+  unrelated assumptions open. Callers still have to establish `Requires`.
+- For many callers, use [assembly receiver rules](ownership.md#ownership-and-borrowing)
+  or share `dotnet-prove.json`. For `AssumeContract`, select the external target
+  by type and signature from the report. Keep the witness in C# or F#.
+  For a witness in a referenced assembly, approve its target in the calling
+  project's policy. A dependency's own `[Trusted]` marker does not transfer.
+  An exact closed signature approves only those type arguments. A wildcard
+  can approve new members as the dependency changes.
+- When the user wants to [trust all effects at a named dependency](https://onurgumus.github.io/DotNetProve/topics/assumptions.html#trust-a-dependency-at-the-call),
+  use `[assembly: Trust(typeof(Remote), DotNetProve.Contracts.All)]` or
+  `{"type":"Remote","members":"*","contracts":["*"]}` in the `trust` array.
+  The caller still owes preconditions and ownership permissions. The checker
+  trusts effects and declared contracts at the call. It continues with a
+  fresh unknown result unless the contract constrains it. Without a write
+  frame, allow mutable arguments to change. Read-only borrows preserve
+  their contents. Report
+  `trustedBoundary` and unchecked receivers. Real writes or throws inside
+  the dependency can be missed. Keep unrelated dependencies out of scope.
+- The CLI searches upward from the DLL directory to the Git root. For builds
+  outside the project tree, pass `--trust-file path`. Use `--trust-file none`
+  to check with source approvals alone. VS Code and MCP start at the project.
+- Use `--require-trusted` or MCP `requireTrusted: true` for policy checks.
+  Verify the intended method and widths, then inspect `expectationMet` and
+  `assumptions[].accepted`. JSON retains `conditional` even when every fact
+  is approved. Use `--require-unconditional` or `requireUnconditional: true`
+  instead when the proof must stand without approvals.
 
 ## Trusted contracts
 
@@ -201,7 +267,8 @@ or the same attribute next to `StateMachine` or `Reachable`.
 For a whole proof call use `--opaque Rotation::fingerprint` or pass
 `opaque: ["Rotation::fingerprint"]` to `prove_temporary` or `prove_project`.
 Check the helper's own verdict separately. A run-wide override affects
-only those specs. `NoThrow` and contract methods still run the real helper.
+only those specs. A separately approved opaque model can support `NoThrow`.
+A `NoAlloc` check also needs explicit `NoAlloc` approval.
 Check the compiled name and keep the call visible in Release. An inlined
 body generally loses its marker. Report the conditional status and the
 named helper, even for a counterexample. Check `opaqueAssumptions` for

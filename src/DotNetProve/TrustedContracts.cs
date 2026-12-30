@@ -14,6 +14,9 @@ sealed partial class World
     // distinct from the static witness signature used to prove the clauses.
     readonly Dictionary<string, (Callee Contract, string? Problem)> _trustedContracts = new();
     readonly Dictionary<(Module, MethodDefinitionHandle), string> _targets = new();
+    // Keep the definition alongside the closed signature. A rule for an
+    // instantiation must not grant approval to its other type arguments.
+    readonly Dictionary<string, MethodRef> _closedTargets = new();
     readonly Dictionary<string, string> _missingTargets = new();
     readonly Dictionary<string, string> _unmatchedCalls = new();
     public bool HasTrustedContracts => _trustedContracts.Count != 0;
@@ -129,6 +132,9 @@ sealed partial class World
             }
             if (matches.Count > 1 || ambiguous.Contains(matches[0].Key)) problem = "ambiguous target " + name;
             _targets[(self.M, self.H)] = matches[0].Key;
+            if (problem == null && matches is [(var signature, _)] &&
+                candidates[name].GetValueOrDefault(signature) is { MethodArgs.Length: > 0, Def: { } definition })
+                _closedTargets[signature] = definition;
             foreach (var (key, contract) in matches)
                 if (!_trustedContracts.TryAdd(key, (contract, problem)))
                     _trustedContracts[key] = (contract, "found more than one contract for " + key);

@@ -33,6 +33,7 @@
 //                      process's)
 //   --object-limit <n> additional objects per type or arrays per element type (default 4)
 //   --jobs <n>         maximum simultaneous proofs (default up to 4)
+//   --solver-memory <MB>  memory limit per Z3 process
 //   --timeout <s>      seconds per Z3 question (default 300)
 //   --budget <ms>      milliseconds for the whole run (default: no limit)
 //   --zero-promotion-oom    check recoverable allocation failure during Zero exception promotion
@@ -47,6 +48,7 @@
 //
 // PROVE_ONLY, PROVE_WIDTHS, PROVE_TIMEOUT and PROVE_KEEP still work.
 
+using System.Globalization;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 
@@ -57,10 +59,24 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public IReadOnlyList<string> Opaque { get; init; } = [];
     public IReadOnlySet<string> AllowedAssumptions { get; init; } = new HashSet<string>();
     public bool ZeroPromotionOom { get; init; }
+    public string? TrustFile { get; init; }
+    public bool RequireTrusted { get; init; }
     public bool RequireUnconditional { get; init; }
+    public int SolverMemoryMb { get; init; } = SolverRules.DefaultMemoryMb(
+        GC.GetGCMemoryInfo().TotalAvailableMemoryBytes, Jobs);
     public int? BudgetMs { get; init; }
     public bool UseBodies { get; init; }
     public bool CheckCallers { get; init; }
+    public bool Coverage { get; init; }
+    public string? CoverageAssembly { get; init; }
+    public decimal? MinLineCoverage { get; init; }
+    public decimal? MaxCrap { get; init; }
+    public decimal? MinBranchCoverage { get; init; }
+    public string? Diff { get; init; }
+    public string? SaveBaseline { get; init; }
+    public string? Baseline { get; init; }
+    public bool FailOnRegression { get; init; }
+    public bool WithMutations { get; init; }
     public bool Mutate { get; init; }
     public bool StrengthenContracts { get; init; }
     public bool MutateContracts { get; init; }
@@ -69,7 +85,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--require-unconditional [--allow-assumption Type::Method]] [--timeout s] [--budget ms] [--jobs n] [--replay] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -104,11 +120,17 @@ static class Cli
         var shims = new List<Shim>();
         var opaque = new List<string>();
         var allowed = new HashSet<string>(StringComparer.Ordinal);
-        int? budget = null, runBudget = null;
+        int? budget = null, runBudget = null, solverMemory = null;
         int objectLimit = Options.DefaultObjectLimit;
+        bool coverage = false;
+        string? coverageAssembly = null;
+        decimal? minLineCoverage = null, maxCrap = null, minBranchCoverage = null;
+        string? diff = null, saveBaseline = null, baseline = null;
+        bool failOnRegression = false, withMutations = false;
         bool zeroPromotionOom = false;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false, strengthen = false;
-        string? initial = null;
+        string? initial = null, trustFile = null;
+        bool requireTrusted = false;
         bool useBodies = false, checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
         {
@@ -118,6 +140,37 @@ static class Cli
             string Next() => i + 1 < args.Length ? args[++i] : throw new ArgumentException($"{a} needs a value");
             switch (a)
             {
+                case "--coverage": coverage = true; break;
+                case "--with-mutations": withMutations = coverage = true; break;
+                case "--fail-on-regression": failOnRegression = true; break;
+                case "--diff":
+                case "--save-baseline":
+                case "--baseline":
+                    string value = Next();
+                    if (string.IsNullOrWhiteSpace(value) || value.StartsWith('-')) return Fail(a + " needs a value");
+                    if (a == "--diff") diff = value;
+                    else if (a == "--save-baseline") saveBaseline = value;
+                    else baseline = value;
+                    coverage = true;
+                    break;
+                case "--coverage-assembly":
+                    if (coverageAssembly != null || string.IsNullOrWhiteSpace(coverageAssembly = Next()) || coverageAssembly.StartsWith('-'))
+                        return Fail("--coverage-assembly needs one assembly name without the file extension");
+                    coverage = true;
+                    break;
+                case "--min-branch-coverage":
+                case "--min-line-coverage":
+                case "--max-crap":
+                    bool minimum = a != "--max-crap";
+                    if (!decimal.TryParse(Next(), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal threshold)
+                        || minimum && threshold > 100)
+                        return Fail(a + (minimum ? " needs a percentage from 0 to 100" : " needs a nonnegative score"));
+                    if ((a == "--min-branch-coverage" ? minBranchCoverage : minimum ? minLineCoverage : maxCrap) != null) return Fail(a + " was given twice");
+                    if (a == "--min-branch-coverage") minBranchCoverage = threshold;
+                    else if (minimum) minLineCoverage = threshold;
+                    else maxCrap = threshold;
+                    coverage = true;
+                    break;
                 case "--strengthen-contracts": strengthen = true; break;
                 case "--mutate-contracts": mutateContracts = true; break;
                 case "--mutate": mutate = true; break;
@@ -129,6 +182,11 @@ static class Cli
                     allowed.Add(witness);
                     break;
                 case "--zero-promotion-oom": zeroPromotionOom = true; break;
+                case "--trust-file":
+                    string policy = Next();
+                    trustFile = policy == "none" ? "" : Path.GetFullPath(policy);
+                    break;
+                case "--require-trusted": requireTrusted = true; break;
                 case "--require-unconditional": requireUnconditional = true; break;
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
@@ -177,6 +235,11 @@ static class Cli
                     if (!int.TryParse(Next(), out jobs) || jobs < 1)
                         return Fail("--jobs needs a positive number of workers");
                     break;
+                case "--solver-memory":
+                    if (!int.TryParse(Next(), out int mb) || mb < 1)
+                        return Fail("--solver-memory needs a positive number of megabytes");
+                    solverMemory = mb;
+                    break;
                 case "--timeout":
                     if (Next() is var t && (!int.TryParse(t, out int seconds) || seconds < 0))
                         return Fail("--timeout needs a nonnegative number of seconds");
@@ -201,10 +264,17 @@ static class Cli
         }
         if (strengthen && (mutate || mutateContracts)) return Fail("choose one mutation mode");
         mutateContracts |= strengthen;
+        if (failOnRegression && baseline == null) return Fail("--fail-on-regression requires --baseline");
+        if (withMutations && (shims.Count > 0 || opaque.Count > 0 || replay || infer || fsharpPurity))
+            return Fail("--with-mutations requires a verification run without shims, opaque calls, replay, inference or F# purity mode");
+        if (coverage && (mutate || mutateContracts || suggest))
+            return Fail("proof coverage cannot be combined with mutation analysis or --suggest");
         if (useBodies && (mutate || mutateContracts || suggest || infer || strengthen))
             return Fail("--use-bodies requires a verification run without inference or mutation analysis");
         if (checkCallers && (mutate || mutateContracts || suggest))
             return Fail("--check-callers cannot be combined with mutation analysis or --suggest");
+        if (requireTrusted && (requireUnconditional || mutate || mutateContracts || suggest))
+            return Fail("--require-trusted cannot be combined with --require-unconditional, mutation analysis or --suggest");
         if (allowed.Count != 0 && !requireUnconditional) return Fail("--allow-assumption requires --require-unconditional");
         if (mutate && mutateContracts) return Fail("choose either --mutate or --mutate-contracts");
         if (requireUnconditional && (mutate || mutateContracts))
@@ -274,8 +344,13 @@ static class Cli
                 Console.Error.WriteLine($"modeling {shim.Target} with {shim.Path}");
         }
         var options = Make(z3, list, only, widthText ?? (IntPtr.Size * 8).ToString(), jobs, replay, fsharpPurity, infer, suggest);
-        return options is null ? null : options with { Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+        return options is null ? null : options with { SolverMemoryMb = solverMemory ?? options.SolverMemoryMb, Shims = shims, ObjectLimit = objectLimit, Opaque = opaque, SuggestBudget = budget ?? options.SuggestBudget, SuggestNullChecks = suggestNullChecks,
+            MinBranchCoverage = minBranchCoverage, WithMutations = withMutations, Diff = diff,
+            SaveBaseline = saveBaseline, Baseline = baseline, FailOnRegression = failOnRegression,
+            Coverage = coverage, CoverageAssembly = coverageAssembly, MinLineCoverage = minLineCoverage, MaxCrap = maxCrap,
             SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
+            RequireTrusted = requireTrusted, TrustFile = trustFile == "" ? null :
+                trustFile ?? TrustPolicy.Find(Path.GetDirectoryName(specs)!),
             ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, UseBodies = useBodies, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };
     }
 

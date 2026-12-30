@@ -28,6 +28,9 @@ makes the first discovered label sufficient.
 
 ## Why enough passes cover every query
 
+The solution converts each weight to an exact fraction once. Each traversal
+reads the fraction at the original edge index. The verifier checks the
+conversion loop and the index used to read each fraction.
 The solution makes one pass per equation for each query.
 With *E* equations and *Q* queries this costs O(*Q E*²) visits to edges
 and O(*E*) labels. The input limits give at most 8,000 edge visits.

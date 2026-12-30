@@ -56,7 +56,8 @@ sealed partial class Proof
         const string Sort = "System.Array::Sort(!!0[],!!1[])Void`2";
         const string Reverse = "System.Array::Reverse(!!0[])Void`1";
         bool paired = call.Key == Sort && types is ["Int32", "Int32"];
-        if (!paired && !(call.Key == Reverse && types is ["Int32"]) || call.HasThis || UsesZeroCore()) return false;
+        if (!paired && !(call.Key == Reverse && types is ["Int32"]) || call.HasThis) return false;
+        if (UsesZeroCore() && !ZeroLoanMember(call, "System.Private.CoreLib")) return false;
         RequireFrameworkMember(call);
         if (_indices.Count != 0) throw new Unsupported("reordering arrays inside a predicate");
         var keys = st.Stack[paired ? ^2 : ^1];

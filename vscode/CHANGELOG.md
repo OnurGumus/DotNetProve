@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- See covered branch outcomes in the status bar and line hovers. Use the bundled `suggest_proof_targets` MCP tool to rank coverage gaps and surviving mutations.
+- Follow proof coverage across awaits in C# and F# tasks. Exclusions also apply to generated task bodies and recursive local functions.
+- Run **DotNetProve: Toggle Proof Coverage** to see which C# and F# lines successful proofs cover, including ownership and lifetime checks. Hover for proof details and check the status bar for the active file’s count.
+- Agents can request line coverage from the bundled MCP server with `lineCoverage: true` on `prove_project` or `prove_temporary`.
 - Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
 - Check direct `[BorrowedMut] ref` and `[Borrowed] in` calls on arrays and objects. Detect stale views and missing replacements, including when a helper copies a primitive array and returns it to the pool. `Array.Copy` recognizes primitive arrays returned by helpers and skips uncertain replacements through `ref object`.
 - Name the missing assembly and suggest `--ref` when the checker cannot load an ownership parameter type.

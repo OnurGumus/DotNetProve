@@ -1,21 +1,21 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F#. Use for DotNetProve.Annotations,
-  counterexamples, Code Contracts, Requires, Ensures, invariants,
-  NoThrow, Throws, MustThrow,
+  Verify C# and F# with DotNetProve.Annotations, counterexamples,
+  Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
-  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, CheckOwnership,
+  BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
+  TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
-  move, stale views, business rules, decision tables, workflow histories,
-  concurrency, async loops, Queue, Stack, PriorityQueue, awaits, races, deadlocks,
-  algorithm proofs, finite model checking, loop inference, sliding windows,
+  move, stale views, business rules, decision tables, workflows,
+  concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
+  model checking, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
-  F# records, unions, active patterns, Choice, higher-order functions, composition,
-  partial application, list pipelines, folds, closures, computation expressions,
-  FsToolkit.ErrorHandling taskResult and asyncResult, contract inference,
-  equivalence, reachability, opaque calls, mutation testing, MCP and failed,
-  missing or skipped proofs.
+  F# records, unions, active patterns, Choice, higher-order functions,
+  list pipelines, folds, closures, computation expressions,
+  FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
+  equivalence, reachability, opaque calls, proof coverage, CRAP,
+  mutation testing, MCP, failed or skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -104,6 +104,7 @@ caller, including saved aliases and any returned view.
 | --- | --- |
 | Verify that interface or virtual implementations borrow `this` for reading | `[BorrowedReceiver]` on the method or getter |
 | Trust one external overload in this caller | `[AssumeBorrowedReceiver]` on the caller. Report the conditional proof and [unchecked implementations](references/ownership.md#ownership-and-borrowing). An unsupported instruction can hide a later write |
+| Approve a reviewed receiver contract across callers | Choose an exact `[assembly: TrustBorrowedReceiver(...)]`, `TrustBorrowedGetters` or a [shared policy](references/ownership.md#ownership-and-borrowing). Check the scope before approving setters. |
 | Read without retaining, moving or mutating the input | `[Borrowed]` |
 | Edit temporarily, then let the caller reuse the owner | `[BorrowedMut]` |
 | Replace an owned array or object and restore a live owner on normal return | `[BorrowedMut] ref` on a direct variable |
@@ -180,7 +181,11 @@ even on refutations. Both tools accept `objectLimit` (default 4) and a
 total `budgetMs` (default 120000). On a partial report, inspect `checks`.
 Treat `running`, `pendingDependencies` and missing checks as unresolved.
 On the command line, `--budget <ms>` limits the whole run and still reports the
-finished checks. `--timeout` limits only one solver query.
+finished checks. `--timeout` limits only one solver query. For an
+`out of memory` result, check the [per-process limit](https://onurgumus.github.io/DotNetProve/reference/cli.html#set-limits)
+and reduce `--jobs` before increasing `--solver-memory MB`. An exhausted
+workflow query leaves `--suggest` incomplete. A failed optional `--infer`
+query can leave a check with a verdict and no suggestion.
 If a call says the tool was updated, ask the user to reconnect the MCP server.
 Mark a managed async method or F# task with `Prove` to check preconditions
 across direct awaits. Recheck mutable fields after suspension and at each
@@ -197,9 +202,12 @@ Put justified input restrictions in the spec's own body. An `Assume` in a helper
 or after a contract block makes the proof `conditional`. Report every entry in
 `checks[].assumptions`, and pass `requireUnconditional: true` or
 `--require-unconditional` when the user needs a proof without them.
-For CI that permits specific [trusted witnesses](references/checks.md#trusted-contracts),
-repeat `--allow-assumption Type::Method` for each approved name. The proofs
-remain conditional.
+For a project that accepts reviewed dependencies, follow its
+[approval policy](references/checks.md#approve-external-contracts). Use
+`--require-trusted` or `requireTrusted: true` to reject unapproved dependencies.
+Keep approval scoped to what the user reviewed. When asked to trust all
+effects at a named dependency, see [`Contracts.All`](references/checks.md#approve-external-contracts).
+Treat undeclared results as fresh unknowns, even for repeated calls.
 Inspect each `status`, `diagnostics` and `problems`. An expected failure or
 skip can satisfy `expectationsMet`. Check a referenced project's invariants
 separately when the result depends on them.
@@ -249,6 +257,29 @@ dotnet prove bin/proof/Specs.dll
 
 ## Interpret and iterate
 
+- **[Line coverage](references/checks.md#measure-proof-coverage)** — If the MCP tool lists `lineCoverage`, set it to `true`
+  on `prove_project` or `prove_temporary`. Read the saved target's [per-file
+  results](https://onurgumus.github.io/DotNetProve/reference/mcp.html#inspect-line-coverage)
+  in `lineCoverage.files`. Line numbers start at one. Use `evidence[].check`
+  as a zero-based index into `checks[]` to identify the guarantee and assumptions.
+  Use `lineCoverage.summary.modules` for module scores. From the CLI use
+  [`--coverage`](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)
+  and any requested `--min-line-coverage` or `--max-crap` thresholds (MCP
+  `minLineCoverage`, `maxCrap`). Use `--min-branch-coverage` for branch
+  outcomes. Read `summary.methods[].guarantees` in the context of the caller.
+  Compare a saved `--save-baseline` with `--baseline file --fail-on-regression`
+  or limit the gates to rebuilt edits with `--diff ref`. If available, call
+  `suggest_proof_targets` for ranked gaps. Resolve branch evidence using
+  that response's own `checks[]` and inspect each width. Set `withMutations` to true on it
+  or `prove_project` for a combined run (CLI `--with-mutations`). Report
+  unresolved edits separately. Check `summary.violations` and individual
+  verdicts. Use `ExcludeFromCodeCoverage` only for intended exclusions.
+  Leave missing, unavailable and unknown coverage open. In VS Code, run
+  [Toggle Proof Coverage](https://github.com/OnurGumus/DotNetProve/blob/main/vscode/README.md#proof-coverage).
+  Green marks unconditional coverage. Symbolic paths can use summaries and
+  static analysis can include infeasible flows. Check runtime reachability
+  separately and use mutation analysis to assess spec strength.
+
 - **Workflow checks** — For a state that should be possible, use
   `[Reachable]` and inspect the history in `witness`. For a list-backed
   queue, check capacity with `[Invariant]`. Tie model results to the actual
@@ -257,6 +288,10 @@ dotnet prove bin/proof/Specs.dll
   [opaque helpers and trusted contracts](references/checks.md). A successful check under those
   assumptions leaves the real helper's behavior unverified.
 
+- **Approved assumptions** — VS Code can show Proven when JSON reports
+  `conditional`. Check `expectationMet` with `--require-trusted` and inspect
+  each `assumptions[].accepted`. Report the conditional status, approved facts
+  and unchecked bodies. One unapproved dependency keeps CodeLens Conditional.
 - **Counterexample** — Record the input and failing obligation. Check the
   requirement, assumptions, integer widths and rounding. Read each JSON
   `explanations` path with its own input and matching source. The steps are
@@ -288,13 +323,15 @@ dotnet prove bin/proof/Specs.dll
   consult the [supported model](https://onurgumus.github.io/DotNetProve/reference/support.html).
   Explain any bounds or simplifications introduced.
 - **Success** — Read the individual verdicts. Exit zero means expectations were
-  met. For a CI proof, run without `--suggest` and require `proved` for the
+  met. For unconditional CI, run without `--suggest` and require `proved` for the
   requested signature at every required width. A [discovery scan](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#when-can-a-run-with-no-checks-succeed)
   can succeed with no proof checks. A `ProveFails` check can succeed by finding an expected failure or skip.
   Reserve it for testing the checker. When a reason is given, every problem
   must match a nonempty alternative separated by `|`. Use a failure description
   or a specific assignment such as `n = 5`. A solver `unknown` alongside a
   counterexample still fails the test. See the [examples](https://onurgumus.github.io/DotNetProve/concepts/self-verification.html#what-makes-an-expected-failure-pass).
+  “Could not decide F# record coverage” means the solver could not rule
+  out a missing record. Keep the check open even for a supported type.
   Treat “could not decide” as unresolved. An unknown answer can have causes other than a timeout.
   Keep warnings visible.
 

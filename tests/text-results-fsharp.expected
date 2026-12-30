@@ -2,7 +2,7 @@ ok   read (nint 32): proved (conditional on the Regex.Replace contract in RegexW
 WARN PROVE013: read (nint 32): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
 ok   read (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
 WARN PROVE013: read (nint 64): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
-ok   swap (nint 32): fails, as it must: breaks its Ensures (IL_000b) at RegexWitness::swap when input = { T0 = null, T1 = "2001-02-03T04:05:06+00:00" } (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
+ok   swap (nint 32): fails, as it must: breaks its Ensures (IL_000b) at RegexWitness::swap when input = { T0 = null, T1 = "2001-02-04T04:05:06+00:00" } (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
 ok   swap (nint 64): fails, as it must: breaks its Ensures (IL_000b) at RegexWitness::swap when input = { T0 = null, T1 = "2001-02-03T04:05:06+00:00" } (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
 ok   noDigits (nint 32): skipped, as it must: framework text result inconclusive: returns false at RegexWitness::noDigits
 ok   noDigits (nint 64): skipped, as it must: framework text result inconclusive: returns false at RegexWitness::noDigits

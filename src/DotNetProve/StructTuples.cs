@@ -10,13 +10,17 @@ sealed partial class Proof
     Layout TupleLayout(string type)
     {
         string open = OpenName(type);
-        if (UsesZeroCore() || world.AmbiguousStorage.Contains(open)
+        if (world.AmbiguousStorage.Contains(open)
             || world.Types.GetValueOrDefault(open) is not { } def
             || world.Types.GetValueOrDefault("System.Object")?.M != def.M)
             throw new Unsupported("unrecognized " + open);
         string[] items = FunctionalTypes(type);
         if (items.Length is < 2 or > 7 || open != StructTuplePrefix + items.Length)
             throw new Unsupported("a struct tuple of " + items.Length + " values");
+        // Zero lays consecutive Int32 fields out without padding at both
+        // native widths. Other element layouts need a separate check.
+        if (UsesZeroCore() && (nativeWidth == 16 || items.Any(item => item != "Int32")))
+            throw new Unsupported("a Zero tuple with an unverified layout");
         var fields = new List<(string, int, Slot)>();
         int size = 0;
         foreach (string item in items)

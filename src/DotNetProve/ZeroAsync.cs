@@ -60,7 +60,7 @@ sealed partial class Proof
         return next.Call != null && Short(next.Call) == TaskBuilder + "Bind";
     }
 
-    IEnumerable<Return> ContinueTask(Val closure, Val input, State st, BodyChecks checks, bool root)
+    IEnumerable<Return> ContinueTask(Val closure, Val input, State st, BodyChecks checks, bool root, bool trackPoints)
     {
         if (closure.Clo is not { } target || !world.Types.TryGetValue(target.Type, out var def)
             || def is not var (m, type) || !m.IsFSharp || !ClosureModelled(target.Type))
@@ -72,7 +72,8 @@ sealed partial class Proof
         if (!invoke.HasThis || invoke.Sig.ParameterTypes is not [var arg]
             || arg != (input.CaughtType != null ? "System.Exception" : FSharpUnit))
             throw new Unsupported("F# task continuation argument");
-        return RunZeroTask(invoke.RequireDefinition(), [closure, input], st.Path, st.Mem, checks, continuation: true, root: root);
+        return RunZeroTask(invoke.RequireDefinition(), [closure, input], st.Path, st.Mem, checks,
+            continuation: true, root: root, trackPoints: trackPoints);
     }
 
     // The outer try starts with the resume dispatch. With several awaits
@@ -148,7 +149,8 @@ sealed partial class Proof
     // Only a single chain of immediately awaited or forwarded tasks runs
     // here. A throw anywhere along that chain reaches the same recovery site.
     // Sibling tasks, user handlers and unrecognized awaiters stay unresolved.
-    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks, bool continuation = false, bool root = false, bool managed = false)
+    List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks,
+        bool continuation = false, bool root = false, bool managed = false, bool trackPoints = false)
     {
         if (_calls.Count >= MaxDepth || _calls.Contains(method.Key))
             throw new Unsupported("recursive Catch.RunAsync callback");
@@ -164,12 +166,17 @@ sealed partial class Proof
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
         var body = AsyncEntry(ref frame, ref instructions);
-        return RunTaskBody(method, signature.ReturnType, args, path, mem, checks, root, managed, frame, instructions, body);
+        // AsyncEntry has verified the straight-line kickoff. F# can give
+        // the task expression its own source point before MoveNext.
+        trackPoints |= root;
+        if (trackPoints && body != null && EditorPoints?.For(method) is { } kickoff)
+            foreach (int id in kickoff.Values) VisitEvidence(id, path);
+        return RunTaskBody(method, signature.ReturnType, args, path, mem, checks, root, managed, frame, instructions, body, trackPoints);
     }
 
     List<Return> RunTaskBody(MethodRef method, string resultType, Val[] args, Cond path,
         ImmutableDictionary<int, string> mem, BodyChecks checks, bool root, bool managed, Frame frame,
-        List<Instruction> instructions, AsyncBody? body)
+        List<Instruction> instructions, AsyncBody? body, bool trackPoints)
     {
         var m = method.M;
         bool nested = managed && !root;
@@ -200,6 +207,7 @@ sealed partial class Proof
         _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;
+        var points = EditorPoints?.For(frame.Method);
         var code = new WorkerCode(frame, instructions.ToDictionary(x => x.Pc), resultType, frame.Regions, body);
         var pending = new Stack<Activation>();
         var returns = new List<Return>();
@@ -230,6 +238,14 @@ sealed partial class Proof
                 }
                 if (loop != null && x.Pc == loop.Header && worker.Machine?.Loop == null)
                     throw new Unsupported("async loop entered outside its condition");
+                // Follow the actual MoveNext frame across suspension. An
+                // induction state can contain arbitrary locals and memory.
+                if (trackPoints && EditorPoints != null)
+                {
+                    frame.TrackPoints = worker.Machine?.Loop == null;
+                    frame.Points = frame.TrackPoints ? points : null;
+                    VisitPoint(frame, x.Pc, st.Path);
+                }
                 void Add(State next)
                 {
                     if (next.Path.K == false) return;
@@ -263,7 +279,8 @@ sealed partial class Proof
                     var values = new Val[call.Sig.ParameterTypes.Length];
                     for (int i = values.Length - 1; i >= 0; i--)
                         values[i] = StoreTo(TakeAsync(st), SlotOf(call.Sig.ParameterTypes[i]));
-                    Resume(RunZeroTask(child, values, st.Path, st.Mem, checks, managed: managed), x.End);
+                    Resume(RunZeroTask(child, values, st.Path, st.Mem, checks, managed: managed,
+                        trackPoints: frame.TracksAt(x.Pc)), x.End);
                 }
                 if (managed && worker.Machine != null && m.IsFSharp && x.Code == ILOpCode.Initobj &&
                     NestedResultTask(worker, st, checks, out var tasks, out int end))
@@ -435,7 +452,8 @@ sealed partial class Proof
                             bool entry = root && op == TaskBuilder + "Run";
                             if (entry && (_entrySites.Count != 0 || _assertions.Count != 0))
                                 throw new Unsupported("coverage sites in both the task factory and its body");
-                            returns.AddRange(ContinueTask(closure, input, st, checks, entry));
+                            returns.AddRange(ContinueTask(closure, input, st, checks, entry,
+                                frame.TracksAt(x.Pc)));
                             continue;
                         }
                         if (op is TaskBuilder + "Return" or TaskBuilder + "Zero")

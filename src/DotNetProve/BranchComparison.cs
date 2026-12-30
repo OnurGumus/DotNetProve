@@ -60,8 +60,8 @@ sealed partial class Proof
                 }
                 else if (!model) return Access(path, op, access);
                 else if (op.Code != ILOpCode.Call) return false;
-                else if (ResolveWork(op) is { ReferencedAssembly: "System.Linq", HasThis: false, MethodArgs: ["Int64"],
-                    Key: Linq + "Append(" + LinqSource + ",!!0)" + LinqSource + "`1" })
+                else if (ResolveWork(op) is { HasThis: false, MethodArgs: ["Int64"],
+                    Key: Linq + "Append(" + LinqSource + ",!!0)" + LinqSource + "`1" } append && proof.EnumerableMember(append))
                 {
                     if (appended != null || path.Pop() is not { Width: 64 } value || path.Pop() != History) throw Bad(at);
                     appended = value;

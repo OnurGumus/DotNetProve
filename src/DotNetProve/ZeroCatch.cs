@@ -180,7 +180,8 @@ sealed partial class Proof
             Val[] args = region != null ? [FrameAddress] : state ? DelegateArgs(d, address!) : DelegateArgs(d);
             if (async)
             {
-                foreach (var ret in RunZeroTask(d.Fn, args, st.Path, st.Mem, f.ChecksAt(pc)))
+                foreach (var ret in RunZeroTask(d.Fn, args, st.Path, st.Mem, f.ChecksAt(pc),
+                    trackPoints: f.TracksAt(pc)))
                 {
                     if (ret.Value?.IsNullLiteral == true)
                     {

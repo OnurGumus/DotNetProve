@@ -50,6 +50,7 @@ The top level of the report:
 | Field | Contents |
 | --- | --- |
 | `checks` | One entry per method and native width. |
+| `lineCoverage` | Optional [proof coverage](#coverage-fields) with source evidence, branch outcomes and CRAP scores. |
 | `expectationsMet` | Follows the CLI exit code. See [interpreting the verdict](#interpreting-the-verdict). |
 | `error` | A message when no check matched, or when the run was stopped. |
 | `partial` | True when the run was stopped before every check finished. `checks` then holds only the finished ones, without suggestions or discovery findings. Mutation reports do not have this field. |
@@ -91,8 +92,9 @@ the real loop may never get there.
 
 For a skipped check, `profile.budgetExpired` tells you whether the overall
 `--budget` interrupted the check. Other skips have a reason in `message`.
-A solver answer of `unknown` can have several causes, including a per-query
-timeout. All three outcomes leave the claim unresolved.
+An `unknown` check can result from a per-query timeout or solver memory
+exhaustion. For an out-of-memory result, `message` includes the per-process
+limit. All three outcomes leave the claim unresolved.
 
 The profile reports elapsed milliseconds in three separate phases. The
 totals can be lower than `elapsedMs` because setup and other work are excluded.
@@ -134,7 +136,8 @@ appear only on proofs.
 
 | Field | Contents |
 | --- | --- |
-| `kind` | `assume`, `requires`, `normalReturn`, `nativeRuntime`, `timeProvider`, `utf8`, `uri`, `regex`, `opaqueDeterministic`, `borrowedReceiver` or `trustedContract`. The `utf8` entry assumes the [encoded bytes fit](text-and-numbers.md#utf-8-and-base64url). The `uri` and `regex` entries give [text operation assumptions](text-and-numbers.md#uri-escaping-regex-replacement-and-json-names). A `timeProvider` entry describes an [injected clock](../topics/side-effects.md#injected-clocks). A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
+| `accepted` | Whether the [trust policy](../topics/assumptions.md#approve-external-contracts) approves this dependency. Approval preserves the raw conditional status. |
+| `kind` | `trustedBoundary` (effects and declared contracts trusted at a [dependency call](../topics/assumptions.md#trust-a-dependency-at-the-call)), `trustedEffect` (a policy-supplied effect such as `NoAlloc`), `assume`, `requires`, `normalReturn`, `nativeRuntime`, `timeProvider`, `utf8`, `uri`, `regex`, `opaqueDeterministic`, `borrowedReceiver` or `trustedContract`. The `utf8` entry assumes the [encoded bytes fit](text-and-numbers.md#utf-8-and-base64url). The `uri` and `regex` entries give [text operation assumptions](text-and-numbers.md#uri-escaping-regex-replacement-and-json-names). A `timeProvider` entry describes an [injected clock](../topics/side-effects.md#injected-clocks). A `nativeRuntime` entry describes a [Zero cleanup assumption](../topics/exceptions.md#what-a-conditional-cleanup-proof-covers). A `normalReturn` is a call on a collection field that the proof takes to return without an exception. |
 | `method` | The signature of the method that contains the call, or of the opaque helper. For a `trustedContract`, the real method. |
 | `contract` | For `nativeRuntime`, `timeProvider`, `utf8`, `uri` or `regex`, the name of the assumed guarantee. For `trustedContract`, the method that describes the real one. Its position is in `source`. |
 | `source`, `message` | For `assume`, `requires`, `timeProvider`, `utf8`, `uri`, `regex` and `nativeRuntime`, the source position and any message. For `borrowedReceiver`, the call site and trusted overload. |
@@ -210,7 +213,27 @@ refutation or skip. Read `status` as well.
 | What happened | Output | Exit code |
 | --- | --- | ---: |
 | No matching checks in a proof run | An empty `checks` list and an `error` message | 1 |
+| A coverage threshold or enforced baseline failed | `lineCoverage.summary.violations` lists the breaches. Individual checks keep their verdicts. | 1 |
 | Invalid CLI arguments or a setup error | A message on stderr | 2 |
+
+### Coverage fields
+
+Run `dotnet prove Specs.dll --coverage --report json`. First check
+`lineCoverage.available`. If it is false, the report has no eligible mapped
+lines. A partial report can omit coverage entirely.
+
+| Field under `lineCoverage` | How to read it |
+| --- | --- |
+| `summary.modules[]` | Each type or F# module has line and branch counts. `worstMethod` has the highest method CRAP score in that module. |
+| `summary.methods[]` | Compare `guarantees` with `gaps` and `outcomes`. A proof of one property may cover only part of a helper. |
+| `files[]` | [One-based line numbers](../mcp.md#inspect-line-coverage) grouped by verdict. Each `evidence[].check` indexes the top-level `checks` array from zero. |
+| `summary.changedLines`, `summary.changedBranches` | With `--diff`, these counts describe the changed code used for percentage thresholds. |
+| `summary.regressions` | Differences from a saved baseline. Use `--fail-on-regression` to enforce them. |
+| `mutationAnalysis` | With `--with-mutations`, inspect surviving edits, errors and incomplete trials even if every proof passed. |
+| `targets` | Up to ten [methods to investigate](../mcp.md#prioritize-proof-targets), with source locations and reasons. |
+
+See [coverage and CRAP](../cli.md#proof-coverage-and-crap) for the scoring
+formula, exclusions and CI options.
 
 ### Discovery fields
 
@@ -273,6 +296,7 @@ All codes:
 | `PROVE011` | Warning | No execution reaching this [trusted `Assume`](../topics/assumptions.md) can satisfy it. |
 | `PROVE012` | Warning | A matching [trusted contract](../topics/trusted-contracts.md#include-the-namespace) omitted the namespace and did not apply to this call, or `AssumeBorrowedReceiver` could not match the specified overload. |
 | `PROVE013` | Warning | An `Ensures` reads a `Result`, option or value option, but no allowed input returns one of its cases. The proof still passes. |
+| `PROVE014` | Error | A requested [coverage threshold](../cli.md#proof-coverage-and-crap) could not be met or measured, or an enforced baseline regressed. |
 
 Codes 004 to 009 come from the [vacuous proof checks](../topics/spec-strength.md#checking-for-vacuous-proofs),
 which run automatically. A vacuous proof is one that would pass only because its

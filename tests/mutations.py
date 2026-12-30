@@ -320,7 +320,9 @@ def coverage(assembly):
         assert proof.returncode == code and proof.stdout.count(verdict) == 2 and 'skipped' not in proof.stdout, proof
 
     for name in ['copyFields', 'pack', 'localArgs', 'isPresent', 'isMissing', 'isBefore', 'noTabs']:
-        result = report(assembly, '--only', name, '--timeout', '30', timeout=420,
+        # Comparing both sequence predicates used to exhaust a 499 MB solver.
+        limits = ['--solver-memory', '256'] if name == 'noTabs' else []
+        result = report(assembly, '--only', name, '--timeout', '30', *limits, timeout=420,
                         code=0 if name in ('isPresent', 'isMissing') else 1)
         assert not result['errors'] and not result['partial'], result
         for width in (32, 64):
@@ -391,6 +393,49 @@ def predicates(assembly):
     assert 'no supported strengthening site' in run(assembly, '--only', 'noEdit', mode='--strengthen-contracts', code=0)
 
 
+def validation_mutations(assembly):
+    regressions(assembly, 'explicitLength implicitLength tokenOrNone emptySpan sameValidity literalValidity readToken '
+                'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
+                'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate',
+                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList',
+                {'decodedLength': 'The decoded text fits in a .NET string.'})
+    for name in ['neverDate', 'tokenWithList', 'bytesWithList']:
+        replay = run(assembly, '--only', name, mode='--replay', code=0)
+        assert 'replay #1 confirmed (returned false)' in replay, replay
+    for name in ['ordered', 'withoutHidden', 'nonempty', 'readName', 'isWeekend', 'shifted']:
+        limits = ['--solver-memory', '400'] if name in ('withoutHidden', 'nonempty') else []
+        result = report(assembly, '--only', name, '--budget', '50000', *limits,
+                        code=0 if name in ('ordered', 'isWeekend', 'shifted') else 1)
+        assert not result['partial'] and not result['errors'], result
+        for width in (32, 64):
+            rows = [r for r in result['mutations'] if r['width'] == width]
+            counts = Counter(r['status'] for r in rows)
+            survivors = [r['change'] for r in rows if r['status'] == 'survived']
+            assert all(r['counterexample'] for r in rows if r['status'] != 'equivalent'), rows
+            if name == 'ordered':
+                assert counts == {'killed': 7}, rows
+                assert all('::okOnlyWhenOrdered(' in r['detectedBy'] for r in rows), rows
+            elif name == 'withoutHidden':
+                assert counts == {'killed': 3, 'survived': 2}, rows
+                assert 'Seq.exists -> Seq.forall' in survivors, rows
+            elif name == 'nonempty':
+                assert counts == {'killed': 2, 'survived': 3}, rows
+                swap, = [r for r in rows if r['change'] == 'Seq.exists -> Seq.forall']
+                assert swap['status'] == 'survived' and '(2 chars)' in swap['message'], swap
+            elif name == 'readName':
+                assert counts == {'killed': 10, 'survived': 4}, rows
+                assert survivors.count('50 -> 49') == 2 and '50 -> 51' in survivors, rows
+                assert any('<->' in change for change in survivors), rows
+            else:
+                killed = {r['change'] for r in rows if r['status'] == 'killed'}
+                if name == 'shifted':
+                    assert {'1 -> 0', '1 -> 2', 'Sub -> Add'} <= killed, rows
+                assert {'switch case 0 -> default', 'switch case 1 -> case 0',
+                        'switch default -> case 0'} <= killed, rows
+                assert any(r['status'] == 'equivalent' for r in rows), rows
+    print('ok   decoding, minute boundaries, rune predicates, validation lists, switches and URI helpers at both widths')
+
+
 def uri_witnesses(assembly):
     callers = json.loads(run(assembly, 'json', '--only', 'readPart', '--check-callers',
                              '--widths', '32,64', mode='--report', code=0))
@@ -427,6 +472,10 @@ with tempfile.TemporaryDirectory() as work:
         else:
             predicates(out / 'Specs.dll')
         print(f'ok   {name} at both widths')
+
+    out = Path(work) / 'validation-mutations'
+    subprocess.run(['dotnet', 'build', tests / 'validation-mutations', '-o', out, '-c', 'Release', '-v:q'], check=True)
+    validation_mutations(out / 'Specs.dll')
 
     out = Path(work) / 'uri-mutations'
     subprocess.run(['dotnet', 'build', tests / 'uri-mutations', '-o', out, '-c', 'Release', '-v:q'], check=True)

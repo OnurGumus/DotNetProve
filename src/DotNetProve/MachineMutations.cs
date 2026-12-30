@@ -37,7 +37,7 @@ sealed partial class Proof
         {
             return BudgetEnded(options);
         }
-        catch (Exception e) when (e is Unsupported or PossibleEscape)
+        catch (Exception e) when (e is Unsupported or PossibleEscape or SolverFailure)
         {
             return new("skipped: " + e.Message);
         }

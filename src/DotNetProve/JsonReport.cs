@@ -18,7 +18,7 @@ static class JsonReport
         ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
             d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "), d.HasUnknown, d.Refuted);
 
-    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional, Func<MethodRef, string> target) => new
+    public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional, World world) => new
     {
         assembly = d.Ref.M.Name, method = d.Name, signature = d.Ref.Key, width = d.Width,
         witness = d.ReachStatus == "reachable" ? d.ReachWitness : null,
@@ -27,10 +27,10 @@ static class JsonReport
         usedBodies = d.Result == "proved" ? d.BodyMethods : null,
         weakContracts = d.Result == "proved" ? null : d.BodyMethods,
         opaqueAssumptions = d.Opaque.Count > 0 ? d.Opaque.Order().ToArray() : null,
-        assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", method = key, contract = (string?)null, message = (string?)null, origin = (string?)null, source = (object?)null })
+        assumptions = d.Opaque.Order().Select(key => new { kind = "opaqueDeterministic", accepted = d.OpaqueCalls.Accepted(key), method = key, contract = (string?)null, message = (string?)null, origin = (string?)null, source = (object?)null })
             .Concat(d.Trusted.OrderBy(t => t.Key, StringComparer.Ordinal).Select(t => new
             {
-                kind = "trustedContract", method = target(t), contract = (string?)t.Key, message = (string?)null, origin = (string?)null, source = Source(t, 0)
+                kind = "trustedContract", accepted = world.AcceptedContract(t), method = world.TrustedTarget(t.M, t.H)!, contract = (string?)t.Key, message = (string?)null, origin = (string?)null, source = Source(t, 0)
             }))
             .Concat(d.Unverified.OrderBy(a => a.Place, StringComparer.Ordinal).Select(a => new
             {
@@ -38,7 +38,7 @@ static class JsonReport
                     a.Clause.StartsWith("trusted receiver contract for ", StringComparison.Ordinal) ? "borrowedReceiver" :
                     a.Clause == "Assume" ? "assume" :
                     a.Clause.StartsWith("normal return of ", StringComparison.Ordinal) ? "normalReturn" : "requires"),
-                method = a.Method.Key, contract = a.RuntimeKind != null ? a.Clause : null, message = a.Message.Length == 0 ? null : a.Message,
+                accepted = a.Accepted, method = a.Method.Key, contract = a.RuntimeKind != null ? a.Clause : null, message = a.Message.Length == 0 ? null : a.Message,
                 origin = a.RuntimeKind != null ? null : (string?)a.Origin.ToString().ToLowerInvariant(), source = Source(a.Method, a.Pc)
             })),
         status = conditional && d.ReachStatus == "reachable" ? "conditional" :

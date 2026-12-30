@@ -84,3 +84,43 @@ let swapped (texts: Texts) : Result<Times, string> =
          Loaded = readTime texts.Loaded; Left = readTime texts.Left
          Arrived = readTime texts.Arrived; Unloaded = readTime texts.Unloaded
          Checked = None; Closed = None }
+
+// Both parses must succeed, so one valid timestamp cannot expose the swap.
+let pairOf (texts: Texts) (result: Result<DateTimeOffset * DateTimeOffset, string>) =
+    match result with
+    | Ok (a, b) -> isTimeOf texts.Planned (Some a) && isTimeOf texts.Packed (Some b)
+    | Error _ -> true
+
+[<ProveFails("breaks its Ensures")>]
+let swappedPair (texts: Texts) : Result<DateTimeOffset * DateTimeOffset, string> =
+    Contract.Ensures(pairOf texts (Contract.Result<Result<DateTimeOffset * DateTimeOffset, string>>()))
+    match readTime texts.Planned, readTime texts.Packed with
+    | Some a, Some b -> Ok (b, a)
+    | _ -> Error "not a time"
+
+// Ten calls with two date formats each must leave room for a valid
+// timestamp on the last call. They share one input, so the sample must
+// be consistent across all the replacements.
+let private parses (text: string) (pattern: string) (formats: string array) =
+    let value = Regex.Replace(text, pattern, "")
+    let ok, _ = DateTimeOffset.TryParseExact(value, formats, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal)
+    ok
+
+[<ProveFails("returns false")>]
+let lastTimestamp (text: string) =
+    Prove.Assume(not (isNull text))
+    let offset = "yyyy-MM-dd'T'HH:mm:sszzz"
+    let utc = "yyyy-MM-dd'T'HH:mm:ss'Z'"
+    let fraction = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz"
+    let fractionUtc = "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF'Z'"
+    parses text "x0" [| offset; utc |] |> ignore
+    parses text "x1" [| utc; offset |] |> ignore
+    parses text "x2" [| fraction; utc |] |> ignore
+    parses text "x3" [| utc; fraction |] |> ignore
+    parses text "x4" [| offset; fractionUtc |] |> ignore
+    parses text "x5" [| fractionUtc; offset |] |> ignore
+    parses text "x6" [| fraction; fractionUtc |] |> ignore
+    parses text "x7" [| fractionUtc; fraction |] |> ignore
+    parses text "x8" [| offset; utc; fraction |] |> ignore
+    parses text "x9" [| utc; offset; fraction |] |> ignore
+    not (parses text "x10" [| offset |])

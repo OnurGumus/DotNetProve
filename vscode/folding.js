@@ -14,7 +14,7 @@ function codeLines(text, fsharp) {
 
 const call = /^(?:(?:global(?:::|\.))?System\.Diagnostics\.Contracts\.)?Contract\.(?:Requires|Ensures)\s*(?:<[^<>]+>\s*)?\(/;
 
-function contractRanges(text, fsharp) {
+function contractRanges(text, fsharp, includeSingle = false) {
     const lines = codeLines(text, fsharp);
     const ranges = [];
     let group;
@@ -51,7 +51,7 @@ function contractRanges(text, fsharp) {
             ranges.push(group);
         }
     }
-    return ranges.filter(r => r.start < r.end);
+    return includeSingle ? ranges : ranges.filter(r => r.start < r.end);
 }
 
 const folded = new WeakSet();

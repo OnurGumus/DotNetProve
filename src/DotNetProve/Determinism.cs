@@ -122,13 +122,25 @@ sealed partial class Proof
             same = _s.Compare("=", first.Length, second.Length);
             if (same.K != false && !ReferenceEquals(first, second))
             {
-                if (first.Length.K is not ulong length || length > ExactItems)
+                // A joined error list can have a different size on each arm.
+                // Only equal lengths on the live arm require any item reads.
+                var length = first.Length.K == null ? second.Length : first.Length;
+                var matching = _s.And(path, same);
+                if (length.K is not <= ExactItems &&
+                    Feasible(_s.And(matching, _s.Compare("bvugt", length, Smt.Const(ExactItems, 32)))))
                     throw new Unsupported("comparing results needs a short known list");
-                for (ulong i = 0; i < length; i++)
+                // A longer constant can only reach this point if the
+                // equal-length arm is unreachable.
+                if (length.K > ExactItems) return nil;
+                for (ulong i = 0; i < (length.K ?? ExactItems); i++)
                 {
                     var index = Smt.Const(i, 32);
-                    same = _s.And(same, SameResult(first.At(index), second.At(index),
-                        FunctionalTypes(type)[0], left, right, _s.And(path, same)));
+                    var present = _s.Compare("bvult", index, length);
+                    var active = _s.And(_s.And(path, same), present);
+                    if (present.K == null && !Feasible(active)) break;
+                    var equal = SameResult(first.At(index), second.At(index),
+                        FunctionalTypes(type)[0], left, right, active);
+                    same = _s.And(same, _s.Or(_s.Not(present), equal));
                 }
             }
         }

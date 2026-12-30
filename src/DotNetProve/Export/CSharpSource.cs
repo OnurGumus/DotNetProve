@@ -28,7 +28,7 @@ static class CSharpSource
 
     static bool IsMark(AttributeSyntax a) => AttributeName(a) switch
     {
-        "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs" or "DefaultComparer" => true,
+        "Trusted" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs" or "DefaultComparer" => true,
         "CheckOwnership" or "OwnedElements" or "Borrowed" or "BorrowedMut" or "BorrowedFrom" or "BorrowedMutFrom" => true,
         // An ORM uses the same name to mark an entity class.
         "Owned" => a.Parent?.Parent is not BaseTypeDeclarationSyntax,
@@ -113,7 +113,7 @@ static class CSharpSource
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
                         else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"
-                            or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs")))
+                            or "Trusted" or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
                         {

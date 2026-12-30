@@ -13,6 +13,7 @@ touches your source files or your DLL.
 | Question | Check | How to run it |
 | --- | --- | --- |
 | Does this proof cover any input at all? | [Vacuous proofs](#checking-for-vacuous-proofs) | Automatic, with every proof |
+| Which lines and decisions do my checks reach? | [Proof coverage](../cli.md#proof-coverage-and-crap) | `--coverage` or `--with-mutations` to compare coverage with mutation results |
 | Would my specs notice a mistake in the code? | [Mutations of the code](#checking-spec-strength-with-mutations) | `--mutate` |
 | Could this method promise more? | [Stronger postconditions](#could-the-method-promise-more) | `--strengthen-contracts` |
 | Which promises of a method do its callers rely on? | [Mutations of the contract](#which-guarantees-do-callers-need) | `--mutate-contracts` |
@@ -299,16 +300,20 @@ why it can't be checked.
 - static and non-generic
 - parameters of any type the prover can model, such as integers, decimals,
   records and options
-- an integer, Boolean, immutable F# reference record, option or `Result` with
+- an integer, Boolean, string, immutable F# reference record, option or `Result` with
   supported immutable payloads. Examples include records with `DateTimeOffset`
-  fields, pairs in `Ok` and short, known-length lists of records in `Error`
+  fields, pairs in `Ok` and lists of records in `Error`. When both results
+  have the same list length, the prover must establish that it is at most
+  eight. The length can vary across paths, as in an F# validation that
+  collects one or two errors
 - no loops in the selected method. It can call static helpers in the same
   assembly directly, including helpers with concrete generic arguments. The ordinary interpreter checks
   library calls, including reads such as `DateTimeOffset.UtcTicks`. An
   unmodeled operation can leave the trial inconclusive.
 
 Use `--jobs 4` to check up to four independent body edits at once. The
-workers share the time budget. Results stay in edit order.
+workers share the time budget. Each solver has its own
+[memory limit](../cli.md#set-limits). Results stay in edit order.
 
 A named predicate in `Requires` or `Ensures` stays fixed. For example,
 [`note`](../../tests/mutation-fsharp/Helpers.fs) promises that
@@ -371,6 +376,9 @@ can fall outside the search.
 - comparisons, including the boundary and direction of operators on
   `decimal`, `DateTime`, `DateTimeOffset` and `TimeSpan`
 - conditional branches
+- forward IL `switch` tables. A case can jump to a different case or
+  the default. The default can jump to a case. Case numbers are table
+  indices after any subtraction the compiler inserted
 - reads of neighboring fields of the same type in an F# record, including
   swaps of adjacent reads from the same argument
 - simple call arguments replaced by up to two same-type parameters or
@@ -380,7 +388,8 @@ can fall outside the search.
   F# `Seq.forall` and `Seq.exists` on supported sequences
 - `Ok` and `Error` swapped when both arms take the same payload type
 - integer addition, subtraction and multiplication
-- 32-bit constants outside the range −1 to 1, changed to a nearby value
+- 32-bit constants changed by one, excluding −1 to 1 unless the constant
+  is subtracted immediately before a `switch`
 - a constant divisor, which can also double when the new value fits
 
 For example, [`copyFields`](../../tests/mutation-coverage/Specs.fs) promises

@@ -176,3 +176,13 @@ test('suggestions accompany the original counterexample in the proof lens', () =
         assert.ok(text.includes(row.suggestions.join('\n')));
     }
 });
+
+test('approved dependencies remain visible in details and an unrelated assumption still wins', () => {
+    const accepted = method('proved (accepted by policy: the trusted receiver contract for IConfig::get_Item)', true);
+    accepted.proof.proved = true;
+    const [group] = methodGroups(source, false, [accepted]);
+    assert.match(group.title, /✓ Proven/);
+    assert.match(group.tooltip, /accepted by policy: .*IConfig::get_Item/);
+    const mixed = method('proved (conditional on an Assume) (accepted by policy: IConfig::get_Item)', true);
+    assert.equal(methodGroups(source, false, [accepted, mixed])[0].title, 'Conditional · 2 checks');
+});

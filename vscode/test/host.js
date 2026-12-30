@@ -412,11 +412,17 @@ public static class Pricing {
         await until(() => issues().length === 0, 'Dirty editor still has diagnostics', 3000);
         await editor.document.save();
     }
+    const toggleCoverage = () => vscode.commands.executeCommand('dotnetProve.toggleCoverage');
+    assert.equal(config.get('lineCoverage'), false);
+    assert.equal(await toggleCoverage(), true);
+    assert.equal(workspace.getConfiguration('dotnetProve').inspect('lineCoverage').workspaceValue, undefined);
     await replace(fix);
     await checkLens(file, 3, /Proven · <?\d+ ms/);
     assert.equal(issues().length, 0);
     await replace(original);
     await until(() => issues().length === 1, 'Expected a failure after saving');
+    assert.equal(await toggleCoverage(), false);
+    await until(() => issues().length === 1, 'Expected coverage off with original diagnostics');
     // Clearing during a manual check must cancel the old job and start a
     // clean automatic check. A subsequent save must still be checked.
     await vscode.commands.executeCommand('dotnetProve.check');

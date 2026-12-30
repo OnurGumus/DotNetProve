@@ -67,8 +67,10 @@ have a local `Prove.cs` or `Prove.fs`, keep it or replace it with the package.
 - **[Run from source](https://onurgumus.github.io/DotNetProve/reference/cli.html#run-from-source)** — Prove [quicksort](https://onurgumus.github.io/DotNetProve/how-to/examples.html#c-quicksort) or [replay a counterexample](https://onurgumus.github.io/DotNetProve/topics/replay.html) in .NET.
 - **[Catch a self-approved expense](examples/expenses/README.md)** — Find the four commands that let someone approve their own expense, then prove the one-line fix.
 - **[Try the 75 LeetCode proofs](docs/leetcode/index.md#run-a-proof)** — Run `dotnet prove example MergeAlternately` in C# and F#. Add `--mistake` to see what goes wrong when both letters come from the same word.
+- **[Approve external contracts](docs/topics/assumptions.md#approve-external-contracts)** — Review an `IConfiguration` getter once, share the approval across callers and enforce the policy in CI with `--require-trusted`.
 - **[Model a dependency](https://onurgumus.github.io/DotNetProve/topics/shims.html)** — Use `--shim` to check calls to a third-party library under explicit assumptions. See the [EF Core and ZeroCSharp examples](experiments/shims/README.md).
 - **[Export a review branch](https://onurgumus.github.io/DotNetProve/topics/review-branch.html)** — Keep your proofs locally and share the implementation and tests.
+- **[Measure proof coverage](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)** — Run `dotnet prove Specs.dll --coverage` for per-module line counts and CRAP scores. Add `--min-line-coverage 80 --max-crap 30` to enforce thresholds in CI.
 - **[Suggest contracts](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
 ## Claude Code and Codex
