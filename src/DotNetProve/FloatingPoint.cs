@@ -76,18 +76,13 @@ sealed partial class Proof
         return result;
     }
 
-    // Since .NET 9 an unchecked cast gives the nearest long, and zero for
-    // NaN. Before that the processor decided.
-    bool SaturatingCasts => world.Types.TryGetValue("System.Double", out var def) && def is var (m, _)
-        && m.R.GetAssemblyDefinition().Version.Major >= 9;
+    bool SaturatingCasts => world.FrameworkCoreVersion?.Major >= 9;
 
     Val FloatToInteger(Val v, int bits, bool signed, int stackWidth, State st, Frame f, int pc, bool check)
     {
         // Small unchecked casts changed between .NET 10 and 11.
         if (NumericCalls.ConversionWidth(bits, check) == 0)
             throw new Unsupported("unchecked floating-point conversion to a small integer");
-        if (!check && !SaturatingCasts)
-            throw new Unsupported("unchecked floating-point conversion before .NET 9");
         if (v.Width == 16) v = ToFloat(v, NumericCalls.Promote(v.Width));
         string format = FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
@@ -98,6 +93,16 @@ sealed partial class Proof
         Val result = _s.Name($"((_ fp.to_{(signed ? "s" : "u")}bv {bits}) RTZ {x})", bits);
         if (check)
             NumericGuard(st, ok, "overflows (checked conversion)", f, pc, "System.OverflowException");
+        else if (!SaturatingCasts)
+        {
+            // The target only matters outside the range after truncation.
+            // NaN and infinities also fail ok. Never assume the guard.
+            string answer = Answer(_s.And(st.Path, _s.Not(ok)));
+            if (answer != "unsat")
+                throw new Unsupported(answer == "sat"
+                    ? "unchecked floating-point conversion outside the integer range is target-dependent"
+                    : "could not establish the range of an unchecked floating-point conversion");
+        }
         else
         {
             // .NET 9+ saturates to the endpoint, with NaN mapped to zero.
@@ -168,6 +173,15 @@ sealed partial class Proof
             return _s.Or(_s.And(same, _s.NonZero(x.Denominator)), c);
         }
         return NumericCalls.NegateRelation(op, kind) ? _s.Not(c) : c;
+    }
+
+    bool SingleToInt32Bits(Callee callee)
+    {
+        if (callee.HasThis || callee.Key != "System.BitConverter::SingleToInt32Bits(Single)Int32"
+            || world.FrameworkCoreVersion == null)
+            return false;
+        RequireFrameworkMember(callee);
+        return true;
     }
 
     // These predicates read the operand's bits. Their framework bodies

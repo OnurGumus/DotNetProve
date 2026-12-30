@@ -20,6 +20,18 @@ ok   OpenImplementation (nint 32): skipped, as it must: a virtual call to IExten
 ok   OpenImplementation (nint 64): skipped, as it must: a virtual call to IExtensible::Step
 ok   BoxedImplementation (nint 32): skipped, as it must: a virtual call to IBoxed::Step
 ok   BoxedImplementation (nint 64): skipped, as it must: a virtual call to IBoxed::Step
+ok   Tile (nint 32): proved
+ok   Tile (nint 64): proved
+ok   LowerEdge (nint 32): proved
+ok   LowerEdge (nint 64): proved
+ok   UnsignedFraction (nint 32): proved
+ok   UnsignedFraction (nint 64): proved
+ok   WrongTile (nint 32): fails, as it must: returns false at ZeroCasts::WrongTile when x = 11.5
+ok   WrongTile (nint 64): fails, as it must: returns false at ZeroCasts::WrongTile when x = 11.5
+ok   UpperEdge (nint 32): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   UpperEdge (nint 64): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   MissingNaNGuard (nint 32): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   MissingNaNGuard (nint 64): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
 ok   FreshSpan (nint 32): proved
 ok   FreshSpan (nint 64): proved
 FAIL OldSpan (nint 32): [Ownership] possible use of an ended mutable loan at ZeroLoans::OldSpan IL_0013

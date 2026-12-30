@@ -7,6 +7,9 @@ namespace System
     public struct Boolean { }
     public struct Byte { }
     public struct Int32 { }
+    public struct UInt32 { }
+    public struct Single { }
+    public struct Double { }
     public abstract class Array { public int Length { get; } }
     public sealed class String { }
     public abstract class Attribute { }

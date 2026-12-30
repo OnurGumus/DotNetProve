@@ -1751,6 +1751,10 @@ sealed partial class World
         loaded.Version >= reference.Version &&
         loaded.GetPublicKeyToken().AsSpan().SequenceEqual(reference.GetPublicKeyToken());
 
+    // Custom runtimes can also ship System.Private.CoreLib.dll with
+    // an arbitrary version. Only the framework's version selects .NET rules.
+    public readonly Version? FrameworkCoreVersion;
+
     public World(List<Module> modules)
     {
         Modules = modules;
@@ -1912,6 +1916,10 @@ sealed partial class World
                     }
             }
         var core = Types.GetValueOrDefault("System.Object")?.M;
+        if (core != null && identities.TryGetValue(core, out var identity) &&
+            identity.Name == "System.Private.CoreLib" && string.IsNullOrEmpty(identity.CultureName) &&
+            FrameworkReference(identity.Name, Convert.ToHexString(identity.GetPublicKeyToken() ?? [])))
+            FrameworkCoreVersion = identity.Version;
         foreach (Module m in modules)
         {
             var pointers = new HashSet<string>();
@@ -2324,7 +2332,15 @@ sealed partial class Smt
     // instances read memory at many indices, each read one more.
     public bool MixedTheory;
     const string BitBlast = "(using-params ackermannize_bv :div0_ackermann_limit 100000000) bit-blast sat";
-    public string CheckSat => MixedTheory ? "(check-sat)" : $"(check-sat-using (then simplify {BitBlast}))";
+    // Hoist a floating-point choice out of subsequent operations so
+    // repeated predicates share the terms already tested on each branch.
+    // Many independent choices can expand exponentially. Bound just the
+    // rewrite and fall back to the original goal if it runs out of time.
+    bool _floatChoice;
+    public string CheckSat => !MixedTheory ? $"(check-sat-using (then simplify {BitBlast}))"
+        : _floatChoice && !Nested && Quantifiers.Count == 0
+            ? "(check-sat-using (then (or-else (try-for blast-term-ite 100) skip) smt))"
+            : "(check-sat)";
     public const string CheckInstances = $"(check-sat-using (then simplify propagate-values solve-eqs {BitBlast}))";
     // A histogram slot or an Int32 endpoint occupies four bytes. Reduce
     // scaled indices to concatenations before comparing byte addresses.
@@ -2613,6 +2629,7 @@ sealed partial class Smt
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
         if (a.Number == NumberKind.Decimal) return DecimalValue(expr);
+        if (a.Number == NumberKind.Float) _floatChoice = true;
         var result = Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
         if (BoundWideProducts && a.Width == 64 && b.Width == 64)
         {
@@ -8613,7 +8630,8 @@ sealed partial class Proof
                             || callee.Key.StartsWith("System.Diagnostics.Debug::", StringComparison.Ordinal)
                             || callee.Key.StartsWith("Prove::", StringComparison.Ordinal)
                             || ModelledArgumentGuard(callee)
-                            || ModelledStringMember(callee) || TimeExpression(callee, code) || ConcreteListRead(callee) || FloatPredicate(callee) || DecimalComparison(callee)
+                            || ModelledStringMember(callee) || TimeExpression(callee, code) || ConcreteListRead(callee) || FloatPredicate(callee)
+                            || SingleToInt32Bits(callee) || DecimalComparison(callee)
                             || ListRead(callee) || DictionaryRead(callee) || DecimalExpression(callee, code))
                             continue;
                         writes = callee.Def is null || WritesMemory(callee.Def, depth + 1, outsideFrame);
@@ -13380,6 +13398,14 @@ sealed partial class Proof
         {
             RequireFrameworkMember(callee);
             st.Stack.Add(IntegerDecimal(PopNumber(st), callee.Sig.ParameterTypes[0]));
+            return true;
+        }
+        if (SingleToInt32Bits(callee))
+        {
+            // Keep the original bits, including negative zero and NaN payloads.
+            if (PopNumber(st) is not { Number: NumberKind.Float, Width: 32 } value)
+                throw new Unsupported("expected a Single at BitConverter.SingleToInt32Bits");
+            st.Stack.Add(value with { Number = NumberKind.Bits, View = IntegerView.Signed });
             return true;
         }
         if (!NumericCalls.NumericType(type))
