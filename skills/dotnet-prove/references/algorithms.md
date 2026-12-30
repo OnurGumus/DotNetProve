@@ -384,10 +384,12 @@ interpretation matters. Check the first and last evaluations. For example,
 for unsigned zero.
 
 For [signed prefix sums](https://onurgumus.github.io/DotNetProve/topics/loops.html#signed-prefix-sums),
-build a fresh `int[input.Length + 1]` in a separate optimized C# helper.
-Fill `sums[i + 1] = sums[i] + input[i]` from zero and return the array.
-Call it before the solution. Keep both arrays unchanged. For a running
-record, compare with `sums.Max()` or `sums.Min()`, including slot zero.
+call `Prove.PrefixSums(input)` before the solution in C# or F#. The
+helper uses checked addition. With older annotations, fill a fresh
+`int[input.Length + 1]` from zero in a separate helper. Keep both arrays
+unchanged. For a maximum, use `Contract.ForAll` to bound every sum by the
+result and `Contract.Exists` to require equality somewhere. Include slot
+zero. Reverse the inequality for a minimum.
 For a balance search, compare `sums[i]` with `(long)sums[n] - sums[i + 1]`
 and rule out earlier matches with `Contract.ForAll`. Give the actual length
 and element ranges for `[NoOverflow]`. Check each verdict.
@@ -812,8 +814,8 @@ write a C# helper with two zero-based loops over `grid.Length` and
 `total += Predicate(grid, r, c) ? 1 : 0;`. Use a static read-only Boolean
 predicate and compute the expected sum before the implementation call.
 Inference checks both the reference addition and a conditional increment.
-The side must be provably at most 46,340. A small-square retry can find
-a bug but cannot establish the general claim.
+The side must be provably at most 46,340. A small-square retry in C# or F#
+can find a bug but cannot establish the general claim.
 
 For [interval packing and covering](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#interval-packing-and-covering),
 start with `Prove.Assume(Prove.Intervals(rows, limit))` for one to

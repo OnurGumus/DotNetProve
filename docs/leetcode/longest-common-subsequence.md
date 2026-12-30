@@ -16,7 +16,9 @@ In `"abc"` and `"ac"` the common subsequence `"ac"` has length 2. Matching chara
 
 ## How the proof works
 
-For `abcde` and `ace`, the matching final e extends a common subsequence of the shorter prefixes. With unequal final characters at least one must be dropped. Save the old diagonal before updating the row. A separate recursive search checks every pair of binary strings through length five.
+For `abcde` and `ace`, the matching final e extends a common subsequence of the shorter prefixes. With unequal final characters at least one must be dropped. Save the old diagonal before updating the row. On a mismatch the answer must equal one neighbor and be at least as large as both.
+
+For every pair of binary strings through length five, the runtime test enumerates subsequences by choosing positions, intersects the two sets and measures the longest shared string.
 
 `BestSubsequence` checks the choice at a cell. `LongestSubsequenceTable` compares the public method with a table over every pair of prefixes through length 1,000, including empty prefixes. Both edges start at zero. Each cell is bounded by the shorter prefix length, so the reference bound of 1,000 covers every input.
 

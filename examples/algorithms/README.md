@@ -1,6 +1,6 @@
 # Proving algorithms in C# and F#
 
-For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
+For the [LeetCode 75 walkthroughs](../../docs/leetcode/index.md), see the [study plan](../../docs/leetcode/study-plan.md), [proof review](../../docs/leetcode/proof-independence.md) and [prover improvements](../../docs/leetcode/prover-gaps.md).
 
 These 90 standalone projects use ordinary C# implementations. Each project has a runtime check in `Program.cs` and a separate specification in `Proof.cs`. The same algorithm runs in both configurations. In the LeetCode examples, result specifications and reference data live in the proof files. The prover infers loop facts from compiled code. The solution signatures stay the same in both builds. For example, the House Robber spec builds a separate reference table. Increasing Triplet uses nested searches in the spec and keeps the solution unchanged.
 
@@ -43,9 +43,9 @@ backtracking examples use finite model checking over every legal input. Each run
 the public solution in both languages.
 
 After `dotnet prove example KidsWithCandies`, try
-`dotnet prove example KidsWithCandies --mistake`. Only temporary copies change. For 52 edits, the named checks must refute the
+`dotnet prove example KidsWithCandies --mistake`. Only temporary copies change. For 56 edits, the named checks must refute the
 fault in C# and F# at both widths. A skip, timeout or missing width fails
-the run. For the other 23, a runtime test requires the exact original
+the run. For the other 19, a runtime test requires the exact original
 and faulty answers in both languages. The runner never falls back to
 runtime tests when a proof fails.
 
@@ -202,7 +202,7 @@ For words of length 1 through 1,000, `DividesBoth` checks that a nonempty answer
 
 [Implementation](LargestAltitude/Solution.cs) · [Spec](LargestAltitude/Proof.cs) · [Runtime checks](LargestAltitude/Program.cs) · [Walkthrough](../../docs/leetcode/find-the-highest-altitude.md)
 
-The spec takes the maximum of a separate prefix table. Its first slot includes the starting altitude of zero, which wins on a downhill ride.
+The spec checks that every prefix sum is at most the answer and one equals it. Its first slot includes the starting altitude of zero, which wins on a downhill ride.
 
 ## [Find Pivot Index](https://leetcode.com/problems/find-pivot-index/)
 

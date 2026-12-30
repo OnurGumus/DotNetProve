@@ -101,17 +101,14 @@ and leave the specification alone.
 
 ### Reading a reference table
 
-In the following three examples the specification supplies a reference table. The implementation receives only its ordinary inputs.
-The spec describes its starting values and how each later value follows from earlier ones.
-The verifier compares the compiled loop with the table. For example, changing
-`a + b + c` to `a + b` in Tribonacci breaks the correspondence between the registers
-and the table.
+[Tribonacci](n-th-tribonacci-number.md) needs only the three starting values and an equation
+relating four calls. Changing `a + b + c` to `a + b` breaks the equation at index 3.
 
-Why is it safe to assume the table follows the recurrence? For a fixed input, the starting
-values and the rule determine every entry. The bounds also have to admit that sequence.
-For Tribonacci, the runtime test constructs all 38 entries in wider arithmetic. For the
-staircase, even paying for every stair fits the bound. For tilings, taking the remainder
-keeps each entry below the modulus.
+The staircase and tiling proofs use reference tables. The implementation receives
+only the ordinary inputs. The proof states the initial values and constrains
+later entries. Check that the rule determines every entry and that the bounds
+admit the resulting sequence. Paying for every stair costs at most 999,000.
+Taking the remainder keeps each tiling count below the modulus.
 
 - [1137. N-th Tribonacci Number](n-th-tribonacci-number.md) — `ThreeTerms`
 - [746. Min Cost Climbing Stairs](min-cost-climbing-stairs.md) — `LastJump`

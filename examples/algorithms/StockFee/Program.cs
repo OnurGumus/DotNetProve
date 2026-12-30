@@ -1,15 +1,25 @@
+// A complete plan selects an even number of trading days. In date order
+// they alternate between a purchase and a sale. The empty plan earns zero.
+var plans = Enumerable.Range(0, 256)
+    .Select(mask => Enumerable.Range(0, 8).Where(day => (mask & (1 << day)) != 0).ToArray())
+    .Where(days => days.Length % 2 == 0).ToArray();
+var solution = new Solution();
 for (int mask = 0; mask < 6561; mask++)
-for (int fee = 0; fee < 3; fee++)
 {
     var prices = new int[8];
     int code = mask;
-    for (int i = 0; i < 8; i++,code/=3) prices[i] = 1 + code%3;
-    int Trade(int day,bool holding)
+    for (int i = 0; i < prices.Length; i++, code /= 3) prices[i] = 1 + code % 3;
+    for (int fee = 0; fee < 3; fee++)
     {
-        if (day == 8) return holding ? -100 : 0;
-        int change = holding ? prices[day]-fee : -prices[day];
-        return Math.Max(Trade(day+1,holding),change+Trade(day+1,!holding));
+        int expected = plans.Max(days =>
+        {
+            int gain = 0;
+            for (int i = 0; i < days.Length; i += 2)
+                gain += prices[days[i + 1]] - prices[days[i]] - fee;
+            return gain;
+        });
+        if (solution.MaxProfit(prices, fee) != expected)
+            throw new Exception($"Wrong profit for price code {mask} and fee {fee}.");
     }
-    if (new Solution().MaxProfit(prices,fee) != Trade(0,false)) throw new Exception();
 }
 Console.WriteLine("Best Time to Buy and Sell Stock with Transaction Fee passed.");

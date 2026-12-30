@@ -123,8 +123,18 @@ sealed partial class Proof
         // An unsat answer about the abstract predicates carries over to the
         // real ones. Any other answer needs the real quantifiers.
         string? check = SimplifyTextResults ? ProductQuery.Check : null;
-        bool Impossible(Cond path) => Answer(path, AssumeLimitMs, hints, check: check) == "unsat" ||
-            quantified != null && Answer(path, AssumeLimitMs, hints, quantified, check) == "unsat";
+        bool Impossible(Cond path)
+        {
+            // For prefix tables, try the same small model as the entry check
+            // before instantiating every predicate at every read. Only sat
+            // with the actual quantifiers transfers from the sample.
+            if (_samplePrefixTable != null && quantified != null &&
+                Answer(path, QueryPlan.CoverageBudget(AssumeLimitMs, quantified: true, sampled: false),
+                    SampleArrayLengths(true), quantified, PrefixCheck) == "sat")
+                return false;
+            return Answer(path, AssumeLimitMs, hints, check: check) == "unsat" ||
+                quantified != null && Answer(path, AssumeLimitMs, hints, quantified, check) == "unsat";
+        }
         foreach (var (site, (broken, kept)) in _assumes)
         {
             if (runtimeOnly && site.RuntimeKind == null) continue;

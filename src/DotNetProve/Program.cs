@@ -3080,10 +3080,12 @@ sealed partial class Proof
         bool listSpec = m.IsFSharp && sig.ParameterTypes.Any(IsFSharpList) &&
             sig.ParameterTypes.All(t => t == "Int32" || IsFSharpList(t));
         bool arraySpec = !m.IsFSharp && sig.ParameterTypes.All(t => t is "Int32[]" or "Int32");
+        // A square-grid replay fixes the side and executes the original IL.
+        // It needs no language-specific model of F# array loops.
+        _canUnrollArrays = !contracted && (arraySpec || listSpec || integerGridInput);
         if (instance || !returnsBool || taskSpec || _rules != null || _deterministic ||
-            _equivalentTo != null || m.IsFSharp && (!listSpec || contracted))
+            _equivalentTo != null || m.IsFSharp && !_canUnrollArrays)
             ShortInputRun = null;
-        _canUnrollArrays = !contracted && (arraySpec || listSpec || !m.IsFSharp && integerGridInput);
         if (!instance && returnsBool && sig.ParameterTypes is [var nodeType, ..] &&
             (sig.ParameterTypes.Length == 1 || sig.ParameterTypes is ["Char[][]", "Int32[]"] or ["Int32", "Int32[][]"] || sig.ParameterTypes.Length == 2 &&
                 (sig.ParameterTypes[1] == nodeType || sig.ParameterTypes[1] == "Int32") ||

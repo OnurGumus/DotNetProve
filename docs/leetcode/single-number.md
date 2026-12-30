@@ -18,6 +18,11 @@ In `[2, 2, 1]`, the two copies of 2 cancel and 1 remains.
 
 The proof packs all 32 parities into one integer per prefix. The first mask is zero. Each new mask keeps the bits set in exactly one of the previous mask and the next number. This determines a unique table for every input, including negative numbers. Each bit, including bit 31, toggles whenever it appears. Two occurrences cancel even when far apart, so only the unpaired number contributes to the final parity. The specification requires that stronger per-bit rule for arbitrary arrays without assuming a particular arrangement of the pairs.
 
+The proof also picks an arbitrary bit position from 0 through 31 and
+counts how many original inputs have that bit set. It checks that the
+answer carries that bit exactly when the count is odd. This includes the
+sign bit and gives the mask an independent meaning.
+
 **Checked by `OddMultiplicityBit`** — Each bit of the returned integer equals the parity of that input bit. On the promised inputs this identifies the unique value.
 
 ## Check the example

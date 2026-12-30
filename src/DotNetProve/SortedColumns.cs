@@ -90,17 +90,25 @@ sealed partial class Proof
             Op(Ldstr); Op(Newobj); Op(Throw);
             BranchTo(present); Op(Nop);
             Rows(); Op(Ldlen); Op(Conv_i4);
-            int index = Store();
-            Load(index);
-            var nonempty = Op(Brtrue_s);
-            Op(ILOpCode.Call); Op(Br_s);
-            BranchTo(nonempty);
-            Load(index);
+            // Some FSharp.Core versions allocate directly from Length.
+            // Others reuse a length temporary as the loop index after
+            // branching around the allocation for an empty input.
+            int length = -1;
+            if (Peek().StoresLocal)
+            {
+                length = Store();
+                if (length == saved) throw Invalid();
+                Load(length);
+                var nonempty = Op(Brtrue_s);
+                Op(ILOpCode.Call); Op(Br_s);
+                BranchTo(nonempty);
+                Load(length);
+            }
             if (m.TypeName(MetadataTokens.EntityHandle(Op(Newarr).Operand)) != "System.Int32") throw Invalid();
             int dest = Store();
-            if (index == dest || index == saved || dest == saved) throw Invalid();
             Op(Ldc_i4_0);
-            if (Store() != index) throw Invalid();
+            int index = Store();
+            if (length >= 0 && index != length || index == dest || index == saved || dest == saved) throw Invalid();
             var test = Op(Br_s);
             int head = Peek().Pc;
             Load(dest); Load(index); Rows(); Load(index);

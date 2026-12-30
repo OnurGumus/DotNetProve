@@ -660,15 +660,17 @@ answer, also check [when each product fits](integer-overflow.md#full-width-produ
 
 ## Signed prefix sums
 
-A prefix table gives each boundary in a scan a name. In an optimized
-C# proof, build it in a separate helper before calling the solution.
+A prefix table gives each boundary in a scan a name. Call
+`Prove.PrefixSums(input)` before the solution in either language.
+The helper checks the allocation length and each addition for overflow.
+With older annotation files you can write an equivalent helper.
 
 ```csharp
 static int[] PrefixSums(int[] input)
 {
-    var sums = new int[input.Length + 1];
+    var sums = new int[checked(input.Length + 1)];
     for (int i = 0; i < input.Length; i++)
-        sums[i + 1] = sums[i] + input[i];
+        sums[i + 1] = checked(sums[i] + input[i]);
     return sums;
 }
 ```
@@ -677,9 +679,9 @@ static int[] PrefixSums(int[] input)
 
 ```fsharp
 let prefixSums (input: int[]) =
-    let sums = Array.zeroCreate<int> (input.Length + 1)
+    let sums = Array.zeroCreate<int> (Checked.(+) input.Length 1)
     for i = 0 to input.Length - 1 do
-        sums[i + 1] <- sums[i] + input[i]
+        sums[i + 1] <- Checked.(+) sums[i] input[i]
     sums
 ```
 
@@ -691,13 +693,12 @@ For `[NoOverflow]`, give the real length and element bounds in the
 spec. Integer literals in a `Contract.ForAll` over the input suggest
 a bound on how fast the sum can grow. DotNetProve checks that bound
 in both directions, along with the initial zero and every addition.
-An unproved bound cannot establish safety. Without an overflow check,
-the recurrence also covers unchecked addition that wraps around.
+An unproved bound cannot establish safety. A custom helper with unchecked arithmetic can wrap if you omit the overflow check.
 
 Two examples use the same helper in different ways.
 
 - [Find the Highest Altitude](../leetcode/find-the-highest-altitude.md)
-  compares a running record with `sums.Max()`. The guard
+  checks that the result bounds every prefix sum and equals one of them. The guard
   `if (sum > best) best = sum;` suggests that the record covers every
   visited boundary and equals the sum at one of them. Reversing the
   comparison gives the corresponding minimum.

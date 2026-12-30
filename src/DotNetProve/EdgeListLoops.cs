@@ -48,8 +48,8 @@ sealed partial class Proof
                 if (Take() is not { Code: Blt or Blt_s } back || back.Target != bodyPc) throw Invalid();
             }
 
-            // Array.init branches on negative and zero lengths. The tree
-            // domain establishes n >= 1 before either test is encountered.
+            // Array.init checks for a negative length and may also branch
+            // on zero. The tree domain already establishes n >= 1.
             Arg(0);
             if (Here() is { Code: Ldc_i4_0 })
             {
@@ -58,8 +58,10 @@ sealed partial class Proof
                 Forward(valid.Target);
                 if (Here().Code == Nop) Take();
                 Arg(0);
-                if (Take() is not { Code: Brtrue or Brtrue_s } positive) throw Invalid();
-                Forward(positive.Target); Arg(0);
+                if (Here().Code is Brtrue or Brtrue_s)
+                {
+                    Forward(Take().Target); Arg(0);
+                }
             }
             Typed(Newarr, row);
             int graph = Bind();

@@ -73,6 +73,19 @@ sealed class ProofCoverage
 sealed partial class Proof
 {
     (int Mem, int InputLength)? _samplePrefixTable;
+    const string PrefixCheck = "(check-sat-using (then simplify propagate-values solve-eqs smt))";
+
+    string SampleArrayLengths(bool fixedArrays)
+    {
+        // Try one step for sums, or the empty row for a padded table.
+        // Either prefix table needs a slot for the initial state.
+        int length = _samplePrefixTable?.InputLength ?? (_hasRollingPrefix ? 1 : 0);
+        int SampleLength(int r) => r == _samplePrefixTable?.Mem ? length + 1 : length;
+        return string.Concat(_inputArrays.Select(r => fixedArrays
+            ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{SampleLength(r)} 32)))\n"
+            : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"));
+    }
+
     readonly List<string> _sampleQueueCounts = new();
 
     // Only the initial pass through the method under proof contributes
@@ -287,14 +300,8 @@ sealed partial class Proof
             trialBudget = QueryPlan.CoverageBudget(budget, quantified, sampled: false);
         if (trialBudget != 0)
         {
-            // Try one step for sums, or the empty row for a padded table.
-            // Either prefix table needs a slot for the initial state.
-            int length = _samplePrefixTable?.InputLength ?? (_hasRollingPrefix ? 1 : 0);
-            int SampleLength(int r) => r == _samplePrefixTable?.Mem ? length + 1 : length;
             string sample = tryArrays
-                ? string.Concat(_inputArrays.Select(r => fixedArrays
-                    ? $"(assert (= {_regions[r].ArrayLen!.Smt} (_ bv{SampleLength(r)} 32)))\n"
-                    : $"(assert (bvule {_regions[r].ArrayLen!.Smt} (_ bv4 32)))\n"))
+                ? SampleArrayLengths(fixedArrays)
                 : string.Concat(_decimalLoads.Select(bits =>
                     $"(assert (= ((_ extract 100 16) {bits}) (_ bv{(System.Numerics.BigInteger)26 << 80} 85)))\n"));
             // Try short strings for quantified edit relations. A cut can
@@ -329,7 +336,7 @@ sealed partial class Proof
                     sample = string.Concat(_inputs.Select(p => $"(assert (= {p.Name} (_ bv2 32)))\n"));
             }
             string tactic = tryArrays && (_hasRollingPrefix || _samplePrefixTable != null)
-                ? "(check-sat-using (then simplify propagate-values solve-eqs smt))" : "(check-sat)";
+                ? PrefixCheck : "(check-sat)";
             string trial = Script(indices, trialBudget, tactic, sample);
             var witnesses = Solve(trial, indices, null, out string? error);
             if (error == null)

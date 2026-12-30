@@ -155,7 +155,7 @@ Only the length check catches the unwanted space at the end.
 
 [How the prover copies a selected range](prover-gaps.md#copying-text-in-both-directions)
 
-For `ReverseWords("a b")`, the runtime exercise requires `"b a"` from the original and `"b a "` from the edited copy in both languages.
+For `ReverseWords("a b")`, expect `"b a"` from the original and `"b a "` from the edited copy. The edit must refute `WordPositions` in both languages at 32 and 64 bits.
 
 ```sh
 dotnet prove example ReverseWords --mistake

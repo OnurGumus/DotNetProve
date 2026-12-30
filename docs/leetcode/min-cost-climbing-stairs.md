@@ -18,7 +18,13 @@ For stair costs `[10, 15, 20]` start on the second stair and pay 15 to reach the
 
 [Why a reference table works](proof-steps.md#reading-a-reference-table)
 
-For [10, 15, 20], start at index 1 and jump to the top for 15. Each path ends with a one-step or two-step jump, so taking the cheaper predecessor gives an attainable optimum. A path pays at most 1,000 charges of at most 999. The proof compares the two registers with all landings in a table satisfying that rule.
+For [10, 15, 20], start at index 1 and jump to the top for 15. Each path ends with a one-step or two-step jump, so taking the cheaper predecessor gives an attainable optimum. A path pays at most 1,000 charges of at most 999. Each table entry must be one of the two possible costs and no greater than either.
+
+The proof also lets an arbitrary Boolean mask mark the paid stairs.
+Two consecutive omissions would require a jump of at least three.
+It sums the charges in this mask and checks that the answer costs no more.
+The table excludes an unattainably low answer. Runtime tests enumerate
+legal masks on small staircases.
 
 **Checked by `LastJump`** — The optimum at each landing is the cheaper of its two possible last jumps.
 
