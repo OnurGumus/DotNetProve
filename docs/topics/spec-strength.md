@@ -432,9 +432,11 @@ in JSON before interpreting the counts. The tool can still spend time listing
 the remaining sites after the deadline.
 
 For body mutations, each edit gets a share of the remaining time based on
-the number of edits left and the worker count. An edit that runs out of time
-can leave a partial report even when later edits finish. To investigate
-that edit, select its method with `--only` and give it a larger budget.
+the number of edits left and the worker count. A harder edit can use time
+saved by earlier edits while later batches keep their share. An edit that
+runs out of time can leave a partial report even when later edits finish.
+To investigate that edit, select its method with `--only` and give it a
+larger budget.
 
 See [mutation reports](../reference/reports.md#mutation-reports) for JSON fields
 and exit codes.

@@ -727,9 +727,12 @@ sealed partial class Proof
             }
         }
         baseline = baseline with { Opaque = [.. original], Trusted = [.. trusted] };
-        var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
-        if (workers == 1 || !baseline.Proved || solver.MemoryPressure)
-            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted, laterBatches, 1);
+        int workers = !baseline.Proved || solver.MemoryPressure ? 1 : ProofRules.WorkerCount(options.Jobs, edits.Count, false);
+        int batches = laterBatches + 1 + (edits.Count - 1) / workers;
+        double reserve = options.BudgetMs is int ms ? Math.Max(0, ms - (DateTime.Now - ProcessStart).TotalMilliseconds) / batches : 0;
+        if (workers == 1)
+            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted,
+                laterBatches, reserve, 1);
 
         // Each worker owns a solver and all mutable proof/dependency state.
         // Only the verified baseline and deadline are shared. Collect results
@@ -749,7 +752,7 @@ sealed partial class Proof
             {
                 List<ExcludedSpec> excluded = [];
                 var row = worker.CheckEdits(options, local, method, width, [edits[index]], direct,
-                    indirect, excluded, baseline, false, laterBatches, System.Threading.Volatile.Read(ref reduce) == 0 ? workers : 1,
+                    indirect, excluded, baseline, false, laterBatches, reserve, System.Threading.Volatile.Read(ref reduce) == 0 ? workers : 1,
                     edits.Count - index - 1).Single();
                 results[index] = (row, excluded, worker._partialMutations);
                 if (local.MemoryPressure) System.Threading.Volatile.Write(ref reduce, 1);
@@ -762,7 +765,7 @@ sealed partial class Proof
 
     IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
-        TrialResult baseline, bool restricted, int laterBatches, int workers, int queued = 0)
+        TrialResult baseline, bool restricted, int laterBatches, double reserve, int workers, int queued = 0)
     {
         var inline = Contracts(method).Has ? method : null;
         var indirectChecks = new Dictionary<MethodRef, TrialResult>();
@@ -778,8 +781,12 @@ sealed partial class Proof
                 continue;
             }
             using var share = CancellationTokenSource.CreateLinkedTokenSource(deadline);
-            var elapsed = DateTime.Now - ProcessStart;
-            share.CancelAfter((int)Math.Max(1, (ms - elapsed.TotalMilliseconds) / batches));
+            // Let this trial use time saved by earlier batches. Reserve
+            // each later batch's original share, or split the remaining
+            // time equally if memory pressure has reduced parallelism.
+            double left = ms - (DateTime.Now - ProcessStart).TotalMilliseconds;
+            double available = left - (batches - 1) * Math.Min(reserve, left / batches);
+            share.CancelAfter((int)Math.Max(1, available));
             solver.Budget = share.Token;
             MutationRow row;
             try { row = CheckEdit(edit); }
