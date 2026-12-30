@@ -11,6 +11,8 @@ sealed partial class Proof
     const string ReplacePattern = "System.Text.RegularExpressions.Regex::Replace(String,String,String)String";
     const string TimedReplace = "System.Text.RegularExpressions.Regex::Replace(String,String,String,System.Text.RegularExpressions.RegexOptions,System.TimeSpan)String";
     const string CamelGetter = "System.Text.Json.JsonNamingPolicy::get_CamelCase()System.Text.Json.JsonNamingPolicy";
+    const string UpperInvariant = "System.String::ToUpperInvariant()String";
+    const string LowerInvariant = "System.String::ToLowerInvariant()String";
     const string ConvertName = "System.Text.Json.JsonNamingPolicy::ConvertName(String)String";
     static readonly Val CamelPolicy = Smt.Mixed with { Null = Cond.False };
     sealed record TextResult(string Key, string? Pattern, string? Replacement, RegexOptions Options, Val Input, Val Output, Cond Path);
@@ -71,10 +73,18 @@ sealed partial class Proof
         return false;
     }
 
+    bool InvariantCasing(Callee call)
+    {
+        if (!call.HasThis || call.Key is not (UpperInvariant or LowerInvariant) || UsesZeroCore()) return false;
+        RequireFrameworkMember(call);
+        return true;
+    }
+
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
     {
-        if (call.Key is not (EscapeData or UnescapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName) || UsesZeroCore()
-            || !TextReference(m, target, call)) return false;
+        bool casing = InvariantCasing(call);
+        if (!casing && (call.Key is not (EscapeData or UnescapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName)
+            || UsesZeroCore() || !TextReference(m, target, call))) return false;
         var stack = st.Stack;
         if (call.Key == ConvertName && !ReferenceEquals(stack[^2], CamelPolicy)) return false;
         if (_indices.Count != 0 || _mapping != 0 || _constructing != 0 || f.NoAlloc || f.NoOverflow || _rules != null)
@@ -141,7 +151,8 @@ sealed partial class Proof
         }
         else
         {
-            StringThrows(st, _s.Not(nil), Short(call.Key) + " with null input", f, pc, "System.ArgumentNullException");
+            StringThrows(st, _s.Not(nil), Short(call.Key) + " with null input", f, pc,
+                casing ? "System.NullReferenceException" : "System.ArgumentNullException");
             if (nil.K == true) return true;
         }
         string? transformed = null;
@@ -200,7 +211,7 @@ sealed partial class Proof
                 "(and (bvuge b #x41) (bvule b #x5a)) (and (bvuge b #x61) (bvule b #x7a)) " +
                 "(= b #x2d) (= b #x2e) (= b #x5f) (= b #x7e)) b #x25)))");
         }
-        else if (call.Key == ConvertName)
+        else if (call.Key == ConvertName || casing)
             _s.Defs.Append($"(assert (=> {path.Smt} (= {source.Length.Smt} {output.Length.Smt})))\n");
         if (nonExpanding || call.Key == UnescapeData)
             _s.Defs.Append($"(assert (=> {path.Smt} (bvule {output.Length.Smt} {source.Length.Smt})))\n");
@@ -237,6 +248,8 @@ sealed partial class Proof
     {
         EscapeData => Uri.EscapeDataString(text),
         UnescapeData => Uri.UnescapeDataString(text),
+        UpperInvariant => text.ToUpperInvariant(),
+        LowerInvariant => text.ToLowerInvariant(),
         ConvertName => JsonNamingPolicy.CamelCase.ConvertName(text),
         _ => throw new Unsupported("unsupported text transformation")
     };

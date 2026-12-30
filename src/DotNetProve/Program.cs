@@ -2345,11 +2345,13 @@ sealed partial class Smt
     // Hoist a floating-point choice out of subsequent operations so
     // repeated predicates share the terms already tested on each branch.
     // Many independent choices can expand exponentially. Bound just the
-    // rewrite and fall back to the original goal if it runs out of time.
+    // rewrite and try the Boolean structure before solving the arithmetic.
+    // If the branch facts alone do not decide it, use the full SMT goal.
     bool _floatChoice;
     public string CheckSat => !MixedTheory ? $"(check-sat-using (then simplify {BitBlast}))"
         : _floatChoice && !Nested && Quantifiers.Count == 0
-            ? "(check-sat-using (then (or-else (try-for blast-term-ite 100) skip) smt))"
+            ? "(check-sat-using (then (or-else (try-for blast-term-ite 100) skip) " +
+              "(or-else (try-for (then simplify sat fail-if-undecided) 100) smt)))"
             : "(check-sat)";
     public const string CheckInstances = $"(check-sat-using (then simplify propagate-values solve-eqs {BitBlast}))";
     // A histogram slot or an Int32 endpoint occupies four bytes. Reduce
@@ -2639,8 +2641,8 @@ sealed partial class Smt
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
         if (a.Number == NumberKind.Decimal) return DecimalValue(expr);
-        if (a.Number == NumberKind.Float) _floatChoice = true;
         var result = Name(expr, a.Width) with { Number = a.Number, View = SymbolicRules.JoinViews(a.View, b.View) };
+        if (a.Number == NumberKind.Float) JoinFloat(result, c, a, b);
         if (BoundWideProducts && a.Width == 64 && b.Width == 64)
         {
             var left = Adjustment(a);
@@ -13904,7 +13906,7 @@ sealed partial class Proof
     // they write no memory and reach none but their strings'.
     bool ModelledStringMember(Callee callee)
     {
-        if (XmlCharacterMember(callee)) return true;
+        if (XmlCharacterMember(callee) || InvariantCasing(callee)) return true;
         if (callee.Key is "System.String::IndexOf(Char)Int32" or "System.String::IndexOf(Char,Int32)Int32"
             or "System.String::LastIndexOf(Char)Int32" or "System.String::LastIndexOf(Char,Int32)Int32"
             || (TextKey(callee.Key) || callee.Key == RuneValue) && !UsesZeroCore()
