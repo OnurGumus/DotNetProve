@@ -154,21 +154,29 @@ sealed partial class Proof
             var script = new StringBuilder($"(set-option :timeout {timeout})\n").Append(defs);
             foreach (int i in asked)
                 script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
-            var answers = Solve(script.ToString(), asked, "sat", out var failure);
-            if (failure != null)
+            try
             {
-                // A partial or malformed batch supplies no usable answers.
-                foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
-                return [];
+                var answers = Solve(script.ToString(), asked, "sat", out var failure);
+                if (failure == null)
+                {
+                    List<int> open = [];
+                    foreach (var (i, answer) in answers)
+                        if (answer.Answer == "sat")
+                            reached.UnionWith(groups[i].Value);
+                        else if (answer.Answer == "unknown")
+                            open.Add(i);
+                    open.RemoveAll(i => groups[i].Value.IsSubsetOf(reached));
+                    return open;
+                }
             }
-            List<int> open = [];
-            foreach (var (i, answer) in answers)
-                if (answer.Answer == "sat")
-                    reached.UnionWith(groups[i].Value);
-                else if (answer.Answer == "unknown")
-                    open.Add(i);
-            open.RemoveAll(i => groups[i].Value.IsSubsetOf(reached));
-            return open;
+            catch (SolverFailure)
+            {
+                // A solver memory failure during optional coverage must not
+                // replace the proof verdict. Cancellation still propagates.
+            }
+            // A failed or malformed batch supplies no usable answers.
+            foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
+            return [];
         }
 
         const int initialTimeout = 50;

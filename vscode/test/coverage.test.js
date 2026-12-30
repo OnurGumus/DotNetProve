@@ -61,7 +61,8 @@ test('only a counterexample at this line overrides a proof, never a skipped or e
 });
 
 test('gutter and status clear together on edits and only return for a matching snapshot', () => {
-    const result = run([3, 4], [{ reached: [0] }]);
+    const result = run([3, 4], [{ reached: [0], undecidedPoints: [-1] }],
+        'net10.0', [64], [], [{ point: 0, unmapped: true }]);
     const decorations = {};
     const editor = { document: { ...doc }, setDecorations: (marker, options) => { decorations[marker.gutterIconPath] = options; } };
     const status = { show() { this.visible = true; }, hide() { this.visible = false; } };
@@ -77,7 +78,9 @@ test('gutter and status clear together on edits and only return for a matching s
     const refresh = () => { ui.update([result].entries()); ui.decorate([editor]); };
     refresh();
     assert.match(status.text, /1\/2 lines/);
+    assert.match(status.tooltip, /Unmapped branch · Pricing::Charge.*coverage budget/);
     assert.match(decorations['coverage/proved.svg'][0].hoverMessage.value, /Pricing::Charge/);
+    assert.doesNotMatch(decorations['coverage/proved.svg'][0].hoverMessage.value, /coverage budget/);
     Object.assign(editor.document, { isDirty: true, version: 3 });
     refresh();
     assert.equal(status.visible, false);

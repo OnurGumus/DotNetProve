@@ -402,8 +402,8 @@ with Path(__file__).with_suffix(".log").open("a") as log:
 mode = os.environ["COVERAGE_TEST"]
 for i in ids:
     print(i)
-    if mode == "reject" and ms != 50:
-        print("sat")
+    if mode in ("reject", "memory") and ms != 50:
+        print("out of memory" if mode == "memory" else "sat")
         sys.exit(1)
     pending = {"#1", "#4"} if mode == "overlap" else {"#1", "#2"}
     print("unknown" if (ms == 50 and i in pending) or (mode == "mixed" and i == "#2") else "sat")
@@ -429,6 +429,7 @@ for i in ids:
     assert retried == ["#1", "#2"] and open_points, (retried, open_points)
     retried, rejected = editor("reject")
     assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
+    assert editor("memory") == (retried, rejected)
     # The second scan would revisit exactly the same helper entry.
     assert editor("overlap", "scans") == (["#1"], set())
 
