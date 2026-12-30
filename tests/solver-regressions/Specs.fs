@@ -212,6 +212,11 @@ module Issue442 =
         Contract.Ensures(Contract.Result<string>().EndsWith(last, StringComparison.Ordinal))
         $"x/{name color}/{first}/{last}"
 
+    let nestedLabel (first: string) (last: string) : string =
+        Contract.Requires(first.Length <= 100 && last.Length <= 100)
+        Contract.Ensures(Contract.Result<string>().EndsWith(last, StringComparison.Ordinal))
+        $"""outer/{$"inner/{first}/{last}!"}/{first}/{last}"""
+
 module Issue443 =
     open System.Xml
 

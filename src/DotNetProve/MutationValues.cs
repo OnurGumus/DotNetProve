@@ -87,7 +87,10 @@ sealed partial class Proof
         HashSet<int> hidden = [];
         if (!m.IsFSharp) return hidden;
         var sig = m.R.GetMethodDefinition(method.H).DecodeSignature(new TypeText(m), null);
-        for (int i = 1; i < body.Count; i++)
+        // Visit inner initializers first. Their stores consume a different
+        // array, even when its element type matches the outer capture.
+        Dictionary<int, int> consumers = [];
+        for (int i = body.Count - 1; i >= 1; i--)
         {
             if (body[i].Code != Newarr || IntLiteral(body[i - 1]) is not int count || count <= 0) continue;
             var element = MetadataTokens.EntityHandle(body[i].Operand);
@@ -102,8 +105,13 @@ sealed partial class Proof
             for (int k = 0; k < count && j + 2 < body.Count && body[j].Code == Dup && IntLiteral(body[j + 1]) == k; k++)
             {
                 int start = j + 2;
-                int store = body.FindIndex(start, x => x.Code == Stelem && x.Operand == body[i].Operand);
-                if (store < 0 || boxed && body[store - 1].Code != Box) break;
+                int store = start;
+                for (; store < body.Count; store++)
+                {
+                    if (consumers.TryGetValue(store, out int end)) store = end;
+                    else if (body[store].Code is Newarr or Stelem && body[store].Operand == body[i].Operand) break;
+                }
+                if (store == body.Count || body[store].Code != Stelem || boxed && body[store - 1].Code != Box) break;
                 constants.Add(body[j + 1].Pc);
                 var load = body[start];
                 int arg = IlDecoder.ArgumentLoad((int)load.Code, load.Operand);
@@ -122,6 +130,7 @@ sealed partial class Proof
             else if (body[j].Code != Call || world.Resolve(m, MetadataTokens.EntityHandle(body[j].Operand)).Key !=
                 "System.String::Concat(String[])String") continue;
 
+            consumers.Add(i, j);
             hidden.UnionWith(constants);
             for (int k = 1; k < holes.Count; k++)
             {

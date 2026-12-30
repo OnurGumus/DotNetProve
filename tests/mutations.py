@@ -439,7 +439,7 @@ def validation_mutations(assembly):
 def solver_regressions(assembly):
     regressions(assembly, 'transfer splitTransfer known upTo okOnlyWhenOrdered orderedBounded wellFormed '
                 'plain readNotes visible noComma noSemicolon check readRow repeatedIsUniform '
-                'label xmlOnly xmlRecord keepsDirect nonemptySafe read blankAndLimit', 'extraFee reversedLimit', {})
+                'label nestedLabel xmlOnly xmlRecord keepsDirect nonemptySafe read blankAndLimit', 'extraFee reversedLimit', {})
     for name, expected in [
         ('ordered', {'killed': 7}),
         ('orderedBounded', {'killed': 7}),
@@ -448,6 +448,7 @@ def solver_regressions(assembly):
         ('readRow', {'killed': 21, 'survived': 3}),
         ('uniform', {'killed': 2, 'survived': 5}),
         ('label', {'killed': 1, 'survived': 1}),
+        ('nestedLabel', {'killed': 1, 'survived': 1}),
         ('xmlOnly', {'killed': 5, 'survived': 2}),
         ('xmlRecord', {'killed': 3, 'survived': 2}),
         ('one', {'uncovered': 2}),
@@ -462,6 +463,12 @@ def solver_regressions(assembly):
         assert not result['errors'] and not result['partial'], result
         for width in (32, 64):
             rows = [r for r in result['mutations'] if r['width'] == width]
+            if name == 'nestedLabel':
+                # SDK 11 flattens both interpolations into one Concat array,
+                # allowing one more swap across the two pairs.
+                middle = [r for r in rows if r['change'] == 'arg 1 <-> arg 0']
+                assert len(middle) <= 1 and all(r['status'] == 'survived' and r['counterexample'] for r in middle), rows
+                rows = [r for r in rows if r not in middle]
             assert Counter(r['status'] for r in rows) == expected, rows
             assert all('out of memory' not in r['message'] for r in rows), rows
             survived = {r['change'] for r in rows if r['status'] == 'survived' and r['counterexample']}
@@ -469,6 +476,9 @@ def solver_regressions(assembly):
                 swap, = [r for r in rows if r['change'] == 'arg 1 <-> arg 2']
                 assert swap['status'] == 'killed' and 'Ensures' in swap['failure'], rows
                 assert any(change.startswith('negate') for change in survived), rows
+            if name == 'nestedLabel':
+                assert all(r['change'] == 'arg 0 <-> arg 1' and r['counterexample'] for r in rows), rows
+                assert len({r['site'] for r in rows}) == 2, rows
             if name in ('xmlOnly', 'xmlRecord'):
                 assert 'Seq.forall -> Seq.exists' in survived, rows
                 assert any(r['change'] == 'arg 1 -> arg 0' and r['status'] == 'killed' for r in rows), rows
