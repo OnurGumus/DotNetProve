@@ -667,7 +667,8 @@ sealed partial class Proof
     // Direct specs must prove on the original. Try the others only after
     // those miss an edit, and leave out any that cannot judge it.
     IEnumerable<MutationRow> AnalyzeTarget(Options options, Solver solver, MethodRef method, int width,
-        List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs)
+        List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
+        int laterBatches)
     {
         var inline = Contracts(method).Has ? method : null;
         var original = new SortedSet<string>(StringComparer.Ordinal);
@@ -695,7 +696,7 @@ sealed partial class Proof
         baseline = baseline with { Opaque = [.. original], Trusted = [.. trusted] };
         var workers = ProofRules.WorkerCount(options.Jobs, edits.Count, false);
         if (workers == 1 || !baseline.Proved || solver.MemoryPressure)
-            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted);
+            return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted, laterBatches, 1);
 
         // Each worker owns a solver and all mutable proof/dependency state.
         // Only the verified baseline and deadline are shared. Collect results
@@ -715,7 +716,8 @@ sealed partial class Proof
             {
                 List<ExcludedSpec> excluded = [];
                 var row = worker.CheckEdits(options, local, method, width, [edits[index]], direct,
-                    indirect, excluded, baseline).Single();
+                    indirect, excluded, baseline, false, laterBatches, System.Threading.Volatile.Read(ref reduce) == 0 ? workers : 1,
+                    edits.Count - index - 1).Single();
                 results[index] = (row, excluded, worker._partialMutations);
                 if (local.MemoryPressure) System.Threading.Volatile.Write(ref reduce, 1);
             }
@@ -727,11 +729,44 @@ sealed partial class Proof
 
     IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
-        TrialResult baseline, bool restricted = false)
+        TrialResult baseline, bool restricted, int laterBatches, int workers, int queued = 0)
     {
         var inline = Contracts(method).Has ? method : null;
         var indirectChecks = new Dictionary<MethodRef, TrialResult>();
-        foreach (var edit in edits)
+        var deadline = solver.Budget;
+        foreach (var (index, edit) in edits.Index())
+        {
+            // Recalculate after each trial so unused time goes to later edits.
+            // Cancellation interrupts the entire trial, including its queries.
+            int batches = laterBatches + 1 + (queued + edits.Count - index - 1) / workers;
+            if (options.BudgetMs is not int ms || batches == 1 || deadline.IsCancellationRequested)
+            {
+                yield return CheckEdit(edit);
+                continue;
+            }
+            using var share = CancellationTokenSource.CreateLinkedTokenSource(deadline);
+            var elapsed = DateTime.Now - ProcessStart;
+            share.CancelAfter((int)Math.Max(1, (ms - elapsed.TotalMilliseconds) / batches));
+            solver.Budget = share.Token;
+            MutationRow row;
+            try { row = CheckEdit(edit); }
+            finally { solver.Budget = deadline; }
+            if (share.IsCancellationRequested)
+            {
+                // A later edit may need the same baseline. Don't reuse a timeout.
+                indirectChecks.Clear();
+                _dependencyBaselines.Clear();
+                _initializerTrials.Clear();
+                if (!deadline.IsCancellationRequested && row.status == "inconclusive")
+                {
+                    _partialMutations = true;
+                    row = row with { message = "the edit's share of --budget ended", failure = null };
+                }
+            }
+            yield return row;
+        }
+
+        MutationRow CheckEdit(Mutation edit)
         {
             // Each edit starts with the same caller set and assumptions.
             var callers = direct.ToList();
@@ -754,8 +789,7 @@ sealed partial class Proof
                     trustedContracts: trusted.Count == 0 ? null : [.. trusted]);
             if (!baseline.Proved && !restricted)
             {
-                yield return Row("inconclusive", "original failed: " + baseline.Message);
-                continue;
+                return Row("inconclusive", "original failed: " + baseline.Message);
             }
             // An edit that extends a scan can fail on its first extra read.
             // A safety violation in the edited method kills it directly.
@@ -763,31 +797,18 @@ sealed partial class Proof
             // results the report only shows the inputs, already supplied
             // by the failing proof. Avoid a second proof over both bodies.
             var own = inline == null ? null : Trial(MutationTrial(options, solver, method, width, edit));
-            if (own?.Failure is { } broken && (broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) != true ||
-                !PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType)))
+            if (own?.Failure is { } broken)
             {
-                yield return Row("killed", broken.Text, broken, method, broken.Text);
-                continue;
+                if (options.BudgetMs == null && broken.Failure?.StartsWith("breaks its Ensures", StringComparison.Ordinal) == true &&
+                    PrimitiveRules.Integral(world.Resolve(method.M, method.H).Sig.ReturnType) &&
+                    Trial(MutationTrial(options, solver, method, width, edit, compare: true)).Failure is { } example)
+                    return Row("killed", example.Text, example, method, broken.Text);
+                return Row("killed", broken.Text, broken, method, broken.Text);
             }
-            var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
-            if (comparison.Proved && !restricted)
-            {
-                yield return Row("equivalent", "same result for every input");
-                continue;
-            }
-            // A helper summary may suffice to check the specs even when
-            // comparing concrete bodies was inconclusive. A survivor still
-            // needs an input that distinguishes the two implementations.
-            var witness = comparison.Failure;
-            string detail = witness?.Text ?? comparison.Message;
-            if (own is { Proved: false })
-            {
-                yield return own.Failure is { } violation
-                    ? Row("killed", witness?.Text ?? violation.Text, witness ?? violation, method, violation.Text)
-                    : Row("inconclusive", detail, witness, failure: own.Message);
-                continue;
-            }
-            MutationRow? unresolved = null, killed = null;
+            // A proven caller can kill the edit without comparing two
+            // concrete executions of every helper. Its own failure supplies
+            // the witness, even if a body comparison would be unsupported.
+            string? unresolved = own is { Proved: false } ? own.Message : null;
             // An indirect spec that fails or cannot run on the original
             // says nothing about an edit. Its own proof reports the failure.
             bool NextIndirect()
@@ -802,9 +823,9 @@ sealed partial class Proof
                         callers.Add(spec);
                         return true;
                     }
-                    if (_partialMutations)
+                    if (solver.Budget.IsCancellationRequested)
                     {
-                        unresolved = Row("inconclusive", detail, witness, failure: spec.Key + " " + check.Message);
+                        unresolved = spec.Key + " " + check.Message;
                         return false;
                     }
                     var exclusion = new ExcludedSpec(method.Key, spec.Key, $"original failed (nint {width}): {check.Message}");
@@ -817,28 +838,23 @@ sealed partial class Proof
                 var spec = callers[i];
                 var check = Trial(MutationTrial(options, solver, spec, width, edit, inline: inline));
                 if (check.Failure is { } failure)
-                {
-                    killed = Row("killed", witness?.Text ?? failure.Text, witness ?? failure, spec, failure.Text);
-                    break;
-                }
+                    return Row("killed", failure.Text, failure, spec, failure.Text);
                 // A spec that never runs the edit still proves with it.
                 if (!check.Proved && check.Message != NotApplied)
-                    unresolved = Row("inconclusive", detail, witness, failure: spec.Key + " " + check.Message);
+                    unresolved = spec.Key + " " + check.Message;
             }
-            // A later baseline can exclude a spec that this row still lists.
-            unresolved = unresolved is null ? null : unresolved with { specs = callers.Concat(untried).Select(s => s.Key).ToArray() };
-            var outcome = killed ?? unresolved
-                ?? (witness == null || restricted && callers.Count == 0 ? Row("inconclusive", detail)
-                    : Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", detail, witness));
+            var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
+            var witness = comparison.Failure;
+            if (comparison.Proved && !restricted)
+                return Row("equivalent", "same result for every input");
+            string detail = witness?.Text ?? comparison.Message;
+            if (unresolved != null) return Row("inconclusive", detail, witness, failure: unresolved);
+            var outcome = witness == null || restricted && callers.Count == 0 ? Row("inconclusive", detail)
+                : Row(callers.Count == 0 && inline == null ? "uncovered" : "survived", detail, witness);
             if (method.M.IsFSharp && outcome.status is "uncovered" or "survived")
                 outcome = outcome with { message = outcome.message +
                     ". Only compiled calls were checked. For inlined helpers, rebuild with [<NoCompilerInlining>]." };
-            // A surviving caller may reach a helper only under this edit.
-            yield return outcome with
-            {
-                opaqueAssumptions = assumed.Count == 0 ? null : [.. assumed],
-                trustedContracts = trusted.Count == 0 ? null : [.. trusted]
-            };
+            return outcome;
         }
     }
 
@@ -875,6 +891,7 @@ sealed partial class Proof
         return specs;
     }
 
+    static readonly DateTime ProcessStart = System.Diagnostics.Process.GetCurrentProcess().StartTime;
     bool _partialMutations;
 
     TrialResult BudgetEnded(Options options)
@@ -969,6 +986,7 @@ sealed partial class Proof
         }
         List<MutationRow> rows = [];
         List<ExcludedSpec> excludedSpecs = [];
+        List<(MethodRef Method, List<Mutation> Edits, MethodRef[] Workflow)> planned = [];
         foreach (var method in targets)
         {
             List<Mutation> edits;
@@ -980,12 +998,21 @@ sealed partial class Proof
                 continue;
             }
             if (edits.Count == 0 && options.Only != null) errors.Add(method.Key + ": no supported edits");
-            if (edits.Count == 0) continue;
+            if (edits.Count != 0) planned.Add((method, edits, workflow));
+        }
+        var widths = options.Widths.Distinct().ToArray();
+        int Batches(int count) => 1 + (count - 1) / options.Jobs;
+        int remaining = planned.Sum(t => Batches(t.Edits.Count)) * widths.Length;
+        foreach (var (method, edits, workflow) in planned)
+        {
             var specs = workflow.Length == 0 ? ReachingSpecs(method, callers, excludedSpecs) : [];
             var direct = specs.Where(s => callers[method].Contains(s)).ToList();
-            foreach (int width in options.Widths.Distinct())
+            foreach (int width in widths)
+            {
+                remaining -= Batches(edits.Count);
                 rows.AddRange(workflow.Length > 0 ? AnalyzeWorkflow(options, solver, method, width, edits, workflow)
-                    : AnalyzeTarget(options, solver, method, width, edits, direct, specs.Except(direct).ToList(), excludedSpecs));
+                    : AnalyzeTarget(options, solver, method, width, edits, direct, specs.Except(direct).ToList(), excludedSpecs, remaining));
+            }
         }
         if (rows.Count == 0 && errors.Count == 0) errors.Add("No matching implementation with supported mutations");
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status is "killed" or "equivalent" && r.unresolved is not { Count: > 0 });

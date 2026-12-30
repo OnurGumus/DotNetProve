@@ -259,7 +259,12 @@ sealed partial class Proof
                 earlier.Pattern != current.Pattern || earlier.Replacement != current.Replacement) continue;
             var both = _s.And(current.Path, earlier.Path);
             var same = _s.And(both, StringsEqual(earlier.Input, current.Input, st.Mem, both));
-            var equal = StringsEqual(earlier.Output, current.Output, st.Mem, same);
+            // Equal escape inputs require equal output contents. Both
+            // symbolic outputs have text classes, so this implication
+            // needs no extra witness to a difference on unrelated paths.
+            var equal = _compareMutation && current.Key == EscapeData
+                ? new Cond($"(= (str_cls {earlier.Output.Span!.Id!.Smt}) (str_cls {current.Output.Span!.Id!.Smt}))", null)
+                : StringsEqual(earlier.Output, current.Output, st.Mem, same);
             _s.Defs.Append($"(assert (=> {same.Smt} {equal.Smt}))\n");
         }
     }
@@ -348,7 +353,7 @@ sealed partial class Proof
         int start = examples.Count;
         int regexLimit = start + 48;
         int extraDates = 16;
-        int remainingEscaped = 4096;
+        int remainingUnits = 4096;
         // The retry must also respect the restrictions on partial contracts.
         foreach (var summary in _textSummaries)
             facts.Append($"(assert (not {summary.Path.Smt}))\n");
@@ -358,7 +363,7 @@ sealed partial class Proof
         foreach (var call in _frameworkText.Where(c => c.Key is not (ReplacePattern or TimedReplace)))
             Samples(call.Path, call.Input.Span,
                 text => Exact(call.Output.Span!.Id!.Smt, TransformText(call.Key, text)),
-                call.Key == EscapeData ? call.Output.Span!.Id!.Smt : null);
+                call.Key == EscapeData ? call.Output.Span!.Id!.Smt : null, call.Key is UpperInvariant or LowerInvariant);
         foreach (var call in _utf8Results)
             Samples(call.Path, call.Source, text =>
             {
@@ -441,7 +446,7 @@ sealed partial class Proof
                 ? (int)length : null;
         }
 
-        void Samples(Cond path, SpanV? span, Action<string> output, string? escaped = null)
+        void Samples(Cond path, SpanV? span, Action<string> output, string? escaped = null, bool casing = false)
         {
             // A helper's result can be equal by value to an input without
             // sharing its id. Pin its own bytes and let the contract carry
@@ -456,15 +461,27 @@ sealed partial class Proof
             // nine, three and one ASCII units respectively. Recompute and pin
             // the actual output, with a size limit across all calls.
             string extra = "";
-            if (escaped != null && ModelLength(escaped, Math.Min(1024, remainingEscaped)) is int size && size > 9)
+            int limit = Math.Min(1024, remainingUnits);
+            string? candidate = null;
+            if (escaped != null && ModelLength(escaped, limit) is int size && size > 9)
             {
-                remainingEscaped -= size;
-                string text = new string('漢', size / 9) + new string('/', size % 9 / 3) + new string('a', size % 3);
+                remainingUnits -= size;
+                candidate = new string('漢', size / 9) + new string('/', size % 9 / 3) + new string('a', size % 3);
+            }
+            // Invariant casing preserves length. Try one exact input beyond
+            // the short samples and pin the real transformation below.
+            else if (casing && ModelLength(source, limit) is int count && count > 32)
+            {
+                remainingUnits -= count;
+                candidate = new string('A', count);
+            }
+            if (candidate is { } sample)
+            {
                 int n = examples.Count;
-                examples.Add(text);
+                examples.Add(sample);
                 facts.Append($"(define-fun sample{n} () Bool (and {path.Smt}");
-                Exact(source, text);
-                output(text);
+                Exact(source, sample);
+                output(sample);
                 facts.Append($"))\n(define-fun sampleInput{n} () (_ BitVec 32) (ite sample{n} {source} (_ bv0 32)))\n");
                 extra = $" sample{n}";
             }
@@ -481,6 +498,16 @@ sealed partial class Proof
                     output(text);
                     facts.Append(')');
                     if (n == 0) break;
+                }
+            // A swapped argument may have to match a discriminator
+            // literal before the validator can return a wrong value.
+            if (escaped != null && _mutationTrial && !_compareMutation && _stringInputs.Count > 1)
+                foreach (var literal in _texts.Values.Where(s => s.Length is > 1 and <= 8).Distinct().Take(4))
+                {
+                    facts.Append(" (and ");
+                    Exact(source, literal);
+                    output(literal);
+                    facts.Append(')');
                 }
             facts.Append("))\n");
         }

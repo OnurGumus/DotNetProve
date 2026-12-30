@@ -446,8 +446,9 @@ def predicates(assembly):
 def validation_mutations(assembly):
     regressions(assembly, 'explicitLength implicitLength tokenOrNone emptySpan sameValidity literalValidity readToken '
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
-                'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate',
-                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList',
+                'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate '
+                'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item',
+                'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList differentKey',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
     for name in ['neverDate', 'tokenWithList', 'bytesWithList']:
         replay = run(assembly, '--only', name, mode='--replay', code=0)
@@ -483,6 +484,36 @@ def validation_mutations(assembly):
                 assert {'switch case 0 -> default', 'switch case 1 -> case 0',
                         'switch default -> case 0'} <= killed, rows
                 assert any(r['status'] == 'equivalent' for r in rows), rows
+    for name in ('upperPart', 'pair'):
+        result = report(assembly, '--only', name)
+        assert not result['partial'] and not result['errors'], result
+        for width in (32, 64):
+            rows = {r['change']: r for r in result['mutations'] if r['width'] == width}
+            if name == 'upperPart':
+                for change, status, size in [('50 -> 49', 'survived', 50), ('50 -> 51', 'killed', 51)]:
+                    row = rows[change]
+                    text = 'A' * size
+                    assert row['status'] == status and row['counterexample'] == [f'value = "{text}" ({size} chars)'], row
+            else:
+                for change in ('arg 0 -> null', 'arg 1 -> null'):
+                    assert rows[change]['status'] == 'survived' and rows[change]['counterexample'], rows
+
+    # A long comparison must leave time for the last edits to be tried.
+    # The failing caller supplies its own example without a body comparison.
+    result = json.loads(run(assembly, '--only', 'readItem', '--jobs', '1', '--budget', '30000', '--report', 'json'))
+    rows = result['mutations']
+    assert not result['errors'] and len(rows) == 21, result
+    assert rows[-1]['status'] == 'killed' and '::keyIsKept(' in rows[-1]['detectedBy'], rows[-1]
+    assert rows[-1]['message'] == rows[-1]['failure'] and rows[-1]['counterexample'], rows[-1]
+    assert all('ms --budget ended' not in r['message'] for r in rows), rows
+    if any("share of --budget" in r['message'] for r in rows):
+        assert result['partial'], result
+
+    # Comparing joined error lists used to exceed the default solver memory.
+    result = json.loads(run(assembly, '--only', 'item', '--jobs', '2', '--report', 'json', timeout=360))
+    assert not result['partial'] and not result['errors'], result
+    assert result['counts'] == {'killed': 17, 'survived': 16, 'equivalent': 2}, result
+    assert all(r['counterexample'] for r in result['mutations'] if r['status'] != 'equivalent'), result
     print('ok   decoding, minute boundaries, rune predicates, validation lists, switches and URI helpers at both widths')
 
 

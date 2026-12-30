@@ -96,7 +96,9 @@ For an uncovered guarantee, inspect `uncheckedCallers` and their reasons.
 These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for any CLI mutation mode. Treat `partial` reports and
-inconclusive rows as unresolved. For static methods returning integers,
+inconclusive rows as unresolved. Body edits share the remaining time. A
+single edit can time out while later edits finish. Retry the affected
+method with `--only` and a larger budget. For static methods returning integers,
 Booleans, strings, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing
 input even though its selected Boolean specs still prove. Check that input

@@ -10,7 +10,7 @@ sealed partial class Proof
     const string Utf8Bytes = "System.Text.Encoding::GetBytes(String)Byte[]";
     const string Base64UrlText = "System.Buffers.Text.Base64Url::EncodeToString(System.ReadOnlySpan`1<Byte>)String";
     static readonly Val Utf8Instance = Smt.Mixed with { Null = Cond.False };
-    sealed record EncodedBytes(SpanV Source, string Bytes, Val Length, Cond Path);
+    sealed record EncodedBytes(SpanV Source, Val SourceId, string Bytes, Val Length, Cond Path);
     readonly List<EncodedBytes> _utf8Results = [];
     // Keyed by the complete immutable token span, never a prefix or slice.
     readonly Dictionary<SpanV, (Val Length, string Bytes)> _urlTokens = [];
@@ -84,7 +84,7 @@ sealed partial class Proof
             var allowed = _s.Compare("bvule", length, Smt.Const(MaxElements(MaxArrayLength, 1), 32));
             var valid = _s.And(bounded, allowed);
             _s.Defs.Append($"(assert (=> {st.Path.Smt} {valid.Smt}))\n");
-            _utf8Results.Add(new(text, bytes, length, st.Path));
+            _utf8Results.Add(new(text, id, bytes, length, st.Path));
         }
         var result = NewArray(st, "Byte", length, f.Method, pc, shareEmpty: true);
         st.Mem = st.Mem.SetItem(result.Span!.Mem, bytes);
@@ -251,6 +251,40 @@ sealed partial class Proof
         }
     }
 
+    // Congruence for repeated comparisons of encoded strings. Use the
+    // snapshot at EncodeToString, including the byte count. A write to the
+    // backing array changes the memory function and loses this shortcut.
+    readonly Dictionary<SpanV, (Val Source, Val Length)> _encodedSources = [];
+    readonly Dictionary<SpanV, (SpanV Text, Cond Null)[]> _encodedJoins = [];
+
+    void MatchEncodedComparison(SpanV text, SpanV other, Cond result)
+    {
+        if (!_encodedJoins.TryGetValue(text, out var pieces)) return;
+        foreach (var ((x, y), earlier) in _sliceComparisons)
+        {
+            var previous = y == other ? x : x == other ? y : null;
+            if (previous == null || !_encodedJoins.TryGetValue(previous, out var parts) || pieces.Length != parts.Length)
+                continue;
+            Cond same = Cond.True;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var a = pieces[i];
+                var b = parts[i];
+                if (a == b) continue;
+                if (a.Null != b.Null || !_encodedSources.TryGetValue(a.Text, out var left) ||
+                    !_encodedSources.TryGetValue(b.Text, out var right))
+                {
+                    same = Cond.False;
+                    break;
+                }
+                same = _s.And(same, _s.And(_s.Compare("=", left.Source, right.Source),
+                    _s.Compare("=", left.Length, right.Length)));
+            }
+            if (same.K != false)
+                _s.Defs.Append($"(assert (=> {same.Smt} (= {result.Smt} {earlier.Smt})))\n");
+        }
+    }
+
     Val EncodeUrl(SpanV data, State st, Frame f, int pc)
     {
         UseSpan(st, data, f.Method, pc);
@@ -282,6 +316,8 @@ sealed partial class Proof
         // Decoding copies the bytes as they were at the call, even if
         // the caller later overwrites the backing array.
         _urlTokens.Add(token.Span!, (data.Length, data.Start.K == 0 ? memory : read));
+        if (data.Start.K == 0 && _utf8Results.Find(c => c.Bytes == memory) is { } encoded)
+            _encodedSources[token.Span!] = (encoded.SourceId, data.Length);
         return token;
     }
 }
