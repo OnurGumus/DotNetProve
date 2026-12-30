@@ -533,7 +533,7 @@ sealed partial class Proof
             if (failures.Count != 0) return failures;
         }
         else if (_stringInputs.Count > 1 && _s.Quantifiers.Count > 0 &&
-            (_parses.Count > 0 || _quantifiedStringStore || _compareMutation && _comparesComputedText))
+            (_parses.Count > 0 || _quantifiedStringStore || _compareMutation && _sliceComparisons.Count > 0))
         {
             if (_compareMutation && _quantifiedStringStore && _textDiffs > 0)
             {

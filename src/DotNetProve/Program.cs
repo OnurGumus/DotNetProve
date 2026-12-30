@@ -9539,7 +9539,7 @@ sealed partial class Proof
                 // texts share) are true of any index: kept, unless they
                 // depend on it.
                 bool stringFact = line.StartsWith("(declare-fun str_", StringComparison.Ordinal) || line.StartsWith("(declare-fun cls_", StringComparison.Ordinal)
-                    || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff)\d+ ")
+                    || System.Text.RegularExpressions.Regex.IsMatch(line, @"^\(declare-const (strlit|text_diff|B_slice)\d+ ")
                     || line.StartsWith("(assert ", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"\b(str_len|str_byte|str_cls|text_diff\d+)\b");
                 if (stringFact && Mentions(line))
                     throw new Unsupported("a Contract.ForAll whose lambda reads or compares strings at its index");
@@ -14148,7 +14148,7 @@ sealed partial class Proof
     // the string's only there (a Substring's may be -1 on a path where it
     // threw).
     int _textDiffs;
-    bool _comparesComputedText;
+    readonly Dictionary<(SpanV, SpanV), Cond> _sliceComparisons = [];
     readonly HashSet<(string, string, int, int, string)> _textPairs = new();
     Cond SameText(SpanV x, SpanV y, ImmutableDictionary<int, string> mem, Cond when, bool indexed)
     {
@@ -14170,7 +14170,7 @@ sealed partial class Proof
         // A slice formed inside a predicate has a different byte range
         // for each index. Keep equality under that binder, including the
         // byte offset, instead of sharing a decision across iterations.
-        if (_indices.Count != 0 && (x.Id == null || y.Id == null))
+        if (indexed && (x.Id == null || y.Id == null))
         {
             RequireExactWitness("string comparison");
             _s.Nested = true;
@@ -14225,11 +14225,15 @@ sealed partial class Proof
 
         Cond SameUnits()
         {
-            _comparesComputedText = true;
+            // Slices made before a predicate have the same bytes inside
+            // and outside it. Reuse the exact comparison in either order.
+            if (_sliceComparisons.TryGetValue((x, y), out var known) || _sliceComparisons.TryGetValue((y, x), out known))
+                return known;
             // A fresh region can hold exactly the same text as an earlier
             // construction. Check every UTF-16 unit, including the witness
             // where a later comparison claims the two texts differ.
-            string q = $"fa{_forAlls++}";
+            // Inside a predicate, mark this independent declaration for OverIndex.
+            string q = _indices.Count == 0 ? $"fa{_forAlls++}" : $"slice{_sliceComparisons.Count}";
             string Unit(SpanV sp)
             {
                 string offset = $"(bvadd {sp.Start.Smt} (bvshl ((_ zero_extend 32) {q}) (_ bv1 64)))";
@@ -14238,7 +14242,7 @@ sealed partial class Proof
             }
             _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool (=> (bvult {q} {x.Length.Smt}) (= {Unit(x)} {Unit(y)})))\n");
             string real = $"(forall (({q} (_ BitVec 32))) (each_{q} {q}))";
-            return _s.And(sameLen, RegisterQuantifier(q, ZeroIndex, x.Length, false, real));
+            return _sliceComparisons[(x, y)] = _s.And(sameLen, RegisterQuantifier(q, ZeroIndex, x.Length, false, real));
         }
     }
 
