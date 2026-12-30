@@ -417,6 +417,17 @@ let correctInvariant (n: int) (stop: bool) = task {
     return n <= 0 || stop
 }
 
+// Each marker splits the path, but evaluation rejoins before the next one.
+[<Prove>]
+let manyInvariants (n: int) (stop: bool) = task {
+    let mutable close = false
+    while n > 0 && not close do
+""" + "".join(f"        Prove.Invariant(n <> {k} || n = {k})\n" for k in range(12)) + """        Prove.Invariant(not close || stop)
+        let! _ = Task.FromResult 1
+        if stop then close <- true
+    return n <= 0 || stop
+}
+
 [<MethodImpl(MethodImplOptions.NoInlining)>]
 let share (cell: bool ref) : Task<int> = failwith "outside"
 
@@ -442,6 +453,8 @@ let brokenInvariant (n: int) (stop: bool) = task {
 """)
     data = report("--coverage", "--widths", "32,64", code=1)
     rows = {m["metric"]["method"].split("(")[0]: m for m in data["lineCoverage"]["summary"]["methods"]}
+    many = [c for c in data["checks"] if c["method"] == "manyInvariants"]
+    assert {(c["width"], c["status"]) for c in many} == {(32, "proved"), (64, "proved")}, many
     shared = [c for c in data["checks"] if c["method"] == "sharedCell"]
     assert {c["width"] for c in shared} == {32, 64}, shared
     assert all(c["status"] == "skipped" and "shared reference cell" in c["message"] for c in shared), shared

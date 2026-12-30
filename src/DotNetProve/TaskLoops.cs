@@ -177,35 +177,37 @@ sealed partial class Proof
         var frame = worker.Code.Frame;
         if (worker.Local.Stack.Count != 0) throw new Unsupported("nonempty async loop stack");
         var pending = new Stack<State>();
-        pending.Push(worker.Local.Fork(loop.Header, worker.Local.Path));
-        Cond holds = Cond.False;
-        while (pending.TryPop(out var st))
+        int next = loop.Header;
+        Cond holds = worker.Local.Path;
+        while (next < loop.Body && holds.K != false)
         {
-            _solver.Budget.ThrowIfCancellationRequested();
-            if (st.Path.K == false) continue;
-            if (++steps > MaxConcurrentSteps) throw new Unsupported("too many steps in async loop invariants");
-            if (st.Pc == loop.Body)
+            // Each expression is read-only and every path ends at the same
+            // marker. Join there so the next expression runs just once.
+            pending.Push(worker.Local.Fork(next, holds));
+            holds = Cond.False;
+            while (pending.TryPop(out var st))
             {
-                holds = _s.Or(holds, st.Path);
-                continue;
+                _solver.Budget.ThrowIfCancellationRequested();
+                if (st.Path.K == false) continue;
+                if (++steps > MaxConcurrentSteps) throw new Unsupported("too many steps in async loop invariants");
+                var current = worker with { Local = st };
+                var x = current.Next;
+                if (frame.Points != null) VisitPoint(frame, x.Pc, st.Path);
+                if (x.Call == LoopInvariant)
+                {
+                    if (st.Stack.Count != 1) throw new Unsupported("an invalid loop invariant stack");
+                    var valid = _s.NonZero(TakeAsync(st));
+                    if (check != null) Oblige(st, valid, check, frame.Method, x.Pc);
+                    holds = _s.Or(holds, _s.And(st.Path, valid));
+                    next = x.End;
+                }
+                else if (AsyncStorage(ref current, st))
+                {
+                    st.Pc = x.End;
+                    pending.Push(st);
+                }
+                else Step(frame.Method.M, frame, st, pending.Push, []);
             }
-            var current = worker with { Local = st };
-            var x = current.Next;
-            if (frame.Points != null) VisitPoint(frame, x.Pc, st.Path);
-            if (x.Call == LoopInvariant)
-            {
-                if (st.Stack.Count != 1) throw new Unsupported("an invalid loop invariant stack");
-                var valid = _s.NonZero(TakeAsync(st));
-                if (check != null) Oblige(st, valid, check, frame.Method, x.Pc);
-                st.Path = _s.And(st.Path, valid);
-            }
-            else if (!AsyncStorage(ref current, st))
-            {
-                Step(frame.Method.M, frame, st, pending.Push, []);
-                continue;
-            }
-            st.Pc = x.End;
-            pending.Push(st);
         }
         return holds;
     }
