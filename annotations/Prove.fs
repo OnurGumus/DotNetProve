@@ -578,7 +578,7 @@ type Prove =
 
     /// <summary>Entry k sums the first k values, including the empty prefix at zero.</summary>
     /// <remarks>Ordinary checked code. Call before the scan and keep both arrays unchanged.</remarks>
-    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member PrefixSums(values: int[]) =
         let sums = Array.zeroCreate<int> (Checked.(+) values.Length 1)
         let mutable i = 0
