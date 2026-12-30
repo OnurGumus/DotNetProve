@@ -1078,10 +1078,13 @@ sealed partial class Proof
                 _listPredicateDepth++;
                 try
                 {
-                    if (!loop) return Predicate(d!, item, path, st, f);
+                    if (!loop) return Predicate(d!, item, path, st, f, pc);
                     var inputs = (Val[])args.Clone();
                     inputs[^1] = ListValue(new(OneIndex, _ => item));
-                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc)));
+                    // The singleton models just the current head. Its empty tail
+                    // says nothing about exhaustion of the original list.
+                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc),
+                        trackCalleesOnly: f.TracksAt(pc)));
                 }
                 finally { _listPredicateDepth--; }
             }

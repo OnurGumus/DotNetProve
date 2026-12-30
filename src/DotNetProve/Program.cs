@@ -390,6 +390,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     int? bounded = null;
     var coverage = new ProofCoverage();
     HashSet<int>? reached = editorPoints != null && (m == specs || m == editorPoints.Target) && !mustFail && trial == Trial.None ? [] : null;
+    HashSet<int>? undecided = reached != null && editor ? [] : null;
     HashSet<int>? analyzed = null;
     bool scopeFailure = false;
     HashSet<string>? thrown = trial == Trial.Throws ? new(StringComparer.Ordinal) : null;
@@ -489,7 +490,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 proof.CheckCoverage(coverage, r);
                 if (reached != null)
                 {
-                    proof.CollectPoints(reached);
+                    proof.CollectPoints(reached, undecided);
                     if (proof.ScopePoints is { Count: > 0 } points)
                         (analyzed ??= []).UnionWith(points);
                 }
@@ -579,7 +580,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     return new(name, width, id, mustFail, reason, proof.Refuted, result, relies, checks, elapsed, proof.Replays, proof.Explanations, diagnostics, suggested,
         result.StartsWith("proved") ? [] : proof.Found.Select(x =>
             proof.AliasNote is string why ? x with { Text = $"{x.Text} (when {why})" } : x).ToList(), proof.Concurrency, thrown)
-        { Reached = reached, Analyzed = analyzed, ScopeFailure = scopeFailure,
+        { Reached = reached, UndecidedPoints = undecided, Analyzed = analyzed, ScopeFailure = scopeFailure,
           Intrinsics = intrinsics, DeterminateCalls = determinate, Profile = profile, InferredBounds = proof.InferredBounds, OpaqueCalls = opaque, Trusted = relies.Where(r => r.M.HasAttribute(r.H, "AssumeContractAttribute")).ToHashSet(), Assumed = assumed.Own, HiddenAssumes = assumed.Hidden, ReachWitness = proof.ReachWitness, ReleaseOpen = proof.ReleaseOpen, CheckedReceivers = checkedReceivers, UncheckedReceivers = uncheckedReceivers };
 }
 // A failing summary can admit an outcome its implementation never
@@ -1039,6 +1040,7 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
             assembly = d.Ref.M.Name, method = d.Ref.Key, width = d.Width,
             name = d.Name, file = start?.File, line = start?.Line, ms = d.Ms, result, explanations = d.Explanations,
             reached = success ? d.Reached?.Order() : null,
+            undecidedPoints = success ? d.UndecidedPoints?.Except(d.Reached!).Order() : null,
             dataflow = success && d.Analyzed != null ? new {
                 analysis = d.AnalysisName,
                 points = d.Analyzed.Order()
@@ -1159,6 +1161,7 @@ sealed partial record ProofResult(string Name, int Width, MethodRef Ref, bool Mu
     List<Explanation>? Explanations, List<ProofDiagnostic> Diagnostics, ContractSuggestion? Suggested, List<Finding> Found, ConcurrentSetup? Concurrency, HashSet<string>? Thrown = null)
 {
     public HashSet<int>? Reached { get; init; }
+    public HashSet<int>? UndecidedPoints { get; init; }
     public HashSet<int>? Analyzed { get; init; }
     public bool ScopeFailure { get; init; }
     public string[]? BodyMethods { get; init; }
@@ -3781,7 +3784,8 @@ sealed partial class Proof
     // each way it returns.
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
-        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0, bool trackPoints = false)
+        ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0,
+        bool trackPoints = false, bool trackCalleesOnly = false)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3792,11 +3796,11 @@ sealed partial class Proof
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         f.PredicateDepth = predicateDepth;
-        if (EditorPoints != null && (root || trackPoints) && pass is not { BlockOnly: true })
+        if (EditorPoints != null && (root || trackPoints || trackCalleesOnly) && pass is not { BlockOnly: true })
         {
             // Temporary specs start outside the measured assembly. Follow expanded calls into it.
             f.TrackPoints = true;
-            f.Points = EditorPoints.For(method);
+            if (!trackCalleesOnly) f.Points = EditorPoints.For(method);
         }
         var handlers = ReadHandlers(f);
         if (_grid != null && method != _self && args.Any(a => ReferenceEquals(a, _grid.Input)))
@@ -9287,11 +9291,12 @@ sealed partial class Proof
         : d.Target is { } t
         ? [t.Clo is not null ? t : t.Ref is { } at ? new Val("this", 0, null, Ref: at) : t, .. values] : values;
 
-    Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer)
+    Cond Predicate(DelegateV d, Val value, Cond range, State st, Frame outer, int? callSite = null)
     {
         Val[] args = DelegateArgs(d, value);
         var entry = outer.Pass is { After: true } ? outer.Pass.Entry : outer.LambdaEntry;
-        return PredicateResult(Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, checks: outer.ChecksAt(st.Pc)));
+        return PredicateResult(Run(d.Fn, args, [], range, st.Mem, lambdaEntry: entry, checks: outer.ChecksAt(st.Pc),
+            trackPoints: callSite is int pc && outer.TracksAt(pc)));
     }
 
     Cond PredicateResult(List<Return> returns)
@@ -9331,10 +9336,17 @@ sealed partial class Proof
         _s.JoinStrings = false;
         bool relates = _s.StateDivisionFacts;
         _s.StateDivisionFacts = false;
+        // Predicate paths start at the index range alone. Defer coverage until
+        // we know the caller path and which earlier items stop this scan.
+        var callerPoints = _pointPaths;
+        _pointPaths = null;
+        Dictionary<string, HashSet<int>>? predicatePoints;
         Cond body;
         try { body = predicate(qv, range); }
         finally
         {
+            predicatePoints = _pointPaths;
+            _pointPaths = callerPoints;
             _predicateCasts = enclosingCasts;
             _lambdaResult.Pop();
             _indices.Pop();
@@ -9366,15 +9378,17 @@ sealed partial class Proof
         _s.Defs.Append(extra);
         lift?.Invoke(q, atIndex);
         if (expand)
-            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore, casts);
+            return ExactScan(st, exists, (int)hi.K!.Value, q, atIndex, each, completion, checksBefore, casts, predicatePoints);
         _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool {atIndex(each.Smt)})\n");
         // All stops on the first false, Any on the first true. Check a
         // potentially throwing predicate at q only if the scan reaches q.
         // each already supplies the neutral value outside the range.
         Cond reached = st.Path;
-        if (canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0 || casts.Count > 0))
+        bool needsPrefix = canThrow || shortCircuit && (checksBefore < bodyChecks || reads?.Count > 0 || casts.Count > 0);
+        string earlier = "", prior = "true";
+        if (needsPrefix || shortCircuit && predicatePoints != null)
         {
-            string earlier = $"(each_{q} p_{q})";
+            earlier = $"(each_{q} p_{q})";
             if (exists) earlier = $"(not {earlier})";
             if (canThrow)
             {
@@ -9382,7 +9396,12 @@ sealed partial class Proof
                 // An eager filter continues after either Boolean result.
                 earlier = filter ? $"(done_{q} p_{q})" : $"(and (done_{q} p_{q}) {earlier})";
             }
-            string prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
+            prior = $"(forall ((p_{q} (_ BitVec 32))) (=> (bvslt p_{q} {q}) {earlier}))";
+        }
+        if (predicatePoints != null)
+            PublishPredicatePoints(predicatePoints, reached, prior);
+        if (needsPrefix)
+        {
             if (casts.Count > 0)
                 CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
             bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } && _stringInputs.Count > 1)
@@ -9461,7 +9480,8 @@ sealed partial class Proof
     }
 
     Cond ExactScan(State st, bool exists, int length, string q, Func<string, string> atIndex,
-        Cond each, Cond completion, int checksBefore, List<Cond> casts)
+        Cond each, Cond completion, int checksBefore, List<Cond> casts,
+        Dictionary<string, HashSet<int>>? predicatePoints)
     {
         // Instantiate the same indexed body as the quantified scan, including
         // separate NaN choices and the path to each check within the callback.
@@ -9475,6 +9495,12 @@ sealed partial class Proof
             Cond completed = At(done, i), match = At(holds, i);
             normal = _s.And(normal, _s.Or(skipped[i], completed));
             more = _s.And(more, _s.And(completed, exists ? _s.Not(match) : match));
+        }
+
+        if (predicatePoints != null && length > 0)
+        {
+            var visited = skipped.Select((skip, i) => $"(and (= {q} (_ bv{i} 32)) (not {skip.Smt}))");
+            PublishPredicatePoints(predicatePoints, st.Path, $"(or {string.Join(" ", visited)})");
         }
 
         Cond SafeOnVisitedIndices(string condition)

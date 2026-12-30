@@ -1,5 +1,6 @@
 """Exercise coverage, exclusions and CI exit codes on real portable PDBs."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -289,6 +290,150 @@ let same (n:int) = n = n
     data = report("--min-line-coverage", "100", "--max-crap", "1")
     row, = data["lineCoverage"]["summary"]["modules"]
     assert row["name"] == "Rates" and row["lines"] == row["covered"] == 1, row
+
+    # Preserve the calls in Release so the predicate has its own sequence points.
+    dll = build(root / "predicates", "fs", """module Predicates
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+open System.Text
+open System.Globalization
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let isSeven (i: int) =
+    if i = 7 then
+        true
+    else
+        false
+
+let range (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let restricted (n: int) =
+    Contract.Requires(n < 7)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let empty (n: int) =
+    Contract.Requires(n < 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 0 .. n }) then 1 else 2
+
+let stops (n: int) =
+    Contract.Requires(n > 7)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isSeven (seq { 7 .. n }) then 1 else 2
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let private isControl (rune: Rune) =
+    match Rune.GetUnicodeCategory rune with
+    | UnicodeCategory.Control -> true
+    | _ -> false
+
+let categoryText (text: string) =
+    Contract.Requires(not (isNull text))
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists isControl (text.EnumerateRunes()) then
+        1
+    else
+        2
+
+let list (xs: int list) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if List.exists isSeven xs then 1 else 2
+
+let array (xs: int array) =
+    Contract.Requires(not (isNull xs))
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Array.forall isSeven xs then 1 else 2
+
+let direct (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if isSeven n then 1 else 2
+
+let scans (n: int) =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    let a = Seq.exists isSeven (seq { 0 .. n })
+    let b = Seq.exists isSeven (seq { 2 .. n })
+    if a && b then 1 else 2
+
+let findSecond () =
+    Contract.Ensures(Contract.Result<int>() > 0)
+    let rec loop xs =
+        match xs with
+        | [] -> false
+        | x :: tail ->
+            if isSeven x then true
+            else loop tail
+    if loop [0; 7] then 1 else 2
+""")
+    for method, expected in [("range", [9, 10, 12]), ("restricted", [9, 12]), ("empty", []), ("stops", [9, 10]),
+                             ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12])]:
+        data = report("--coverage", "--only", method, "--widths", "32,64")
+        assert [check["status"] for check in data["checks"]] == ["proved", "proved"], data
+        lines, = data["lineCoverage"]["files"]
+        assert [line for line in lines["proved"] if line <= 12] == expected, lines
+        helper, = (m for m in data["lineCoverage"]["summary"]["methods"] if "::isSeven(" in m["metric"]["method"])
+        assert helper["branches"]["covered"] == max(0, len(expected) - 1), helper
+        assert helper["guarantees"] == ({"Ensures": len(expected)} if expected else {}), helper
+    data = report("--coverage", "--only", "categoryText")
+    assert [check["status"] for check in data["checks"]] == ["proved"], data
+    lines, = data["lineCoverage"]["files"]
+    assert lines["proved"] == [35, 36, 37, 42, 43, 45], lines
+
+    # The first miss continues to the second element. The scan never
+    # takes the empty-list exit of the recursive loop.
+    data = report("--coverage", "--only", "findSecond")
+    lines, = data["lineCoverage"]["files"]
+    assert {9, 10, 12}.issubset(lines["proved"]) and 70 in lines["unknown"], lines
+
+    # Process.Start can launch a script by its shebang only on POSIX.
+    if os.name == "posix":
+        # Force mixed responses independently of machine speed.
+        solver = root / "coverage-solver"
+        solver.write_text(r"""#!/usr/bin/env python3
+import json, os, re, sys
+from pathlib import Path
+script = Path(sys.argv[1]).read_text()
+if not script.startswith("(set-option :timeout "):
+    os.execvp(os.environ.get("Z3", "z3"), ["z3", *sys.argv[1:]])
+ids = re.findall(r'\(echo "(#\d+)"\)', script)
+ms = int(script.split(")")[0].split()[-1])
+with Path(__file__).with_suffix(".log").open("a") as log:
+    print(json.dumps([ms, ids]), file=log)
+mode = os.environ["COVERAGE_TEST"]
+for i in ids:
+    print(i)
+    if mode in ("reject", "memory") and ms != 50:
+        print("out of memory" if mode == "memory" else "sat")
+        sys.exit(1)
+    pending = {"#1", "#4"} if mode == "overlap" else {"#1", "#2"}
+    print("unknown" if (ms == 50 and i in pending) or (mode == "mixed" and i == "#2") else "sat")
+""")
+        solver.chmod(0o755)
+
+        def editor(mode, method="range"):
+            log = solver.with_suffix(".log")
+            log.write_text("")
+            output = subprocess.check_output(["dotnet", tool, dll, "--report", "msbuild", "--only", method,
+                                              "--timeout", "1", "--z3", solver], text=True, timeout=60,
+                                             env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1",
+                                                      COVERAGE_TEST=mode))
+            first, retry = map(json.loads, log.read_text().splitlines())
+            assert first[0] == 50 and len(first[1]) > 2 and retry[0] == 950, (first, retry)
+            badge, = [json.loads(row.removeprefix("PROVE_EDITOR ")) for row in output.splitlines()
+                      if row.startswith("PROVE_EDITOR ")]
+            assert badge["proved"] and badge["reached"], badge
+            assert set(badge["undecidedPoints"]).isdisjoint(badge["reached"]), badge
+            return retry[1], set(badge["undecidedPoints"])
+
+        retried, open_points = editor("mixed")
+        assert retried == ["#1", "#2"] and open_points, (retried, open_points)
+        retried, rejected = editor("reject")
+        assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
+        assert editor("memory") == (retried, rejected)
+        # The second scan would revisit exactly the same helper entry.
+        assert editor("overlap", "scans") == (["#1"], set())
 
     dll = build(root / "legacy", "fs", """module Shop
 open System.Diagnostics.Contracts

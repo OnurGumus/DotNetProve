@@ -367,6 +367,24 @@ satisfy. Those paths can start from any state the invariant allows, even if
 no execution reaches that state. Use [mutation analysis](#test-your-specs)
 to check what changes a spec catches.
 
+A check can cover a helper it expands, including a predicate passed to
+`Seq.exists`. The solver must find an input that reaches the call and an
+element that reaches the predicate line before the scan stops. For example,
+`Seq.exists isSeven (seq { 7 .. 10 })` stops at 7, so that call cannot
+cover the false return in `isSeven`.
+
+An optimized F# build can copy the comparison into the caller or a generated
+function and remove the call to `isSeven`. The original helper then has no
+evidence from this check. To keep the call visible, open
+`System.Runtime.CompilerServices`, add
+`[<MethodImpl(MethodImplOptions.NoInlining)>]` to the helper and rebuild.
+
+Coverage tries up to 64 distinct paths per input arrangement. Each gets
+50 ms initially. Paths with an unknown answer that could still add coverage
+share up to 10 seconds for one retry, capped at 5 seconds per path and
+subject to `--timeout`. An unanswered query earns no coverage. It leaves
+the method's proof verdict unchanged.
+
 The denominator uses visible compiler sequence points. Optimizations can
 merge or remove statements. Separately mapped `Requires`, `Ensures` and
 `Assume` declarations and the tool's bundled annotation definitions are

@@ -120,13 +120,24 @@ sealed partial class Proof
         // Coverage follows the proof's symbolic paths, including induction
         // states allowed by a loop invariant. It does not imply runtime reachability.
         if (path.K == false) return;
+        PointsOnPath(path.Smt)?.Add(id);
+    }
+
+    HashSet<int>? PointsOnPath(string path)
+    {
         _pointPaths ??= [];
-        if (!_pointPaths.TryGetValue(path.Smt, out var points))
+        if (!_pointPaths.TryGetValue(path, out var points))
         {
-            if (_pointPaths.Count >= MaxEditorPaths) return;
-            _pointPaths[path.Smt] = points = [];
+            if (_pointPaths.Count >= MaxEditorPaths) return null;
+            _pointPaths[path] = points = [];
         }
-        points.Add(id);
+        return points;
+    }
+
+    void PublishPredicatePoints(Dictionary<string, HashSet<int>> paths, Cond caller, string prior)
+    {
+        foreach (var (path, ids) in paths)
+            PointsOnPath($"(and {caller.Smt} {prior} {path})")?.UnionWith(ids);
     }
 
     // An induction head starts unconstrained. Hold its annotation
@@ -167,19 +178,73 @@ sealed partial class Proof
     // Run optional questions separately, after the proof and vacuity checks.
     // A symbolic visit alone may be impossible. Only a sat answer contributes
     // evidence, and a witness from any alias arrangement suffices.
-    public void CollectPoints(HashSet<int> reached)
+    public void CollectPoints(HashSet<int> reached, HashSet<int>? undecided)
     {
         if (_pointPaths == null || _solver.CountWork) return;
         var groups = _pointPaths.Where(p => !p.Value.IsSubsetOf(reached)).ToArray();
         if (groups.Length == 0) return;
-        var script = new StringBuilder("(set-option :timeout 50)\n").Append(QuantifiedDefinitions(_s.Defs.ToString()));
-        for (int i = 0; i < groups.Length; i++)
-            script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n(check-sat)\n(pop)\n");
-        var answers = Solve(script.ToString(), Enumerable.Range(0, groups.Length).ToList(), "sat", out var failure);
-        if (failure != null) return;
-        foreach (var (i, answer) in answers)
-            if (answer.Answer == "sat")
-                reached.UnionWith(groups[i].Value);
+        string defs = QuantifiedDefinitions(_s.Defs.ToString());
+        List<int> AskPaths(List<int> asked, int timeout, string check)
+        {
+            var script = new StringBuilder($"(set-option :timeout {timeout})\n").Append(defs);
+            foreach (int i in asked)
+                script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
+            try
+            {
+                var answers = Solve(script.ToString(), asked, "sat", out var failure);
+                if (failure == null)
+                {
+                    List<int> open = [];
+                    foreach (var (i, answer) in answers)
+                        if (answer.Answer == "sat")
+                            reached.UnionWith(groups[i].Value);
+                        else if (answer.Answer == "unknown")
+                            open.Add(i);
+                    open.RemoveAll(i => groups[i].Value.IsSubsetOf(reached));
+                    return open;
+                }
+            }
+            catch (SolverFailure)
+            {
+                // A solver memory failure during optional coverage must not
+                // replace the proof verdict. Cancellation still propagates.
+            }
+            // A failed or malformed batch supplies no usable answers.
+            foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
+            return [];
+        }
+
+        const int initialTimeout = 50;
+        var pending = AskPaths(Enumerable.Range(0, groups.Length).ToList(), initialTimeout, "(check-sat)");
+        // Independent SMT queries avoid sharing expensive quantified search
+        // state. Split the retry allowance across the remaining paths.
+        if (pending.Count == 0) return;
+        int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
+        int timeout = Math.Min(5000, 10000 / pending.Count);
+        if (budget > 0) timeout = Math.Min(timeout, budget - initialTimeout);
+        while (pending.Count > 0)
+        {
+            // Batch paths that can each add a new point. Reconsider overlapping
+            // alternatives only if the previous batch left a gap.
+            HashSet<int> scheduled = [];
+            List<int> batch = [], deferred = [];
+            foreach (int i in pending)
+            {
+                var ids = groups[i].Value;
+                if (ids.IsSubsetOf(reached)) continue;
+                if (ids.All(id => reached.Contains(id) || scheduled.Contains(id)))
+                    deferred.Add(i);
+                else
+                {
+                    batch.Add(i);
+                    scheduled.UnionWith(ids);
+                }
+            }
+            if (batch.Count == 0) break;
+            foreach (int i in AskPaths(batch, timeout, "(check-sat-using (then simplify solve-eqs smt))"))
+                undecided?.UnionWith(groups[i].Value);
+            pending = deferred;
+        }
     }
 }
 

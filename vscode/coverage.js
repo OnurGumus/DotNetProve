@@ -29,9 +29,11 @@ function coverageByFile(results) {
                 if (branch.unmapped) {
                     entry.unmapped++;
                     if (proved(branch.hits)) entry.coveredUnmapped++;
+                    for (const note of branch.notes ?? []) (entry.unmappedNotes ??= new Set()).add(note);
                 } else {
                     row.branches++;
                     if (proved(branch.hits)) row.coveredBranches++;
+                    for (const note of branch.notes ?? []) (row.notes ??= new Set()).add(note);
                 }
             }
             if (declaration) continue;
@@ -117,6 +119,7 @@ function lineCoverage(vscode, context, settings, recheck) {
         status.tooltip = 'Proof coverage in this file · ' + Math.floor(100 * proved / lines.length) +
             '% of mapped lines excluding standalone Requires, Ensures and Assume\nGreen lines have unconditional symbolic or static analysis coverage at each mapped point.' +
             '\nCoverage does not measure specification strength. Click to turn off.';
+        for (const note of entry.unmappedNotes ?? []) status.tooltip += '\nUnmapped branch · ' + note;
         status.show();
     }
 

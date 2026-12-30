@@ -168,7 +168,7 @@ sealed partial class Proof
         {
             Val offset = _s.Binary("bvmul", _s.Resize(i, 64, true), Smt.Const((ulong)source.Span!.ElemBytes, 64));
             Val value = ReadArrayItem(st.Mem, new(region, offset), elem);
-            return Predicate(d, value, range, st, f);
+            return Predicate(d, value, range, st, f, pc);
         })));
         return true;
     }

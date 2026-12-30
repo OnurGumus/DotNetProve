@@ -78,7 +78,7 @@ sealed partial class Proof
                 Val stride = _s.Ite(descending, _s.Binary("bvsub", ZeroIndex, source.Step), source.Step);
                 selected = _s.Compare("=", _s.Binary("bvurem", _s.Binary("bvsub", i, lo), stride), ZeroIndex);
             }
-            Cond test = Predicate(d, item, _s.And(range, selected), st, f);
+            Cond test = Predicate(d, item, _s.And(range, selected), st, f, pc);
             return exists ? test : _s.Or(_s.Not(selected), test);
         }, inclusive: source.Text == null);
         if (source.Text != null) _runePredicates.Add(result.Smt);
