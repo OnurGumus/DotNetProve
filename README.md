@@ -56,6 +56,13 @@ dotnet prove --help
 
 [Try a first proof](https://onurgumus.github.io/DotNetProve/get-started/index.html#try-a-first-proof) in a new C# or F# project.
 
+For proof attributes such as `Prove` and `NoThrow`, add
+[`DotNetProve.Annotations`](https://www.nuget.org/packages/DotNetProve.Annotations)
+with `PrivateAssets="all"` and the same version as the tool. It includes the
+C# or F# source automatically, with no extra runtime assembly. If you already
+have a local `Prove.cs` or `Prove.fs`, keep it or replace it with the package.
+[See the project file setup](https://onurgumus.github.io/DotNetProve/how-to/specs.html#nuget-packages-for-c-and-f).
+
 - **[CLI cookbook](https://onurgumus.github.io/DotNetProve/how-to/cli-cookbook.html)** — Choose switches for a task or [troubleshoot a result](https://onurgumus.github.io/DotNetProve/how-to/troubleshooting.html).
 - **[Run from source](https://onurgumus.github.io/DotNetProve/reference/cli.html#run-from-source)** — Prove [quicksort](https://onurgumus.github.io/DotNetProve/how-to/examples.html#c-quicksort) or [replay a counterexample](https://onurgumus.github.io/DotNetProve/topics/replay.html) in .NET.
 - **[Catch a self-approved expense](examples/expenses/README.md)** — Find the four commands that let someone approve their own expense, then prove the one-line fix.

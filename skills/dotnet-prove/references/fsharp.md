@@ -1,11 +1,18 @@
 # F# contracts on a function and its caller
 
-Include `annotations/Prove.fs` once before files that use the markers.
-Keep its `namespace global` and `NoInlining` declarations. Use the matching
-checkout or run `dotnet prove annotations fsharp` in the project directory.
-For CLI 0.1.19 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.19/annotations/Prove.fs).
+Reuse existing markers. For a new setup, prefer
+[`DotNetProve.Annotations`](../SKILL.md#set-up-proof-attributes) with
+`PrivateAssets="all"`. The package compiles `Prove.fs` before your files
+automatically. Omit the manual `Compile` entry when using the package.
+
 Append `CONTRACTS_FULL` only in the proof build, as shown in the
 [contract setup](https://onurgumus.github.io/DotNetProve/how-to/specs.html#set-up-contracts).
+
+For a local file instead, run `dotnet prove annotations fsharp` or copy
+`annotations/Prove.fs` from the matching checkout.
+For CLI 0.1.19 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.19/annotations/Prove.fs).
+Keep its `namespace global` and `NoInlining` declarations. Include the local
+file once before files that use the markers.
 
 ```xml
 <ItemGroup>

@@ -1,7 +1,7 @@
 ---
 name: dotnet-prove
 description: >-
-  Write, review or debug C# and F# with counterexamples,
+  Verify C# and F# with DotNetProve.Annotations, counterexamples,
   Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
   BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
@@ -19,6 +19,20 @@ description: >-
 ---
 
 # Write and verify .NET contracts
+
+## Set up proof attributes
+
+Reuse the project's existing annotations. If an SDK-style C# or F# project
+needs attributes such as `Prove` or `NoThrow` for the first time, prefer
+[`DotNetProve.Annotations`](https://onurgumus.github.io/DotNetProve/how-to/specs.html#nuget-packages-for-c-and-f)
+with `PrivateAssets="all"`. Match the prover version (0.1.26 or later).
+The package compiles the marker source into the project and handles F#
+file order. Use only one source of markers per project.
+
+For an older tool or a project that avoids package references, generate
+`Prove.cs` with `dotnet prove annotations csharp` or `Prove.fs` with
+`dotnet prove annotations fsharp`. MCP `prove_temporary` supplies its own
+annotations.
 
 ## Put guarantees where callers use them
 
@@ -153,12 +167,9 @@ temporary check, which inherits the target's `Nullable` setting. Both tools
 build in Release. For conditional builds, pass the project’s MSBuild settings
 such as `"properties": {"ProofBuild": "true"}` to `prove_project` or either
 mutation tool. Read `buildWarnings` and confirm all expected checks appear.
-For [NuGet build integration](https://onurgumus.github.io/DotNetProve/how-to/specs.html#nuget-packages-for-c-and-f),
-use `DotNetProve.Annotations` in place of a local marker file. With
-`DotNetProve.MSBuild`, run `dotnet build -p:Prove=true` to check a separate
-proof build with the pinned tool. Keep both versions aligned.
-For local markers run `dotnet prove annotations fsharp`
-or `dotnet prove annotations csharp`. The command creates a new file.
+With the optional `DotNetProve.MSBuild` package, run `dotnet build -p:Prove=true`
+to check a separate proof build with the pinned tool. Keep its version
+aligned with `DotNetProve.Annotations`.
 `dotnet prove skill` prints the packaged directory. Refresh any separate
 skill copy after updating the tool.
 
