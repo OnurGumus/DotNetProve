@@ -595,7 +595,9 @@ type Prove =
 
     /// <summary>States a condition that the prover checks at the loop head.</summary>
     /// <remarks>
-    /// Put invariants first in the loop body, followed by <c>Prove.Decreases</c>.
+    /// Put invariants first in the loop body. In a checked task while loop, use local
+    /// values and a read-only test. No termination measure is needed for that check.
+    /// In a synchronous loop, follow the invariants with <c>Prove.Decreases</c>.
     /// For a pre-test loop, include the final test. For a range compiled with a separate
     /// empty-range check and final equality test, the condition holds at each body entry.
     /// </remarks>

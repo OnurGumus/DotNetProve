@@ -63,6 +63,10 @@ remains unknown, check for compiler inlining. Keep the call visible with
 `MethodImplOptions.NoInlining` and rebuild. An unanswered coverage retry
 leaves the path open even if the method proved.
 
+Loop coverage can include a test, body or exit from a state allowed by
+the invariant that no real iteration reaches. Check runtime reachability
+separately.
+
 Treat `partial: true` as incomplete. An interrupted CLI proof can return
 finished checks without a coverage summary. For `suggest_proof_targets`,
 a deadline can leave an incomplete ranking or only the finished proof
@@ -258,9 +262,11 @@ normal resumptions, leaving faults, cancellation and termination open.
   may run user code. For a `normalReturn` assumption, report which collection
   call must succeed.
 - A single `while` loop can allocate objects. A changing Boolean, `int`,
-  `uint`, `long` or `ulong` can take any value of its type at the next test. If a
-  counterexample depends on that value, check whether a real iteration can
-  reach it before reporting a runtime bug.
+  `uint`, `long` or `ulong` can take any value of its type at the next test.
+  If a counterexample depends on an unreachable local value, put
+  [`Prove.Invariant`](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#remember-a-local-across-iterations)
+  first in the body. Use local scalars, arguments and a read-only test.
+  Check entry and preservation failures. No termination measure is required.
 - Treat skipped loops as unresolved. These include loops carrying a changing
   object or an F# reference cell holding a record, and loops allocating
   arrays or F# choices.

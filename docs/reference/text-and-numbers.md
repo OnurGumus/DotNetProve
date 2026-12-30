@@ -20,13 +20,14 @@ A string is a value that never changes. These work:
 | Comparing | `==`, `!=` and `Equals`. They are ordinal, as in .NET. |
 | Ordering | `string.CompareOrdinal`, and F#'s `compare`, `<`, `<=`, `>` and `>=` |
 | Searching | `IndexOfAny(char[])`, `IndexOf(char)`, `IndexOf(char, int)`, `LastIndexOf(char)`, `LastIndexOf(char, int)`, `Contains`, `StartsWith` and `EndsWith` |
+| Case conversion | [`ToUpperInvariant()` and `ToLowerInvariant()`](#invariant-casing) on managed .NET |
 | Blank text and digits | `string.IsNullOrWhiteSpace`, `char.IsWhiteSpace`, `char.IsDigit` and `char.IsAsciiDigit` |
 | Unicode | `Char.GetUnicodeCategory`, `Rune.GetUnicodeCategory`, `XmlConvert.IsXmlChar`, `XmlConvert.IsXmlSurrogatePair` and F# predicates over `string.EnumerateRunes()` |
 | Splitting | [`Split(char)` with `StringSplitOptions.None`](#splitting-on-one-character) on managed .NET |
 | Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf`, `LastIndexOf` and
-`Split`, as well as `Replace`, `ToLowerInvariant` and `Format`. For F# interpolation,
+`Split`, as well as `Replace`, `ToLower`, `ToUpper` and `Format`. For F# interpolation,
 see [validation messages](#f-interpolated-validation-messages).
 
 For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is proved:
@@ -37,6 +38,20 @@ For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is prove
 
 The assumption is there because `a + b` could otherwise be longer than .NET allows.
 See [literals and length limits](#literals-and-length-limits).
+
+### Invariant casing
+
+On managed .NET, `text.ToUpperInvariant()` and `text.ToLowerInvariant()`
+return non-null strings with the same UTF-16 length as `text`. A null
+receiver throws `NullReferenceException`. Equal input text gives equal
+results for the same method, even when the inputs are distinct objects.
+
+The prover evaluates literal inputs on its runtime. For example,
+`"abc".ToUpperInvariant()` gives `"ABC"`. For symbolic inputs the
+characters are unknown. The [F# check `sameCase`](../../tests/text-results-fsharp/Specs.fs)
+compares the two methods and fails for `"a"`. The prover checks potential
+failures against concrete examples. An unconfirmed failure remains
+inconclusive. Reference identity of the result is unsupported.
 
 ### URI escaping, regex replacement and JSON names
 
@@ -536,6 +551,12 @@ room for the extra 1, so `x + 1` rounds back to `x`.
 `Math.Round(double, int)` supports constant arguments with 0 through 15
 digits. For base-10 rounding with variable inputs, consider `decimal` if
 its range and precision fit the application.
+
+When a branch selects a computed coordinate, the prover keeps both the
+floating-point expression and its bits. In [`move`](../../tests/fsharp/Numbers.fs),
+each axis accepts a proposal only if the new position passes `clear`.
+The final check can reuse those branch conditions even when both proposals
+depend on the same time step.
 
 ### Unchecked casts to integers
 

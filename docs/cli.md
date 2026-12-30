@@ -361,8 +361,11 @@ the coverage percentage, CRAP score and thresholds unchanged.
 
 A static ownership or lifetime check can cover an
 operation without showing it executes at runtime. A symbolic path may
-rely on a contract summary. Use [mutation analysis](#test-your-specs) to
-check what changes a spec catches.
+rely on a contract summary. For a loop proved by induction, coverage includes
+the test, the body and the code after the loop on paths the prover can
+satisfy. Those paths can start from any state the invariant allows, even if
+no execution reaches that state. Use [mutation analysis](#test-your-specs)
+to check what changes a spec catches.
 
 A check can cover a helper it expands, including a predicate passed to
 `Seq.exists`. The solver must find an input that reaches the call and an

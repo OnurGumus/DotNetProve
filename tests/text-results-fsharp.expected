@@ -120,4 +120,26 @@ ok   unescapeNull (nint 32): fails, as it must: System.Uri::UnescapeDataString w
 ok   unescapeNull (nint 64): fails, as it must: System.Uri::UnescapeDataString with null input at Names::unescapeNull IL_0001
 ok   unescapeKeepsSlash (nint 32): fails, as it must: returns false at Names::unescapeKeepsSlash
 ok   unescapeKeepsSlash (nint 64): fails, as it must: returns false at Names::unescapeKeepsSlash
+ok   upperKeepsLength (nint 32): proved
+ok   upperKeepsLength (nint 64): proved
+ok   sameInputSameResult (nint 32): proved
+ok   sameInputSameResult (nint 64): proved
+ok   lowerKeepsLength (nint 32): proved
+ok   lowerKeepsLength (nint 64): proved
+ok   sameLower (nint 32): proved
+ok   sameLower (nint 64): proved
+ok   invariantCodes (nint 32): proved
+ok   invariantCodes (nint 64): proved
+ok   sameCase (nint 32): fails, as it must: returns false at Names::sameCase when text = "a" (1 char)
+ok   sameCase (nint 64): fails, as it must: returns false at Names::sameCase when text = "a" (1 char)
+ok   nullCase (nint 32): proved
+ok   nullCase (nint 64): proved
+ok   caseIdentity (nint 32): skipped, as it must: reference identity of a framework text result
+ok   caseIdentity (nint 64): skipped, as it must: reference identity of a framework text result
+ok   upperMatchesLiteral (nint 32): proved
+ok   upperMatchesLiteral (nint 64): proved
+ok   lowerMatchesLiteral (nint 32): proved
+ok   lowerMatchesLiteral (nint 64): proved
+ok   differentFromLiteral (nint 32): fails, as it must: returns false at Names::differentFromLiteral when a = "a" (1 char)
+ok   differentFromLiteral (nint 64): fails, as it must: returns false at Names::differentFromLiteral when a = "a" (1 char)
 exit 0

@@ -27,6 +27,34 @@ sealed partial class World
     }
 }
 
+sealed partial class Smt
+{
+    public static string FormatOf(int width)
+    {
+        string format = FloatRules.Format(width);
+        return format.Length != 0 ? format : throw new Unsupported("floating-point width " + width);
+    }
+
+    readonly Dictionary<string, string> _floatingTerms = new();
+
+    public string FP(Val v)
+    {
+        MixedTheory = true;
+        return _floatingTerms.TryGetValue(v.Smt, out string? fp) ? fp : $"((_ to_fp {FormatOf(v.Width)}) {v.Smt})";
+    }
+
+    public void RecordFloat(Val bits, string fp) => _floatingTerms[bits.Smt] = fp;
+
+    // Keep the original arithmetic visible to the solver after a join.
+    // Reinterpreting the joined bits would hide it behind NaN payload
+    // selection and fp.to_ieee_bv. Bit-level consumers still use the bits.
+    void JoinFloat(Val result, Cond c, Val a, Val b)
+    {
+        _floatChoice = true;
+        RecordFloat(result, Term($"(_ FloatingPoint {FormatOf(a.Width)})", $"(ite {c.Smt} {FP(a)} {FP(b)})"));
+    }
+}
+
 sealed partial class Proof
 {
     static string ShowFloat(ulong bits, int width) => width switch
@@ -42,19 +70,7 @@ sealed partial class Proof
     // contract result to the returned bits must work even for NaN and -0.
     static Val FloatBits(ulong bits, int width) => Smt.Const(bits, width) with { Number = NumberKind.Float };
 
-    static string FormatOf(int width)
-    {
-        string format = FloatRules.Format(width);
-        return format.Length != 0 ? format : throw new Unsupported("floating-point width " + width);
-    }
-
-    readonly Dictionary<string, string> _floatingTerms = new();
-
-    string FP(Val v)
-    {
-        _s.MixedTheory = true;
-        return _floatingTerms.TryGetValue(v.Smt, out string? fp) ? fp : $"((_ to_fp {FormatOf(v.Width)}) {v.Smt})";
-    }
+    string FP(Val v) => _s.FP(v);
 
     // A choice belongs to one operation in one invocation of its lambda.
     // Sharing a sign across indices could prove a false Exists predicate.
@@ -71,7 +87,7 @@ sealed partial class Proof
 
     Val FloatResult(string expr, int width, bool canBeNaN = true)
     {
-        string fp = _s.Term($"(_ FloatingPoint {FormatOf(width)})", expr);
+        string fp = _s.Term($"(_ FloatingPoint {Smt.FormatOf(width)})", expr);
         // SMT has just one NaN. to_ieee_bv on that value is unspecified,
         // even allowed to be a non-NaN. Allow any quiet NaN sign and payload
         // independently at every operation, including after a conversion.
@@ -83,7 +99,7 @@ sealed partial class Proof
             bits = $"(ite (fp.isNaN {fp}) {nan} {bits})";
         }
         Val result = _s.Name(bits, width) with { Number = NumberKind.Float };
-        _floatingTerms.Add(result.Smt, fp);
+        _s.RecordFloat(result, fp);
         return result;
     }
 
@@ -96,7 +112,7 @@ sealed partial class Proof
         if (v.Number == NumberKind.Float && v.Width == width) return v;
         bool floating = v.Number == NumberKind.Float;
         string op = FloatRules.ConversionOpcode(floating, unsigned);
-        Val result = FloatResult($"((_ {op} {FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
+        Val result = FloatResult($"((_ {op} {Smt.FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
         if (!floating && !unsigned && v.Width is 32 or 64 && width == 64 && _indices.Count == 0)
             _ratioIntegers[result.Smt] = v;
         if (!floating && !unsigned && v.Width == 32 && width == 64) _convertedInts[result.Smt] = v;
@@ -111,7 +127,7 @@ sealed partial class Proof
         if (NumericCalls.ConversionWidth(bits, check) == 0)
             throw new Unsupported("unchecked floating-point conversion to a small integer");
         if (v.Width == 16) v = ToFloat(v, NumericCalls.Promote(v.Width));
-        string format = FormatOf(v.Width);
+        string format = Smt.FormatOf(v.Width);
         string x = _s.Term($"(_ FloatingPoint {format})", $"(fp.roundToIntegral RTZ {FP(v)})");
         ulong maximum = NumericCalls.FloatLimit(bits, signed, lower: false);
         string upper = $"((_ to_fp {format}) RNE {System.Numerics.BigInteger.One + maximum}.0)";
@@ -190,7 +206,7 @@ sealed partial class Proof
         {
             // fp.rem rounds the quotient to nearest. IL truncates it. On
             // magnitudes a negative remainder means we must add |y| back.
-            string rem = _s.Term($"(_ FloatingPoint {FormatOf(a.Width)})", $"(fp.rem (fp.abs {x}) (fp.abs {y}))");
+            string rem = _s.Term($"(_ FloatingPoint {Smt.FormatOf(a.Width)})", $"(fp.rem (fp.abs {x}) (fp.abs {y}))");
             string mag = $"(ite (fp.isNegative {rem}) (fp.add RNE {rem} (fp.abs {y})) {rem})";
             return FloatResult($"(ite (fp.isNegative {x}) (fp.neg {mag}) {mag})", a.Width);
         }
