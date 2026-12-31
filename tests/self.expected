@@ -352,18 +352,6 @@ ok   KeyOperation (nint 32): proved (with the contracts of TableRules::ReadsValu
 ok   KeyOperation (nint 64): proved (with the contracts of TableRules::ReadsValue)
 ok   ReportsChange (nint 32): proved
 ok   ReportsChange (nint 64): proved
-ok   Target (nint 32): proved
-ok   Target (nint 64): proved
-ok   Scalar (nint 32): proved
-ok   Scalar (nint 64): proved
-ok   ResultType (nint 32): proved (with the contracts of CandidateRules::Scalar)
-ok   ResultType (nint 64): proved (with the contracts of CandidateRules::Scalar)
-ok   InputType (nint 32): proved (with the contracts of CandidateRules::Scalar)
-ok   InputType (nint 64): proved (with the contracts of CandidateRules::Scalar)
-ok   ObserveArithmetic (nint 32): proved
-ok   ObserveArithmetic (nint 64): proved
-ok   Comparison (nint 32): proved
-ok   Comparison (nint 64): proved
 ok   DecimalInteger (nint 32): proved
 ok   DecimalInteger (nint 64): proved
 ok   Integral (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger)
@@ -476,8 +464,8 @@ ok   RunFinally (nint 32): proved (with the contracts of ScheduleReduction::Exit
 ok   RunFinally (nint 64): proved (with the contracts of ScheduleReduction::ExitsRegion)
 ok   ArgumentStart (nint 32): proved
 ok   ArgumentStart (nint 64): proved
-ok   SpecSignature (nint 32): proved (with the contracts of CandidateRules::Comparison)
-ok   SpecSignature (nint 64): proved (with the contracts of CandidateRules::Comparison)
+ok   SpecSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   SpecSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
 ok   InlineWorker (nint 32): proved
 ok   InlineWorker (nint 64): proved
 ok   Complete (nint 32): proved
@@ -492,8 +480,8 @@ ok   AtomicOperation (nint 32): proved
 ok   AtomicOperation (nint 64): proved
 ok   ReturnsUpdated (nint 32): proved
 ok   ReturnsUpdated (nint 64): proved
-ok   Spec (nint 32): proved (with the contracts of CandidateRules::Comparison)
-ok   Spec (nint 64): proved (with the contracts of CandidateRules::Comparison)
+ok   Spec (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Spec (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
 ok   AttributeShape (nint 32): proved
 ok   AttributeShape (nint 64): proved
 ok   Predicate (nint 32): proved
@@ -962,12 +950,12 @@ ok   SmallWitness (nint 32): proved (with the contracts of DotNetProve.Core.Evid
 ok   SmallWitness (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::PreferSmall, DotNetProve.Core.EvidenceRules::SimpleWord, DotNetProve.Core.EvidenceRules::SmallInputs)
 ok   RepeatedFailure (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::Duplicate, DotNetProve.Core.EvidenceRules::Explain)
 ok   RepeatedFailure (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::Duplicate, DotNetProve.Core.EvidenceRules::Explain)
-ok   MethodCandidate (nint 32): proved (with the contracts of CandidateRules::Comparison, CandidateRules::Target)
-ok   MethodCandidate (nint 64): proved (with the contracts of CandidateRules::Comparison, CandidateRules::Target)
-ok   CandidateSignature (nint 32): proved (with the contracts of CandidateRules::InputType, CandidateRules::ResultType, CandidateRules::Scalar)
-ok   CandidateSignature (nint 64): proved (with the contracts of CandidateRules::InputType, CandidateRules::ResultType, CandidateRules::Scalar)
-ok   ArithmeticCandidate (nint 32): proved (with the contracts of CandidateRules::ObserveArithmetic, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
-ok   ArithmeticCandidate (nint 64): proved (with the contracts of CandidateRules::ObserveArithmetic, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
+ok   MethodCandidate (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.CandidateRules::Target)
+ok   MethodCandidate (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.CandidateRules::Target)
+ok   CandidateSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::InputType, DotNetProve.Core.CandidateRules::ResultType, DotNetProve.Core.CandidateRules::Scalar)
+ok   CandidateSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::InputType, DotNetProve.Core.CandidateRules::ResultType, DotNetProve.Core.CandidateRules::Scalar)
+ok   ArithmeticCandidate (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::ObserveArithmetic, DotNetProve.Core.SuggestionRules::ArithmeticSymbol, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
+ok   ArithmeticCandidate (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::ObserveArithmetic, DotNetProve.Core.SuggestionRules::ArithmeticSymbol, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
 ok   EntryConstants (nint 32): proved (with the contracts of ExecutionRules::ObserveConstant)
 ok   EntryConstants (nint 64): proved (with the contracts of ExecutionRules::ObserveConstant)
 ok   ComparisonTrace (nint 32): proved (with the contracts of ExecutionRules::TraceArithmetic, ExecutionRules::TraceComparison)
@@ -1302,6 +1290,8 @@ ok   CoverageRetry (nint 32): proved (with the contracts of QueryPlan::CoverageB
 ok   CoverageRetry (nint 64): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
 ok   StoreByteFits (nint 32): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
 ok   StoreByteFits (nint 64): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
+ok   Comparison (nint 32): proved
+ok   Comparison (nint 64): proved
 ok   ParseAnswer (nint 32): proved
 ok   ParseAnswer (nint 64): proved
 ok   Timeout (nint 32): proved
@@ -1360,6 +1350,18 @@ ok   Duplicate (nint 32): proved
 ok   Explain (nint 32): proved
 ok   Duplicate (nint 64): proved
 ok   Explain (nint 64): proved
+ok   Target (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Target (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   InputType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   ResultType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   Scalar (nint 32): proved
+ok   InputType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   ResultType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   Scalar (nint 64): proved
+ok   ObserveArithmetic (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol)
+ok   ArithmeticSymbol (nint 32): proved
+ok   ObserveArithmetic (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol)
+ok   ArithmeticSymbol (nint 64): proved
 ok   QuantifiedSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   QuantifiedSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   TrialBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::TryDecimalWitness)
@@ -1420,9 +1422,7 @@ ok   SignedConstant (nint 32): proved
 ok   LengthThreshold (nint 32): proved
 ok   SignedConstant (nint 64): proved
 ok   LengthThreshold (nint 64): proved
-ok   ArithmeticSymbol (nint 32): proved
 ok   WideGuard (nint 32): proved
-ok   ArithmeticSymbol (nint 64): proved
 ok   WideGuard (nint 64): proved
 ok   GuardSet (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   ValidDomain (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)

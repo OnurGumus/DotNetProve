@@ -325,7 +325,10 @@ An input name can also change what a suggestion means. For example, if
 an F# function takes an integer named `isNull`, the hint `isNull items`
 would call that integer as a function. Both [inference](../src/DotNetProve/Inference.cs)
 and [fallback hints](../src/DotNetProve/SafetyHints.cs) now check for names
-that shadow identifiers in generated contracts.
+that shadow identifiers in generated contracts. For F# identifiers such as
+`mod` or `__LINE__`, the renderer restores the double backticks that the
+compiler removed. The [round-trip test](../tests/inference-roundtrip.py)
+compiles the inferred clauses and proves them at both widths.
 
 ### What can a preserved guarantee tell us?
 
@@ -533,7 +536,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 193 of the 528 production
+The current snapshot names callee contracts in 195 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -641,8 +644,12 @@ proof that a state was unreachable.
   [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
 - [PrimitiveRules](../src/DotNetProve/PrimitiveRules.cs) checks storage and
-  stack widths. [CandidateRules](../src/DotNetProve/CandidateRules.cs) checks
-  inference, discovery and comparison eligibility.
+  stack widths. [CandidateRules](../src/DotNetProve.Core/CandidateRules.fs) checks
+  inference, discovery and comparison eligibility. A shared active pattern
+  recognizes scalar inputs and results. The [caller proof](../tests/self/PolicyProofs.cs)
+  checks that every arithmetic operation accepted for inference has a
+  source symbol. Unsigned division and remainder can appear in a trace,
+  but have no signed source expression.
 
 [Runtime checks](../tests/self/SemanticsChecks.cs) compare branch encodings
 against Reflection.Emit, exercise three-valued Boolean logic and check every

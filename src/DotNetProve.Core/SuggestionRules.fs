@@ -50,7 +50,7 @@ let SignedConstant (value: int64) bits =
         (bits = 64 || (value >= int64 System.Int32.MinValue && value <= int64 System.Int32.MaxValue)))
     bits = 64 || int64 (int value) = value
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let ArithmeticSymbol op =
     Contract.Ensures(Contract.Result<string>() =
         (if op = "bvadd" then "+" elif op = "bvsub" then "-" elif op = "bvmul" then "*"

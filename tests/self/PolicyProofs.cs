@@ -195,6 +195,8 @@ static partial class CallerProofs
     {
         bool observe = CandidateRules.ObserveArithmetic(count, left, right, op);
         bool trace = ExecutionRules.TraceArithmetic(op);
+        bool render = SuggestionRules.ArithmeticSymbol(op) != "";
+        if (render != (trace && op != "bvudiv" && op != "bvurem")) return false;
         if (op == "bvudiv" || op == "bvurem") return trace && !observe;
         if (trace != (ExecutionRules.CanWrap(op) || op == "bvsdiv" || op == "bvsrem")) return false;
         bool width = ExecutionRules.ObserveConstant(0, true, false, false, left);

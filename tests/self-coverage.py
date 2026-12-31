@@ -179,16 +179,17 @@ callers = {
         "DotNetProve.Core.EvidenceRules::Explain(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::MethodCandidate(Int32,Int32,Int32,Int32)Boolean": {
-        "CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
-        "CandidateRules::Target(Int32,Int32,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.CandidateRules::Target(Int32,Int32,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::CandidateSignature(String,Boolean)Boolean": {
-        "CandidateRules::InputType(String,Boolean)Boolean",
-        "CandidateRules::ResultType(String,Boolean)Boolean",
-        "CandidateRules::Scalar(String)Boolean",
+        "DotNetProve.Core.CandidateRules::InputType(String,Boolean)Boolean",
+        "DotNetProve.Core.CandidateRules::ResultType(String,Boolean)Boolean",
+        "DotNetProve.Core.CandidateRules::Scalar(String)Boolean",
     },
     "CallerProofs::ArithmeticCandidate(Int32,Int32,Int32,String)Boolean": {
-        "CandidateRules::ObserveArithmetic(Int32,Int32,Int32,String)Boolean",
+        "DotNetProve.Core.CandidateRules::ObserveArithmetic(Int32,Int32,Int32,String)Boolean",
+        "DotNetProve.Core.SuggestionRules::ArithmeticSymbol(String)String",
         "ExecutionRules::CanWrap(String)Boolean",
         "ExecutionRules::ObserveConstant(Int32,Boolean,Boolean,Boolean,Int32)Boolean",
         "ExecutionRules::TraceArithmetic(String)Boolean",
@@ -988,6 +989,16 @@ core_dependencies["DotNetProve.Core.SuggestionRules::Verified(String,Int32,Int32
 }
 core_dependencies["DotNetProve.Core.SuggestionRules::ValidDomain(String,String)Boolean"] = {
     "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
+}
+for method in ("InputType", "ResultType"):
+    core_dependencies[f"DotNetProve.Core.CandidateRules::{method}(String,Boolean)Boolean"] = {
+        "DotNetProve.Core.CandidateRules::Scalar(String)Boolean",
+    }
+core_dependencies["DotNetProve.Core.CandidateRules::Target(Int32,Int32,Boolean,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.CandidateRules::ObserveArithmetic(Int32,Int32,Int32,String)Boolean"] = {
+    "DotNetProve.Core.SuggestionRules::ArithmeticSymbol(String)String",
 }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:

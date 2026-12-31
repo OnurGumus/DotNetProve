@@ -62,6 +62,7 @@ sealed partial class Proof
         then to true try type upcast use val void when while with yield atomic break checked component const
         constraint constructor continue eager event external functor include method mixin object parallel
         process protected pure sealed tailcall trait virtual volatile _
+        asr land lor lsl lsr lxor mod __LINE__ __SOURCE_FILE__ __SOURCE_DIRECTORY__
         """).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
 
     static string SourceName(string name, bool fs) => fs
