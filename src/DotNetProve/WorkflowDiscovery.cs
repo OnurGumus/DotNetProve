@@ -158,23 +158,31 @@ sealed partial class Proof
         bool canDraft = simple && (record != null || !Initializers(_self, stateType, initial).Any());
         bool stateSpec = canDraft && Binds(null);
         bool edgeSpec = canDraft && Binds(commandType);
+        // Escape individual identifiers, never an entire dotted path or a
+        // payload label. Keep the raw names for metadata lookup and facts.
+        string Id(string name) => SourceName(name, fs);
+        string stateId = Id(state), commandId = Id(command), step = Id(method);
+        // Avoid hiding the transition in the generated idempotence check.
+        string before = method == "before" ? "before_" : "before";
+        string cmd = method == "cmd" ? "cmd_" : "cmd";
+        string after = method == "after" ? "after_" : "after";
         string? Spec(string suffix, string body, bool edge = false, string? observed = null)
         {
             if (!(edge ? edgeSpec : stateSpec)) return null;
-            string name = method + suffix;
-            string? watch = observed == null ? null : $"{command}.{observed}";
+            string name = Id(method + suffix);
+            string? watch = observed == null ? null : $"{commandId}.{Id(observed)}";
             if (fs)
             {
-                string args = edge ? $"(before: {state}) (cmd: {command}) (after: {state})"
-                    : $"(value: {state})" + (watch != null ? " (seen: bool)" : "");
+                string args = edge ? $"({before}: {stateId}) ({cmd}: {commandId}) ({after}: {stateId})"
+                    : $"(value: {stateId})" + (watch != null ? " (seen: bool)" : "");
                 string extra = watch == null ? "" : observed!.Contains('(') ? $", \"{observed}\"" : $", nameof {watch}";
-                string seedName = record != null ? initial : $"{state}.{initial}";
-                return $"[<StateMachine(nameof {method}, nameof {seedName}{extra})>]\nlet {name} {args} =\n    {body}";
+                string seedName = record != null ? Id(initial) : $"{stateId}.{Id(initial)}";
+                return $"[<StateMachine(nameof {step}, nameof {seedName}{extra})>]\nlet {name} {args} =\n    {body}";
             }
-            string parameters = edge ? $"{state} before, {command} cmd, {state} after"
-                : $"{state} value" + (watch != null ? ", bool seen" : "");
+            string parameters = edge ? $"{stateId} {before}, {commandId} {cmd}, {stateId} {after}"
+                : $"{stateId} value" + (watch != null ? ", bool seen" : "");
             string third = watch == null ? "" : $", nameof({watch})";
-            return $"[StateMachine(nameof({method}), nameof({state}.{initial}){third})]\nstatic bool {name}({parameters}) =>\n    {body};";
+            return $"[StateMachine(nameof({step}), nameof({stateId}.{Id(initial)}){third})]\nstatic bool {name}({parameters}) =>\n    {body};";
         }
 
         var paths = graph.Paths();
@@ -195,17 +203,17 @@ sealed partial class Proof
             if (!paths.ContainsKey(target))
             {
                 facts.Add(new("Invariant", $"{name} is unreachable.",
-                    Spec($"Never{name}", $"value {ne} {state}.{name}")));
+                    Spec($"Never{name}", $"value {ne} {stateId}.{Id(name)}")));
                 continue;
             }
             if (graph.Changes[target].Count == 0)
                 facts.Add(new("Invariant", $"{name} is terminal.",
-                    Spec($"{name}IsTerminal", $"before {ne} {state}.{name} || after {eq} before", edge: true)));
+                    Spec($"{name}IsTerminal", $"{before} {ne} {stateId}.{Id(name)} || {after} {eq} {before}", edge: true)));
             if (target == seed.Key) continue;
             var parents = graph.Changes.Where(p => p.Value.Any(e => e.Target == target)).Select(p => p.Key).ToArray();
             if (parents.Length == 1 && states.TryGetValue((ulong)parents[0], out string? parent))
                 facts.Add(new("Invariant", $"{name} can only be entered from {parent}.",
-                    Spec($"{name}OnlyFrom{parent}", $"after {ne} {state}.{name} || before {eq} after || before {eq} {state}.{parent}", edge: true)));
+                    Spec($"{name}OnlyFrom{parent}", $"{after} {ne} {stateId}.{Id(name)} || {before} {eq} {after} || {before} {eq} {stateId}.{Id(parent)}", edge: true)));
         }
         foreach (var input in commandDomain.Selectors())
         {
@@ -226,7 +234,7 @@ sealed partial class Proof
                     input.Value != null && changes.Any(e => e.Target == target))) continue;
                 if (!without.TryGetValue(target, out var bypass))
                     facts.Add(new("Invariant", $"Reaching {name} requires {label}.",
-                        Spec($"{name}Requires{suffix}", $"value {ne} {state}.{name} || seen", observed: label)));
+                        Spec($"{name}Requires{suffix}", $"value {ne} {stateId}.{Id(name)} || seen", observed: label)));
                 else
                     facts.Add(new("Witness", $"{name} is reachable without {label} via {History(bypass)}."));
             }
@@ -236,18 +244,19 @@ sealed partial class Proof
             if (input.Value == null && commandDomain.Payloads.ContainsKey(input.Case)) continue;
             if (changes.All(e => graph.Changes[e.Target].All(next => next.Command != input)))
             {
-                string call = fs ? $"{method} after cmd" : $"{method}(after, cmd)";
-                string test = $"cmd {ne} {command}.{label} || {call} {eq} after";
+                string call = fs ? $"{step} {after} {cmd}" : $"{step}({after}, {cmd})";
+                string test = $"{cmd} {ne} {commandId}.{Id(label)} || {call} {eq} {after}";
                 if (commandDomain.Payloads.Count != 0)
                 {
-                    string pattern = $"{command}.{commands[input.Case]}";
+                    string pattern = $"{commandId}.{Id(commands[input.Case])}";
                     if (input.Value is ulong arg)
                     {
                         var field = commandDomain.Payloads[input.Case].Domain;
-                        string prefix = field.Slot.Type == "Boolean" ? "" : TypeShort(field.Slot.RequireType()) + ".";
-                        pattern += $" {prefix}{field.Members[arg]}";
+                        string literal = field.Slot.Type == "Boolean" ? field.Members[arg] :
+                            $"{Id(TypeShort(field.Slot.RequireType()))}.{Id(field.Members[arg])}";
+                        pattern += $" {literal}";
                     }
-                    test = $"match cmd with {pattern} -> {call} = after | _ -> true";
+                    test = $"match {cmd} with {pattern} -> {call} = {after} | _ -> true";
                 }
                 facts.Add(new("Invariant", $"{label} is idempotent on reachable states.",
                     Spec($"{suffix}IsIdempotent", test, edge: true)));

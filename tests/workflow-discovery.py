@@ -44,7 +44,16 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
         s == Status.Paid && c == Command.Pay ? Status.Shipped : Apply(s, c);
     static Status Wide(Status s, Command c) =>
         System.IntPtr.Size == 8 && s == Status.Pending && c == Command.Retry ? Status.Shipped : Apply(s, c);
-''' if ext == 'cs' else ''
+    enum Lamp { @default, @new }
+    enum Switch { @switch, Down }
+    static Lamp @event(Lamp s, Switch c) => c == Switch.@switch ? Lamp.@new : s;
+    static Lamp cmd(Lamp s, Switch c) => @event(s, c);
+''' if ext == 'cs' else '''
+type Lamp = ``default`` = 0 | ``new`` = 1
+type Switch = Up = 0 | Down = 1
+let ``mod`` (s: Lamp) c = if c = Switch.Up then Lamp.``new`` else s
+let after s c = ``mod`` s c
+''' if project == 'histories-fsharp' else ""
     def build(snippets):
         src.write_text(start + '\n' + extra + '\n'.join(snippets) + end)
         subprocess.run(['dotnet', 'build', dest, '-c', 'Release', '-o', dest / 'out', '-v:q'], check=True)
@@ -126,7 +135,15 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
         assert 'Reaching Shipped requires Pay.' not in broken and 'Cancelled is terminal.' not in broken
         assert 'Shipped is reachable without Pay via [Cancel, Retry, Ship]' in output
 
-    verified = run(build(facts.values()))
+    # Attribute and expression names need source escapes. In an idempotence
+    # draft the call must still refer to the transition, even for cmd/after.
+    drafts = list(facts.values())
+    if project in ('histories', 'histories-fsharp'):
+        for transition in (('event', 'cmd') if ext == 'cs' else ('mod', 'after')):
+            escaped, output = discover(dll, transition)
+            assert len(escaped) == 4 and 'new is terminal.' in escaped, output
+            drafts.extend(escaped.values())
+    verified = run(build(drafts))
     checks = [json.loads(line.removeprefix('PROVE_EDITOR ')) for line in verified.splitlines()
               if line.startswith('PROVE_EDITOR ')]
     # Current F# builds can also emit constructor obligations.
@@ -134,9 +151,9 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
     checks = [c for c in checks if c['name'] != '.ctor']
     for width in [32, 64]:
         completed = [c for c in checks if c['width'] == width]
-        assert len(completed) == len(facts) and all(c['proved'] and c['result'] == 'proved (all finite histories)'
+        assert len(completed) == len(drafts) and all(c['proved'] and c['result'] == 'proved (all finite histories)'
                                                     for c in completed), verified
-    print(f'ok   {project} discovered and rechecked {len(facts)} workflow specs at both widths')
+    print(f'ok   {project} discovered and rechecked {len(drafts)} workflow specs at both widths')
 
 # NoEquality unions can still have graph facts, but equality drafts would not compile.
 output = run(work / 'histories-unions/Specs.dll', '--only', 'advance', '--suggest', '--suggest-specs')
