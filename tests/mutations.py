@@ -2,6 +2,7 @@
 from collections import Counter
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -497,8 +498,8 @@ def validation_queries(assembly):
         env.pop('DOTNETPROVE_CACHE_FILE', None)
         subprocess.run(['dotnet', tool, assembly, '--only', 'checkRebuilt', '--require-unconditional'],
                        env=env, check=True, capture_output=True, timeout=60)
-        assert any(line.startswith('(assert (or c') and line.count(' c') >= 3
-                   for query in Path(tmp).glob('*.smt2') for line in query.read_text().splitlines())
+        joint = re.compile(r"^\(assert \(or c\d+(?: c\d+){2,}\)\)\n\(check-sat\)$", re.MULTILINE)
+        assert any(joint.search(query.read_text()) for query in Path(tmp).glob('*.smt2'))
 
         if os.name != 'posix':
             return
@@ -528,7 +529,7 @@ def validation_mutations(assembly):
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
                 'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate '
                 'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item '
-                'noControls nested shortText',
+                'noControls nested shortText xmlOnly bothScans upperScanned readScanned',
                 'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList '
                 'differentKey overwritten shorterSpan wrongHandler',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
@@ -566,12 +567,12 @@ def validation_mutations(assembly):
                 assert {'switch case 0 -> default', 'switch case 1 -> case 0',
                         'switch default -> case 0'} <= killed, rows
                 assert any(r['status'] == 'equivalent' for r in rows), rows
-    for name in ('upperPart', 'shortText', 'pair'):
+    for name in ('upperPart', 'shortText', 'upperScanned', 'pair'):
         result = report(assembly, '--only', name)
         assert not result['partial'] and not result['errors'], result
         for width in (32, 64):
             rows = {r['change']: r for r in result['mutations'] if r['width'] == width}
-            if name in ('upperPart', 'shortText'):
+            if name != 'pair':
                 for change, status, size in [('50 -> 49', 'survived', 50), ('50 -> 51', 'killed', 51)]:
                     row = rows[change]
                     text = 'A' * size
@@ -579,6 +580,20 @@ def validation_mutations(assembly):
             else:
                 for change in ('arg 0 -> null', 'arg 1 -> null'):
                     assert rows[change]['status'] == 'survived' and rows[change]['counterexample'], rows
+
+    # Three fields each run an indexed scan and a rune scan. Comparisons
+    # must distinguish lengths and error order, but forwarding an unchanged
+    # input in place of its validated value is equivalent on the success arm.
+    result = report(assembly, '--only', 'readScanned', '--jobs', '1', '--timeout', '5',
+                    '--solver-memory', '384', '--budget', '150000', timeout=180)
+    assert not result['errors'] and not result['partial'], result
+    for width in (32, 64):
+        rows = [r for r in result['mutations'] if r['width'] == width]
+        assert Counter(r['status'] for r in rows) == {'killed': 24, 'survived': 8, 'equivalent': 2}, rows
+        assert all(r['counterexample'] for r in rows if r['status'] != 'equivalent'), rows
+        survivors = [r['change'] for r in rows if r['status'] == 'survived']
+        assert survivors.count('50 -> 49') == survivors.count('50 -> 51') == 3, survivors
+        assert sum('<->' in change for change in survivors) == 2, survivors
 
     # A long comparison must leave time for the last edits to be tried.
     # The failing caller supplies its own example without a body comparison.

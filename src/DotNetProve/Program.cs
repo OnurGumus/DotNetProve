@@ -390,7 +390,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     int? bounded = null;
     var coverage = new ProofCoverage();
     HashSet<int>? reached = editorPoints != null && (m == specs || m == editorPoints.Target) && !mustFail && trial == Trial.None ? [] : null;
-    HashSet<int>? undecided = reached != null && editor ? [] : null;
+    HashSet<int>? undecided = reached != null ? [] : null;
     HashSet<int>? analyzed = null;
     bool scopeFailure = false;
     HashSet<string>? thrown = trial == Trial.Throws ? new(StringComparer.Ordinal) : null;
@@ -3621,7 +3621,15 @@ sealed partial class Proof
             var original = Run(self, args, [], entry, mem, originalPass);
             var defined = DefinedExecution();
             CompareNullThrows(mutantChecks, original);
-            CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, defined);
+            // A joined error list can need several feasibility queries per
+            // item. Let the plain-text trial look for a witness first.
+            if (_sameStringLoad != true)
+            {
+                if (_plainTextLimit == null && _shortScans.Count > 0 && _hasScalarTable && _runePredicates.Count > 0)
+                    _compareScanResults = () => CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, defined);
+                else
+                    CompareReturns(rets, original, sig.ReturnType, Comparison.Mutation, defined);
+            }
             pass = null;
         }
         // Use the actual return when scalar equality loses information.
@@ -9417,16 +9425,16 @@ sealed partial class Proof
             Cond ScanCondition(string kind, string expression)
             {
                 if (!sampleRange) return _s.Name(expression);
-                // In a comparison, avoid expanding the same quantifier
-                // throughout both bodies. A single body keeps its usual
-                // definitions for the full proof and reachability checks.
-                // Both forms can be replaced for an exact short trial.
+                // Keep quantifiers out of model values in witness trials.
+                // Otherwise Z3 can print a quantified expression for the
+                // casing input length instead of a concrete number.
                 string name = $"{kind}_{q}";
                 string declaration = $"(declare-const {name} Bool)\n";
-                string fact = _compareMutation ? $"(assert (= {name} {expression}))\n"
+                bool separate = _compareMutation || _plainTextLimit != null;
+                string fact = separate ? $"(assert (= {name} {expression}))\n"
                     : $"(define-fun {name} () Bool {expression})\n";
-                if (_compareMutation) _s.Defs.Append(declaration);
-                _scanConditions.Add((_s.Defs.Length, fact, _compareMutation ? "" : declaration));
+                if (separate) _s.Defs.Append(declaration);
+                _scanConditions.Add((_s.Defs.Length, fact, separate ? "" : declaration));
                 _s.Defs.Append(fact);
                 return new(name, null);
             }
@@ -10147,12 +10155,14 @@ sealed partial class Proof
 
     // Failure to settle the disjunction leaves the individual queries
     // intact. A global cancellation must still interrupt the check.
-    bool JointlyImpossible(IEnumerable<string> paths, int limitMs, string hints, string? defs = null, string? check = null)
+    // The default solver handles shared terms across disjuncts better
+    // than the simplification pass used for individual text results.
+    bool JointlyImpossible(IEnumerable<string> paths, int limitMs, string hints, string? defs = null)
     {
         try
         {
             var any = new Cond($"(or {string.Join(" ", paths)})", null);
-            return Answer(any, limitMs, hints, defs, check) == "unsat";
+            return Answer(any, limitMs, hints, defs, "(check-sat)") == "unsat";
         }
         catch (SolverFailure) { return false; }
     }
@@ -11177,6 +11187,7 @@ sealed partial class Proof
         {
             if (edit?.Slot is { } replacement)
             {
+                if (_compareMutation) CheckStringLoad(f, st, isArg, i, replacement);
                 if (replacement.Index < 0) return NullLiteral;
                 isArg = replacement.Argument;
                 i = replacement.Index;
@@ -13926,7 +13937,8 @@ sealed partial class Proof
                 StringThrows(st, _s.Compare("bvult", index, text.Length), "indexes a string out of range", f, pc,
                     "System.IndexOutOfRangeException", stopsScan: _indices.Count == 0 ? null : _indices.Peek());
                 var at = new RefV(text.Mem, _s.Binary("bvadd", text.Start, _s.Binary("bvmul", _s.Resize(index, 64, false), Smt.Const(2, 64))));
-                stack.Add(index.K is ulong position && ConstantUnit(text, position) is char unit
+                stack.Add(PlainBoundary && _indices.Count == 1 && PlainScanText(text)
+                    ? Smt.Const('A', 32) : index.K is ulong position && ConstantUnit(text, position) is char unit
                     ? Smt.Const(unit, 32) : _s.Resize(LoadMem(st.Mem, at, 2), 32, false));
             }
             return true;
@@ -14934,7 +14946,7 @@ sealed partial class Proof
                 // Share the solver's work when no obligation can fail.
                 // A satisfiable disjunction cannot tell us which one failed.
                 var failures = pending.Select(i => _obligations[i]).Select(o => $"(and {o.Path.Smt} (not {o.Prop.Smt}))");
-                if (pending.Count > 1 && JointlyImpossible(failures, 1000, callerHints, defs, "(check-sat)"))
+                if (pending.Count > 1 && JointlyImpossible(failures, 1000, callerHints, defs))
                 {
                     foreach (int i in pending) answers[i] = ("unsat", "");
                     pending.Clear();

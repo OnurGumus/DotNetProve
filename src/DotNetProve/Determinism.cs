@@ -125,6 +125,10 @@ sealed partial class Proof
             var first = Indexed(l1);
             var second = Indexed(l2);
             same = _s.Compare("=", first.Length, second.Length);
+            // Different error counts suffice for a boundary witness. If
+            // lengths agree, the unrestricted comparison still checks items.
+            if (_compareMutation && PlainBoundary && _shortScans.Count > 0)
+                return _s.Or(nil, _s.And(live, same));
             if (same.K != false && !ReferenceEquals(first, second))
             {
                 // A joined error list can have a different size on each arm.

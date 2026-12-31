@@ -18,6 +18,24 @@ sealed partial class Proof
     bool _compareMutation, _mutationApplied;
     int? _comparisonConstant;
     int? _plainTextLimit;
+    bool PlainBoundary => _plainTextLimit != null && _comparisonConstant is > 2 and < 128;
+    Action? _compareScanResults;
+    bool? _sameStringLoad;
+
+    // Validation often forwards the exact input on its success arm. If
+    // every execution of a single substitution loads the same reference,
+    // there is no return difference to search for. Check at the load,
+    // before the changed value can affect any path. Freeing scan flags
+    // only adds paths, so only unsat establishes identity.
+    void CheckStringLoad(Frame f, State st, bool argument, int index, SlotEdit replacement)
+    {
+        if (_sameStringLoad == false) return;
+        _sameStringLoad = _mutation is { Pair: null } && replacement is { Type: "String", Argument: true, Index: >= 0 }
+            && !argument && f.LocalRegion[index] < 0 && f.ArgRegion[replacement.Index] < 0
+            && _indices.Count == 0 && _shortScans.Count > 0
+            && StringIdOf(st.Locals[index]) is { } before && StringIdOf(st.Args[replacement.Index]) is { } after
+            && !ResultFeasible(_s.And(st.Path, _s.Not(_s.Compare("=", before, after))));
+    }
 
     static string? OperatorSymbol(string name) => name switch
     {
@@ -366,15 +384,19 @@ sealed partial class Proof
             // A full Unicode category table per position can exhaust Z3
             // before it tries a printable boundary input. Re-run the same
             // bodies with a bounded all-ASCII domain, for witnesses only.
-            if (plainTextLimit == null && edit != null && (retry != null || compare && edit.Constant is > 2 and < 128) &&
-                proof._hasScalarTable && proof._runePredicates.Count != 0 && !options.MutateContracts)
+            bool boundary = edit?.Constant is > 2 and < 128;
+            bool mixed = proof._shortScans.Count > 0;
+            if (plainTextLimit == null && edit != null && !options.MutateContracts &&
+                (retry != null || compare && (boundary || mixed && edit.Pair != null)) &&
+                proof._hasScalarTable && proof._runePredicates.Count != 0)
             {
-                int limit = edit.Constant is int n and > 2 and < 128 ? n + 1 : 128;
+                int limit = boundary ? edit.Constant!.Value + 1 : mixed ? 2 : 128;
                 var sample = MutationTrial(options, solver, method, width, edit, compare, inline,
                     anySignature: anySignature, aliasCase: aliasCase, earlierApplied: earlierApplied,
                     retry: retry == null ? null : new BodyRetry(retry.Candidates), plainTextLimit: limit);
                 if (sample.Failure != null) return sample;
             }
+            proof._compareScanResults?.Invoke();
             string result = proof.Check(options);
             // The answer carries the same assumptions as the proof run.
             CollectAssumptions();
@@ -545,16 +567,32 @@ sealed partial class Proof
             string relaxed = WithoutScanConditions(defs);
             // Try result differences before the many safety obligations
             // from both copies of a validator. Only a witness transfers.
-            var sites = _compareMutation ? all.Where(IsComparison) : all;
+            var sites = (_compareMutation ? all.Where(IsComparison) : all).ToList();
             Dictionary<int, (string Answer, string Model)> ScanFailures(string query)
             {
+                if (sites.Count == 0) return [];
                 var sample = Ask(query, sites, "(check-sat)", 1, inputs, out var failure);
                 if (failure != null) throw new Unsupported(failure);
                 return sample.Where(p => p.Value.Answer == "sat").ToDictionary();
             }
+            // A two-character trial cannot distinguish longer limits. Use
+            // the real quantifiers over repeated characters, allowing other
+            // fields to be short. A miss ends only this restricted trial.
+            if (PlainBoundary && _comparisonConstant is int boundary)
+            {
+                var lengths = new System.Text.StringBuilder();
+                foreach (var name in _stringInputs)
+                    lengths.Append($"(assert (or (= (str_len {name}) (_ bv1 32)) " +
+                        $"(= (str_len {name}) (_ bv{boundary} 32)) (= (str_len {name}) (_ bv{boundary + 1} 32))))\n");
+                var boundaryFailures = ScanFailures(QuantifiedDefinitions(defs) + lengths);
+                if (boundaryFailures.Count != 0) return boundaryFailures;
+                throw new Unsupported("no plain text boundary witness");
+            }
             if (_storedTextPredicates.Count != 0 && ScanFailures(relaxed + ShortScanSample(true)) is { Count: > 0 } shortFailures)
                 return shortFailures;
-            var failures = ScanFailures(relaxed + ShortScanSample(false));
+            string shortInputs = _plainTextLimit == 2
+                ? string.Concat(_stringInputs.Select(name => $"(assert (bvule (str_len {name}) (_ bv2 32)))\n")) : "";
+            var failures = ScanFailures(relaxed + shortInputs + ShortScanSample(false));
             if (failures.Count != 0) return failures;
             if (!_compareMutation) return null;
 

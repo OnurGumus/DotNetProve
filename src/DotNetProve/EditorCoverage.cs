@@ -183,12 +183,14 @@ sealed partial class Proof
         if (_pointPaths == null || _solver.CountWork) return;
         var groups = _pointPaths.Where(p => !p.Value.IsSubsetOf(reached)).ToArray();
         if (groups.Length == 0) return;
-        string defs = QuantifiedDefinitions(_s.Defs.ToString());
-        List<int> AskPaths(List<int> asked, int timeout, string check)
+        string raw = _s.Defs.ToString();
+        string? defs = null;
+        List<int> AskPaths(List<int> asked, int timeout, string? sample = null)
         {
-            var script = new StringBuilder($"(set-option :timeout {timeout})\n").Append(defs);
+            var script = new StringBuilder($"(set-option :timeout {timeout})\n")
+                .Append(sample ?? (defs ??= QuantifiedDefinitions(raw)));
             foreach (int i in asked)
-                script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n{check}\n(pop)\n");
+                script.Append($"(push)\n(assert {groups[i].Key})\n(echo \"#{i}\")\n(check-sat)\n(pop)\n");
             try
             {
                 var answers = Solve(script.ToString(), asked, "sat", out var failure);
@@ -210,18 +212,41 @@ sealed partial class Proof
                 // replace the proof verdict. Cancellation still propagates.
             }
             // A failed or malformed batch supplies no usable answers.
-            foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
+            if (sample == null)
+                foreach (int i in asked) undecided?.UnionWith(groups[i].Value);
             return [];
         }
 
         const int initialTimeout = 50;
-        var pending = AskPaths(Enumerable.Range(0, groups.Length).ToList(), initialTimeout, "(check-sat)");
-        // Independent SMT queries avoid sharing expensive quantified search
-        // state. Split the retry allowance across the remaining paths.
+        var pending = Enumerable.Range(0, groups.Length).ToList();
+        // A rune scan starts at zero. On a one-unit text its only possible
+        // callback is at zero, with the real category table and caller guards.
+        // Only sat transfers. Retry every other path without these bounds.
+        int sampleMs = 0;
+        if (_runePredicates.Count != 0 && !_s.Nested)
+        {
+            var sample = new StringBuilder(raw);
+            foreach (var x in _s.Quantifiers)
+            {
+                if (_runePredicates.Contains(x.Name))
+                    sample.Append($"(assert (= {x.Hi} (_ bv1 32)))\n(assert (= {x.Q} (_ bv0 32)))\n")
+                        .Append($"(assert (= {x.Name} (each_{x.Q} (_ bv0 32))))\n");
+                else
+                    sample.Append($"(assert (= {x.Name} {x.Real}))\n");
+            }
+            sampleMs = Math.Min(250, 5000 / pending.Count);
+            AskPaths(pending, sampleMs, sample.ToString());
+            pending.RemoveAll(i => groups[i].Value.IsSubsetOf(reached));
+            if (pending.Count == 0) return;
+        }
+        pending = AskPaths(pending, initialTimeout);
+        // Split the remaining allowance across open paths. Charge the
+        // sample for every path it tried, including those it settled.
         if (pending.Count == 0) return;
         int budget = QueryPlan.MillisecondBudget(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
-        int timeout = Math.Min(5000, 10000 / pending.Count);
-        if (budget > 0) timeout = Math.Min(timeout, budget - initialTimeout);
+        int remaining = 10000 - sampleMs * groups.Length;
+        int timeout = Math.Min(5000 - sampleMs, remaining / pending.Count);
+        if (budget > 0) timeout = Math.Min(timeout, budget - initialTimeout - sampleMs);
         while (pending.Count > 0)
         {
             // Batch paths that can each add a new point. Reconsider overlapping
@@ -241,7 +266,7 @@ sealed partial class Proof
                 }
             }
             if (batch.Count == 0) break;
-            foreach (int i in AskPaths(batch, timeout, "(check-sat-using (then simplify solve-eqs smt))"))
+            foreach (int i in AskPaths(batch, timeout))
                 undecided?.UnionWith(groups[i].Value);
             pending = deferred;
         }
@@ -290,6 +315,7 @@ sealed partial class CoverageIndex
     // appear once. A failure overrides any hits at the same source location.
     readonly Dictionary<(string File, int Line), HashSet<(int Check, string Kind)>> _evidence = [];
     readonly int[] _widths;
+    readonly HashSet<(int Width, int Point)> _undecided = [];
     readonly Dictionary<int, HashSet<int>> _proved = [];
     readonly Dictionary<int, HashSet<int>> _conditional = [];
     readonly Dictionary<int, HashSet<int>> _bounded = [];
@@ -312,6 +338,10 @@ sealed partial class CoverageIndex
     {
         if (result.CoversLines(ok))
         {
+            if (result.UndecidedPoints != null)
+                foreach (int point in result.UndecidedPoints)
+                    if (point >= 0 && result.Reached?.Contains(point) != true)
+                        _undecided.Add((result.Width, point));
             bool proved = !conditional && result.ReportedResult == "proved";
             void RecordPoints(HashSet<int>? ids, string kind)
             {
@@ -346,12 +376,15 @@ sealed partial class CoverageIndex
     // per-line objects in an agent's context.
     object FileReport(string file, IEnumerable<int> ids)
     {
-        List<int> proved = [], partial = [], failed = [], unknown = [];
+        List<int> proved = [], partial = [], failed = [], unknown = [], undecided = [];
         var evidence = new Dictionary<(int Check, string Kind), List<int>>();
         foreach (var group in ids.GroupBy(id => Points[id].line).OrderBy(g => g.Key))
         {
             int line = group.Key;
             if (group.All(_declarations.Contains) && !Failed((file, line))) continue;
+            if (!Failed((file, line)) && group.Any(id => !_declarations.Contains(id) &&
+                _widths.Any(w => _undecided.Contains((w, id)) && _proved.GetValueOrDefault(w)?.Contains(id) != true)))
+                undecided.Add(line);
             if (!_evidence.TryGetValue((file, line), out var hits))
             {
                 unknown.Add(line);
@@ -368,7 +401,7 @@ sealed partial class CoverageIndex
         }
         return new
         {
-            file, proved, partial, failed, unknown,
+            file, proved, partial, failed, unknown, undecided,
             changed = _changed == null ? null : ids.Where(i => Changed(i) && !_declarations.Contains(i))
                 .Select(i => Points[i].line).Distinct().Order().ToArray(),
             evidence = evidence.OrderBy(e => e.Key.Check).ThenBy(e => e.Key.Kind, StringComparer.Ordinal)

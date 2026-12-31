@@ -67,19 +67,7 @@ sealed partial class Proof
         Val Order(Val x) => descending.K == false ? x
             : _s.Ite(descending, _s.Binary("bvxor", x, Smt.Const(uint.MaxValue, 32)), x);
         Val lo = Order(source.First), hi = Order(source.Last);
-        // Only the optional mutation witness search restricts the text.
-        // Constrain the actual string bytes, including aliases seen by the
-        // caller. Every position in this range then starts the same rune.
-        bool plain = false;
-        if (_plainTextLimit is int limit && source.Text is { Id: { } id, Start.K: 0 } span &&
-            _indices.Count == 0 && _stringsOf.TryGetValue(id.Smt, out var original) && original.Span == span)
-        {
-            _s.Defs.Append($"(assert (bvule {span.Length.Smt} (_ bv{limit} 32)))\n");
-            for (int i = 0; i < limit; i++)
-                _s.Defs.Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i} 64)) #x41))\n")
-                    .Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) #x00))\n");
-            plain = true;
-        }
+        bool plain = _indices.Count == 0 && PlainScanText(source.Text);
         Cond result = Quantify(lo, hi, st, f, exists, true, (i, range) =>
         {
             Val item = Order(i);
@@ -97,6 +85,22 @@ sealed partial class Proof
         }, inclusive: source.Text == null);
         if (source.Text != null) _runePredicates.Add(result.Smt);
         stack.Add(_s.FromCond(result));
+        return true;
+    }
+
+    // Only the witness trial can fix a string to repeated 'A'. Pin its
+    // actual bytes for all aliases before folding a rune or indexed read.
+    // Inside a predicate the whole string must predate the bound index.
+    bool PlainScanText(SpanV? span)
+    {
+        if (_plainTextLimit is not int limit || span is not { Id: { } id, Start.K: 0 } ||
+            _indices.Count != 0 && span.Mem >= _forAllRegions ||
+            !_stringsOf.TryGetValue(id.Smt, out var original) || original.Span != span)
+            return false;
+        _s.Defs.Append($"(assert (bvule (str_len {id.Smt}) (_ bv{limit} 32)))\n");
+        for (int i = 0; i < limit; i++)
+            _s.Defs.Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i} 64)) #x41))\n")
+                .Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) #x00))\n");
         return true;
     }
 

@@ -274,7 +274,7 @@ saved project from the [temporary spec example](#check-a-temporary-spec), use
 ```
 
 Each entry in `lineCoverage.files` has a `file` path and four lists of one-based
-line numbers. Each mapped line appears in one list.
+line numbers. Each mapped line has one of these four statuses.
 
 | List | Meaning |
 | --- | --- |
@@ -282,6 +282,11 @@ line numbers. Each mapped line appears in one list.
 | `partial` | Only some points have evidence, or a check depends on a bound or assumption. |
 | `failed` | A counterexample or ownership or lifetime violation points here. This takes precedence over successful checks. |
 | `unknown` | No successful check supplied evidence here. The line might be outside the selected checks or beyond the analysis. |
+
+The additional `undecided` list flags lines in `unknown` or `partial` where
+a coverage query timed out, failed or returned no decision for a point
+at a requested width. Such a line may still be reachable. A later proof
+covering that point at the same width clears the gap.
 
 For each file, `evidence[]` links groups of `lines` to a zero-based `check`
 index in the top-level `checks[]`. For example, if an entry has `check: 2`,

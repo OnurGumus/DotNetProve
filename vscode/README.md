@@ -94,7 +94,7 @@ The status bar counts green lines out of lines with visible sequence points in t
 
 A predicate passed to `Seq.exists` can earn coverage up to the first match. If the F# compiler inlines a helper, the compiled caller may have no link to the original lines. To preserve the call, open `System.Runtime.CompilerServices`, add `[<MethodImpl(MethodImplOptions.NoInlining)>]` to the helper and rebuild.
 
-Each input arrangement gets up to 64 distinct path queries with 50 ms per query. Unanswered queries that could add coverage share up to 10 seconds for one retry, capped at 5 seconds each. If a query remains undecided, the hover reports that the solver gave no answer within the coverage budget.
+Coverage tries up to 64 distinct paths per input arrangement. For rune scans it first tries a single UTF-16 code unit. General queries get 50 ms per path and one retry for unanswered paths that could add coverage. The sample and retries share up to 10 seconds, capped at 5 seconds per path. If a query remains undecided, the hover reports that the solver gave no answer within the coverage budget.
 
 Agents can request [line coverage over MCP](https://onurgumus.github.io/DotNetProve/reference/mcp.html#inspect-line-coverage) with `"lineCoverage": true` on `prove_project` or `prove_temporary`. Read `lineCoverage.summary.modules` for line percentages and the highest CRAP score in each module. Use `suggest_proof_targets` with `withMutations: true` to rank uncovered branches and surviving mutations.
 
