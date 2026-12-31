@@ -21,7 +21,7 @@ references the F# library. The library has no dependency on the tool.
 | --- | ---: |
 | Production methods | 528 |
 | Reference functions | 5 |
-| Caller checks | 210 |
+| Caller checks | 211 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -536,7 +536,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 197 of the 528 production
+The current snapshot names callee contracts in 198 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -635,8 +635,10 @@ proof that a state was unreachable.
 - [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
   in contracts and loops. The backwards scan for an `OldValue` operand
   accumulates stack depth in 64 bits.
-- [SymbolicRules](../src/DotNetProve/SymbolicRules.cs) checks Boolean folding,
-  narrowing, reference comparisons and pointer arithmetic.
+- [SymbolicRules](../src/DotNetProve.Core/SymbolicRules.fs) checks Boolean folding,
+  narrowing, reference comparisons and pointer arithmetic. The
+  [caller proofs](../tests/self/CallerProofs.cs) check that folding AND
+  and OR preserves the expression for both values of an unknown operand.
   [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
 - [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
@@ -792,7 +794,7 @@ dotnet run -c Release --project src/DotNetProve -- out/conversions/Specs.dll \
 
 `SliceWrite` proves the contents of both elements. `SliceAlwaysFirst`
 expects a counterexample at `first = false`. In a temporary build we let
-[`ReuseScalar`](../src/DotNetProve/SymbolicRules.cs) reuse a span when
+[`ReuseScalar`](../src/DotNetProve.Core/SymbolicRules.fs) reuse a span when
 the two internal terms matched. Both terms used the same placeholder.
 The prover lost the choice of offset and falsely proved `SliceAlwaysFirst`.
 We changed the helper's contract to match that behavior. The helper passed

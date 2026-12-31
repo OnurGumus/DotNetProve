@@ -194,32 +194,6 @@ ok   BranchOperator (nint 32): proved
 ok   BranchOperator (nint 64): proved
 ok   NegatesTest (nint 32): proved
 ok   NegatesTest (nint 64): proved
-ok   FoldAnd (nint 32): proved
-ok   FoldAnd (nint 64): proved
-ok   FoldOr (nint 32): proved (with the contracts of SymbolicRules::FoldAnd)
-ok   FoldOr (nint 64): proved (with the contracts of SymbolicRules::FoldAnd)
-ok   CanResizeWord (nint 32): proved
-ok   CanResizeWord (nint 64): proved
-ok   NarrowPlan (nint 32): proved
-ok   NarrowPlan (nint 64): proved
-ok   JoinViews (nint 32): proved
-ok   JoinViews (nint 64): proved
-ok   JoinStringIds (nint 32): proved
-ok   JoinStringIds (nint 64): proved
-ok   JoinObjectIds (nint 32): proved
-ok   JoinObjectIds (nint 64): proved
-ok   ReuseScalar (nint 32): proved
-ok   ReuseScalar (nint 64): proved
-ok   CompareById (nint 32): proved
-ok   CompareById (nint 64): proved
-ok   ComparableLocations (nint 32): proved
-ok   ComparableLocations (nint 64): proved
-ok   LogicalOrdering (nint 32): proved
-ok   LogicalOrdering (nint 64): proved
-ok   PointerArithmetic (nint 32): proved
-ok   PointerArithmetic (nint 64): proved
-ok   CheckTruncation (nint 32): proved
-ok   CheckTruncation (nint 64): proved
 ok   FloatFormat (nint 32): proved
 ok   FloatFormat (nint 64): proved
 ok   QuietNaNMask (nint 32): proved (with the contracts of ConstantBits::Mask)
@@ -1062,30 +1036,32 @@ ok   ScanStore (nint 32): proved (with the contracts of ControlFlow::OverwritesS
 ok   ScanStore (nint 64): proved (with the contracts of ControlFlow::OverwritesScan)
 ok   BranchOperands (nint 32): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
 ok   BranchOperands (nint 64): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
-ok   OrValue (nint 32): proved (with the contracts of SymbolicRules::FoldOr)
-ok   OrValue (nint 64): proved (with the contracts of SymbolicRules::FoldOr)
-ok   JoinedViews (nint 32): proved (with the contracts of OverflowMath::Views, SymbolicRules::JoinViews)
-ok   JoinedViews (nint 64): proved (with the contracts of OverflowMath::Views, SymbolicRules::JoinViews)
-ok   StringIdentity (nint 32): proved (with the contracts of SymbolicRules::JoinStringIds)
-ok   StringIdentity (nint 64): proved (with the contracts of SymbolicRules::JoinStringIds)
-ok   ObjectIdentity (nint 32): proved (with the contracts of SymbolicRules::JoinObjectIds)
-ok   ObjectIdentity (nint 64): proved (with the contracts of SymbolicRules::JoinObjectIds)
-ok   IdentityComparison (nint 32): proved (with the contracts of SymbolicRules::CompareById)
-ok   IdentityComparison (nint 64): proved (with the contracts of SymbolicRules::CompareById)
-ok   ScalarReuse (nint 32): proved (with the contracts of SymbolicRules::ReuseScalar)
-ok   ScalarReuse (nint 64): proved (with the contracts of SymbolicRules::ReuseScalar)
-ok   ScalarOperands (nint 32): proved (with the contracts of ExecutionRules::ScalarComparison, SymbolicRules::ReuseScalar)
-ok   ScalarOperands (nint 64): proved (with the contracts of ExecutionRules::ScalarComparison, SymbolicRules::ReuseScalar)
-ok   LocationComparison (nint 32): proved (with the contracts of SymbolicRules::ComparableLocations, SymbolicRules::LogicalOrdering)
-ok   LocationComparison (nint 64): proved (with the contracts of SymbolicRules::ComparableLocations, SymbolicRules::LogicalOrdering)
-ok   PointerOperands (nint 32): proved (with the contracts of SymbolicRules::PointerArithmetic)
-ok   PointerOperands (nint 64): proved (with the contracts of SymbolicRules::PointerArithmetic)
+ok   AndValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   AndValue (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   OrValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldOr)
+ok   OrValue (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldOr)
+ok   JoinedViews (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinViews, OverflowMath::Views)
+ok   JoinedViews (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinViews, OverflowMath::Views)
+ok   StringIdentity (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinStringIds)
+ok   StringIdentity (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinStringIds)
+ok   ObjectIdentity (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinObjectIds)
+ok   ObjectIdentity (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinObjectIds)
+ok   IdentityComparison (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CompareById)
+ok   IdentityComparison (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CompareById)
+ok   ScalarReuse (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar)
+ok   ScalarReuse (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar)
+ok   ScalarOperands (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar, ExecutionRules::ScalarComparison)
+ok   ScalarOperands (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar, ExecutionRules::ScalarComparison)
+ok   LocationComparison (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ComparableLocations, DotNetProve.Core.SymbolicRules::LogicalOrdering)
+ok   LocationComparison (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ComparableLocations, DotNetProve.Core.SymbolicRules::LogicalOrdering)
+ok   PointerOperands (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::PointerArithmetic)
+ok   PointerOperands (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::PointerArithmetic)
 ok   OffsetRoundTrip (nint 32): proved (with the contracts of ConstantBits::Mask, WordOperations::AddOrSubtract, WordOperations::WrapOffset)
 ok   OffsetRoundTrip (nint 64): proved (with the contracts of ConstantBits::Mask, WordOperations::AddOrSubtract, WordOperations::WrapOffset)
-ok   ConversionPlan (nint 32): proved (with the contracts of SymbolicRules::CheckTruncation, SymbolicRules::NarrowPlan)
-ok   ConversionPlan (nint 64): proved (with the contracts of SymbolicRules::CheckTruncation, SymbolicRules::NarrowPlan)
-ok   WordResize (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, SymbolicRules::CanResizeWord)
-ok   WordResize (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, SymbolicRules::CanResizeWord)
+ok   ConversionPlan (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, DotNetProve.Core.SymbolicRules::NarrowPlan)
+ok   ConversionPlan (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, DotNetProve.Core.SymbolicRules::NarrowPlan)
+ok   WordResize (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, DotNetProve.Core.SymbolicRules::CanResizeWord)
+ok   WordResize (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, DotNetProve.Core.SymbolicRules::CanResizeWord)
 ok   SwitchTable (nint 32): proved (with the contracts of InstructionStream::Next, InstructionStream::TableEnd)
 ok   SwitchTable (nint 64): proved (with the contracts of InstructionStream::Next, InstructionStream::TableEnd)
 ok   OperandSpan (nint 32): proved (with the contracts of DecodeRules::FixedEnd, IlDecoder::FixedOperandSize, InstructionStream::Next, InstructionStream::Operand)
@@ -1150,8 +1126,8 @@ ok   CheckedCastPair (nint 32): proved (with the contracts of IntegerConversions
 ok   CheckedCastPair (nint 64): proved (with the contracts of IntegerConversions::CheckedUnsignedSource, IntegerConversions::SignedTarget, IntegerConversions::StackBits, IntegerConversions::TargetBits, ScalarLayout::StackBits)
 ok   ComparisonWidth (nint 32): proved (with the contracts of OverflowMath::ComparisonBits)
 ok   ComparisonWidth (nint 64): proved (with the contracts of OverflowMath::ComparisonBits)
-ok   NarrowingCheck (nint 32): proved (with the contracts of IntegerConversions::StackBits, IntegerConversions::TargetBits, SymbolicRules::CheckTruncation)
-ok   NarrowingCheck (nint 64): proved (with the contracts of IntegerConversions::StackBits, IntegerConversions::TargetBits, SymbolicRules::CheckTruncation)
+ok   NarrowingCheck (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
+ok   NarrowingCheck (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
 ok   RecordStorage (nint 32): proved (with the contracts of StorageLayout::Bits, StorageLayout::RowBytes, StorageLayout::SequenceStride)
 ok   RecordStorage (nint 64): proved (with the contracts of StorageLayout::Bits, StorageLayout::RowBytes, StorageLayout::SequenceStride)
 ok   PackedRows (nint 32): proved (with the contracts of NumericModel::PackedArray, StorageLayout::ArrayCopyElement)
@@ -1394,6 +1370,32 @@ ok   RelevantPath (nint 32): proved
 ok   RelevantPath (nint 64): proved
 ok   CheckPartition (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   CheckPartition (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   FoldAnd (nint 32): proved
+ok   FoldAnd (nint 64): proved
+ok   FoldOr (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   FoldOr (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   JoinViews (nint 32): proved
+ok   JoinViews (nint 64): proved
+ok   JoinStringIds (nint 32): proved
+ok   JoinStringIds (nint 64): proved
+ok   JoinObjectIds (nint 32): proved
+ok   JoinObjectIds (nint 64): proved
+ok   CompareById (nint 32): proved
+ok   CompareById (nint 64): proved
+ok   ReuseScalar (nint 32): proved
+ok   ReuseScalar (nint 64): proved
+ok   ComparableLocations (nint 32): proved
+ok   LogicalOrdering (nint 32): proved
+ok   ComparableLocations (nint 64): proved
+ok   LogicalOrdering (nint 64): proved
+ok   PointerArithmetic (nint 32): proved
+ok   PointerArithmetic (nint 64): proved
+ok   NarrowPlan (nint 32): proved
+ok   CheckTruncation (nint 32): proved
+ok   NarrowPlan (nint 64): proved
+ok   CheckTruncation (nint 64): proved
+ok   CanResizeWord (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   CanResizeWord (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   Scalar (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
 ok   Scalar (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
 ok   ChangedDependencies (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)

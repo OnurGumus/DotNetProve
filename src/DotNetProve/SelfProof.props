@@ -12,7 +12,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)StorageLimits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IlRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)InstructionSemantics.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)SymbolicRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)InstructionEffects.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ControlFlow.cs" />

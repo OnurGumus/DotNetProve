@@ -4,6 +4,18 @@ using static System.Reflection.Metadata.ILOpCode;
 // Check properties needed by callers outside the self-proof assembly.
 static partial class CallerProofs
 {
+    // A symbolic operand can still be true or false. Folding must preserve
+    // the conjunction for both choices, including a known false on either side.
+    [Prove]
+    public static bool AndValue(bool knownA, bool a, bool knownB, bool b)
+    {
+        var choice = SymbolicRules.FoldAnd(knownA && !a, knownB && !b, knownA && a, knownB && b);
+        if (choice == BooleanFold.Symbolic) return !knownA && !knownB;
+        if (choice == BooleanFold.Constant) return !(a && b);
+        if (choice == BooleanFold.Left) return a == (a && b);
+        return choice == BooleanFold.Right && b == (a && b);
+    }
+
     // Unknown inputs can still take either value. Whatever values they
     // take, selecting one operand or returning true must agree with OR.
     [Prove]

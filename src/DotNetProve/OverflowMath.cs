@@ -1,9 +1,6 @@
 using System;
 using System.Diagnostics.Contracts;
 
-[Flags]
-enum IntegerView { Unknown = 0, Signed = 1, Unsigned = 2, Both = Signed | Unsigned }
-
 // Widths of the mathematical intermediates used to test for wraparound.
 // Addition and subtraction need a carry/sign bit. A product may need
 // every bit of both operands. Neither calculation uses the host word size.

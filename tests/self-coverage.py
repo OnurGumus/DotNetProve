@@ -553,35 +553,38 @@ callers = {
         "BlockRules::BranchTest(Int32)String",
         "WordOperations::ComparisonKind(String)Int32",
     },
+    "CallerProofs::AndValue(Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "DotNetProve.Core.SymbolicRules::FoldAnd(Boolean,Boolean,Boolean,Boolean)BooleanFold",
+    },
     "CallerProofs::OrValue(Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "SymbolicRules::FoldOr(Boolean,Boolean,Boolean,Boolean)BooleanFold",
+        "DotNetProve.Core.SymbolicRules::FoldOr(Boolean,Boolean,Boolean,Boolean)BooleanFold",
     },
     "CallerProofs::JoinedViews(IntegerView,IntegerView,IntegerView)Boolean": {
         "OverflowMath::Views(IntegerView,IntegerView,IntegerView)IntegerView",
-        "SymbolicRules::JoinViews(IntegerView,IntegerView)IntegerView",
+        "DotNetProve.Core.SymbolicRules::JoinViews(IntegerView,IntegerView)IntegerView",
     },
     "CallerProofs::StringIdentity(Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
-        "SymbolicRules::JoinStringIds(Boolean,Boolean,Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::JoinStringIds(Boolean,Boolean,Int32,Int32,Boolean)Boolean",
     },
     "CallerProofs::ObjectIdentity(Boolean,Boolean,Boolean,Boolean,Int32,Int32)Boolean": {
-        "SymbolicRules::JoinObjectIds(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::JoinObjectIds(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::IdentityComparison(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "SymbolicRules::CompareById(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::CompareById(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::ScalarReuse(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::ScalarOperands(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
         "ExecutionRules::ScalarComparison(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
-        "SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::ReuseScalar(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::LocationComparison(Int32,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "SymbolicRules::ComparableLocations(Int32,Int32,Boolean,Boolean)Boolean",
-        "SymbolicRules::LogicalOrdering(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::ComparableLocations(Int32,Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SymbolicRules::LogicalOrdering(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::PointerOperands(String,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
-        "SymbolicRules::PointerArithmetic(String,Boolean,Boolean,Int32,Int32,Boolean)PointerOp",
+        "DotNetProve.Core.SymbolicRules::PointerArithmetic(String,Boolean,Boolean,Int32,Int32,Boolean)PointerOp",
     },
     "CallerProofs::OffsetRoundTrip(UInt64,UInt64,Int32)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
@@ -589,13 +592,13 @@ callers = {
         "WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
     "CallerProofs::ConversionPlan(Int32,Int32,Int32)Boolean": {
-        "SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
-        "SymbolicRules::NarrowPlan(Int32,Int32,Int32)Narrowing",
+        "DotNetProve.Core.SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.SymbolicRules::NarrowPlan(Int32,Int32,Int32)Narrowing",
     },
     "CallerProofs::WordResize(UInt64,Int32,Int32,Boolean)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
         "ConstantBits::ResizeWord(UInt64,Int32,Int32,Boolean)UInt64",
-        "SymbolicRules::CanResizeWord(Int32,Int32)Boolean",
+        "DotNetProve.Core.SymbolicRules::CanResizeWord(Int32,Int32)Boolean",
     },
     "CallerProofs::SwitchTable(Int32,UInt32,Int32)Boolean": {
         "InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
@@ -781,7 +784,7 @@ callers = {
     "CallerProofs::NarrowingCheck(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
         "IntegerConversions::StackBits(Int32,Int32)Int32",
         "IntegerConversions::TargetBits(Int32,Int32)Int32",
-        "SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::RecordStorage(Int32,Boolean,Int32)Boolean": {
         "StorageLayout::Bits(Int32)Int32",
@@ -1023,6 +1026,12 @@ core_dependencies["DotNetProve.Core.MachineRules::Transition(Boolean,Int32,Int32
 }
 core_dependencies["DotNetProve.Core.MachineRules::CheckPartition(String,Boolean)Boolean"] = {
     "DotNetProve.Core.OutcomePolicy::|ExactProof|_|(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.SymbolicRules::FoldOr(Boolean,Boolean,Boolean,Boolean)BooleanFold"] = {
+    "DotNetProve.Core.SymbolicRules::FoldAnd(Boolean,Boolean,Boolean,Boolean)BooleanFold",
+}
+core_dependencies["DotNetProve.Core.SymbolicRules::CanResizeWord(Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
 }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:

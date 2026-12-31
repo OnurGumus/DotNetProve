@@ -20,5 +20,6 @@
     <Compile Include="CandidateRules.fs" />
     <Compile Include="PrimitiveRules.fs" />
     <Compile Include="MachineRules.fs" />
+    <Compile Include="SymbolicRules.fs" />
   </ItemGroup>
 </Project>
