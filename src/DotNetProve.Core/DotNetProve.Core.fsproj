@@ -16,6 +16,8 @@
     <Compile Include="ProofRules.fs" />
     <Compile Include="QueryRules.fs" />
     <Compile Include="TableRules.fs" />
+    <Compile Include="MemoryRanges.fs" />
+    <Compile Include="InitializerRules.fs" />
     <Compile Include="OutcomePolicy.fs" />
     <Compile Include="SuggestionRules.fs" />
     <Compile Include="CandidateRules.fs" />

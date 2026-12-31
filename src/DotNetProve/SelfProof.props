@@ -3,7 +3,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)ConstantBits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IlDecoder.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntegerConversions.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)MemoryRanges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScheduleReduction.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)OverflowMath.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
@@ -15,7 +14,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)InstructionEffects.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ControlFlow.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)InitializerRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DecodeRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ExecutionRules.cs" />

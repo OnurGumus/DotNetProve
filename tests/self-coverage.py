@@ -97,12 +97,12 @@ callers = {
     },
     "CallerProofs::InitializerStorage(Int32,Int32,Boolean,Boolean)Boolean": {
         "ByteRanges::StaticData(Int32,Int32,Boolean)Boolean",
-        "InitializerRules::DataField(Int32,Boolean)Boolean",
-        "InitializerRules::StaticStorage(Int32,Int32)Boolean",
+        "DotNetProve.Core.InitializerRules::DataField(Int32,Boolean)Boolean",
+        "DotNetProve.Core.InitializerRules::StaticStorage(Int32,Int32)Boolean",
     },
     "CallerProofs::InitializerBlob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
         "ByteRanges::Blob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean",
-        "InitializerRules::BlobLayout(Int32)Boolean",
+        "DotNetProve.Core.InitializerRules::BlobLayout(Int32)Boolean",
     },
     "CallerProofs::InitializerWindow(Int32,Int32,Int32,Int32,Int32)Boolean": {
         "ByteRanges::CanRead(Int32,Int32,Int32,Int32,Int32)Boolean",
@@ -123,7 +123,7 @@ callers = {
         "WordOperations::Product(UInt64,UInt64)UInt64",
     },
     "CallerProofs::DecimalStore(UInt64,UInt64,Int32)Boolean": {
-        "MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
+        "DotNetProve.Core.MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
     },
     "CallerProofs::TextSlice(Int32,Int32,UInt64,UInt64,Int32,Int32)Boolean": {
         "StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
@@ -853,12 +853,12 @@ callers = {
         "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::IntegerInitializer(Byte,Int32,Int32,Int32)Boolean": {
-        "InitializerRules::IntegerBytes(Byte,Int32)Int32",
+        "DotNetProve.Core.InitializerRules::IntegerBytes(Byte,Int32)Int32",
         "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::BlobInitializer(Int32,Boolean,Int32,Int32,Int32)Boolean": {
-        "InitializerRules::DataField(Int32,Boolean)Boolean",
-        "InitializerRules::PackedSize(Int32,Int32)Int32",
+        "DotNetProve.Core.InitializerRules::DataField(Int32,Boolean)Boolean",
+        "DotNetProve.Core.InitializerRules::PackedSize(Int32,Int32)Int32",
         "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::LiteralUnit(Char)Boolean": {
@@ -1011,6 +1011,9 @@ if not report["expectationsMet"]:
 core_dependencies = {
     f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
     for method in ("SmallInputs(Boolean,Int32,Boolean,Int32)", "SimpleWord(Boolean,Boolean,Int32)")
+}
+core_dependencies["DotNetProve.Core.InitializerRules::FitsSection(Int32,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.MemoryRanges::FitsRegion(UInt64,UInt64,UInt64)Boolean",
 }
 core_dependencies["DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64"] = {
     "DotNetProve.Core.TableRules::EntryBits(Boolean,Int32)Int32",

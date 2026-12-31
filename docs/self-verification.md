@@ -577,9 +577,9 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The suite reached all 296 explicit
-preconditions in the self-checked helpers, including 70 in the F# library,
-without a violation. Each site identifies a file
+the remaining time budget. The self-checked helpers have 296 explicit
+preconditions, including 73 in the F# library. The suite reports the
+number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
 
@@ -658,7 +658,7 @@ proof that a state was unreachable.
   and OR preserves the expression for both values of an unknown operand.
   [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
-- [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
+- [InitializerRules](../src/DotNetProve.Core/InitializerRules.fs) checks metadata,
   section bounds and progress of the balanced byte lookup.
   [TableRules](../src/DotNetProve.Core/TableRules.fs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
@@ -1956,7 +1956,7 @@ already implies the separate 128-byte cap.
 
 ### Memory ranges
 
-[MemoryRanges](../src/DotNetProve/MemoryRanges.cs) covers four concrete calculations.
+[MemoryRanges](../src/DotNetProve.Core/MemoryRanges.fs) covers four concrete calculations.
 
 - `FieldEnd` appends a byte-aligned field to the logical layout only when its
   ending bit offset fits in an `int`. This layout packs fields without CLR padding.
@@ -1967,6 +1967,13 @@ already implies the separate 128-byte cap.
 - `DecimalOverlap` checks intersecting 16-byte writes, including addresses that
   wrap modulo 2⁶⁴ in the SMT memory model. The decimal load optimization may
   skip an earlier write only if the regions are disjoint.
+
+Two checked callers rely on `FitsRegion` in different assemblies.
+The F# [`FitsSection`](../src/DotNetProve.Core/InitializerRules.fs) widens both
+addresses before subtracting the section start from the data address to
+check the file-backed range. The C# [`InBounds`](../src/DotNetProve/ByteRanges.cs)
+rejects negative lengths before checking a memory read. Removing the
+no-wrap guarantee breaks both caller proofs at 32 and 64 bits.
 
 [Runtime checks](../tests/self/MemoryChecks.cs) use `BigInteger` and explicit
 sets of addresses as independent references. At both widths, temporary mutations

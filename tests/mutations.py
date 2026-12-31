@@ -850,19 +850,21 @@ if len(sys.argv) == 3:
             assert effects == expected, (caller, width, effects)
     print('ok   alias coverage and guard redundancy use the expected guarantees at both widths')
 
-    # Check callers inside the F# library too. The exact widths and
-    # capacities imply the separate range bounds.
-    for callee, caller, expected in [
-        ('EntryBits', 'Capacity', ['preserved', 'required']),
-        ('Capacity', 'CountLimit', ['required', 'preserved']),
-        ('ReadsValue', 'KeyOperation', ['required']),
+    # Follow calls within the F# library as well as across assemblies.
+    # Exact widths, capacities and split positions imply the separate bounds.
+    for assembly, target, caller, expected in [
+        (core, 'DotNetProve.Core.TableRules::EntryBits', 'DotNetProve.Core.TableRules::Capacity', ['preserved', 'required']),
+        (core, 'DotNetProve.Core.TableRules::Capacity', 'DotNetProve.Core.TableRules::CountLimit', ['required', 'preserved']),
+        (core, 'DotNetProve.Core.TableRules::ReadsValue', 'DotNetProve.Core.TableRules::KeyOperation', ['required']),
+        (core, 'DotNetProve.Core.MemoryRanges::FitsRegion', 'DotNetProve.Core.InitializerRules::FitsSection', ['required']),
+        (sys.argv[2], 'DotNetProve.Core.InitializerRules::Split', 'ByteRanges::Middle', ['preserved', 'required']),
+        (sys.argv[2], 'DotNetProve.Core.InitializerRules::Split', 'StorageLayout::RightHalf', ['preserved', 'required']),
     ]:
-        target = 'DotNetProve.Core.TableRules::' + callee
-        result = report(core, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
+        result = report(assembly, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
         assert not result['partial'] and not result['errors'], result
         for width in (32, 64):
             effects = [c['status'] for row in result['contracts'] if row['width'] == width
-                       for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.TableRules::{caller}(')]
+                       for c in row['callers'] if c['caller'].startswith(caller + '(')]
             assert effects == expected, (target, caller, width, effects)
         print(f'ok   {target} has the expected effect on {caller} at both widths')
 
@@ -1020,7 +1022,14 @@ if len(sys.argv) == 3:
         ('ByteRanges::InBounds', 'CallerProofs::MemoryWindow', 1),
         ('ByteRanges::KnownBytes', 'CallerProofs::ScaledRegion', 2),
         ('WordOperations::Compare', 'CallerProofs::MemoryWindow', 1),
-        ('MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
+        ('DotNetProve.Core.MemoryRanges::FieldEnd', 'StorageLayout::RowBytes', 1),
+        ('DotNetProve.Core.MemoryRanges::ByteOffset', 'WordOperations::ScaledBytes', 1),
+        ('DotNetProve.Core.MemoryRanges::ByteOffset', 'TextMemory::Bytes', 1),
+        ('DotNetProve.Core.MemoryRanges::FitsRegion', 'ByteRanges::InBounds', 1),
+        ('DotNetProve.Core.InitializerRules::StaticStorage', 'ByteRanges::StaticData', 1),
+        ('DotNetProve.Core.InitializerRules::BlobLayout', 'ByteRanges::Blob', 1),
+        ('DotNetProve.Core.InitializerRules::FitsSection', 'ByteRanges::CanRead', 1),
+        ('DotNetProve.Core.MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
         ('StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
         ('StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
         ('DotNetProve.Core.ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
@@ -1239,9 +1248,9 @@ if len(sys.argv) == 3:
         ('StorageLayout::LaterAllocation', 'CallerProofs::LiveRead', 1),
         ('StorageLayout::ArrayCopyElement', 'CallerProofs::ScalarCopy', 1),
         ('StorageLayout::CopyFits', 'CallerProofs::IntegerInitializer', 1),
-        ('InitializerRules::IntegerBytes', 'CallerProofs::IntegerInitializer', 1),
-        ('InitializerRules::DataField', 'CallerProofs::BlobInitializer', 1),
-        ('InitializerRules::PackedSize', 'CallerProofs::BlobInitializer', 1),
+        ('DotNetProve.Core.InitializerRules::IntegerBytes', 'CallerProofs::IntegerInitializer', 1),
+        ('DotNetProve.Core.InitializerRules::DataField', 'CallerProofs::BlobInitializer', 1),
+        ('DotNetProve.Core.InitializerRules::PackedSize', 'CallerProofs::BlobInitializer', 1),
         ('TextMemory::Octet', 'CallerProofs::LiteralUnit', 1),
         ('TextMemory::Decode', 'CallerProofs::LiteralUnit', 1),
         ('TextMemory::Offset', 'CallerProofs::LiteralPosition', 1),

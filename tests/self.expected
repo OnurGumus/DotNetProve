@@ -56,14 +56,6 @@ ok   Minimum (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Minimum (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   Maximum (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Maximum (nint 64): proved (with the contracts of ConstantBits::Mask)
-ok   FieldEnd (nint 32): proved
-ok   FieldEnd (nint 64): proved
-ok   ByteOffset (nint 32): proved
-ok   ByteOffset (nint 64): proved
-ok   FitsRegion (nint 32): proved
-ok   FitsRegion (nint 64): proved
-ok   DecimalOverlap (nint 32): proved
-ok   DecimalOverlap (nint 64): proved
 ok   Independent (nint 32): proved
 ok   Independent (nint 64): proved
 ok   SleepCandidates (nint 32): proved
@@ -292,20 +284,6 @@ ok   InvalidContinuation (nint 32): proved
 ok   InvalidContinuation (nint 64): proved
 ok   OverwritesScan (nint 32): proved
 ok   OverwritesScan (nint 64): proved
-ok   DataField (nint 32): proved
-ok   DataField (nint 64): proved
-ok   StaticStorage (nint 32): proved
-ok   StaticStorage (nint 64): proved
-ok   BlobLayout (nint 32): proved
-ok   BlobLayout (nint 64): proved
-ok   IntegerBytes (nint 32): proved
-ok   IntegerBytes (nint 64): proved
-ok   PackedSize (nint 32): proved
-ok   PackedSize (nint 64): proved
-ok   FitsSection (nint 32): proved (with the contracts of MemoryRanges::FitsRegion)
-ok   FitsSection (nint 64): proved (with the contracts of MemoryRanges::FitsRegion)
-ok   Split (nint 32): proved
-ok   Split (nint 64): proved
 ok   Normalize (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Normalize (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   SignedDivision (nint 32): proved
@@ -436,14 +414,14 @@ ok   WrapOffset (nint 32): proved (with the contracts of ConstantEvaluator::Norm
 ok   WrapOffset (nint 64): proved (with the contracts of ConstantEvaluator::Normalize)
 ok   FitsOffset (nint 32): proved
 ok   FitsOffset (nint 64): proved
-ok   ScaledBytes (nint 32): proved (with the contracts of MemoryRanges::ByteOffset, WordOperations::FitsOffset)
-ok   ScaledBytes (nint 64): proved (with the contracts of MemoryRanges::ByteOffset, WordOperations::FitsOffset)
+ok   ScaledBytes (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::ByteOffset, WordOperations::FitsOffset)
+ok   ScaledBytes (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::ByteOffset, WordOperations::FitsOffset)
 ok   Bits (nint 32): proved
 ok   Bits (nint 64): proved
 ok   ByteHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
 ok   ByteHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
-ok   RowBytes (nint 32): proved (with the contracts of MemoryRanges::FieldEnd)
-ok   RowBytes (nint 64): proved (with the contracts of MemoryRanges::FieldEnd)
+ok   RowBytes (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::FieldEnd)
+ok   RowBytes (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::FieldEnd)
 ok   ReferenceBytes (nint 32): proved (with the contracts of StorageLimits::StorageBytes)
 ok   ReferenceBytes (nint 64): proved (with the contracts of StorageLimits::StorageBytes)
 ok   SequenceStride (nint 32): proved (with the contracts of StorageLayout::ReferenceBytes)
@@ -464,14 +442,14 @@ ok   InputGrowthLimit (nint 32): proved (with the contracts of StorageLayout::Gr
 ok   InputGrowthLimit (nint 64): proved (with the contracts of StorageLayout::GrowthCheck, StorageLimits::GrowthCount)
 ok   CopyFits (nint 32): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
 ok   CopyFits (nint 64): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
-ok   RightHalf (nint 32): proved (with the contracts of InitializerRules::Split)
-ok   RightHalf (nint 64): proved (with the contracts of InitializerRules::Split)
+ok   RightHalf (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::Split)
+ok   RightHalf (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::Split)
 ok   SameSpan (nint 32): proved
 ok   SameSpan (nint 64): proved
 ok   ArrayCopyElement (nint 32): proved
 ok   ArrayCopyElement (nint 64): proved
-ok   Bytes (nint 32): proved (with the contracts of MemoryRanges::ByteOffset)
-ok   Bytes (nint 64): proved (with the contracts of MemoryRanges::ByteOffset)
+ok   Bytes (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::ByteOffset)
+ok   Bytes (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::ByteOffset)
 ok   Offset (nint 32): proved (with the contracts of TextMemory::Bytes)
 ok   Offset (nint 64): proved (with the contracts of TextMemory::Bytes)
 ok   Octet (nint 32): proved
@@ -732,18 +710,18 @@ ok   Defer (nint 32): proved (with the contracts of ScheduleSteps::NextSleep, Wo
 ok   Defer (nint 64): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
 ok   InitializerToken (nint 32): proved
 ok   InitializerToken (nint 64): proved
-ok   CanRead (nint 32): proved (with the contracts of InitializerRules::FitsSection)
-ok   CanRead (nint 64): proved (with the contracts of InitializerRules::FitsSection)
-ok   StaticData (nint 32): proved (with the contracts of InitializerRules::StaticStorage)
-ok   StaticData (nint 64): proved (with the contracts of InitializerRules::StaticStorage)
-ok   Blob (nint 32): proved (with the contracts of InitializerRules::BlobLayout)
-ok   Blob (nint 64): proved (with the contracts of InitializerRules::BlobLayout)
-ok   Middle (nint 32): proved (with the contracts of InitializerRules::Split, StorageLayout::RightHalf)
-ok   Middle (nint 64): proved (with the contracts of InitializerRules::Split, StorageLayout::RightHalf)
+ok   CanRead (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::FitsSection)
+ok   CanRead (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::FitsSection)
+ok   StaticData (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::StaticStorage)
+ok   StaticData (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::StaticStorage)
+ok   Blob (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::BlobLayout)
+ok   Blob (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::BlobLayout)
+ok   Middle (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::Split, StorageLayout::RightHalf)
+ok   Middle (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::Split, StorageLayout::RightHalf)
 ok   KnownBytes (nint 32): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
 ok   KnownBytes (nint 64): proved (with the contracts of WordOperations::FitsOffset, WordOperations::ScaledBytes)
-ok   InBounds (nint 32): proved (with the contracts of MemoryRanges::FitsRegion)
-ok   InBounds (nint 64): proved (with the contracts of MemoryRanges::FitsRegion)
+ok   InBounds (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::FitsRegion)
+ok   InBounds (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::FitsRegion)
 ok   ByteLow (nint 32): proved (with the contracts of StorageLayout::Bits, StorageLayout::ByteHigh)
 ok   ByteLow (nint 64): proved (with the contracts of StorageLayout::Bits, StorageLayout::ByteHigh)
 ok   OriginBit (nint 32): proved (deterministic)
@@ -808,10 +786,10 @@ ok   TableWrite (nint 32): proved (with the contracts of DotNetProve.Core.TableR
 ok   TableWrite (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::ReportsChange, IlRules::CallPushes)
 ok   InitializerHandles (nint 32): proved (with the contracts of ByteRanges::InitializerToken)
 ok   InitializerHandles (nint 64): proved (with the contracts of ByteRanges::InitializerToken)
-ok   InitializerStorage (nint 32): proved (with the contracts of ByteRanges::StaticData, InitializerRules::DataField, InitializerRules::StaticStorage)
-ok   InitializerStorage (nint 64): proved (with the contracts of ByteRanges::StaticData, InitializerRules::DataField, InitializerRules::StaticStorage)
-ok   InitializerBlob (nint 32): proved (with the contracts of ByteRanges::Blob, InitializerRules::BlobLayout)
-ok   InitializerBlob (nint 64): proved (with the contracts of ByteRanges::Blob, InitializerRules::BlobLayout)
+ok   InitializerStorage (nint 32): proved (with the contracts of ByteRanges::StaticData, DotNetProve.Core.InitializerRules::DataField, DotNetProve.Core.InitializerRules::StaticStorage)
+ok   InitializerStorage (nint 64): proved (with the contracts of ByteRanges::StaticData, DotNetProve.Core.InitializerRules::DataField, DotNetProve.Core.InitializerRules::StaticStorage)
+ok   InitializerBlob (nint 32): proved (with the contracts of ByteRanges::Blob, DotNetProve.Core.InitializerRules::BlobLayout)
+ok   InitializerBlob (nint 64): proved (with the contracts of ByteRanges::Blob, DotNetProve.Core.InitializerRules::BlobLayout)
 ok   InitializerWindow (nint 32): proved (with the contracts of ByteRanges::CanRead, ByteRanges::InBounds)
 ok   InitializerWindow (nint 64): proved (with the contracts of ByteRanges::CanRead, ByteRanges::InBounds)
 ok   InitializerLookup (nint 32): proved (with the contracts of ByteRanges::Middle, StorageLayout::RightHalf)
@@ -820,8 +798,8 @@ ok   MemoryWindow (nint 32): proved (with the contracts of ByteRanges::InBounds,
 ok   MemoryWindow (nint 64): proved (with the contracts of ByteRanges::InBounds, WordOperations::Compare, WordOperations::ComparisonKind)
 ok   ScaledRegion (nint 32): proved (with the contracts of ByteRanges::KnownBytes, WordOperations::FitsOffset, WordOperations::Product)
 ok   ScaledRegion (nint 64): proved (with the contracts of ByteRanges::KnownBytes, WordOperations::FitsOffset, WordOperations::Product)
-ok   DecimalStore (nint 32): proved (with the contracts of MemoryRanges::DecimalOverlap)
-ok   DecimalStore (nint 64): proved (with the contracts of MemoryRanges::DecimalOverlap)
+ok   DecimalStore (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::DecimalOverlap)
+ok   DecimalStore (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::DecimalOverlap)
 ok   TextSlice (nint 32): proved (with the contracts of StorageLayout::SameSpan, TextMemory::Bytes)
 ok   TextSlice (nint 64): proved (with the contracts of StorageLayout::SameSpan, TextMemory::Bytes)
 ok   ConcatCapacity (nint 32): proved (with the contracts of StorageLimits::ConcatLimit, TextMemory::Bytes, WordOperations::WrapOffset)
@@ -1142,10 +1120,10 @@ ok   LiveRead (nint 32): proved (with the contracts of StorageLayout::LaterAlloc
 ok   LiveRead (nint 64): proved (with the contracts of StorageLayout::LaterAllocation, StorageLayout::TrackUse)
 ok   ScalarCopy (nint 32): proved (with the contracts of StorageLayout::ArrayCopyElement, StorageLayout::Bits, StorageLayout::SequenceStride)
 ok   ScalarCopy (nint 64): proved (with the contracts of StorageLayout::ArrayCopyElement, StorageLayout::Bits, StorageLayout::SequenceStride)
-ok   IntegerInitializer (nint 32): proved (with the contracts of InitializerRules::IntegerBytes, StorageLayout::CopyFits)
-ok   IntegerInitializer (nint 64): proved (with the contracts of InitializerRules::IntegerBytes, StorageLayout::CopyFits)
-ok   BlobInitializer (nint 32): proved (with the contracts of InitializerRules::DataField, InitializerRules::PackedSize, StorageLayout::CopyFits)
-ok   BlobInitializer (nint 64): proved (with the contracts of InitializerRules::DataField, InitializerRules::PackedSize, StorageLayout::CopyFits)
+ok   IntegerInitializer (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::IntegerBytes, StorageLayout::CopyFits)
+ok   IntegerInitializer (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::IntegerBytes, StorageLayout::CopyFits)
+ok   BlobInitializer (nint 32): proved (with the contracts of DotNetProve.Core.InitializerRules::DataField, DotNetProve.Core.InitializerRules::PackedSize, StorageLayout::CopyFits)
+ok   BlobInitializer (nint 64): proved (with the contracts of DotNetProve.Core.InitializerRules::DataField, DotNetProve.Core.InitializerRules::PackedSize, StorageLayout::CopyFits)
 ok   LiteralUnit (nint 32): proved (with the contracts of TextMemory::Decode, TextMemory::Octet)
 ok   LiteralUnit (nint 64): proved (with the contracts of TextMemory::Decode, TextMemory::Octet)
 ok   LiteralPosition (nint 32): proved (with the contracts of TextMemory::Bytes, TextMemory::Offset)
@@ -1216,8 +1194,14 @@ ok   StoreByteFits (nint 32): proved (with the contracts of ByteRanges::ByteLow,
 ok   StoreByteFits (nint 64): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
 ok   Comparison (nint 32): proved
 ok   Comparison (nint 64): proved
+ok   ByteOffset (nint 32): proved
+ok   ByteOffset (nint 64): proved
 ok   FieldHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldStart)
 ok   FieldHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldStart)
+ok   FieldEnd (nint 32): proved
+ok   FieldEnd (nint 64): proved
+ok   Split (nint 32): proved
+ok   Split (nint 64): proved
 ok   FixedBytes (nint 32): proved
 ok   StorageBytes (nint 32): proved
 ok   FixedBytes (nint 64): proved
@@ -1266,6 +1250,14 @@ ok   WitnessKind (nint 32): proved
 ok   WitnessKind (nint 64): proved
 ok   FinalCover (nint 32): proved
 ok   FinalCover (nint 64): proved
+ok   FitsSection (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::FitsRegion)
+ok   FitsSection (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::FitsRegion)
+ok   StaticStorage (nint 32): proved
+ok   StaticStorage (nint 64): proved
+ok   BlobLayout (nint 32): proved
+ok   BlobLayout (nint 64): proved
+ok   FitsRegion (nint 32): proved
+ok   FitsRegion (nint 64): proved
 ok   EntryBits (nint 32): proved
 ok   CountLimit (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::Capacity)
 ok   EntryBits (nint 64): proved
@@ -1284,6 +1276,10 @@ ok   MayAllocate (nint 32): proved
 ok   MayAllocate (nint 64): proved
 ok   ReportsChange (nint 32): proved
 ok   ReportsChange (nint 64): proved
+ok   DataField (nint 32): proved
+ok   DataField (nint 64): proved
+ok   DecimalOverlap (nint 32): proved
+ok   DecimalOverlap (nint 64): proved
 ok   Status (nint 32): proved
 ok   Status (nint 64): proved
 ok   CanInfer (nint 32): proved
@@ -1416,6 +1412,10 @@ ok   CanResizeWord (nint 32): proved (with the contracts of DotNetProve.Core.Evi
 ok   CanResizeWord (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   Scalar (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
 ok   Scalar (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
+ok   IntegerBytes (nint 32): proved
+ok   IntegerBytes (nint 64): proved
+ok   PackedSize (nint 32): proved
+ok   PackedSize (nint 64): proved
 ok   ChangedDependencies (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   VerifiedAt (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   BlocksCaller (nint 32): proved

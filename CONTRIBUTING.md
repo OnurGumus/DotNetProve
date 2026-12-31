@@ -189,7 +189,7 @@ instruction ends, relative branch bounds, and argument and local slots.
 The [decoder checks](tests/self/DecoderChecks.cs)
 compare the widths with the runtime's opcode table and exercise malformed inputs.
 
-[MemoryRanges](src/DotNetProve/MemoryRanges.cs) checks field offsets, array
+[MemoryRanges](src/DotNetProve.Core/MemoryRanges.fs) checks field offsets, array
 strides, region bounds and decimal store overlap. The array-limits suite
 compares the results on 32-bit and 64-bit targets without running allocations.
 
