@@ -1012,6 +1012,10 @@ ok   nestedSource (nint 64): proved
 ok   sharedChildren (nint 64): proved
 ok   storeRequired (nint 64): fails, as it must: stores null in Nullable/Mutable`1<!0>::Text@, which its type says can't be at Nullable/Mutable`1::set_Text IL_0002 when r = { Text = string #1 }
 ok   storeNullable (nint 64): proved
+ok   repackedInputName (nint 64): proved
+ok   repackedOptionalName (nint 64): fails, as it must: returns false at Nullable::repackedOptionalName when p = { Data = map (entries not displayed) }
+ok   repackedJoinedName (nint 64): proved
+ok   repackedReplacementName (nint 64): fails, as it must: returns false at Nullable::repackedReplacementName when m.Count = 0, flag = false
 ok   .ctor (nint 64): proved
 ok   limitInRange (nint 64): proved
 ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
