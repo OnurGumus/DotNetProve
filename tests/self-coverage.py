@@ -68,69 +68,69 @@ callers = {
         "InstructionSemantics::ComparisonOperator(Int32)String",
     },
     "CallerProofs::MissingKeyBudget(Boolean,Boolean,Int32,Boolean)Boolean": {
-        "TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
-        "TableRules::EntryBits(Boolean,Int32)Int32",
+        "DotNetProve.Core.TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
+        "DotNetProve.Core.TableRules::EntryBits(Boolean,Int32)Int32",
     },
     "CallerProofs::TableSlots(Boolean,Boolean,Int32,Boolean,Boolean)Boolean": {
-        "TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::TableReceiver(Int32,Boolean,Boolean,Boolean,Int32,Boolean)Boolean": {
         "IlRules::CallPops(Int32,Boolean,Int32)Int32",
-        "TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
-        "TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
+        "DotNetProve.Core.TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::TableOperands(String,Boolean,Int32)Boolean": {
-        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
-        "TableRules::ReadsValue(String,Int32)Boolean",
+        "DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
     },
     "CallerProofs::TableAllocation(String)Boolean": {
-        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
-        "TableRules::MayAllocate(String,Boolean)Boolean",
-        "TableRules::ReadsValue(String,Int32)Boolean",
+        "DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::MayAllocate(String,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
     },
     "CallerProofs::TableWrite(Boolean,Boolean,Boolean,Boolean)Boolean": {
         "IlRules::CallPushes(Boolean,Int32)Int32",
-        "TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::InitializerHandles(Int32,Int32)Boolean": {
-        "ByteRanges::InitializerToken(Int32,Int32)Boolean",
+        "DotNetProve.Core.ByteRanges::InitializerToken(Int32,Int32)Boolean",
     },
     "CallerProofs::InitializerStorage(Int32,Int32,Boolean,Boolean)Boolean": {
-        "ByteRanges::StaticData(Int32,Int32,Boolean)Boolean",
-        "InitializerRules::DataField(Int32,Boolean)Boolean",
-        "InitializerRules::StaticStorage(Int32,Int32)Boolean",
+        "DotNetProve.Core.ByteRanges::StaticData(Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.InitializerRules::DataField(Int32,Boolean)Boolean",
+        "DotNetProve.Core.InitializerRules::StaticStorage(Int32,Int32)Boolean",
     },
     "CallerProofs::InitializerBlob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "ByteRanges::Blob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean",
-        "InitializerRules::BlobLayout(Int32)Boolean",
+        "DotNetProve.Core.ByteRanges::Blob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.InitializerRules::BlobLayout(Int32)Boolean",
     },
     "CallerProofs::InitializerWindow(Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "ByteRanges::CanRead(Int32,Int32,Int32,Int32,Int32)Boolean",
-        "ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
+        "DotNetProve.Core.ByteRanges::CanRead(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
     },
     "CallerProofs::InitializerLookup(Int32,Int32,Int32)Boolean": {
-        "ByteRanges::Middle(Int32,Int32)Int32",
-        "StorageLayout::RightHalf(Int32,Int32)Int32",
+        "DotNetProve.Core.ByteRanges::Middle(Int32,Int32)Int32",
+        "DotNetProve.Core.ByteRanges::RightHalf(Int32,Int32)Int32",
     },
     "CallerProofs::MemoryWindow(UInt64,Int32,UInt64)Boolean": {
-        "ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
+        "DotNetProve.Core.ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
         "WordOperations::Compare(String,UInt64,UInt64,Int32)Boolean",
         "WordOperations::ComparisonKind(String)Int32",
     },
     "CallerProofs::ScaledRegion(UInt64,Int32)Boolean": {
-        "ByteRanges::KnownBytes(UInt64,Int32)Int64",
-        "WordOperations::FitsOffset(UInt64,Int32)Boolean",
+        "DotNetProve.Core.ByteRanges::KnownBytes(UInt64,Int32)Int64",
+        "DotNetProve.Core.ByteRanges::FitsOffset(UInt64,Int32)Boolean",
         "WordOperations::Product(UInt64,UInt64)UInt64",
     },
     "CallerProofs::DecimalStore(UInt64,UInt64,Int32)Boolean": {
-        "MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
+        "DotNetProve.Core.MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
     },
     "CallerProofs::TextSlice(Int32,Int32,UInt64,UInt64,Int32,Int32)Boolean": {
         "StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
         "TextMemory::Bytes(Int32)UInt64",
     },
     "CallerProofs::ConcatCapacity(Int32,Int32,Int32)Boolean": {
-        "StorageLimits::ConcatLimit(Int32)UInt64",
+        "DotNetProve.Core.StorageLimits::ConcatLimit(Int32)UInt64",
         "TextMemory::Bytes(Int32)UInt64",
         "WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
@@ -823,7 +823,7 @@ callers = {
         "DotNetProve.Core.SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::RecordStorage(Int32,Boolean,Int32)Boolean": {
-        "StorageLayout::Bits(Int32)Int32",
+        "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
         "StorageLayout::RowBytes(Int32,Boolean)Int32",
         "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
@@ -849,16 +849,16 @@ callers = {
     },
     "CallerProofs::ScalarCopy(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
         "StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
-        "StorageLayout::Bits(Int32)Int32",
+        "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
         "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::IntegerInitializer(Byte,Int32,Int32,Int32)Boolean": {
-        "InitializerRules::IntegerBytes(Byte,Int32)Int32",
+        "DotNetProve.Core.InitializerRules::IntegerBytes(Byte,Int32)Int32",
         "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::BlobInitializer(Int32,Boolean,Int32,Int32,Int32)Boolean": {
-        "InitializerRules::DataField(Int32,Boolean)Boolean",
-        "InitializerRules::PackedSize(Int32,Int32)Int32",
+        "DotNetProve.Core.InitializerRules::DataField(Int32,Boolean)Boolean",
+        "DotNetProve.Core.InitializerRules::PackedSize(Int32,Int32)Int32",
         "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::LiteralUnit(Char)Boolean": {
@@ -984,8 +984,8 @@ callers = {
     },
     "CallerProofs::StoreByteFits(Int32,Int32,Int32)Boolean": {
         "NumericModel::StoreWidth(Int32,Int32)Int32",
-        "ByteRanges::ByteLow(Int32)Int32",
-        "StorageLayout::ByteHigh(Int32)Int32",
+        "DotNetProve.Core.ByteRanges::ByteLow(Int32)Int32",
+        "DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32",
     },
     "World::OpenTypeBoundary(String,Int32)Boolean": {
         "World::GenericArgsAt(String)Int32",
@@ -1011,6 +1011,67 @@ if not report["expectationsMet"]:
 core_dependencies = {
     f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
     for method in ("SmallInputs(Boolean,Int32,Boolean,Int32)", "SimpleWord(Boolean,Boolean,Int32)")
+}
+core_dependencies["DotNetProve.Core.ByteRanges::Blob(Int32,Boolean,Int32,Int32,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.InitializerRules::BlobLayout(Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32"] = {
+    "DotNetProve.Core.MachineRules::FieldHigh(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::ByteLow(Int32)Int32"] = {
+    "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
+    "DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::CanRead(Int32,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.InitializerRules::FitsSection(Int32,Int32,Int32,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean"] = {
+    "DotNetProve.Core.MemoryRanges::FitsRegion(UInt64,UInt64,UInt64)Boolean",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::KnownBytes(UInt64,Int32)Int64"] = {
+    "DotNetProve.Core.ByteRanges::FitsOffset(UInt64,Int32)Boolean",
+    "DotNetProve.Core.ByteRanges::ScaledBytes(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::Middle(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ByteRanges::RightHalf(Int32,Int32)Int32",
+    "DotNetProve.Core.InitializerRules::Split(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::RightHalf(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.InitializerRules::Split(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::ScaledBytes(UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.ByteRanges::FitsOffset(UInt64,Int32)Boolean",
+    "DotNetProve.Core.MemoryRanges::ByteOffset(UInt32,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ByteRanges::StaticData(Int32,Int32,Boolean)Boolean"] = {
+    "DotNetProve.Core.InitializerRules::StaticStorage(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.StorageLimits::ConcatLimit(Int32)UInt64"] = {
+    "DotNetProve.Core.StorageLimits::StringLimit(Int32,UInt64)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLimits::GrowthCount(Int32,UInt64)UInt64"] = {
+    "DotNetProve.Core.StorageLimits::BufferRoom(Int32)UInt32",
+    "DotNetProve.Core.StorageLimits::GrowthLimit(UInt64,UInt64)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLimits::MaxPayload(Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+    "DotNetProve.Core.StorageLimits::HeaderBytes(Int32,Boolean)UInt64",
+    "DotNetProve.Core.StorageLimits::PayloadBytes(UInt64,UInt64)UInt64",
+}
+core_dependencies["DotNetProve.Core.InitializerRules::FitsSection(Int32,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.MemoryRanges::FitsRegion(UInt64,UInt64,UInt64)Boolean",
+}
+core_dependencies["DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64"] = {
+    "DotNetProve.Core.TableRules::EntryBits(Boolean,Int32)Int32",
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TableRules::CountLimit(Boolean,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64",
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean"] = {
+    "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
+    "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
 }
 for method in ("Magnitude(UInt64,Int32)", "NegativeBound(Int32,Int32)"):
     core_dependencies[f"DotNetProve.Core.QueryRules::{method}UInt64"] = {
@@ -1094,7 +1155,7 @@ for check in report["checks"]:
 missing_references = references - seen[32]
 if missing_references:
     sys.exit(f"Missing self-proof references: {missing_references}")
-missing_callers = callers.keys() - seen[32]
+missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()

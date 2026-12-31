@@ -12,7 +12,7 @@ sealed partial class Proof
         int? Constant = null, string? Test = null, string? ComparisonOperator = null, bool Negate = false,
         bool? Branch = null, bool SwapResult = false, Strengthening? Scope = null,
         int? FieldToken = null, MethodRef? LambdaOwner = null, bool SwapQuantifier = false, SlotEdit? Slot = null, Mutation? Pair = null,
-        (int Index, int Target)? SwitchEdit = null);
+        (int Index, int Target)? SwitchEdit = null, bool ZeroReturn = false);
     Mutation? _mutation;
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
@@ -261,8 +261,15 @@ sealed partial class Proof
                 throw new Unsupported("unsupported mutation instruction " + ins.Code);
         }
         var implementation = body.Where(i => i.Pc >= contract.BlockEnd).ToList();
-        return Edits(method, implementation).Concat(FieldEdits(method, implementation))
+        var edits = Edits(method, implementation).Concat(FieldEdits(method, implementation))
             .Concat(ArgumentEdits(method, implementation)).Concat(LambdaEdits(method, implementation)).ToList();
+        // A straight-line wrapper can have no editable operations of its own.
+        // Keep the call and its obligations intact. Change only the returned value.
+        if (edits.Count == 0 && contract.Has && implementation is [.., { Code: Call }, { Code: Ret } ret]
+            && implementation.All(i => i.Target < 0 && i.SwitchTargets == null)
+            && PrimitiveRules.DecimalInteger(world.Resolve(m, method.H).Sig.ReturnType, false))
+            edits.Add(new(method, ret.Pc, "return -> 0", ZeroReturn: true));
+        return edits;
     }
 
     sealed record TrialResult(string Message, Finding? Failure = null)

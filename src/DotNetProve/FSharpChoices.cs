@@ -249,7 +249,7 @@ sealed partial class Proof
         if (layout.IsValueType) return record;
         Val id = ObjectId(record) ?? throw new Unsupported("unknown F# record");
         Cond covered = Smt.NullOf(record);
-        Val bits = Smt.Const(0, StorageLayout.Bits(layout.Size));
+        Val bits = Smt.Const(0, ByteRanges.Bits(layout.Size));
         foreach (int region in ObjectRegions(record))
         {
             if (_regions[region].Fields?.Type != layout.Type)

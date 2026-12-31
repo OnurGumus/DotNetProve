@@ -5,21 +5,6 @@ using System.Diagnostics.Contracts;
 [Pure]
 static class StorageLayout
 {
-    public static int Bits(int bytes)
-    {
-        Contract.Requires(bytes >= 0 && bytes <= int.MaxValue / 8);
-        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() / 8 == bytes && (Contract.Result<int>() & 7)
-            == 0);
-        return bytes << 3;
-    }
-
-    public static int ByteHigh(int index)
-    {
-        Contract.Requires(index >= 0 && index < int.MaxValue / 8);
-        Contract.Ensures(Contract.Result<int>() == 8L * index + 7);
-        return MachineRules.FieldHigh(index, 8);
-    }
-
     // Reference rows carry a separate byte recording whether the element exists.
     public static int RowBytes(int size, bool valueType)
     {
@@ -119,16 +104,8 @@ static class StorageLayout
     {
         Contract.Ensures(Contract.Result<bool>() == (size > 0 && count <= uint.MaxValue && (stride == 1 || stride == 2 ||
             stride == 4 || stride == 8 || stride == 16) && count * (ulong)stride == (ulong)size));
-        return size > 0 && WordOperations.FitsOffset(count, stride) &&
-            WordOperations.ScaledBytes(count, stride) == (ulong)size;
-    }
-
-    public static int RightHalf(int start, int length)
-    {
-        Contract.Requires(start >= 0 && length >= 2 && (long)start + length <= int.MaxValue);
-        Contract.Ensures(Contract.Result<int>() > 0 && Contract.Result<int>() < length);
-        Contract.Ensures(2L * Contract.Result<int>() == length || 2L * Contract.Result<int>() == length + 1L);
-        return start + length - InitializerRules.Split(start, length);
+        return size > 0 && ByteRanges.FitsOffset(count, stride) &&
+            ByteRanges.ScaledBytes(count, stride) == (ulong)size;
     }
 
     public static bool SameSpan(bool sameRegion, bool sameOffset, bool sameLength)

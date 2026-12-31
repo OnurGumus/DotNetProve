@@ -60,7 +60,7 @@ static partial class CallerProofs
         Prove.Assume(address >= start && address < start + length);
         int mid = ByteRanges.Middle(start, length);
         int left = mid - start;
-        int right = StorageLayout.RightHalf(start, length);
+        int right = ByteRanges.RightHalf(start, length);
         if (left > right || right - left > 1 || (long)left + right != length) return false;
         int child = address < mid ? left : right;
         int index = address < mid ? address - start : address - mid;
@@ -87,7 +87,7 @@ static partial class CallerProofs
     public static bool ScaledRegion(ulong count, int stride)
     {
         long bytes = ByteRanges.KnownBytes(count, stride);
-        if (!WordOperations.FitsOffset(count, stride)) return bytes == -1;
+        if (!ByteRanges.FitsOffset(count, stride)) return bytes == -1;
         ulong product = WordOperations.Product(count, (ulong)stride);
         return bytes >= 0 && (ulong)bytes == product && product < (1UL << 36);
     }
