@@ -11,6 +11,7 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     // checks are separate. Only valid on an unfiltered list of lists.
     public Val? RowTotal { get; init; }
     public (Val Head, ListV Tail, Cond Present)? Prefix { get; init; }
+    public (Val Count, Func<Val, Val> At, ListV Tail)? Block { get; init; }
     public (Val Key, bool NonNullElements)? Field { get; init; }
     public IReadOnlyList<ListEntry>? Entries { get; init; }
     public RecordReads? Records { get; init; }
@@ -278,6 +279,14 @@ sealed partial class Proof
             return Prepend(length, x.Head, b, _s.And(c, x.Present));
         if (b.Prefix is { } y && ReferenceEquals(y.Tail, a))
             return Prepend(length, y.Head, a, _s.And(_s.Not(c), y.Present));
+        // Select the number of elements yielded before reading the
+        // shared tail, just as for an optional single element above.
+        if (a.Block is { } leftBlock && ReferenceEquals(leftBlock.Tail, b))
+            return PrependBlock(length, _s.Ite(c, leftBlock.Count, ZeroIndex), leftBlock.At, b);
+        if (b.Block is { } rightBlock && ReferenceEquals(rightBlock.Tail, a))
+            return PrependBlock(length, _s.Ite(c, ZeroIndex, rightBlock.Count), rightBlock.At, a);
+        if (a.Block is { } p && b.Block is { } q && ReferenceEquals(p.Tail, q.Tail))
+            return PrependBlock(length, _s.Ite(c, p.Count, q.Count), i => _s.Ite(c, p.At(i), q.At(i)), p.Tail);
         RecordReads? reads = null;
         if (a.Records is { } left && b.Records is { } right && left.Type == right.Type)
         {

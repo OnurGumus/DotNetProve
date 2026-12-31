@@ -2,6 +2,9 @@ sealed partial class Proof
 {
     const string CollectorType = "Microsoft.FSharp.Core.CompilerServices.ListCollector`1";
     const string CollectorAdd = CollectorType + "::Add(!0)Void";
+    const string ManyArgs = "(System.Collections.Generic.IEnumerable`1<!0>)";
+    const string CollectorMany = CollectorType + "::AddMany" + ManyArgs + "Void";
+    const string CollectorFinish = CollectorType + "::AddManyAndClose" + ManyArgs + ListType + "<!0>";
     const string CollectorClose = CollectorType + "::Close()" + ListType + "<!0>";
 
     // The reversed prefix is private to a local collector. Prepend keeps
@@ -15,22 +18,75 @@ sealed partial class Proof
         return ListValue(new(ZeroIndex, _ => zero));
     }
 
+    ListV PrependBlock(Val length, Val count, Func<Val, Val> read, ListV tail)
+    {
+        Val At(Val i)
+        {
+            var inside = _s.Compare("bvult", i, count);
+            if (inside.K == true) return read(i);
+            var earlier = tail.At(_s.Binary("bvsub", i, count));
+            return inside.K == false ? earlier : _s.Ite(inside, read(i), earlier);
+        }
+        return new(length, At) { Block = (count, read, tail) };
+    }
+
     bool CollectorCall(Callee call, string[] types, State st, Frame f, int pc)
     {
-        if (call.Key is not (CollectorAdd or CollectorClose) || !call.HasThis ||
+        if (call.Key is not (CollectorAdd or CollectorClose or CollectorMany or CollectorFinish) || !call.HasThis ||
             !FSharpMember(call) || types is not [var type]) return false;
-        bool add = call.Key == CollectorAdd;
-        var receiver = st.Stack[^(add ? 2 : 1)];
+        var receiver = st.Stack[^(call.Key == CollectorClose ? 1 : 2)];
         if (receiver.Held is not { IsArg: false, Index: var local } ||
             f.LocalSlots[local] is not { Kind: 'Y', Type: var owner } ||
             owner != CollectorType + "<" + type + ">")
             throw new Unsupported("a non-local F# list collector");
         CheckElementName(type);
         bool record = ReferenceListElement(type);
-        if (!record && !PrimitiveRules.Integral(Primitive(type)))
+        bool text = Primitive(type) == "String";
+        if (!record && !text && !PrimitiveRules.Integral(Primitive(type)))
             throw new Unsupported("an F# list collector of " + type);
+        Val Pack(Val item) => record ? ObjectId(item) ?? throw new Unsupported("an unresolved yielded record")
+            : StoreTo(item, SlotOf(type));
         var prefix = Indexed(st.Locals[local].List);
-        if (add)
+        if (call.Key is CollectorMany or CollectorFinish)
+        {
+            var source = PopNumber(st);
+            if (source.List == null) throw new Unsupported("yield! of a non-list sequence");
+            if (f.NoAlloc) throw new Unsupported("allocation in an F# list yield!");
+            NumericGuard(st, _s.Not(Smt.NullOf(source)), "reads a null list", f, pc);
+            var items = Indexed(source.List);
+            var length = _s.Binary("bvadd", prefix.Length, items.Length);
+            NumericGuard(st, _s.Compare("bvsge", length, ZeroIndex), "list exceeds Int32 length", f, pc);
+            // The collector stores the reverse of the output. The last
+            // element of the appended list comes before the old prefix.
+            if (text && source.Items is { } strings)
+            {
+                // Store computed strings on the yielding path, before an
+                // indexed read can merge spans from different allocations.
+                var block = Indexed(EmptyCollector(type).List);
+                foreach (var item in strings)
+                    block = Prepend(_s.Binary("bvadd", block.Length, OneIndex),
+                        SequenceStringId(item, st, f), block, Cond.True);
+                prefix = PrependBlock(length, items.Length, block.At, prefix);
+            }
+            else
+            {
+                var last = _s.Binary("bvsub", items.Length, OneIndex);
+                var path = st.Path;
+                Val Read(Val i)
+                {
+                    var item = items.At(_s.Binary("bvsub", last, i));
+                    return text ? StringIdToStore(item, path) : Pack(item);
+                }
+                prefix = PrependBlock(length, items.Length, Read, prefix);
+            }
+            if (call.Key == CollectorMany)
+            {
+                PopNumber(st);
+                st.Locals[local] = ListValue(prefix);
+                return true;
+            }
+        }
+        if (call.Key == CollectorAdd)
         {
             var item = PopNumber(st);
             PopNumber(st);
@@ -39,8 +95,7 @@ sealed partial class Proof
                 st.Path = Cond.False;
                 return true;
             }
-            var value = record ? ObjectId(item) ?? throw new Unsupported("an unresolved yielded record")
-                : StoreTo(item, SlotOf(type));
+            var value = text ? SequenceStringId(item, st, f) : Pack(item);
             var length = _s.Binary("bvadd", prefix.Length, OneIndex);
             NumericGuard(st, _s.Compare("bvsge", length, ZeroIndex), "list exceeds Int32 length", f, pc);
             st.Locals[local] = ListValue(Prepend(length, value, prefix, Cond.True));
@@ -53,6 +108,7 @@ sealed partial class Proof
             Val At(Val i)
             {
                 var value = prefix.At(_s.Binary("bvsub", last, i));
+                if (text) return StringOf(value);
                 return record ? RecordAt(value, type, "yield " + value.Smt, Cond.False, required: false) : value;
             }
             st.Stack.Add(ListValue(new(prefix.Length, At)));

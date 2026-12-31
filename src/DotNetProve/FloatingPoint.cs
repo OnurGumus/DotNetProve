@@ -45,6 +45,43 @@ sealed partial class Smt
 
     public void RecordFloat(Val bits, string fp) => _floatingTerms[bits.Smt] = fp;
 
+    // A returned struct travels through memory, a packed value and
+    // often a second local. Carry the IEEE terms of intact fields across
+    // those copies. A partial overwrite or an unknown address loses the
+    // corresponding shortcut. Bit-level reads still use the actual bytes.
+    readonly record struct FloatField(ulong Offset, int Bytes, string Term);
+    readonly Dictionary<string, List<FloatField>> _floatFields = [];
+
+    public void StoreFloats(string previous, string next, ulong start, int bytes, Val bits)
+    {
+        if (!_floatChoice || SharesDefinitions || start > ulong.MaxValue - (ulong)bytes) return;
+        List<FloatField>? fields = null;
+        if (_floatFields.TryGetValue(previous, out var prior))
+            foreach (var field in prior)
+                if (field.Offset >= start + (ulong)bytes || field.Offset + (ulong)field.Bytes <= start)
+                    (fields ??= []).Add(field);
+        if (bits.Width == bytes * 8 && _floatingTerms.TryGetValue(bits.Smt, out var term))
+            (fields ??= []).Add(new(start, bytes, term));
+        if (_floatFields.TryGetValue(bits.Smt, out var packed))
+            foreach (var field in packed)
+                if (field.Offset + (ulong)field.Bytes <= (ulong)bytes)
+                    (fields ??= []).Add(field with { Offset = start + field.Offset });
+        if (fields != null) _floatFields[next] = fields;
+    }
+
+    public void LoadFloats(string memory, ulong start, int bytes, Val read)
+    {
+        if (SharesDefinitions || !_floatFields.TryGetValue(memory, out var fields)) return;
+        List<FloatField>? packed = null;
+        foreach (var field in fields)
+        {
+            if (field.Offset < start || field.Offset + (ulong)field.Bytes - start > (ulong)bytes) continue;
+            if (field.Bytes == bytes) RecordFloat(read, field.Term);
+            else (packed ??= []).Add(field with { Offset = field.Offset - start });
+        }
+        if (packed != null) _floatFields[read.Smt] = packed;
+    }
+
     // Keep the original arithmetic visible to the solver after a join.
     // Reinterpreting the joined bits would hide it behind NaN payload
     // selection and fp.to_ieee_bv. Bit-level consumers still use the bits.

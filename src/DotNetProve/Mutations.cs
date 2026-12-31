@@ -17,6 +17,7 @@ sealed partial class Proof
     MethodRef? _inlineMutationTarget;
     bool _compareMutation, _mutationApplied;
     int? _comparisonConstant;
+    int? _plainTextLimit;
 
     static string? OperatorSymbol(string name) => name switch
     {
@@ -249,6 +250,7 @@ sealed partial class Proof
     sealed record TrialResult(string Message, Finding? Failure = null)
     {
         public bool Proved => Message == "proved";
+        public Finding? Unconfirmed { get; init; }
         // Helpers the answer takes as pure, total and deterministic.
         public IReadOnlyList<string> Opaque { get; init; } = [];
         public IReadOnlyList<string> Trusted { get; init; } = [];
@@ -267,7 +269,7 @@ sealed partial class Proof
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,
         bool compare = false, MethodRef? inline = null, OmittedEnsures? omit = null,
         HashSet<(MethodRef Method, int Pc, string? What)>? loopPrefixSites = null, bool anySignature = false, int aliasCase = 0,
-        bool earlierApplied = false, BodyRetry? retry = null)
+        bool earlierApplied = false, BodyRetry? retry = null, int? plainTextLimit = null)
     {
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
@@ -301,7 +303,7 @@ sealed partial class Proof
                 _mutation = edit, _compareMutation = compare, _comparisonConstant = edit?.Constant,
                 _inlineMutationTarget = inline, _omitEnsures = omit,
                 _loopPrefixSites = loopPrefixSites, _mutationTrial = true, AliasCase = aliasCase,
-                Retry = retry, _strengtheningTrial = options.StrengthenContracts
+                Retry = retry, _plainTextLimit = plainTextLimit, _strengtheningTrial = options.StrengthenContracts
             };
             proof.RunSpec(method.M, method.H, solver, skipDeterminism: !options.MutateContracts && !spec && !anySignature);
             CollectAssumptions();
@@ -338,7 +340,7 @@ sealed partial class Proof
                     if (verified.Proved) continue;
                     if (verified.Failure is { } broken)
                         return new($"breaks the contract of {dependency.Key}", broken) { Opaque = [.. assumed], Trusted = [.. trusted] };
-                    return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}");
+                    return Unresolved($"unchecked dependency {dependency.Key}: {verified.Message}") with { Unconfirmed = verified.Unconfirmed };
                 }
             // A later alias case can still execute this site. Check the
             // unchanged cases too, but never credit their failures to an edit.
@@ -361,6 +363,18 @@ sealed partial class Proof
                 Include(constructors);
                 if (!constructors.Proved) return constructors with { Opaque = [.. assumed], Trusted = [.. trusted] };
             }
+            // A full Unicode category table per position can exhaust Z3
+            // before it tries a printable boundary input. Re-run the same
+            // bodies with a bounded all-ASCII domain, for witnesses only.
+            if (plainTextLimit == null && edit != null && (retry != null || compare && edit.Constant is > 2 and < 128) &&
+                proof._hasScalarTable && proof._runePredicates.Count != 0 && !options.MutateContracts)
+            {
+                int limit = edit.Constant is int n and > 2 and < 128 ? n + 1 : 128;
+                var sample = MutationTrial(options, solver, method, width, edit, compare, inline,
+                    anySignature: anySignature, aliasCase: aliasCase, earlierApplied: earlierApplied,
+                    retry: retry == null ? null : new BodyRetry(retry.Candidates), plainTextLimit: limit);
+                if (sample.Failure != null) return sample;
+            }
             string result = proof.Check(options);
             // The answer carries the same assumptions as the proof run.
             CollectAssumptions();
@@ -370,6 +384,8 @@ sealed partial class Proof
             // unchanged code and cannot witness a difference in results.
             var failure = proof.Found.FirstOrDefault(f => f.Answer == "sat" && !f.UnderInvariant
                 && (!compare || f.MutationDifference));
+            if (plainTextLimit != null && (failure == null || !applied))
+                return Unresolved("no plain text witness");
             // A weak postcondition can admit a failure the helper never
             // produces. Confirm the failing check with helper bodies, without
             // comparing both implementations or bypassing call-site checks.
@@ -382,6 +398,8 @@ sealed partial class Proof
                     anySignature: anySignature, aliasCase: aliasCase, earlierApplied: earlierApplied,
                     retry: new BodyRetry(proof.Relies));
                 Include(concrete);
+                if (!concrete.Proved && concrete.Failure == null)
+                    concrete = concrete with { Unconfirmed = failure };
                 return concrete with { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
             }
             // A loop invariant can admit unreachable states. Look for a failure
@@ -741,6 +759,7 @@ sealed partial class Proof
         int workers = !baseline.Proved || solver.MemoryPressure ? 1 : ProofRules.WorkerCount(options.Jobs, edits.Count, false);
         int batches = laterBatches + 1 + (edits.Count - 1) / workers;
         double reserve = options.BudgetMs is int ms ? Math.Max(0, ms - (DateTime.Now - ProcessStart).TotalMilliseconds) / batches : 0;
+        _expiredShares = 0;
         if (workers == 1)
             return CheckEdits(options, solver, method, width, edits, direct, indirect, excludedSpecs, baseline, restricted,
                 laterBatches, reserve, 1);
@@ -774,6 +793,9 @@ sealed partial class Proof
         return results.Select(r => r.Row);
     }
 
+    // Each worker processes one edit at a time, including in parallel mode.
+    int _expiredShares;
+
     IEnumerable<MutationRow> CheckEdits(Options options, Solver solver, MethodRef method, int width,
         List<Mutation> edits, List<MethodRef> direct, List<MethodRef> indirect, List<ExcludedSpec> excludedSpecs,
         TrialResult baseline, bool restricted, int laterBatches, double reserve, int workers, int queued = 0)
@@ -797,11 +819,17 @@ sealed partial class Proof
             // time equally if memory pressure has reduced parallelism.
             double left = ms - (DateTime.Now - ProcessStart).TotalMilliseconds;
             double available = left - (batches - 1) * Math.Min(reserve, left / batches);
+            // Isolated slow edits should leave time for later ones. If
+            // several in a row exhaust their share, let the next trial
+            // use up to three shares to get through a costly confirmation.
+            if (_expiredShares >= 3)
+                available = Math.Max(available, Math.Min(left, 3 * left / batches));
             share.CancelAfter((int)Math.Max(1, available));
             solver.Budget = share.Token;
             MutationRow row;
             try { row = CheckEdit(edit); }
             finally { solver.Budget = deadline; }
+            _expiredShares = share.IsCancellationRequested && row.status == "inconclusive" ? _expiredShares + 1 : 0;
             if (share.IsCancellationRequested)
             {
                 // A later edit may need the same baseline. Don't reuse a timeout.
@@ -811,7 +839,7 @@ sealed partial class Proof
                 if (!deadline.IsCancellationRequested && row.status == "inconclusive")
                 {
                     _partialMutations = true;
-                    row = row with { message = "the edit's share of --budget ended", failure = null };
+                    row = row with { message = "the edit's share of --budget ended" };
                 }
             }
             yield return row;
@@ -863,6 +891,7 @@ sealed partial class Proof
             // concrete executions of every helper. Its own failure supplies
             // the witness, even if a body comparison would be unsupported.
             string? unresolved = own is { Proved: false } ? own.Message : null;
+            TrialResult? unconfirmed = own?.Unconfirmed != null ? own : null;
             // An indirect spec that fails or cannot run on the original
             // says nothing about an edit. Its own proof reports the failure.
             bool NextIndirect()
@@ -894,9 +923,13 @@ sealed partial class Proof
                 if (check.Failure is { } failure)
                     return Row("killed", failure.Text, failure, spec, failure.Text);
                 // A spec that never runs the edit still proves with it.
+                if (check.Unconfirmed != null) unconfirmed ??= check;
                 if (!check.Proved && check.Message != NotApplied)
                     unresolved = spec.Key + " " + check.Message;
             }
+            if (unconfirmed?.Unconfirmed is { } candidate)
+                return Row("inconclusive", unconfirmed.Message, candidate,
+                    failure: "Unconfirmed example from helper contracts: " + candidate.Text);
             var comparison = Trial(MutationTrial(options, solver, method, width, edit, compare: true));
             var witness = comparison.Failure;
             if (comparison.Proved && !restricted)

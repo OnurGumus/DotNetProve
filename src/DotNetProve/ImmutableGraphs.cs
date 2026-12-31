@@ -60,7 +60,9 @@ sealed partial class Proof
             }
             // Follow every case of a closed F# union, including base fields.
             // A class with unknown subclasses could hide additional storage.
-            string? union = FSharpUnion(type);
+            string definition = ClosedFSharpClass(type) ? open : type;
+            string[]? arguments = definition == type ? null : FunctionalTypes(type);
+            string? union = FSharpUnion(definition);
             if (union == type)
             {
                 if (ConcreteTypes(union) is not { Count: > 0 } cases) return false;
@@ -70,28 +72,32 @@ sealed partial class Proof
                     pending.Push(item);
                 }
             }
-            else if (union != null) pending.Push(union);
-            else if (!IsSealed(type)) return false;
-            if (world.Types.GetValueOrDefault(type) is not { } def) return false;
+            else if (union != null && union != definition) pending.Push(union);
+            else if (!IsSealed(definition)) return false;
+            if (world.Types.GetValueOrDefault(definition) is not { } def) return false;
             var (m, h) = def;
             var td = m.R.GetTypeDefinition(h);
-            if (td.BaseType.IsNil || m.TypeName(td.BaseType) != (union != null && union != type ? union : "System.Object")
-                || td.GetGenericParameters().Count != 0 || ReferenceAssembly(m) || MayReinterpret(type))
+            if (td.BaseType.IsNil || m.TypeName(td.BaseType) != (union != null && union != definition ? union : "System.Object")
+                || td.GetGenericParameters().Count != (arguments?.Length ?? 0) || ReferenceAssembly(m) || MayReinterpret(type))
                 return false;
-            var getters = RecordState(type) ? ReadOnlyProperties(m, td) : null;
+            var getters = RecordState(definition) ? ReadOnlyProperties(m, td) : null;
             foreach (var fh in td.GetFields())
             {
                 var field = m.R.GetFieldDefinition(fh);
                 if ((field.Attributes & FieldAttributes.Static) != 0) continue;
                 string name = m.R.GetString(field.Name);
-                string key = type + "::" + name;
+                string key = definition + "::" + name;
+                if (arguments != null && world.StoredOutsideCtors.Contains(type + "::" + name)) return false;
                 if (world.StoredOutsideCtors.Contains(key) && !world.AutoInitFields.Contains(key)) return false;
                 // F# backing fields need not be initonly. Exclude writable
                 // properties, exposed storage and address-taken fields.
                 if (getters != null && (!name.EndsWith('@') || !getters.Contains(name[..^1]))) return false;
                 if ((field.Attributes & FieldAttributes.InitOnly) == 0 &&
                     (getters == null && union == null || SettableOutside(m, field))) return false;
-                pending.Push(field.DecodeSignature(new TypeText(m), null));
+                string child = field.DecodeSignature(new TypeText(m), arguments);
+                // Keep generic expansion finite even for R<'t> holding R<'t list>.
+                if (arguments != null && !ImmutableLeaf(child) && WrapperPayload(OpenName(child)) == null) return false;
+                pending.Push(child);
             }
             return true;
         }

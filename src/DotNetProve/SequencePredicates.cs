@@ -67,11 +67,25 @@ sealed partial class Proof
         Val Order(Val x) => descending.K == false ? x
             : _s.Ite(descending, _s.Binary("bvxor", x, Smt.Const(uint.MaxValue, 32)), x);
         Val lo = Order(source.First), hi = Order(source.Last);
+        // Only the optional mutation witness search restricts the text.
+        // Constrain the actual string bytes, including aliases seen by the
+        // caller. Every position in this range then starts the same rune.
+        bool plain = false;
+        if (_plainTextLimit is int limit && source.Text is { Id: { } id, Start.K: 0 } span &&
+            _indices.Count == 0 && _stringsOf.TryGetValue(id.Smt, out var original) && original.Span == span)
+        {
+            _s.Defs.Append($"(assert (bvule {span.Length.Smt} (_ bv{limit} 32)))\n");
+            for (int i = 0; i < limit; i++)
+                _s.Defs.Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i} 64)) #x41))\n")
+                    .Append($"(assert (= (str_byte {id.Smt} (_ bv{2 * i + 1} 64)) #x00))\n");
+            plain = true;
+        }
         Cond result = Quantify(lo, hi, st, f, exists, true, (i, range) =>
         {
             Val item = Order(i);
             Cond selected = Cond.True;
-            if (source.Text is { } text)
+            if (plain) item = Smt.Const('A', 32);
+            else if (source.Text is { } text)
                 (item, selected) = RuneAt(st, text, i);
             else if (source.Step.K is not (1 or uint.MaxValue))
             {

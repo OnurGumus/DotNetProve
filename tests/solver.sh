@@ -84,6 +84,24 @@ BREAK_PIPE=1 run --jobs 1 --z3 "$work/solver/z3" --only Wrong > "$work/interrupt
 grep -q 'error PROVE001: Wrong' "$work/interrupted"
 grep -q '^file$' "$LOG"
 
+# The first pass may discharge all the caller's checks together. Keep
+# individual checks as the fallback if this optional query exhausts Z3.
+cat > "$work/solver/combined" <<'SH'
+#!/usr/bin/env bash
+set -eu
+if grep -q '^(assert (or (and .* (not .* (and .* (not ' "$1"; then
+    echo combined >> "$LOG"
+    echo '(error "out of memory")'
+    exit 101
+fi
+exec "$REAL_Z3" "$@"
+SH
+chmod +x "$work/solver/combined"
+PROVE_KEEP=1 TMPDIR="$work/solver" dotnet "$tool" "$work/quantified-callers/Specs.dll" --only code \
+    --z3 "$work/solver/combined" > "$work/combined.out" 2>&1 || { cat "$work/combined.out"; exit 1; }
+grep -q '^combined$' "$LOG"
+grep -q '^ok   code .*proved' "$work/combined.out"
+
 # The file retry must find the genuine counterexample even if stderr
 # never completed a line or the solver filled its entire diagnostic pipe.
 for size in 7 262144; do

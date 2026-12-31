@@ -906,8 +906,11 @@ keys compare by content.
 
 You can keep a single-case reference union such as `SongId of string` as a
 map key. The prover uses the wrapped string or integral value and requires
-the generated comparison. For lookups and updates, values can also be these
-IDs or immutable F# reference records with scalar or string fields. Match
+the generated comparison. A phantom parameter such as the tag in
+`Id<SongTag>` can distinguish IDs if the payload itself is independent of
+the tag. For lookups and updates, values can also be these IDs or immutable
+F# reference records with scalar, string or wrapped ID fields. Use concrete
+type arguments for generic record values, such as `Noted<int>`. Match
 `Map.tryFind` and check the fields of the returned record. Whole-map equality
 and `Map.forall` still require simpler entries.
 

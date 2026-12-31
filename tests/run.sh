@@ -765,7 +765,7 @@ PYTHON
     fi
     if [ "$name" = fsharp ]; then
         # Reuse branch facts both directly (#448) and across struct returns (#471).
-        for spec in move positions tuplePositions recordPositions; do
+        for spec in move positions tuplePositions recordPositions calculatedPositions normalizedPositions; do
             dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 32,64 \
                 --timeout 10 --require-unconditional --report text > "$work/movement.txt" \
                 || { cat "$work/movement.txt"; exit 1; }

@@ -113,3 +113,25 @@ let selectedBits choose (x: float32) (y: float32) =
     let selected = if choose then a else b
     BitConverter.SingleToInt32Bits(selected) =
         (if choose then BitConverter.SingleToInt32Bits(a) else BitConverter.SingleToInt32Bits(b))
+
+[<Prove>]
+let calculatedPositions x y dx dy =
+    if clear x y then
+        let p = slideRecord x y (x + dx) (y + dy)
+        clear p.X p.Y
+    else true
+
+[<Prove>]
+let normalizedPositions x y dx dy dt =
+    if clear x y then
+        let scale = 1.5f - 0.5f * (dx * dx + dy * dy)
+        let p = slideRecord x y (x + dx * scale * dt) (y + dy * scale * dt)
+        clear p.X p.Y
+    else true
+
+[<ProveFails("returns false")>]
+let overwrittenPosition choose =
+    let x = if choose then 1.5f else 2.0f
+    let p = { X = x; Y = 3.0f }
+    let q = { p with X = -1.0f }
+    clear q.X q.Y

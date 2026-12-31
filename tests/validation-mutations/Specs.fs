@@ -427,3 +427,29 @@ module NullTuple =
             let pair: int * string = Unchecked.defaultof<_>
             fst pair = 0
         with :? ArgumentException -> true
+
+module Issue476 =
+    open Issue467
+
+    let keeps (value: string) (result: Result<string, string list>) =
+        match result with
+        | Ok text -> text = value
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let noControls (value: string) : Result<string, string list> =
+        Contract.Ensures(keeps value (Contract.Result()))
+        if Seq.exists (fun rune -> Rune.GetUnicodeCategory rune = UnicodeCategory.Control) (value.EnumerateRunes()) then
+            Error [ "control" ]
+        else Ok value
+
+    [<Pure>]
+    let nested (limit: int) (value: string) : Result<string, string list> =
+        Contract.Requires(limit >= 0 && limit <= 1000)
+        Contract.Ensures(isPart limit value (Contract.Result()))
+        limited limit value |> Result.bind noControls
+
+    [<Pure>]
+    let shortText (value: string) : Result<string, string list> =
+        Contract.Ensures(isPart 50 value (Contract.Result()))
+        nested 50 value
