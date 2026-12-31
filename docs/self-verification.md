@@ -19,9 +19,9 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 525 |
+| Production methods | 526 |
 | Reference functions | 5 |
-| Caller checks | 207 |
+| Caller checks | 209 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -84,7 +84,7 @@ The command exits with status 1 because two caller proofs remain open.
 
 [`DependencyEvidence`](../tests/self/CallerProofs.cs) checks the two decisions
 together. [`VerifiedAt`](../src/DotNetProve/ResultPolicy.cs) accepts only an
-exact proof at the requested width. [`BlocksCaller`](../src/DotNetProve/ProofRules.cs)
+exact proof at the requested width. [`BlocksCaller`](../src/DotNetProve.Core/ProofRules.fs)
 propagates a missing proof for a contract or object check at that width.
 A result at another width can do neither.
 
@@ -131,7 +131,8 @@ dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
 ```
 
 Expect `required` at each width. Omit `--only StorageLimits::StorageBytes`
-to examine every supported clause. Many helpers have callers only in
+to examine supported clauses in the input assembly. Use a qualified name
+to select a callee in the F# library. Many helpers have callers only in
 the full engine, outside the smaller self-proof assembly. These clauses
 can appear as `uncovered`. A failure that depends on a hypothetical
 loop state stays `inconclusive` unless the analysis can also reach the
@@ -159,12 +160,12 @@ dotnet build tests/vacuity -c Release -o out/vacuity
 dotnet run -c Release --project src/DotNetProve -- out/vacuity/Specs.dll \
     --only ReachableFailure --widths 16,32,64
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only ProofRules::Obligation --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.ProofRules::Obligation --widths 32,64
 ```
 
 `ReachableFailure` exits with status 1 and shows `n = 1` at all three widths.
 With `--mutate-contracts`, DotNetProve withholds each guarantee of
-`ProofRules::Obligation` separately. It reports all three as `required`
+`DotNetProve.Core.ProofRules::Obligation` separately. All three are `required`
 by [`PendingObligation`](../tests/self/PolicyProofs.cs) and exits with status 0.
 That caller asks what happens to the same assertion in two contexts.
 A speculative pass must flag doubt about an unresolved assertion. The
@@ -526,7 +527,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 186 of the 525 production
+The current snapshot names callee contracts in 186 of the 526 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -875,7 +876,7 @@ counterexample. [ModelContinuation](../tests/self/QueryProofs.cs) checks
 both cases against the [F# protocol rules](../src/DotNetProve.Core/SolverProtocol.fs).
 The reader tests send both malformed responses through the CLI.
 
-[ProofRules](../src/DotNetProve/ProofRules.cs) checks when to retain an
+[ProofRules](../src/DotNetProve.Core/ProofRules.fs) checks when to retain an
 obligation, how body checks propagate and when a dependency invalidates a
 caller. A result bounded by length cannot justify an unrestricted call.
 A negative `Prove.UpTo` bound used to exclude every array, even proving
@@ -963,6 +964,13 @@ The checker now reads the failure description and solver answer separately.
 The [solver test](../tests/solver.sh) pairs a counterexample with an actual
 `unknown` response. Even `BothReasons` must fail in that case.
 
+[`FailureEvidence`](../tests/self/PolicyProofs.cs) checks the same combination
+against both inference and expected failures. In a temporary build, we let a
+refutation take precedence over an unknown answer in the [F# rules](../src/DotNetProve.Core/ProofRules.fs)
+and changed both contracts to match. Both helpers proved. The caller failed
+at 32 and 64 bits with `refuted = true`, `unknown = true`, `dependency = false`
+and `reason = false`.
+
 [`FailureExpectation`](../tests/self/CallerProofs.cs) checks the decision
 for one alternative and one problem, using two flags to summarize the other
 alternatives and the other problems. Withholding either `ReasonMatches`
@@ -1031,6 +1039,12 @@ The [coverage check](../tests/self-coverage.py) follows the C# callers into
 `DotNetProve.Core` and checks each dependency at the same width. This includes
 the private [active pattern](../src/DotNetProve.Core/EvidenceRules.fs) that
 limits a simple witness to four inputs of at most 64 bits each.
+
+[`WitnessWord`](../tests/self/QueryProofs.cs) compares the [F# query rules](../src/DotNetProve.Core/QueryRules.fs)
+with the C# constant folder for every word width from 1 through 64.
+This includes words with unused high bits set and the minimum signed
+value, whose magnitude only fits in an unsigned word of the same width.
+
 The self-test also runs `--mutate` on the F# assembly itself. A changed
 branch must either violate a check or prove equivalent. For example, a
 change that accepts zero bits violates the active pattern's postcondition.

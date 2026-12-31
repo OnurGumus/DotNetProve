@@ -694,6 +694,15 @@ if len(sys.argv) == 3:
     assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
     assert external['counts'] == {'required': 2}, external
 
+    # The two F# witness rules rely on the same private mask guarantee.
+    core = Path(sys.argv[2]).with_name('DotNetProve.Core.dll')
+    mask = report(core, '--only', 'DotNetProve.Core.QueryRules::wordMask', code=0, contracts=True)
+    for width in (32, 64):
+        clause, = [row for row in mask['contracts'] if row['width'] == width]
+        required = {c['caller'] for c in clause['callers'] if c['status'] == 'required'}
+        assert required == {'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
+                            'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64'}, clause
+
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
     union = report(sys.argv[2], '--only', 'InputCases::Union', code=0, contracts=True)
@@ -801,8 +810,8 @@ if len(sys.argv) == 3:
         ('QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
         ('QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
         ('QueryPlan::ReplaySeconds', ['SearchBudget'], ['preserved', 'preserved', 'required']),
-        ('QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
-        ('QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
+        ('DotNetProve.Core.QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
+        ('DotNetProve.Core.QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
         # The exact choices imply the redundant index and mask bounds.
         ('ScheduleSteps::FirstLocal', ['LocalPriority'], ['preserved', 'required']),
         ('WaitGraph::Enter', ['MonitorOwner'], ['required', 'preserved']),
@@ -853,13 +862,13 @@ if len(sys.argv) == 3:
         ('MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
         ('StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
         ('StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
-        ('ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
-        ('ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
-        ('ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
-        ('ProofRules::LoopContext', 'CallerProofs::InductionEntry', 1),
-        ('ProofRules::Redundant', 'CallerProofs::RedundantGuard', 1),
-        ('ProofRules::ErrorDiagnostic', 'CallerProofs::CoverageSeverity', 1),
-        ('ProofRules::WorkerCount', 'CallerProofs::ProofWave', 2),
+        ('DotNetProve.Core.ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
+        ('DotNetProve.Core.ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
+        ('DotNetProve.Core.ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
+        ('DotNetProve.Core.ProofRules::LoopContext', 'CallerProofs::InductionEntry', 1),
+        ('DotNetProve.Core.ProofRules::Redundant', 'CallerProofs::RedundantGuard', 1),
+        ('DotNetProve.Core.ProofRules::ErrorDiagnostic', 'CallerProofs::CoverageSeverity', 1),
+        ('DotNetProve.Core.ProofRules::WorkerCount', 'CallerProofs::ProofWave', 2),
         ('EvidenceRules::SmallInputs', 'CallerProofs::SmallWitness', 1),
         ('EvidenceRules::SimpleWord', 'CallerProofs::SmallWitness', 1),
         ('EvidenceRules::PreferSmall', 'CallerProofs::SmallWitness', 1),
@@ -901,9 +910,9 @@ if len(sys.argv) == 3:
         ('QueryPlan::ModelStep', 'CallerProofs::ModelBoundary', 2),
         ('QueryPlan::ReadCache', 'CallerProofs::CacheRecords', 1),
         ('QueryPlan::Recheck', 'CallerProofs::PartialEvidence', 1),
-        ('QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
-        ('QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
-        ('QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
+        ('DotNetProve.Core.QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
         ('DotNetProve.Core.SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
         ('DotNetProve.Core.SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
         ('DotNetProve.Core.SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
@@ -1087,7 +1096,9 @@ if len(sys.argv) == 3:
         ('ResultPolicy::Missing', 'CallerProofs::RunOutcome', 1),
         ('ResultPolicy::Success', 'CallerProofs::RunOutcome', 1),
         ('ResultPolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
-        ('ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::FailureEvidence', 1),
+        ('DotNetProve.Core.ProofRules::ExpectedFailure', 'CallerProofs::FailureEvidence', 1),
         ('ResultPolicy::Explain', 'CallerProofs::InferenceMode', 1),
         ('ResultPolicy::Infer', 'CallerProofs::InferenceMode', 1),
         ('SuggestionRules::Eligible', 'CallerProofs::InferencePaths', 1),
@@ -1110,7 +1121,7 @@ if len(sys.argv) == 3:
         ('SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
         ('DotNetProve.Core.OutcomePolicy::Status', 'CallerProofs::ReportedOutcome', 8),
         ('ResultPolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
-        ('ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
+        ('DotNetProve.Core.ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
         ('MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
         ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
         ('QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),

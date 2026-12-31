@@ -162,10 +162,22 @@ static partial class CallerProofs
     {
         Prove.Assume(bits >= 1 && bits <= 64 && bound >= 0 && (ulong)bound <= (1UL << (bits - 1)));
         ulong lower = QueryRules.NegativeBound(bound, bits);
-        ulong mask = ulong.MaxValue >> (64 - bits);
+        ulong mask = ConstantBits.Mask(bits);
         if (bound == 0) return lower == 0;
         if (lower != mask - (ulong)bound + 1) return false;
         return QueryRules.Magnitude(lower, bits) == (ulong)bound;
+    }
+
+    // Compare the F# witness arithmetic against the constant folder for
+    // all words, including unused high bits and the minimum signed word.
+    [Prove]
+    public static bool WitnessWord(ulong word, int bound, int bits)
+    {
+        Prove.Assume(bits >= 1 && bits <= 64 && bound >= 0);
+        long signed = ConstantBits.SignExtend(word, bits);
+        ulong magnitude = signed >= 0 ? (ulong)signed : unchecked(0UL - (ulong)signed);
+        return QueryRules.Magnitude(word, bits) == magnitude &&
+            QueryRules.NegativeBound(bound, bits) == ConstantEvaluator.Normalize(unchecked((ulong)-bound), bits);
     }
 }
 #endif

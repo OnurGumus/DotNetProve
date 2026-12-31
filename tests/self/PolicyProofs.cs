@@ -20,6 +20,18 @@ static partial class CallerProofs
     }
 
 #if SELF_PROOF
+    // A refutation mixed with an undecided obligation cannot justify
+    // inference or an expected failure. A dependency needs a reason.
+    [Prove]
+    public static bool FailureEvidence(bool refuted, bool dependency, bool reason, bool unknown)
+    {
+        bool infer = ProofRules.CanInfer(true, "refuted", refuted, unknown);
+        bool expected = ProofRules.ExpectedFailure(refuted, reason, dependency, unknown);
+        if (unknown) return !infer && !expected;
+        if (refuted) return infer && expected;
+        return !infer && expected == (reason && dependency);
+    }
+
     // A call in a Requires expression can itself call a helper past
     // that helper's entry block. Both still run on the admitted inputs.
     [Prove]

@@ -121,7 +121,15 @@ static class CallerTests
             Check(unchecked((long)WordOperations.DivideWords(x, y, 8, false)) == a / b, "signed division");
             Check(unchecked((long)WordOperations.DivideWords(x, y, 8, true)) == a % b, "signed remainder");
         }
-        Check(QueryRules.Magnitude(1UL << 63, 64) == 1UL << 63, "minimum Int64 magnitude");
+        for (int bits = 1; bits <= 64; bits++)
+        {
+            ulong sign = 1UL << (bits - 1);
+            Check(QueryRules.Magnitude(sign, bits) == sign, "minimum signed magnitude");
+            Check(QueryRules.Magnitude(ulong.MaxValue, bits) == 1, "sign-extended minus one");
+            foreach (int bound in new[] { 0, 1, 2, int.MaxValue })
+                Check(QueryRules.NegativeBound(bound, bits) == (ulong)(-new BigInteger(bound) & ((BigInteger.One << bits) - 1)),
+                    "negative witness bound");
+        }
         Check(!EvidenceRules.SimpleWord(false, true, 0), "zero-width witness");
         Check(!SuggestionRules.ValidDomain("unknown", "unsat"), "missing witness");
         Check(!SuggestionRules.ValidDomain("sat", "unknown"), "unresolved obligation");
@@ -143,7 +151,18 @@ static class CallerTests
 
     static void ProofPolicy()
     {
-        foreach (var flags in new[] { BodyChecks.NoAlloc, BodyChecks.NoOverflow, BodyChecks.NoAlloc | BodyChecks.NoOverflow })
+        for (int mask = 0; mask < 16; mask++)
+        {
+            bool refuted = (mask & 1) != 0, dependency = (mask & 2) != 0;
+            bool reason = (mask & 4) != 0, unknown = (mask & 8) != 0;
+            Check(ProofRules.ExpectedFailure(refuted, reason, dependency, unknown) ==
+                (!unknown && (refuted || dependency && reason)), "overlapping failure evidence");
+            Check(ProofRules.CanInfer(true, "unknown", refuted, unknown) == (refuted && !unknown),
+                "inference from a refutation");
+        }
+
+        foreach (var flags in new[] { BodyChecks.NoAlloc, BodyChecks.NoOverflow, BodyChecks.NoAlloc | BodyChecks.NoOverflow,
+                     BodyChecks.NoThrow | BodyChecks.TypedThrows, (BodyChecks)int.MinValue })
         {
             var entry = ProofRules.ChecksAt(flags, 9, 10);
             Check(entry == (flags | BodyChecks.Preconditions), "call in the last entry instruction");

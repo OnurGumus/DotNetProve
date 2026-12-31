@@ -14,5 +14,7 @@
     <Compile Include="../../tests/usage/Checks.fs" Condition="'$(CheckUsage)' == 'true'" />
     <Compile Include="SolverRules.fs" />
     <Compile Include="SolverProtocol.fs" />
+    <Compile Include="ProofRules.fs" />
+    <Compile Include="QueryRules.fs" />
   </ItemGroup>
 </Project>

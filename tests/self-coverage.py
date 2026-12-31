@@ -12,6 +12,16 @@ references = {
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
+    "CallerProofs::FailureEvidence(Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "DotNetProve.Core.ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ProofRules::ExpectedFailure(Boolean,Boolean,Boolean,Boolean)Boolean",
+    },
+    "CallerProofs::WitnessWord(UInt64,Int32,Int32)Boolean": {
+        "ConstantBits::SignExtend(UInt64,Int32)Int64",
+        "ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
+        "DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64",
+        "DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64",
+    },
     "CallerProofs::WorkerMemory(Int64,Int32)Boolean": {
         "DotNetProve.Core.SolverRules::DefaultMemoryMb(Int64,Int32)Int32",
     },
@@ -120,19 +130,19 @@ callers = {
         "WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
     "CallerProofs::InlineChecks(Boolean,Boolean,Int32,Int32)Boolean": {
-        "ProofRules::ChecksAt(BodyChecks,Int32,Int32)BodyChecks",
+        "DotNetProve.Core.ProofRules::ChecksAt(BodyChecks,Int32,Int32)BodyChecks",
     },
     "CallerProofs::PendingObligation(Boolean,Boolean,Int32)Boolean": {
-        "ProofRules::Obligation(Boolean,Boolean,Int32)ObligationAction",
+        "DotNetProve.Core.ProofRules::Obligation(Boolean,Boolean,Int32)ObligationAction",
     },
     "CallerProofs::ConcreteTrace(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean": {
-        "ProofRules::AbstractComparison(Boolean,Int32,Int32,Int32)Boolean",
-        "ProofRules::ConcreteMachine(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ProofRules::AbstractComparison(Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ProofRules::ConcreteMachine(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
         "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::InductionEntry(Int32,Int32,Int32,Int32,Boolean,Boolean)Boolean": {
         "ExecutionRules::CheckMeasure(Boolean,Boolean,Int32,Boolean)Boolean",
-        "ProofRules::LoopContext(Int32,Int32,Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.ProofRules::LoopContext(Int32,Int32,Int32,Int32,Boolean)Boolean",
     },
     "CallerProofs::AliasCoverage(String,String,String)Boolean": {
         "InputCases::Union(Reachability,Reachability)Reachability",
@@ -140,19 +150,19 @@ callers = {
     },
     "CallerProofs::AliasGuard(String,String,String,String)Boolean": {
         "InputCases::Union(Reachability,Reachability)Reachability",
-        "ProofRules::Redundant(Reachability,Reachability)Boolean",
+        "DotNetProve.Core.ProofRules::Redundant(Reachability,Reachability)Boolean",
         "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::RedundantGuard(String,String)Boolean": {
-        "ProofRules::Redundant(Reachability,Reachability)Boolean",
+        "DotNetProve.Core.ProofRules::Redundant(Reachability,Reachability)Boolean",
         "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::CoverageSeverity(String,Boolean)Boolean": {
-        "ProofRules::ErrorDiagnostic(String)Boolean",
+        "DotNetProve.Core.ProofRules::ErrorDiagnostic(String)Boolean",
         "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::ProofWave(Int32,Int32,Boolean)Boolean": {
-        "ProofRules::WorkerCount(Int32,Int32,Boolean)Int32",
+        "DotNetProve.Core.ProofRules::WorkerCount(Int32,Int32,Boolean)Int32",
     },
     "CallerProofs::SmallWitness(Boolean,Boolean,Boolean,Boolean,Boolean,Int32,Boolean,Int32,Boolean,Boolean,Int32)Boolean": {
         "DotNetProve.Core.EvidenceRules::PreferSmall(Boolean,Boolean,Boolean,Boolean)Boolean",
@@ -282,13 +292,13 @@ callers = {
     },
     "CallerProofs::DecimalTrial(Int32,Boolean,Int32)Boolean": {
         "QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
-        "QueryRules::TrialBudget(Int32,Boolean,Int32)Int32",
+        "DotNetProve.Core.QueryRules::TrialBudget(Int32,Boolean,Int32)Int32",
     },
     "CallerProofs::PartialEvidence(String,Boolean,Boolean,Boolean)Boolean": {
         "QueryPlan::KeepLocal(String)Boolean",
         "QueryPlan::Recheck(String,Boolean,Boolean)Boolean",
-        "QueryRules::CanRefine(String,Boolean)Boolean",
-        "QueryRules::TrialWitness(String)Boolean",
+        "DotNetProve.Core.QueryRules::CanRefine(String,Boolean)Boolean",
+        "DotNetProve.Core.QueryRules::TrialWitness(String)Boolean",
     },
     "CallerProofs::LocalEligibility(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.SolverRules::LocalInstances(Boolean,Boolean,Int32,Int32,Int32)Boolean",
@@ -320,8 +330,8 @@ callers = {
     },
     "CallerProofs::SmallInterval(Int32,Int32)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
-        "QueryRules::Magnitude(UInt64,Int32)UInt64",
-        "QueryRules::NegativeBound(Int32,Int32)UInt64",
+        "DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64",
+        "DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64",
     },
     "CallerProofs::MethodOperands(UInt16)Boolean": {
         "IlDecoder::FixedOperandSize(Int32)Int32",
@@ -827,7 +837,7 @@ callers = {
         "TextMemory::UserString(Int32)Int32",
     },
     "CallerProofs::RecursiveEvidence(String,Boolean,Boolean,Int32)Boolean": {
-        "ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
         "ResultPolicy::ChangedDependencies(String,Boolean,Boolean)Boolean",
         "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
     },
@@ -835,7 +845,7 @@ callers = {
         "ResultPolicy::Bound(Int32,Boolean,Int32)Int32",
     },
     "CallerProofs::InferenceMode(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,String,Boolean,Boolean)Boolean": {
-        "ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
         "ResultPolicy::Explain(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
         "ResultPolicy::Infer(Boolean,Boolean,Boolean,Boolean)Boolean",
     },
@@ -897,7 +907,7 @@ callers = {
     },
     "CallerProofs::DependencyEvidence(Int32,Int32,String,Boolean,Boolean)Boolean": {
         "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
-        "ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
     },
     "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
     "CallerProofs::KnownWitnessPart(Int32,Int32,Int32,Boolean)Boolean":
@@ -955,6 +965,10 @@ core_dependencies = {
     f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
     for method in ("SmallInputs(Boolean,Int32,Boolean,Int32)", "SimpleWord(Boolean,Boolean,Int32)")
 }
+for method in ("Magnitude(UInt64,Int32)", "NegativeBound(Int32,Int32)"):
+    core_dependencies[f"DotNetProve.Core.QueryRules::{method}UInt64"] = {
+        "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+    }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
     width, signature = check["width"], check["signature"]
@@ -984,7 +998,7 @@ missing_callers = callers.keys() - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 525:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 525")
+if len(production) < 526:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 526")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

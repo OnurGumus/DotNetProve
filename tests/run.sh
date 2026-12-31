@@ -28,7 +28,7 @@ if [ "$mode" = "--usage" ]; then
             echo "No production preconditions reached" >&2
             code=1
         else
-            for source in SolverRules.fs SolverProtocol.fs; do
+            for source in SolverRules.fs SolverProtocol.fs ProofRules.fs QueryRules.fs; do
                 if ! grep -Fq "$source:" "$DOTNETPROVE_USAGE_DIR"/*.hits; then
                     echo "No preconditions recorded for $source" >&2
                     code=1
