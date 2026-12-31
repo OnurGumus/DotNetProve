@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
+    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <WarningsAsErrors>$(WarningsAsErrors);FS0025</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="FSharp.Core" Version="10.1.401" />
+    <Compile Include="OutcomePolicy.fs" />
+    <Compile Include="EvidenceRules.fs" />
+  </ItemGroup>
+</Project>

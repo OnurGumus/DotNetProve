@@ -1,9 +1,25 @@
-#if SELF_PROOF
 using System.Reflection;
 using static System.Reflection.Metadata.ILOpCode;
 
 static partial class CallerProofs
 {
+    // Compare the F# policy with the original C# order, even for overlapping flags.
+#if SELF_PROOF
+    [Prove]
+#endif
+    public static bool StatusPrecedence(bool exact, bool conditional, bool bounded, bool skipped,
+        bool dependency, bool unknown, bool refuted)
+    {
+        string expected = exact ? (conditional ? "conditional" : "proved")
+            : bounded ? "bounded"
+            : skipped ? "skipped"
+            : dependency ? "dependency_unproved"
+            : unknown ? "unknown"
+            : refuted ? "refuted" : "error";
+        return OutcomePolicy.Status(exact, conditional, bounded, skipped, dependency, unknown, refuted) == expected;
+    }
+
+#if SELF_PROOF
     // A call in a Requires expression can itself call a helper past
     // that helper's entry block. Both still run on the admitted inputs.
     [Prove]
@@ -226,5 +242,5 @@ static partial class CallerProofs
         if (!local || logical || !atBase) return !keep;
         return keep == (op == (int)Conv_i || op == (int)Conv_u);
     }
-}
 #endif
+}

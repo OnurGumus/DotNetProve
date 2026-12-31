@@ -16,6 +16,14 @@ static class CallerTests
     {
         ProofPolicy();
 
+        // Exercise the same comparison with both assemblies' contracts erased.
+        for (int flags = 0; flags < 128; flags++)
+        {
+            bool Bit(int bit) => (flags & (1 << bit)) != 0;
+            Check(CallerProofs.StatusPrecedence(Bit(0), Bit(1), Bit(2), Bit(3), Bit(4), Bit(5), Bit(6)),
+                $"report status for flags {flags}");
+        }
+
         // Get the overloads from the runtime, including the floating-point
         // and smaller signed overloads that cannot use this integer model.
         foreach (var method in typeof(Math).GetMethods())

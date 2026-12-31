@@ -15,7 +15,7 @@ static class JsonReport
             ? new { file = s.File, line = s.Line, column = s.Column } : null;
 
     static string Status(ProofResult d, bool conditional) =>
-        ResultPolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
+        OutcomePolicy.Status(d.Result == "proved", conditional, d.Result.StartsWith("proved for "),
             d.Result.StartsWith("skipped: "), d.Result.StartsWith("relies on "), d.HasUnknown, d.Refuted);
 
     public static object Check(ProofResult d, string message, bool ok, ContractSuggestion? suggested, bool conditional, World world) => new

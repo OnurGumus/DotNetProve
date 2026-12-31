@@ -29,7 +29,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)WorkerRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)MachineRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SolverProtocol.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)EvidenceRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StorageLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TextMemory.cs" />

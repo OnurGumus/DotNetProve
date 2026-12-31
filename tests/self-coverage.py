@@ -12,6 +12,9 @@ references = {
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
+    "CallerProofs::StatusPrecedence(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
+        "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+    },
     "CallerProofs::ZeroOperand(Int32,Boolean,Boolean)Boolean": {
         "ConstantBits::FoldZero(String,Boolean,Boolean)ZeroFold",
         "InstructionSemantics::BinaryOperator(Int32)String",
@@ -149,13 +152,13 @@ callers = {
         "ProofRules::WorkerCount(Int32,Int32,Boolean)Int32",
     },
     "CallerProofs::SmallWitness(Boolean,Boolean,Boolean,Boolean,Boolean,Int32,Boolean,Int32,Boolean,Boolean,Int32)Boolean": {
-        "EvidenceRules::PreferSmall(Boolean,Boolean,Boolean,Boolean)Boolean",
-        "EvidenceRules::SimpleWord(Boolean,Boolean,Int32)Boolean",
-        "EvidenceRules::SmallInputs(Boolean,Int32,Boolean,Int32)Boolean",
+        "DotNetProve.Core.EvidenceRules::PreferSmall(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.EvidenceRules::SimpleWord(Boolean,Boolean,Int32)Boolean",
+        "DotNetProve.Core.EvidenceRules::SmallInputs(Boolean,Int32,Boolean,Int32)Boolean",
     },
     "CallerProofs::RepeatedFailure(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "EvidenceRules::Duplicate(Boolean,Boolean,Boolean,Boolean)Boolean",
-        "EvidenceRules::Explain(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.EvidenceRules::Duplicate(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.EvidenceRules::Explain(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::MethodCandidate(Int32,Int32,Int32,Int32)Boolean": {
         "CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
@@ -883,10 +886,10 @@ callers = {
     },
     "CallerProofs::UnconditionalPolicy(String,Int32,Boolean,Boolean,Boolean)Boolean": {
         "ResultPolicy::NeedsUnconditional(Boolean,Boolean,Boolean,Boolean)Boolean",
-        "ResultPolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+        "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
     },
     "CallerProofs::ReportedOutcome(String,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "ResultPolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+        "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
         "ResultPolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
     },
     "CallerProofs::DependencyEvidence(Int32,Int32,String,Boolean,Boolean)Boolean": {
@@ -944,14 +947,22 @@ if not report["expectationsMet"]:
             print(f"FAIL {check['signature']} (nint {check['width']}) "
                   f"{check['status']}: {check['message']}", file=sys.stderr)
     sys.exit("Failed self-check: unmet expectation")
+# The checked active pattern is a production helper, with its own callers in F#.
+core_dependencies = {
+    f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
+    for method in ("SmallInputs(Boolean,Int32,Boolean,Int32)", "SimpleWord(Boolean,Boolean,Int32)")
+}
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
     width, signature = check["width"], check["signature"]
     if (check["status"] != "proved" or not check["expectationMet"] or check["expectedFailure"] or check["diagnostics"]
             or check["problems"] or width not in seen or signature in seen[width]):
         sys.exit(f"Unexpected self-check: {check}")
+    assembly = "DotNetProve.Core" if signature.startswith("DotNetProve.Core.") else "DotNetProve"
+    if check["assembly"] != assembly:
+        sys.exit(f"Expected {signature} in {assembly}, got {check['assembly']}")
     seen[width].add(signature)
-    missing = callers.get(signature, set()) - set(check["dependencies"])
+    missing = (callers.get(signature, set()) | core_dependencies.get(signature, set())) - set(check["dependencies"])
     if missing:
         sys.exit(f"{signature} no longer checks {missing} at {width} bits")
     print(f"ok   {check['method']} (nint {width}): {check['message']}")
@@ -970,7 +981,7 @@ missing_callers = callers.keys() - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 522:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 522")
+if len(production) < 525:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 525")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

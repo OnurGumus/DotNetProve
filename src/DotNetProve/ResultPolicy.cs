@@ -56,28 +56,6 @@ static class ResultPolicy
         return required && ok && conditional && !mustFail;
     }
 
-    public static string Status(bool exact, bool conditional, bool bounded, bool skipped, bool dependency, bool unknown, bool refuted)
-    {
-        Contract.Ensures((Contract.Result<string>() == "proved") == (exact && !conditional));
-        Contract.Ensures((Contract.Result<string>() == "conditional") == (exact && conditional));
-        Contract.Ensures((Contract.Result<string>() == "bounded") == (!exact && bounded));
-        Contract.Ensures((Contract.Result<string>() == "skipped") == (!exact && !bounded && skipped));
-        Contract.Ensures((Contract.Result<string>() == "dependency_unproved") == (!exact && !bounded && !skipped &&
-            dependency));
-        Contract.Ensures((Contract.Result<string>() == "unknown") == (!exact && !bounded && !skipped && !dependency &&
-            unknown));
-        Contract.Ensures((Contract.Result<string>() == "refuted") == (!exact && !bounded && !skipped && !dependency &&
-            !unknown && refuted));
-        Contract.Ensures((Contract.Result<string>() == "error") == (!exact && !bounded && !skipped && !dependency &&
-            !unknown && !refuted));
-        if (exact) return conditional ? "conditional" : "proved";
-        if (bounded) return "bounded";
-        if (skipped) return "skipped";
-        if (dependency) return "dependency_unproved";
-        if (unknown) return "unknown";
-        return refuted ? "refuted" : "error";
-    }
-
     public static bool Missing(int ran, bool suggest, int discovered, bool filtered)
     {
         Contract.Ensures(Contract.Result<bool>() == (ran < 0 || discovered < 0 || ran == 0 && (!suggest || filtered &&

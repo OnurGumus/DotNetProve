@@ -13,13 +13,15 @@ tests/run.sh --self
 
 The normal tool checks a separate Release build with `SelfProof=true`.
 That build enables contracts and loop annotations on the
-[production helpers](../src/DotNetProve/SelfProof.props).
+[C# helpers](../src/DotNetProve/SelfProof.props) and contracts on the
+[F# policies](../src/DotNetProve.Core/DotNetProve.Core.fsproj). The C# tool
+references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 522 |
+| Production methods | 525 |
 | Reference functions | 5 |
-| Caller checks | 204 |
+| Caller checks | 206 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -524,7 +526,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 184 of the 522 production
+The current snapshot names callee contracts in 186 of the 525 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -1010,10 +1012,21 @@ For example, a counterexample makes a matching `[ProveFails]` test pass.
 | Expected counterexample, but the claim proved | `proved` | No | No |
 
 [`ReportedOutcome`](../tests/self/CallerProofs.cs) checks that
-[`Status`](../src/DotNetProve/ResultPolicy.cs) returns one of the eight
-documented values and that `EditorProof` agrees with the unrestricted
-success case. Withholding any one of the eight status guarantees or the
-editor guarantee breaks the proof.
+[`Status`](../src/DotNetProve.Core/OutcomePolicy.fs) returns one of the eight
+ordinary report values and that `EditorProof` agrees with the unrestricted
+success case. [`StatusPrecedence`](../tests/self/PolicyProofs.cs) compares
+the F# result with the original C# decision order. For example, if one
+obligation has a counterexample and another is undecided, the status must
+be `unknown`. The [runtime check](../tests/self/CallerTests.cs) repeats the
+comparison for all 128 flag combinations with contracts erased.
+
+The [coverage check](../tests/self-coverage.py) follows the C# callers into
+`DotNetProve.Core` and checks each dependency at the same width. This includes
+the private [active pattern](../src/DotNetProve.Core/EvidenceRules.fs) that
+limits a simple witness to four inputs of at most 64 bits each.
+The self-test also runs `--mutate` on the F# assembly itself. A changed
+branch must either violate a check or prove equivalent. For example, a
+change that accepts zero bits violates the active pattern's postcondition.
 
 The [CLI tests](../tests/usage/compare.py) match editor records to JSON by
 assembly, method signature and width. The [shim test](../tests/shims.py)

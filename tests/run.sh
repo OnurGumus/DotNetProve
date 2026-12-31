@@ -327,6 +327,28 @@ PYTHON
         echo "ok   Zero rejects an unresolved node projection"
     fi
     if [ "$name" = self ]; then
+        # Mutation analysis follows edits inside one assembly. Target the F#
+        # implementation directly, including the private active pattern.
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate \
+            --widths 32,64 --report json > "$work/core-mutations.json" \
+            || { cat "$work/core-mutations.json"; exit 1; }
+        python3 - "$work/core-mutations.json" <<'PYTHON'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    report = json.load(source)
+if report["partial"] or report["errors"] or report["excludedSpecs"]:
+    sys.exit("Incomplete F# mutation check")
+for row in report["mutations"]:
+    if row["status"] not in ("killed", "equivalent") or row["opaqueAssumptions"] or row["trustedContracts"]:
+        sys.exit(f"Unchecked F# mutation: {row}")
+for width in (32, 64):
+    killed = {row["method"].split("::")[-1].split("(")[0] for row in report["mutations"]
+              if row["width"] == width and row["status"] == "killed"}
+    missing = {"Status", "SmallInputs", "SimpleWord", "PreferSmall", "Duplicate", "Explain", "|PositiveUpTo|_|"} - killed
+    if missing:
+        sys.exit(f"No detected mutation at {width} bits for {missing}")
+print("ok   F# policy mutations at both widths", report["counts"])
+PYTHON
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
             --only StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
             || { cat "$work/storage-guarantee.txt"; exit 1; }

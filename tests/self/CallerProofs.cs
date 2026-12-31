@@ -1051,7 +1051,7 @@ static partial class CallerProofs
     [Prove]
     public static bool UnconditionalPolicy(string result, int assumptions, bool required, bool ok, bool expectedFailure)
     {
-        string status = ResultPolicy.Status(result == "proved", assumptions != 0, false, false, false, false, false);
+        string status = OutcomePolicy.Status(result == "proved", assumptions != 0, false, false, false, false, false);
         bool rejected = ResultPolicy.NeedsUnconditional(required, ok, assumptions != 0, expectedFailure);
         if (rejected && (!required || !ok || expectedFailure || assumptions == 0)) return false;
         return !required || !ok || rejected || expectedFailure || status != "conditional";
@@ -1063,7 +1063,7 @@ static partial class CallerProofs
     public static bool ReportedOutcome(string result, int shims, bool ok, bool expectedFailure,
         bool bounded, bool skipped, bool dependency, bool unknown, bool refuted)
     {
-        string status = ResultPolicy.Status(result == "proved", shims != 0, bounded, skipped,
+        string status = OutcomePolicy.Status(result == "proved", shims != 0, bounded, skipped,
             dependency, unknown, refuted);
         bool badge = ResultPolicy.EditorProof(shims, ok, expectedFailure, result);
         if (badge != (status == "proved" && ok && !expectedFailure)) return false;
