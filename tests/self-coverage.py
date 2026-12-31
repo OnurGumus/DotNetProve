@@ -35,21 +35,21 @@ callers = {
     },
     "CallerProofs::ZeroOperand(Int32,Boolean,Boolean)Boolean": {
         "ConstantBits::FoldZero(String,Boolean,Boolean)ZeroFold",
-        "InstructionSemantics::BinaryOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
     },
     "CallerProofs::ShiftBit(Int32,UInt64,UInt64,Int32,Int32)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
         "ConstantBits::SignExtend(UInt64,Int32)Int64",
         "ConstantEvaluator::Shift(UInt64,UInt64,Int32,String)UInt64",
-        "InstructionSemantics::ShiftOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::ShiftOperator(Int32)String",
     },
     "CallerProofs::BitwiseInstruction(Int32,UInt64,UInt64)Boolean": {
-        "InstructionSemantics::BinaryOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
         "WordOperations::Bitwise(UInt64,UInt64,String)UInt64",
     },
     "CallerProofs::DivisionGuards(Int32)Boolean": {
-        "InstructionSemantics::BinaryOperator(Int32)String",
-        "InstructionSemantics::DivisionChecks(Int32)Int32",
+        "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::DivisionChecks(Int32)Int32",
     },
     "CallerProofs::ZeroDividend(UInt64,Int32,Boolean)Boolean": {
         "ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean",
@@ -60,12 +60,12 @@ callers = {
         "WordOperations::UnsignedDivision(UInt64,UInt64,Boolean)UInt64",
     },
     "CallerProofs::CheckedInstruction(Int32)Boolean": {
-        "InstructionSemantics::CheckedOperator(Int32)String",
-        "InstructionSemantics::CheckedSigned(Int32)Boolean",
+        "DotNetProve.Core.InstructionSemantics::CheckedOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::CheckedSigned(Int32)Boolean",
     },
     "CallerProofs::ComparisonInstruction(Int32)Boolean": {
-        "InstructionSemantics::BranchOperator(Int32)String",
-        "InstructionSemantics::ComparisonOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::BranchOperator(Int32)String",
+        "DotNetProve.Core.InstructionSemantics::ComparisonOperator(Int32)String",
     },
     "CallerProofs::MissingKeyBudget(Boolean,Boolean,Int32,Boolean)Boolean": {
         "DotNetProve.Core.TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
@@ -75,7 +75,7 @@ callers = {
         "DotNetProve.Core.TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::TableReceiver(Int32,Boolean,Boolean,Boolean,Int32,Boolean)Boolean": {
-        "IlRules::CallPops(Int32,Boolean,Int32)Int32",
+        "DotNetProve.Core.IlRules::CallPops(Int32,Boolean,Int32)Int32",
         "DotNetProve.Core.TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
         "DotNetProve.Core.TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
     },
@@ -89,7 +89,7 @@ callers = {
         "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
     },
     "CallerProofs::TableWrite(Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "IlRules::CallPushes(Boolean,Int32)Int32",
+        "DotNetProve.Core.IlRules::CallPushes(Boolean,Int32)Int32",
         "DotNetProve.Core.TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::InitializerHandles(Int32,Int32)Boolean": {
@@ -127,11 +127,11 @@ callers = {
     },
     "CallerProofs::TextSlice(Int32,Int32,UInt64,UInt64,Int32,Int32)Boolean": {
         "DotNetProve.Core.StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
-        "TextMemory::Bytes(Int32)UInt64",
+        "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
     },
     "CallerProofs::ConcatCapacity(Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.StorageLimits::ConcatLimit(Int32)UInt64",
-        "TextMemory::Bytes(Int32)UInt64",
+        "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
         "WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
     "CallerProofs::InlineChecks(Boolean,Boolean,Int32,Int32)Boolean": {
@@ -247,13 +247,13 @@ callers = {
         "WorkerDispatch::Independent(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
     },
     "CallerProofs::LocalPriority(Int32,Boolean,Int32,Int32)Boolean": {
-        "IlRules::DirectBranch(Int32)Boolean",
-        "IlRules::WorkerInstruction(Int32)Boolean",
+        "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
+        "DotNetProve.Core.IlRules::WorkerInstruction(Int32)Boolean",
         "ScheduleSteps::FirstLocal(Int32,Int32)Int32",
         "ScheduleSteps::LocalInstruction(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::WorkerEntry(Int32,Boolean,Int32,Int32,Int32)Boolean": {
-        "IlRules::DirectBranch(Int32)Boolean",
+        "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
         "ScheduleSteps::CrossesEntry(Int32,Int32,Int32)Boolean",
         "ScheduleSteps::ForkSetup(Boolean,Boolean,Int32)Boolean",
     },
@@ -343,76 +343,76 @@ callers = {
     },
     "CallerProofs::MethodOperands(UInt16)Boolean": {
         "IlDecoder::FixedOperandSize(Int32)Int32",
-        "IlRules::ReceiverDepth(Int32)Int32",
-        "InstructionEffects::CallSite(Int32)Boolean",
-        "InstructionEffects::MethodPointer(Int32)Boolean",
-        "InstructionEffects::ReferencesMethod(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::CallSite(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::MethodPointer(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ReferencesMethod(Int32)Boolean",
         "InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::StatementResult(Int32,Boolean,Boolean)Boolean": {
         "BlockRules::Statement(Int32,Boolean,Boolean)Boolean",
-        "IlRules::CallPushes(Boolean,Int32)Int32",
-        "InstructionEffects::CallSite(Int32)Boolean",
+        "DotNetProve.Core.IlRules::CallPushes(Boolean,Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::CallSite(Int32)Boolean",
     },
     "CallerProofs::FieldAccess(Int32)Boolean": {
-        "IlRules::ReceiverDepth(Int32)Int32",
-        "InstructionEffects::FieldMutation(Int32)Boolean",
-        "InstructionEffects::InstanceField(Int32)Boolean",
-        "InstructionEffects::InteriorAddress(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::FieldMutation(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::InstanceField(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::InteriorAddress(Int32)Boolean",
     },
     "CallerProofs::CaptureReceiver(Int32)Boolean": {
-        "IlRules::ConsumesReceiver(Int32)Boolean",
-        "IlRules::ReceiverDepth(Int32)Int32",
-        "InstructionEffects::InstanceField(Int32)Boolean",
-        "InstructionEffects::RecoversCapture(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ConsumesReceiver(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::InstanceField(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::RecoversCapture(Int32)Boolean",
     },
     "CallerProofs::ClauseMemory(UInt16)Boolean": {
-        "IlRules::ReceiverDepth(Int32)Int32",
-        "IlRules::StoreBytes(Int32,Int32,Int32)Int32",
-        "InstructionEffects::ChangesArgument(Int32)Boolean",
-        "InstructionEffects::ContractWrite(Int32)Boolean",
-        "InstructionEffects::InstanceField(Int32)Boolean",
-        "InstructionEffects::ReadsThroughPointer(Int32)Boolean",
-        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.IlRules::StoreBytes(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ContractWrite(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::InstanceField(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ReadsThroughPointer(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
         "InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ClauseExit(Int32)Boolean": {
-        "IlRules::DirectBranch(Int32)Boolean",
-        "IlRules::FallsThrough(Int32)Boolean",
-        "InstructionEffects::DroppedOrThrown(Int32)Boolean",
-        "InstructionEffects::FinallyTransfer(Int32)Boolean",
+        "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
+        "DotNetProve.Core.IlRules::FallsThrough(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::DroppedOrThrown(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::FinallyTransfer(Int32)Boolean",
     },
     "CallerProofs::ComparerAccess(UInt16)Boolean": {
-        "InstructionEffects::ChangesArgument(Int32)Boolean",
-        "InstructionEffects::MayUseComparer(Int32)Boolean",
-        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::MayUseComparer(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
         "InstructionStream::Argument(UInt16,Int32)Int32",
         "InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ReadOnlyExpression(Int32)Boolean": {
-        "IlRules::AnnotationInstruction(Int32)Boolean",
-        "IlRules::OldValueInstruction(Int32)Boolean",
-        "IlRules::PredicateInstruction(Int32)Boolean",
-        "InstructionEffects::ContractWrite(Int32)Boolean",
-        "InstructionEffects::DroppedOrThrown(Int32)Boolean",
+        "DotNetProve.Core.IlRules::AnnotationInstruction(Int32)Boolean",
+        "DotNetProve.Core.IlRules::OldValueInstruction(Int32)Boolean",
+        "DotNetProve.Core.IlRules::PredicateInstruction(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ContractWrite(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::DroppedOrThrown(Int32)Boolean",
     },
     "CallerProofs::FoldOperations(Int32)Boolean": {
-        "IlRules::CheckedArithmetic(Int32)Boolean",
-        "IlRules::InductionInstruction(Int32)Boolean",
-        "InstructionEffects::ChangesArgument(Int32)Boolean",
-        "InstructionEffects::FoldControl(Int32)Boolean",
-        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "DotNetProve.Core.IlRules::CheckedArithmetic(Int32)Boolean",
+        "DotNetProve.Core.IlRules::InductionInstruction(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::FoldControl(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
     },
     "CallerProofs::AwaitSlots(UInt16,UInt16,Int32)Boolean": {
-        "InstructionEffects::AsyncSetup(Int32,Int32,Int32)Boolean",
-        "InstructionEffects::AwaitSpill(Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::AsyncSetup(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::AwaitSpill(Int32,Boolean,Int32,Int32,Int32)Boolean",
         "InstructionStream::Argument(UInt16,Int32)Int32",
         "InstructionStream::ImplicitInt(Int32)Int32",
         "InstructionStream::Local(UInt16,Int32)Int32",
         "InstructionStream::LocalAction(UInt16)Int32",
     },
     "CallerProofs::AwaitAddresses(UInt16,UInt16,Int32,Boolean)Boolean": {
-        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
         "InstructionStream::Argument(UInt16,Int32)Int32",
         "InstructionStream::Local(UInt16,Int32)Int32",
         "ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean",
@@ -648,13 +648,13 @@ callers = {
     },
     "CallerProofs::MethodEnd(Int32,UInt16)Boolean": {
         "DecodeRules::FallsOffEnd(Int32,Int32,Int32)Boolean",
-        "IlRules::FallsThrough(Int32)Boolean",
-        "IlRules::Prefix(Int32)Boolean",
+        "DotNetProve.Core.IlRules::FallsThrough(Int32)Boolean",
+        "DotNetProve.Core.IlRules::Prefix(Int32)Boolean",
         "InstructionStream::MissingEnd(Int32,Boolean)Boolean",
     },
     "CallerProofs::LoopJump(UInt16,Int32,Int32,Int32)Boolean": {
-        "IlRules::DirectBranch(Int32)Boolean",
-        "InstructionSemantics::ShortBranch(Int32)Boolean",
+        "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
+        "DotNetProve.Core.InstructionSemantics::ShortBranch(Int32)Boolean",
         "InstructionStream::Jump(Int32,Int32,Int32,Int32)Int32",
         "InstructionStream::Target(Int32,Int32,Int32)Int32",
     },
@@ -665,15 +665,15 @@ callers = {
     },
     "CallerProofs::LoopLocal(UInt16,Int32)Boolean": {
         "IlDecoder::FixedOperandSize(Int32)Int32",
-        "InstructionEffects::SlotAddress(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
         "InstructionStream::Local(UInt16,Int32)Int32",
         "InstructionStream::LocalAction(UInt16)Int32",
         "InstructionStream::LocalBytes(Int32)Int32",
         "InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::LoopArgument(UInt16,Int32)Boolean": {
-        "IlRules::PlainLoad(Int32)Boolean",
-        "InstructionEffects::ChangesArgument(Int32)Boolean",
+        "DotNetProve.Core.IlRules::PlainLoad(Int32)Boolean",
+        "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
         "InstructionStream::Argument(UInt16,Int32)Int32",
         "InstructionStream::IsArgument(UInt16)Boolean",
     },
@@ -692,18 +692,18 @@ callers = {
     },
     "CallerProofs::CallInputs(Int32,Int32,Boolean,Int32)Boolean": {
         "ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
-        "IlRules::ReceiverDepth(Int32)Int32",
-        "InstructionEffects::CallSite(Int32)Boolean",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::CallSite(Int32)Boolean",
         "InstructionStream::ArgumentWindow(Int32,Boolean,Int32,Int32)Int32",
         "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::StackReceiver(Int32,Int32,Int32)Boolean": {
         "ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
-        "IlRules::ReceiverDepth(Int32)Int32",
+        "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
         "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::MutationLiteral(Int32,Int32)Boolean": {
-        "InstructionEffects::IntegerLiteral(Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionEffects::IntegerLiteral(Int32,Int32)Int32",
         "InstructionStream::ImplicitInt(Int32)Int32",
     },
     "CallerProofs::DecimalSource(String,Boolean,Boolean)Boolean": {
@@ -785,15 +785,15 @@ callers = {
     },
     "CallerProofs::IntegerLoad(Int32,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
-        "IlRules::SignedLoad(Int32)Boolean",
-        "IlRules::TypedLoad(Int32)Boolean",
+        "DotNetProve.Core.IlRules::SignedLoad(Int32)Boolean",
+        "DotNetProve.Core.IlRules::TypedLoad(Int32)Boolean",
         "OverflowMath::StackView(Int32,Int32,Boolean)IntegerView",
         "DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32",
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::StoreFootprint(Int32,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
-        "IlRules::StoreBytes(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.IlRules::StoreBytes(Int32,Int32,Int32)Int32",
         "DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32",
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
@@ -862,26 +862,26 @@ callers = {
         "DotNetProve.Core.StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::LiteralUnit(Char)Boolean": {
-        "TextMemory::Decode(Byte,Byte)Char",
-        "TextMemory::Octet(Char,Boolean)Byte",
+        "DotNetProve.Core.TextMemory::Decode(Byte,Byte)Char",
+        "DotNetProve.Core.TextMemory::Octet(Char,Boolean)Byte",
     },
     "CallerProofs::LiteralPosition(Int32,Int32)Boolean": {
-        "TextMemory::Bytes(Int32)UInt64",
-        "TextMemory::Offset(Int32,Boolean)UInt32",
+        "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
+        "DotNetProve.Core.TextMemory::Offset(Int32,Boolean)UInt32",
     },
     "CallerProofs::WitnessPrefix(Int32,Int32)Boolean": {
-        "TextMemory::Prefix(Int32,Int32)Int32",
+        "DotNetProve.Core.TextMemory::Prefix(Int32,Int32)Int32",
     },
     "CallerProofs::ConstructedStringBytes(UInt64)Boolean": {
-        "TextMemory::Offset(Int32,Boolean)UInt32",
-        "TextMemory::StoredBytes(UInt64)UInt64",
+        "DotNetProve.Core.TextMemory::Offset(Int32,Boolean)UInt32",
+        "DotNetProve.Core.TextMemory::StoredBytes(UInt64)UInt64",
     },
     "CallerProofs::CharSpanPreview(Int32)Boolean": {
-        "TextMemory::DisplayBytes(Int32,Int32)Int64",
-        "TextMemory::Prefix(Int32,Int32)Int32",
+        "DotNetProve.Core.TextMemory::DisplayBytes(Int32,Int32)Int64",
+        "DotNetProve.Core.TextMemory::Prefix(Int32,Int32)Int32",
     },
     "CallerProofs::LiteralHandle(Int32)Boolean": {
-        "TextMemory::UserString(Int32)Int32",
+        "DotNetProve.Core.TextMemory::UserString(Int32)Int32",
     },
     "CallerProofs::RecursiveEvidence(String,Boolean,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
@@ -1074,6 +1074,18 @@ core_dependencies["DotNetProve.Core.ScalarLayout::Size(String,Boolean,Boolean,In
 }
 core_dependencies["DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32"] = {
     "DotNetProve.Core.PrimitiveRules::IntegerStackWidth(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionEffects::IntegerLiteral(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlRules::SmallConstant(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.TextMemory::Bytes(Int32)UInt64"] = {
+    "DotNetProve.Core.MemoryRanges::ByteOffset(UInt32,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TextMemory::Offset(Int32,Boolean)UInt32"] = {
+    "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TextMemory::StoredBytes(UInt64)UInt64"] = {
+    "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
 }
 core_dependencies["DotNetProve.Core.StorageLayout::ArrayCapacityForPayload(Int32,Boolean,UInt64,Int32,UInt64)UInt64"] = {
     "DotNetProve.Core.StorageLimits::ElementLimit(Int32,UInt64,UInt64,Int32)UInt64",

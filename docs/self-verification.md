@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 299 explicit
-preconditions, including 117 in the F# library. The suite reports the
+preconditions, including 134 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -648,8 +648,8 @@ proof that a state was unreachable.
 
 ## Interpreter and metadata checks
 
-- [InstructionSemantics](../src/DotNetProve/InstructionSemantics.cs) and
-  [InstructionEffects](../src/DotNetProve/InstructionEffects.cs) compare
+- [InstructionSemantics](../src/DotNetProve.Core/InstructionSemantics.fs) and
+  [InstructionEffects](../src/DotNetProve.Core/InstructionEffects.fs) compare
   opcode names against CLI encodings, including short and long branches.
 - [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
   in contracts and loops. The backwards scan for an `OldValue` operand
@@ -1771,7 +1771,7 @@ and checks that each accepted destination starts an instruction.
 
 ### What else does the decoder check?
 
-[IlRules](../src/DotNetProve/IlRules.cs) compares named instructions with
+[IlRules](../src/DotNetProve.Core/IlRules.fs) compares named instructions with
 numeric encodings for branch behavior, call stack effects, receiver depth,
 load and store widths and the instruction sets allowed in summaries. Runtime
 checks also use the .NET opcode names to determine integer load widths,
@@ -1951,7 +1951,7 @@ A string preview holds 16 UTF-16 code units. The emoji 😀 occupies two.
 | `12345678901234😀` | 16 | The entire input fits and replay confirms the counterexample. |
 | `123456789012345😀` | 17 | The preview ends after the high surrogate. Replay skips the incomplete input. |
 
-Try `--only TextMemory::StoredBytes` in the contract mutation command.
+Try `--only DotNetProve.Core.TextMemory::StoredBytes` in the contract mutation command.
 This limit applies to the symbolic bytes of a constructed string. At
 length 64 the prover records all 128 bytes. At 65 it retains the length
 without enumerating bytes. The exact rule is required by the caller and

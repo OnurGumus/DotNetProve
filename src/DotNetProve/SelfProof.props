@@ -8,10 +8,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Reachability.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)SolverTimeout.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)IlRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)InstructionSemantics.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)InstructionEffects.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ControlFlow.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DecodeRules.cs" />
@@ -19,7 +16,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WorkerRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)TextMemory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScheduleSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BlockRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)QueryPlan.cs" />
