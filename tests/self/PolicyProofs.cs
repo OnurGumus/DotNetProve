@@ -241,7 +241,7 @@ static partial class CallerProofs
     public static bool ProductPrecision(int bits)
     {
         Prove.Assume(bits >= 1 && bits <= 64);
-        int wide = ExecutionRules.ExactArithmeticWidth(bits);
+        int wide = OverflowMath.ExactArithmeticWidth(bits);
         return wide >= OverflowMath.ArithmeticBits(bits, false) && wide == OverflowMath.ArithmeticBits(bits, true);
     }
 

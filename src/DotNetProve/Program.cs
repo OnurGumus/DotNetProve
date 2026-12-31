@@ -2777,7 +2777,7 @@ sealed partial class Smt
         int w = a.Width;
         if (a.K is ulong x && b.K is ulong y)
         {
-            if (WordOperations.ComparisonKind(op) == 0) throw new UnreachableException();
+            if (ExecutionRules.ComparisonKind(op) == 0) throw new UnreachableException();
             return WordOperations.Compare(op, x, y, w) ? Cond.True : Cond.False;
         }
         if (RecordHead && a.K == null && b.K == null && op is "bvslt" or "bvsle" or "bvsgt" or "bvsge")
@@ -10895,7 +10895,7 @@ sealed partial class Proof
     {
         // Exact result in twice the width, then: does it fit?
         int w = a.Width;
-        int wide = ExecutionRules.ExactArithmeticWidth(w);
+        int wide = OverflowMath.ExactArithmeticWidth(w);
         Val wa = _s.Resize(a, wide, signed), wb = _s.Resize(b, wide, signed);
         if (f.Root && signed) _inference?.Observe("bv" + kind, a, b);
         Val exact = _s.Binary("bv" + kind, wa, wb);

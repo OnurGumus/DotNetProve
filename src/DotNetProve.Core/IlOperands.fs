@@ -52,7 +52,7 @@ let LoadsLocal op =
     | Between Ldloc_0 Ldloc_3 | Opcode Ldloc | Opcode Ldloc_s -> true
     | _ -> false
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let StoresLocal op =
     Contract.Requires(op >= 0 && op <= int UInt16.MaxValue)
     Contract.Ensures(Contract.Result<bool>() = (op >= 0x0a && op <= 0x0d || op = 0x13 || op = 0xfe0e))

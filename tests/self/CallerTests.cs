@@ -208,7 +208,7 @@ static class CallerTests
         for (int bits = 1; bits <= 64; bits++)
         {
             BigInteger max = (BigInteger.One << bits) - 1;
-            int wide = ExecutionRules.ExactArithmeticWidth(bits);
+            int wide = OverflowMath.ExactArithmeticWidth(bits);
             Check((max * max).GetBitLength() <= wide, "full unsigned product");
             BigInteger min = -(BigInteger.One << (bits - 1));
             Check((min * min).GetBitLength() + 1 == wide, "signed product including the sign bit");

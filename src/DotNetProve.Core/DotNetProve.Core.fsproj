@@ -33,6 +33,8 @@
     <Compile Include="IlOperands.fs" />
     <Compile Include="InstructionEffects.fs" />
     <Compile Include="InstructionSemantics.fs" />
+    <Compile Include="ExecutionRules.fs" />
+    <Compile Include="BlockRules.fs" />
     <Compile Include="TextMemory.fs" />
   </ItemGroup>
 </Project>

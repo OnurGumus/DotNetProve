@@ -44,7 +44,7 @@ let EntryClause (name: string) =
     | "Requires" | "Assume" | "Assert" | "EndContractBlock" | "Decreases" -> true
     | _ -> false
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let EndsClause (name: string) =
     Contract.Requires(not (isNull name))
     Contract.Ensures(Contract.Result<bool>() =
@@ -76,7 +76,7 @@ let CrossesClause (target: int) setup (sourcePart: int) targetPart =
     Contract.Ensures(not (Contract.Result<bool>()) = (target >= setup && sourcePart = targetPart))
     target < setup || sourcePart <> targetPart
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let CallStatement constructor returnsVoid popped =
     Contract.Ensures(not (Contract.Result<bool>()) = (not popped && (constructor || not returnsVoid)))
     if constructor then popped else returnsVoid || popped

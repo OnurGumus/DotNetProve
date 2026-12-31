@@ -58,33 +58,16 @@ static class WordOperations
         return result;
     }
 
-    // Reject unknown operators at the dispatch site, before any default case
-    // in a more specialized comparison can silently pick another relation.
-    public static int ComparisonKind(string op)
-    {
-        Contract.Ensures((Contract.Result<int>() == 1) ==
-            (op == "=" || op == "bvugt" || op == "bvult" || op == "bvuge" || op == "bvule"));
-        Contract.Ensures((Contract.Result<int>() == 2) ==
-            (op == "bvsgt" || op == "bvslt" || op == "bvsge" || op == "bvsle"));
-        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 2);
-        return op switch
-        {
-            "bvsgt" or "bvslt" or "bvsge" or "bvsle" => 2,
-            "=" or "bvugt" or "bvult" or "bvuge" or "bvule" => 1,
-            _ => 0
-        };
-    }
-
     public static bool Compare(string op, ulong x, ulong y, int width)
     {
         Contract.Requires(width >= 1 && width <= 64);
-        Contract.Requires(ComparisonKind(op) != 0);
+        Contract.Requires(ExecutionRules.ComparisonKind(op) != 0);
         Contract.Ensures(Contract.Result<bool>() == (op == "=" ? x == y :
             op == "bvugt" ? x > y : op == "bvult" ? x < y : op == "bvuge" ? x >= y : op == "bvule" ? x <= y :
             op == "bvsgt" ? ConstantBits.SignedOrder(x, y, width) > 0 :
             op == "bvslt" ? ConstantBits.SignedOrder(x, y, width) < 0 :
             op == "bvsge" ? ConstantBits.SignedOrder(x, y, width) >= 0 : ConstantBits.SignedOrder(x, y, width) <= 0));
-        return ComparisonKind(op) == 1 ? ConstantEvaluator.UnsignedComparison(op, x, y)
+        return ExecutionRules.ComparisonKind(op) == 1 ? ConstantEvaluator.UnsignedComparison(op, x, y)
             : ConstantEvaluator.SignedComparison(op, x, y, width);
     }
 

@@ -11,12 +11,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DecodeRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)ExecutionRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WorkerRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScheduleSteps.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)BlockRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)QueryPlan.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericCalls.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)HistoryChecks.cs" />

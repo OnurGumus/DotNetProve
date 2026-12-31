@@ -188,6 +188,9 @@ with the original parser.
 [IlOperands](src/DotNetProve.Core/IlOperands.fs) covers switch sizes, instruction
 ends, and argument and local slots.
 [ControlFlow](src/DotNetProve.Core/ControlFlow.fs) checks relative branch bounds.
+[BlockRules](src/DotNetProve.Core/BlockRules.fs) checks loop boundaries and
+branch conditions. [ExecutionRules](src/DotNetProve.Core/ExecutionRules.fs)
+checks stack slots and classifies comparison operators.
 The [decoder checks](tests/self/DecoderChecks.cs)
 compare the widths with the runtime's opcode table and exercise malformed inputs.
 

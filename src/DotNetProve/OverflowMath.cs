@@ -38,6 +38,15 @@ static class OverflowMath
         return multiply ? 2 * width : width + 1;
     }
 
+    // A checked product can need every bit of both operands.
+    [Pure]
+    public static int ExactArithmeticWidth(int bits)
+    {
+        Contract.Requires(bits >= 1 && bits <= 64);
+        Contract.Ensures(Contract.Result<int>() - bits == bits && Contract.Result<int>() <= 128);
+        return ArithmeticBits(bits, true);
+    }
+
 #if SELF_PROOF
     [Pure, NoOverflow, Deterministic]
 #endif

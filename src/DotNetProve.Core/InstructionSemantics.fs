@@ -94,7 +94,7 @@ let ShortBranch op =
     | _ -> false
 
 // The short and long forms share their comparison. Bne_un negates equality.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let BranchOperator op =
     Contract.Requires(op >= 0x2e && op <= 0x37 || op >= 0x3b && op <= 0x44)
     Contract.Ensures(
@@ -119,7 +119,7 @@ let BranchOperator op =
     | ILOpCode.Blt_un_s | ILOpCode.Blt_un -> "bvult"
     | _ -> "="
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let NegatesTest op =
     Contract.Ensures(Contract.Result<bool>() = (op = 0x2c || op = 0x39 || op = 0x33 || op = 0x40))
     match op with
