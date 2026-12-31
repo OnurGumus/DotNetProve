@@ -144,9 +144,11 @@ sealed partial class World
     public string? TrustedTarget(Module m, MethodDefinitionHandle h) => _targets.GetValueOrDefault((m, h));
 
     // A method's own proof still reads its body.
-    public Callee Resolve(Module m, EntityHandle token)
+    public Callee Resolve(Module m, EntityHandle token) => Resolve(m, ReadCall(m, token));
+
+    internal Callee Resolve(Module m, CallReference call)
     {
-        var callee = ResolveMethod(m, token);
+        var callee = ResolveMethod(m, call);
         if (!HasTrustedContracts || callee.TypeArgs.Length != 0 ||
             !_trustedContracts.TryGetValue(TargetKey(callee), out var contract) ||
             contract.Contract.TrustedInstance != callee.HasThis) return callee;

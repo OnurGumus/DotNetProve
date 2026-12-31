@@ -722,9 +722,13 @@ intended API before removing any guarantee.
 
 To check a callee in a referenced assembly, pass the callers’ assembly
 as input and select the callee with `--only Namespace.Type::Method` or its
-full signature. If no local method matches, the prover follows resolved
-direct calls from the input assembly. A qualified name selects every
-referenced overload. An overload used only by unchecked callers reports
+full signature. If no local method matches, the prover follows direct calls
+from the input assembly. A qualified name selects every referenced overload.
+If a selected reference is missing, ambiguous or points to a different
+assembly identity, the scan reports an error even when other overloads
+are `required`. Supply the matching library with `--ref`. Check
+`CONTRACTS_FULL` in the project that defines the callee.
+An overload used only by unchecked callers reports
 `uncovered` when its baseline proves. Use the full signature to select
 just that overload. Unfiltered scans and simple names select only local
 methods.

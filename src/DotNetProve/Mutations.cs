@@ -963,14 +963,32 @@ sealed partial class Proof
             using var trials = new Solver(options) { Budget = budget };
             return StrengthenContracts(options, trials, methods);
         }
-        bool Selected(MethodRef method) => options.Only is not { } only ||
-            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+        bool SelectedKey(string key) => options.Only is not { } only ||
+            only == MethodName(key) || only == Short(key) || only == key;
+        bool Selected(MethodRef method) => SelectedKey(method.Key);
         // Only follow a named external contract when no local method matches.
         // Unfiltered scans and simple method names stay in the input assembly.
         bool external = options.MutateContracts && options.Only?.Contains("::", StringComparison.Ordinal) == true
             && !methods.Any(Selected);
         var callers = new Dictionary<MethodRef, List<MethodRef>>();
         List<string> errors = [];
+        Callee? ResolveCall(MethodRef caller, EntityHandle token)
+        {
+            if (!external) return world.Resolve(m, token);
+            var reference = World.ReadCall(m, token);
+            // Only the selected IL references can supply targets. CallerSites
+            // also needs builder Start calls to identify async callers.
+            if (!SelectedKey(reference.Key))
+                return reference.MethodArgs.Length == 1 && MethodName(reference.Key) == "Start"
+                    ? world.Resolve(m, reference) : null;
+            try { return ExternalContractCall(m, reference); }
+            catch (Unsupported e)
+            {
+                string error = $"Could not resolve {reference.Key} called by {caller.Key}: {e.Message}";
+                if (!errors.Contains(error)) errors.Add(error);
+                return null;
+            }
+        }
         foreach (var spec in methods)
         {
             try
@@ -999,7 +1017,7 @@ sealed partial class Proof
                     AsyncEntry(ref frame, ref body);
                 }
                 AddCallers(body.Where(i => i.Code is Call or Callvirt || !options.MutateContracts && i.Code == Newobj)
-                    .Select(i => world.Resolve(m, MetadataTokens.EntityHandle(i.Operand)).Def));
+                    .Select(i => ResolveCall(spec, MetadataTokens.EntityHandle(i.Operand))?.Def));
 
                 void AddCallers(IEnumerable<MethodRef?> called)
                 {
@@ -1015,7 +1033,7 @@ sealed partial class Proof
         }
         using var solver = new Solver(options) { Budget = budget };
         if (options.MutateContracts)
-            return AnalyzeContractMutations(options, solver, methods, callers, errors, Selected, external);
+            return AnalyzeContractMutations(options, solver, methods, callers, errors, Selected, external ? ResolveCall : null);
         var targets = methods.Where(t => Selected(t) && (coverage == null || coverage.For(t) != null)).ToArray();
         var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
         var rules = new Dictionary<MethodRef, List<MethodRef>>();

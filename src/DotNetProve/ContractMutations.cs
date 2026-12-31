@@ -49,12 +49,28 @@ sealed partial class Proof
 
     sealed record UncheckedCaller(string caller, string reason);
 
+    // A signature alone can bind a missing dependency to an unrelated library.
+    // Check the IL reference before using either the target or its caller.
+    Callee ExternalContractCall(Module source, World.CallReference reference)
+    {
+        var call = world.Resolve(source, reference);
+        var target = call.Def ?? throw new Unsupported($"missing definition in {reference.AssemblyName ?? source.Name}");
+        if (reference.Assembly.IsNil || !target.M.R.IsAssembly || target.Key != reference.Key)
+            throw new Unsupported("cannot verify the defining assembly of " + reference.Key);
+        var expected = source.R.GetAssemblyReference(reference.Assembly).GetAssemblyName();
+        var actual = target.M.ShimTarget ?? target.M.R.GetAssemblyDefinition().GetAssemblyName();
+        if (!World.SatisfiesReference(expected, actual))
+            throw new Unsupported($"assembly mismatch: expected {expected.FullName}, found {actual.FullName}");
+        return call;
+    }
+
     // A direct call identifies a target even when the caller cannot participate in a trial.
     HashSet<(MethodRef Caller, MethodRef Target)> ContractSites(MethodRef[] methods,
-        Dictionary<TypeDefinitionHandle, MethodRef> machines, Func<MethodRef, bool> include)
+        Dictionary<TypeDefinitionHandle, MethodRef> machines, Func<MethodRef, bool> include,
+        Func<MethodRef, EntityHandle, Callee?>? resolve = null)
     {
         var sites = new HashSet<(MethodRef, MethodRef)>();
-        foreach (var (caller, call, _) in CallerSites(methods, machines))
+        foreach (var (caller, call, _) in CallerSites(methods, machines, resolve))
             if (call.Def is { } target && include(target))
                 sites.Add((caller, target));
         return sites;
@@ -146,23 +162,29 @@ sealed partial class Proof
     }
 
     int AnalyzeContractMutations(Options options, Solver solver, MethodRef[] methods,
-        Dictionary<MethodRef, List<MethodRef>> callers, List<string> errors, Func<MethodRef, bool> selected, bool external)
+        Dictionary<MethodRef, List<MethodRef>> callers, List<string> errors, Func<MethodRef, bool> selected,
+        Func<MethodRef, EntityHandle, Callee?>? external)
     {
         // Keep the caller scan in the input assembly, including async state machine ownership.
         var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
-        var sites = external ? ContractSites(methods, machines, t => t.M != world.Specs && selected(t)) : null;
+        var sites = external == null ? null : ContractSites(methods, machines, t => t.M != world.Specs && selected(t), external);
         var targets = sites == null ? methods.Where(selected) : sites.Select(s => s.Target).Distinct();
         var uncovered = new HashSet<MethodRef>();
         List<GuaranteeResult> rows = [];
-        bool? hasClauses = null;
-        bool AssemblyHasClauses() => hasClauses ??= methods.Any(m => Clauses(m).Any(c => c.Clause is "Requires" or "Ensures"));
+        var hasClauses = new Dictionary<Module, bool>();
+        bool AssemblyHasClauses(Module module)
+        {
+            if (hasClauses.TryGetValue(module, out bool known)) return known;
+            return hasClauses[module] = module.R.MethodDefinitions.Any(h =>
+                Clauses(world.Resolve(module, h).RequireDefinition()).Any(c => c.Clause is "Requires" or "Ensures"));
+        }
         foreach (var method in targets)
         {
             try
             {
                 var guarantees = Guarantees(method);
                 if (guarantees.Count == 0 && options.Only != null)
-                    errors.Add(method.Key + ": " + MissingGuarantee(method, AssemblyHasClauses()));
+                    errors.Add(method.Key + ": " + MissingGuarantee(method, AssemblyHasClauses(method.M)));
                 foreach (var omit in guarantees)
                     foreach (int width in options.Widths.Distinct())
                     {
@@ -175,7 +197,7 @@ sealed partial class Proof
         }
         if (rows.Count == 0 && errors.Count == 0)
             errors.Add(options.Only is { } name ? $"No method matching {name}." :
-                AssemblyHasClauses() ? "No supported Ensures on static, non-generic methods. Select a method with --only for details."
+                AssemblyHasClauses(world.Specs) ? "No supported Ensures on static, non-generic methods. Select a method with --only for details."
                 : "No matching Ensures. If contracts were expected, check that the build defines CONTRACTS_FULL.");
         if (uncovered.Count != 0)
         {

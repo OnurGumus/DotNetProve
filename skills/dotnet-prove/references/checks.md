@@ -149,7 +149,9 @@ to omit individual `Ensures` clauses in callers. For a referenced callee,
 pass the callers’ assembly as input and use `--only Namespace.Type::Method`
 or a full signature. A matching local method takes precedence. Check every
 referenced overload, including `uncovered` rows with only `uncheckedCallers`.
-An unchecked initializer in the defining assembly leaves the baseline
+Inspect `errors` for missing or ambiguous overloads and assembly mismatches.
+Supply the matching library with `--ref` and check `CONTRACTS_FULL` in
+the project defining the callee. An unchecked initializer there leaves the baseline
 inconclusive. Inspect `contracts[].callers` at each width. A required clause
 prevents a failure under a weaker summary. That failure can be impossible
 for the real body.

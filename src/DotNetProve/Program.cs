@@ -2016,7 +2016,14 @@ sealed partial class World
     // its key (for the calls handled by name), the type arguments of its
     // generic type (Span<T>'s T) and its own (Unsafe.Add<T>'s T), as written
     // at the call: they may name the caller's own (!!0).
-    internal Callee ResolveMethod(Module m, EntityHandle token)
+    internal Callee ResolveMethod(Module m, EntityHandle token) => ResolveMethod(m, ReadCall(m, token));
+
+    // Keep the signature and resolution scope available even when lookup fails.
+    internal readonly record struct CallReference(string Key, MethodSignature<string> Signature,
+        string[] TypeArgs, string[] MethodArgs, MethodDefinitionHandle? Local, Module? LocalOwner,
+        AssemblyReferenceHandle Assembly, string? AssemblyName);
+
+    internal static CallReference ReadCall(Module m, EntityHandle token)
     {
         string[] methodArgs = [];
         if (token.Kind == HandleKind.MethodSpecification)
@@ -2077,7 +2084,12 @@ sealed partial class World
             typeArgs = SplitArgs(type[(lt + 1)..^1]);
             type = type[..lt];
         }
-        string key = Key(type, name, sig);
+        return new(Key(type, name, sig), sig, typeArgs, methodArgs, local, localOwner, reference, referencedAssembly);
+    }
+
+    Callee ResolveMethod(Module m, CallReference call)
+    {
+        var (key, sig, typeArgs, methodArgs, local, localOwner, reference, referencedAssembly) = call;
         if (local is { } own)
             return new(new MethodRef(m, own, key), key, typeArgs, methodArgs, sig, sig.Header.IsInstance, LocalOwner: m);
         MethodRef? definition;
@@ -7035,14 +7047,15 @@ sealed partial class Proof
     // Both Roslyn and F# pass the state machine type to Start. Collect
     // owners while scanning, then resolve MoveNext after all sites are known.
     IEnumerable<(MethodRef Caller, Callee Call, int Pc)> CallerSites(IEnumerable<MethodRef> methods,
-        Dictionary<TypeDefinitionHandle, MethodRef> machines)
+        Dictionary<TypeDefinitionHandle, MethodRef> machines, Func<MethodRef, EntityHandle, Callee?>? resolve = null)
     {
         foreach (var caller in methods)
         {
             var m = caller.M;
             int rva = m.R.GetMethodDefinition(caller.H).RelativeVirtualAddress;
             if (rva == 0) continue;
-            foreach (var (call, end) in Calls(m, m.Pe.GetMethodBody(rva).GetILReader()))
+            foreach (var (call, end) in Calls(m, m.Pe.GetMethodBody(rva).GetILReader(),
+                resolve: resolve == null ? null : token => resolve(caller, token)))
             {
                 if (call == null) continue;
                 if (call.MethodArgs is [var type] && BuilderCall(call, "Start") &&
@@ -8502,7 +8515,8 @@ sealed partial class Proof
     // Each call and newobj in a method's IL: the callee (null for one
     // the check can't resolve, such as a name two assemblies define), the
     // offset after it.
-    IEnumerable<(Callee? Target, int End)> Calls(Module m, BlobReader il, MethodRef? method = null)
+    IEnumerable<(Callee? Target, int End)> Calls(Module m, BlobReader il, MethodRef? method = null,
+        Func<EntityHandle, Callee?>? resolve = null)
     {
         bool record = method != null && world.Editor?.Begin(method) == true;
         il.Offset = 0;
@@ -8517,7 +8531,7 @@ sealed partial class Proof
             {
                 var token = MetadataTokens.EntityHandle(il.ReadInt32());
                 Callee? target;
-                try { target = world.Resolve(m, token); }
+                try { target = resolve == null ? world.Resolve(m, token) : resolve(token); }
                 catch (Unsupported) { target = null; }
                 if (record && target != null && method != null) world.Editor?.Add(method, pc, target);
                 yield return (target, il.Offset);
