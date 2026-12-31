@@ -2,6 +2,18 @@ using System.Diagnostics.Contracts;
 
 static class Discounts
 {
+    public static uint CommonBits(uint a, uint b)
+    {
+        Contract.Ensures(Contract.Result<uint>() == (a & b));
+        return a & b;
+    }
+
+    public static ulong ChangedBits(ulong a, ulong b)
+    {
+        Contract.Ensures(Contract.Result<ulong>() == (a ^ b));
+        return a ^ b;
+    }
+
     static int Guarded(int n)
     {
         System.ArgumentOutOfRangeException.ThrowIfNegative(n);

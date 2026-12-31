@@ -48,7 +48,14 @@ def check(assembly, fs):
             source = summary['contracts'] if contracts else result['mutations']
             return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
 
+        # Each body has one edit. Its matching Ensures must remain intact.
+        bitwise = [('unionFlags', 'Or -> And')] if fs else [('CommonBits', 'And -> Or'), ('ChangedBits', 'Xor -> Or')]
+        for name, change in bitwise:
+            edit, = rows(name)
+            assert edit['change'] == change and edit['status'] == 'killed', edit
         if fs:
+            weak, = rows('weakUnion')
+            assert weak['change'] == 'Or -> And' and weak['status'] == 'survived' and weak['counterexample'], weak
             # Named predicates stay fixed. Null substitutions affect only the body.
             note = rows('note')
             assert Counter(r['status'] for r in note) == {'survived': 4, 'killed': 1}, note

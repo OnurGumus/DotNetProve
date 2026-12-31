@@ -30,6 +30,15 @@ let checkedNoteFits (value: string) =
 [<NoCompilerInlining>]
 let inRange n = n >= 0 && n < 20
 
+let unionFlags (left: int) (right: int) =
+    Contract.Ensures(Contract.Result<int>() = (left ||| right))
+    left ||| right
+
+let weakUnion (left: int) (right: int) =
+    Contract.Requires(left >= 0 && right >= 0)
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    left ||| right
+
 let addThree n =
     Contract.Requires(inRange n)
     Contract.Ensures(Contract.Result<int>() = n + 3)

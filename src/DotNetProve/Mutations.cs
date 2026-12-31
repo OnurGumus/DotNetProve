@@ -79,11 +79,16 @@ sealed partial class Proof
                 foreach (var (i, target) in arms)
                     yield return new(method, pc, $"switch default -> case {i}", SwitchEdit: (-1, target));
             }
-            if (code is Add or Sub or Mul)
+            ILOpCode? replacement = code switch
             {
-                var replacement = code == Add ? Sub : Add;
-                yield return new(method, pc, $"{code} -> {replacement}", Opcode: replacement);
-            }
+                Add => Sub,
+                Sub or Mul => Add,
+                ILOpCode.And or Xor => ILOpCode.Or,
+                ILOpCode.Or => ILOpCode.And,
+                _ => null
+            };
+            if (replacement is { } otherOp)
+                yield return new(method, pc, $"{code} -> {otherOp}", Opcode: otherOp);
             if (IntLiteral(ins) is int n && !hidden.Contains(pc))
             {
                 // Avoid Boolean encodings and the zero operands of decimal

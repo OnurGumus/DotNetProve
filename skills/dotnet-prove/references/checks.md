@@ -142,7 +142,9 @@ A missing warning alone does not establish that a case is reachable.
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
 unchanged contracts and specs that reach the method, including methods
-that return enums. Use `--mutate-contracts --only Discount --report json`
+that return enums. Bitwise AND, OR and XOR edits can also appear in
+compiled Boolean expressions. Check the reported operation and input.
+Use `--mutate-contracts --only Discount --report json`
 to omit individual `Ensures` clauses in callers. For a referenced callee,
 pass the callers’ assembly as input and use `--only Namespace.Type::Method`
 or a full signature. A matching local method takes precedence. Inspect

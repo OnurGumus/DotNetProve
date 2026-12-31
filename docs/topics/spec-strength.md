@@ -410,6 +410,8 @@ can fall outside the search.
   F# `Seq.forall` and `Seq.exists` on supported sequences
 - `Ok` and `Error` swapped when both arms take the same payload type
 - integer addition, subtraction and multiplication
+- bitwise operations. IL `And` and `Xor` change to `Or`, and `Or` changes to
+  `And`. A compiler can also use these instructions for Boolean expressions
 - 32-bit constants changed by one, excluding −1 to 1 unless the constant
   is subtracted immediately before a `switch`
 - a constant divisor, which can also double when the new value fits
