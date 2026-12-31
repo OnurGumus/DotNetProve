@@ -19,5 +19,6 @@
     <Compile Include="SuggestionRules.fs" />
     <Compile Include="CandidateRules.fs" />
     <Compile Include="PrimitiveRules.fs" />
+    <Compile Include="MachineRules.fs" />
   </ItemGroup>
 </Project>

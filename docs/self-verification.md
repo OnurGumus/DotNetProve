@@ -536,7 +536,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 195 of the 528 production
+The current snapshot names callee contracts in 197 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -643,6 +643,10 @@ proof that a state was unreachable.
   section bounds and progress of the balanced byte lookup.
   [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
+- [MachineRules](../src/DotNetProve.Core/MachineRules.fs) checks workflow
+  signatures, command matching and the boundaries between witness steps.
+  [HistoryMethods](../tests/self/HistoryProofs.cs) checks that every usable
+  transition passes the initial screen for discovery.
 - [PrimitiveRules](../src/DotNetProve.Core/PrimitiveRules.fs) checks storage and
   stack widths. [CandidateRules](../src/DotNetProve.Core/CandidateRules.fs) checks
   inference, discovery and comparison eligibility. A shared active pattern

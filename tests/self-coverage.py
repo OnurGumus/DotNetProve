@@ -420,20 +420,20 @@ callers = {
     },
     "CallerProofs::HistorySignature(Int32,Boolean,Int32,Boolean,Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
         "HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
-        "MachineRules::AttributeShape(Int32,Boolean)Boolean",
-        "MachineRules::Spec(Boolean,Int32,Int32,Boolean,Int32)Boolean",
+        "DotNetProve.Core.MachineRules::AttributeShape(Int32,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::Spec(Boolean,Int32,Int32,Boolean,Int32)Boolean",
     },
     "CallerProofs::HistoryMethods(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean": {
-        "MachineRules::CandidateTransition(Boolean,Int32,Boolean)Boolean",
-        "MachineRules::Initializer(Boolean,Int32,Int32,Boolean)Boolean",
-        "MachineRules::Transition(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::CandidateTransition(Boolean,Int32,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::Initializer(Boolean,Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::Transition(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryContracts(Boolean,Boolean)Boolean": {
         "HistoryChecks::CompatibleContracts(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryRecord(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean": {
-        "MachineRules::ImmutableRecord(Boolean,Boolean,Int32,Boolean)Boolean",
-        "MachineRules::NeedsMembership(Boolean,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::ImmutableRecord(Boolean,Boolean,Int32,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::NeedsMembership(Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistorySlice(Int32,Int32,Int32,Int32)Boolean": {
         "HistoryChecks::FieldAllowed(Int32,Int32,Int32,Int32)Boolean",
@@ -452,19 +452,19 @@ callers = {
     "CallerProofs::HistoryWitness(Int32,Int32,Int32,Boolean)Boolean": {
         "HistoryChecks::IncludeCommand(WitnessPart)Boolean",
         "HistoryChecks::TransitionChecks(Int32,Int32)Int32",
-        "MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart",
+        "DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart",
     },
     "CallerProofs::HistoryObserved(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64,Boolean,Boolean)Boolean": {
-        "MachineRules::MatchesCommand(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64)Boolean",
-        "MachineRules::SeenAfter(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::MatchesCommand(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64)Boolean",
+        "DotNetProve.Core.MachineRules::SeenAfter(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryPath(Boolean,Boolean,Boolean)Boolean": {
-        "MachineRules::RelevantPath(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::RelevantPath(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryCover(String,Boolean,Boolean)Boolean": {
         "HistoryChecks::SourceCover(Boolean,Boolean)Boolean",
-        "MachineRules::CheckPartition(String,Boolean)Boolean",
-        "MachineRules::FinalCover(Boolean,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::CheckPartition(String,Boolean)Boolean",
+        "DotNetProve.Core.MachineRules::FinalCover(Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryRefinement(Int32,Int32,Boolean,Boolean)Boolean": {
         "HistoryChecks::CanRefine(Int32,Int32)Boolean",
@@ -919,7 +919,7 @@ callers = {
     },
     "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
     "CallerProofs::KnownWitnessPart(Int32,Int32,Int32,Boolean)Boolean":
-        {"MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
+        {"DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
     "CallerProofs::KnownReachability(String)Boolean": {"DotNetProve.Core.SolverProtocol::Coverage(String)Reachability"},
     "CallerProofs::BatchDisposition(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
         "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
@@ -1007,6 +1007,22 @@ core_dependencies["DotNetProve.Core.PrimitiveRules::Integral(String)Boolean"] = 
 }
 core_dependencies["DotNetProve.Core.PrimitiveRules::Scalar(String)Boolean"] = {
     "DotNetProve.Core.PrimitiveRules::Integral(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.MachineRules::FieldHigh(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.MachineRules::FieldStart(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.MachineRules::InitialAnswer(String,Boolean)Boolean"] = {
+    "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
+}
+core_dependencies["DotNetProve.Core.MachineRules::Spec(Boolean,Int32,Int32,Boolean,Int32)Boolean"] = {
+    "DotNetProve.Core.CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
+    "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.MachineRules::Transition(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean"] = {
+    "DotNetProve.Core.MachineRules::CandidateTransition(Boolean,Int32,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.MachineRules::CheckPartition(String,Boolean)Boolean"] = {
+    "DotNetProve.Core.OutcomePolicy::|ExactProof|_|(String)Boolean",
 }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
