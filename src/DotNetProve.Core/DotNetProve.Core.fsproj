@@ -25,6 +25,8 @@
     <Compile Include="MachineRules.fs" />
     <Compile Include="StorageLimits.fs" />
     <Compile Include="ByteRanges.fs" />
+    <Compile Include="StorageLayout.fs" />
     <Compile Include="SymbolicRules.fs" />
+    <Compile Include="ScalarLayout.fs" />
   </ItemGroup>
 </Project>

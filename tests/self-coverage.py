@@ -126,7 +126,7 @@ callers = {
         "DotNetProve.Core.MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
     },
     "CallerProofs::TextSlice(Int32,Int32,UInt64,UInt64,Int32,Int32)Boolean": {
-        "StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.StorageLayout::SameSpan(Boolean,Boolean,Boolean)Boolean",
         "TextMemory::Bytes(Int32)UInt64",
     },
     "CallerProofs::ConcatCapacity(Int32,Int32,Int32)Boolean": {
@@ -738,7 +738,7 @@ callers = {
         "ConstantBits::Mask(Int32)UInt64",
         "NumericModel::SignMask(Int32)UInt64",
         "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
-        "ScalarLayout::AbsoluteInteger(String,String)Boolean",
+        "DotNetProve.Core.ScalarLayout::AbsoluteInteger(String,String)Boolean",
     },
     "CallerProofs::MathOperands(String,String,Int32,Boolean,Boolean)Boolean": {
         "NumericCalls::Arguments(Int32,Boolean,Boolean)Boolean",
@@ -749,7 +749,7 @@ callers = {
         "FloatRules::PredicateName(String)Boolean",
         "NumericCalls::DecimalTest(Boolean,String,Boolean,Boolean,String)Boolean",
         "NumericCalls::FloatTest(Boolean,String,Boolean,String)Boolean",
-        "ScalarLayout::DecimalOperator(String)Boolean",
+        "DotNetProve.Core.ScalarLayout::DecimalOperator(String)Boolean",
     },
     "CallerProofs::FloatOperands(String,String)Boolean": {
         "FloatRules::ValidOperands(Boolean,Int32,Boolean,Boolean,Int32)Boolean",
@@ -766,7 +766,7 @@ callers = {
         "NumericModel::QuietNaNMask(Int32)UInt64",
     },
     "CallerProofs::BinaryDispatch(String)Boolean": {
-        "FloatRules::OrderOperator(String)String",
+        "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
         "NumericCalls::Arithmetic(String)Boolean",
         "NumericCalls::FloatBinary(String)String",
         "NumericModel::DecimalDivisor(String)Boolean",
@@ -778,41 +778,41 @@ callers = {
     "CallerProofs::IntegerSlot(String,Int32)Boolean": {
         "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
         "DotNetProve.Core.PrimitiveRules::Scalar(String)Boolean",
-        "ScalarLayout::IntegerBits(String,Boolean,Int32)Int32",
-        "ScalarLayout::Native(String,Boolean)Boolean",
-        "ScalarLayout::Size(String,Boolean,Boolean,Int32)Int32",
-        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.ScalarLayout::IntegerBits(String,Boolean,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::Native(String,Boolean)Boolean",
+        "DotNetProve.Core.ScalarLayout::Size(String,Boolean,Boolean,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::IntegerLoad(Int32,Boolean,Int32)Boolean": {
-        "IlRules::LoadBits(Int32,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
         "IlRules::SignedLoad(Int32)Boolean",
         "IlRules::TypedLoad(Int32)Boolean",
         "OverflowMath::StackView(Int32,Int32,Boolean)IntegerView",
-        "ScalarLayout::LoadWidth(Int32,Int32)Int32",
-        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::StoreFootprint(Int32,Boolean,Int32)Boolean": {
-        "IlRules::LoadBits(Int32,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
         "IlRules::StoreBytes(Int32,Int32,Int32)Int32",
-        "ScalarLayout::LoadWidth(Int32,Int32)Int32",
-        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32",
+        "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::StoreEvidence(Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
         "OverflowMath::StoreView(Boolean,Int32,Boolean)IntegerView",
-        "ScalarLayout::CompatibleStore(Boolean,Boolean,Int32,Int32)Boolean",
-        "ScalarLayout::StackBits(Int32,Boolean)Int32",
-        "ScalarLayout::ViewOf(Boolean)IntegerView",
+        "DotNetProve.Core.ScalarLayout::CompatibleStore(Boolean,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.ScalarLayout::ViewOf(Boolean)IntegerView",
     },
     "CallerProofs::ArithmeticChecks(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
         "OverflowMath::ArithmeticViews(Boolean,IntegerView,Boolean,IntegerView,Boolean,IntegerView)IntegerView",
-        "ScalarLayout::ViewOf(Boolean)IntegerView",
+        "DotNetProve.Core.ScalarLayout::ViewOf(Boolean)IntegerView",
     },
     "CallerProofs::CheckedCastPair(Int32,Boolean,Int32)Boolean": {
         "IntegerConversions::CheckedUnsignedSource(Int32)Boolean",
         "IntegerConversions::SignedTarget(Int32)Boolean",
         "IntegerConversions::StackBits(Int32,Int32)Int32",
         "IntegerConversions::TargetBits(Int32,Int32)Int32",
-        "ScalarLayout::StackBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::ComparisonWidth(Int32,Int32)Boolean": {
         "OverflowMath::ComparisonBits(Int32,Int32)Int32",
@@ -824,42 +824,42 @@ callers = {
     },
     "CallerProofs::RecordStorage(Int32,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
-        "StorageLayout::RowBytes(Int32,Boolean)Int32",
-        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+        "DotNetProve.Core.StorageLayout::RowBytes(Int32,Boolean)Int32",
+        "DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::PackedRows(Boolean,Int32,Boolean,Int32,Boolean)Boolean": {
         "NumericModel::PackedArray(Boolean,Int32,Boolean,Int32,Boolean)Boolean",
-        "StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::ArrayCapacity(Int32,Boolean,Int32,Int32,Boolean,Int32)Boolean": {
-        "StorageLayout::ArrayLimit(Int32,Boolean,UInt64,Int32)UInt64",
-        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+        "DotNetProve.Core.StorageLayout::ArrayLimit(Int32,Boolean,UInt64,Int32)UInt64",
+        "DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::ReferenceGrowth(Int32,Boolean,Int32,Int32)Boolean": {
-        "StorageLayout::InputGrowthLimit(Int32,Boolean,Int32,UInt64)UInt64",
-        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+        "DotNetProve.Core.StorageLayout::InputGrowthLimit(Int32,Boolean,Int32,UInt64)UInt64",
+        "DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::ArrayTracking(Int32,Boolean,Boolean,UInt64)Boolean": {
-        "StorageLayout::SharedEmpty(Boolean,Boolean,UInt64)Boolean",
-        "StorageLayout::TrackAllocation(Int32,Boolean)Boolean",
+        "DotNetProve.Core.StorageLayout::SharedEmpty(Boolean,Boolean,UInt64)Boolean",
+        "DotNetProve.Core.StorageLayout::TrackAllocation(Int32,Boolean)Boolean",
     },
     "CallerProofs::LiveRead(Int32,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
-        "StorageLayout::LaterAllocation(Int32,Int32,Boolean)Boolean",
-        "StorageLayout::TrackUse(Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.StorageLayout::LaterAllocation(Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.StorageLayout::TrackUse(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::ScalarCopy(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
-        "StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
         "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
-        "StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
+        "DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::IntegerInitializer(Byte,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.InitializerRules::IntegerBytes(Byte,Int32)Int32",
-        "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
+        "DotNetProve.Core.StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::BlobInitializer(Int32,Boolean,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.InitializerRules::DataField(Int32,Boolean)Boolean",
         "DotNetProve.Core.InitializerRules::PackedSize(Int32,Int32)Int32",
-        "StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
+        "DotNetProve.Core.StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean",
     },
     "CallerProofs::LiteralUnit(Char)Boolean": {
         "TextMemory::Decode(Byte,Byte)Char",
@@ -1046,6 +1046,59 @@ core_dependencies["DotNetProve.Core.ByteRanges::ScaledBytes(UInt64,Int32)UInt64"
 core_dependencies["DotNetProve.Core.ByteRanges::StaticData(Int32,Int32,Boolean)Boolean"] = {
     "DotNetProve.Core.InitializerRules::StaticStorage(Int32,Int32)Boolean",
 }
+core_dependencies["DotNetProve.Core.ScalarLayout::AbsoluteInteger(String,String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument(Boolean,Boolean,String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::DecimalOperator(String)Boolean"] = {
+    "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::IntegerBits(String,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
+    "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::LoadStackBits(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
+    "DotNetProve.Core.ScalarLayout::LoadStackBits(Int32,Int32)Int32",
+    "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::Size(String,Boolean,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
+    "DotNetProve.Core.PrimitiveRules::StorageBytes(Int32,Boolean,Boolean,Int32)Int32",
+    "DotNetProve.Core.ScalarLayout::Native(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.PrimitiveRules::IntegerStackWidth(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::ArrayCapacityForPayload(Int32,Boolean,UInt64,Int32,UInt64)UInt64"] = {
+    "DotNetProve.Core.StorageLimits::ElementLimit(Int32,UInt64,UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::ArrayLimit(Int32,Boolean,UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.StorageLayout::ArrayCapacityForPayload(Int32,Boolean,UInt64,Int32,UInt64)UInt64",
+    "DotNetProve.Core.StorageLimits::MaxPayload(Int32,Boolean)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::CopyFits(UInt64,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.ByteRanges::FitsOffset(UInt64,Int32)Boolean",
+    "DotNetProve.Core.ByteRanges::ScaledBytes(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::InputGrowthLimit(Int32,Boolean,Int32,UInt64)UInt64"] = {
+    "DotNetProve.Core.StorageLayout::GrowthCheck(Int32,Boolean)Boolean",
+    "DotNetProve.Core.StorageLimits::GrowthCount(Int32,UInt64)UInt64",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::ReferenceBytes(Int32)Int32"] = {
+    "DotNetProve.Core.StorageLimits::StorageBytes(Int32,Boolean,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::RowBytes(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.MemoryRanges::FieldEnd(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32"] = {
+    "DotNetProve.Core.StorageLayout::ReferenceBytes(Int32)Int32",
+}
 core_dependencies["DotNetProve.Core.StorageLimits::ConcatLimit(Int32)UInt64"] = {
     "DotNetProve.Core.StorageLimits::StringLimit(Int32,UInt64)UInt64",
 }
@@ -1159,7 +1212,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 528:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 528")
+if len(production) < 529:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 529")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

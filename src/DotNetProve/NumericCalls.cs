@@ -124,9 +124,9 @@ static class NumericCalls
     {
         Contract.Ensures(Contract.Result<string>() == (name == "op_Addition" ? "bvadd" : name == "op_Subtraction" ? "bvsub"
             : name == "op_Multiply" ? "bvmul" : name == "op_Division" ? "bvsdiv" : name == "op_Modulus" ?
-            "bvsrem" : FloatRules.OrderOperator(name)));
+            "bvsrem" : ScalarLayout.OrderOperator(name)));
         string arithmetic = FloatRules.ArithmeticOperator(name);
-        return arithmetic.Length == 0 ? FloatRules.OrderOperator(name) : arithmetic;
+        return arithmetic.Length == 0 ? ScalarLayout.OrderOperator(name) : arithmetic;
     }
 
     public static bool Arithmetic(string op)

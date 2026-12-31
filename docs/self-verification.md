@@ -19,7 +19,7 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 528 |
+| Production methods | 529 |
 | Reference functions | 5 |
 | Caller checks | 221 |
 
@@ -127,7 +127,7 @@ assembly separately from the CLI.
 
 ```sh
 dotnet build src/DotNetProve -c Release -p:SelfProof=true --artifacts-path out/self-build -o out/self
-dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
+dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.Core.dll \
     --mutate-contracts --only DotNetProve.Core.StorageLimits::StorageBytes --widths 32,64
 ```
 
@@ -342,7 +342,7 @@ implementation returned 18,446,744,072,098,938,933 and passed both checks.
 There are only 536,870,908 slots. Bounding the count directly catches the
 fault and makes the caller depend on the omitted guarantee.
 
-A similar gap arose in [`ArrayLimit`](../src/DotNetProve/StorageLayout.cs).
+A similar gap arose in [`ArrayLimit`](../src/DotNetProve.Core/StorageLayout.fs).
 Checking division against the local payload still passes if that payload
 is incorrectly set to zero. The proof now checks the payload against the
 address width and header size before using it. For a normal 32-bit CLR
@@ -497,7 +497,7 @@ its namespace. Without a name the script scans both self-proof assemblies,
 which can take several minutes.
 
 ```sh
-scripts/map-self-callers.sh StorageLayout::SameSpan
+scripts/map-self-callers.sh DotNetProve.Core.StorageLayout::SameSpan
 scripts/map-self-callers.sh DotNetProve.Core.MachineRules::Spec
 scripts/map-self-callers.sh > callers.csv
 ```
@@ -507,8 +507,8 @@ separately. For each F# guarantee it also checks callers in the C# assembly.
 A clause is uncovered only when neither assembly has a checked caller. An
 inconclusive result in either assembly keeps the clause unresolved.
 
-The current full scan covers 760 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 675 cases. In the
+The current full scan covers 761 postconditions at each of 32 and 64 bits.
+Withholding a single clause breaks a caller proof in 676 cases. In the
 other 85 cases the callers still prove. Every clause has a checked caller
 and every result is conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
@@ -533,7 +533,7 @@ as a starting point for review. One call that determines whether a proof
 succeeds can matter more than many calls that format a diagnostic.
 
 For example, [`CheckInputGrowth`](../src/DotNetProve/LiveStorage.cs) calls
-[`InputGrowthLimit`](../src/DotNetProve/StorageLayout.cs) when a list might
+[`InputGrowthLimit`](../src/DotNetProve.Core/StorageLayout.fs) when a list might
 need a larger backing array. The full engine builds a symbolic comparison,
 so the helper's four guarantees originally appeared as uncovered.
 [`ReferenceGrowth`](../tests/self/CallerProofs.cs) now checks that comparison
@@ -545,15 +545,15 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 198 of the 528 production
+The current snapshot names callee contracts in 199 of the 529 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
 must exclude a switch before asking for a fixed operand size.
 
 Two callers exposed a gap in the storage contracts.
-[`ReferenceBytes`](../src/DotNetProve/StorageLayout.cs) and
-[`Size`](../src/DotNetProve/ScalarLayout.cs) need an exact byte count.
+[`ReferenceBytes`](../src/DotNetProve.Core/StorageLayout.fs) and
+[`Size`](../src/DotNetProve.Core/ScalarLayout.fs) need an exact byte count.
 With 32-bit multiplication, both 4 and 536,870,916 satisfy
 `bytes * 8 == 32` after wrapping. Both implementations returned the right
 size, but their postconditions allowed either answer. Using `8L` in
@@ -577,8 +577,8 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The self-checked helpers have 296 explicit
-preconditions, including 92 in the F# library. The suite reports the
+the remaining time budget. The self-checked helpers have 299 explicit
+preconditions, including 117 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -597,10 +597,12 @@ to another method. Neither skip contributes to the proof count.
 
 [Caller tests](../tests/self/CallerTests.cs) check storage limits against
 `BigInteger` and round-trip every UTF-16 code unit. In the self-proof build,
-[`DivideWords`](../src/DotNetProve/WordOperations.cs) and
-[`ArrayLimit`](../src/DotNetProve/StorageLayout.cs) also assert the exact
-arithmetic on local operands. Those assertions check the implementations.
-Only the postconditions are available to callers.
+[`DivideWords`](../src/DotNetProve/WordOperations.cs) asserts the exact
+arithmetic on local operands. [`ArrayLimit`](../src/DotNetProve.Core/StorageLayout.fs)
+proves the payload matches the target width and array header before passing
+it to `ArrayCapacityForPayload`. That helper checks the exact element count
+for every positive stride. Callers of `ArrayLimit` see only its three
+postconditions.
 
 The [width tests](../tests/usage/oracle/WidthChecks.cs) exercise discovery
 in both width orders. Discovery used to stop when it could no longer suggest
@@ -1841,13 +1843,13 @@ to agree at 32 bits, so a test at that width alone can miss a sizing mistake.
 | Class with two `long` fields and a presence byte | 17 | 2 | 4 | 8 |
 | Inline `int` | 4 | 4 | 4 | 4 |
 
-[`SequenceStride`](../src/DotNetProve/StorageLayout.cs) selects the physical
+[`SequenceStride`](../src/DotNetProve.Core/StorageLayout.fs) selects the physical
 size from the element kind. Its proof requires the `ReferenceBytes` guarantee.
 With the annotated assembly built above, run
 
 ```sh
-dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only StorageLayout::ReferenceBytes --widths 16,32,64
+dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.Core.dll \
+    --mutate-contracts --only DotNetProve.Core.StorageLayout::ReferenceBytes --widths 16,32,64
 ```
 
 Each width should report `required` for `SequenceStride`. The proof takes
@@ -1888,8 +1890,9 @@ the change even when we changed the helper's contract to match.
 That would allow a limit of zero. Its new guarantee gives the exact limit
 for pointer-sized slots. `ArrayCapacity` checks whether each candidate
 length fits using multiplication and addition, independently of the
-division used to compute the limit. Try `--only StorageLayout::ArrayLimit`
-in the mutation command above. All three guarantees are required.
+division used to compute the limit. To check all three guarantees, run the
+mutation command against `out/self/DotNetProve.dll`, which contains
+`ArrayCapacity`, with `--only DotNetProve.Core.StorageLayout::ArrayLimit`.
 
 ### Which bits does a store write?
 
@@ -2059,7 +2062,8 @@ conversion against the destination's storage width.
 
 ### Why can all three load guarantees be preserved?
 
-Run the contract mutation command above with `--only ScalarLayout::LoadWidth`.
+Use `--mutate-contracts --only DotNetProve.Core.ScalarLayout::LoadWidth`
+on `out/self/DotNetProve.dll` to check the two C# callers.
 One guarantee gives the stack width directly from the opcode. Another
 derives it from the storage width and the promotion rule. Either one
 also implies the third guarantee that the stack is wide enough.

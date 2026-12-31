@@ -73,31 +73,6 @@ static class IlRules
         };
     }
 
-    public static int LoadBits(int op, int nativeWidth)
-    {
-        Contract.Requires(nativeWidth == 16 || nativeWidth == 32 || nativeWidth == 64);
-        Contract.Requires(op >= 0x46 && op <= 0x4d || op >= 0x90 && op <= 0x97);
-        Contract.Ensures(Contract.Result<int>() == ((op == 0x46 || op == 0x47 || op == 0x90 || op == 0x91) ? 8 :
-            (op == 0x48 || op == 0x49 || op == 0x92 || op == 0x93) ? 16 : (op == 0x4a || op == 0x4b || op == 0x94 || op == 0x95) ? 32 :
-            (op == 0x4c || op == 0x96) ? 64 : nativeWidth));
-        return op switch
-        {
-            (int)Ldind_i1 or (int)Ldind_u1 or (int)Ldelem_i1 or (int)Ldelem_u1 => 8,
-            (int)Ldind_i2 or (int)Ldind_u2 or (int)Ldelem_i2 or (int)Ldelem_u2 => 16,
-            (int)Ldind_i4 or (int)Ldind_u4 or (int)Ldelem_i4 or (int)Ldelem_u4 => 32,
-            (int)Ldind_i8 or (int)Ldelem_i8 => 64,
-            _ => nativeWidth
-        };
-    }
-
-    public static int LoadStackBits(int op, int nativeWidth)
-    {
-        Contract.Requires(nativeWidth == 16 || nativeWidth == 32 || nativeWidth == 64);
-        Contract.Requires(op >= 0x46 && op <= 0x4d || op >= 0x90 && op <= 0x97);
-        Contract.Ensures(Contract.Result<int>() == ((op == 0x4c || op == 0x96) ? 64 : (op == 0x4d || op == 0x97) ? nativeWidth : 32));
-        return op is (int)Ldind_i or (int)Ldelem_i or (int)Ldind_i8 or (int)Ldelem_i8 ? LoadBits(op, nativeWidth) : 32;
-    }
-
     public static bool SignedLoad(int op)
     {
         Contract.Requires(op >= 0x46 && op <= 0x4d || op >= 0x90 && op <= 0x97);

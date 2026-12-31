@@ -82,27 +82,6 @@ static class FloatRules
         };
     }
 
-    public static string OrderOperator(string name)
-    {
-        Contract.Requires(name != null);
-        Contract.Ensures((Contract.Result<string>() == "bvslt") == (name == "op_LessThan"));
-        Contract.Ensures((Contract.Result<string>() == "bvsgt") == (name == "op_GreaterThan"));
-        Contract.Ensures((Contract.Result<string>() == "bvsle") == (name == "op_LessThanOrEqual"));
-        Contract.Ensures((Contract.Result<string>() == "bvsge") == (name == "op_GreaterThanOrEqual"));
-        Contract.Ensures((Contract.Result<string>() == "") == (name != "op_LessThan"
-            && name != "op_GreaterThan"
-            && name != "op_LessThanOrEqual"
-            && name != "op_GreaterThanOrEqual"));
-        return name switch
-        {
-            "op_LessThan" => "bvslt",
-            "op_GreaterThan" => "bvsgt",
-            "op_LessThanOrEqual" => "bvsle",
-            "op_GreaterThanOrEqual" => "bvsge",
-            _ => ""
-        };
-    }
-
     // Unchecked saturation to a signed type uses its most negative bit pattern.
     public static ulong SaturationMinimum(int bits, bool signed)
     {

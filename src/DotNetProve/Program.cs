@@ -10975,7 +10975,7 @@ sealed partial class Proof
         // (its field, its type, the override it calls): with one that is one
         // of several, the path splits first, one per object, and each runs it.
         int virtualDepth = code == ILOpCode.Callvirt ? CallvirtThis() : -1;
-        Slot IntegerLoad() => new(ScalarLayout.LoadWidth(op, nativeWidth), IlRules.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
+        Slot IntegerLoad() => new(ScalarLayout.LoadWidth(op, nativeWidth), ScalarLayout.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
         int CallvirtThis()
         {
             var peek = r;

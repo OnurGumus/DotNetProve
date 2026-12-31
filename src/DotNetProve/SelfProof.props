@@ -19,11 +19,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WorkerRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)StorageLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TextMemory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScheduleSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BlockRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)ScalarLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)QueryPlan.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericCalls.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)HistoryChecks.cs" />

@@ -7,7 +7,7 @@ open DotNetProve.Core.Checks
 #endif
 
 // The layout and every extraction from it need an Int32 bit width.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let FieldEnd (start: int) (bits: int) =
     Contract.Ensures(int64 (Contract.Result<int>()) =
         (if start < 0 || bits <= 0 || bits % 8 <> 0 || 8L * int64 start + int64 bits > int64 Int32.MaxValue

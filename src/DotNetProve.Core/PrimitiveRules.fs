@@ -49,7 +49,7 @@ let Signed (name: string) =
     | _ -> false
 
 // Zero means the name alone does not determine the storage size.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let FixedBytes (name: string) =
     Contract.Requires(not (isNull name))
     Contract.Ensures(Contract.Result<int>() =
@@ -65,7 +65,7 @@ let FixedBytes (name: string) =
     | "Int64" | "UInt64" | "Double" -> 8
     | _ -> 0
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let StorageBytes fixedBytes systemDecimal native nativeWidth =
     Contract.Requires(fixedBytes = 0 || fixedBytes = 1 || fixedBytes = 2 || fixedBytes = 4 || fixedBytes = 8)
     Contract.Requires(nativeWidth = 16 || nativeWidth = 32 || nativeWidth = 64)
@@ -77,13 +77,13 @@ let StorageBytes fixedBytes systemDecimal native nativeWidth =
     | size -> size
 
 // Fixed-width small integers are promoted. Native integers keep their target width.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let IntegerStackWidth bits native =
     Contract.Requires(bits = 8 || bits = 16 || bits = 32 || bits = 64)
     Contract.Ensures(Contract.Result<int>() = (if native then bits elif bits = 64 then 64 else 32))
     if not native && bits < 32 then 32 else bits
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let FrameworkAssembly (name: string) threading =
     Contract.Requires(not (isNull name))
     Contract.Ensures(Contract.Result<bool>() =

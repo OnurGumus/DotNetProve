@@ -521,7 +521,7 @@ static partial class CallerProofs
         if (name == "op_Addition") return arithmetic && op == "bvadd";
         if (name == "op_Subtraction") return arithmetic && op == "bvsub";
         if (name == "op_Multiply") return arithmetic && op == "bvmul";
-        return !arithmetic && op == FloatRules.OrderOperator(name);
+        return !arithmetic && op == ScalarLayout.OrderOperator(name);
     }
 
     // An ordered relation is false when either operand is NaN. Its .un
@@ -565,7 +565,7 @@ static partial class CallerProofs
         Prove.Assume(column >= 0 && column <= 7);
         Prove.Assume(width == 16 || width == 32 || width == 64);
         int op = (int)(array ? Ldelem_i1 : Ldind_i1) + column;
-        int bits = IlRules.LoadBits(op, width);
+        int bits = ScalarLayout.LoadBits(op, width);
         int stack = ScalarLayout.LoadWidth(op, width);
         bool signed = IlRules.SignedLoad(op);
         bool typed = IlRules.TypedLoad(op);
@@ -585,7 +585,7 @@ static partial class CallerProofs
         int store = kind == 4 ? (int)(array ? Stelem_i : Stind_i) : (int)(array ? Stelem_i1 : Stind_i1) + kind;
         int load = (int)(array ? Ldelem_i1 : Ldind_i1) + (kind == 4 ? 7 : 2 * kind);
         int bytes = IlRules.StoreBytes(store, width, 0);
-        int bits = IlRules.LoadBits(load, width);
+        int bits = ScalarLayout.LoadBits(load, width);
         int stack = ScalarLayout.LoadWidth(load, width);
         return 8L * bytes == bits && (bits < stack) == (kind < 2);
     }
