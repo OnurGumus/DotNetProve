@@ -29,9 +29,17 @@ public static class Example
         return n;
     }
 
+    public static int Positive(int n)
+    {
+        Contract.Requires(n > 0);
+        return n;
+    }
+
+#if !MISSING_LONG
     public static long Get(long n)
     {
         Contract.Ensures(Contract.Result<long>() == n);
         return n;
     }
+#endif
 }

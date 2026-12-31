@@ -58,6 +58,51 @@ def external_contracts(assembly):
             {'caller': 'ExternalCallers::Ordinary(Int64)Int64', 'reason': 'no [Prove] or method contract'}], ordinary
 
 
+def external_resolution(assembly, work):
+    def build(name, project, *properties):
+        out = Path(work) / name
+        subprocess.run(['dotnet', 'build', tests / 'mutation' / project, '-c', 'Release', '-o', out,
+                        '-v:q', *properties], check=True)
+        return out
+
+    def scan(caller, method, *libraries, code=1):
+        refs = [arg for library in libraries for arg in ('--ref', library)]
+        return report(caller, '--no-neighbours', *refs, '--only', 'Other.Example::' + method,
+                      contracts=True, code=code)
+
+    checked = 'Get(Int32)Int32'
+    ordinary = 'Get(Int64)Int64'
+    library = assembly.with_name('Library.dll')
+    fake = build('fake', 'Library', '-p:AssemblyName=Fake') / 'Fake.dll'
+    older = build('older', 'Library', '-p:AssemblyVersion=0.9.0.0') / 'Library.dll'
+    for wrong in (fake, older):
+        mismatch = scan(assembly, checked, wrong)
+        assert not mismatch['contracts'] and len(mismatch['errors']) == 1, mismatch
+        error, = mismatch['errors']
+        assert checked in error and 'assembly mismatch' in error and 'Library' in error, mismatch
+        assert ('Fake' if wrong == fake else '0.9.0.0') in error, mismatch
+
+    # A failed lookup in an ordinary caller still belongs to the selected overload set.
+    partial = build('partial', 'Library', '-p:DefineConstants=CONTRACTS_FULL%3BMISSING_LONG') / 'Library.dll'
+    valid = scan(assembly, checked, partial, code=0)
+    assert valid['counts'] == {'required': 2} and not valid['errors'], valid
+    both = scan(assembly, 'Get', partial)
+    assert both['contracts'] == valid['contracts'], both
+    exact = scan(assembly, ordinary, partial)
+    assert not exact['contracts'] and exact['errors'] == both['errors'], exact
+    ambiguous = scan(assembly, ordinary, library, fake)
+    for result in (both, ambiguous):
+        assert any(ordinary in e and 'ExternalCallers::Ordinary' in e for e in result['errors']), result
+    assert any('more than one assembly' in e for e in ambiguous['errors']), ambiguous
+
+    # Swap proof and ordinary builds so only one of the two projects emits clauses.
+    erased = build('erased', '.', '-p:DefineConstants=NO_CONTRACTS')
+    requires = scan(erased / 'Mutation.dll', 'Positive', library)
+    assert requires['errors'] == ['Other.Example::Positive(Int32)Int32: no Ensures clause on this method.'], requires
+    missing = scan(assembly, checked, erased / 'Library.dll')
+    assert len(missing['errors']) == 1 and 'CONTRACTS_FULL' in missing['errors'][0], missing
+
+
 def check(assembly, fs):
     original = assembly.read_bytes()
     result = report(assembly)
@@ -762,6 +807,8 @@ with tempfile.TemporaryDirectory() as work:
         out = Path(work) / name
         subprocess.run(['dotnet', 'build', tests / name, '-o', out, '-c', 'Release', '-v:q'], check=True)
         check(out / 'Mutation.dll', name == 'mutation-fsharp')
+        if name == 'mutation':
+            external_resolution(out / 'Mutation.dll', work)
         print(f'ok   {name} at both widths')
 
     out = Path(work) / 'unsupported'
