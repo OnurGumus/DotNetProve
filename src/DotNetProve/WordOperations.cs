@@ -96,19 +96,4 @@ static class WordOperations
             width == 32 ? unchecked((uint)offset) : unchecked((ushort)offset)));
         return ConstantEvaluator.Normalize(offset, width);
     }
-
-    public static bool FitsOffset(ulong count, int stride)
-    {
-        Contract.Ensures(Contract.Result<bool>() == (count < 4294967296UL && stride > 0 &&
-            stride <= 16 && (stride & unchecked(stride - 1)) == 0));
-        return count <= uint.MaxValue && stride is 1 or 2 or 4 or 8 or 16;
-    }
-
-    public static ulong ScaledBytes(ulong count, int stride)
-    {
-        Contract.Requires(FitsOffset(count, stride));
-        Contract.Ensures(Contract.Result<ulong>() == count * (ulong)stride);
-        Contract.Ensures(Contract.Result<ulong>() < (1UL << 36));
-        return MemoryRanges.ByteOffset((uint)count, stride);
-    }
 }

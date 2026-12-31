@@ -79,7 +79,7 @@ static class EngineChecks
             if (width != Math.Max(valueBits, end)) throw new Exception("Incorrect store width");
             if (bytes == 0) continue;
             int low = ByteRanges.ByteLow(bytes - 1);
-            int high = StorageLayout.ByteHigh(bytes - 1);
+            int high = ByteRanges.ByteHigh(bytes - 1);
             if (low != end - 8 || high != end - 1 || high >= width)
                 throw new Exception("Incorrect final byte of a store");
         }

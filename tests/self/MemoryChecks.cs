@@ -82,7 +82,7 @@ static class MemoryChecks
         while (length > 1)
         {
             int mid = ByteRanges.Middle(start, length);
-            int child = address < mid ? mid - start : StorageLayout.RightHalf(start, length);
+            int child = address < mid ? mid - start : ByteRanges.RightHalf(start, length);
             if (child <= 0 || child >= length)
                 throw new Exception($"Lookup did not shrink at {start} with length {length}");
             if (address >= mid) start = mid;

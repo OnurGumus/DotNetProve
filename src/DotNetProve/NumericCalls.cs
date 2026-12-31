@@ -65,7 +65,7 @@ static class NumericCalls
         Contract.Ensures(Contract.Result<int>() == (type == "Byte" || type == "SByte" ? 8 : type == "Char" || type ==
             "Int16" || type == "UInt16" ? 16 : type == "Int32" || type == "UInt32" ? 32 : type == "Int64"
             || type == "UInt64" ? 64 : 0));
-        return PrimitiveRules.DecimalInteger(type, true) ? StorageLayout.Bits(PrimitiveRules.FixedBytes(type)) : 0;
+        return PrimitiveRules.DecimalInteger(type, true) ? ByteRanges.Bits(PrimitiveRules.FixedBytes(type)) : 0;
     }
 
     public static ulong DecimalMaximum(string type)
@@ -87,7 +87,7 @@ static class NumericCalls
         Contract.Ensures(Contract.Result<int>() == (type == "Half" ? 16 : type == "Single" ? 32 : type == "Double" ? 64 :
             0));
         if (type is not ("Half" or "Single" or "Double")) return 0;
-        return StorageLayout.Bits(PrimitiveRules.FixedBytes(type));
+        return ByteRanges.Bits(PrimitiveRules.FixedBytes(type));
     }
 
     // Unsupported formats have no promoted arithmetic width.

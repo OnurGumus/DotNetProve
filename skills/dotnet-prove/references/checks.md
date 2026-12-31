@@ -121,7 +121,10 @@ follows resolved calls through helpers in the same assembly. The target can
 call static helpers directly with concrete generic arguments. Use `--jobs`
 to run body edits in parallel. Compare immutable option and Result payloads,
 including pairs and lists of up to eight records even when lengths vary
-by path. For forward `switch` edits, read case numbers as zero-based IL
+by path. For `return -> 0` on an integer wrapper, the
+call still runs and only the returned value changes. A surviving edit can
+mean that the contract permits zero for every input.
+For forward `switch` edits, read case numbers as zero-based IL
 table indices. Check the compiler's subtraction before mapping them to
 source values. For
 `--strengthen-contracts`, check `notes` when there are no trials. The search

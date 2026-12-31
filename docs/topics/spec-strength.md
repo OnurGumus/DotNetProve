@@ -415,6 +415,9 @@ can fall outside the search.
 - 32-bit constants changed by one, excluding −1 to 1 unless the constant
   is subtracted immediately before a `switch`
 - a constant divisor, which can also double when the new value fits
+- a zero return value for a straight-line wrapper with an explicit contract
+  that returns a direct call's fixed-width integer result and has no other
+  supported edits. The call still runs, including its precondition checks
 
 For example, [`copyFields`](../../tests/mutation-coverage/Specs.fs) promises
 only that three output fields are nonnegative. Swapping `First` and `Second`

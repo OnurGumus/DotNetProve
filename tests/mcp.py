@@ -706,6 +706,10 @@ static class Specs {
         if expected == "survived":
             assert row["counterexample"], row
 
+    for name, expected in [("exactForward", "killed"), ("weakForward", "survived"), ("zeroForward", "equivalent")]:
+        row, = [r for r in report["mutations"] if r["method"].startswith(f"Notes::{name}(")]
+        assert row["change"] == "return -> 0" and row["status"] == expected, row
+
     discounts = "cases/tests/mutation/Mutation.csproj"
     report = call("mutate_contracts", project=discounts, method="Discounts::TwoGuarantees", widths=[32, 64])
     assert not report["expectationsMet"] and not report["errors"], report
@@ -719,15 +723,21 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 6, "uncovered": 8, "preserved": 1, "inconclusive": 1}, report
+    assert report["counts"] == {"required": 7, "uncovered": 11, "inconclusive": 1}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
         ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::unionFlags", "uncovered"),
         ("Notes::weakUnion", "uncovered"), ("Notes::addThree", "uncovered"),
-        ("Notes::alwaysZero", "preserved"), ("Notes::broken", "inconclusive"), ("Notes::zeroPromise", "uncovered"),
+        ("Notes::alwaysZero", "required"), ("Notes::broken", "inconclusive"), ("Notes::zeroPromise", "uncovered"),
+        ("Notes::exactForward", "uncovered"), ("Notes::weakForward", "uncovered"), ("Notes::zeroForward", "uncovered"),
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
         ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),
     ], report
+    # zeroPromise never takes the call on its allowed input. zeroForward always does.
+    zero, = [r for r in report["contracts"] if r["method"].startswith("Notes::alwaysZero(")]
+    assert sorted((c["caller"].split("(")[0], c["status"]) for c in zero["callers"]) == [
+        ("Notes::zeroForward", "required"), ("Notes::zeroPromise", "preserved")
+    ], zero
     exact, = [r for r in report["contracts"] if r["method"].startswith("Rules::exactDiscount(")]
     assert any(c["caller"].startswith("Rules::sendLater(") for c in exact["uncheckedCallers"]), report
     report = call("mutate_contracts", project=rules, method="eligible")

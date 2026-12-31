@@ -45,10 +45,11 @@ soundness of the whole prover or compliance by every caller.
 
 A proof must establish the preconditions of the calls it reaches. It can
 then use the callee's postconditions. For example,
-[`Capacity`](../src/DotNetProve/TableRules.cs) must establish a nonnegative
-width for both `EntryBits` and `ConstantBits.Mask`. The report names both
-dependencies. Its caller `CountLimit` has a separate proof that checks how
-it interprets the result. The next caller, `ConstrainTableCounts` in
+[`Capacity`](../src/DotNetProve.Core/TableRules.fs) must establish a nonnegative
+width for `EntryBits`. Its postcondition uses `QueryRules.wordMask` only
+for widths from 1 through 30. The report names both dependencies.
+A separate proof checks how `CountLimit` interprets the result.
+The next caller, `ConstrainTableCounts` in
 [Collections.cs](../src/DotNetProve/Collections.cs), builds symbolic
 constraints in the full engine. Integration tests exercise that step.
 
@@ -127,12 +128,12 @@ assembly separately from the CLI.
 ```sh
 dotnet build src/DotNetProve -c Release -p:SelfProof=true --artifacts-path out/self-build -o out/self
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only StorageLimits::StorageBytes --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.StorageLimits::StorageBytes --widths 32,64
 ```
 
-Expect `required` at each width. Omit `--only StorageLimits::StorageBytes`
-to examine supported clauses in the input assembly. Use a qualified name
-to select a callee in the F# library. Many helpers have callers only in
+Expect `required` at each width. The qualified name selects a callee in
+the F# library. Omit the `--only` filter to examine supported clauses in
+the input assembly. Many helpers have callers only in
 the full engine, outside the smaller self-proof assembly. These clauses
 can appear as `uncovered`. A failure that depends on a hypothetical
 loop state stays `inconclusive` unless the analysis can also reach the
@@ -221,7 +222,7 @@ Use the annotated build above to try the mutation check.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only ByteRanges::Middle --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.ByteRanges::Middle --widths 32,64
 ```
 
 All three guarantees are `preserved` at each width. Why? The exact
@@ -277,7 +278,7 @@ Expect exit status 1. The 32-bit check rejects the allocation, while the
 nothing about available RAM.
 
 In a temporary build we truncated the product in both
-[`KnownBytes`](../src/DotNetProve/ByteRanges.cs) and its contract.
+[`KnownBytes`](../src/DotNetProve.Core/ByteRanges.fs) and its contract.
 The helper still proved, and the faulty tool accepted the 32-bit
 allocation. [`ScaledRegion`](../tests/self/RangeProofs.cs) caught the
 error by comparing the shortcut with the full 64-bit product used by
@@ -332,7 +333,7 @@ compiles the inferred clauses and proves them at both widths.
 
 ### What can a preserved guarantee tell us?
 
-Suppose we drop the guarantee that [`GrowthLimit`](../src/DotNetProve/StorageLimits.cs)
+Suppose we drop the guarantee that [`GrowthLimit`](../src/DotNetProve.Core/StorageLimits.fs)
 returns a count that fits in the available space. Its caller `GrowthCount`
 used to check only that the two buffers fit at that count and would exceed
 the limit at the next count. Both checks use unsigned addition, which can wrap.
@@ -398,7 +399,7 @@ look at the third guarantee. It is `required` for `AliasCoverage` and
 
 Consider the claim that a string map can never have exactly two entries.
 The F# value `Map.ofList [("a", 1); ("b", 2)]` disproves it. For string keys,
-[`Capacity`](../src/DotNetProve/TableRules.cs) returns zero to signal that
+[`Capacity`](../src/DotNetProve.Core/TableRules.fs) returns zero to signal that
 the key space adds no upper bound. In a deliberately faulty build,
 interpreting zero as the maximum count excluded that map and the prover
 accepted the false claim.
@@ -408,8 +409,8 @@ scalar keys of 31 bits or more this way. For Boolean keys it returns two,
 and for byte keys it returns 256. Try the annotated build from above.
 
 ```sh
-dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only TableRules::Capacity --widths 16,32,64
+dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.Core.dll \
+    --mutate-contracts --only DotNetProve.Core.TableRules::Capacity --widths 16,32,64
 ```
 
 At each width, the exact capacity is `required` for the caller proof.
@@ -556,7 +557,7 @@ Two callers exposed a gap in the storage contracts.
 With 32-bit multiplication, both 4 and 536,870,916 satisfy
 `bytes * 8 == 32` after wrapping. Both implementations returned the right
 size, but their postconditions allowed either answer. Using `8L` in
-[`StorageLimits`](../src/DotNetProve/StorageLimits.cs) and
+[`StorageLimits`](../src/DotNetProve.Core/StorageLimits.fs) and
 [`PrimitiveRules`](../src/DotNetProve.Core/PrimitiveRules.fs) proved both callers.
 Restoring only the old postconditions refuted both callers at both widths.
 
@@ -576,9 +577,9 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The suite reached all 296 explicit
-preconditions in the self-checked helpers, including 63 in the F# library,
-without a violation. Each site identifies a file
+the remaining time budget. The self-checked helpers have 296 explicit
+preconditions, including 92 in the F# library. The suite reports the
+number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
 
@@ -657,9 +658,9 @@ proof that a state was unreachable.
   and OR preserves the expression for both values of an unknown operand.
   [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
-- [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
+- [InitializerRules](../src/DotNetProve.Core/InitializerRules.fs) checks metadata,
   section bounds and progress of the balanced byte lookup.
-  [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
+  [TableRules](../src/DotNetProve.Core/TableRules.fs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
 - [MachineRules](../src/DotNetProve.Core/MachineRules.fs) checks workflow
   signatures, command matching and the boundaries between witness steps.
@@ -1815,7 +1816,7 @@ flow remain outside the contracts.
 
 ## Memory layout and bounds
 
-[StorageLimits](../src/DotNetProve/StorageLimits.cs) checks reference sizes,
+[StorageLimits](../src/DotNetProve.Core/StorageLimits.fs) checks reference sizes,
 headers, array and string limits and simultaneous list buffers. Given room
 for a fixed number of elements, the growth limit must fit both buffers
 and the next count must exceed the available space.
@@ -1955,7 +1956,7 @@ already implies the separate 128-byte cap.
 
 ### Memory ranges
 
-[MemoryRanges](../src/DotNetProve/MemoryRanges.cs) covers four concrete calculations.
+[MemoryRanges](../src/DotNetProve.Core/MemoryRanges.fs) covers four concrete calculations.
 
 - `FieldEnd` appends a byte-aligned field to the logical layout only when its
   ending bit offset fits in an `int`. This layout packs fields without CLR padding.
@@ -1966,6 +1967,13 @@ already implies the separate 128-byte cap.
 - `DecimalOverlap` checks intersecting 16-byte writes, including addresses that
   wrap modulo 2⁶⁴ in the SMT memory model. The decimal load optimization may
   skip an earlier write only if the regions are disjoint.
+
+Two F# helpers rely on `FitsRegion`.
+[`FitsSection`](../src/DotNetProve.Core/InitializerRules.fs) widens both
+addresses before subtracting the section start from the data address to
+check the file-backed range. [`InBounds`](../src/DotNetProve.Core/ByteRanges.fs)
+rejects negative lengths before checking a memory read. Removing the
+no-wrap guarantee breaks both caller proofs at 32 and 64 bits.
 
 [Runtime checks](../tests/self/MemoryChecks.cs) use `BigInteger` and explicit
 sets of addresses as independent references. At both widths, temporary mutations

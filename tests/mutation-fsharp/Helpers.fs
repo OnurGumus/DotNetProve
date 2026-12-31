@@ -91,3 +91,19 @@ let zeroPromise n =
     Contract.Requires((n = 0))
     Contract.Ensures(Contract.Result<int>() = 0)
     if n = 0 then 0 else alwaysZero n
+
+// These wrappers have no arithmetic or branch in their implementation.
+[<NoCompilerInlining>]
+let identity64 (value: uint64) = value
+
+let exactForward value =
+    Contract.Ensures(Contract.Result<uint64>() = value)
+    identity64 value
+
+let weakForward value =
+    Contract.Ensures(Contract.Result<uint64>() <= value)
+    identity64 value
+
+let zeroForward n =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    alwaysZero n

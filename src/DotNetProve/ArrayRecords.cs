@@ -238,7 +238,7 @@ sealed partial class Proof
     {
         Val data;
         if (item.IsNullLiteral || Smt.NullOf(item).K == true)
-            data = Smt.Const(0, StorageLayout.Bits(layout.Size));
+            data = Smt.Const(0, ByteRanges.Bits(layout.Size));
         else if (item.Row is { } row && row.Layout == layout)
             data = row.Fields;
         else if (item.Ref is { } obj && obj.Offset.K == 0
@@ -254,7 +254,7 @@ sealed partial class Proof
         // StoreMem writes the low byte first. The high byte of this
         // concatenation lands at offset layout.Size, after the fields.
         bool preserves = Smt.NullOf(item).K == false && _presentRows.ContainsKey(MemoryVersion(st.Mem, at.Mem));
-        Store(st, at, _s.Name($"(concat {present} {data})", StorageLayout.Bits(bytes)), bytes, f, pc);
+        Store(st, at, _s.Name($"(concat {present} {data})", ByteRanges.Bits(bytes)), bytes, f, pc);
         // A whole non-null row replaces another. Only this new memory
         // version inherits the fact, never the region or a later null write.
         if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];

@@ -38,7 +38,7 @@ let TrialWitness (answer: string) =
 
 // A width of 64 needs its own case because CLR shifts mask the count.
 [<Pure; NoCompilerInlining>]
-let private wordMask bits =
+let internal wordMask bits =
     Contract.Requires(bits >= 1 && bits <= 64)
     Contract.Ensures(Contract.Result<uint64>() =
         (if bits = 64 then System.UInt64.MaxValue else (1UL <<< bits) - 1UL))

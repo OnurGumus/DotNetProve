@@ -83,7 +83,7 @@ module MachineRules =
             Contract.Result<int>() &&& 7 = 0)
         offset * 8
 
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let FieldHigh offset bits =
         Contract.Requires(offset >= 0 && bits > 0)
         Contract.Requires(8L * int64 offset + int64 bits <= int64 System.Int32.MaxValue)

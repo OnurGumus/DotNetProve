@@ -10034,7 +10034,7 @@ sealed partial class Proof
         string fn = MemoryVersion(mem, at.Mem);
         var parts = Enumerable.Range(0, bytes).Reverse()
             .Select(i => $"({fn} {_s.Binary("bvadd", at.Offset, Smt.Const((ulong)i, 64)).Smt})").ToList();
-        var read = _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", StorageLayout.Bits(bytes));
+        var read = _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", ByteRanges.Bits(bytes));
         if (bytes is 4 or 8 && at.Offset.K is ulong offset && _regions[at.Mem].IsObject && _indices.Count == 0)
             _s.RememberWord(fn, offset, read, at.Mem);
         if (_indices.Count == 0 && at.Offset.K is ulong start)
@@ -10063,7 +10063,7 @@ sealed partial class Proof
         : _s.Resize(value, NumericModel.StoreWidth(value.Width, bytes), false);
 
     Val StoreByte(Val bits, int index) =>
-        _s.Name($"((_ extract {StorageLayout.ByteHigh(index)} {ByteRanges.ByteLow(index)}) {bits.Smt})", 8);
+        _s.Name($"((_ extract {ByteRanges.ByteHigh(index)} {ByteRanges.ByteLow(index)}) {bits.Smt})", 8);
 
     ImmutableDictionary<int, string> StoreMem(ImmutableDictionary<int, string> mem, int region, Val offset, Val v, int bytes)
     {
@@ -10766,7 +10766,7 @@ sealed partial class Proof
         if (world.Types.TryGetValue(type, out var td) && td is var (tm, th) && !IsValueType(tm, tm.R.GetTypeDefinition(th)))
             return new Slot(0, 0, false, 'r') { Type = type };
         Layout l = LayoutOf(type);
-        return l.IsValueType ? new Slot(StorageLayout.Bits(l.Size), StorageLayout.Bits(l.Size), false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
+        return l.IsValueType ? new Slot(ByteRanges.Bits(l.Size), ByteRanges.Bits(l.Size), false) { Type = type } : new Slot(0, 0, false, 'r') { Type = type };
     }
 
     // "System.Int32" (a type token) and "Int32" (a signature) alike.
@@ -12340,6 +12340,8 @@ sealed partial class Proof
             case ILOpCode.Ret:
             {
                 Val? result = stack.Count > 0 ? Pop() : null;
+                if (edit?.ZeroReturn == true && result != null)
+                    result = Smt.Const(0, result.Width);
                 // The frame's own locals and arguments end here: a ref or
                 // span into them would dangle in the caller.
                 int into = result?.Ref?.Mem ?? result?.Span?.Mem ?? -1;
@@ -13133,7 +13135,7 @@ sealed partial class Proof
                     }
                     else if (!l.IsValueType)
                         throw new Unsupported($"a field of something not an object ({l.Type})");
-                    if (!reads || o.Width != StorageLayout.Bits(l.Size))
+                    if (!reads || o.Width != ByteRanges.Bits(l.Size))
                         throw new Unsupported($"a field of something not an object ({l.Type})");
                     if (slot.Kind is 'o' or 'z' or 'a')
                     {
@@ -15951,7 +15953,7 @@ sealed partial class Proof
                 var b = System.Text.RegularExpressions.Regex.Match(model, $@"\(\({name}_mem (?:\(_ bv{k} 64\)|#x{k:x16})\) #x([0-9a-f]+)\)"); // z3 writes the index either way
                 v = (v << 8) | (b.Success ? Convert.ToByte(b.Groups[1].Value, 16) : 0);
             }
-            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, StorageLayout.Bits(layout.Size), false) { Type = layout.Type })}");
+            parts.Add($"{InputName(name)} = {Shown(v, new Slot(0, ByteRanges.Bits(layout.Size), false) { Type = layout.Type })}");
         }
         // An input of several types: the one it is, and its fields.
         foreach (var (name, id) in _choiceInputs)
@@ -15980,7 +15982,7 @@ sealed partial class Proof
                 parts.Add($"{InputName(name)} = {_regions[region].Name}");
                 continue;
             }
-            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
+            parts.Add($"{InputName(name)} = {TypeShort(l.Type)} {Shown(MemValue(model, $"obj{region}_mem", l.Size), new Slot(0, ByteRanges.Bits(l.Size), false) { Type = l.Type })}");
         }
         parts.AddRange(DescribeListReads(model, nulls));
         // Objects met in fields that the fields above name, as they were.
@@ -15989,7 +15991,7 @@ sealed partial class Proof
         {
             described.Add(obj);
             Layout l = _regions[obj].RequireLayout();
-            parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, StorageLayout.Bits(l.Size), false) { Type = l.Type })}");
+            parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, ByteRanges.Bits(l.Size), false) { Type = l.Type })}");
         }
         foreach (var span in _spanInputs)
         {

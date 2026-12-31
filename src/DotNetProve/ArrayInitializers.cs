@@ -222,7 +222,7 @@ sealed partial class Proof
             body.Append($"(ite (bvult a (_ bv{mid} 64)) ");
             Bytes(start, mid - start);
             body.Append(' ');
-            Bytes(mid, StorageLayout.RightHalf(start, length));
+            Bytes(mid, ByteRanges.RightHalf(start, length));
             body.Append(')');
         }
         body.Append($"(ite (bvult a (_ bv{size} 64)) ");
