@@ -122,10 +122,17 @@ sealed partial class Proof
             foreach (var site in _receiverAssumptions) trusted.Include(site, possible: true);
         if (_assumes.Count == 0) return;
         string hints = _s.QuantifierHints();
-        string? quantified = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());
         // An unsat answer about the abstract predicates carries over to the
         // real ones. Any other answer needs the real quantifiers.
         string? check = SimplifyTextResults ? ProductQuery.Check : null;
+        var sites = _assumes.Where(p => !runtimeOnly || p.Key.RuntimeKind != null).ToArray();
+        // Only an unsatisfiable union discharges every site. Cap this
+        // optional probe so reachable assumptions still get their own checks.
+        var paths = sites.Select(p => p.Value.Broken).Where(c => c.K != false).Distinct().ToArray();
+        if (paths.Length > 1 && paths.All(c => c.K == null) &&
+            JointlyImpossible(paths.Select(c => c.Smt), 3000, hints, check: check))
+            return;
+        string? quantified = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());
         bool Impossible(Cond path)
         {
             // For prefix tables, try the same small model as the entry check
@@ -138,9 +145,8 @@ sealed partial class Proof
             return Answer(path, AssumeLimitMs, hints, check: check) == "unsat" ||
                 quantified != null && Answer(path, AssumeLimitMs, hints, quantified, check) == "unsat";
         }
-        foreach (var (site, (broken, kept)) in _assumes)
+        foreach (var (site, (broken, kept)) in sites)
         {
-            if (runtimeOnly && site.RuntimeKind == null) continue;
             if (Impossible(broken)) continue;
             if (_hiddenAssumes.Contains(site)) trusted.Hidden.Add(site);
             // A runtime contract has no condition of its own, so both are the

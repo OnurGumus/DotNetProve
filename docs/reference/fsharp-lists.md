@@ -59,14 +59,17 @@ The check uses `System.Object.ReferenceEquals` to verify the first and
 last records even when the inputs refer to the same object.
 
 When the F# compiler emits a local `ListCollector`, the prover follows
-`Add` and `Close` for integers, characters, Booleans and supported F#
+`Add` and `Close` for integers, characters, Booleans, strings and supported F#
 reference records. The result preserves order, duplicates and record
 identity. Each `Add` allocates a list node. `Close` returns the accumulated
 list and resets the collector.
 
+Use `yield!` to include an indexed F# list, such as `Option.toList value`.
+The prover follows `AddMany` and `AddManyAndClose` on these lists.
+Arbitrary sequences and allocation checks on bulk yields remain unsupported.
+
 Copying a collector with pending elements can share its mutable tail.
-The prover skips such copies, bulk operations such as `AddMany` and
-updates inside loops checked by induction. A comprehension with a
+The prover skips such copies and updates inside loops checked by induction. A comprehension with a
 `for` loop also requires support for its source and iteration.
 
 For short loops, the prover checks whether another iteration or a

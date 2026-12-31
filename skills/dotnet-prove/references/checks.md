@@ -99,7 +99,9 @@ These callers provide no proof that the guarantee is required or redundant.
 
 Use `--budget <ms>` for any CLI mutation mode. Treat `partial` reports and
 inconclusive rows as unresolved. Body edits share the remaining time. A
-single edit can time out while later edits finish. Retry the affected
+series of slow edits can leave later edits without time. Treat an example marked
+unconfirmed as a candidate from helper contracts. The helper bodies still
+need to confirm the failure before it counts as a kill. Retry the affected
 method with `--only` and a larger budget. For static methods returning integers,
 Booleans, strings, immutable F# records or supported `Result` values, inspect
 `mutations` for each selected width. A surviving change has a distinguishing

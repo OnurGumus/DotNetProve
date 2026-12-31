@@ -244,10 +244,11 @@ can alias. For a copy of a numeric array, write to the result of
 
 For [conditional yields](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#conditional-yields),
 check length and order, including the path where every condition is false.
-Local F# `ListCollector.Add` and `Close` support integral values and
-supported reference records. Check record identity with
-`System.Object.ReferenceEquals`. Copies after an add and before closing,
-bulk operations and collector updates in inductive loops remain unsupported.
+Local F# list collectors support integral values, strings and supported reference
+records. Use `yield!` for indexed F# lists such as `Option.toList value`.
+Check record identity with `System.Object.ReferenceEquals`. Copies after
+an add and before closing, arbitrary sequences, allocation checks on
+bulk yields and collector updates in inductive loops remain unsupported.
 
 For short comprehensions followed by a selector, check the empty,
 singleton and multiple-element cases separately. A singleton can avoid
@@ -654,8 +655,10 @@ in a helper called from `Ensures` to guarantee all other keys survive. Use a rea
 for individual bindings. A predicate that allows just one key implies
 `Count <= 1` because every entry needs a distinct key.
 For point lookups and updates, keep single-case reference union IDs
-over strings or integers with generated comparison. Values can be those IDs
-or immutable F# reference records with scalar or string fields. Check fields
+over strings or integers with generated comparison. The ID can carry a
+phantom type parameter. Values can be those IDs or immutable F# reference
+records with scalar, string or wrapped ID fields, including generic records
+with concrete type arguments. Check fields
 after matching `Map.tryFind`. Use a concrete type such as `Queue<int>` for
 record copies. Guard `Map.minKeyValue` and `Map.maxKeyValue` with a nonempty
 check on integer-keyed maps. Use the returned pair for the next lookup.

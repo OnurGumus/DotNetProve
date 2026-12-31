@@ -366,9 +366,19 @@ let findSecond () =
             if isSeven x then true
             else loop tail
     if loop [0; 7] then 1 else 2
+
+let seven () =
+    Contract.Ensures(isSeven (Contract.Result<int>()))
+    7
+
+let requiresSeven (n: int) =
+    Contract.Requires(isSeven n)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    1
 """)
     for method, expected in [("range", [9, 10, 12]), ("restricted", [9, 12]), ("empty", []), ("stops", [9, 10]),
-                             ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12])]:
+                             ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12]),
+                             ("seven", [9, 10]), ("requiresSeven", [])]:
         data = report("--coverage", "--only", method, "--widths", "32,64")
         assert [check["status"] for check in data["checks"]] == ["proved", "proved"], data
         lines, = data["lineCoverage"]["files"]

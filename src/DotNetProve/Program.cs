@@ -3669,7 +3669,9 @@ sealed partial class Proof
             // when the method body is permitted to throw that same type.
             var postChecks = TypedThrows ? (checks & ~BodyChecks.TypedThrows) | BodyChecks.NoThrow : checks;
             _checkingResult = _normalReturns != null;
-            try { Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace); }
+            // The contract block itself has no coverage points. Helpers
+            // expanded to check this return do, on this return path only.
+            try { Run(self, args, [], path, ret.Mem, pass, checks: postChecks, trace: ret.Trace, trackCalleesOnly: true); }
             finally { _checkingResult = false; }
             // Callers take what it returns as non-null when its type says so
             // (Invoke): it must be.
@@ -3758,7 +3760,7 @@ sealed partial class Proof
             _entrySites.RemoveWhere(pc => pc >= f.PreconditionsEnd);
         }
         var ownerArgs = typeArgs.Length > 0 && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count > 0
-            && RecordState(DeclaringType(method)) ? typeArgs : null;
+            && (RecordState(DeclaringType(method)) || WrapperPayload(DeclaringType(method)) != null) ? typeArgs : null;
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), ownerArgs)
                 .Select(t => LocalSlot(Subst(t, typeArgs), m.IsFSharp && body.LocalVariablesInitialized)).ToArray();
@@ -3798,7 +3800,7 @@ sealed partial class Proof
         var f = CreateFrame(method, typeArgs, mem, pass, lambdaEntry, checks, caller, trace, root,
             closureParameter: method == _self && args.FirstOrDefault()?.Clo != null, sequential: true);
         f.PredicateDepth = predicateDepth;
-        if (EditorPoints != null && (root || trackPoints || trackCalleesOnly) && pass is not { BlockOnly: true })
+        if (EditorPoints != null && (trackCalleesOnly || (root || trackPoints) && pass is not { BlockOnly: true }))
         {
             // Temporary specs start outside the measured assembly. Follow expanded calls into it.
             f.TrackPoints = true;
@@ -5732,7 +5734,7 @@ sealed partial class Proof
 
     List<string>? FindConcreteTypes(string type)
     {
-        if (ClosedRecord(type)) return [type];
+        if (ClosedFSharpClass(type)) return [type];
         // A union's object is one of its cases': a struct case boxed.
         if (UnionCases(type) is { } cases)
         {
@@ -9991,6 +9993,8 @@ sealed partial class Proof
         var read = _s.Name(parts.Count == 1 ? parts[0] : $"(concat {string.Join(" ", parts)})", StorageLayout.Bits(bytes));
         if (bytes is 4 or 8 && at.Offset.K is ulong offset && _regions[at.Mem].IsObject && _indices.Count == 0)
             _s.RememberWord(fn, offset, read, at.Mem);
+        if (_indices.Count == 0 && at.Offset.K is ulong start)
+            _s.LoadFloats(fn, start, bytes, read);
         return read;
     }
 
@@ -10042,6 +10046,8 @@ sealed partial class Proof
             _s.StoreWord(next, atWord, bits);
         if (count is not null)
             _counts[(region, next)] = count;
+        if (_indices.Count == 0 && offset.K is ulong start)
+            _s.StoreFloats(prev, next, start, bytes, bits);
         CarryListFields(region, prev, next, offset, bytes);
         if (v.OffsetTicks != null && bytes == 8 && !_s.SharesDefinitions)
             _storedOffsets[next] = (offset, v.OffsetTicks);
@@ -10139,6 +10145,18 @@ sealed partial class Proof
     // --timeout in seconds, but a minute at most.
     static int ShortTimeout => QueryPlan.ReplaySeconds(int.TryParse(Environment.GetEnvironmentVariable("PROVE_TIMEOUT"), out int t), t);
 
+    // Failure to settle the disjunction leaves the individual queries
+    // intact. A global cancellation must still interrupt the check.
+    bool JointlyImpossible(IEnumerable<string> paths, int limitMs, string hints, string? defs = null, string? check = null)
+    {
+        try
+        {
+            var any = new Cond($"(or {string.Join(" ", paths)})", null);
+            return Answer(any, limitMs, hints, defs, check) == "unsat";
+        }
+        catch (SolverFailure) { return false; }
+    }
+
     // Z3's answer for a path: sat, unsat, or anything else (unknown, a
     // timeout, no z3) for no answer. A check replaces the usual tactic.
     string Answer(Cond path, int limitMs = 60000, string hints = "", string? defs = null, string? check = null)
@@ -10198,11 +10216,12 @@ sealed partial class Proof
     // Keep metadata queries on the definition, but layouts and receiver
     // types on the instantiation. Only field reads and construction use
     // owner type arguments. Generic methods still use their own arguments.
-    bool ClosedRecord(string type)
+    bool ClosedFSharpClass(string type)
     {
         if (!type.EndsWith('>') || type.Contains('!')) return false;
         string open = OpenName(type);
-        return open != type && ReferenceRecord(open) && IsSealed(open) && InvariantOf(open) == null;
+        return open != type && (ReferenceRecord(open) && IsSealed(open) && InvariantOf(open) == null ||
+            WrapperPayload(open) != null);
     }
 
     Layout LayoutOf(string type)
@@ -10219,7 +10238,7 @@ sealed partial class Proof
             return _layouts[type] = NullableLayout(type);
         if (StructTuple(type))
             return _layouts[type] = TupleLayout(type);
-        string definition = ClosedRecord(type) ? OpenName(type) : type;
+        string definition = ClosedFSharpClass(type) ? OpenName(type) : type;
         if (!world.Types.TryGetValue(definition, out var def))
             throw new Unsupported("a value of type " + type);
         if (def is not var (m, h))
@@ -10436,12 +10455,12 @@ sealed partial class Proof
     // other type implements or could (a type not read: yes).
     bool Related(string type, string of)
     {
-        // A sealed F# record cannot share an instance with a different
+        // A sealed F# class cannot share an instance with a different
         // concrete class, including another instantiation of the record.
-        if (type != of && (ClosedRecord(type) || ClosedRecord(of)))
+        if (type != of && (ClosedFSharpClass(type) || ClosedFSharpClass(of)))
         {
-            string other = ClosedRecord(type) ? of : type;
-            if (ClosedRecord(other)) return false;
+            string other = ClosedFSharpClass(type) ? of : type;
+            if (ClosedFSharpClass(other)) return false;
             if (other is not ("Object" or "System.Object") && world.Types.GetValueOrDefault(other) is { } def &&
                 (def.M.R.GetTypeDefinition(def.H).Attributes & TypeAttributes.Interface) == 0) return false;
         }
@@ -10573,7 +10592,7 @@ sealed partial class Proof
     // class) unless it is marked [<AllowNullLiteral>]; arrays and types from
     // C# it can.
     bool NeverNullInFSharp(Module m, string type)
-        => m.IsFSharp && world.Types.TryGetValue(ClosedRecord(type) ? OpenName(type) : type, out var def) && def is var (dm, dh) && dm.IsFSharp
+        => m.IsFSharp && world.Types.TryGetValue(ClosedFSharpClass(type) ? OpenName(type) : type, out var def) && def is var (dm, dh) && dm.IsFSharp
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "AllowNullLiteralAttribute")
            // A union with UseNullAsTrueValue (Option-like) is null for a case.
            && !dm.Has(dm.R.GetTypeDefinition(dh).GetCustomAttributes(), "CompilationRepresentationAttribute");
@@ -10586,7 +10605,8 @@ sealed partial class Proof
             MetadataTokens.EntityHandle(token) is { Kind: HandleKind.MemberReference } handle)
         {
             var mr = m.R.GetMemberReference((MemberReferenceHandle)handle);
-            if (mr.Parent.Kind == HandleKind.TypeSpecification && RecordState(OpenName(FieldOwner(full))))
+            if (mr.Parent.Kind == HandleKind.TypeSpecification &&
+                (RecordState(OpenName(FieldOwner(full))) || WrapperPayload(OpenName(FieldOwner(full))) != null))
             {
                 var owner = m.R.GetTypeSpecification((TypeSpecificationHandle)mr.Parent);
                 full = Subst(owner.DecodeSignature(new TypeText(m), frame.TypeArgs), frame.TypeArgs) + "::" + m.R.GetString(mr.Name);
@@ -12441,8 +12461,13 @@ sealed partial class Proof
                 var recordArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 if (recordArgs.Length > 0)
                 {
+                    // A single-case union factory calls its own constructor
+                    // with the enclosing type parameters (!0, !1, ...).
+                    if (type == DeclaringType(method) && WrapperPayload(type) != null &&
+                        recordArgs.SequenceEqual(Enumerable.Range(0, f.TypeArgs.Length).Select(i => "!" + i)))
+                        recordArgs = f.TypeArgs;
                     type += "<" + string.Join(",", recordArgs) + ">";
-                    if (!ClosedRecord(type)) throw new Unsupported("new " + Short(key));
+                    if (!ClosedFSharpClass(type)) throw new Unsupported("new " + Short(key));
                     var ctor = callee.Def;
                     callee = callee with { Sig = ctor.M.R.GetMethodDefinition(ctor.H).DecodeSignature(new TypeText(ctor.M), recordArgs) };
                 }
@@ -12684,8 +12709,17 @@ sealed partial class Proof
                     throw new Unsupported("a call to " + key + ", not in the assemblies given");
                 if (typeArgs.Length > 0)
                 {
-                    if (!FieldGetter(callee) || !ClosedRecord(DeclaringType(callee.Def) + "<" + string.Join(",", typeArgs) + ">"))
+                    var owner = DeclaringType(callee.Def);
+                    bool factory = !callee.HasThis && methodArgs.Length == 0 && WrapperPayload(owner) != null &&
+                        callee.Def.M.FSharpMapping(callee.Def.M.R.GetMethodDefinition(callee.Def.H).GetCustomAttributes(),
+                            Module.FSharpKind.UnionCase, out _);
+                    if (!(FieldGetter(callee) || factory) || !ClosedFSharpClass(owner + "<" + string.Join(",", typeArgs) + ">"))
                         throw new Unsupported("a member of a generic type: " + Short(key));
+                    if (factory)
+                    {
+                        var fn = callee.Def;
+                        callee = callee with { Sig = fn.M.R.GetMethodDefinition(fn.H).DecodeSignature(new TypeText(fn.M), typeArgs) };
+                    }
                     methodArgs = typeArgs;
                 }
                 // Some JIT intrinsics have a throwing stub in place of a body.
@@ -14717,7 +14751,7 @@ sealed partial class Proof
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
             .Concat(_choiceParameters.Select(p => p.Value.Choice!.Id.Smt))
-            .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
+            .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 2 * StringPreview).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_frameworkText.Where(c => c.Key == EscapeData).Select(c => $"(str_len {c.Output.Span!.Id!.Smt})"))
             .Concat(_frameworkText.Where(c => c.Key is UpperInvariant or LowerInvariant)
                 .Select(c => c.Input.Span?.Id?.Smt).OfType<string>().Distinct().Except(_stringInputs)
@@ -14897,11 +14931,22 @@ sealed partial class Proof
             if (_calleeQuantifiers.Count != 0 && pending.Count != 0)
             {
                 var callerHints = _s.QuantifierHints(omit: _calleeQuantifiers);
-                var trial = Ask(defs + callerHints, pending, "(check-sat)", 1, "", out var error);
-                if (error != null) return error;
-                foreach (var (i, result) in trial)
-                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
-                pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                // Share the solver's work when no obligation can fail.
+                // A satisfiable disjunction cannot tell us which one failed.
+                var failures = pending.Select(i => _obligations[i]).Select(o => $"(and {o.Path.Smt} (not {o.Prop.Smt}))");
+                if (pending.Count > 1 && JointlyImpossible(failures, 1000, callerHints, defs, "(check-sat)"))
+                {
+                    foreach (int i in pending) answers[i] = ("unsat", "");
+                    pending.Clear();
+                }
+                else
+                {
+                    var trial = Ask(defs + callerHints, pending, "(check-sat)", 1, "", out var error);
+                    if (error != null) return error;
+                    foreach (var (i, result) in trial)
+                        if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+                    pending.RemoveAll(i => QueryPlan.KeepLocal(answers[i].Answer));
+                }
             }
             if (pending.Count > 0 && loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
             {
@@ -15931,7 +15976,7 @@ sealed partial class Proof
                 from = $" from byte {Convert.ToUInt64(st.Groups[1].Value, 16)} of {spanMem[3..^4]}'s memory";
             parts.Add($"{_arrayNames.GetValueOrDefault(name) ?? InputName(name)} = {n} items{from} [{string.Join(" ", bytes)}{(total > 16 ? " ..." : "")}]");
         }
-        // A string input: its text (the first 16 chars).
+        // Print the full bounded input on a plain-text mutation trial.
         foreach (string name in _stringInputs)
         {
             if (hidden.Contains(name)) continue;
@@ -15951,14 +15996,14 @@ sealed partial class Proof
             if (Value($"(str_len {name})") is not { } lenLit || Literal(lenLit) is not BigInteger n)
                 continue;
             var text = new StringBuilder();
-            for (int k = 0; k < TextMemory.Prefix((int)n, 16); k++)
+            for (int k = 0; k < TextMemory.Prefix((int)n, StringPreview); k++)
             {
                 BigInteger lo = Byte(2 * k) is { } l && Literal(l) is BigInteger x ? x : 0;
                 BigInteger hi = Byte(2 * k + 1) is { } h && Literal(h) is BigInteger y ? y : 0;
                 text.Append(TextMemory.Decode((byte)lo, (byte)hi));
             }
             string label = _choiceParameters.Count != 0 && _stringIdentityTests != 0 ? $" #{StringNumber(id)}" : "";
-            string shown = exactTexts.TryGetValue(id, out var exact) ? exact : Quoted(text.ToString(), n);
+            string shown = exactTexts.TryGetValue(id, out var exact) ? exact : Quoted(text.ToString(), n, StringPreview);
             parts.Add($"{InputName(name)} = {shown} ({n} char{(n == 1 ? "" : "s")}){label}");
         }
         // Nothing shown: a spec without inputs gets no text (Z3's model then
@@ -15968,6 +16013,8 @@ sealed partial class Proof
             parts.Add(model.Trim());
         return parts;
     }
+
+    int StringPreview => Math.Max(16, _plainTextLimit ?? 0);
 
     // A string's first 16 chars as C# would write them, `...` past them.
     static string Quoted(string text, BigInteger length, int limit = 16)

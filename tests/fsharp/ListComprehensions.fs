@@ -114,7 +114,7 @@ let loop (n: int) =
         c.Add i
     c.Close().IsEmpty
 
-[<Prove; ProveFails("skipped: a call to Microsoft.FSharp.Core.CompilerServices.ListCollector`1::AddMany")>]
+[<Prove>]
 let many (xs: int list) =
     let mutable c = Unchecked.defaultof<ListCollector<int>>
     c.AddMany xs
@@ -131,3 +131,96 @@ let wrongWideFirst (x: uint64) (y: uint64) (keep: bool) =
     let xs = [ if keep then yield x
                yield y ]
     xs[xs.Length - 1] = x
+
+[<Prove>]
+let yieldBang (a: int64 option) (b: int64 option) =
+    let all = [ yield! Option.toList a
+                yield! Option.toList b ]
+    match a with
+    | Some x -> List.min all <= x
+    | _ -> true
+
+[<Prove>]
+let yieldOrder (x: int) (y: int) =
+    let xs = [ yield y
+               yield! [x; y]
+               yield x ]
+    xs.Length = 4 && xs[0] = y && xs[1] = x && xs[2] = y && xs[3] = x
+
+[<ProveFails("returns false")>]
+let wrongYieldOrder () =
+    let xs = [ yield! [1; 2]
+               yield! [3] ]
+    xs.Head = 3
+
+[<Prove>]
+let yieldedRecords (a: Part) (b: Part) =
+    let xs = [ yield! [a; b]
+               yield! [a] ]
+    Object.ReferenceEquals(xs[1], b) && Object.ReferenceEquals(xs[2], a)
+
+[<Prove>]
+let yieldedText (a: string) (b: string) =
+    let xs = [ yield! [a; b]
+               yield a ]
+    xs[1] = b && xs[2] = a
+
+// Independent choices must share the part collected before each branch.
+[<Prove>]
+let conditionalBlocks (mask: int) =
+    let ys = [ yield 1
+               if mask &&& 1 <> 0 then yield! [2; 2]
+               if mask &&& 2 <> 0 then yield! [3; 3]
+               if mask &&& 4 <> 0 then yield! [4; 4]
+               if mask &&& 8 <> 0 then yield! [5; 5]
+               if mask &&& 16 <> 0 then yield! [6; 6]
+               if mask &&& 32 <> 0 then yield! [7; 7]
+               if mask &&& 64 <> 0 then yield! [8; 8]
+               if mask &&& 128 <> 0 then yield! [9; 9]
+               if mask &&& 256 <> 0 then yield! [10; 10]
+               if mask &&& 512 <> 0 then yield! [11; 11]
+               if mask &&& 1024 <> 0 then yield! [12; 12]
+               if mask &&& 2048 <> 0 then yield! [13; 13]
+               if mask &&& 4096 <> 0 then yield! [14; 14]
+               if mask &&& 8192 <> 0 then yield! [15; 15]
+               if mask &&& 16384 <> 0 then yield! [16; 16]
+               if mask &&& 32768 <> 0 then yield! [17; 17] ]
+    ys.Head = 1
+
+[<Prove>]
+let optionalBlock (keep: bool) (xs: int list) =
+    if keep && xs.Length > Int32.MaxValue - 2 then true
+    else
+        let ys = [ yield 1
+                   if keep then yield! xs
+                   yield 2 ]
+        ys.Head = 1 && ys[ys.Length - 1] = 2 &&
+            (not keep || xs.IsEmpty || ys[1] = xs.Head)
+
+[<Prove>]
+let computedText (value: string) =
+    if value.Length > 5 then true
+    else
+        let mutable c = Unchecked.defaultof<ListCollector<string>>
+        c.Add(value + "x")
+        let ys = c.Close()
+        ys.Length = 1 && ys.Head.Length = value.Length + 1 && ys.Head[value.Length] = 'x'
+
+[<Prove>]
+let computedBlock (value: string) (keep: bool) =
+    if value.Length > 5 then true
+    else
+        let ys = [ if keep then yield! [value + "x"; value + "yz"]
+                   yield value ]
+        if keep then
+            ys.Head.Length = value.Length + 1 && ys[1].Length = value.Length + 2 &&
+            ys.Head[value.Length] = 'x' && ys[1][value.Length + 1] = 'z'
+        else ys.Head = value
+
+[<Prove>]
+let alternativeBlocks (keep: bool) (x: int) =
+    let ys = [ yield x
+               if keep then yield! [1; 2] else yield! [3]
+               yield 4 ]
+    ys.Head = x && ys[1] = (if keep then 1 else 3) &&
+        ys[2] = (if keep then 2 else 4) && ys[ys.Length - 1] = 4

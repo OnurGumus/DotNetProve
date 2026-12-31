@@ -44,6 +44,20 @@ ok   sameMinimum (nint 32): proved
 ok   sameMinimum (nint 64): proved
 ok   twoTypes (nint 32): proved
 ok   twoTypes (nint 64): proved
+ok   genericIdKey (nint 32): proved
+ok   genericIdKey (nint 64): proved
+ok   genericIdValue (nint 32): proved
+ok   genericIdValue (nint 64): proved
+ok   genericIdCopy (nint 32): proved
+ok   genericIdCopy (nint 64): proved
+ok   recordHoldingId (nint 32): proved
+ok   recordHoldingId (nint 64): proved
+ok   genericRecordValue (nint 32): proved
+ok   genericRecordValue (nint 64): proved
+ok   wrongNote (nint 32): fails, as it must: returns false at QueueRules::wrongNote
+ok   wrongNote (nint 64): fails, as it must: returns false at QueueRules::wrongNote
+ok   mutableNote (nint 32): skipped, as it must: collection value of type QueueRules/MutableNote`1<Int32>
+ok   mutableNote (nint 64): skipped, as it must: collection value of type QueueRules/MutableNote`1<Int32>
 ok   add (nint 32): proved
 ok   add (nint 64): proved
 ok   recordUnchanged (nint 32): proved (with the contracts of Rules::add)

@@ -1,6 +1,7 @@
 """Exercise the public CLI with weak, complete, vacuous and missing specs."""
 from collections import Counter
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -488,11 +489,46 @@ def predicates(assembly):
     assert 'no supported strengthening site' in run(assembly, '--only', 'noEdit', mode='--strengthen-contracts', code=0)
 
 
+def validation_queries(assembly):
+    # Inspect the combined query independently of machine speed. Force
+    # confirmation to run out of memory only after the summary has failed.
+    with tempfile.TemporaryDirectory() as tmp:
+        env = dict(os.environ, PROVE_KEEP='1', TMPDIR=tmp, TMP=tmp, TEMP=tmp)
+        env.pop('DOTNETPROVE_CACHE_FILE', None)
+        subprocess.run(['dotnet', tool, assembly, '--only', 'checkRebuilt', '--require-unconditional'],
+                       env=env, check=True, capture_output=True, timeout=60)
+        assert any(line.startswith('(assert (or c') and line.count(' c') >= 3
+                   for query in Path(tmp).glob('*.smt2') for line in query.read_text().splitlines())
+
+        if os.name != 'posix':
+            return
+        bundled = tool.parent / 'z3' / 'z3'
+        if not env.get('Z3') and bundled.is_file() and os.access(bundled, os.X_OK):
+            env['Z3'] = str(bundled)
+        wrapper = Path(tmp) / 'memory'
+        wrapper.write_text("""#!/bin/sh
+if grep -q '(define-fun each_fa0 ' "$1" && grep -q '(_ bv51 32)' "$1"; then
+    echo '(error "out of memory")'
+    exit 101
+fi
+exec "${Z3:-z3}" "$@"
+""")
+        wrapper.chmod(0o755)
+        result = subprocess.run(['dotnet', tool, assembly, '--only', 'shortText', '--mutate', '--jobs', '1',
+                                 '--z3', wrapper, '--report', 'json'], env=env, text=True, capture_output=True, timeout=60)
+        assert result.returncode == 1, result
+        row, = [r for r in json.loads(result.stdout)['mutations'] if r['change'] == '50 -> 51']
+        assert row['status'] == 'inconclusive' and 'out of memory' in row['message'], row
+        assert 'Unconfirmed example' in row['failure'] and row['counterexample'] and not row['detectedBy'], row
+
+
 def validation_mutations(assembly):
+    validation_queries(assembly)
     regressions(assembly, 'explicitLength implicitLength tokenOrNone emptySpan sameValidity literalValidity readToken '
                 'literalToken invalidToken nullBytes okOnlyWhenOrdered withoutHidden nonempty fieldValue readName '
                 'onlyTwoDaysAreWeekend shiftedDays filled escaped eightCharToken eightBytes shortDate '
-                'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item',
+                'checkRebuilt readPart readItem keyIsKept limited upperPart pairPart pair readNullPair itemPart item '
+                'noControls nested shortText',
                 'wrongTextLength unguarded wrongDecodedLength swapPlain swapEscaped neverDate tokenWithList bytesWithList '
                 'differentKey overwritten shorterSpan wrongHandler',
                 {'decodedLength': 'The decoded text fits in a .NET string.'})
@@ -530,12 +566,12 @@ def validation_mutations(assembly):
                 assert {'switch case 0 -> default', 'switch case 1 -> case 0',
                         'switch default -> case 0'} <= killed, rows
                 assert any(r['status'] == 'equivalent' for r in rows), rows
-    for name in ('upperPart', 'pair'):
+    for name in ('upperPart', 'shortText', 'pair'):
         result = report(assembly, '--only', name)
         assert not result['partial'] and not result['errors'], result
         for width in (32, 64):
             rows = {r['change']: r for r in result['mutations'] if r['width'] == width}
-            if name == 'upperPart':
+            if name in ('upperPart', 'shortText'):
                 for change, status, size in [('50 -> 49', 'survived', 50), ('50 -> 51', 'killed', 51)]:
                     row = rows[change]
                     text = 'A' * size

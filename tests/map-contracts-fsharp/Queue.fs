@@ -143,3 +143,53 @@ let twoTypes (a: Playlist<int>) (b: Playlist<string>) =
     let p = { a with Last = b.Last }
     let q = { b with Last = a.Last }
     q.Note = b.Note && p.Note = a.Note
+
+type Tag<'t when 't :> Tag<'t>> = interface end
+type SongTag = inherit Tag<SongTag>
+type Id<'t when 't :> Tag<'t>> = Id of string
+
+type ByTypedId = { Positions: Map<Id<SongTag>, int64> }
+type SongRequest = { Position: int64; Song: SongId }
+type ByName = { Requests: Map<string, SongRequest> }
+type Noted<'note> = { At: int64; Note: 'note }
+type WithNotes = { Notes: Map<string, Noted<int>> }
+
+[<Prove>]
+let genericIdKey (p: ByTypedId) k =
+    match Map.tryFind k p.Positions with
+    | Some n -> p.Positions[k] = n
+    | None -> not (p.Positions.ContainsKey k)
+
+[<Prove>]
+let genericIdValue (k: Id<SongTag>) (m: Map<int, Id<SongTag>>) =
+    let updated = m.Add(1, k)
+    let (Id name) = updated[1]
+    let (Id original) = k
+    name = original
+
+[<Prove>]
+let genericIdCopy (name: string) =
+    let m = Map.add ((Id name : Id<SongTag>)) 1 Map.empty
+    m[(Id name : Id<SongTag>)] = 1
+
+[<Prove>]
+let recordHoldingId (p: ByName) k =
+    match Map.tryFind k p.Requests with
+    | Some r -> p.Requests[k].Position = r.Position
+    | None -> true
+
+[<Prove>]
+let genericRecordValue (p: WithNotes) k =
+    match Map.tryFind k p.Notes with
+    | Some r -> p.Notes[k].Note = r.Note
+    | None -> true
+
+[<ProveFails("returns false")>]
+let wrongNote () =
+    let m = Map.add "song" { At = 2L; Note = 1 } Map.empty
+    m["song"].Note = 0
+
+type MutableNote<'t> = { mutable Note: 't }
+
+[<ProveFails("skipped: collection value of type")>]
+let mutableNote (m: Map<string, MutableNote<int>>) = m.IsEmpty

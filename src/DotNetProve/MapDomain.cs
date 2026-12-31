@@ -7,7 +7,16 @@ sealed partial class Proof
     // a different key model.
     string? WrappedMapKey(string type)
     {
-        if (FSharpUnion(type) != type || !IsSealed(type) || StructUnion(type) || !ImmutableGraph(type) || InvariantOf(type) != null
+        string open = OpenName(type);
+        if (open != type && !ClosedFSharpClass(type)) return null;
+        return WrapperPayload(open) is { } payload && ImmutableGraph(type) ? payload : null;
+    }
+
+    // Inspect the unsubstituted payload. A type parameter in the field
+    // signature would make this a generic container, not a phantom ID.
+    string? WrapperPayload(string type)
+    {
+        if (FSharpUnion(type) != type || !IsSealed(type) || StructUnion(type) || InvariantOf(type) != null
             || world.Types[type] is not { } def || !NeverNullInFSharp(def.M, type)) return null;
         var m = def.M;
         var td = m.R.GetTypeDefinition(def.H);
@@ -23,8 +32,9 @@ sealed partial class Proof
         return payload;
     }
 
-    bool MapRecord(string type) => ReferenceRecord(type) && InvariantOf(type) == null && ImmutableGraph(type)
+    bool MapRecord(string type) => ReferenceRecord(OpenName(type)) && InvariantOf(OpenName(type)) == null && ImmutableGraph(type)
         && LayoutOf(type).Fields.All(f => f.Slot.Kind == 'z' ||
+            f.Slot.Kind == 'o' && WrappedMapKey(f.Slot.RequireType()) != null ||
             f.Slot.Kind == 's' && (!IsStruct(f.Slot) || PlainStruct(f.Slot.RequireType())));
 
     Val WrappedKeyIndex(Val key, string type, string payload, State st)

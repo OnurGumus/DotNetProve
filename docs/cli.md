@@ -367,7 +367,12 @@ satisfy. Those paths can start from any state the invariant allows, even if
 no execution reaches that state. Use [mutation analysis](#test-your-specs)
 to check what changes a spec catches.
 
-A check can cover a helper it expands, including a predicate passed to
+A proved `Ensures` can cover a helper expanded while checking the
+postcondition. Only paths reachable with the returned value earn coverage.
+For example, when a clamping function always returns a nonnegative number,
+the negative branch of a range predicate remains uncovered.
+
+A check can also cover a helper it expands, including a predicate passed to
 `Seq.exists`. The solver must find an input that reaches the call and an
 element that reaches the predicate line before the scan stops. For example,
 `Seq.exists isSeven (seq { 7 .. 10 })` stops at 7, so that call cannot
