@@ -50,7 +50,9 @@ Read `lineCoverage.summary.modules` for each module's line percentage,
 branch counts and highest method CRAP score. When available, check
 `conditional` and `bounded` on the summary, module and method metric before
 calling a line unchecked. Both counts require evidence at every point and
-width and earn no unconditional credit. Compare the intended property
+width and earn no unconditional credit. If a proof uses both a bound and
+an assumption, coverage counts it as bounded. Inspect the check's
+`assumptions` as well. Compare the intended property
 with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
 from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits

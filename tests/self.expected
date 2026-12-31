@@ -876,32 +876,6 @@ ok   Candidates (nint 32): proved (with the contracts of ScheduleSteps::Pruned, 
 ok   Candidates (nint 64): proved (with the contracts of ScheduleSteps::Pruned, WorkerRules::SuccessorCandidates)
 ok   Defer (nint 32): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
 ok   Defer (nint 64): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
-ok   Infer (nint 32): proved
-ok   Infer (nint 64): proved
-ok   Explain (nint 32): proved
-ok   Explain (nint 64): proved
-ok   ChangedDependencies (nint 32): proved
-ok   ChangedDependencies (nint 64): proved
-ok   VerifiedAt (nint 32): proved
-ok   VerifiedAt (nint 64): proved
-ok   ReasonMatches (nint 32): proved
-ok   ReasonMatches (nint 64): proved
-ok   Expected (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
-ok   Expected (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
-ok   EditorProof (nint 32): proved
-ok   EditorProof (nint 64): proved
-ok   NeedsUnconditional (nint 32): proved
-ok   NeedsUnconditional (nint 64): proved
-ok   Missing (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
-ok   Missing (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
-ok   Success (nint 32): proved
-ok   Success (nint 64): proved
-ok   Bound (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
-ok   Bound (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
-ok   UncertainComparison (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
-ok   UncertainComparison (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
-ok   Inconclusive (nint 32): proved
-ok   Inconclusive (nint 64): proved
 ok   InitializerToken (nint 32): proved
 ok   InitializerToken (nint 64): proved
 ok   CanRead (nint 32): proved (with the contracts of InitializerRules::FitsSection)
@@ -1308,12 +1282,12 @@ ok   CharSpanPreview (nint 32): proved (with the contracts of TextMemory::Displa
 ok   CharSpanPreview (nint 64): proved (with the contracts of TextMemory::DisplayBytes, TextMemory::Prefix)
 ok   LiteralHandle (nint 32): proved (with the contracts of TextMemory::UserString)
 ok   LiteralHandle (nint 64): proved (with the contracts of TextMemory::UserString)
-ok   RecursiveEvidence (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::BlocksCaller, ResultPolicy::ChangedDependencies, ResultPolicy::VerifiedAt)
-ok   RecursiveEvidence (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::BlocksCaller, ResultPolicy::ChangedDependencies, ResultPolicy::VerifiedAt)
-ok   CaseBounds (nint 32): proved (with the contracts of ResultPolicy::Bound)
-ok   CaseBounds (nint 64): proved (with the contracts of ResultPolicy::Bound)
-ok   InferenceMode (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::CanInfer, ResultPolicy::Explain, ResultPolicy::Infer)
-ok   InferenceMode (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::CanInfer, ResultPolicy::Explain, ResultPolicy::Infer)
+ok   RecursiveEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ChangedDependencies, DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   RecursiveEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ChangedDependencies, DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   CaseBounds (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Bound)
+ok   CaseBounds (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Bound)
+ok   InferenceMode (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
+ok   InferenceMode (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
 ok   InferencePaths (nint 32): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
 ok   InferencePaths (nint 64): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
 ok   ResultExpression (nint 32): proved (with the contracts of SuggestionRules::CanPost, SuggestionRules::Reserved)
@@ -1332,18 +1306,20 @@ ok   FinalWidth (nint 32): proved (with the contracts of SuggestionRules::NeedsH
 ok   FinalWidth (nint 64): proved (with the contracts of SuggestionRules::NeedsHints, SuggestionRules::SameSuggestion)
 ok   SuggestionReport (nint 32): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
 ok   SuggestionReport (nint 64): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
-ok   RunOutcome (nint 32): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
-ok   RunOutcome (nint 64): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
-ok   FailureExpectation (nint 32): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
-ok   FailureExpectation (nint 64): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
-ok   ObligationOutcome (nint 32): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
-ok   ObligationOutcome (nint 64): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
-ok   UnconditionalPolicy (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status, ResultPolicy::NeedsUnconditional)
-ok   UnconditionalPolicy (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status, ResultPolicy::NeedsUnconditional)
-ok   ReportedOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status, ResultPolicy::EditorProof)
-ok   ReportedOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status, ResultPolicy::EditorProof)
-ok   DependencyEvidence (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
-ok   DependencyEvidence (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
+ok   RunOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
+ok   RunOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
+ok   FailureExpectation (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Expected, DotNetProve.Core.OutcomePolicy::ReasonMatches)
+ok   FailureExpectation (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Expected, DotNetProve.Core.OutcomePolicy::ReasonMatches)
+ok   ObligationOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Inconclusive, DotNetProve.Core.OutcomePolicy::UncertainComparison)
+ok   ObligationOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Inconclusive, DotNetProve.Core.OutcomePolicy::UncertainComparison)
+ok   UnconditionalPolicy (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::NeedsUnconditional, DotNetProve.Core.OutcomePolicy::Status)
+ok   UnconditionalPolicy (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::NeedsUnconditional, DotNetProve.Core.OutcomePolicy::Status)
+ok   ReportedOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   ReportedOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   CoverageEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ConditionalCoverage, DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   CoverageEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ConditionalCoverage, DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   DependencyEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   DependencyEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
 ok   KnownOperation (nint 32): proved (with the contracts of WorkerRules::AtomicOperation)
 ok   KnownOperation (nint 64): proved (with the contracts of WorkerRules::AtomicOperation)
 ok   KnownWitnessPart (nint 32): proved (with the contracts of MachineRules::WitnessKind)
@@ -1388,24 +1364,20 @@ ok   ModelDepth (nint 32): proved
 ok   ModelDepth (nint 64): proved
 ok   CacheSize (nint 32): proved
 ok   CacheSize (nint 64): proved
-ok   ExpectedFailure (nint 32): proved
-ok   ExpectedFailure (nint 64): proved
-ok   Matched (nint 32): proved
-ok   Matched (nint 64): proved
-ok   MergeBound (nint 32): proved
-ok   MergeBound (nint 64): proved
-ok   AbstractComparison (nint 32): proved
-ok   AbstractComparison (nint 64): proved
 ok   Status (nint 32): proved
 ok   Status (nint 64): proved
 ok   CanInfer (nint 32): proved
+ok   ExpectedFailure (nint 32): proved
 ok   CanInfer (nint 64): proved
+ok   ExpectedFailure (nint 64): proved
 ok   ChecksAt (nint 32): proved
 ok   ChecksAt (nint 64): proved
 ok   Obligation (nint 32): proved
 ok   Obligation (nint 64): proved
 ok   ConcreteMachine (nint 32): proved
+ok   AbstractComparison (nint 32): proved
 ok   ConcreteMachine (nint 64): proved
+ok   AbstractComparison (nint 64): proved
 ok   LoopContext (nint 32): proved
 ok   LoopContext (nint 64): proved
 ok   Redundant (nint 32): proved
@@ -1460,8 +1432,36 @@ ok   Magnitude (nint 32): proved (with the contracts of DotNetProve.Core.QueryRu
 ok   NegativeBound (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
 ok   wordMask (nint 64): proved
 ok   Magnitude (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
+ok   ChangedDependencies (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   VerifiedAt (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   BlocksCaller (nint 32): proved
+ok   ChangedDependencies (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   VerifiedAt (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   BlocksCaller (nint 64): proved
+ok   Bound (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
+ok   Bound (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
+ok   Infer (nint 32): proved
+ok   Explain (nint 32): proved
+ok   Infer (nint 64): proved
+ok   Explain (nint 64): proved
+ok   Missing (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
+ok   Success (nint 32): proved
+ok   Missing (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
+ok   Success (nint 64): proved
+ok   ReasonMatches (nint 32): proved
+ok   Expected (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   ReasonMatches (nint 64): proved
+ok   Expected (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   UncertainComparison (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
+ok   Inconclusive (nint 32): proved
+ok   UncertainComparison (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
+ok   Inconclusive (nint 64): proved
+ok   NeedsUnconditional (nint 32): proved
+ok   NeedsUnconditional (nint 64): proved
+ok   EditorProof (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   EditorProof (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   ConditionalCoverage (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   ConditionalCoverage (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   RetryUnknown (nint 32): proved
 ok   RetryUnknown (nint 64): proved
 ok   Witness (nint 32): proved
@@ -1478,4 +1478,10 @@ ok   MayLackModel (nint 32): proved
 ok   ModelAllowed (nint 32): proved
 ok   MayLackModel (nint 64): proved
 ok   ModelAllowed (nint 64): proved
+ok   |ExactProof|_| (nint 32): proved
+ok   |ExactProof|_| (nint 64): proved
+ok   MergeBound (nint 32): proved
+ok   MergeBound (nint 64): proved
+ok   Matched (nint 32): proved
+ok   Matched (nint 64): proved
 exit 0

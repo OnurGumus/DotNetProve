@@ -19,9 +19,9 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 526 |
+| Production methods | 528 |
 | Reference functions | 5 |
-| Caller checks | 209 |
+| Caller checks | 210 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -83,7 +83,7 @@ The command exits with status 1 because two caller proofs remain open.
 | 64 | Proved | Proved | `Contract.Result<int>() == 0` |
 
 [`DependencyEvidence`](../tests/self/CallerProofs.cs) checks the two decisions
-together. [`VerifiedAt`](../src/DotNetProve/ResultPolicy.cs) accepts only an
+together. [`VerifiedAt`](../src/DotNetProve.Core/OutcomePolicy.fs) accepts only an
 exact proof at the requested width. [`BlocksCaller`](../src/DotNetProve.Core/ProofRules.fs)
 propagates a missing proof for a contract or object check at that width.
 A result at another width can do neither.
@@ -288,7 +288,7 @@ the expression evaluator.
 Suppose two arguments can refer to the same object. The proof handles
 that case up to length eight and the distinct-object case up to length
 three. The overall result must say three in either order. Try the command
-above with `--only ResultPolicy::Bound`.
+above with `--only DotNetProve.Core.OutcomePolicy::Bound`.
 
 * The exact merge rule is `required`. An upper limit alone would allow
   zero, even though both cases cover length three.
@@ -527,7 +527,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 186 of the 526 production
+The current snapshot names callee contracts in 190 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -585,7 +585,7 @@ zero divisor at the failing width and no guard on the already safe method.
 The [failure reason tests](../tests/usage/oracle/Reasons.cs) check the
 verdict and the expected outcome separately. A trailing separator used to
 make `[ProveFails("overflows|")]` accept a false return. The
-[matching rule](../src/DotNetProve/ResultPolicy.cs) now requires a nonempty
+[matching rule](../src/DotNetProve.Core/OutcomePolicy.fs) now requires a nonempty
 alternative for each problem, including when two problems occur in one method.
 The checker reads the constructor signature to distinguish an omitted
 reason from an explicit empty string. A parameterless attribute can still
@@ -924,9 +924,9 @@ require the concrete witness in both mixed cases and no witness for skipped case
 
 [`ObligationOutcome`](../tests/self/CallerProofs.cs) models the final
 decision in `CheckObligations`. It needs the comparison rule and both
-skip rules from [ResultPolicy](../src/DotNetProve/ResultPolicy.cs).
-Removing the guarantee that the ordinary path returns zero preserves
-the proof because the caller only tests for skip codes 1 and 2.
+skip rules from [OutcomePolicy](../src/DotNetProve.Core/OutcomePolicy.fs).
+Removing the guarantee for `Continue` preserves the proof because the
+caller only tests for `SkipInvariant` and `SkipComparison`.
 
 ### What makes an expected failure pass?
 
@@ -1005,7 +1005,7 @@ requested widths, and `discovery.methods`, which lists findings.
 | Discovery alongside a failed expectation | At least one failing check | 1 |
 
 [`RunOutcome`](../tests/self/CallerProofs.cs) checks how
-[`Missing` and `Success`](../src/DotNetProve/ResultPolicy.cs) combine.
+[`Missing` and `Success`](../src/DotNetProve.Core/OutcomePolicy.fs) combine.
 Removing either guarantee breaks the proof. The [CLI tests](../tests/usage/compare.py)
 compare the process exit code in text, MSBuild and JSON modes with
 `expectationsMet`. They also check that a blank filter cannot silently
@@ -1034,6 +1034,14 @@ the F# result with the original C# decision order. For example, if one
 obligation has a counterexample and another is undecided, the status must
 be `unknown`. The [runtime check](../tests/self/CallerTests.cs) repeats the
 comparison for all 128 flag combinations with contracts erased.
+
+[`CoverageEvidence`](../tests/self/CallerProofs.cs) checks how assumptions
+affect badges and coverage. A policy can approve an assumption for the
+badge. The underlying coverage still depends on it. If the proof also
+uses a length bound, the editor and CLI both classify its lines as bounded.
+[`LimitedAssumption`](../tests/usage/callers/WidthEvidence.cs) exercises this
+case with a bound at 32 bits and the same assumption alone at 64 bits.
+The JSON report lists the assumption at both widths.
 
 The [coverage check](../tests/self-coverage.py) follows the C# callers into
 `DotNetProve.Core` and checks each dependency at the same width. This includes

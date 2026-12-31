@@ -851,10 +851,10 @@ static partial class CallerProofs
     [Prove]
     public static bool RecursiveEvidence(string result, bool sameContracts, bool sameBoundaries, int width)
     {
-        bool changed = ResultPolicy.ChangedDependencies(result, sameContracts, sameBoundaries);
+        bool changed = OutcomePolicy.ChangedDependencies(result, sameContracts, sameBoundaries);
         string final = changed ? "skipped: recursive contract dependencies changed" : result;
         if (result != "proved") return final == result && !changed;
-        bool usable = ResultPolicy.VerifiedAt(width, width, final);
+        bool usable = OutcomePolicy.VerifiedAt(width, width, final);
         bool blocked = ProofRules.BlocksCaller(width, width, final, true, false);
         return usable == (sameContracts && sameBoundaries) && blocked != usable;
     }
@@ -863,8 +863,8 @@ static partial class CallerProofs
     [Prove]
     public static bool CaseBounds(int a, int b)
     {
-        int ab = ResultPolicy.Bound(ResultPolicy.Bound(0, false, a), true, b);
-        int ba = ResultPolicy.Bound(ResultPolicy.Bound(0, false, b), true, a);
+        int ab = OutcomePolicy.Bound(OutcomePolicy.Bound(0, false, a), true, b);
+        int ba = OutcomePolicy.Bound(OutcomePolicy.Bound(0, false, b), true, a);
         if (ab != ba) return false;
         if (a < 0 || b < 0) return ab == -1;
         return (ab == a || ab == b) && ab <= a && ab <= b;
@@ -875,8 +875,8 @@ static partial class CallerProofs
     public static bool InferenceMode(bool requested, bool contractTrial, bool mustFail, bool target,
         bool editor, bool json, string result, bool refuted, bool unknown)
     {
-        bool infer = ResultPolicy.Infer(requested, contractTrial, mustFail, target);
-        bool explain = ResultPolicy.Explain(contractTrial, editor, json, mustFail, target);
+        bool infer = OutcomePolicy.Infer(requested, contractTrial, mustFail, target);
+        bool explain = OutcomePolicy.Explain(contractTrial, editor, json, mustFail, target);
         bool suggest = ProofRules.CanInfer(infer, result, refuted, unknown);
         if (mustFail || !target) return !suggest && !explain;
         if (explain != (!contractTrial && (editor || json))) return false;
@@ -1003,8 +1003,8 @@ static partial class CallerProofs
     [Prove]
     public static bool RunOutcome(int ran, bool suggest, int discovered, bool filtered, int failures)
     {
-        bool matched = !ResultPolicy.Missing(ran, suggest, discovered, filtered);
-        bool success = ResultPolicy.Success(matched, failures);
+        bool matched = !OutcomePolicy.Missing(ran, suggest, discovered, filtered);
+        bool success = OutcomePolicy.Success(matched, failures);
         if (ran < 0 || discovered < 0) return !matched && !success;
         if (failures != 0) return !success;
         if (ran > 0) return success;
@@ -1019,8 +1019,8 @@ static partial class CallerProofs
         int length, bool contains, bool anotherMatch, bool otherProblemsMatch)
     {
         Prove.Assume(length >= 0);
-        bool matches = anotherMatch || ResultPolicy.ReasonMatches(length, contains);
-        bool accepted = ResultPolicy.Expected(refuted, dependency, unknown, hasReason,
+        bool matches = anotherMatch || OutcomePolicy.ReasonMatches(length, contains);
+        bool accepted = OutcomePolicy.Expected(refuted, dependency, unknown, hasReason,
             hasReason && matches && otherProblemsMatch);
         if (unknown) return !accepted;
         if (!hasReason) return accepted == refuted;
@@ -1035,14 +1035,14 @@ static partial class CallerProofs
         int contracts, int values, int memory)
     {
         Prove.Assume(problems >= 0 && contracts >= 0 && values >= 0 && memory >= 0);
-        bool uncertain = ResultPolicy.UncertainComparison(comparison, contracts, values, memory);
+        bool uncertain = OutcomePolicy.UncertainComparison(comparison, contracts, values, memory);
         int count = problems == 0 && comparison && !uncertain ? 1 : problems;
-        int action = ResultPolicy.Inconclusive(count, invariant, uncertain);
-        bool skip = action == 1 || action == 2;
+        var action = OutcomePolicy.Inconclusive(count, invariant, uncertain);
+        bool skip = action == OutcomePolicy.Resolution.SkipInvariant || action == OutcomePolicy.Resolution.SkipComparison;
         if (problems > 0 || comparison && contracts == 0 && values == 0 && memory == 0)
             return !skip && count > 0;
-        if (invariant) return action == 1 && count == 0;
-        if (comparison) return action == 2 && count == 0;
+        if (invariant) return action == OutcomePolicy.Resolution.SkipInvariant && count == 0;
+        if (comparison) return action == OutcomePolicy.Resolution.SkipComparison && count == 0;
         return !skip && count == 0;
     }
 
@@ -1052,7 +1052,7 @@ static partial class CallerProofs
     public static bool UnconditionalPolicy(string result, int assumptions, bool required, bool ok, bool expectedFailure)
     {
         string status = OutcomePolicy.Status(result == "proved", assumptions != 0, false, false, false, false, false);
-        bool rejected = ResultPolicy.NeedsUnconditional(required, ok, assumptions != 0, expectedFailure);
+        bool rejected = OutcomePolicy.NeedsUnconditional(required, ok, assumptions != 0, expectedFailure);
         if (rejected && (!required || !ok || expectedFailure || assumptions == 0)) return false;
         return !required || !ok || rejected || expectedFailure || status != "conditional";
     }
@@ -1065,11 +1065,26 @@ static partial class CallerProofs
     {
         string status = OutcomePolicy.Status(result == "proved", shims != 0, bounded, skipped,
             dependency, unknown, refuted);
-        bool badge = ResultPolicy.EditorProof(shims, ok, expectedFailure, result);
+        bool badge = OutcomePolicy.EditorProof(shims, ok, expectedFailure, result);
         if (badge != (status == "proved" && ok && !expectedFailure)) return false;
         return status == "proved" || status == "conditional" || status == "bounded" ||
             status == "skipped" || status == "dependency_unproved" || status == "unknown" ||
             status == "refuted" || status == "error";
+    }
+
+    // An approved assumption can earn a badge, but coverage stays
+    // conditional. Bounded evidence never counts as an exact proof.
+    [Prove]
+    public static bool CoverageEvidence(string result, bool assumptions, bool approved, bool shim)
+    {
+        bool conditional = assumptions || shim;
+        string status = OutcomePolicy.Status(result == "proved", conditional, result != "proved",
+            false, false, false, false);
+        bool limited = OutcomePolicy.ConditionalCoverage(result, conditional);
+        bool badge = OutcomePolicy.EditorProof(shim || assumptions && !approved ? 1 : 0, true, false, result);
+        if (status == "bounded") return !limited && !badge;
+        if (status == "conditional") return limited && badge == (approved && !shim);
+        return status == "proved" && !limited && badge;
     }
 
     // The recursive pass and inference look for positive evidence. The
@@ -1077,7 +1092,7 @@ static partial class CallerProofs
     [Prove]
     public static bool DependencyEvidence(int required, int actual, string result, bool contract, bool boundary)
     {
-        bool verified = ResultPolicy.VerifiedAt(required, actual, result);
+        bool verified = OutcomePolicy.VerifiedAt(required, actual, result);
         bool blocked = ProofRules.BlocksCaller(required, actual, result, contract, boundary);
         if (actual != required) return !verified && !blocked;
         if (verified != (result == "proved")) return false;

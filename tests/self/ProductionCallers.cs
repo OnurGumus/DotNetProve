@@ -21,7 +21,8 @@ static class ProductionCallers
             or "TextMemory" => "Storage",
         "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "OverflowMath"
             or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
-        "SolverRules" or "SolverProtocol" or "QueryRules" or "QueryPlan" or "ResultPolicy" => "Solver",
+        "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
+            or "DotNetProve.Core.OutcomePolicy" or "QueryPlan" => "Solver",
         "TableRules" => "Collections",
         _ => "Other"
     };

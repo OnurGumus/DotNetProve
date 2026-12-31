@@ -115,7 +115,7 @@ for c in rows["Effects"]:
 
 editor = run(cs, code=1, editor=True)
 for name in ("ReadDirectly", "ReadHost", "Value", "Local", "Indirect", "Stable", "ApprovedCaller", "BoundaryEffects"):
-    assert all(c["proved"] and "accepted by policy" in c["result"] for c in editor[name]), editor[name]
+    assert all(c["proved"] and c["coverageConditional"] and "accepted by policy" in c["result"] for c in editor[name]), editor[name]
 for name in ("Mixed", "MixedHelpers", "Hidden", "Mutation", "BadInput", "Write", "BoundaryUnknown"):
     assert all(not c["proved"] for c in editor[name]), editor[name]
 for name in ("ReadDirectly", "ClosedInt", "CheckThrow", "BoundaryEffects"):

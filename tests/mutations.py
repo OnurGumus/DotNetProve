@@ -740,7 +740,7 @@ if len(sys.argv) == 3:
         assert effects == ['required', 'required', 'preserved'], reuse
     print('ok   cache lookup needs the miss and promotion rules at both widths')
 
-    incomplete = report(sys.argv[2], '--only', 'ResultPolicy::Inconclusive', contracts=True)
+    incomplete = report(sys.argv[2], '--only', 'DotNetProve.Core.OutcomePolicy::Inconclusive', contracts=True)
     for width in (32, 64):
         effects = [c['status'] for row in incomplete['contracts'] if row['width'] == width
                    for c in row['callers'] if c['caller'].startswith('CallerProofs::ObligationOutcome(')]
@@ -748,7 +748,7 @@ if len(sys.argv) == 3:
     print('ok   obligation outcome needs both skip rules at both widths')
 
     # Knowing the exact merged bound already implies the separate upper limits.
-    bounds = report(sys.argv[2], '--only', 'ResultPolicy::Bound', contracts=True)
+    bounds = report(sys.argv[2], '--only', 'DotNetProve.Core.OutcomePolicy::Bound', contracts=True)
     for width in (32, 64):
         effects = [c['status'] for row in bounds['contracts'] if row['width'] == width
                    for c in row['callers'] if c['caller'].startswith('CallerProofs::CaseBounds(')]
@@ -1089,18 +1089,18 @@ if len(sys.argv) == 3:
         ('StorageLayout::GrowthCheck', 'StorageLayout::InputGrowthLimit', 1),
         ('StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
         ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 9),
-        ('ResultPolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
-        ('ResultPolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
-        ('ResultPolicy::Expected', 'CallerProofs::FailureExpectation', 1),
-        ('ResultPolicy::ReasonMatches', 'CallerProofs::FailureExpectation', 1),
-        ('ResultPolicy::Missing', 'CallerProofs::RunOutcome', 1),
-        ('ResultPolicy::Success', 'CallerProofs::RunOutcome', 1),
-        ('ResultPolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::Expected', 'CallerProofs::FailureExpectation', 1),
+        ('DotNetProve.Core.OutcomePolicy::ReasonMatches', 'CallerProofs::FailureExpectation', 1),
+        ('DotNetProve.Core.OutcomePolicy::Missing', 'CallerProofs::RunOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::Success', 'CallerProofs::RunOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
         ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
         ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::FailureEvidence', 1),
         ('DotNetProve.Core.ProofRules::ExpectedFailure', 'CallerProofs::FailureEvidence', 1),
-        ('ResultPolicy::Explain', 'CallerProofs::InferenceMode', 1),
-        ('ResultPolicy::Infer', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.OutcomePolicy::Explain', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.OutcomePolicy::Infer', 'CallerProofs::InferenceMode', 1),
         ('SuggestionRules::Eligible', 'CallerProofs::InferencePaths', 1),
         ('SuggestionRules::SimpleTheory', 'CallerProofs::InferencePaths', 1),
         ('SuggestionRules::CanPost', 'CallerProofs::ResultExpression', 1),
@@ -1120,7 +1120,9 @@ if len(sys.argv) == 3:
         ('SuggestionRules::Change', 'CallerProofs::SuggestionReport', 1),
         ('SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
         ('DotNetProve.Core.OutcomePolicy::Status', 'CallerProofs::ReportedOutcome', 8),
-        ('ResultPolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::ConditionalCoverage', 'CallerProofs::CoverageEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::NeedsUnconditional', 'CallerProofs::UnconditionalPolicy', 1),
         ('DotNetProve.Core.ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
         ('MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
         ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),

@@ -367,7 +367,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
 {
     var id = world.Resolve(m, h).RequireDefinition();
     bool mustFail = m.Attribute(h, "ProveFailsAttribute", out string? reason);
-    bool infer = !m.HasAttribute(h, "AssumeContractAttribute") && ResultPolicy.Infer(options.Infer, trial == Trial.Contracts, mustFail, m == specs);
+    bool infer = !m.HasAttribute(h, "AssumeContractAttribute") && OutcomePolicy.Infer(options.Infer, trial == Trial.Contracts, mustFail, m == specs);
     var sw = Stopwatch.StartNew();
     if (!skipDeterminism)
         solver.Profile = previous?.Profile?.NextPass() ?? new();
@@ -412,7 +412,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 candidate.Retry = retry;
                 if (reached != null) candidate.EditorPoints = editorPoints;
-                candidate.Explain = ResultPolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
+                candidate.Explain = OutcomePolicy.Explain(trial != Trial.None, editor, options.Json, mustFail, m == specs);
                 using (profile?.Measure(CheckProfile.Phase.Symbolic))
                     candidate.RunSpec(m, h, solver, infer && Proof.CanInfer(m, h, trial == Trial.Contracts), trial,
                         r < 0 ? null : receivers![r], skipDeterminism, caller: callers?.GetValueOrDefault(id));
@@ -435,7 +435,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 foreach (string type in proof.AssumesInvariant)
                     if (writers.TryGetValue(type, out var callbacks)) checks.UnionWith(callbacks);
                 if (proof.Bound is int b)
-                    bounded = ResultPolicy.Bound(bounded.GetValueOrDefault(), bounded.HasValue, b);
+                    bounded = OutcomePolicy.Bound(bounded.GetValueOrDefault(), bounded.HasValue, b);
             }
             string RunWithPruning()
             {
@@ -573,7 +573,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     if (previous != null)
     {
         // A second run must not introduce an unchecked dependency.
-        if (ResultPolicy.ChangedDependencies(result, relies.SetEquals(previous.Relies), checks.SetEquals(previous.Boundaries)))
+        if (OutcomePolicy.ChangedDependencies(result, relies.SetEquals(previous.Relies), checks.SetEquals(previous.Boundaries)))
             result = "skipped: recursive contract dependencies changed";
         elapsed += previous.Ms;
     }
@@ -811,7 +811,7 @@ foreach (int width in widths)
     var rechecks = new Dictionary<MethodRef, HashSet<MethodRef>>();
     foreach (var d in done)
     {
-        if (!ResultPolicy.VerifiedAt(width, d.Width, d.Result)) continue;
+        if (!OutcomePolicy.VerifiedAt(width, d.Width, d.Result)) continue;
         var peers = Proof.RecursiveCallees(graph, d.Ref);
         if (peers.Count != 0) rechecks.Add(d.Ref, peers);
     }
@@ -886,7 +886,7 @@ static bool ExpectedFailure(ProofResult check)
     // Match the failure itself, never an incidental substring of a displayed
     // input or location. An explicit witness such as "x' = 5" is also valid.
     bool Matches(string problem, List<string>? inputs = null) => alternatives != null &&
-        alternatives.Any(r => ResultPolicy.ReasonMatches(r.Length, problem.Contains(r, StringComparison.Ordinal) ||
+        alternatives.Any(r => OutcomePolicy.ReasonMatches(r.Length, problem.Contains(r, StringComparison.Ordinal) ||
             r.Contains(" = ", StringComparison.Ordinal) && inputs != null &&
             inputs.Any(value => value == r || value.StartsWith(r + " (", StringComparison.Ordinal))));
     if (expectsSkip)
@@ -894,7 +894,7 @@ static bool ExpectedFailure(ProofResult check)
     bool dependency = check.Result.StartsWith("relies on ", StringComparison.Ordinal);
     bool allMatch = reason != null && (dependency ? Matches(check.Result) :
         check.Found.Count != 0 && check.Found.All(f => f.Failure != null && Matches(f.Failure, f.Inputs)));
-    return ResultPolicy.Expected(check.Refuted, dependency, check.HasUnknown, reason != null, allMatch);
+    return OutcomePolicy.Expected(check.Refuted, dependency, check.HasUnknown, reason != null, allMatch);
 }
 
 static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('(')];
@@ -979,14 +979,14 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
         if (sites.Length != 0)
             result += prefix + TrustedAssume.Describe(sites) + ")";
     }
-    if (ResultPolicy.NeedsUnconditional(options.RequireTrusted, ok, shims.Length != 0 || d.NeedsApproval(world), d.MustFail))
+    if (OutcomePolicy.NeedsUnconditional(options.RequireTrusted, ok, shims.Length != 0 || d.NeedsApproval(world), d.MustFail))
     {
         ok = false;
         result = "requires approved assumptions: " + result;
     }
     bool unapproved = shims.Length != 0 || d.Unverified.Count != 0 || d.Opaque.Count != 0
         || d.Trusted.Any(t => !options.AllowedAssumptions.Contains(ShortName(t)));
-    if (ResultPolicy.NeedsUnconditional(options.RequireUnconditional, ok, unapproved, d.MustFail))
+    if (OutcomePolicy.NeedsUnconditional(options.RequireUnconditional, ok, unapproved, d.MustFail))
     {
         ok = false;
         result = "requires an unconditional proof: " + result;
@@ -1009,18 +1009,19 @@ for (int di = 0; di < done.Count; di++)
     // Already printed, unless its result changed after all.
     if (!onlyConstructors && di < shown.Count && shown[di] == (result, ok)) continue;
     var suggested = d.Conditional ? null : d.Suggested;
-    if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && ResultPolicy.VerifiedAt(d.Width, o.Width, o.Result))))
+    if (suggested != null && d.Relies.Concat(d.Boundaries).Any(r => !done.Any(o => o.Ref == r && OutcomePolicy.VerifiedAt(d.Width, o.Width, o.Result))))
         suggested = null;
     Show(d, result, ok, suggested);
 }
 
 void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
 {
-    if (options.Coverage && !stopped) editorPoints!.Record(d, ok, shims.Length != 0 || d.Conditional, jsonChecks);
+    bool conditional = shims.Length != 0 || d.Conditional;
+    if (options.Coverage && !stopped) editorPoints!.Record(d, ok, conditional, jsonChecks);
     if (options.Json)
     {
         Console.Write((jsonChecks++ == 0 ? "{\"checks\":[" : ",") + JsonSerializer.Serialize(
-            JsonReport.Check(d, result, ok, suggested, shims.Length != 0 || d.Conditional, world)));
+            JsonReport.Check(d, result, ok, suggested, conditional, world)));
         return;
     }
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {d.Name} (nint {d.Width}): {result} [{d.Ms} ms]");
@@ -1046,9 +1047,9 @@ void Show(ProofResult d, string result, bool ok, ContractSuggestion? suggested)
                 points = d.Analyzed.Order()
             } : null,
             uncheckedPoints = !ok && d.Ref.M == specs ? editorPoints?.For(d.Ref)?.Values.Order() : null,
-            coverageConditional = d.Conditional,
+            coverageConditional = OutcomePolicy.ConditionalCoverage(d.ReportedResult, conditional),
             bindings = world.Editor!.Bindings(d.Ref), suggestions = suggested?.Lines, opaqueAssumptions = d.Opaque.Where(key => !d.OpaqueCalls.Accepted(key)).Order(),
-            proved = d.ReachStatus == null && ResultPolicy.EditorProof(shims.Length + (d.NeedsApproval(world) ? 1 : 0), ok, d.MustFail, d.ReportedResult), ok
+            proved = d.ReachStatus == null && OutcomePolicy.EditorProof(shims.Length + (d.NeedsApproval(world) ? 1 : 0), ok, d.MustFail, d.ReportedResult), ok
         }));
     }
     foreach (string replay in d.Replays)
@@ -1104,7 +1105,7 @@ foreach (var unused in options.AllowedAssumptions.Except(done.SelectMany(d => d.
     Console.Error.WriteLine($"prove: warning: no check used --allow-assumption {unused}");
 // A misspelled or renamed spec must not pass by checking nothing, nor a
 // build whose contracts compiled away (no CONTRACTS_FULL).
-bool matched = !ResultPolicy.Missing(ran, options.Suggest, examined, only != null);
+bool matched = !OutcomePolicy.Missing(ran, options.Suggest, examined, only != null);
 if (options.Coverage)
 {
     if (options.WithMutations)
@@ -1134,7 +1135,7 @@ if (options.Coverage)
     if (!options.Json) coverageSummary.Print(editorPoints.Target.Name, options.Msbuild, options.WithMutations);
     failures += coverageSummary.violations.Count;
 }
-bool expectationsMet = ResultPolicy.Success(matched, failures);
+bool expectationsMet = OutcomePolicy.Success(matched, failures);
 string? selectionError = matched ? null
     : only == null ? "No checks found (is CONTRACTS_FULL defined?)"
     : !options.Suggest ? "No spec named " + only
@@ -15346,7 +15347,7 @@ sealed partial class Proof
                 // Two independent summaries may choose different results
                 // even for a deterministic implementation. A weak invariant
                 // can similarly admit unreachable states in either call.
-                if (ResultPolicy.UncertainComparison(IsComparison(index), Relies.Count, _loopValues.Count, _loopMemory.Count))
+                if (OutcomePolicy.UncertainComparison(IsComparison(index), Relies.Count, _loopValues.Count, _loopMemory.Count))
                 {
                     inconclusiveComparison = true;
                     continue;
@@ -15433,9 +15434,9 @@ sealed partial class Proof
             _inconclusiveWitness = true;
             return UnconfirmedGoal;
         }
-        int incomplete = ResultPolicy.Inconclusive(problems.Count, uncertain != null, inconclusiveComparison);
-        if (incomplete == 1) throw new Unsupported(uncertain!);
-        if (incomplete == 2)
+        var incomplete = OutcomePolicy.Inconclusive(problems.Count, uncertain != null, inconclusiveComparison);
+        if (incomplete == OutcomePolicy.Resolution.SkipInvariant) throw new Unsupported(uncertain!);
+        if (incomplete == OutcomePolicy.Resolution.SkipComparison)
             return "skipped: contracts or loop invariants allow different results for the same arguments";
         if (confirmedGoal != null && problems.Count == 0)
         {

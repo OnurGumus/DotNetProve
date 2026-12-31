@@ -12,6 +12,11 @@ references = {
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
+    "CallerProofs::CoverageEvidence(String,Boolean,Boolean,Boolean)Boolean": {
+        "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
+        "DotNetProve.Core.OutcomePolicy::ConditionalCoverage(String,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
+    },
     "CallerProofs::FailureEvidence(Boolean,Boolean,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
         "DotNetProve.Core.ProofRules::ExpectedFailure(Boolean,Boolean,Boolean,Boolean)Boolean",
@@ -838,16 +843,16 @@ callers = {
     },
     "CallerProofs::RecursiveEvidence(String,Boolean,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
-        "ResultPolicy::ChangedDependencies(String,Boolean,Boolean)Boolean",
-        "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
+        "DotNetProve.Core.OutcomePolicy::ChangedDependencies(String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::VerifiedAt(Int32,Int32,String)Boolean",
     },
     "CallerProofs::CaseBounds(Int32,Int32)Boolean": {
-        "ResultPolicy::Bound(Int32,Boolean,Int32)Int32",
+        "DotNetProve.Core.OutcomePolicy::Bound(Int32,Boolean,Int32)Int32",
     },
     "CallerProofs::InferenceMode(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,String,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.ProofRules::CanInfer(Boolean,String,Boolean,Boolean)Boolean",
-        "ResultPolicy::Explain(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
-        "ResultPolicy::Infer(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Explain(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Infer(Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::InferencePaths(Int32,Boolean,Int32,Int32,Int32,Boolean,Int32,Int32)Boolean": {
         "SuggestionRules::Eligible(Int32,Boolean,Int32,Int32)Boolean",
@@ -886,27 +891,27 @@ callers = {
         "SuggestionRules::ReportMethod(Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::RunOutcome(Int32,Boolean,Int32,Boolean,Int32)Boolean": {
-        "ResultPolicy::Missing(Int32,Boolean,Int32,Boolean)Boolean",
-        "ResultPolicy::Success(Boolean,Int32)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Missing(Int32,Boolean,Int32,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Success(Boolean,Int32)Boolean",
     },
     "CallerProofs::FailureExpectation(Boolean,Boolean,Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean": {
-        "ResultPolicy::Expected(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
-        "ResultPolicy::ReasonMatches(Int32,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Expected(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::ReasonMatches(Int32,Boolean)Boolean",
     },
     "CallerProofs::ObligationOutcome(Int32,Boolean,Boolean,Int32,Int32,Int32)Boolean": {
-        "ResultPolicy::Inconclusive(Int32,Boolean,Boolean)Int32",
-        "ResultPolicy::UncertainComparison(Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.OutcomePolicy::Inconclusive(Int32,Boolean,Boolean)DotNetProve.Core.OutcomePolicy/Resolution",
+        "DotNetProve.Core.OutcomePolicy::UncertainComparison(Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::UnconditionalPolicy(String,Int32,Boolean,Boolean,Boolean)Boolean": {
-        "ResultPolicy::NeedsUnconditional(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.OutcomePolicy::NeedsUnconditional(Boolean,Boolean,Boolean,Boolean)Boolean",
         "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
     },
     "CallerProofs::ReportedOutcome(String,Int32,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
-        "ResultPolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
+        "DotNetProve.Core.OutcomePolicy::EditorProof(Int32,Boolean,Boolean,String)Boolean",
     },
     "CallerProofs::DependencyEvidence(Int32,Int32,String,Boolean,Boolean)Boolean": {
-        "ResultPolicy::VerifiedAt(Int32,Int32,String)Boolean",
+        "DotNetProve.Core.OutcomePolicy::VerifiedAt(Int32,Int32,String)Boolean",
         "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
     },
     "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
@@ -969,6 +974,11 @@ for method in ("Magnitude(UInt64,Int32)", "NegativeBound(Int32,Int32)"):
     core_dependencies[f"DotNetProve.Core.QueryRules::{method}UInt64"] = {
         "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
     }
+for method in ("ChangedDependencies(String,Boolean,Boolean)", "VerifiedAt(Int32,Int32,String)",
+               "EditorProof(Int32,Boolean,Boolean,String)", "ConditionalCoverage(String,Boolean)"):
+    core_dependencies[f"DotNetProve.Core.OutcomePolicy::{method}Boolean"] = {
+        "DotNetProve.Core.OutcomePolicy::|ExactProof|_|(String)Boolean",
+    }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
     width, signature = check["width"], check["signature"]
@@ -998,7 +1008,7 @@ missing_callers = callers.keys() - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 526:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 526")
+if len(production) < 528:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 528")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

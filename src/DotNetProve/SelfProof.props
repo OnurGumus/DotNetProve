@@ -39,7 +39,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)InstructionStream.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WaitGraph.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)WorkerDispatch.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)ResultPolicy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ByteRanges.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)OwnershipRules.cs" />
   </ItemGroup>
