@@ -144,6 +144,9 @@ def check(assembly, fs):
             assert branch['status'] == 'killed' and 'Requires of Notes::short' in branch['failure'], branch
             assert 'checkedNoteFits' in branch['detectedBy'] and 'value = null' in branch['failure'], branch
             assert swap['change'] == 'Error -> Ok' and swap['status'] == 'survived', swap
+            for name, status in [('exactForward', 'killed'), ('weakForward', 'survived'), ('zeroForward', 'equivalent')]:
+                forward, = rows(name)
+                assert forward['change'] == 'return -> 0' and forward['status'] == status, forward
             for name in ('throughConstant', 'zeroBranch', 'zeroPromise'):
                 assert {r['status'] for r in rows(name)} == {'equivalent'}, rows(name)
             broken = rows('throughBroken')

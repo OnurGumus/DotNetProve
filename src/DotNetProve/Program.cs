@@ -12337,6 +12337,8 @@ sealed partial class Proof
             case ILOpCode.Ret:
             {
                 Val? result = stack.Count > 0 ? Pop() : null;
+                if (edit?.ZeroReturn == true && result != null)
+                    result = Smt.Const(0, result.Width);
                 // The frame's own locals and arguments end here: a ref or
                 // span into them would dangle in the caller.
                 int into = result?.Ref?.Mem ?? result?.Span?.Mem ?? -1;
