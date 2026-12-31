@@ -1,15 +1,114 @@
 # Release notes
 
-## Unreleased
+## 0.1.48
 
-- See covered branch outcomes in the status bar and line hovers. Use the bundled `suggest_proof_targets` MCP tool to rank coverage gaps and surviving mutations.
-- Follow proof coverage across awaits in C# and F# tasks. Exclusions also apply to generated task bodies and recursive local functions.
-- Run **DotNetProve: Toggle Proof Coverage** to see which C# and F# lines successful proofs cover, including ownership and lifetime checks. Hover for proof details and check the status bar for the active file’s count.
-- Agents can request line coverage from the bundled MCP server with `lineCoverage: true` on `prove_project` or `prove_temporary`.
+- Bundle [DotNetProve 0.1.33](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.33), its MCP server and agent skill.
+- Find calls that rely on a missing or ambiguous library overload. A matching signature in another assembly can no longer supply the contract.
+- Check F# map lookups after copying a map between generic records. The verifier preserves nullable values and tracks replacements separately.
+- Check the contents of computed strings when indexing F# lists built with `yield!`.
+- Test bitwise contracts by swapping AND and OR or replacing XOR with OR. See coverage for helpers expanded to check a postcondition.
+
+## 0.1.47
+
+- Bundle [DotNetProve 0.1.32](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.32), its MCP server and agent skill.
+- Check repeated Base64Url encodings after splitting a token and find length errors in text converted with `ToUpperInvariant`.
+- Try specs before comparing mutated methods. Body edits share the time budget so later edits still get a turn. Check null substitutions and four-field F# validation blocks within the default solver memory limit.
+- Reuse floating-point branch conditions when a method returns a struct tuple or record.
+
+## 0.1.46
+
+- Bundle [DotNetProve 0.1.31](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.31), its MCP server and agent skill.
+- Hover over a line or branch to see when a coverage query ran out of time. The status bar explains unresolved branches without a source location.
+- Follow proof coverage through loop invariants and expanded F# predicates, including the path up to the first match in `Seq.exists`.
+- Compare computed strings by content and check UTF-8, Base64Url and URI escaping round trips. Use wrapped IDs as F# map keys and look up records by key.
+
+## 0.1.45
+
+- Bundle [DotNetProve 0.1.30](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.30), its MCP server and agent skill.
+- Check floating-point sign bits and bounded casts inside short-circuit scans.
+- Find more counterexamples in text validation and date comparisons. The bundled MCP server reports conditional and bounded line counts separately.
+
+## 0.1.44
+
+- Bundle [DotNetProve 0.1.29](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.29), its MCP server and the updated agent skill.
+- Run **DotNetProve: Toggle Proof Coverage** to see which C# and F# lines have proof evidence. Hover over a line for the checks that reached it. See line and branch counts in the status bar.
+- Follow coverage across awaits and through ownership and lifetime checks. Amber marks partial coverage or results that depend on bounds or assumptions.
+- Request `lineCoverage: true` on `prove_project` or `prove_temporary`. Use the new `suggest_proof_targets` MCP tool to rank uncovered branches and surviving mutations.
+- Approve external contracts in `dotnet-prove.json`. The extension rechecks projects when the policy changes. Hover over CodeLens to inspect accepted assumptions.
+- Check Base64Url validation and single-character splits. Mutation checks cover more switches, dates, Unicode text and F# list operations.
+
+## 0.1.43
+
+- Bundle [DotNetProve 0.1.28](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.28), its MCP server and the updated agent skill.
+- Look for `PROVE013` when an F# postcondition passes but a result case is unreachable. A parser that rejects every input can now warn that it never returns `Ok`.
+- Check F# list projections, captured record predicates and reused locals in postconditions. Compare short immutable lists in deterministic results.
+- Show undecided solver checks as warnings and distinguish them from counterexamples. Reuse string constraints for small validation forms.
+- Check potential regex counterexamples against real replacements and offset parses. Inspect the full timestamp in a failing record field.
+- Reduce solver time for contracts over several parsed text fields, including dates normalized with `Regex.Replace`.
+- Check first and last matches in spans, Gregorian calendar dates, scalar array segments, string list inputs and loops with short-circuit alternatives.
+- Navigate from an exit invariant failure or a false return to the method that produced it. Resolve mapped PDB paths when local checksums match.
+- Check leading argument guards, switches in loops and postconditions, and simple unconditional loops. Inspect hints about weak helper contracts.
+- Check fixed-size stack buffers, basic integer vector operations, Zero span searches, constant enum arrays and F# native integer predicates on .NET 11.
+- Run independent body mutations with `--jobs`. Follow nested generic predicates with `--strengthen-contracts` and inspect the notes when no changes were tested.
+
+## 0.1.42
+
+- Bundle [DotNetProve 0.1.27](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.27), its MCP server and the updated agent skill.
+- Check F# matches that reuse a contract temporary. Mutation reports cover field and argument swaps, sequence predicates and lambda bodies. Contract omissions identify trusted dependencies.
+- Run `--strengthen-contracts` to find stronger postconditions that already hold. Each suggestion is checked separately.
+- Use `--mutate` with named contract predicates and direct static helpers in the same assembly. A failing spec can still detect an edit when the result comparison is inconclusive.
+- Check UTF-8 and Base64Url length bounds, escaped URI segments, literal regex replacements and JSON camel case names.
+- Check tuple return contracts and list maps over text records. Unrelated duplicate package types no longer block union checks.
+- Check F# result tuples containing options or records and follow calls through injected clocks. Clock checks report the assumptions they use.
+- Check more F# module initializers, text scans and record proofs in projects that reference generic casts.
+- Find repeated helper expansions in timeout messages and the JSON profile. Use `DotNetProveArguments` for simple verifier switches in MSBuild.
+
+## 0.1.41
+
+- Bundle [DotNetProve 0.1.26](https://github.com/OnurGumus/DotNetProve/releases/tag/v0.1.26), its MCP server and the updated agent skill.
+- Check F# `Result` postconditions with tuples, fieldless unions and optional fieldless unions. Identify unsupported calls inside sequence predicates.
+- Check constant spans, UTF-8 literals, checked integer conversions and `BitConverter.ToInt32`. Follow native-width atomic exchanges and volatile reads and writes.
+- Keep loop proofs in separate files and explore the [75 paired C# and F# examples](https://github.com/OnurGumus/DotNetProve/blob/v0.1.26/docs/leetcode/study-plan.md). The study plan lists 71 automated proofs, two proofs with a written step and two exhaustive runtime checks.
+
+## 0.1.40
+
+- Bundle [DotNetProve 0.1.24](https://github.com/OnurGumus/DotNetProve/tree/v0.1.24), its MCP server and the updated agent skill.
+- Explore all [75 LeetCode problems](https://github.com/OnurGumus/DotNetProve/blob/v0.1.24/docs/leetcode/study-plan.md) in C# and F#. The study plan distinguishes 44 complete proofs from 31 partial checks.
+- Check which node a binary search tree lookup returns. Specify how a linked list removes its middle node or groups odd and even positions while preserving their order.
+- Use a read-only array scan in a loop invariant to check ranks when values repeat.
+
+## 0.1.39
+
+- Bundle [DotNetProve 0.1.23](https://github.com/OnurGumus/DotNetProve/tree/v0.1.23), its MCP server and the updated agent skill.
+- Follow [27 LeetCode proofs](https://github.com/OnurGumus/DotNetProve/blob/v0.1.23/docs/leetcode/index.md) in C# and F#. See where the prover infers loop bounds and progress, and when to supply an invariant.
+- Specify how a tree rearranges its children. Count selected grid cells in connected groups using either shared sides or shared sides and corners.
+- Check more F# list and array operations, including group sizes, copies, record updates and which references a result retains.
+- Check caller preconditions alongside ownership checks and follow calls through supported nested `finally` blocks.
+
+## 0.1.38
+
+- Bundle [DotNetProve 0.1.22](https://github.com/OnurGumus/DotNetProve/tree/v0.1.22), its MCP server and the updated agent skill.
+- Catch empty inputs to minimum, maximum and average operations in C# and F#. Check that a guard prevents the exception.
+- Check more F# validation rules involving record fields in `Result`, map counts, Unicode runes and `DateTimeOffset`.
+- Follow Zero exception handlers and see which native cleanup assumptions a proof depends on. Check direct delay awaits inside temporary scopes with `NoEscape`.
 - Discover projects that use only ownership markers, including `OwnedElements` and borrowed return values.
 - Check direct `[BorrowedMut] ref` and `[Borrowed] in` calls on arrays and objects. Detect stale views and missing replacements, including when a helper copies a primitive array and returns it to the pool. `Array.Copy` recognizes primitive arrays returned by helpers and skips uncertain replacements through `ref object`.
 - Name the missing assembly and suggest `--ref` when the checker cannot load an ownership parameter type.
 - Check `[BorrowedReceiver]` on interface and virtual methods, including getters. Reports list the implementations checked. A missing base assembly that could hide an override leaves the check open. A caller using `[AssumeBorrowedReceiver]` gets a conditional proof, and unmatched overloads produce `PROVE012`.
+
+## 0.1.37
+
+- Bundle [DotNetProve 0.1.21](https://github.com/OnurGumus/DotNetProve/tree/v0.1.21), its MCP server and the updated agent skill.
+- Compare dates and rounded minutes using tick counts divided by a shared constant.
+- Check more F# validation code that combines null checks, pattern matching and interpolated strings.
+- Follow async record checks across awaits and warn when a trusted contract names a method that cannot be matched.
+
+## 0.1.36
+
+- Bundle [DotNetProve 0.1.20](https://github.com/OnurGumus/DotNetProve/tree/v0.1.20), its MCP server and the updated agent skill.
+- Track queue counts and loop state across supported awaits in C# and F#.
+- Check nullable values and nested F# Result payloads, including strings that must stay non-null.
+- Distinguish a concrete counterexample from a check that ran out of steps.
 
 ## 0.1.35
 
