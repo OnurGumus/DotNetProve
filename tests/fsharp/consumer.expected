@@ -1,0 +1,5 @@
+ok   Required (nint 32): proved
+ok   Required (nint 64): proved
+ok   Optional (nint 32): fails, as it must: returns false at Consumer::Optional when r = { Name = null, N = 0 }
+ok   Optional (nint 64): fails, as it must: returns false at Consumer::Optional when r = { Name = null, N = 0 }
+exit 0

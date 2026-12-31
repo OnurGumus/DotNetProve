@@ -33,14 +33,49 @@ sealed partial class Proof
 
     readonly List<(string Type, Val Value, Annotation Use)> _annotatedInputs = [];
 
+    const string ErasedFieldStore = "stores a possibly null value in a generic field with erased nullability";
+
+    // The IL for new R<string>(null) and new R<string?>(null) can be
+    // identical. Check named inputs using their signature. With no usable
+    // annotation, a possible null store leaves initialization undecided.
+    void CheckGenericStore(State st, int region, (int Index, bool Annotated) parameter, Val value, string name, MethodRef method, int pc)
+    {
+        if (Smt.NullOf(value) is not { K: not false } nil) return;
+        bool nullable = false;
+        foreach (var (_, input, use) in _annotatedInputs)
+        {
+            if (input.Ref?.Mem != region || parameter.Index >= use.Arguments.Length) continue;
+            if (use.Arguments[parameter.Index].Flag == 1)
+            {
+                Oblige(st, _s.Not(nil), $"stores null in {Short(name)}, which its type says can't be", method, pc);
+                return;
+            }
+            nullable |= use.Arguments[parameter.Index].Flag == 2;
+        }
+        if (!nullable && parameter.Annotated) Oblige(st, _s.Not(nil), ErasedFieldStore, method, pc);
+    }
+
     // Work on entry memory after execution has identified the object pool
     // and observed keys. Persistent updates, joins and copies can then reuse
     // original bindings without constraining the records they introduce.
     void ConstrainInputAnnotations()
     {
-        if (_entryMemory is not { } mem || _annotatedInputs.Count == 0 ||
-            !_regions.Any(r => r.PreExisting && r.Fields?.Type is { } t && t.EndsWith('>') && ReferenceRecord(OpenName(t))))
-            return;
+        if (_entryMemory is not { } mem || _annotatedInputs.Count == 0) return;
+        // Only walk classes that can lead to an instantiated record or a
+        // map field. A C# caller can use the same F# type as an F# caller.
+        var layouts = _regions.Where(r => r.PreExisting && r.Fields is { IsValueType: false })
+            .Select(r => r.RequireLayout()).DistinctBy(l => l.Type).ToArray();
+        var relevant = layouts.Where(l => l.Type.EndsWith('>') && ReferenceRecord(OpenName(l.Type)) ||
+            _initialMaps.Count != 0 && l.Fields.Any(f => f.Slot.Kind == 'D')).Select(l => l.Type).ToHashSet();
+        if (relevant.Count == 0) return;
+        int before;
+        do
+        {
+            before = relevant.Count;
+            foreach (var l in layouts)
+                if (l.Fields.Any(f => f.Slot.Kind == 'o' && relevant.Contains(f.Slot.RequireType())))
+                    relevant.Add(l.Type);
+        } while (before != relevant.Count);
         HashSet<int> visiting = [];
         foreach (var (type, value, use) in _annotatedInputs)
         {
@@ -48,7 +83,7 @@ sealed partial class Proof
             if (value.Table is { } table)
                 Map(type, table.Version, use, active, false);
             else if (value.Ref is { } at)
-                Record(at.Mem, use, active);
+                Visit(at.Mem, use, active);
         }
 
         void Require(Cond active, Val id)
@@ -61,16 +96,15 @@ sealed partial class Proof
         {
             for (int i = 0; i < _regions.Count; i++)
                 if (_regions[i].PreExisting && _regions[i].Fields?.Type == type)
-                    Record(i, use, _s.And(active, _s.Compare("=", id, IdOf(i))));
+                    Visit(i, use, _s.And(active, _s.Compare("=", id, IdOf(i))));
         }
 
-        void Map(string type, string version, Annotation use, Cond active, bool checkValue)
+        void Map(string type, string version, Annotation use, Cond active, bool required)
         {
             if (use.Arguments is not [_, var element]) return;
             var types = FunctionalTypes(type);
             string value = types[1];
             if (SlotOf(value).Kind != 'r') return;
-            bool required = checkValue && element.Flag == 1;
             if (!required && element.Arguments.Length == 0) return;
             foreach (var ((keyType, _), key) in _observedKeys)
             {
@@ -83,23 +117,24 @@ sealed partial class Proof
             }
         }
 
-        void Record(int region, Annotation use, Cond active)
+        void Visit(int region, Annotation use, Cond active)
         {
             var layout = _regions[region].RequireLayout();
             string open = OpenName(layout.Type);
-            if (!ReferenceRecord(open) || !visiting.Add(region)) return;
-            var (m, h) = world.Types[open]!.Value;
+            if (!relevant.Contains(layout.Type) || world.Types.GetValueOrDefault(open) is not { } def ||
+                !visiting.Add(region)) return;
+            var (m, h) = def;
             foreach (var fh in m.R.GetTypeDefinition(h).GetFields())
             {
                 var field = m.R.GetFieldDefinition(fh);
                 if ((field.Attributes & FieldAttributes.Static) != 0) continue;
                 var (_, offset, slot) = layout.Fields.Find(x => m.R.StringComparer.Equals(field.Name, x.Name));
-                if (slot?.Kind is not ('z' or 'o' or 'D')) continue;
+                if (slot?.Kind is not ('z' or 'o' or 'a' or 'D')) continue;
                 HashSet<string> structs = [];
                 string declared = field.DecodeSignature(new TypeText(m, structs: structs), null);
                 string type = slot.RequireType();
                 bool parameter = declared.StartsWith('!');
-                bool nested = slot.Kind == 'o' && ReferenceRecord(OpenName(type));
+                bool nested = slot.Kind == 'o' && relevant.Contains(type);
                 bool map = slot.Kind == 'D' && OpenName(type) == MapType;
                 if (!parameter && !nested && !map) continue;
                 var annotation = Annotations(declared, structs, index => m.FieldNullness(fh, index), use.Arguments);
@@ -109,9 +144,12 @@ sealed partial class Proof
                 if (map)
                     foreach (var (source, version) in _initialMaps)
                     {
-                        if (source.Type != type || source.Required != slot.NonNullElements) continue;
+                        if (source.Type != type) continue;
+                        // A descriptor has one set of bindings across all
+                        // nullable views. Constrain its original values only.
+                        bool required = slot.NonNullElements || annotation.Arguments is [_, { Flag: 1 }];
                         var selected = _s.And(_s.NonZero(id), _s.Compare("=", id, new Val(source.Id, 32, null)));
-                        Map(type, version, annotation, _s.And(active, selected), !source.Required);
+                        Map(type, version, annotation, _s.And(active, selected), required);
                     }
             }
             visiting.Remove(region);

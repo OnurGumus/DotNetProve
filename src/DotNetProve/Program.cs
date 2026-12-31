@@ -2251,6 +2251,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     public string? Elem { get; init; }  // an array or span's element type
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
+    public (int Index, bool Annotated)? FieldParameter { get; init; }
     public CaseStorage? Cases { get; init; }
     public bool NonNullElements { get; init; }
     // A field of a class no model describes (OpaqueFields.cs).
@@ -3496,14 +3497,13 @@ sealed partial class Proof
         // follow the entry rules below, even through a wrapper field.
         _firstNonInput = _regions.Count;
         _entryMemory = mem;
-        if (m.IsFSharp)
-            for (int i = instance ? 1 : 0; i < slots.Length; i++)
-            {
-                int seq = i + (instance ? 0 : 1);
-                if (slots[i] is { Kind: 'r' or 'D', Type: { } type } &&
-                    (ReferenceRecord(OpenName(type)) || OpenName(type) == MapType))
-                    _annotatedInputs.Add((type, args[i], Annotations(type, structs, index => m.Nullness(h, seq, index))));
-            }
+        for (int i = instance ? 1 : 0; i < slots.Length; i++)
+        {
+            int seq = i + (instance ? 0 : 1);
+            if (slots[i] is { Kind: 'r' or 'D', Type: { } type } &&
+                (args[i].Ref is { } at && _regions[at.Mem].Fields is { IsValueType: false } || OpenName(type) == MapType))
+                _annotatedInputs.Add((type, args[i], Annotations(type, structs, index => m.Nullness(h, seq, index))));
+        }
         for (int i = 0; i < slots.Length; i++)
             if (slots[i].Cases != null)
                 args[i] = CaseInput(slots[i], inNames[i]);
@@ -10288,8 +10288,9 @@ sealed partial class Proof
             string ft = fd.DecodeSignature(new TypeText(m), arguments);
             // Layouts are shared by all nullable instantiations of a CLR
             // type. An open 'T field cannot promise a non-null reference.
-            byte FieldAnnotation() => arguments != null && fd.DecodeSignature(new TypeText(m), null).StartsWith('!')
-                ? (byte)2 : m.FieldNullness(fh);
+            int? parameter = arguments != null && fd.DecodeSignature(new TypeText(m), null) is { } raw &&
+                raw.StartsWith('!') && int.TryParse(raw.AsSpan(1), out int n) ? n : null;
+            byte FieldAnnotation() => parameter != null ? (byte)2 : m.FieldNullness(fh);
             Slot slot;
             try
             {
@@ -10314,7 +10315,7 @@ sealed partial class Proof
                 else if (slot is { Kind: 'S', Type: "array", Elem: "Decimal" })
                     throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, an array of decimals");
                 else if (slot is { Kind: 'S', Type: "array" })
-                    slot = new Slot(0, 32, false, 'a', slot.ElemBytes) { Type = "array", Elem = slot.Elem, Nullness = m.FieldNullness(fh) };
+                    slot = new Slot(0, 32, false, 'a', slot.ElemBytes) { Type = "array", Elem = slot.Elem, Nullness = FieldAnnotation() };
                 // default(T) is a legal struct. It reads as None, but as an Ok
                 // with a null payload, so a result stays out of structs.
                 if (slot.Kind is 'p' or 'V' && (!isValue || FunctionalTypes(ft).Length == 1))
@@ -10342,6 +10343,8 @@ sealed partial class Proof
                 string path = TypeShort(type) + "." + FieldShown(m.R.GetString(fd.Name));
                 throw new Unsupported($"{path}: {e.Message}. Try a pure projection onto supported fields and check it against the original operation.");
             }
+            if (parameter is int index && slot.Kind is ('o' or 'z' or 'a' or 'D') && m.FieldNullness(fh) != 2)
+                slot = slot with { FieldParameter = (index, m.FieldNullness(fh) == 1 || NeverNullInFSharp(m, ft)) };
             int end = MemoryRanges.FieldEnd(size, slot.Bits);
             if (end < 0)
                 throw new Unsupported($"a field layout of {type} that cannot be represented in bits");
@@ -12730,13 +12733,11 @@ sealed partial class Proof
                     bool factory = !callee.HasThis && methodArgs.Length == 0 && WrapperPayload(owner) != null &&
                         callee.Def.M.FSharpMapping(callee.Def.M.R.GetMethodDefinition(callee.Def.H).GetCustomAttributes(),
                             Module.FSharpKind.UnionCase, out _);
-                    if (!(FieldGetter(callee) || factory) || !ClosedFSharpClass(owner + "<" + string.Join(",", typeArgs) + ">"))
+                    if (!(FieldGetter(callee) || FieldAccessor(callee, setter: true) || factory) ||
+                        !ClosedFSharpClass(owner + "<" + string.Join(",", typeArgs) + ">"))
                         throw new Unsupported("a member of a generic type: " + Short(key));
-                    if (factory)
-                    {
-                        var fn = callee.Def;
-                        callee = callee with { Sig = fn.M.R.GetMethodDefinition(fn.H).DecodeSignature(new TypeText(fn.M), typeArgs) };
-                    }
+                    var fn = callee.Def;
+                    callee = callee with { Sig = fn.M.R.GetMethodDefinition(fn.H).DecodeSignature(new TypeText(fn.M), typeArgs) };
                     methodArgs = typeArgs;
                 }
                 // Some JIT intrinsics have a throwing stub in place of a body.
@@ -13118,6 +13119,8 @@ sealed partial class Proof
                 if (!_regions[at.Mem].Logical)
                     throw new Unsupported($"a field of {l.Type} in raw memory, laid out here as no target does");
                 var field = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)offset, 64)));
+                if (v != null && slot.FieldParameter is { } parameter)
+                    CheckGenericStore(st, at.Mem, parameter, v, fieldName, method, pc);
                 if (slot.Cases is { } cases)
                 {
                     if (code == ILOpCode.Ldflda)
@@ -15334,7 +15337,7 @@ sealed partial class Proof
             if (_compareMutation && Found.Any(f => f.MutationDifference && f.Answer == "sat" && !f.UnderInvariant)) break;
             if (answer == "unsat" || confirmedGoal != null && o.What == ReachGoal)
                 continue;
-            if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit)
+            if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit || o.What == ErasedFieldStore)
             {
                 uncertain ??= o.What;
                 continue;

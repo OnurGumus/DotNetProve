@@ -1001,6 +1001,14 @@ ok   joinedName (nint 64): proved
 ok   addedNullableName (nint 64): fails, as it must: returns false at Nullable::addedNullableName when m.Count = 1
 ok   requiredContainerName (nint 64): proved
 ok   optionalContainerName (nint 64): fails, as it must: returns false at Nullable::optionalContainerName when d = { Entries = map (entries not displayed) }
+ok   optionalArray (nint 64): fails, as it must: returns false at Nullable::optionalArray when r = { Name = null, N = 0 }, array #1 = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   requiredArray (nint 64): proved
+ok   wrappedName (nint 64): proved
+ok   copiedEntry (nint 64): proved
+ok   unknownStore (nint 64): skipped, as it must: stores a possibly null value in a generic field with erased nullability
+ok   storeRequired (nint 64): fails, as it must: stores null in Nullable/Mutable`1<!0>::Text@, which its type says can't be at Nullable/Mutable`1::set_Text IL_0002 when r = { Text = string #1 }
+ok   storeNullable (nint 64): proved
+ok   .ctor (nint 64): proved
 ok   limitInRange (nint 64): proved
 ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
 ok   limitAlwaysSet (nint 64): fails, as it must: returns false at StructContents::limitAlwaysSet when b = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }

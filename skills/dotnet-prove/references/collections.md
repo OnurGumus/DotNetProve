@@ -663,8 +663,10 @@ records with scalar, string or wrapped ID fields, including generic records
 with concrete type arguments. After matching `Map.tryFind`, distinguish a
 missing key from `Some null`. Check nullable fields at the instantiated
 type, such as `Note` in `Noted<string | null>` when `Note: 't`.
-Use a concrete type such as `Queue<int>` for
-record copies. Guard `Map.minKeyValue` and `Map.maxKeyValue` with a nonempty
+Use a concrete type such as `Queue<int>` for record copies. If the prover
+reports erased nullability on a generic field store, the check remains
+unresolved. Inspect the input signature and the value passed to the
+constructor. Guard `Map.minKeyValue` and `Map.maxKeyValue` with a nonempty
 check on integer-keyed maps. Use the returned pair for the next lookup.
 Map equality can allocate. The prover skips equality for floating-point
 values, even when comparing a map to itself. Guard indexer reads. Map

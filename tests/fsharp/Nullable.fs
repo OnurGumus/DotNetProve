@@ -184,3 +184,45 @@ let optionalContainerName (d: Container<Named<string | null>>) =
     match Map.tryFind "k" d.Entries with
     | Some r -> not (isNull r.Name)
     | None -> true
+
+[<ProveFails("returns false")>]
+let optionalArray (r: Named<int[] | null>) = not (isNull r.Name)
+
+[<Prove>]
+let requiredArray (r: Named<int[]>) = r.Name.Length >= 0
+
+type Envelope(item: Named<string>) =
+    member _.Item = item
+
+[<Prove>]
+let wrappedName (e: Envelope) = e.Item.Name.Length >= 0
+
+type Source = { Data: Map<string, Plain> }
+
+[<NoCompilerInlining>]
+let private sameEntry (src: Source) (copy: Container<Plain>) =
+    match Map.tryFind "k" src.Data, Map.tryFind "k" copy.Entries with
+    | Some a, Some b -> obj.ReferenceEquals(a, b)
+    | None, None -> true
+    | _ -> false
+
+[<Prove>]
+let copiedEntry (src: Source) = sameEntry src { Entries = src.Data }
+
+[<NoCompilerInlining>]
+let private accepts (_: Named<string>) = true
+
+[<ProveFails("skipped: stores a possibly null value in a generic field with erased nullability")>]
+let unknownStore () = accepts { Name = Unchecked.defaultof<string>; N = 0 }
+
+type Mutable<'t> = { mutable Text: 't }
+
+[<ProveFails("stores null")>]
+let storeRequired (r: Mutable<string>) =
+    r.Text <- Unchecked.defaultof<string>
+    true
+
+[<Prove>]
+let storeNullable (r: Mutable<string | null>) =
+    r.Text <- null
+    isNull r.Text

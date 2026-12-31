@@ -917,6 +917,13 @@ the result can still be `Some null`. For a record `Noted<'t>` with a field
 record whose `Note` is null. Check the nullable value before using it.
 Whole-map equality and `Map.forall` still require simpler entries.
 
+For generic records, the prover reads nullable type arguments from the
+input signature. A constructor call can lose that information in IL.
+If a generic field could receive null and its annotation is unavailable,
+the prover can skip the check with an erased nullability diagnostic.
+The [nullable record tests](../../tests/fsharp/Nullable.fs) cover this case
+and writes through a record parameter with a known annotation.
+
 For integral keys, guard `Map.minKeyValue` and `Map.maxKeyValue` against
 an empty map. Each returns a key and its associated value.
 
