@@ -3,7 +3,7 @@ module DotNetProve.Core.EvidenceRules
 open System.Diagnostics.Contracts
 
 [<Pure; NoCompilerInlining>]
-let private (|PositiveUpTo|_|) (limit: int) (value: int) =
+let internal (|PositiveUpTo|_|) (limit: int) (value: int) =
     Contract.Ensures(Contract.Result<bool>() = not (value <= 0 || value > limit))
     value > 0 && value <= limit
 

@@ -29,6 +29,7 @@ let write (values: int[]) (i: int) = values[i] <- 1
 
 let before (first: int) (last: int) = first < last
 let size (items: int[]) = items.Length
+let shadowed (items: ResizeArray<int>) (isNull: int) = items[isNull]
 let fromList (items: ResizeArray<int>) (index: int) = items[index]
 let forward (xs: ResizeArray<int>) (position: int) = fromList xs position
 

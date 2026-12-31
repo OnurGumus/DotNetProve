@@ -29,7 +29,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)StorageLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TextMemory.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)SuggestionRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScheduleSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)BlockRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ScalarLayout.cs" />

@@ -596,42 +596,6 @@ ok   UserString (nint 32): proved
 ok   UserString (nint 64): proved
 ok   DisplayBytes (nint 32): proved
 ok   DisplayBytes (nint 64): proved
-ok   Eligible (nint 32): proved
-ok   Eligible (nint 64): proved
-ok   SimpleTheory (nint 32): proved
-ok   SimpleTheory (nint 64): proved
-ok   Reserved (nint 32): proved
-ok   Reserved (nint 64): proved
-ok   CanPost (nint 32): proved
-ok   CanPost (nint 64): proved
-ok   LengthThreshold (nint 32): proved
-ok   LengthThreshold (nint 64): proved
-ok   SignedConstant (nint 32): proved
-ok   SignedConstant (nint 64): proved
-ok   ArithmeticSymbol (nint 32): proved
-ok   ArithmeticSymbol (nint 64): proved
-ok   WideGuard (nint 32): proved
-ok   WideGuard (nint 64): proved
-ok   GuardSet (nint 32): proved
-ok   GuardSet (nint 64): proved
-ok   ValidDomain (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
-ok   ValidDomain (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
-ok   PostIndex (nint 32): proved
-ok   PostIndex (nint 64): proved
-ok   Verified (nint 32): proved
-ok   Verified (nint 64): proved
-ok   ExcludedCaller (nint 32): proved
-ok   ExcludedCaller (nint 64): proved
-ok   SameSuggestion (nint 32): proved
-ok   SameSuggestion (nint 64): proved
-ok   WithholdGuard (nint 32): proved
-ok   WithholdGuard (nint 64): proved
-ok   NeedsHints (nint 32): proved
-ok   NeedsHints (nint 64): proved
-ok   ReportMethod (nint 32): proved
-ok   ReportMethod (nint 64): proved
-ok   Change (nint 32): proved
-ok   Change (nint 64): proved
 ok   Commute (nint 32): proved (with the contracts of ScheduleReduction::Independent)
 ok   Commute (nint 64): proved (with the contracts of ScheduleReduction::Independent)
 ok   NextSleep (nint 32): proved (with the contracts of WorkerRules::IncludeWorker)
@@ -1288,24 +1252,24 @@ ok   CaseBounds (nint 32): proved (with the contracts of DotNetProve.Core.Outcom
 ok   CaseBounds (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Bound)
 ok   InferenceMode (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
 ok   InferenceMode (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
-ok   InferencePaths (nint 32): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
-ok   InferencePaths (nint 64): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
-ok   ResultExpression (nint 32): proved (with the contracts of SuggestionRules::CanPost, SuggestionRules::Reserved)
-ok   ResultExpression (nint 64): proved (with the contracts of SuggestionRules::CanPost, SuggestionRules::Reserved)
-ok   LengthGuard (nint 32): proved (with the contracts of SuggestionRules::LengthThreshold, SuggestionRules::SignedConstant)
-ok   LengthGuard (nint 64): proved (with the contracts of SuggestionRules::LengthThreshold, SuggestionRules::SignedConstant)
-ok   WidenedExpression (nint 32): proved (with the contracts of SuggestionRules::ArithmeticSymbol, SuggestionRules::WideGuard)
-ok   WidenedExpression (nint 64): proved (with the contracts of SuggestionRules::ArithmeticSymbol, SuggestionRules::WideGuard)
-ok   MinimizedGuard (nint 32): proved (with the contracts of SuggestionRules::GuardSet, SuggestionRules::ValidDomain)
-ok   MinimizedGuard (nint 64): proved (with the contracts of SuggestionRules::GuardSet, SuggestionRules::ValidDomain)
-ok   CandidateAnswers (nint 32): proved (with the contracts of SuggestionRules::PostIndex)
-ok   CandidateAnswers (nint 64): proved (with the contracts of SuggestionRules::PostIndex)
-ok   GuardCaller (nint 32): proved (with the contracts of SuggestionRules::ExcludedCaller, SuggestionRules::Verified, SuggestionRules::WithholdGuard)
-ok   GuardCaller (nint 64): proved (with the contracts of SuggestionRules::ExcludedCaller, SuggestionRules::Verified, SuggestionRules::WithholdGuard)
-ok   FinalWidth (nint 32): proved (with the contracts of SuggestionRules::NeedsHints, SuggestionRules::SameSuggestion)
-ok   FinalWidth (nint 64): proved (with the contracts of SuggestionRules::NeedsHints, SuggestionRules::SameSuggestion)
-ok   SuggestionReport (nint 32): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
-ok   SuggestionReport (nint 64): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
+ok   InferencePaths (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::Eligible, DotNetProve.Core.SuggestionRules::SimpleTheory)
+ok   InferencePaths (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::Eligible, DotNetProve.Core.SuggestionRules::SimpleTheory)
+ok   ResultExpression (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::CanPost, DotNetProve.Core.SuggestionRules::Reserved)
+ok   ResultExpression (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::CanPost, DotNetProve.Core.SuggestionRules::Reserved)
+ok   LengthGuard (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::LengthThreshold, DotNetProve.Core.SuggestionRules::SignedConstant)
+ok   LengthGuard (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::LengthThreshold, DotNetProve.Core.SuggestionRules::SignedConstant)
+ok   WidenedExpression (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol, DotNetProve.Core.SuggestionRules::WideGuard)
+ok   WidenedExpression (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol, DotNetProve.Core.SuggestionRules::WideGuard)
+ok   MinimizedGuard (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::GuardSet, DotNetProve.Core.SuggestionRules::ValidDomain)
+ok   MinimizedGuard (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::GuardSet, DotNetProve.Core.SuggestionRules::ValidDomain)
+ok   CandidateAnswers (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::PostIndex)
+ok   CandidateAnswers (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::PostIndex)
+ok   GuardCaller (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ExcludedCaller, DotNetProve.Core.SuggestionRules::Verified, DotNetProve.Core.SuggestionRules::WithholdGuard)
+ok   GuardCaller (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ExcludedCaller, DotNetProve.Core.SuggestionRules::Verified, DotNetProve.Core.SuggestionRules::WithholdGuard)
+ok   FinalWidth (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::NeedsHints, DotNetProve.Core.SuggestionRules::SameSuggestion)
+ok   FinalWidth (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::NeedsHints, DotNetProve.Core.SuggestionRules::SameSuggestion)
+ok   SuggestionReport (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::Change, DotNetProve.Core.SuggestionRules::ReportMethod)
+ok   SuggestionReport (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::Change, DotNetProve.Core.SuggestionRules::ReportMethod)
 ok   RunOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
 ok   RunOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
 ok   FailureExpectation (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Expected, DotNetProve.Core.OutcomePolicy::ReasonMatches)
@@ -1444,6 +1408,42 @@ ok   Infer (nint 32): proved
 ok   Explain (nint 32): proved
 ok   Infer (nint 64): proved
 ok   Explain (nint 64): proved
+ok   Eligible (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleTheory (nint 32): proved
+ok   Eligible (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleTheory (nint 64): proved
+ok   Reserved (nint 32): proved
+ok   CanPost (nint 32): proved
+ok   Reserved (nint 64): proved
+ok   CanPost (nint 64): proved
+ok   SignedConstant (nint 32): proved
+ok   LengthThreshold (nint 32): proved
+ok   SignedConstant (nint 64): proved
+ok   LengthThreshold (nint 64): proved
+ok   ArithmeticSymbol (nint 32): proved
+ok   WideGuard (nint 32): proved
+ok   ArithmeticSymbol (nint 64): proved
+ok   WideGuard (nint 64): proved
+ok   GuardSet (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   ValidDomain (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   GuardSet (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   ValidDomain (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   PostIndex (nint 32): proved
+ok   PostIndex (nint 64): proved
+ok   WithholdGuard (nint 32): proved
+ok   ExcludedCaller (nint 32): proved
+ok   Verified (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   WithholdGuard (nint 64): proved
+ok   ExcludedCaller (nint 64): proved
+ok   Verified (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   SameSuggestion (nint 32): proved
+ok   NeedsHints (nint 32): proved
+ok   SameSuggestion (nint 64): proved
+ok   NeedsHints (nint 64): proved
+ok   ReportMethod (nint 32): proved
+ok   Change (nint 32): proved
+ok   ReportMethod (nint 64): proved
+ok   Change (nint 64): proved
 ok   Missing (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
 ok   Success (nint 32): proved
 ok   Missing (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)

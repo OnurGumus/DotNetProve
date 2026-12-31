@@ -16,5 +16,6 @@
     <Compile Include="ProofRules.fs" />
     <Compile Include="QueryRules.fs" />
     <Compile Include="OutcomePolicy.fs" />
+    <Compile Include="SuggestionRules.fs" />
   </ItemGroup>
 </Project>

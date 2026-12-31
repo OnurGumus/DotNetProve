@@ -311,7 +311,7 @@ uses two checks to avoid this trap.
 The next solver answers belong to candidate postconditions. For three
 candidates the answers occupy slots 2, 3 and 4. `CandidateAnswers` checks
 that the indices stay in bounds and distinct candidates never share an
-answer. Try `--only SuggestionRules::PostIndex` in the mutation command.
+answer. Try `--only DotNetProve.Core.SuggestionRules::PostIndex` in the mutation command.
 
 Why does one slot matter? [`DenyAll`](../tests/discovery/Examples.cs)
 always returns `false`. In a temporary build we changed the offset from
@@ -320,6 +320,12 @@ two to one in both `PostIndex` and its contract. The first candidate,
 The tool suggested that `DenyAll` always returns `true`. The caller proof
 caught the indexing mistake at 16, 32 and 64 bits. The [discovery
 tests](../tests/discovery.py) check the actual suggestion in C# and F#.
+
+An input name can also change what a suggestion means. For example, if
+an F# function takes an integer named `isNull`, the hint `isNull items`
+would call that integer as a function. Both [inference](../src/DotNetProve/Inference.cs)
+and [fallback hints](../src/DotNetProve/SafetyHints.cs) now check for names
+that shadow identifiers in generated contracts.
 
 ### What can a preserved guarantee tell us?
 
@@ -527,7 +533,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 190 of the 528 production
+The current snapshot names callee contracts in 193 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -1045,8 +1051,12 @@ The JSON report lists the assumption at both widths.
 
 The [coverage check](../tests/self-coverage.py) follows the C# callers into
 `DotNetProve.Core` and checks each dependency at the same width. This includes
-the private [active pattern](../src/DotNetProve.Core/EvidenceRules.fs) that
+the shared [active pattern](../src/DotNetProve.Core/EvidenceRules.fs) that
 limits a simple witness to four inputs of at most 64 bits each.
+The [suggestion rules](../src/DotNetProve.Core/SuggestionRules.fs) use it
+to accept up to 32 guards before minimization and up to four afterward.
+They also use the [exact proof pattern](../src/DotNetProve.Core/OutcomePolicy.fs)
+to reject bounded evidence when checking a caller.
 
 [`WitnessWord`](../tests/self/QueryProofs.cs) compares the [F# query rules](../src/DotNetProve.Core/QueryRules.fs)
 with the C# constant folder for every word width from 1 through 64.

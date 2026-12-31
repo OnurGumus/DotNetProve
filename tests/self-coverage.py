@@ -855,40 +855,40 @@ callers = {
         "DotNetProve.Core.OutcomePolicy::Infer(Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::InferencePaths(Int32,Boolean,Int32,Int32,Int32,Boolean,Int32,Int32)Boolean": {
-        "SuggestionRules::Eligible(Int32,Boolean,Int32,Int32)Boolean",
-        "SuggestionRules::SimpleTheory(Int32,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::Eligible(Int32,Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::SimpleTheory(Int32,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::ResultExpression(String,Boolean,Boolean,String)Boolean": {
-        "SuggestionRules::CanPost(Boolean,String)Boolean",
-        "SuggestionRules::Reserved(String,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::CanPost(Boolean,String)Boolean",
+        "DotNetProve.Core.SuggestionRules::Reserved(String,Boolean)Boolean",
     },
     "CallerProofs::LengthGuard(Int64)Boolean": {
-        "SuggestionRules::LengthThreshold(Int64)Boolean",
-        "SuggestionRules::SignedConstant(Int64,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::LengthThreshold(Int64)Boolean",
+        "DotNetProve.Core.SuggestionRules::SignedConstant(Int64,Int32)Boolean",
     },
     "CallerProofs::WidenedExpression(String,Boolean,Boolean,Int32)Boolean": {
-        "SuggestionRules::ArithmeticSymbol(String)String",
-        "SuggestionRules::WideGuard(Boolean,Boolean,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::ArithmeticSymbol(String)String",
+        "DotNetProve.Core.SuggestionRules::WideGuard(Boolean,Boolean,Int32)Boolean",
     },
     "CallerProofs::MinimizedGuard(Int32,Int32,Boolean,Boolean,String,String)Boolean": {
-        "SuggestionRules::GuardSet(Int32,Boolean,Boolean,Boolean)Boolean",
-        "SuggestionRules::ValidDomain(String,String)Boolean",
+        "DotNetProve.Core.SuggestionRules::GuardSet(Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::ValidDomain(String,String)Boolean",
     },
     "CallerProofs::CandidateAnswers(Int32,Int32,Int32)Boolean": {
-        "SuggestionRules::PostIndex(Int32,Int32)Int32",
+        "DotNetProve.Core.SuggestionRules::PostIndex(Int32,Int32)Int32",
     },
     "CallerProofs::GuardCaller(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,String,Int32,Int32,Int32)Boolean": {
-        "SuggestionRules::ExcludedCaller(Boolean,Boolean,Boolean)Boolean",
-        "SuggestionRules::Verified(String,Int32,Int32,Int32)Boolean",
-        "SuggestionRules::WithholdGuard(Boolean,Boolean,Boolean,Int32,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::ExcludedCaller(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::Verified(String,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::WithholdGuard(Boolean,Boolean,Boolean,Int32,Boolean)Boolean",
     },
     "CallerProofs::FinalWidth(Boolean,Boolean,Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean": {
-        "SuggestionRules::NeedsHints(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
-        "SuggestionRules::SameSuggestion(Boolean,Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::NeedsHints(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::SameSuggestion(Boolean,Int32,Int32,Boolean)Boolean",
     },
     "CallerProofs::SuggestionReport(Boolean,Int32,Int32,Boolean)Boolean": {
-        "SuggestionRules::Change(Int32,Boolean)Boolean",
-        "SuggestionRules::ReportMethod(Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.SuggestionRules::Change(Int32,Boolean)Boolean",
+        "DotNetProve.Core.SuggestionRules::ReportMethod(Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::RunOutcome(Int32,Boolean,Int32,Boolean,Int32)Boolean": {
         "DotNetProve.Core.OutcomePolicy::Missing(Int32,Boolean,Int32,Boolean)Boolean",
@@ -979,6 +979,16 @@ for method in ("ChangedDependencies(String,Boolean,Boolean)", "VerifiedAt(Int32,
     core_dependencies[f"DotNetProve.Core.OutcomePolicy::{method}Boolean"] = {
         "DotNetProve.Core.OutcomePolicy::|ExactProof|_|(String)Boolean",
     }
+for method in ("Eligible(Int32,Boolean,Int32,Int32)", "GuardSet(Int32,Boolean,Boolean,Boolean)"):
+    core_dependencies[f"DotNetProve.Core.SuggestionRules::{method}Boolean"] = {
+        "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
+    }
+core_dependencies["DotNetProve.Core.SuggestionRules::Verified(String,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.OutcomePolicy::|ExactProof|_|(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.SuggestionRules::ValidDomain(String,String)Boolean"] = {
+    "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
+}
 seen = {32: set(), 64: set()}
 for check in report["checks"]:
     width, signature = check["width"], check["signature"]

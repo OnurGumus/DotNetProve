@@ -51,7 +51,7 @@ let Status exact conditional bounded skipped dependency unknown refuted =
 // Only the exact result discharges dependencies. Bounded successes also
 // start with "proved", but say nothing about larger inputs.
 [<Pure; NoCompilerInlining>]
-let private (|ExactProof|_|) (result: string) =
+let internal (|ExactProof|_|) (result: string) =
     Contract.Ensures(Contract.Result<bool>() = (result = "proved"))
     match result with
     | "proved" -> true

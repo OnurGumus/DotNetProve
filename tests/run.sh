@@ -28,7 +28,7 @@ if [ "$mode" = "--usage" ]; then
             echo "No production preconditions reached" >&2
             code=1
         else
-            for source in SolverRules.fs SolverProtocol.fs ProofRules.fs QueryRules.fs; do
+            for source in SolverRules.fs SolverProtocol.fs ProofRules.fs QueryRules.fs SuggestionRules.fs; do
                 if ! grep -Fq "$source:" "$DOTNETPROVE_USAGE_DIR"/*.hits; then
                     echo "No preconditions recorded for $source" >&2
                     code=1
@@ -334,7 +334,7 @@ PYTHON
     fi
     if [ "$name" = self ]; then
         # Mutation analysis follows edits inside one assembly. Target the F#
-        # implementation directly, including the private active pattern.
+        # implementation directly, including both shared active patterns.
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate \
             --widths 32,64 --report json > "$work/core-mutations.json" \
             || { cat "$work/core-mutations.json"; exit 1; }

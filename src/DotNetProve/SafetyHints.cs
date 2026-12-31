@@ -305,7 +305,9 @@ sealed partial class Proof
             }
         }
 
-        Scan(code, null);
+        // Even an unused parameter can shadow a name in generated contracts.
+        // Keep the independent loop and recursion advice below.
+        if (!names.Values.Any(name => SuggestionRules.Reserved(name, fs))) Scan(code, null);
         if (returns.Count > 0 && sig.ReturnType == "Int32")
         {
             const string result = "Contract.Result<int>()";
