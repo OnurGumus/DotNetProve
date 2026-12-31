@@ -723,12 +723,13 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 7, "uncovered": 11, "inconclusive": 1}, report
+    assert report["counts"] == {"required": 7, "uncovered": 12, "inconclusive": 1}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
         ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::unionFlags", "uncovered"),
         ("Notes::weakUnion", "uncovered"), ("Notes::addThree", "uncovered"),
         ("Notes::alwaysZero", "required"), ("Notes::broken", "inconclusive"), ("Notes::zeroPromise", "uncovered"),
         ("Notes::exactForward", "uncovered"), ("Notes::weakForward", "uncovered"), ("Notes::zeroForward", "uncovered"),
+        ("Notes::forwardMode", "uncovered"),
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
         ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),

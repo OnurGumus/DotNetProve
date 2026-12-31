@@ -263,9 +263,10 @@ sealed partial class Proof
         var implementation = body.Where(i => i.Pc >= contract.BlockEnd).ToList();
         var edits = Edits(method, implementation).Concat(FieldEdits(method, implementation))
             .Concat(ArgumentEdits(method, implementation)).Concat(LambdaEdits(method, implementation)).ToList();
-        // A straight-line wrapper can have no editable operations of its own.
-        // Keep the call and its obligations intact. Change only the returned value.
-        if (edits.Count == 0 && contract.Has && implementation is [.., { Code: Call }, { Code: Ret } ret]
+        // A wrapper may have only literal edits. Adjacent argument values can
+        // select the same behavior. Test the result without bypassing the call.
+        if (contract.Has && implementation is [.., { Code: Call }, { Code: Ret } ret]
+            && edits.All(edit => edit is { Constant: not null, LambdaOwner: null })
             && implementation.All(i => i.Target < 0 && i.SwitchTargets == null)
             && PrimitiveRules.DecimalInteger(world.Resolve(m, method.H).Sig.ReturnType, false))
             edits.Add(new(method, ret.Pc, "return -> 0", ZeroReturn: true));

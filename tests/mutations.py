@@ -147,6 +147,9 @@ def check(assembly, fs):
             for name, status in [('exactForward', 'killed'), ('weakForward', 'survived'), ('zeroForward', 'equivalent')]:
                 forward, = rows(name)
                 assert forward['change'] == 'return -> 0' and forward['status'] == status, forward
+            mode = rows('forwardMode')
+            assert Counter((r['change'], r['status']) for r in mode) == Counter([
+                ('40 -> 39', 'equivalent'), ('40 -> 41', 'equivalent'), ('return -> 0', 'killed')]), mode
             for name in ('throughConstant', 'zeroBranch', 'zeroPromise'):
                 assert {r['status'] for r in rows(name)} == {'equivalent'}, rows(name)
             broken = rows('throughBroken')
