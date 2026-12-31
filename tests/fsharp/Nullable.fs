@@ -226,3 +226,39 @@ let storeRequired (r: Mutable<string>) =
 let storeNullable (r: Mutable<string | null>) =
     r.Text <- null
     isNull r.Text
+
+// NamedEntries<string> and Container<Named<string>> store the same CLR map.
+// Only NamedEntries declares the record value independently of its type argument.
+type NamedEntries<'t> = { Data: Map<string, Named<'t>> }
+
+[<NoCompilerInlining>]
+let private entries (p: Container<'t>) = p.Entries
+
+[<Prove>]
+let repackedInputName (p: NamedEntries<string>) =
+    match Map.tryFind "k" (entries { Entries = p.Data }) with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<ProveFails("returns false")>]
+let repackedOptionalName (p: NamedEntries<string | null>) =
+    match Map.tryFind "k" (entries { Entries = p.Data }) with
+    | Some r -> not (isNull r.Name)
+    | None -> true
+
+[<Prove>]
+let repackedJoinedName (p: NamedEntries<string>) (q: Container<Named<string>>) flag =
+    let data = if flag then p.Data else q.Entries
+    match Map.tryFind "k" (entries { Entries = data }) with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+// Only inherited bindings have the input guarantee. An explicit replacement
+// can violate it even when the map passes through a join and another record.
+[<ProveFails("returns false")>]
+let repackedReplacementName (m: Map<string, Named<string>>) flag =
+    let r = { Name = Unchecked.defaultof<string>; N = 1 }
+    let data = if flag then m else Map.add "k" r m
+    match Map.tryFind "k" (entries { Entries = data }) with
+    | Some x -> not (isNull (x.Name : string | null))
+    | None -> true
