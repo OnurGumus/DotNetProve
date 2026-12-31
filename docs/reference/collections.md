@@ -910,9 +910,12 @@ the generated comparison. A phantom parameter such as the tag in
 `Id<SongTag>` can distinguish IDs if the payload itself is independent of
 the tag. For lookups and updates, values can also be these IDs or immutable
 F# reference records with scalar, string or wrapped ID fields. Use concrete
-type arguments for generic record values, such as `Noted<int>`. Match
-`Map.tryFind` and check the fields of the returned record. Whole-map equality
-and `Map.forall` still require simpler entries.
+type arguments for generic record values, such as `Noted<int>`. A successful
+`Map.tryFind` establishes that the key exists. For `Map<Id<string>, Request | null>`,
+the result can still be `Some null`. For a record `Noted<'t>` with a field
+`Note: 't`, a lookup in `Map<string, Noted<string | null>>` can return a
+record whose `Note` is null. Check the nullable value before using it.
+Whole-map equality and `Map.forall` still require simpler entries.
 
 For integral keys, guard `Map.minKeyValue` and `Map.maxKeyValue` against
 an empty map. Each returns a key and its associated value.

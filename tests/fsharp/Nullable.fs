@@ -56,3 +56,60 @@ let unsafeCount (o: Order) = o.Count.Value
 
 [<MustThrow(typeof<InvalidOperationException>)>]
 let emptyCount () = Nullable<int>().Value
+
+// The value annotation follows the entire key, including its phantom tag.
+type Id<'tag> = Id of string
+type Plain = { N: int }
+type Directory = { Entries: Map<Id<Id<string>>, Plain | null> }
+
+[<ProveFails("returns false")>]
+let nullableMapValue (m: Map<Id<string>, Plain | null>) =
+    match Map.tryFind (Id "k") m with
+    | Some r -> not (isNull r)
+    | None -> true
+
+[<ProveFails("returns false")>]
+let nullableMapField (d: Directory) =
+    match Map.tryFind (Id "k") d.Entries with
+    | Some r -> not (isNull r)
+    | None -> true
+
+[<Prove>]
+let requiredMapValue (m: Map<Id<string | null>, Plain>) =
+    match Map.tryFind (Id "k") m with
+    | Some r -> r.N = m[Id "k"].N
+    | None -> true
+
+type Named<'t> = { Name: 't; N: int }
+
+[<ProveFails("returns false")>]
+let nullableRecordArgument (m: Map<string, Named<string | null>>) =
+    match Map.tryFind "k" m with
+    | Some r -> not (isNull r.Name)
+    | None -> true
+
+// Nullable and required arguments share one CLR record layout.
+[<Prove>]
+let requiredRecordArgument (m: Map<string, Named<string>>) =
+    match Map.tryFind "k" m with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+type Names = { Known: Map<Id<string | null>, Named<string>>
+               Optional: Map<Id<string>, Named<string | null>> }
+
+[<ProveFails("returns false")>]
+let mixedRecordArguments (p: Names) =
+    match Map.tryFind (Id "k") p.Known, Map.tryFind (Id "k") p.Optional with
+    | Some a, Some b -> a.Name.Length >= 0 && not (isNull b.Name)
+    | _ -> true
+
+[<ProveFails("returns false")>]
+let scalarKeyNullableValue (m: Map<int, Plain | null>) =
+    match Map.tryFind 0 m with
+    | Some r -> not (isNull r)
+    | None -> true
+
+[<Prove>]
+let requiredMinimumName (m: Map<int, Named<string>>) =
+    m.IsEmpty || (snd (Map.minKeyValue m)).Name.Length >= 0

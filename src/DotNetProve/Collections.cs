@@ -2,7 +2,8 @@ using System.Collections.Immutable;
 
 // Immutable maps and sets carry their version directly. A mutable table's
 // aliases all consult the same region in the current path's memory.
-sealed record TableRef(string Version, int Region = -1, string? HashSetKey = null, Val? Descriptor = null);
+sealed record TableRef(string Version, int Region = -1, string? HashSetKey = null, Val? Descriptor = null,
+    ImmutableArray<int> RequiredFields = default);
 
 sealed partial class Proof
 {
@@ -149,16 +150,20 @@ sealed partial class Proof
         return true;
     }
 
-    Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem, bool requiredValue)
+    Val InputTable(string type, string name, Cond? nil, ref ImmutableDictionary<int, string> mem, MapAnnotations mapValues)
     {
         var types = World.SplitArgs(type[(type.IndexOf('<') + 1)..^1]);
         CheckTableTypes(types, OpenName(type) == MapType);
         Val count = _s.Fresh("table_count" + _tableInputs.Count, 32);
         _inputs.Add((count.Smt, ScalarSlot("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {count.Smt} (_ bv0 32)))\n");
-        string version = UnknownTable(count, OpenName(type) == MapType ? types : null, requiredValue);
+        string version = UnknownTable(count, OpenName(type) == MapType ? types : null, mapValues.Required);
         _tableInputs.Add(count.Smt, (name, version, types[0]));
-        if (OpenName(type) == MapType) _mapSources[version] = new(version);
+        if (OpenName(type) == MapType)
+        {
+            _mapSources[version] = new(version);
+            return new Val("collection", 0, null, Null: nil) { Table = new(version, RequiredFields: mapValues.RequiredFields) };
+        }
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
         if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
             RegisterSetInput(types[0], version);
@@ -437,7 +442,7 @@ sealed partial class Proof
         if (owner == MapModule && op is "MinKeyValue" or "MaxKeyValue" && argc == 0 && FSharpMember(callee))
         {
             if (f.NoAlloc) Allocates(st, "calls " + key, f, pc);
-            stack.Add(MapExtreme(version, types, op == "MinKeyValue", st, f, pc));
+            stack.Add(MapExtreme(table, types, op == "MinKeyValue", st, f, pc));
             return true;
         }
         if (op == "Clear" && mutable)
@@ -466,7 +471,7 @@ sealed partial class Proof
         if (TableRules.ReadsValue(op, argc))
         {
             if (valueSlot == null) throw new Unsupported("collection member " + key);
-            Val value = ReadTableValue(entry, valueSlot);
+            Val value = ReadMapValue(entry, valueSlot, table, found, st);
             if (op is "get_Item" or "Find")
             {
                 Guard(found, "looks up a missing key");

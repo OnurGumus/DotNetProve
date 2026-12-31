@@ -65,7 +65,9 @@ identity. Each `Add` allocates a list node. `Close` returns the accumulated
 list and resets the collector.
 
 Use `yield!` to include an indexed F# list, such as `Option.toList value`.
-The prover follows `AddMany` and `AddManyAndClose` on these lists.
+The prover follows `AddMany` and `AddManyAndClose` on these lists. When
+`value` is `Some (text + "x")`, the yielded string retains the suffix.
+When it is `None`, the next yield occupies that position.
 Arbitrary sequences and allocation checks on bulk yields remain unsupported.
 
 Copying a collector with pending elements can share its mutable tail.

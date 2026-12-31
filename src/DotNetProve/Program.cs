@@ -2252,6 +2252,7 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
     public CaseStorage? Cases { get; init; }
+    public MapAnnotations MapValues { get; init; }
     public bool NonNullElements { get; init; }
     // A field of a class no model describes (OpaqueFields.cs).
     public bool DefaultComparer { get; init; }
@@ -2959,7 +2960,8 @@ sealed partial class Proof
     {
         var md = m.R.GetMethodDefinition(h);
         bool instance = !md.Attributes.HasFlag(MethodAttributes.Static);
-        var sig = md.DecodeSignature(new TypeText(m), null);
+        HashSet<string> structs = [];
+        var sig = md.DecodeSignature(new TypeText(m, structs: structs), null);
         string where = m.TypeName(md.GetDeclaringType()) + "::" + m.R.GetString(md.Name);
         var self = world.Resolve(m, h).RequireDefinition();
         _execution = (self, solver);
@@ -3264,8 +3266,8 @@ sealed partial class Proof
                 }
                 bool required = DeclaredNonNull(self, seq, tableType) || Shared(i) &&
                     Enumerable.Range(0, args.Length).Any(j => block[i] == block[j] && DeclaredNonNull(self, j + (instance ? 0 : 1), tableType));
-                bool requiredValue = m.IsFSharp && OpenName(tableType) == MapType && m.Nullness(h, seq, argument: 2) != 2;
-                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem, requiredValue);
+                var mapValues = m.IsFSharp ? MapValueAnnotations(tableType, structs, index => m.Nullness(h, seq, index)) : default;
+                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem, mapValues);
                 continue;
             }
             if (slot.Kind == 'S' && FrameworkRune(slot.Elem)) _runeInputs.Add(name);
@@ -10276,6 +10278,10 @@ sealed partial class Proof
             if ((fd.Attributes & FieldAttributes.Static) != 0)
                 continue;
             string ft = fd.DecodeSignature(new TypeText(m), arguments);
+            // Layouts are shared by all nullable instantiations of a CLR
+            // type. An open 'T field cannot promise a non-null reference.
+            byte FieldAnnotation() => arguments != null && fd.DecodeSignature(new TypeText(m), null).StartsWith('!')
+                ? (byte)2 : m.FieldNullness(fh);
             Slot slot;
             try
             {
@@ -10290,10 +10296,10 @@ sealed partial class Proof
                     : SlotOf(ft);
                 // A class's field holding an object: its id, 32 bits.
                 if (slot.Kind == 'r' && slot.Type is not null && !ft.EndsWith('&') && !isValue)
-                    slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = MayCarryAnnotation(ft) ? m.FieldNullness(fh) : (byte)0 };
+                    slot = new Slot(0, 32, false, 'o') { Type = slot.Type, Nullness = MayCarryAnnotation(ft) ? FieldAnnotation() : (byte)0 };
                 // A field holding a string: its id (StringOf), 32 bits.
                 else if (slot.Kind == 't')
-                    slot = new Slot(0, 32, false, 'z') { Type = "System.String", Nullness = m.FieldNullness(fh) };
+                    slot = new Slot(0, 32, false, 'z') { Type = "System.String", Nullness = FieldAnnotation() };
                 // A field holding an array: its id (ArrayFrom), 32 bits.
                 // (Not yet of decimals: the arrays met in fields aren't laid
                 // out as decimal storage is.)
@@ -10308,7 +10314,10 @@ sealed partial class Proof
                 else if (!isValue && slot.Kind == 'D' && RecordState(OpenName(type)) && OpenName(ft) == MapType)
                 {
                     CheckTableTypes(FunctionalTypes(ft), immutableMap: true);
-                    slot = slot with { Bits = 32, Nullness = m.FieldNullness(fh), NonNullElements = m.IsFSharp && m.FieldNullness(fh, 2) != 2 };
+                    HashSet<string> structs = [];
+                    string declared = fd.DecodeSignature(new TypeText(m, structs: structs), null);
+                    slot = slot with { Bits = 32, Nullness = FieldAnnotation(),
+                        MapValues = m.IsFSharp ? MapValueAnnotations(declared, structs, index => m.FieldNullness(fh, index)) : default };
                 }
                 else if (!isValue && slot.Kind == 'l' && RecordState(type) &&
                     (ImmutableGraph(ft) || ReferenceListElement(FunctionalTypes(ft)[0])))

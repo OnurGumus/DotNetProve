@@ -3,7 +3,7 @@ sealed partial class Proof
     // Initial immutable maps are arbitrary functions of (descriptor, key).
     // Reserve a disjoint range for versions created or copied in this proof.
     readonly List<(string Type, string Version)> _storedMaps = [];
-    readonly Dictionary<(string Type, string Id), string> _initialMaps = [];
+    readonly Dictionary<(string Type, string Id, bool Required), string> _initialMaps = [];
     bool _mapFunctions;
 
     Val PackMapField(Val map, Slot slot)
@@ -25,11 +25,11 @@ sealed partial class Proof
                 $"(declare-fun mapEntry ((_ BitVec 32) (_ BitVec 64)) {TableSort})\n");
             _mapFunctions = true;
         }
-        var key = (slot.RequireType(), id.Smt);
+        var key = (slot.RequireType(), id.Smt, slot.MapValues.Required);
         if (!_initialMaps.TryGetValue(key, out string? version))
         {
             var count = _s.Name($"((_ zero_extend 1) (mapSize {id.Smt}))", 32);
-            string entry = InitialMapEntry($"(mapEntry {id.Smt} k)", FunctionalTypes(slot.RequireType()), slot.NonNullElements);
+            string entry = InitialMapEntry($"(mapEntry {id.Smt} k)", FunctionalTypes(slot.RequireType()), slot.MapValues.Required);
             version = TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} {entry})");
             _initialMaps.Add(key, version);
         }
@@ -41,6 +41,7 @@ sealed partial class Proof
             version = JoinTables(selected, _storedMaps[i].Version, version);
         }
         if (_indices.Count == 0 && id.K == null) _mapSources[version] = input;
-        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id))) { Table = new(version, Descriptor: id) };
+        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id)))
+            { Table = new(version, Descriptor: id, RequiredFields: slot.MapValues.RequiredFields) };
     }
 }

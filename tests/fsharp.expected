@@ -178,6 +178,8 @@ ok   optionalBlock (nint 64): proved
 ok   computedText (nint 64): proved
 ok   computedBlock (nint 64): proved
 ok   alternativeBlocks (nint 64): proved
+ok   indexedComputedText (nint 64): proved
+ok   wrongIndexedText (nint 64): fails, as it must: returns false at ListComprehensions::wrongIndexedText when keep = true, value = "\u0000\u0000\u0000\u0000" (4 chars)
 ok   scaleOrder (nint 64): proved
 ok   scaleAgreement (nint 64): proved
 ok   scaleRoundoff (nint 64): fails, as it must: returns false at ScanAndRatio::scaleRoundoff when n = 55 (0x37), d = 100 (0x64), t = 55 (0x37)
@@ -979,6 +981,14 @@ ok   dateDefaults (nint 64): proved
 ok   makeOrder (nint 64): proved
 ok   unsafeCount (nint 64): fails, as it must: reads the value of an empty Nullable at Nullable::unsafeCount IL_0006 when o = { Name = string #1, Count = null }
 ok   emptyCount (nint 64): proved
+ok   nullableMapValue (nint 64): fails, as it must: returns false at Nullable::nullableMapValue when m.Count = 689452358
+ok   nullableMapField (nint 64): fails, as it must: returns false at Nullable::nullableMapField when d = { Entries = map (entries not displayed) }
+ok   requiredMapValue (nint 64): proved
+ok   nullableRecordArgument (nint 64): fails, as it must: returns false at Nullable::nullableRecordArgument when m.Count = 1073741824
+ok   requiredRecordArgument (nint 64): proved
+ok   mixedRecordArguments (nint 64): fails, as it must: returns false at Nullable::mixedRecordArguments when p = { Known = map (entries not displayed), Optional = map (entries not displayed) }
+ok   scalarKeyNullableValue (nint 64): fails, as it must: returns false at Nullable::scalarKeyNullableValue when m.Count = 128082028
+ok   requiredMinimumName (nint 64): proved
 ok   limitInRange (nint 64): proved
 ok   limitWrong (nint 64): fails, as it must: returns false at StructContents::limitWrong when b = { Size = 0, Limit = Some 100, Floor = { X = 0, Y = 0 } }
 ok   limitAlwaysSet (nint 64): fails, as it must: returns false at StructContents::limitAlwaysSet when b = { Size = 0, Limit = None, Floor = { X = 0, Y = 0 } }

@@ -246,6 +246,8 @@ For [conditional yields](https://onurgumus.github.io/DotNetProve/reference/fshar
 check length and order, including the path where every condition is false.
 Local F# list collectors support integral values, strings and supported reference
 records. Use `yield!` for indexed F# lists such as `Option.toList value`.
+For a computed string in `Some`, check the yielded characters as well as
+the length. Check the next element's position on the `None` path.
 Check record identity with `System.Object.ReferenceEquals`. Copies after
 an add and before closing, arbitrary sequences, allocation checks on
 bulk yields and collector updates in inductive loops remain unsupported.
@@ -658,8 +660,10 @@ For point lookups and updates, keep single-case reference union IDs
 over strings or integers with generated comparison. The ID can carry a
 phantom type parameter. Values can be those IDs or immutable F# reference
 records with scalar, string or wrapped ID fields, including generic records
-with concrete type arguments. Check fields
-after matching `Map.tryFind`. Use a concrete type such as `Queue<int>` for
+with concrete type arguments. After matching `Map.tryFind`, distinguish a
+missing key from `Some null`. Check nullable fields at the instantiated
+type, such as `Note` in `Noted<string | null>` when `Note: 't`.
+Use a concrete type such as `Queue<int>` for
 record copies. Guard `Map.minKeyValue` and `Map.maxKeyValue` with a nonempty
 check on integer-keyed maps. Use the returned pair for the next lookup.
 Map equality can allocate. The prover skips equality for floating-point
