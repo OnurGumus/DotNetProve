@@ -700,6 +700,11 @@ static class Specs {
         assert not report["errors"] and not report["partial"] and report["counts"] == counts, report
     report = call("mutate_project", project=rules)
     assert {r["method"].split("(")[0] for r in report["mutations"]} >= {"Rules::eligible", "Rules::exact"}, report
+    for name, expected in [("unionFlags", "killed"), ("weakUnion", "survived")]:
+        row, = [r for r in report["mutations"] if r["method"].startswith(f"Notes::{name}(")]
+        assert row["change"] == "Or -> And" and row["status"] == expected, row
+        if expected == "survived":
+            assert row["counterexample"], row
 
     discounts = "cases/tests/mutation/Mutation.csproj"
     report = call("mutate_contracts", project=discounts, method="Discounts::TwoGuarantees", widths=[32, 64])
@@ -714,9 +719,10 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 6, "uncovered": 6, "preserved": 1, "inconclusive": 1}, report
+    assert report["counts"] == {"required": 6, "uncovered": 8, "preserved": 1, "inconclusive": 1}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
-        ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::addThree", "uncovered"),
+        ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::unionFlags", "uncovered"),
+        ("Notes::weakUnion", "uncovered"), ("Notes::addThree", "uncovered"),
         ("Notes::alwaysZero", "preserved"), ("Notes::broken", "inconclusive"), ("Notes::zeroPromise", "uncovered"),
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
