@@ -15,14 +15,14 @@ let DataField flags fsharp =
     let data = FieldAttributes.Assembly ||| FieldAttributes.Static ||| FieldAttributes.HasFieldRVA
     flags = int (data ||| FieldAttributes.InitOnly) || fsharp && flags = int data
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let StaticStorage flags arity =
     Contract.Ensures(Contract.Result<bool>() =
         (arity = 0 && flags &&& 0x10 <> 0 && flags &&& 0x40 = 0))
     let mask = FieldAttributes.Static ||| FieldAttributes.Literal
     arity = 0 && flags &&& int mask = int FieldAttributes.Static
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let BlobLayout flags =
     Contract.Ensures(Contract.Result<bool>() = (flags = 0x115 || flags = 0x100115))
     let storage = TypeAttributes.NestedAssembly ||| TypeAttributes.ExplicitLayout ||| TypeAttributes.Sealed
@@ -46,7 +46,7 @@ let PackedSize packing (size: int) =
     | 0 | 1 | 2 | 4 | 8 | 16 | 32 | 64 | 128 -> size
     | _ -> 0
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let FitsSection (rva: int) (start: int) (rawBytes: int) (available: int) (size: int) =
     Contract.Requires(size > 0)
     Contract.Ensures(Contract.Result<bool>() =
@@ -55,7 +55,7 @@ let FitsSection (rva: int) (start: int) (rawBytes: int) (available: int) (size: 
         MemoryRanges.FitsRegion (uint64 (int64 rva - int64 start)) (uint64 size) (uint64 rawBytes)
 
 // Keep both recursive byte lookups nonempty and strictly smaller.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Split start length =
     Contract.Requires(start >= 0 && length >= 2 && int64 start + int64 length <= int64 Int32.MaxValue)
     Contract.Ensures(start < Contract.Result<int>() && Contract.Result<int>() < start + length)

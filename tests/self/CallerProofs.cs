@@ -679,7 +679,7 @@ static partial class CallerProofs
         int row = StorageLayout.RowBytes(size, valueType);
         long bits = 8L * size + (valueType ? 0 : 8);
         if (size < 0 || bits > int.MaxValue) return row == -1;
-        if (StorageLayout.Bits(row) != bits) return false;
+        if (ByteRanges.Bits(row) != bits) return false;
         if (valueType) return row == size;
         int stride = StorageLayout.SequenceStride(width, 'r', row);
         return stride == width / 8 && stride == StorageLayout.SequenceStride(width, 't', sizeof(int));
@@ -759,7 +759,7 @@ static partial class CallerProofs
     {
         Prove.Assume(width == 16 || width == 32 || width == 64);
         Prove.Assume(size > 0 && size <= int.MaxValue / 8 && sourceBytes > 0);
-        int bits = StorageLayout.Bits(size);
+        int bits = ByteRanges.Bits(size);
         bool copy = StorageLayout.ArrayCopyElement(scalar, structure, bits, sourceBytes);
         if (!scalar || structure) return !copy;
         return copy == (sourceBytes == StorageLayout.SequenceStride(width, 's', size));
@@ -1220,7 +1220,7 @@ static partial class CallerProofs
         if (index >= 0 && index < bytes)
         {
             int low = ByteRanges.ByteLow(index);
-            int high = StorageLayout.ByteHigh(index);
+            int high = ByteRanges.ByteHigh(index);
             if (low != 8L * index || high != low + 7L || high >= width) return false;
         }
         // Preserve the whole source and extend only as far as the store needs.

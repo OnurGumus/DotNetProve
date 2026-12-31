@@ -30,7 +30,7 @@ static class ScalarLayout
         Contract.Ensures(Contract.Result<int>() == (native ? width : PrimitiveRules.FixedBytes(name!) * 8L));
         Contract.Ensures(Contract.Result<int>() == 0 || Contract.Result<int>() == 8 || Contract.Result<int>() == 16 ||
             Contract.Result<int>() == 32 || Contract.Result<int>() == 64);
-        return native ? width : StorageLayout.Bits(PrimitiveRules.FixedBytes(name!));
+        return native ? width : ByteRanges.Bits(PrimitiveRules.FixedBytes(name!));
     }
 
     public static int StackBits(int bits, bool native)

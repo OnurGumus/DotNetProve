@@ -360,7 +360,7 @@ for width in (32, 64):
 print("ok   F# policy mutations at both widths", report["counts"])
 PYTHON
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
-            --only StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
+            --only DotNetProve.Core.StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
             || { cat "$work/storage-guarantee.txt"; exit 1; }
         if [ "$(grep -c 'required  StorageLayout::ReferenceBytes(' "$work/storage-guarantee.txt")" != 2 ]; then
             cat "$work/storage-guarantee.txt"

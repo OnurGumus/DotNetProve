@@ -17,7 +17,8 @@ static class ProductionCallers
     // methods separately from multiple IL sites in the same method.
     static string Area(string name) => name.Split("::")[0] switch
     {
-        "StorageLayout" or "StorageLimits" or "ScalarLayout" or "ByteRanges" or "TextMemory"
+        "StorageLayout" or "ScalarLayout" or "TextMemory"
+            or "DotNetProve.Core.StorageLimits" or "DotNetProve.Core.ByteRanges"
             or "DotNetProve.Core.MemoryRanges" or "DotNetProve.Core.InitializerRules"
             or "DotNetProve.Core.PrimitiveRules" => "Storage",
         "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "OverflowMath"

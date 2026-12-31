@@ -832,7 +832,7 @@ if len(sys.argv) == 3:
     assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
     assert external['counts'] == {'required': 2}, external
 
-    # The witness and table rules share the same mask guarantee.
+    # Witness, table and storage calculations share the same mask guarantee.
     core = Path(sys.argv[2]).with_name('DotNetProve.Core.dll')
     mask = report(core, '--only', 'DotNetProve.Core.QueryRules::wordMask', code=0, contracts=True)
     for width in (32, 64):
@@ -840,7 +840,8 @@ if len(sys.argv) == 3:
         required = {c['caller'] for c in clause['callers'] if c['status'] == 'required'}
         assert required == {'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
                             'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64',
-                            'DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64'}, clause
+                            'DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64',
+                            'DotNetProve.Core.StorageLimits::MaxPayload(Int32,Boolean)UInt64'}, clause
 
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
@@ -853,23 +854,39 @@ if len(sys.argv) == 3:
             assert effects == expected, (caller, width, effects)
     print('ok   alias coverage and guard redundancy use the expected guarantees at both widths')
 
-    # Follow calls within the F# library as well as across assemblies.
-    # Exact widths, capacities and split positions imply the separate bounds.
-    for assembly, target, caller, expected in [
-        (core, 'DotNetProve.Core.TableRules::EntryBits', 'DotNetProve.Core.TableRules::Capacity', ['preserved', 'required']),
-        (core, 'DotNetProve.Core.TableRules::Capacity', 'DotNetProve.Core.TableRules::CountLimit', ['required', 'preserved']),
-        (core, 'DotNetProve.Core.TableRules::ReadsValue', 'DotNetProve.Core.TableRules::KeyOperation', ['required']),
-        (core, 'DotNetProve.Core.MemoryRanges::FitsRegion', 'DotNetProve.Core.InitializerRules::FitsSection', ['required']),
-        (sys.argv[2], 'DotNetProve.Core.InitializerRules::Split', 'ByteRanges::Middle', ['preserved', 'required']),
-        (sys.argv[2], 'DotNetProve.Core.InitializerRules::Split', 'StorageLayout::RightHalf', ['preserved', 'required']),
+    # Mutate the F# assembly directly for calls within the library.
+    # Exact widths, capacities and split positions imply separate bounds.
+    for callee, callers, expected in [
+        ('TableRules::EntryBits', ['TableRules::Capacity'], ['preserved', 'required']),
+        ('TableRules::Capacity', ['TableRules::CountLimit'], ['required', 'preserved']),
+        ('TableRules::ReadsValue', ['TableRules::KeyOperation'], ['required']),
+        ('MemoryRanges::FitsRegion', ['InitializerRules::FitsSection', 'ByteRanges::InBounds'], ['required']),
+        ('MemoryRanges::ByteOffset', ['ByteRanges::ScaledBytes'], ['required']),
+        ('InitializerRules::StaticStorage', ['ByteRanges::StaticData'], ['required']),
+        ('InitializerRules::BlobLayout', ['ByteRanges::Blob'], ['required']),
+        ('InitializerRules::FitsSection', ['ByteRanges::CanRead'], ['required']),
+        ('InitializerRules::Split', ['ByteRanges::Middle', 'ByteRanges::RightHalf'], ['preserved', 'required']),
+        ('MachineRules::FieldHigh', ['ByteRanges::ByteHigh'], ['required']),
+        ('ByteRanges::ByteHigh', ['ByteRanges::ByteLow'], ['required']),
+        ('ByteRanges::Bits', ['ByteRanges::ByteLow'], ['required']),
+        ('ByteRanges::RightHalf', ['ByteRanges::Middle'], ['preserved', 'required']),
+        ('ByteRanges::FitsOffset', ['ByteRanges::KnownBytes', 'ByteRanges::ScaledBytes'], ['required']),
+        ('ByteRanges::ScaledBytes', ['ByteRanges::KnownBytes'], ['required', 'preserved']),
+        ('StorageLimits::StringLimit', ['StorageLimits::ConcatLimit'], ['required']),
+        ('StorageLimits::HeaderBytes', ['StorageLimits::MaxPayload'], ['required']),
+        ('StorageLimits::PayloadBytes', ['StorageLimits::MaxPayload'], ['preserved', 'required']),
+        ('StorageLimits::BufferRoom', ['StorageLimits::GrowthCount'], ['required']),
+        ('StorageLimits::GrowthLimit', ['StorageLimits::GrowthCount'], ['required'] * 3),
     ]:
-        result = report(assembly, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
+        target = 'DotNetProve.Core.' + callee
+        result = report(core, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
         assert not result['partial'] and not result['errors'], result
         for width in (32, 64):
-            effects = [c['status'] for row in result['contracts'] if row['width'] == width
-                       for c in row['callers'] if c['caller'].startswith(caller + '(')]
-            assert effects == expected, (target, caller, width, effects)
-        print(f'ok   {target} has the expected effect on {caller} at both widths')
+            for caller in callers:
+                effects = [c['status'] for row in result['contracts'] if row['width'] == width
+                           for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.{caller}(')]
+                assert effects == expected, (target, caller, width, effects)
+        print(f'ok   {target} has the expected effect on each F# caller at both widths')
 
     # For these first passes, a nonzero remainder is already nonnegative.
     retry = report(sys.argv[2], '--only', 'QueryPlan::RetryBudget', contracts=True)
@@ -921,7 +938,10 @@ if len(sys.argv) == 3:
         # The exact argument count also bounds it, including a missing module receiver.
         ('DotNetProve.Core.TableRules::ArgumentCount', ['TableReceiver'], ['preserved', 'required']),
         # Either the midpoint formula or the right child's length fixes the split.
-        ('ByteRanges::Middle', ['InitializerLookup'], ['preserved'] * 3),
+        ('DotNetProve.Core.ByteRanges::Middle', ['InitializerLookup'], ['preserved'] * 3),
+        ('DotNetProve.Core.ByteRanges::RightHalf', ['InitializerLookup'], ['preserved', 'required']),
+        # Either the byte's exact start or its distance from the high bit determines it.
+        ('DotNetProve.Core.ByteRanges::ByteLow', ['StoreByteFits'], ['preserved'] * 3),
         # A low word or an identity for stride one cannot size a general region.
         ('WordOperations::Product', ['ScaledRegion'], ['preserved', 'required', 'preserved']),
         ('ScalarLayout::LoadWidth', ['IntegerLoad', 'StoreFootprint'], ['preserved'] * 3),
@@ -1017,24 +1037,20 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.TableRules::KeyOperation', 'CallerProofs::TableAllocation', 1),
         ('DotNetProve.Core.TableRules::MayAllocate', 'CallerProofs::TableAllocation', 1),
         ('DotNetProve.Core.TableRules::ReportsChange', 'CallerProofs::TableWrite', 1),
-        ('ByteRanges::InitializerToken', 'CallerProofs::InitializerHandles', 1),
-        ('ByteRanges::StaticData', 'CallerProofs::InitializerStorage', 1),
-        ('ByteRanges::Blob', 'CallerProofs::InitializerBlob', 1),
-        ('ByteRanges::CanRead', 'CallerProofs::InitializerWindow', 1),
-        ('ByteRanges::InBounds', 'CallerProofs::InitializerWindow', 1),
-        ('ByteRanges::InBounds', 'CallerProofs::MemoryWindow', 1),
-        ('ByteRanges::KnownBytes', 'CallerProofs::ScaledRegion', 2),
+        ('DotNetProve.Core.ByteRanges::InitializerToken', 'CallerProofs::InitializerHandles', 1),
+        ('DotNetProve.Core.ByteRanges::StaticData', 'CallerProofs::InitializerStorage', 1),
+        ('DotNetProve.Core.ByteRanges::Blob', 'CallerProofs::InitializerBlob', 1),
+        ('DotNetProve.Core.ByteRanges::CanRead', 'CallerProofs::InitializerWindow', 1),
+        ('DotNetProve.Core.ByteRanges::InBounds', 'CallerProofs::InitializerWindow', 1),
+        ('DotNetProve.Core.ByteRanges::InBounds', 'CallerProofs::MemoryWindow', 1),
+        ('DotNetProve.Core.ByteRanges::KnownBytes', 'CallerProofs::ScaledRegion', 2),
+        ('DotNetProve.Core.ByteRanges::FitsOffset', 'StorageLayout::CopyFits', 1),
         ('WordOperations::Compare', 'CallerProofs::MemoryWindow', 1),
         ('DotNetProve.Core.MemoryRanges::FieldEnd', 'StorageLayout::RowBytes', 1),
-        ('DotNetProve.Core.MemoryRanges::ByteOffset', 'WordOperations::ScaledBytes', 1),
         ('DotNetProve.Core.MemoryRanges::ByteOffset', 'TextMemory::Bytes', 1),
-        ('DotNetProve.Core.MemoryRanges::FitsRegion', 'ByteRanges::InBounds', 1),
-        ('DotNetProve.Core.InitializerRules::StaticStorage', 'ByteRanges::StaticData', 1),
-        ('DotNetProve.Core.InitializerRules::BlobLayout', 'ByteRanges::Blob', 1),
-        ('DotNetProve.Core.InitializerRules::FitsSection', 'ByteRanges::CanRead', 1),
         ('DotNetProve.Core.MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
         ('StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
-        ('StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
+        ('DotNetProve.Core.StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
         ('DotNetProve.Core.ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
         ('DotNetProve.Core.ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
         ('DotNetProve.Core.ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
@@ -1261,12 +1277,13 @@ if len(sys.argv) == 3:
         ('TextMemory::DisplayBytes', 'CallerProofs::CharSpanPreview', 1),
         ('TextMemory::UserString', 'CallerProofs::LiteralHandle', 1),
         ('NumericModel::StoreWidth', 'CallerProofs::StoreByteFits', 2),
-        ('StorageLayout::ByteHigh', 'CallerProofs::StoreByteFits', 1),
+        ('DotNetProve.Core.ByteRanges::ByteHigh', 'CallerProofs::StoreByteFits', 1),
         ('StorageLayout::ReferenceBytes', 'StorageLayout::SequenceStride', 1),
-        ('StorageLimits::GrowthLimit', 'StorageLimits::GrowthCount', 3),
-        ('StorageLimits::GrowthCount', 'StorageLayout::InputGrowthLimit', 3),
+        ('DotNetProve.Core.StorageLimits::GrowthCount', 'StorageLayout::InputGrowthLimit', 3),
         ('StorageLayout::GrowthCheck', 'StorageLayout::InputGrowthLimit', 1),
-        ('StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
+        ('DotNetProve.Core.StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
+        ('DotNetProve.Core.StorageLimits::ElementLimit', 'StorageLayout::ArrayLimit', 2),
+        ('DotNetProve.Core.ByteRanges::Bits', 'CallerProofs::RecordStorage', 1),
         ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 9),
         ('DotNetProve.Core.OutcomePolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
         ('DotNetProve.Core.OutcomePolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),

@@ -17,7 +17,7 @@ let FieldEnd (start: int) (bits: int) =
     else start + bytes
 
 // Widen array lengths and indices before scaling, including decimal's 16-byte stride.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let ByteOffset (index: uint32) stride =
     Contract.Requires(stride = 1 || stride = 2 || stride = 4 || stride = 8 || stride = 16)
     Contract.Ensures(Contract.Result<uint64>() =
