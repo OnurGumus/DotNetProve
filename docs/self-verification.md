@@ -549,7 +549,7 @@ With 32-bit multiplication, both 4 and 536,870,916 satisfy
 `bytes * 8 == 32` after wrapping. Both implementations returned the right
 size, but their postconditions allowed either answer. Using `8L` in
 [`StorageLimits`](../src/DotNetProve/StorageLimits.cs) and
-[`PrimitiveRules`](../src/DotNetProve/PrimitiveRules.cs) proved both callers.
+[`PrimitiveRules`](../src/DotNetProve.Core/PrimitiveRules.fs) proved both callers.
 Restoring only the old postconditions refuted both callers at both widths.
 
 ### Checks in the production build
@@ -643,16 +643,20 @@ proof that a state was unreachable.
   section bounds and progress of the balanced byte lookup.
   [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
-- [PrimitiveRules](../src/DotNetProve/PrimitiveRules.cs) checks storage and
+- [PrimitiveRules](../src/DotNetProve.Core/PrimitiveRules.fs) checks storage and
   stack widths. [CandidateRules](../src/DotNetProve.Core/CandidateRules.fs) checks
   inference, discovery and comparison eligibility. A shared active pattern
-  recognizes scalar inputs and results. The [caller proof](../tests/self/PolicyProofs.cs)
+  recognizes scalar inputs and results. Inference accepts Booleans and
+  fixed-size 32-bit and 64-bit integers. Native integers remain outside
+  that set even when their storage size on the host is four or eight bytes.
+  The [caller proof](../tests/self/PolicyProofs.cs)
   checks that every arithmetic operation accepted for inference has a
   source symbol. Unsigned division and remainder can appear in a trace,
   but have no signed source expression.
 
 [Runtime checks](../tests/self/SemanticsChecks.cs) compare branch encodings
-against Reflection.Emit, exercise three-valued Boolean logic and check every
+against Reflection.Emit, check managed storage sizes against
+`Unsafe.SizeOf<T>()`, exercise three-valued Boolean logic and check every
 binary16 bit pattern. In a temporary copy we introduced 20 faults across the
 new helpers. All 20 were refuted at both widths. Dropping the out argument
 check admitted a one-argument `TryGetValue`. Removing signed remainder from

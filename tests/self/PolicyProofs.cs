@@ -185,7 +185,11 @@ static partial class CallerProofs
         if (type == "Void") return !input && result == discovery;
         if (type == "String") return input == discovery && !result;
         if (type == "Byte[]" || type == "Int32[]" || type == "Int64[]") return input && !result;
-        return input == result && result == CandidateRules.Scalar(type);
+        // Inference accepts Boolean and fixed-width 32/64-bit integers.
+        // Native integers have no fixed size, even on a 32/64-bit host.
+        bool candidate = CandidateRules.Scalar(type);
+        bool supported = PrimitiveRules.Integral(type) && (type == "Boolean" || PrimitiveRules.FixedBytes(type) >= 4);
+        return input == result && result == candidate && candidate == supported;
     }
 
     // Inference only uses equal-width operands. Unsigned division and

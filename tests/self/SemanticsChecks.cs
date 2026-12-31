@@ -94,7 +94,18 @@ static class SemanticsChecks
         Check(CandidateRules.InputType("String", true) && !CandidateRules.InputType("String", false), "discovery");
         Check(PrimitiveRules.IntegerStackWidth(16, true) == 16 && PrimitiveRules.IntegerStackWidth(16, false) == 32,
             "native vs fixed width");
-        Check(PrimitiveRules.FixedBytes("Boolean") == 1 && PrimitiveRules.FixedBytes("Char") == 2, "storage");
+        // Check managed sizes, including Boolean and Char whose marshalled
+        // sizes can differ. Native types use the current CLR width here.
+        static void Storage<T>() where T : unmanaged
+        {
+            string name = typeof(T).Name;
+            int size = ScalarLayout.Size(name, typeof(T) == typeof(decimal), false, IntPtr.Size * 8);
+            Check(size == System.Runtime.CompilerServices.Unsafe.SizeOf<T>(), name);
+        }
+        Storage<bool>(); Storage<char>(); Storage<byte>(); Storage<sbyte>();
+        Storage<short>(); Storage<ushort>(); Storage<int>(); Storage<uint>();
+        Storage<long>(); Storage<ulong>(); Storage<nint>(); Storage<nuint>();
+        Storage<Half>(); Storage<float>(); Storage<double>(); Storage<decimal>();
         Console.WriteLine("ok   self instruction semantics, numeric model, initializer and table rules");
     }
 

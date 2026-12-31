@@ -18,5 +18,6 @@
     <Compile Include="OutcomePolicy.fs" />
     <Compile Include="SuggestionRules.fs" />
     <Compile Include="CandidateRules.fs" />
+    <Compile Include="PrimitiveRules.fs" />
   </ItemGroup>
 </Project>

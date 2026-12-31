@@ -185,6 +185,8 @@ callers = {
     "CallerProofs::CandidateSignature(String,Boolean)Boolean": {
         "DotNetProve.Core.CandidateRules::InputType(String,Boolean)Boolean",
         "DotNetProve.Core.CandidateRules::ResultType(String,Boolean)Boolean",
+        "DotNetProve.Core.PrimitiveRules::Integral(String)Boolean",
+        "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
         "DotNetProve.Core.CandidateRules::Scalar(String)Boolean",
     },
     "CallerProofs::ArithmeticCandidate(Int32,Int32,Int32,String)Boolean": {
@@ -268,7 +270,7 @@ callers = {
         "WorkerRules::AtomicOperation(String)String",
     },
     "CallerProofs::WorkerSignature(Boolean,Int32,Int32,Boolean,String)Boolean": {
-        "PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+        "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
         "WorkerDispatch::Synchronization(Boolean,Int32,Int32,String)Boolean",
         "WorkerRules::SpecSignature(Boolean,Int32,Int32,Boolean)Boolean",
     },
@@ -669,15 +671,15 @@ callers = {
         "NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean",
         "NumericCalls::DecimalBits(String)Int32",
         "NumericCalls::DecimalInput(String)Int32",
-        "PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
-        "PrimitiveRules::Signed(String)Boolean",
+        "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+        "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::IntegerEndpoints(String)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
         "NumericCalls::DecimalBits(String)Int32",
         "NumericCalls::DecimalMaximum(String)UInt64",
         "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
-        "PrimitiveRules::Signed(String)Boolean",
+        "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::FloatCastRange(Int32,Boolean,Boolean)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
@@ -696,7 +698,7 @@ callers = {
     "CallerProofs::AbsoluteMagnitude(String,String,Int64)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
         "NumericModel::SignMask(Int32)UInt64",
-        "PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+        "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
         "ScalarLayout::AbsoluteInteger(String,String)Boolean",
     },
     "CallerProofs::MathOperands(String,String,Int32,Boolean,Boolean)Boolean": {
@@ -735,8 +737,8 @@ callers = {
         "NumericModel::FloatRelation(String)String",
     },
     "CallerProofs::IntegerSlot(String,Int32)Boolean": {
-        "PrimitiveRules::FixedBytes(String)Int32",
-        "PrimitiveRules::Scalar(String)Boolean",
+        "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
+        "DotNetProve.Core.PrimitiveRules::Scalar(String)Boolean",
         "ScalarLayout::IntegerBits(String,Boolean,Int32)Int32",
         "ScalarLayout::Native(String,Boolean)Boolean",
         "ScalarLayout::Size(String,Boolean,Boolean,Int32)Int32",
@@ -999,6 +1001,12 @@ core_dependencies["DotNetProve.Core.CandidateRules::Target(Int32,Int32,Boolean,I
 }
 core_dependencies["DotNetProve.Core.CandidateRules::ObserveArithmetic(Int32,Int32,Int32,String)Boolean"] = {
     "DotNetProve.Core.SuggestionRules::ArithmeticSymbol(String)String",
+}
+core_dependencies["DotNetProve.Core.PrimitiveRules::Integral(String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.PrimitiveRules::Scalar(String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::Integral(String)Boolean",
 }
 seen = {32: set(), 64: set()}
 for check in report["checks"]:

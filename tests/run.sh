@@ -28,7 +28,9 @@ if [ "$mode" = "--usage" ]; then
             echo "No production preconditions reached" >&2
             code=1
         else
-            for source in SolverRules.fs SolverProtocol.fs ProofRules.fs QueryRules.fs SuggestionRules.fs CandidateRules.fs; do
+            for policy in "$root"/src/DotNetProve.Core/*.fs; do
+                grep -Fq 'Contract.Requires(' "$policy" || continue
+                source=${policy##*/}
                 if ! grep -Fq "$source:" "$DOTNETPROVE_USAGE_DIR"/*.hits; then
                     echo "No preconditions recorded for $source" >&2
                     code=1
