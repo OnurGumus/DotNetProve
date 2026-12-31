@@ -384,11 +384,15 @@ evidence from this check. To keep the call visible, open
 `System.Runtime.CompilerServices`, add
 `[<MethodImpl(MethodImplOptions.NoInlining)>]` to the helper and rebuild.
 
-Coverage tries up to 64 distinct paths per input arrangement. Each gets
-50 ms initially. Paths with an unknown answer that could still add coverage
-share up to 10 seconds for one retry, capped at 5 seconds per path and
-subject to `--timeout`. An unanswered query earns no coverage. It leaves
-the method's proof verdict unchanged.
+Coverage tries up to 64 distinct paths per input arrangement. For rune
+scans it first looks for a witness with one UTF-16 code unit. The general
+query gets 50 ms per remaining path. Unanswered paths that could add
+coverage get one retry. The sample and retries share up to 10 seconds,
+capped at 5 seconds per path and subject to `--timeout`.
+
+An unanswered query earns no coverage and leaves the method's proof
+verdict unchanged. Check `lineCoverage.files[].undecided` in the JSON
+report for lines where a coverage query remained unresolved.
 
 The denominator uses visible compiler sequence points. Optimizations can
 merge or remove statements. Separately mapped `Requires`, `Ensures` and

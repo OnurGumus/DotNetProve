@@ -375,6 +375,25 @@ let requiresSeven (n: int) =
     Contract.Requires(isSeven n)
     Contract.Ensures(Contract.Result<int>() > 0)
     1
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let hidden (rune: Rune) =
+    match Rune.GetUnicodeCategory rune with
+    | UnicodeCategory.Control
+    | UnicodeCategory.Format
+    | UnicodeCategory.NonSpacingMark -> true
+    | UnicodeCategory.SpaceSeparator -> rune.Value <> int ' '
+    | _ -> false
+
+let visible (value: string) =
+    Contract.Requires(not (isNull value))
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists hidden (value.EnumerateRunes()) then 1 else 2
+
+let emptyText (value: string) =
+    Contract.Requires(not (isNull value) && value.Length = 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    if Seq.exists hidden (value.EnumerateRunes()) then 1 else 2
 """)
     for method, expected in [("range", [9, 10, 12]), ("restricted", [9, 12]), ("empty", []), ("stops", [9, 10]),
                              ("list", [9, 10, 12]), ("array", [9, 10, 12]), ("direct", [9, 10, 12]),
@@ -390,6 +409,16 @@ let requiresSeven (n: int) =
     assert [check["status"] for check in data["checks"]] == ["proved"], data
     lines, = data["lineCoverage"]["files"]
     assert lines["proved"] == [35, 36, 37, 42, 43, 45], lines
+
+    # A single character can reach each category arm, but only if the
+    # caller's guards allow it. The sample must never supply a proof.
+    arms = {90, 91, 92}
+    for method in ("visible", "emptyText"):
+        data = report("--coverage", "--only", method, "--widths", "32,64", "--timeout", "5")
+        assert [check["status"] for check in data["checks"]] == ["proved", "proved"], data
+        lines, = data["lineCoverage"]["files"]
+        assert arms <= set(lines["proved" if method == "visible" else "unknown"]), lines
+        assert not lines["undecided"], lines
 
     # The first miss continues to the second element. The scan never
     # takes the empty-list exit of the recursive loop.
@@ -442,6 +471,13 @@ for i in ids:
         retried, rejected = editor("reject")
         assert retried == ["#1", "#2"] and open_points < rejected, (retried, rejected)
         assert editor("memory") == (retried, rejected)
+        os.environ["COVERAGE_TEST"] = "mixed"
+        try:
+            data = report("--coverage", "--only", "range", "--timeout", "1", "--z3", solver)
+        finally:
+            del os.environ["COVERAGE_TEST"]
+        lines, = data["lineCoverage"]["files"]
+        assert lines["undecided"] and set(lines["undecided"]) < set(lines["unknown"] + lines["partial"]), lines
         # The second scan would revisit exactly the same helper entry.
         assert editor("overlap", "scans") == (["#1"], set())
 

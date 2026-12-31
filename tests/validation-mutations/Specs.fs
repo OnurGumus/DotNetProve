@@ -453,3 +453,41 @@ module Issue476 =
     let shortText (value: string) : Result<string, string list> =
         Contract.Ensures(isPart 50 value (Contract.Result()))
         nested 50 value
+
+module Issue482 =
+    open FsToolkit.ErrorHandling
+    open Issue467
+    open Issue476
+
+    [<Pure>]
+    let xmlOnly (value: string) : Result<string, string list> =
+        Contract.Ensures(keeps value (Contract.Result()))
+        if seq { 0 .. value.Length - 1 } |> Seq.forall (fun i -> Xml.XmlConvert.IsXmlChar value[i]) then Ok value else Error [ "xml" ]
+
+    [<Pure>]
+    let bothScans (limit: int) (value: string) : Result<string, string list> =
+        Contract.Requires(limit >= 0 && limit <= 1000)
+        Contract.Ensures(isPart limit value (Contract.Result()))
+        limited limit value |> Result.bind xmlOnly |> Result.bind noControls
+
+    [<Pure>]
+    let upperScanned (value: string) : Result<string, string list> =
+        Contract.Ensures(isUpperOf value (Contract.Result()))
+        bothScans 50 value |> Result.map (fun text -> text.ToUpperInvariant())
+
+    type Kept = { Name: string; Code: string; Note: string }
+
+    let keepsAll (name: string) (code: string) (note: string) (result: Result<Kept, string list>) =
+        match result with
+        | Ok kept -> kept.Name = name && kept.Code = code && kept.Note = note
+        | Error errors -> List.length errors <= 3
+
+    [<Pure>]
+    let readScanned (name: string) (code: string) (note: string) : Result<Kept, string list> =
+        Contract.Ensures(keepsAll name code note (Contract.Result()))
+        validation {
+            let! name = bothScans 50 name
+            and! code = bothScans 50 code
+            and! note = bothScans 50 note
+            return { Name = name; Code = code; Note = note }
+        }
