@@ -22,6 +22,20 @@ ok   BoxedImplementation (nint 32): skipped, as it must: a virtual call to IBoxe
 ok   BoxedImplementation (nint 64): skipped, as it must: a virtual call to IBoxed::Step
 ok   Tile (nint 32): proved
 ok   Tile (nint 64): proved
+ok   MovedTile (nint 32): proved
+ok   MovedTile (nint 64): proved
+ok   ChosenTile (nint 32): proved
+ok   ChosenTile (nint 64): proved
+ok   CancellingDifference (nint 32): proved
+ok   CancellingDifference (nint 64): proved
+ok   WrongProduct (nint 32): fails, as it must: returns false at ZeroCasts::WrongProduct when x = -2
+ok   WrongProduct (nint 64): fails, as it must: returns false at ZeroCasts::WrongProduct when x = -2
+ok   OverflowBeforeZero (nint 32): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   OverflowBeforeZero (nint 64): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   UnorderedOffset (nint 32): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   UnorderedOffset (nint 64): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   RoundedUpperEdge (nint 32): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
+ok   RoundedUpperEdge (nint 64): skipped, as it must: unchecked floating-point conversion outside the integer range is target-dependent
 ok   CapturedTile (nint 32): proved
 ok   CapturedTile (nint 64): proved
 ok   FirstTile (nint 32): proved

@@ -2767,6 +2767,7 @@ sealed partial class Smt
         if (w == 32 && b.K != null && op is "bvadd" or "bvsub" &&
             _accessIndices.Count <= MaxAccessIndices && _indexOffsets.Count < 256)
             _indexOffsets.TryAdd(result.Smt, body);
+        if (w == 32 && op is "bvand" or "bvsub") Singles?.TrackMask(op, a, b, result);
         RelateDivision(op, a, b, result);
         return result;
     }
@@ -2783,6 +2784,7 @@ sealed partial class Smt
             return new(Define("c", "Bool", "()", $"({op} {a.Smt} {b.Smt})",
                 new ProductQuery.Binary(op, w, a.Smt, b.Smt, false)), null);
         var test = Name($"({op} {a.Smt} {b.Smt})");
+        if (w == 32 && Singles != null) test = Singles.Compare(op, a, b, test);
         if (op == "=" && (a.K is > 0 || b.K is > 0) && LiteralTests.Count < 8)
             LiteralTests.Add(test.Smt);
         return op == "=" && w is 32 or 64 && _words.Count != 0 ? FieldEquality(a, b, test) : test;
@@ -2922,6 +2924,7 @@ sealed partial class Proof
             ObjectRegions = ObjectRegions,
             ArrayRefOf = ArrayRefOf
         };
+        if (!SaturatingCasts) _s.Singles = new(_s);
     }
 
     readonly List<Obligation> _obligations = new();
@@ -13144,6 +13147,8 @@ sealed partial class Proof
                         Push(ReadCase(bits, slot, $"value {o.Smt} {offset}"));
                         Next(); return;
                     }
+                    if (slot.Number == NumberKind.Float && slot.Bits == 32)
+                        _s.Singles?.NoteSource(bits.Smt, o.Smt, (ulong)offset);
                     Val fieldValue = ReadScalar(bits, slot);
                     Push(f.NoOverflow ? TypedInteger(fieldValue, slot) : fieldValue);
                     Next(); return;
