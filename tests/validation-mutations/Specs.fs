@@ -237,3 +237,193 @@ module Issue426 =
         match filled a, escaped b with
         | Ok a, Ok b -> Ok { A = b; B = a }
         | Error error, _ | _, Error error -> Error error
+
+module Issue465 =
+    let enc (text: string) : string = Base64Url.EncodeToString(Encoding.UTF8.GetBytes text)
+    let dec (text: string) : string = Encoding.UTF8.GetString(Base64Url.DecodeFromChars text)
+
+    type Id = { Name: string; Key: string }
+    let encode (id: Id) = $"{enc id.Name}.{enc id.Key}"
+
+    let rebuilt (token: string) : Id option =
+        match token.Split '.' with
+        | [| name; key |] when Base64Url.IsValid name && Base64Url.IsValid key ->
+            match (dec name).Split '/' with
+            | [| a; b |] ->
+                let name = $"x/{Uri.EscapeDataString(Uri.UnescapeDataString a)}/{Uri.EscapeDataString(Uri.UnescapeDataString b)}"
+                Some { Name = name; Key = dec key } |> Option.filter (fun id -> encode id = token)
+            | _ -> None
+        | _ -> None
+
+    [<Prove>]
+    let checkRebuilt (token: string) =
+        Contract.Requires(not (isNull (token: string | null)) && token.Length <= 200)
+        match rebuilt token with
+        | Some id -> encode id = token
+        | None -> true
+
+    [<ProveFails("returns false")>]
+    let differentKey (name: string) (key: string) (token: string) =
+        Contract.Requires(name.Length <= 1 && key.Length <= 1)
+        let id = { Name = name; Key = key }
+        encode id <> token || encode { id with Key = name } = token
+
+    [<ProveFails("returns false")>]
+    let overwritten (name: string) (token: string) =
+        if name.Length <> 1 then true
+        else
+            let data = Encoding.UTF8.GetBytes name
+            let before = Base64Url.EncodeToString data + "."
+            data[0] <- 0uy
+            before <> token || Base64Url.EncodeToString data + "." = token
+
+    [<ProveFails("returns false")>]
+    let shorterSpan (name: string) (token: string) =
+        if name.Length <> 2 then true
+        else
+            let data = Encoding.UTF8.GetBytes name
+            let before = Base64Url.EncodeToString data + "."
+            before <> token || Base64Url.EncodeToString(ReadOnlySpan<byte>(data, 0, 1)) + "." = token
+
+module Issue466 =
+    open FsToolkit.ErrorHandling
+
+    let isPart (value: string) (result: Result<string, string list>) =
+        match result with
+        | Ok text -> text = value && text <> "" && text.Length <= 50
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let readPart (value: string) : Result<string, string list> =
+        Contract.Ensures(isPart value (Contract.Result()))
+        if value <> "" && value.Length <= 50 then Ok value else Error [ "bad" ]
+
+    type Item = { Id: string; Key: string }
+
+    [<Pure>]
+    let readItem (a: string) (b: string) (key: string) =
+        result {
+            let! a = readPart (Uri.UnescapeDataString a)
+            let! b = readPart (Uri.UnescapeDataString b)
+            let! key = readPart key
+            return { Id = $"item/{Uri.EscapeDataString a}/{Uri.EscapeDataString b}"; Key = key }
+        }
+
+    [<Prove>]
+    let keyIsKept (a: string) (b: string) (key: string) =
+        match readItem a b key with
+        | Ok item -> item.Key = key
+        | Error _ -> true
+
+module Issue467 =
+    let isPart limit (value: string) (result: Result<string, string list>) =
+        match result with
+        | Ok text -> text = value && text <> "" && text.Length <= limit
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let limited (limit: int) (value: string) : Result<string, string list> =
+        Contract.Requires(limit >= 0 && limit <= 1000)
+        Contract.Ensures(isPart limit value (Contract.Result()))
+        if value <> "" && value.Length <= limit then Ok value else Error [ "bad" ]
+
+    let isUpperOf (value: string) (result: Result<string, string list>) =
+        match result with
+        | Ok text -> text = value.ToUpperInvariant() && text <> "" && text.Length <= 50
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let upperPart (value: string) : Result<string, string list> =
+        Contract.Ensures(isUpperOf value (Contract.Result()))
+        limited 50 value |> Result.map (fun text -> text.ToUpperInvariant())
+
+module Issue468 =
+    open FsToolkit.ErrorHandling
+
+    type Pair = { Kind: int; Key: string }
+
+    let isPart (value: string | null) (result: Result<string, string list>) =
+        match result with
+        | Ok text -> String.Equals(text, value) && text.Length <= 50
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let pairPart (value: string | null) : Result<string, string list> =
+        Contract.Ensures(isPart value (Contract.Result()))
+        match value with
+        | null -> Error [ "missing" ]
+        | text when text.Length <= 50 -> Ok text
+        | _ -> Error [ "long" ]
+
+    let kind (value: string | null) : Result<int, string list> =
+        match value with
+        | "one" -> Ok 1
+        | _ -> Error [ "unknown" ]
+
+    let isPairOf (key: string | null) (result: Result<Pair, string list>) =
+        match result with
+        | Ok pair -> String.Equals(pair.Key, key)
+        | Error errors -> List.length errors <= 2
+
+    [<Pure>]
+    let pair (kindText: string | null) (key: string | null) : Result<Pair, string list> =
+        Contract.Ensures(isPairOf key (Contract.Result()))
+        validation {
+            let! kind = kind kindText
+            and! key = pairPart key
+            return { Kind = kind; Key = key }
+        }
+
+    [<MustThrow(typeof<NullReferenceException>)>]
+    let readNullPair () =
+        let pair: int * string = Unchecked.defaultof<_>
+        fst pair
+
+module Issue469 =
+    open FsToolkit.ErrorHandling
+
+    type Item = { Kind: int; Key: string; Place: string; Ref: string }
+    type Problem = { Field: string; Message: string }
+
+    let kind (field: string) (value: string | null) : Result<int, Problem list> =
+        match value with
+        | "one" -> Ok 1
+        | _ -> Error [ { Field = field; Message = $"{field} is unknown." } ]
+
+    let isItem (key: string | null) (result: Result<Item, Problem list>) =
+        match result with
+        | Ok item -> String.Equals(item.Key, key)
+        | Error errors -> List.length errors <= 4
+
+    let isText (value: string | null) (result: Result<string, Problem list>) =
+        match result with
+        | Ok text -> String.Equals(text, value) && text <> "" && text.Length <= 50 && (Uri.EscapeDataString text).Length <= 120
+        | Error errors -> List.length errors = 1
+
+    [<Pure>]
+    let itemPart (field: string) (value: string | null) : Result<string, Problem list> =
+        Contract.Requires(field.Length <= 100)
+        Contract.Ensures(isText value (Contract.Result()))
+        match value with
+        | null -> Error [ { Field = field; Message = $"{field} is missing." } ]
+        | text when text <> "" && text.Length <= 50 && (Uri.EscapeDataString text).Length <= 120 -> Ok text
+        | _ -> Error [ { Field = field; Message = $"{field} is bad." } ]
+
+    [<Pure>]
+    let item (kindText: string | null) (key: string | null) (place: string | null) (reference: string | null) : Result<Item, Problem list> =
+        Contract.Ensures(isItem key (Contract.Result()))
+        validation {
+            let! kind = kind "kind" kindText
+            and! key = itemPart "key" key
+            and! place = itemPart "place" place
+            and! reference = itemPart "reference" reference
+            return { Kind = kind; Key = key; Place = place; Ref = reference }
+        }
+
+module NullTuple =
+    [<Prove; ProveFails("reads an item of a null pair")>]
+    let wrongHandler () =
+        try
+            let pair: int * string = Unchecked.defaultof<_>
+            fst pair = 0
+        with :? ArgumentException -> true

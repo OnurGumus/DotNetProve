@@ -9405,7 +9405,10 @@ sealed partial class Proof
         {
             if (casts.Count > 0)
                 CheckScanCasts(casts, reached, q, allWords ? Smt.Const(0x80000000, 32) : lo, earlier, prior);
-            bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } && _stringInputs.Count > 1)
+            // Concrete retries can scan several fields of a record even
+            // when the method takes no individual string arguments.
+            bool sampleRange = (_compareMutation || _mutationTrial && _mutation is { Scope: null } &&
+                (Retry != null || _stringInputs.Count > 1))
                 && inclusive && lo.K == 0 && !filter && !allWords && _indices.Count == 0;
             if (sampleRange) _shortScans.Add(q, canThrow);
             Cond ScanCondition(string kind, string expression)
@@ -10153,7 +10156,7 @@ sealed partial class Proof
                 var quick = _solver.Run($"{budget}(set-option :rlimit {QuickWork})\n{question}(check-sat)\n{NoWorkLimit}");
                 if (quick.Clean && quick.Output.Trim() is "sat" or "unsat") return quick.Output.Trim();
             }
-            var response = _solver.Run($"{budget}{question}{check ?? (defs == null ? _s.CheckSat : "(check-sat)")}\n");
+            var response = _solver.Run($"{budget}{question}{check ?? (defs == null && !TextMutation ? _s.CheckSat : "(check-sat)")}\n");
             return response.Clean ? response.Output.Trim() : "no answer";
         }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or IOException)
@@ -11432,7 +11435,12 @@ sealed partial class Proof
                 if (code == ILOpCode.Newobj && _catchSite == null && argumentInvariants.Count == 0 &&
                     FieldInitializer(callee.Def))
                     return JoinCall(callee, cargs, methodArgs, Initialize(callee.Def), directContinuation, out result);
-                if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 && CanUseBody(callee))
+                // Mutation comparisons already support local helpers
+                // without executable guards. For guarded and referenced
+                // helpers keep the ordinary retry's safety checks.
+                if (!trustedBoundary && Retry is { } retry && argumentInvariants.Count == 0 &&
+                    (_mutationTrial && MutationHelper(callee, _self) && !Recursive(callee.Def) &&
+                        clauses is { GuardEnd: 0, BlockEnd: > 0 } || CanUseBody(callee)))
                 {
                     if (!retry.Active.Add(callee.Def)) throw new Unsupported("recursive body retry");
                     try
@@ -13662,11 +13670,14 @@ sealed partial class Proof
             FunctionTarget(stack[^1], typeArgs);
             return true;
         }
-        if (TupleItem(callee) is >= 0 and var item && stack[^1] is { Smt: "pair", Items: { } items })
+        if (TupleItem(callee) is >= 0 and var item && (stack[^1].IsNullLiteral || stack[^1] is { Smt: "pair", Items: not null }))
         {
             RequireFrameworkMember(callee);
             NumericGuard(st, _s.Not(Smt.NullOf(stack[^1])), "reads an item of a null pair", f, pc, "System.NullReferenceException");
-            stack[^1] = items.ElementAt(item);
+            // An Error can leave the entire Ok tuple at its default value.
+            // The null guard has no normal successor in that case.
+            dies = stack[^1].IsNullLiteral || st.Path.K == false;
+            if (!dies) stack[^1] = stack[^1].Items!.ElementAt(item);
             return true;
         }
         if (_purity != null && ConsoleMember(callee)
@@ -14319,7 +14330,13 @@ sealed partial class Proof
             }
             _s.Defs.Append($"(define-fun each_{q} (({q} (_ BitVec 32))) Bool (=> (bvult {q} {x.Length.Smt}) (= {Unit(x)} {Unit(y)})))\n");
             string real = $"(forall (({q} (_ BitVec 32))) (each_{q} {q}))";
-            return _sliceComparisons[(x, y)] = _s.And(sameLen, RegisterQuantifier(q, ZeroIndex, x.Length, false, real));
+            var result = _s.And(sameLen, RegisterQuantifier(q, ZeroIndex, x.Length, false, real));
+            if (_indices.Count == 0 && _encodedSources.Count != 0)
+            {
+                MatchEncodedComparison(x, y, result);
+                MatchEncodedComparison(y, x, result);
+            }
+            return _sliceComparisons[(x, y)] = result;
         }
     }
 
@@ -14411,6 +14428,8 @@ sealed partial class Proof
                     TextOffsets(region, pieces[k].Text, (uint)(from.Value / 2));
             }
         var joined = new SpanV(region, Smt.Const(0, 64), _s.Resize(chars, 32, false), 2);
+        if (_indices.Count == 0 && pieces.Any(p => _encodedSources.ContainsKey(p.Text)))
+            _encodedJoins[joined] = pieces.Select(p => (p.Text, p.Null)).ToArray();
         _concatSuffix.Add(joined, rest[^1]);
         return MadeString(joined, st.Path);
     }
@@ -14663,6 +14682,11 @@ sealed partial class Proof
         return result == ReachGoal ? "proved" : result;
     }
 
+    // Comparing validators introduces a family of related string
+    // functions even in a single feasibility check. Keep them as functions
+    // instead of bit-blasting every pair of applications.
+    bool TextMutation => _compareMutation && _frameworkText.Count > 0 && _stringInputs.Count > 1;
+
     // Enough strings for their pairwise comparisons to dominate a query.
     bool ManyStrings => _stringsOf.Count >= 16;
 
@@ -14694,6 +14718,9 @@ sealed partial class Proof
             .Concat(_choiceParameters.Select(p => p.Value.Choice!.Id.Smt))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 32).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_frameworkText.Where(c => c.Key == EscapeData).Select(c => $"(str_len {c.Output.Span!.Id!.Smt})"))
+            .Concat(_frameworkText.Where(c => c.Key is UpperInvariant or LowerInvariant)
+                .Select(c => c.Input.Span?.Id?.Smt).OfType<string>().Distinct().Except(_stringInputs)
+                .Select(id => $"(str_len {id})"))
             .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].RequireLayout().Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
             .Concat(_nullInputs.Select(n => n + "_null")));
@@ -15015,7 +15042,7 @@ sealed partial class Proof
                 // each witness. Simplify before SMT expands the shared batch.
                 bool mixedList = _s.MixedTheory && _listInputs.Count > 0 && _s.Quantifiers.Count > 1;
                 string check = mixedList ? ProductQuery.Check
-                    : _s.Quantifiers.Count >= 10 || validation ? "(check-sat)"
+                    : _s.Quantifiers.Count >= 10 || validation || TextMutation ? "(check-sat)"
                     : _integerRatios.Count != 0 ? ProductQuery.Check
                     : HasNestedLoops && !_s.MixedTheory ? "(check-sat-using (then simplify solve-eqs smt))"
                     // Substitute fixed inputs before expanding exact IEEE operations.
@@ -15240,6 +15267,7 @@ sealed partial class Proof
         {
             string model = originalModel;
             var o = _obligations[index];
+            if (_compareMutation && Found.Any(f => f.MutationDifference && f.Answer == "sat" && !f.UnderInvariant)) break;
             if (answer == "unsat" || confirmedGoal != null && o.What == ReachGoal)
                 continue;
             if (o.What == DecimalFoldLimit || o.What == NestedFoldLimit)

@@ -326,12 +326,17 @@ A named predicate in `Requires` or `Ensures` stays fixed. For example,
 branch in one trial and leaves `fits` alone. The change survives because
 `fits` allows blank text in an `Ok` result.
 
-When the body calls a helper, specs can use its verified contract. To compare
-results, DotNetProve runs the helper body on both sides and checks its
-preconditions. This avoids treating two possible results of the same weak
-promise as evidence of a difference. If the comparison is inconclusive,
-a previously proved spec or the method's own contract can still kill the edit.
-Otherwise the edit stays inconclusive.
+DotNetProve tries the method's own contract and previously proved specs
+before comparing the two bodies. A failing spec supplies its own example.
+If the failure relies on a helper's postcondition, the prover retries the
+check using the helper body. A weak promise can allow an output the helper
+never returns. That alone cannot kill the edit.
+
+To report a survivor, DotNetProve still needs an input that distinguishes
+the results. It runs the helper body on both sides and checks its preconditions.
+This avoids treating two possible results of the same weak promise as
+evidence of a difference. If no check catches the edit and the comparison
+is inconclusive, the edit stays inconclusive.
 
 A [trusted contract](trusted-contracts.md) can support a conditional kill.
 In the [label example](../../tests/mutation-coverage/Specs.fs), `twiceLabel`
@@ -425,6 +430,13 @@ Use `--budget 30000` to give the whole run 30 seconds. All mutation modes
 keep finished rows and mark unfinished trials `inconclusive`. Check `partial`
 in JSON before interpreting the counts. The tool can still spend time listing
 the remaining sites after the deadline.
+
+For body mutations, each edit gets a share of the remaining time based on
+the number of edits left and the worker count. A harder edit can use time
+saved by earlier edits while later batches keep their share. An edit that
+runs out of time can leave a partial report even when later edits finish.
+To investigate that edit, select its method with `--only` and give it a
+larger budget.
 
 See [mutation reports](../reference/reports.md#mutation-reports) for JSON fields
 and exit codes.

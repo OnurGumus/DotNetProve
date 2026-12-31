@@ -714,10 +714,10 @@ static class Specs {
     report = call("mutate_contracts", project=rules, method="discount")
     assert report["expectationsMet"] and report["counts"] == {"required": 1}, report
     report = call("mutate_contracts", project=rules)
-    assert report["counts"] == {"required": 6, "uncovered": 6, "inconclusive": 1}, report
+    assert report["counts"] == {"required": 6, "uncovered": 6, "preserved": 1, "inconclusive": 1}, report
     assert [(r["method"].split("(")[0], r["status"]) for r in report["contracts"]] == [
         ("Notes::note", "uncovered"), ("Notes::short", "uncovered"), ("Notes::addThree", "uncovered"),
-        ("Notes::alwaysZero", "uncovered"), ("Notes::broken", "inconclusive"),
+        ("Notes::alwaysZero", "preserved"), ("Notes::broken", "inconclusive"), ("Notes::zeroPromise", "uncovered"),
         ("Rules::discount", "required"), ("Rules::exactDiscount", "uncovered"),
         ("Rules::behind", "required"), ("Rules::behind", "required"), ("Rules::record", "uncovered"),
         ("Rules::onTime", "required"), ("Rules::onTime", "required"), ("Rules::stamp", "required"),
@@ -948,6 +948,7 @@ with tempfile.TemporaryDirectory() as tmp:
     repo = Path(__file__).resolve().parents[1]
     for path in ("annotations/Prove.cs", "annotations/Prove.fs", "tests/decisions/Specs.csproj",
                  "tests/mutation/Mutation.csproj", "tests/mutation/Discounts.cs", "tests/mutation/Rules.cs",
+                 "tests/mutation/Library/Library.csproj", "tests/mutation/Library/Identity.cs",
                  "tests/radio/Radio.fsproj", "tests/radio/Radio.fs", "tests/radio/Rotation.fs", "tests/radio/RotationChecks.fs",
                  "tests/mutation-fsharp/Mutation.fsproj", "tests/mutation-fsharp/Specs.fs",
                  "tests/mutation-fsharp/Helpers.fs",

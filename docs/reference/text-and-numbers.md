@@ -50,8 +50,11 @@ The prover evaluates literal inputs on its runtime. For example,
 `"abc".ToUpperInvariant()` gives `"ABC"`. For symbolic inputs the
 characters are unknown. The [F# check `sameCase`](../../tests/text-results-fsharp/Specs.fs)
 compares the two methods and fails for `"a"`. The prover checks potential
-failures against concrete examples. An unconfirmed failure remains
-inconclusive. Reference identity of the result is unsupported.
+failures against concrete examples, including strings of the length
+suggested by the solver. For example, [`upperPart`](../../tests/validation-mutations/Specs.fs)
+promises at most 50 characters. Changing the limit to 51 breaks that promise
+on 51 copies of `A`. An unconfirmed failure remains inconclusive. Reference
+identity of the result is unsupported.
 
 ### URI escaping, regex replacement and JSON names
 
