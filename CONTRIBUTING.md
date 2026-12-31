@@ -185,7 +185,8 @@ checks each slice and the returned array. Runtime checks also compare each part
 with the original parser.
 
 [IlDecoder](src/DotNetProve/IlDecoder.cs) covers operand widths, switch sizes,
-instruction ends, relative branch bounds, and argument and local slots.
+instruction ends, and argument and local slots.
+[ControlFlow](src/DotNetProve.Core/ControlFlow.fs) checks relative branch bounds.
 The [decoder checks](tests/self/DecoderChecks.cs)
 compare the widths with the runtime's opcode table and exercise malformed inputs.
 

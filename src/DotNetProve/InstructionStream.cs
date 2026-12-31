@@ -40,7 +40,7 @@ static class InstructionStream
             delta >= length));
         Contract.Ensures(Contract.Result<int>() == -1 || Contract.Result<int>() >= 0 && Contract.Result<int>() < length &&
             Contract.Result<int>() == (long)end + delta);
-        return end < 0 || end > length ? -1 : IlDecoder.BranchTarget(end, delta, length);
+        return end < 0 || end > length ? -1 : ControlFlow.BranchTarget(end, delta, length);
     }
 
     public static int FoldTarget(int end, int delta, int length)

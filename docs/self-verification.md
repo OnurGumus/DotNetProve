@@ -545,7 +545,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 237 of the 531 production
+The current snapshot names callee contracts in 238 of the 531 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 299 explicit
-preconditions, including 134 in the F# library. The suite reports the
+preconditions, including 140 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -651,7 +651,7 @@ proof that a state was unreachable.
 - [InstructionSemantics](../src/DotNetProve.Core/InstructionSemantics.fs) and
   [InstructionEffects](../src/DotNetProve.Core/InstructionEffects.fs) compare
   opcode names against CLI encodings, including short and long branches.
-- [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
+- [ControlFlow](../src/DotNetProve.Core/ControlFlow.fs) checks branch boundaries
   in contracts and loops. The backwards scan for an `OldValue` operand
   accumulates stack depth in 64 bits.
 - [SymbolicRules](../src/DotNetProve.Core/SymbolicRules.fs) checks Boolean folding,
@@ -1777,13 +1777,14 @@ load and store widths and the instruction sets allowed in summaries. Runtime
 checks also use the .NET opcode names to determine integer load widths,
 signedness and promotion independently of those encodings.
 
-[IlDecoder](../src/DotNetProve/IlDecoder.cs) has nine result contracts. The fixed operand
+[IlDecoder](../src/DotNetProve/IlDecoder.cs) has eight result contracts. The fixed operand
 widths must match a separate numeric encoding table. The switch size includes
 the count and every displacement. The end of a complete instruction must advance
-the reader without passing the end of the method. Relative jumps use the end of
-the instruction as their base, including the entire table for a switch. The last
-three helpers return −1 for invalid results and use wider arithmetic in their
-contracts to catch overflow.
+the reader without passing the end of the method.
+[`BranchTarget`](../src/DotNetProve.Core/ControlFlow.fs) measures relative jumps
+from the end of the instruction, including the entire table for a switch.
+The switch size, instruction end and branch target helpers return −1 for
+invalid results and use wider arithmetic in their contracts to catch overflow.
 
 #### Faults caught by the tests
 

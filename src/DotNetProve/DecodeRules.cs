@@ -22,7 +22,7 @@ static class DecodeRules
             (long)end + (shortForm ? unchecked((sbyte)operand) : operand) < length
                 ? (long)end + (shortForm ? unchecked((sbyte)operand) : operand) : -1L));
         int delta = IlRules.BranchDelta(operand, shortForm);
-        return IlDecoder.BranchTarget(end, delta, length);
+        return ControlFlow.BranchTarget(end, delta, length);
     }
 
     public static int LocalOperandSize(int op)

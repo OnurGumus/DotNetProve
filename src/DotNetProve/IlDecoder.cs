@@ -158,18 +158,6 @@ static class IlDecoder
         return operandBytes > length - operand ? -1 : operand + operandBytes;
     }
 
-    // The displacement is relative to the end of the instruction, even
-    // for the first entry in a switch table. A target must be inside the IL.
-    [Pure]
-    public static int BranchTarget(int end, int delta, int length)
-    {
-        Contract.Requires(0 <= end && end <= length);
-        Contract.Ensures(Contract.Result<int>() ==
-            ((long)end + delta >= 0 && (long)end + delta < length ? (long)end + delta : -1L));
-
-        return delta < -end || delta >= length - end ? -1 : end + delta;
-    }
-
     // The reader already consumed the opcode. Read the count before
     // taking the base offset, and reject truncation before any allocation.
     public static int ReadSwitch(ref BlobReader il, out int end)

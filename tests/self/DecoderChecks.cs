@@ -275,8 +275,8 @@ static class DecoderChecks
             InstructionStream.ValidTarget(15, 15))
             throw new Exception("Wrong switch target boundary");
         if (IlDecoder.SwitchSize(536870910) != 2147483644 || IlDecoder.SwitchSize(536870911) != -1 ||
-            IlDecoder.BranchTarget(1, int.MaxValue, int.MaxValue) != -1 ||
-            IlDecoder.BranchTarget(int.MaxValue, int.MinValue, int.MaxValue) != -1 ||
+            ControlFlow.BranchTarget(1, int.MaxValue, int.MaxValue) != -1 ||
+            ControlFlow.BranchTarget(int.MaxValue, int.MinValue, int.MaxValue) != -1 ||
             IlDecoder.InstructionEnd(int.MaxValue, 2, 0, int.MaxValue) != -1)
             throw new Exception("Wrong decoder bounds");
         Console.WriteLine("ok   self IL decoder");

@@ -29,6 +29,7 @@
     <Compile Include="SymbolicRules.fs" />
     <Compile Include="ScalarLayout.fs" />
     <Compile Include="IlRules.fs" />
+    <Compile Include="ControlFlow.fs" />
     <Compile Include="InstructionEffects.fs" />
     <Compile Include="InstructionSemantics.fs" />
     <Compile Include="TextMemory.fs" />

@@ -478,25 +478,25 @@ callers = {
     "CallerProofs::ContractReturn(Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
         "BlockRules::TailCandidate(Int32,Int32,Int32,Int32)Boolean",
-        "ControlFlow::ReturnsToContract(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::ReturnsToContract(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::ClauseJump(Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
-        "ControlFlow::CrossesClause(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::CrossesClause(Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::ClauseLocal(UInt16,Boolean,Int32,Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
         "BlockRules::LocalAccess(Int32,Boolean)Int32",
-        "ControlFlow::EscapesClause(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::EscapesClause(Int32,Int32,Int32,Int32,Int32)Boolean",
         "IlDecoder::StoresLocal(Int32)Boolean",
     },
     "CallerProofs::OperandDepth(Int64,Int32,Int32)Boolean": {
-        "ControlFlow::PreviousDepth(Int64,Int32,Int32)Int64",
+        "DotNetProve.Core.ControlFlow::PreviousDepth(Int64,Int32,Int32)Int64",
     },
     "CallerProofs::OldValueEdges(Int32,Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
-        "ControlFlow::BranchInOperand(Int32,Int32,Int32,Int32)Boolean",
-        "ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::BranchInOperand(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::ResumeClause(Int32,Int32,Int32)Boolean": {
         "BlockRules::Resume(Int32,Int32)Int32",
@@ -508,20 +508,20 @@ callers = {
     },
     "CallerProofs::NestedBody(Int32,Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
-        "ControlFlow::OverlapsParent(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::OverlapsParent(Int32,Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::LoopEntry(Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "ControlFlow::BypassesTest(Int32,Int32,Int32,Int32)Boolean",
-        "ControlFlow::EntersLoop(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::BypassesTest(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::EntersLoop(Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::AnnotationEdge(Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
-        "ControlFlow::CrossesAnnotation(Int32,Int32,Int32,Int32)Boolean",
-        "ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::CrossesAnnotation(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::SkipsEvaluation(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::LoopClosure(Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "ControlFlow::ExtraBackEdge(Int32,Int32,Int32,Int32,Int32)Boolean",
-        "ControlFlow::LoopBackEdge(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::ExtraBackEdge(Int32,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::LoopBackEdge(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::TestWindow(Int32,Int32,Int32,Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::BranchKind(Int32)Int32",
@@ -530,7 +530,7 @@ callers = {
         "BlockRules::Window(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::TestLocal(Int32,Int32,Int32,Int32,Int32,Boolean)Boolean": {
-        "ControlFlow::ObservesTestLocal(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::ObservesTestLocal(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::PredicateWindow(Int32,Int32,Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::CacheWindow(Int32,Int32,Int32,Int32)Boolean",
@@ -539,14 +539,14 @@ callers = {
     },
     "CallerProofs::ScanEdge(Int32,Int32,Int32)Boolean": {
         "BlockRules::BranchKind(Int32)Int32",
-        "ControlFlow::ScanBackEdge(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::ScanBackEdge(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::ScanContinuation(Int32,Int32,Int32,Int32)Boolean": {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
-        "ControlFlow::InvalidContinuation(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::InvalidContinuation(Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::ScanStore(Int32,Int32,Int32,Int32)Boolean": {
-        "ControlFlow::OverwritesScan(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ControlFlow::OverwritesScan(Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::BranchOperands(Int32)Boolean": {
         "BlockRules::BranchKind(Int32)Int32",
@@ -1075,6 +1075,12 @@ core_dependencies["DotNetProve.Core.ScalarLayout::Size(String,Boolean,Boolean,In
 core_dependencies["DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32"] = {
     "DotNetProve.Core.PrimitiveRules::IntegerStackWidth(Int32,Boolean)Int32",
 }
+core_dependencies["DotNetProve.Core.ControlFlow::EndsClause(String)Boolean"] = {
+    "DotNetProve.Core.ControlFlow::EntryClause(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.ControlFlow::ForwardTarget(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ControlFlow::BranchTarget(Int32,Int32,Int32)Int32",
+}
 core_dependencies["DotNetProve.Core.InstructionEffects::IntegerLiteral(Int32,Int32)Int32"] = {
     "DotNetProve.Core.IlRules::SmallConstant(Int32)Int32",
 }
@@ -1084,6 +1090,7 @@ opcode = "DotNetProve.Core.IlRules::|Opcode|_|(System.Reflection.Metadata.ILOpCo
 between = "DotNetProve.Core.IlRules::|Between|_|(System.Reflection.Metadata.ILOpCode,System.Reflection.Metadata.ILOpCode,Int32)Boolean"
 for caller in (
     "IlRules::CheckedArithmetic(Int32)Boolean",
+    "ControlFlow::ScanBackEdge(Int32,Int32,Int32)Boolean",
     "IlRules::ConsumesReceiver(Int32)Boolean",
     "IlRules::FallsThrough(Int32)Boolean",
     "IlRules::Prefix(Int32)Boolean",

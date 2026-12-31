@@ -40,8 +40,6 @@ ok   SwitchSize (nint 32): proved
 ok   SwitchSize (nint 64): proved
 ok   InstructionEnd (nint 32): proved
 ok   InstructionEnd (nint 64): proved
-ok   BranchTarget (nint 32): proved
-ok   BranchTarget (nint 64): proved
 ok   EncodedBits (nint 32): proved
 ok   EncodedBits (nint 64): proved
 ok   TargetBits (nint 32): proved
@@ -128,46 +126,6 @@ ok   PackedArray (nint 32): proved
 ok   PackedArray (nint 64): proved
 ok   StoreWidth (nint 32): proved
 ok   StoreWidth (nint 64): proved
-ok   PreviousDepth (nint 32): proved
-ok   PreviousDepth (nint 64): proved
-ok   ForwardTarget (nint 32): proved (with the contracts of IlDecoder::BranchTarget)
-ok   ForwardTarget (nint 64): proved (with the contracts of IlDecoder::BranchTarget)
-ok   EntryClause (nint 32): proved
-ok   EntryClause (nint 64): proved
-ok   EndsClause (nint 32): proved (with the contracts of ControlFlow::EntryClause)
-ok   EndsClause (nint 64): proved (with the contracts of ControlFlow::EntryClause)
-ok   ScanBackEdge (nint 32): proved
-ok   ScanBackEdge (nint 64): proved
-ok   ReturnsToContract (nint 32): proved
-ok   ReturnsToContract (nint 64): proved
-ok   EscapesClause (nint 32): proved
-ok   EscapesClause (nint 64): proved
-ok   CrossesClause (nint 32): proved
-ok   CrossesClause (nint 64): proved
-ok   CallStatement (nint 32): proved
-ok   CallStatement (nint 64): proved
-ok   BranchInOperand (nint 32): proved
-ok   BranchInOperand (nint 64): proved
-ok   SkipsEvaluation (nint 32): proved
-ok   SkipsEvaluation (nint 64): proved
-ok   LoopBackEdge (nint 32): proved
-ok   LoopBackEdge (nint 64): proved
-ok   OverlapsParent (nint 32): proved
-ok   OverlapsParent (nint 64): proved
-ok   EntersLoop (nint 32): proved
-ok   EntersLoop (nint 64): proved
-ok   CrossesAnnotation (nint 32): proved
-ok   CrossesAnnotation (nint 64): proved
-ok   BypassesTest (nint 32): proved
-ok   BypassesTest (nint 64): proved
-ok   ExtraBackEdge (nint 32): proved
-ok   ExtraBackEdge (nint 64): proved
-ok   ObservesTestLocal (nint 32): proved
-ok   ObservesTestLocal (nint 64): proved
-ok   InvalidContinuation (nint 32): proved
-ok   InvalidContinuation (nint 64): proved
-ok   OverwritesScan (nint 32): proved
-ok   OverwritesScan (nint 64): proved
 ok   Normalize (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Normalize (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   SignedDivision (nint 32): proved
@@ -180,8 +138,8 @@ ok   SignedComparison (nint 32): proved (with the contracts of ConstantBits::Mas
 ok   SignedComparison (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignedOrder, ConstantBits::SignExtend)
 ok   SwitchEnd (nint 32): proved
 ok   SwitchEnd (nint 64): proved
-ok   DirectTarget (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::BranchDelta, IlDecoder::BranchTarget)
-ok   DirectTarget (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::BranchDelta, IlDecoder::BranchTarget)
+ok   DirectTarget (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget, DotNetProve.Core.IlRules::BranchDelta)
+ok   DirectTarget (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget, DotNetProve.Core.IlRules::BranchDelta)
 ok   LocalOperandSize (nint 32): proved (with the contracts of IlDecoder::FixedOperandSize, IlDecoder::LocalIndex)
 ok   LocalOperandSize (nint 64): proved (with the contracts of IlDecoder::FixedOperandSize, IlDecoder::LocalIndex)
 ok   InvalidArgument (nint 32): proved (with the contracts of IlDecoder::ArgumentIndex)
@@ -350,12 +308,12 @@ ok   BranchKind (nint 32): proved (with the contracts of DotNetProve.Core.Instru
 ok   BranchKind (nint 64): proved (with the contracts of DotNetProve.Core.InstructionSemantics::NegatesTest, ExecutionRules::TruthBranch)
 ok   BranchTest (nint 32): proved (with the contracts of BlockRules::BranchKind, DotNetProve.Core.InstructionSemantics::BranchOperator, WordOperations::ComparisonKind)
 ok   BranchTest (nint 64): proved (with the contracts of BlockRules::BranchKind, DotNetProve.Core.InstructionSemantics::BranchOperator, WordOperations::ComparisonKind)
-ok   Entry (nint 32): proved (with the contracts of ControlFlow::EntryClause)
-ok   Entry (nint 64): proved (with the contracts of ControlFlow::EntryClause)
-ok   Ends (nint 32): proved (with the contracts of BlockRules::Entry, ControlFlow::EndsClause)
-ok   Ends (nint 64): proved (with the contracts of BlockRules::Entry, ControlFlow::EndsClause)
-ok   Statement (nint 32): proved (with the contracts of ControlFlow::CallStatement)
-ok   Statement (nint 64): proved (with the contracts of ControlFlow::CallStatement)
+ok   Entry (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::EntryClause)
+ok   Entry (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::EntryClause)
+ok   Ends (nint 32): proved (with the contracts of BlockRules::Entry, DotNetProve.Core.ControlFlow::EndsClause)
+ok   Ends (nint 64): proved (with the contracts of BlockRules::Entry, DotNetProve.Core.ControlFlow::EndsClause)
+ok   Statement (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::CallStatement)
+ok   Statement (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::CallStatement)
 ok   Resume (nint 32): proved
 ok   Resume (nint 64): proved
 ok   MillisecondBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, SolverTimeout::Milliseconds)
@@ -456,10 +414,10 @@ ok   TableEnd (nint 32): proved (with the contracts of DecodeRules::SwitchEnd)
 ok   TableEnd (nint 64): proved (with the contracts of DecodeRules::SwitchEnd)
 ok   Next (nint 32): proved (with the contracts of DecodeRules::FixedEnd, DecodeRules::SwitchInstructionEnd, IlDecoder::FixedOperandSize)
 ok   Next (nint 64): proved (with the contracts of DecodeRules::FixedEnd, DecodeRules::SwitchInstructionEnd, IlDecoder::FixedOperandSize)
-ok   Target (nint 32): proved (with the contracts of IlDecoder::BranchTarget)
-ok   Target (nint 64): proved (with the contracts of IlDecoder::BranchTarget)
-ok   FoldTarget (nint 32): proved (with the contracts of ControlFlow::ForwardTarget)
-ok   FoldTarget (nint 64): proved (with the contracts of ControlFlow::ForwardTarget)
+ok   Target (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget)
+ok   Target (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget)
+ok   FoldTarget (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::ForwardTarget)
+ok   FoldTarget (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::ForwardTarget)
 ok   Jump (nint 32): proved (with the contracts of DecodeRules::DirectTarget, DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.InstructionSemantics::ShortBranch, InstructionStream::Target)
 ok   Jump (nint 64): proved (with the contracts of DecodeRules::DirectTarget, DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.InstructionSemantics::ShortBranch, InstructionStream::Target)
 ok   ValidTarget (nint 32): proved
@@ -770,40 +728,40 @@ ok   IterationLoan (nint 32): proved (with the contracts of OwnershipRules::Leav
 ok   IterationLoan (nint 64): proved (with the contracts of OwnershipRules::LeavesIteration)
 ok   ContractStatement (nint 32): proved (with the contracts of BlockRules::Ends, BlockRules::Entry, BlockRules::Statement)
 ok   ContractStatement (nint 64): proved (with the contracts of BlockRules::Ends, BlockRules::Entry, BlockRules::Statement)
-ok   ContractReturn (nint 32): proved (with the contracts of BlockRules::Inside, BlockRules::TailCandidate, ControlFlow::ReturnsToContract)
-ok   ContractReturn (nint 64): proved (with the contracts of BlockRules::Inside, BlockRules::TailCandidate, ControlFlow::ReturnsToContract)
-ok   ClauseJump (nint 32): proved (with the contracts of BlockRules::Inside, ControlFlow::CrossesClause)
-ok   ClauseJump (nint 64): proved (with the contracts of BlockRules::Inside, ControlFlow::CrossesClause)
-ok   ClauseLocal (nint 32): proved (with the contracts of BlockRules::Inside, BlockRules::LocalAccess, ControlFlow::EscapesClause, IlDecoder::StoresLocal)
-ok   ClauseLocal (nint 64): proved (with the contracts of BlockRules::Inside, BlockRules::LocalAccess, ControlFlow::EscapesClause, IlDecoder::StoresLocal)
-ok   OperandDepth (nint 32): proved (with the contracts of ControlFlow::PreviousDepth)
-ok   OperandDepth (nint 64): proved (with the contracts of ControlFlow::PreviousDepth)
-ok   OldValueEdges (nint 32): proved (with the contracts of BlockRules::Inside, ControlFlow::BranchInOperand, ControlFlow::SkipsEvaluation)
-ok   OldValueEdges (nint 64): proved (with the contracts of BlockRules::Inside, ControlFlow::BranchInOperand, ControlFlow::SkipsEvaluation)
+ok   ContractReturn (nint 32): proved (with the contracts of BlockRules::Inside, BlockRules::TailCandidate, DotNetProve.Core.ControlFlow::ReturnsToContract)
+ok   ContractReturn (nint 64): proved (with the contracts of BlockRules::Inside, BlockRules::TailCandidate, DotNetProve.Core.ControlFlow::ReturnsToContract)
+ok   ClauseJump (nint 32): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::CrossesClause)
+ok   ClauseJump (nint 64): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::CrossesClause)
+ok   ClauseLocal (nint 32): proved (with the contracts of BlockRules::Inside, BlockRules::LocalAccess, DotNetProve.Core.ControlFlow::EscapesClause, IlDecoder::StoresLocal)
+ok   ClauseLocal (nint 64): proved (with the contracts of BlockRules::Inside, BlockRules::LocalAccess, DotNetProve.Core.ControlFlow::EscapesClause, IlDecoder::StoresLocal)
+ok   OperandDepth (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::PreviousDepth)
+ok   OperandDepth (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::PreviousDepth)
+ok   OldValueEdges (nint 32): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::BranchInOperand, DotNetProve.Core.ControlFlow::SkipsEvaluation)
+ok   OldValueEdges (nint 64): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::BranchInOperand, DotNetProve.Core.ControlFlow::SkipsEvaluation)
 ok   ResumeClause (nint 32): proved (with the contracts of BlockRules::Resume)
 ok   ResumeClause (nint 64): proved (with the contracts of BlockRules::Resume)
 ok   LoopCut (nint 32): proved (with the contracts of BlockRules::Cut, BlockRules::RangeEntry, BlockRules::SeparateTest)
 ok   LoopCut (nint 64): proved (with the contracts of BlockRules::Cut, BlockRules::RangeEntry, BlockRules::SeparateTest)
-ok   NestedBody (nint 32): proved (with the contracts of BlockRules::Inside, ControlFlow::OverlapsParent)
-ok   NestedBody (nint 64): proved (with the contracts of BlockRules::Inside, ControlFlow::OverlapsParent)
-ok   LoopEntry (nint 32): proved (with the contracts of ControlFlow::BypassesTest, ControlFlow::EntersLoop)
-ok   LoopEntry (nint 64): proved (with the contracts of ControlFlow::BypassesTest, ControlFlow::EntersLoop)
-ok   AnnotationEdge (nint 32): proved (with the contracts of BlockRules::Inside, ControlFlow::CrossesAnnotation, ControlFlow::SkipsEvaluation)
-ok   AnnotationEdge (nint 64): proved (with the contracts of BlockRules::Inside, ControlFlow::CrossesAnnotation, ControlFlow::SkipsEvaluation)
-ok   LoopClosure (nint 32): proved (with the contracts of ControlFlow::ExtraBackEdge, ControlFlow::LoopBackEdge)
-ok   LoopClosure (nint 64): proved (with the contracts of ControlFlow::ExtraBackEdge, ControlFlow::LoopBackEdge)
+ok   NestedBody (nint 32): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::OverlapsParent)
+ok   NestedBody (nint 64): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::OverlapsParent)
+ok   LoopEntry (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::BypassesTest, DotNetProve.Core.ControlFlow::EntersLoop)
+ok   LoopEntry (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::BypassesTest, DotNetProve.Core.ControlFlow::EntersLoop)
+ok   AnnotationEdge (nint 32): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::CrossesAnnotation, DotNetProve.Core.ControlFlow::SkipsEvaluation)
+ok   AnnotationEdge (nint 64): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::CrossesAnnotation, DotNetProve.Core.ControlFlow::SkipsEvaluation)
+ok   LoopClosure (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::ExtraBackEdge, DotNetProve.Core.ControlFlow::LoopBackEdge)
+ok   LoopClosure (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::ExtraBackEdge, DotNetProve.Core.ControlFlow::LoopBackEdge)
 ok   TestWindow (nint 32): proved (with the contracts of BlockRules::BranchKind, BlockRules::LocalSlot, BlockRules::TestEdge, BlockRules::Window)
 ok   TestWindow (nint 64): proved (with the contracts of BlockRules::BranchKind, BlockRules::LocalSlot, BlockRules::TestEdge, BlockRules::Window)
-ok   TestLocal (nint 32): proved (with the contracts of ControlFlow::ObservesTestLocal)
-ok   TestLocal (nint 64): proved (with the contracts of ControlFlow::ObservesTestLocal)
+ok   TestLocal (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::ObservesTestLocal)
+ok   TestLocal (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::ObservesTestLocal)
 ok   PredicateWindow (nint 32): proved (with the contracts of BlockRules::CacheWindow, BlockRules::Inside, BlockRules::Window)
 ok   PredicateWindow (nint 64): proved (with the contracts of BlockRules::CacheWindow, BlockRules::Inside, BlockRules::Window)
-ok   ScanEdge (nint 32): proved (with the contracts of BlockRules::BranchKind, ControlFlow::ScanBackEdge)
-ok   ScanEdge (nint 64): proved (with the contracts of BlockRules::BranchKind, ControlFlow::ScanBackEdge)
-ok   ScanContinuation (nint 32): proved (with the contracts of BlockRules::Inside, ControlFlow::InvalidContinuation)
-ok   ScanContinuation (nint 64): proved (with the contracts of BlockRules::Inside, ControlFlow::InvalidContinuation)
-ok   ScanStore (nint 32): proved (with the contracts of ControlFlow::OverwritesScan)
-ok   ScanStore (nint 64): proved (with the contracts of ControlFlow::OverwritesScan)
+ok   ScanEdge (nint 32): proved (with the contracts of BlockRules::BranchKind, DotNetProve.Core.ControlFlow::ScanBackEdge)
+ok   ScanEdge (nint 64): proved (with the contracts of BlockRules::BranchKind, DotNetProve.Core.ControlFlow::ScanBackEdge)
+ok   ScanContinuation (nint 32): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::InvalidContinuation)
+ok   ScanContinuation (nint 64): proved (with the contracts of BlockRules::Inside, DotNetProve.Core.ControlFlow::InvalidContinuation)
+ok   ScanStore (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::OverwritesScan)
+ok   ScanStore (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::OverwritesScan)
 ok   BranchOperands (nint 32): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
 ok   BranchOperands (nint 64): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
 ok   AndValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
@@ -985,7 +943,9 @@ ok   CoverageRetry (nint 64): proved (with the contracts of QueryPlan::CoverageB
 ok   StoreByteFits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
 ok   StoreByteFits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
 ok   BranchDelta (nint 32): proved
+ok   BranchTarget (nint 32): proved
 ok   BranchDelta (nint 64): proved
+ok   BranchTarget (nint 64): proved
 ok   CallPops (nint 32): proved
 ok   CallPops (nint 64): proved
 ok   Prefix (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
@@ -1000,6 +960,12 @@ ok   NegatesTest (nint 32): proved (with the contracts of DotNetProve.Core.IlRul
 ok   NegatesTest (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   BranchOperator (nint 32): proved
 ok   BranchOperator (nint 64): proved
+ok   EntryClause (nint 32): proved
+ok   EntryClause (nint 64): proved
+ok   EndsClause (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::EntryClause)
+ok   EndsClause (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::EntryClause)
+ok   CallStatement (nint 32): proved
+ok   CallStatement (nint 64): proved
 ok   Timeout (nint 32): proved
 ok   Timeout (nint 64): proved
 ok   FirstPass (nint 32): proved
@@ -1056,6 +1022,8 @@ ok   WitnessKind (nint 32): proved
 ok   WitnessKind (nint 64): proved
 ok   FinalCover (nint 32): proved
 ok   FinalCover (nint 64): proved
+ok   ForwardTarget (nint 32): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget)
+ok   ForwardTarget (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::BranchTarget)
 ok   DirectBranch (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   ShortBranch (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   DirectBranch (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
@@ -1280,6 +1248,38 @@ ok   RelevantPath (nint 32): proved
 ok   RelevantPath (nint 64): proved
 ok   CheckPartition (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   CheckPartition (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   ReturnsToContract (nint 32): proved
+ok   ReturnsToContract (nint 64): proved
+ok   CrossesClause (nint 32): proved
+ok   CrossesClause (nint 64): proved
+ok   EscapesClause (nint 32): proved
+ok   EscapesClause (nint 64): proved
+ok   PreviousDepth (nint 32): proved
+ok   PreviousDepth (nint 64): proved
+ok   BranchInOperand (nint 32): proved
+ok   SkipsEvaluation (nint 32): proved
+ok   BranchInOperand (nint 64): proved
+ok   SkipsEvaluation (nint 64): proved
+ok   OverlapsParent (nint 32): proved
+ok   OverlapsParent (nint 64): proved
+ok   EntersLoop (nint 32): proved
+ok   BypassesTest (nint 32): proved
+ok   EntersLoop (nint 64): proved
+ok   BypassesTest (nint 64): proved
+ok   CrossesAnnotation (nint 32): proved
+ok   CrossesAnnotation (nint 64): proved
+ok   LoopBackEdge (nint 32): proved
+ok   ExtraBackEdge (nint 32): proved
+ok   LoopBackEdge (nint 64): proved
+ok   ExtraBackEdge (nint 64): proved
+ok   ObservesTestLocal (nint 32): proved
+ok   ObservesTestLocal (nint 64): proved
+ok   ScanBackEdge (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ScanBackEdge (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InvalidContinuation (nint 32): proved
+ok   InvalidContinuation (nint 64): proved
+ok   OverwritesScan (nint 32): proved
+ok   OverwritesScan (nint 64): proved
 ok   FoldAnd (nint 32): proved
 ok   FoldAnd (nint 64): proved
 ok   FoldOr (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
