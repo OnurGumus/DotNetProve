@@ -1006,6 +1006,10 @@ ok   requiredArray (nint 64): proved
 ok   wrappedName (nint 64): proved
 ok   copiedEntry (nint 64): proved
 ok   unknownStore (nint 64): skipped, as it must: stores a possibly null value in a generic field with erased nullability
+ok   optionalSource (nint 64): proved
+ok   resultSource (nint 64): proved
+ok   nestedSource (nint 64): proved
+ok   sharedChildren (nint 64): proved
 ok   storeRequired (nint 64): fails, as it must: stores null in Nullable/Mutable`1<!0>::Text@, which its type says can't be at Nullable/Mutable`1::set_Text IL_0002 when r = { Text = string #1 }
 ok   storeNullable (nint 64): proved
 ok   .ctor (nint 64): proved

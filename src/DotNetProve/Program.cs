@@ -3505,8 +3505,13 @@ sealed partial class Proof
                 _annotatedInputs.Add((type, args[i], Annotations(type, structs, index => m.Nullness(h, seq, index))));
         }
         for (int i = 0; i < slots.Length; i++)
-            if (slots[i].Cases != null)
-                args[i] = CaseInput(slots[i], inNames[i]);
+            if (slots[i].Cases is { } cases)
+            {
+                args[i] = CaseInput(slots[i], inNames[i], out var bits);
+                int seq = i + (instance ? 0 : 1);
+                if (HasCaseReference(cases))
+                    _annotatedCases.Add((bits, cases, Annotations(slots[i].RequireType(), structs, index => m.Nullness(h, seq, index))));
+            }
             else if (slots[i].Kind == 'J')
             {
                 int seq = i + (instance ? 0 : 1);
@@ -5668,6 +5673,10 @@ sealed partial class Proof
     {
         if (type == of || of == "System.Object")
             return true;
+        // Unlike variant interfaces, distinct closed, sealed F# classes
+        // cannot denote the same object, even with the same generic head.
+        if (ClosedFSharpClass(of) && ClosedFSharpClass(type))
+            return false;
         if (depth > 32)
             return null;
         // Unknown (a type not read on the way) only if nothing else says yes.

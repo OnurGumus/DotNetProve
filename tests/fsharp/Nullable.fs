@@ -215,6 +215,37 @@ let private accepts (_: Named<string>) = true
 [<ProveFails("skipped: stores a possibly null value in a generic field with erased nullability")>]
 let unknownStore () = accepts { Name = Unchecked.defaultof<string>; N = 0 }
 
+[<Prove>]
+let optionalSource (s: Source option) =
+    match s with
+    | Some src ->
+        match Map.tryFind "k" src.Data with
+        | Some r -> r.N = src.Data["k"].N
+        | None -> true
+    | None -> true
+
+[<Prove>]
+let resultSource (s: Result<int, Source>) =
+    match s with
+    | Error src ->
+        match Map.tryFind "k" src.Data with
+        | Some r -> r.N = src.Data["k"].N
+        | None -> true
+    | Ok _ -> true
+
+type MaybeSource = { Source: Source option }
+
+[<Prove>]
+let nestedSource (s: MaybeSource) = optionalSource s.Source
+
+// Each level has two potential paths to the same child. Different
+// instantiations of Pair cannot alias one another.
+type Pair<'t> = { Left: 't; Right: 't }
+
+[<Prove>]
+let sharedChildren (p: Pair<Pair<Pair<Named<string>>>>) =
+    p.Left.Left.Left.Name.Length >= 0 && p.Right.Left.Left.Name.Length >= 0
+
 type Mutable<'t> = { mutable Text: 't }
 
 [<ProveFails("stores null")>]

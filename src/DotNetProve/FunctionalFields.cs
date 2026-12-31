@@ -190,9 +190,9 @@ sealed partial class Proof
     Val CaseBits(Val bits, int at, int width) =>
         _s.Name($"((_ extract {at + width - 1} {at}) {bits.Smt})", width);
 
-    Val CaseInput(Slot slot, string name)
+    Val CaseInput(Slot slot, string name, out Val bits)
     {
-        var bits = _s.Fresh("fs_" + name[3..], slot.Bits);
+        bits = _s.Fresh("fs_" + name[3..], slot.Bits);
         _inputs.Add((bits.Smt, slot, slot.Bits));
         AssumeCaseInput(bits, slot.Cases!);
         return ReadCase(bits, slot, bits.Smt, initial: true);
