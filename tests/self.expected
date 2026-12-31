@@ -114,60 +114,6 @@ ok   Union (nint 32): proved
 ok   Union (nint 64): proved
 ok   Milliseconds (nint 32): proved (deterministic)
 ok   Milliseconds (nint 64): proved (deterministic)
-ok   FirstPass (nint 32): proved
-ok   FirstPass (nint 64): proved
-ok   DefaultMemoryMb (nint 32): proved
-ok   DefaultMemoryMb (nint 64): proved
-ok   ParseAnswer (nint 32): proved
-ok   ParseAnswer (nint 64): proved
-ok   CleanExit (nint 32): proved
-ok   CleanExit (nint 64): proved
-ok   MayLackModel (nint 32): proved
-ok   MayLackModel (nint 64): proved
-ok   FinishBatch (nint 32): proved
-ok   FinishBatch (nint 64): proved
-ok   CacheMatch (nint 32): proved
-ok   CacheMatch (nint 64): proved
-ok   RetryQuantified (nint 32): proved
-ok   RetryQuantified (nint 64): proved
-ok   Witness (nint 32): proved
-ok   Witness (nint 64): proved
-ok   ModelAllowed (nint 32): proved
-ok   ModelAllowed (nint 64): proved
-ok   ModelDepth (nint 32): proved
-ok   ModelDepth (nint 64): proved
-ok   CacheSize (nint 32): proved
-ok   CacheSize (nint 64): proved
-ok   RetryUnknown (nint 32): proved
-ok   RetryUnknown (nint 64): proved
-ok   LocalInstances (nint 32): proved
-ok   LocalInstances (nint 64): proved
-ok   MergeBound (nint 32): proved
-ok   MergeBound (nint 64): proved
-ok   ChecksAt (nint 32): proved
-ok   ChecksAt (nint 64): proved
-ok   Obligation (nint 32): proved
-ok   Obligation (nint 64): proved
-ok   BlocksCaller (nint 32): proved
-ok   BlocksCaller (nint 64): proved
-ok   CanInfer (nint 32): proved
-ok   CanInfer (nint 64): proved
-ok   ExpectedFailure (nint 32): proved
-ok   ExpectedFailure (nint 64): proved
-ok   Matched (nint 32): proved
-ok   Matched (nint 64): proved
-ok   AbstractComparison (nint 32): proved
-ok   AbstractComparison (nint 64): proved
-ok   ConcreteMachine (nint 32): proved
-ok   ConcreteMachine (nint 64): proved
-ok   LoopContext (nint 32): proved
-ok   LoopContext (nint 64): proved
-ok   Redundant (nint 32): proved
-ok   Redundant (nint 64): proved
-ok   ErrorDiagnostic (nint 32): proved
-ok   ErrorDiagnostic (nint 64): proved
-ok   WorkerCount (nint 32): proved
-ok   WorkerCount (nint 64): proved
 ok   StorageBytes (nint 32): proved
 ok   StorageBytes (nint 64): proved
 ok   HeaderBytes (nint 32): proved
@@ -248,32 +194,6 @@ ok   BranchOperator (nint 32): proved
 ok   BranchOperator (nint 64): proved
 ok   NegatesTest (nint 32): proved
 ok   NegatesTest (nint 64): proved
-ok   FoldAnd (nint 32): proved
-ok   FoldAnd (nint 64): proved
-ok   FoldOr (nint 32): proved (with the contracts of SymbolicRules::FoldAnd)
-ok   FoldOr (nint 64): proved (with the contracts of SymbolicRules::FoldAnd)
-ok   CanResizeWord (nint 32): proved
-ok   CanResizeWord (nint 64): proved
-ok   NarrowPlan (nint 32): proved
-ok   NarrowPlan (nint 64): proved
-ok   JoinViews (nint 32): proved
-ok   JoinViews (nint 64): proved
-ok   JoinStringIds (nint 32): proved
-ok   JoinStringIds (nint 64): proved
-ok   JoinObjectIds (nint 32): proved
-ok   JoinObjectIds (nint 64): proved
-ok   ReuseScalar (nint 32): proved
-ok   ReuseScalar (nint 64): proved
-ok   CompareById (nint 32): proved
-ok   CompareById (nint 64): proved
-ok   ComparableLocations (nint 32): proved
-ok   ComparableLocations (nint 64): proved
-ok   LogicalOrdering (nint 32): proved
-ok   LogicalOrdering (nint 64): proved
-ok   PointerArithmetic (nint 32): proved
-ok   PointerArithmetic (nint 64): proved
-ok   CheckTruncation (nint 32): proved
-ok   CheckTruncation (nint 64): proved
 ok   FloatFormat (nint 32): proved
 ok   FloatFormat (nint 64): proved
 ok   QuietNaNMask (nint 32): proved (with the contracts of ConstantBits::Mask)
@@ -406,34 +326,6 @@ ok   KeyOperation (nint 32): proved (with the contracts of TableRules::ReadsValu
 ok   KeyOperation (nint 64): proved (with the contracts of TableRules::ReadsValue)
 ok   ReportsChange (nint 32): proved
 ok   ReportsChange (nint 64): proved
-ok   Target (nint 32): proved
-ok   Target (nint 64): proved
-ok   Scalar (nint 32): proved
-ok   Scalar (nint 64): proved
-ok   ResultType (nint 32): proved (with the contracts of CandidateRules::Scalar)
-ok   ResultType (nint 64): proved (with the contracts of CandidateRules::Scalar)
-ok   InputType (nint 32): proved (with the contracts of CandidateRules::Scalar)
-ok   InputType (nint 64): proved (with the contracts of CandidateRules::Scalar)
-ok   ObserveArithmetic (nint 32): proved
-ok   ObserveArithmetic (nint 64): proved
-ok   Comparison (nint 32): proved
-ok   Comparison (nint 64): proved
-ok   DecimalInteger (nint 32): proved
-ok   DecimalInteger (nint 64): proved
-ok   Integral (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger)
-ok   Integral (nint 64): proved (with the contracts of PrimitiveRules::DecimalInteger)
-ok   Scalar (nint 32): proved (with the contracts of PrimitiveRules::Integral)
-ok   Scalar (nint 64): proved (with the contracts of PrimitiveRules::Integral)
-ok   Signed (nint 32): proved
-ok   Signed (nint 64): proved
-ok   FixedBytes (nint 32): proved
-ok   FixedBytes (nint 64): proved
-ok   StorageBytes (nint 32): proved
-ok   StorageBytes (nint 64): proved
-ok   IntegerStackWidth (nint 32): proved
-ok   IntegerStackWidth (nint 64): proved
-ok   FrameworkAssembly (nint 32): proved
-ok   FrameworkAssembly (nint 64): proved
 ok   Normalize (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Normalize (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   SignedDivision (nint 32): proved
@@ -530,8 +422,8 @@ ok   RunFinally (nint 32): proved (with the contracts of ScheduleReduction::Exit
 ok   RunFinally (nint 64): proved (with the contracts of ScheduleReduction::ExitsRegion)
 ok   ArgumentStart (nint 32): proved
 ok   ArgumentStart (nint 64): proved
-ok   SpecSignature (nint 32): proved (with the contracts of CandidateRules::Comparison)
-ok   SpecSignature (nint 64): proved (with the contracts of CandidateRules::Comparison)
+ok   SpecSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   SpecSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
 ok   InlineWorker (nint 32): proved
 ok   InlineWorker (nint 64): proved
 ok   Complete (nint 32): proved
@@ -546,84 +438,6 @@ ok   AtomicOperation (nint 32): proved
 ok   AtomicOperation (nint 64): proved
 ok   ReturnsUpdated (nint 32): proved
 ok   ReturnsUpdated (nint 64): proved
-ok   Spec (nint 32): proved (with the contracts of CandidateRules::Comparison)
-ok   Spec (nint 64): proved (with the contracts of CandidateRules::Comparison)
-ok   AttributeShape (nint 32): proved
-ok   AttributeShape (nint 64): proved
-ok   Predicate (nint 32): proved
-ok   Predicate (nint 64): proved
-ok   Transition (nint 32): proved
-ok   Transition (nint 64): proved
-ok   Initializer (nint 32): proved
-ok   Initializer (nint 64): proved
-ok   ImmutableRecord (nint 32): proved
-ok   ImmutableRecord (nint 64): proved
-ok   MatchesCommand (nint 32): proved
-ok   MatchesCommand (nint 64): proved
-ok   DomainBits (nint 32): proved
-ok   DomainBits (nint 64): proved
-ok   FieldStart (nint 32): proved
-ok   FieldStart (nint 64): proved
-ok   FieldHigh (nint 32): proved (with the contracts of MachineRules::FieldStart)
-ok   FieldHigh (nint 64): proved (with the contracts of MachineRules::FieldStart)
-ok   NeedsMembership (nint 32): proved
-ok   NeedsMembership (nint 64): proved
-ok   InitialAnswer (nint 32): proved (with the contracts of SolverRules::ParseAnswer)
-ok   InitialAnswer (nint 64): proved (with the contracts of SolverRules::ParseAnswer)
-ok   CheckPartition (nint 32): proved
-ok   CheckPartition (nint 64): proved
-ok   SeenAfter (nint 32): proved
-ok   SeenAfter (nint 64): proved
-ok   WitnessKind (nint 32): proved
-ok   WitnessKind (nint 64): proved
-ok   FinalCover (nint 32): proved
-ok   FinalCover (nint 64): proved
-ok   CandidateTransition (nint 32): proved
-ok   CandidateTransition (nint 64): proved
-ok   RelevantPath (nint 32): proved
-ok   RelevantPath (nint 64): proved
-ok   ProtocolError (nint 32): proved
-ok   ProtocolError (nint 64): proved
-ok   MissingModelAllowed (nint 32): proved (with the contracts of SolverRules::MayLackModel)
-ok   MissingModelAllowed (nint 64): proved (with the contracts of SolverRules::MayLackModel)
-ok   ReadModel (nint 32): proved (with the contracts of SolverRules::ModelAllowed)
-ok   ReadModel (nint 64): proved (with the contracts of SolverRules::ModelAllowed)
-ok   ModelLine (nint 32): proved (with the contracts of SolverRules::ParseAnswer)
-ok   ModelLine (nint 64): proved (with the contracts of SolverRules::ParseAnswer)
-ok   MissingWitness (nint 32): proved
-ok   MissingWitness (nint 64): proved
-ok   Batch (nint 32): proved (with the contracts of SolverRules::FinishBatch)
-ok   Batch (nint 64): proved (with the contracts of SolverRules::FinishBatch)
-ok   InMemory (nint 32): proved
-ok   InMemory (nint 64): proved
-ok   CanRemember (nint 32): proved
-ok   CanRemember (nint 64): proved
-ok   CanPersist (nint 32): proved
-ok   CanPersist (nint 64): proved
-ok   RetryUniversal (nint 32): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::RetryQuantified)
-ok   RetryUniversal (nint 64): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::RetryQuantified)
-ok   RetryIsolated (nint 32): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::RetryUnknown)
-ok   RetryIsolated (nint 64): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::RetryUnknown)
-ok   Coverage (nint 32): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::Witness)
-ok   Coverage (nint 64): proved (with the contracts of SolverRules::ParseAnswer, SolverRules::Witness)
-ok   ProbeBudget (nint 32): proved (with the contracts of SolverTimeout::FirstPass)
-ok   ProbeBudget (nint 64): proved (with the contracts of SolverTimeout::FirstPass)
-ok   TryDecimalWitness (nint 32): proved
-ok   TryDecimalWitness (nint 64): proved
-ok   AfterTrial (nint 32): proved
-ok   AfterTrial (nint 64): proved
-ok   QuantifiedSeconds (nint 32): proved (with the contracts of SolverTimeout::FirstPass)
-ok   QuantifiedSeconds (nint 64): proved (with the contracts of SolverTimeout::FirstPass)
-ok   SmallInputs (nint 32): proved
-ok   SmallInputs (nint 64): proved
-ok   SimpleWord (nint 32): proved
-ok   SimpleWord (nint 64): proved
-ok   PreferSmall (nint 32): proved
-ok   PreferSmall (nint 64): proved
-ok   Duplicate (nint 32): proved
-ok   Duplicate (nint 64): proved
-ok   Explain (nint 32): proved
-ok   Explain (nint 64): proved
 ok   AddOrSubtract (nint 32): proved
 ok   AddOrSubtract (nint 64): proved
 ok   Product (nint 32): proved
@@ -646,8 +460,8 @@ ok   ScaledBytes (nint 32): proved (with the contracts of MemoryRanges::ByteOffs
 ok   ScaledBytes (nint 64): proved (with the contracts of MemoryRanges::ByteOffset, WordOperations::FitsOffset)
 ok   Bits (nint 32): proved
 ok   Bits (nint 64): proved
-ok   ByteHigh (nint 32): proved (with the contracts of MachineRules::FieldHigh)
-ok   ByteHigh (nint 64): proved (with the contracts of MachineRules::FieldHigh)
+ok   ByteHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
+ok   ByteHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
 ok   RowBytes (nint 32): proved (with the contracts of MemoryRanges::FieldEnd)
 ok   RowBytes (nint 64): proved (with the contracts of MemoryRanges::FieldEnd)
 ok   ReferenceBytes (nint 32): proved (with the contracts of StorageLimits::StorageBytes)
@@ -692,42 +506,6 @@ ok   UserString (nint 32): proved
 ok   UserString (nint 64): proved
 ok   DisplayBytes (nint 32): proved
 ok   DisplayBytes (nint 64): proved
-ok   Eligible (nint 32): proved
-ok   Eligible (nint 64): proved
-ok   SimpleTheory (nint 32): proved
-ok   SimpleTheory (nint 64): proved
-ok   Reserved (nint 32): proved
-ok   Reserved (nint 64): proved
-ok   CanPost (nint 32): proved
-ok   CanPost (nint 64): proved
-ok   LengthThreshold (nint 32): proved
-ok   LengthThreshold (nint 64): proved
-ok   SignedConstant (nint 32): proved
-ok   SignedConstant (nint 64): proved
-ok   ArithmeticSymbol (nint 32): proved
-ok   ArithmeticSymbol (nint 64): proved
-ok   WideGuard (nint 32): proved
-ok   WideGuard (nint 64): proved
-ok   GuardSet (nint 32): proved
-ok   GuardSet (nint 64): proved
-ok   ValidDomain (nint 32): proved (with the contracts of SolverRules::ParseAnswer)
-ok   ValidDomain (nint 64): proved (with the contracts of SolverRules::ParseAnswer)
-ok   PostIndex (nint 32): proved
-ok   PostIndex (nint 64): proved
-ok   Verified (nint 32): proved
-ok   Verified (nint 64): proved
-ok   ExcludedCaller (nint 32): proved
-ok   ExcludedCaller (nint 64): proved
-ok   SameSuggestion (nint 32): proved
-ok   SameSuggestion (nint 64): proved
-ok   WithholdGuard (nint 32): proved
-ok   WithholdGuard (nint 64): proved
-ok   NeedsHints (nint 32): proved
-ok   NeedsHints (nint 64): proved
-ok   ReportMethod (nint 32): proved
-ok   ReportMethod (nint 64): proved
-ok   Change (nint 32): proved
-ok   Change (nint 64): proved
 ok   Commute (nint 32): proved (with the contracts of ScheduleReduction::Independent)
 ok   Commute (nint 64): proved (with the contracts of ScheduleReduction::Independent)
 ok   NextSleep (nint 32): proved (with the contracts of WorkerRules::IncludeWorker)
@@ -794,12 +572,12 @@ ok   Resume (nint 32): proved
 ok   Resume (nint 64): proved
 ok   Native (nint 32): proved
 ok   Native (nint 64): proved
-ok   Size (nint 32): proved (with the contracts of PrimitiveRules::FixedBytes, PrimitiveRules::StorageBytes, ScalarLayout::Native)
-ok   Size (nint 64): proved (with the contracts of PrimitiveRules::FixedBytes, PrimitiveRules::StorageBytes, ScalarLayout::Native)
-ok   IntegerBits (nint 32): proved (with the contracts of PrimitiveRules::FixedBytes, StorageLayout::Bits)
-ok   IntegerBits (nint 64): proved (with the contracts of PrimitiveRules::FixedBytes, StorageLayout::Bits)
-ok   StackBits (nint 32): proved (with the contracts of PrimitiveRules::IntegerStackWidth)
-ok   StackBits (nint 64): proved (with the contracts of PrimitiveRules::IntegerStackWidth)
+ok   Size (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::StorageBytes, ScalarLayout::Native)
+ok   Size (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::StorageBytes, ScalarLayout::Native)
+ok   IntegerBits (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   IntegerBits (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   StackBits (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::IntegerStackWidth)
+ok   StackBits (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::IntegerStackWidth)
 ok   ViewOf (nint 32): proved
 ok   ViewOf (nint 64): proved
 ok   CompatibleStore (nint 32): proved
@@ -808,48 +586,34 @@ ok   LoadWidth (nint 32): proved (with the contracts of IlRules::LoadBits, IlRul
 ok   LoadWidth (nint 64): proved (with the contracts of IlRules::LoadBits, IlRules::LoadStackBits, ScalarLayout::StackBits)
 ok   SystemMath (nint 32): proved
 ok   SystemMath (nint 64): proved
-ok   AbsoluteInteger (nint 32): proved (with the contracts of PrimitiveRules::FrameworkAssembly)
-ok   AbsoluteInteger (nint 64): proved (with the contracts of PrimitiveRules::FrameworkAssembly)
+ok   AbsoluteInteger (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
+ok   AbsoluteInteger (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
 ok   DecimalOperator (nint 32): proved (with the contracts of FloatRules::OrderOperator)
 ok   DecimalOperator (nint 64): proved (with the contracts of FloatRules::OrderOperator)
-ok   AcceptsDecimalArgument (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger)
-ok   AcceptsDecimalArgument (nint 64): proved (with the contracts of PrimitiveRules::DecimalInteger)
-ok   Timeout (nint 32): proved
-ok   Timeout (nint 64): proved
-ok   Remaining (nint 32): proved
-ok   Remaining (nint 64): proved
-ok   TrialBudget (nint 32): proved (with the contracts of SolverProtocol::TryDecimalWitness)
-ok   TrialBudget (nint 64): proved (with the contracts of SolverProtocol::TryDecimalWitness)
-ok   TrialWitness (nint 32): proved (with the contracts of SolverProtocol::Coverage)
-ok   TrialWitness (nint 64): proved (with the contracts of SolverProtocol::Coverage)
-ok   Magnitude (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
-ok   Magnitude (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend)
-ok   NegativeBound (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantEvaluator::Normalize)
-ok   NegativeBound (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantEvaluator::Normalize)
-ok   CanRefine (nint 32): proved
-ok   CanRefine (nint 64): proved
-ok   MillisecondBudget (nint 32): proved (with the contracts of QueryRules::Timeout, SolverTimeout::Milliseconds)
-ok   MillisecondBudget (nint 64): proved (with the contracts of QueryRules::Timeout, SolverTimeout::Milliseconds)
-ok   ReplaySeconds (nint 32): proved (with the contracts of QueryRules::Timeout, SolverTimeout::FirstPass)
-ok   ReplaySeconds (nint 64): proved (with the contracts of QueryRules::Timeout, SolverTimeout::FirstPass)
-ok   RetryBudget (nint 32): proved (with the contracts of QueryRules::Remaining, SolverProtocol::RetryIsolated)
-ok   RetryBudget (nint 64): proved (with the contracts of QueryRules::Remaining, SolverProtocol::RetryIsolated)
-ok   CoverageBudget (nint 32): proved (with the contracts of SolverProtocol::AfterTrial, SolverProtocol::ProbeBudget)
-ok   CoverageBudget (nint 64): proved (with the contracts of SolverProtocol::AfterTrial, SolverProtocol::ProbeBudget)
-ok   LocalSeconds (nint 32): proved (with the contracts of SolverTimeout::FirstPass)
-ok   LocalSeconds (nint 64): proved (with the contracts of SolverTimeout::FirstPass)
-ok   KeepLocal (nint 32): proved (with the contracts of SolverProtocol::Coverage)
-ok   KeepLocal (nint 64): proved (with the contracts of SolverProtocol::Coverage)
-ok   Recheck (nint 32): proved (with the contracts of SolverProtocol::RetryUniversal)
-ok   Recheck (nint 64): proved (with the contracts of SolverProtocol::RetryUniversal)
-ok   Complete (nint 32): proved (with the contracts of SolverProtocol::Batch)
-ok   Complete (nint 64): proved (with the contracts of SolverProtocol::Batch)
-ok   Match (nint 32): proved (with the contracts of SolverRules::CacheMatch, SolverRules::ParseAnswer)
-ok   Match (nint 64): proved (with the contracts of SolverRules::CacheMatch, SolverRules::ParseAnswer)
-ok   ModelStep (nint 32): proved (with the contracts of SolverRules::ModelDepth)
-ok   ModelStep (nint 64): proved (with the contracts of SolverRules::ModelDepth)
-ok   ReadCache (nint 32): proved (with the contracts of SolverRules::CacheSize)
-ok   ReadCache (nint 64): proved (with the contracts of SolverRules::CacheSize)
+ok   AcceptsDecimalArgument (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   AcceptsDecimalArgument (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   MillisecondBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, SolverTimeout::Milliseconds)
+ok   MillisecondBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, SolverTimeout::Milliseconds)
+ok   ReplaySeconds (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
+ok   ReplaySeconds (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
+ok   RetryBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
+ok   RetryBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
+ok   CoverageBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
+ok   CoverageBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
+ok   LocalSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   LocalSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   KeepLocal (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   KeepLocal (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   Recheck (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
+ok   Recheck (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
+ok   Complete (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
+ok   Complete (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
+ok   Match (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   Match (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   ModelStep (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
+ok   ModelStep (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
+ok   ReadCache (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
+ok   ReadCache (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
 ok   Reuse (nint 32): proved
 ok   Reuse (nint 64): proved
 ok   TryMemory (nint 32): proved (with the contracts of QueryPlan::Match)
@@ -862,20 +626,20 @@ ok   Arguments (nint 32): proved
 ok   Arguments (nint 64): proved
 ok   FloatTest (nint 32): proved (with the contracts of FloatRules::PredicateName, FloatRules::PredicateSignature)
 ok   FloatTest (nint 64): proved (with the contracts of FloatRules::PredicateName, FloatRules::PredicateSignature)
-ok   DecimalTest (nint 32): proved (with the contracts of PrimitiveRules::FrameworkAssembly, ScalarLayout::DecimalOperator)
-ok   DecimalTest (nint 64): proved (with the contracts of PrimitiveRules::FrameworkAssembly, ScalarLayout::DecimalOperator)
-ok   ConvertDecimal (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger, ScalarLayout::AcceptsDecimalArgument)
-ok   ConvertDecimal (nint 64): proved (with the contracts of PrimitiveRules::DecimalInteger, ScalarLayout::AcceptsDecimalArgument)
-ok   DecimalInput (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger, PrimitiveRules::Signed)
-ok   DecimalInput (nint 64): proved (with the contracts of PrimitiveRules::DecimalInteger, PrimitiveRules::Signed)
-ok   DecimalBits (nint 32): proved (with the contracts of PrimitiveRules::DecimalInteger, PrimitiveRules::FixedBytes, StorageLayout::Bits)
-ok   DecimalBits (nint 64): proved (with the contracts of PrimitiveRules::DecimalInteger, PrimitiveRules::FixedBytes, StorageLayout::Bits)
-ok   DecimalMaximum (nint 32): proved (with the contracts of ConstantBits::Mask, IntegerConversions::Maximum, NumericCalls::DecimalBits, PrimitiveRules::Signed)
-ok   DecimalMaximum (nint 64): proved (with the contracts of ConstantBits::Mask, IntegerConversions::Maximum, NumericCalls::DecimalBits, PrimitiveRules::Signed)
+ok   DecimalTest (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, ScalarLayout::DecimalOperator)
+ok   DecimalTest (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, ScalarLayout::DecimalOperator)
+ok   ConvertDecimal (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, ScalarLayout::AcceptsDecimalArgument)
+ok   ConvertDecimal (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, ScalarLayout::AcceptsDecimalArgument)
+ok   DecimalInput (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   DecimalInput (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   DecimalBits (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   DecimalBits (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   DecimalMaximum (nint 32): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, IntegerConversions::Maximum, NumericCalls::DecimalBits)
+ok   DecimalMaximum (nint 64): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, IntegerConversions::Maximum, NumericCalls::DecimalBits)
 ok   RoundOverload (nint 32): proved
 ok   RoundOverload (nint 64): proved
-ok   FloatWidth (nint 32): proved (with the contracts of PrimitiveRules::FixedBytes, StorageLayout::Bits)
-ok   FloatWidth (nint 64): proved (with the contracts of PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   FloatWidth (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
+ok   FloatWidth (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, StorageLayout::Bits)
 ok   Promote (nint 32): proved (with the contracts of FloatRules::ArithmeticWidth, FloatRules::Format)
 ok   Promote (nint 64): proved (with the contracts of FloatRules::ArithmeticWidth, FloatRules::Format)
 ok   ConversionWidth (nint 32): proved (with the contracts of FloatRules::CanConvertToInteger)
@@ -890,30 +654,30 @@ ok   Arithmetic (nint 32): proved (with the contracts of NumericModel::FloatOper
 ok   Arithmetic (nint 64): proved (with the contracts of NumericModel::FloatOperation)
 ok   NegateRelation (nint 32): proved (with the contracts of NumericModel::Unordered)
 ok   NegateRelation (nint 64): proved (with the contracts of NumericModel::Unordered)
-ok   StateWidth (nint 32): proved (with the contracts of MachineRules::DomainBits)
-ok   StateWidth (nint 64): proved (with the contracts of MachineRules::DomainBits)
+ok   StateWidth (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::DomainBits)
+ok   StateWidth (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::DomainBits)
 ok   RecordWidth (nint 32): proved (with the contracts of HistoryChecks::StateWidth)
 ok   RecordWidth (nint 64): proved (with the contracts of HistoryChecks::StateWidth)
-ok   FieldEnd (nint 32): proved (with the contracts of HistoryChecks::RecordWidth, MachineRules::FieldHigh)
-ok   FieldEnd (nint 64): proved (with the contracts of HistoryChecks::RecordWidth, MachineRules::FieldHigh)
+ok   FieldEnd (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh, HistoryChecks::RecordWidth)
+ok   FieldEnd (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh, HistoryChecks::RecordWidth)
 ok   FieldLow (nint 32): proved
 ok   FieldLow (nint 64): proved
 ok   Member (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantEvaluator::Normalize)
 ok   Member (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantEvaluator::Normalize)
 ok   FieldAllowed (nint 32): proved (with the contracts of HistoryChecks::FieldEnd)
 ok   FieldAllowed (nint 64): proved (with the contracts of HistoryChecks::FieldEnd)
-ok   Predicate (nint 32): proved (with the contracts of MachineRules::Predicate)
-ok   Predicate (nint 64): proved (with the contracts of MachineRules::Predicate)
+ok   Predicate (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::Predicate)
+ok   Predicate (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::Predicate)
 ok   CompatibleContracts (nint 32): proved
 ok   CompatibleContracts (nint 64): proved
-ok   ValidInitial (nint 32): proved (with the contracts of MachineRules::InitialAnswer)
-ok   ValidInitial (nint 64): proved (with the contracts of MachineRules::InitialAnswer)
-ok   TransitionChecks (nint 32): proved (with the contracts of MachineRules::WitnessKind)
-ok   TransitionChecks (nint 64): proved (with the contracts of MachineRules::WitnessKind)
-ok   Successor (nint 32): proved (with the contracts of SolverProtocol::Coverage)
-ok   Successor (nint 64): proved (with the contracts of SolverProtocol::Coverage)
-ok   SourceCover (nint 32): proved (with the contracts of MachineRules::FinalCover)
-ok   SourceCover (nint 64): proved (with the contracts of MachineRules::FinalCover)
+ok   ValidInitial (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::InitialAnswer)
+ok   ValidInitial (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::InitialAnswer)
+ok   TransitionChecks (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
+ok   TransitionChecks (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
+ok   Successor (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   Successor (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   SourceCover (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FinalCover)
+ok   SourceCover (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FinalCover)
 ok   CanRefine (nint 32): proved
 ok   CanRefine (nint 64): proved
 ok   RefinementProgress (nint 32): proved
@@ -970,8 +734,8 @@ ok   Release (nint 32): proved (with the contracts of ScheduleSteps::MonitorDept
 ok   Release (nint 64): proved (with the contracts of ScheduleSteps::MonitorDepth)
 ok   Enter (nint 32): proved (with the contracts of ScheduleSteps::MonitorDepth, WaitGraph::Release)
 ok   Enter (nint 64): proved (with the contracts of ScheduleSteps::MonitorDepth, WaitGraph::Release)
-ok   Synchronization (nint 32): proved (with the contracts of PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
-ok   Synchronization (nint 64): proved (with the contracts of PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
+ok   Synchronization (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
+ok   Synchronization (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
 ok   WorkerResult (nint 32): proved
 ok   WorkerResult (nint 64): proved
 ok   AtomicField (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, ScheduleSteps::AtomicIndex)
@@ -986,34 +750,6 @@ ok   Candidates (nint 32): proved (with the contracts of ScheduleSteps::Pruned, 
 ok   Candidates (nint 64): proved (with the contracts of ScheduleSteps::Pruned, WorkerRules::SuccessorCandidates)
 ok   Defer (nint 32): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
 ok   Defer (nint 64): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
-ok   Infer (nint 32): proved
-ok   Infer (nint 64): proved
-ok   Explain (nint 32): proved
-ok   Explain (nint 64): proved
-ok   ChangedDependencies (nint 32): proved
-ok   ChangedDependencies (nint 64): proved
-ok   VerifiedAt (nint 32): proved
-ok   VerifiedAt (nint 64): proved
-ok   ReasonMatches (nint 32): proved
-ok   ReasonMatches (nint 64): proved
-ok   Expected (nint 32): proved (with the contracts of ProofRules::ExpectedFailure)
-ok   Expected (nint 64): proved (with the contracts of ProofRules::ExpectedFailure)
-ok   EditorProof (nint 32): proved
-ok   EditorProof (nint 64): proved
-ok   NeedsUnconditional (nint 32): proved
-ok   NeedsUnconditional (nint 64): proved
-ok   Status (nint 32): proved
-ok   Status (nint 64): proved
-ok   Missing (nint 32): proved (with the contracts of ProofRules::Matched)
-ok   Missing (nint 64): proved (with the contracts of ProofRules::Matched)
-ok   Success (nint 32): proved
-ok   Success (nint 64): proved
-ok   Bound (nint 32): proved (with the contracts of ProofRules::MergeBound)
-ok   Bound (nint 64): proved (with the contracts of ProofRules::MergeBound)
-ok   UncertainComparison (nint 32): proved (with the contracts of ProofRules::AbstractComparison)
-ok   UncertainComparison (nint 64): proved (with the contracts of ProofRules::AbstractComparison)
-ok   Inconclusive (nint 32): proved
-ok   Inconclusive (nint 64): proved
 ok   InitializerToken (nint 32): proved
 ok   InitializerToken (nint 64): proved
 ok   CanRead (nint 32): proved (with the contracts of InitializerRules::FitsSection)
@@ -1110,34 +846,38 @@ ok   TextSlice (nint 32): proved (with the contracts of StorageLayout::SameSpan,
 ok   TextSlice (nint 64): proved (with the contracts of StorageLayout::SameSpan, TextMemory::Bytes)
 ok   ConcatCapacity (nint 32): proved (with the contracts of StorageLimits::ConcatLimit, TextMemory::Bytes, WordOperations::WrapOffset)
 ok   ConcatCapacity (nint 64): proved (with the contracts of StorageLimits::ConcatLimit, TextMemory::Bytes, WordOperations::WrapOffset)
-ok   InlineChecks (nint 32): proved (with the contracts of ProofRules::ChecksAt)
-ok   InlineChecks (nint 64): proved (with the contracts of ProofRules::ChecksAt)
-ok   PendingObligation (nint 32): proved (with the contracts of ProofRules::Obligation)
-ok   PendingObligation (nint 64): proved (with the contracts of ProofRules::Obligation)
-ok   ConcreteTrace (nint 32): proved (with the contracts of ProofRules::AbstractComparison, ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
-ok   ConcreteTrace (nint 64): proved (with the contracts of ProofRules::AbstractComparison, ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
-ok   InductionEntry (nint 32): proved (with the contracts of ExecutionRules::CheckMeasure, ProofRules::LoopContext)
-ok   InductionEntry (nint 64): proved (with the contracts of ExecutionRules::CheckMeasure, ProofRules::LoopContext)
-ok   AliasCoverage (nint 32): proved (with the contracts of InputCases::Union, SolverProtocol::Coverage)
-ok   AliasCoverage (nint 64): proved (with the contracts of InputCases::Union, SolverProtocol::Coverage)
-ok   AliasGuard (nint 32): proved (with the contracts of InputCases::Union, ProofRules::Redundant, SolverProtocol::Coverage)
-ok   AliasGuard (nint 64): proved (with the contracts of InputCases::Union, ProofRules::Redundant, SolverProtocol::Coverage)
-ok   RedundantGuard (nint 32): proved (with the contracts of ProofRules::Redundant, SolverProtocol::Coverage)
-ok   RedundantGuard (nint 64): proved (with the contracts of ProofRules::Redundant, SolverProtocol::Coverage)
-ok   CoverageSeverity (nint 32): proved (with the contracts of ProofRules::ErrorDiagnostic, SolverProtocol::Coverage)
-ok   CoverageSeverity (nint 64): proved (with the contracts of ProofRules::ErrorDiagnostic, SolverProtocol::Coverage)
-ok   ProofWave (nint 32): proved (with the contracts of ProofRules::WorkerCount)
-ok   ProofWave (nint 64): proved (with the contracts of ProofRules::WorkerCount)
-ok   SmallWitness (nint 32): proved (with the contracts of EvidenceRules::PreferSmall, EvidenceRules::SimpleWord, EvidenceRules::SmallInputs)
-ok   SmallWitness (nint 64): proved (with the contracts of EvidenceRules::PreferSmall, EvidenceRules::SimpleWord, EvidenceRules::SmallInputs)
-ok   RepeatedFailure (nint 32): proved (with the contracts of EvidenceRules::Duplicate, EvidenceRules::Explain)
-ok   RepeatedFailure (nint 64): proved (with the contracts of EvidenceRules::Duplicate, EvidenceRules::Explain)
-ok   MethodCandidate (nint 32): proved (with the contracts of CandidateRules::Comparison, CandidateRules::Target)
-ok   MethodCandidate (nint 64): proved (with the contracts of CandidateRules::Comparison, CandidateRules::Target)
-ok   CandidateSignature (nint 32): proved (with the contracts of CandidateRules::InputType, CandidateRules::ResultType, CandidateRules::Scalar)
-ok   CandidateSignature (nint 64): proved (with the contracts of CandidateRules::InputType, CandidateRules::ResultType, CandidateRules::Scalar)
-ok   ArithmeticCandidate (nint 32): proved (with the contracts of CandidateRules::ObserveArithmetic, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
-ok   ArithmeticCandidate (nint 64): proved (with the contracts of CandidateRules::ObserveArithmetic, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
+ok   StatusPrecedence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status)
+ok   StatusPrecedence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Status)
+ok   FailureEvidence (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::CanInfer, DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   FailureEvidence (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::CanInfer, DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   InlineChecks (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::ChecksAt)
+ok   InlineChecks (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ChecksAt)
+ok   PendingObligation (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Obligation)
+ok   PendingObligation (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Obligation)
+ok   ConcreteTrace (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
+ok   ConcreteTrace (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
+ok   InductionEntry (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::LoopContext, ExecutionRules::CheckMeasure)
+ok   InductionEntry (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::LoopContext, ExecutionRules::CheckMeasure)
+ok   AliasCoverage (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage, InputCases::Union)
+ok   AliasCoverage (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage, InputCases::Union)
+ok   AliasGuard (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Redundant, DotNetProve.Core.SolverProtocol::Coverage, InputCases::Union)
+ok   AliasGuard (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Redundant, DotNetProve.Core.SolverProtocol::Coverage, InputCases::Union)
+ok   RedundantGuard (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Redundant, DotNetProve.Core.SolverProtocol::Coverage)
+ok   RedundantGuard (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Redundant, DotNetProve.Core.SolverProtocol::Coverage)
+ok   CoverageSeverity (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::ErrorDiagnostic, DotNetProve.Core.SolverProtocol::Coverage)
+ok   CoverageSeverity (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ErrorDiagnostic, DotNetProve.Core.SolverProtocol::Coverage)
+ok   ProofWave (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::WorkerCount)
+ok   ProofWave (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::WorkerCount)
+ok   SmallWitness (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::PreferSmall, DotNetProve.Core.EvidenceRules::SimpleWord, DotNetProve.Core.EvidenceRules::SmallInputs)
+ok   SmallWitness (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::PreferSmall, DotNetProve.Core.EvidenceRules::SimpleWord, DotNetProve.Core.EvidenceRules::SmallInputs)
+ok   RepeatedFailure (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::Duplicate, DotNetProve.Core.EvidenceRules::Explain)
+ok   RepeatedFailure (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::Duplicate, DotNetProve.Core.EvidenceRules::Explain)
+ok   MethodCandidate (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.CandidateRules::Target)
+ok   MethodCandidate (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.CandidateRules::Target)
+ok   CandidateSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::InputType, DotNetProve.Core.CandidateRules::ResultType, DotNetProve.Core.CandidateRules::Scalar, DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Integral)
+ok   CandidateSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::InputType, DotNetProve.Core.CandidateRules::ResultType, DotNetProve.Core.CandidateRules::Scalar, DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Integral)
+ok   ArithmeticCandidate (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::ObserveArithmetic, DotNetProve.Core.SuggestionRules::ArithmeticSymbol, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
+ok   ArithmeticCandidate (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::ObserveArithmetic, DotNetProve.Core.SuggestionRules::ArithmeticSymbol, ExecutionRules::CanWrap, ExecutionRules::ObserveConstant, ExecutionRules::TraceArithmetic)
 ok   EntryConstants (nint 32): proved (with the contracts of ExecutionRules::ObserveConstant)
 ok   EntryConstants (nint 64): proved (with the contracts of ExecutionRules::ObserveConstant)
 ok   ComparisonTrace (nint 32): proved (with the contracts of ExecutionRules::TraceArithmetic, ExecutionRules::TraceComparison)
@@ -1174,8 +914,8 @@ ok   AtomicOperands (nint 32): proved (with the contracts of ScheduleSteps::Atom
 ok   AtomicOperands (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::AtomicField)
 ok   AtomicResult (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::Updated, WorkerRules::AtomicOperation)
 ok   AtomicResult (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::Updated, WorkerRules::AtomicOperation)
-ok   WorkerSignature (nint 32): proved (with the contracts of PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
-ok   WorkerSignature (nint 64): proved (with the contracts of PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
+ok   WorkerSignature (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
+ok   WorkerSignature (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
 ok   WorkerBody (nint 32): proved (with the contracts of WorkerDispatch::WorkerResult, WorkerRules::InlineWorker, WorkerRules::WorkerCall)
 ok   WorkerBody (nint 64): proved (with the contracts of WorkerDispatch::WorkerResult, WorkerRules::InlineWorker, WorkerRules::WorkerCall)
 ok   WorkerJoin (nint 32): proved (with the contracts of ScheduleSteps::CopyResults, WorkerDispatch::WorkerResult)
@@ -1184,30 +924,34 @@ ok   BuilderAction (nint 32): proved (with the contracts of ScheduleSteps::Build
 ok   BuilderAction (nint 64): proved (with the contracts of ScheduleSteps::BuilderReady)
 ok   ScheduleEvidence (nint 32): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
 ok   ScheduleEvidence (nint 64): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
-ok   LocalBudget (nint 32): proved (with the contracts of QueryPlan::LocalSeconds, SolverProtocol::QuantifiedSeconds)
-ok   LocalBudget (nint 64): proved (with the contracts of QueryPlan::LocalSeconds, SolverProtocol::QuantifiedSeconds)
+ok   LocalBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::LocalSeconds)
+ok   LocalBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::LocalSeconds)
 ok   SearchBudget (nint 32): proved (with the contracts of QueryPlan::MillisecondBudget, QueryPlan::ReplaySeconds)
 ok   SearchBudget (nint 64): proved (with the contracts of QueryPlan::MillisecondBudget, QueryPlan::ReplaySeconds)
-ok   DecimalTrial (nint 32): proved (with the contracts of QueryPlan::CoverageBudget, QueryRules::TrialBudget)
-ok   DecimalTrial (nint 64): proved (with the contracts of QueryPlan::CoverageBudget, QueryRules::TrialBudget)
-ok   PartialEvidence (nint 32): proved (with the contracts of QueryPlan::KeepLocal, QueryPlan::Recheck, QueryRules::CanRefine, QueryRules::TrialWitness)
-ok   PartialEvidence (nint 64): proved (with the contracts of QueryPlan::KeepLocal, QueryPlan::Recheck, QueryRules::CanRefine, QueryRules::TrialWitness)
-ok   LocalEligibility (nint 32): proved (with the contracts of SolverRules::LocalInstances)
-ok   LocalEligibility (nint 64): proved (with the contracts of SolverRules::LocalInstances)
+ok   DecimalTrial (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::TrialBudget, QueryPlan::CoverageBudget)
+ok   DecimalTrial (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::TrialBudget, QueryPlan::CoverageBudget)
+ok   PartialEvidence (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness, QueryPlan::KeepLocal, QueryPlan::Recheck)
+ok   PartialEvidence (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness, QueryPlan::KeepLocal, QueryPlan::Recheck)
+ok   LocalEligibility (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::LocalInstances)
+ok   LocalEligibility (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::LocalInstances)
 ok   CacheRecords (nint 32): proved (with the contracts of QueryPlan::ReadCache)
 ok   CacheRecords (nint 64): proved (with the contracts of QueryPlan::ReadCache)
-ok   CacheModes (nint 32): proved (with the contracts of SolverProtocol::CanPersist, SolverProtocol::CanRemember, SolverProtocol::InMemory)
-ok   CacheModes (nint 64): proved (with the contracts of SolverProtocol::CanPersist, SolverProtocol::CanRemember, SolverProtocol::InMemory)
-ok   ModelRequest (nint 32): proved (with the contracts of SolverProtocol::MissingModelAllowed, SolverProtocol::MissingWitness, SolverProtocol::ReadModel)
-ok   ModelRequest (nint 64): proved (with the contracts of SolverProtocol::MissingModelAllowed, SolverProtocol::MissingWitness, SolverProtocol::ReadModel)
-ok   ModelContinuation (nint 32): proved (with the contracts of SolverProtocol::ModelLine, SolverProtocol::ProtocolError, SolverRules::ParseAnswer)
-ok   ModelContinuation (nint 64): proved (with the contracts of SolverProtocol::ModelLine, SolverProtocol::ProtocolError, SolverRules::ParseAnswer)
+ok   CacheModes (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::CanPersist, DotNetProve.Core.SolverProtocol::CanRemember, DotNetProve.Core.SolverProtocol::InMemory)
+ok   CacheModes (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::CanPersist, DotNetProve.Core.SolverProtocol::CanRemember, DotNetProve.Core.SolverProtocol::InMemory)
+ok   ModelRequest (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::MissingModelAllowed, DotNetProve.Core.SolverProtocol::MissingWitness, DotNetProve.Core.SolverProtocol::ReadModel)
+ok   ModelRequest (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::MissingModelAllowed, DotNetProve.Core.SolverProtocol::MissingWitness, DotNetProve.Core.SolverProtocol::ReadModel)
+ok   ModelContinuation (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::ModelLine, DotNetProve.Core.SolverProtocol::ProtocolError, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   ModelContinuation (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::ModelLine, DotNetProve.Core.SolverProtocol::ProtocolError, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   WorkerMemory (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::DefaultMemoryMb)
+ok   WorkerMemory (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::DefaultMemoryMb)
 ok   ModelBoundary (nint 32): proved (with the contracts of QueryPlan::ModelStep)
 ok   ModelBoundary (nint 64): proved (with the contracts of QueryPlan::ModelStep)
-ok   SolverExit (nint 32): proved (with the contracts of QueryPlan::Complete, SolverRules::CleanExit)
-ok   SolverExit (nint 64): proved (with the contracts of QueryPlan::Complete, SolverRules::CleanExit)
-ok   SmallInterval (nint 32): proved (with the contracts of ConstantBits::Mask, QueryRules::Magnitude, QueryRules::NegativeBound)
-ok   SmallInterval (nint 64): proved (with the contracts of ConstantBits::Mask, QueryRules::Magnitude, QueryRules::NegativeBound)
+ok   SolverExit (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CleanExit, QueryPlan::Complete)
+ok   SolverExit (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CleanExit, QueryPlan::Complete)
+ok   SmallInterval (nint 32): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
+ok   SmallInterval (nint 64): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
+ok   WitnessWord (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend, ConstantEvaluator::Normalize, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
+ok   WitnessWord (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend, ConstantEvaluator::Normalize, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
 ok   MethodOperands (nint 32): proved (with the contracts of IlDecoder::FixedOperandSize, IlRules::ReceiverDepth, InstructionEffects::CallSite, InstructionEffects::MethodPointer, InstructionEffects::ReferencesMethod, InstructionStream::Operand)
 ok   MethodOperands (nint 64): proved (with the contracts of IlDecoder::FixedOperandSize, IlRules::ReceiverDepth, InstructionEffects::CallSite, InstructionEffects::MethodPointer, InstructionEffects::ReferencesMethod, InstructionStream::Operand)
 ok   StatementResult (nint 32): proved (with the contracts of BlockRules::Statement, IlRules::CallPushes, InstructionEffects::CallSite)
@@ -1230,30 +974,50 @@ ok   AwaitSlots (nint 32): proved (with the contracts of InstructionEffects::Asy
 ok   AwaitSlots (nint 64): proved (with the contracts of InstructionEffects::AsyncSetup, InstructionEffects::AwaitSpill, InstructionStream::Argument, InstructionStream::ImplicitInt, InstructionStream::Local, InstructionStream::LocalAction)
 ok   AwaitAddresses (nint 32): proved (with the contracts of InstructionEffects::SlotAddress, InstructionStream::Argument, InstructionStream::Local, ScheduleSteps::AwaiterAddress, ScheduleSteps::SpillTarget)
 ok   AwaitAddresses (nint 64): proved (with the contracts of InstructionEffects::SlotAddress, InstructionStream::Argument, InstructionStream::Local, ScheduleSteps::AwaiterAddress, ScheduleSteps::SpillTarget)
-ok   HistorySignature (nint 32): proved (with the contracts of HistoryChecks::Predicate, MachineRules::AttributeShape, MachineRules::Spec)
-ok   HistorySignature (nint 64): proved (with the contracts of HistoryChecks::Predicate, MachineRules::AttributeShape, MachineRules::Spec)
-ok   HistoryMethods (nint 32): proved (with the contracts of MachineRules::CandidateTransition, MachineRules::Initializer, MachineRules::Transition)
-ok   HistoryMethods (nint 64): proved (with the contracts of MachineRules::CandidateTransition, MachineRules::Initializer, MachineRules::Transition)
+ok   HistorySignature (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::AttributeShape, DotNetProve.Core.MachineRules::Spec, HistoryChecks::Predicate)
+ok   HistorySignature (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::AttributeShape, DotNetProve.Core.MachineRules::Spec, HistoryChecks::Predicate)
+ok   HistoryMethods (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::CandidateTransition, DotNetProve.Core.MachineRules::Initializer, DotNetProve.Core.MachineRules::Transition)
+ok   HistoryMethods (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::CandidateTransition, DotNetProve.Core.MachineRules::Initializer, DotNetProve.Core.MachineRules::Transition)
 ok   HistoryContracts (nint 32): proved (with the contracts of HistoryChecks::CompatibleContracts)
 ok   HistoryContracts (nint 64): proved (with the contracts of HistoryChecks::CompatibleContracts)
-ok   HistoryRecord (nint 32): proved (with the contracts of MachineRules::ImmutableRecord, MachineRules::NeedsMembership)
-ok   HistoryRecord (nint 64): proved (with the contracts of MachineRules::ImmutableRecord, MachineRules::NeedsMembership)
+ok   HistoryRecord (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::ImmutableRecord, DotNetProve.Core.MachineRules::NeedsMembership)
+ok   HistoryRecord (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::ImmutableRecord, DotNetProve.Core.MachineRules::NeedsMembership)
 ok   HistorySlice (nint 32): proved (with the contracts of HistoryChecks::FieldAllowed, HistoryChecks::FieldEnd, HistoryChecks::FieldLow, HistoryChecks::RecordWidth)
 ok   HistorySlice (nint 64): proved (with the contracts of HistoryChecks::FieldAllowed, HistoryChecks::FieldEnd, HistoryChecks::FieldLow, HistoryChecks::RecordWidth)
 ok   HistoryMember (nint 32): proved (with the contracts of ConstantBits::Mask, HistoryChecks::Member)
 ok   HistoryMember (nint 64): proved (with the contracts of ConstantBits::Mask, HistoryChecks::Member)
 ok   HistoryInitial (nint 32): proved (with the contracts of HistoryChecks::Successor, HistoryChecks::ValidInitial)
 ok   HistoryInitial (nint 64): proved (with the contracts of HistoryChecks::Successor, HistoryChecks::ValidInitial)
-ok   HistoryWitness (nint 32): proved (with the contracts of HistoryChecks::IncludeCommand, HistoryChecks::TransitionChecks, MachineRules::WitnessKind)
-ok   HistoryWitness (nint 64): proved (with the contracts of HistoryChecks::IncludeCommand, HistoryChecks::TransitionChecks, MachineRules::WitnessKind)
-ok   HistoryObserved (nint 32): proved (with the contracts of MachineRules::MatchesCommand, MachineRules::SeenAfter)
-ok   HistoryObserved (nint 64): proved (with the contracts of MachineRules::MatchesCommand, MachineRules::SeenAfter)
-ok   HistoryPath (nint 32): proved (with the contracts of MachineRules::RelevantPath)
-ok   HistoryPath (nint 64): proved (with the contracts of MachineRules::RelevantPath)
-ok   HistoryCover (nint 32): proved (with the contracts of HistoryChecks::SourceCover, MachineRules::CheckPartition, MachineRules::FinalCover)
-ok   HistoryCover (nint 64): proved (with the contracts of HistoryChecks::SourceCover, MachineRules::CheckPartition, MachineRules::FinalCover)
+ok   HistoryWitness (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind, HistoryChecks::IncludeCommand, HistoryChecks::TransitionChecks)
+ok   HistoryWitness (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind, HistoryChecks::IncludeCommand, HistoryChecks::TransitionChecks)
+ok   HistoryObserved (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::MatchesCommand, DotNetProve.Core.MachineRules::SeenAfter)
+ok   HistoryObserved (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::MatchesCommand, DotNetProve.Core.MachineRules::SeenAfter)
+ok   HistoryPath (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::RelevantPath)
+ok   HistoryPath (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::RelevantPath)
+ok   HistoryCover (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::CheckPartition, DotNetProve.Core.MachineRules::FinalCover, HistoryChecks::SourceCover)
+ok   HistoryCover (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::CheckPartition, DotNetProve.Core.MachineRules::FinalCover, HistoryChecks::SourceCover)
 ok   HistoryRefinement (nint 32): proved (with the contracts of HistoryChecks::CanRefine, HistoryChecks::RefinementProgress)
 ok   HistoryRefinement (nint 64): proved (with the contracts of HistoryChecks::CanRefine, HistoryChecks::RefinementProgress)
+ok   OriginSlots (nint 32): proved (with the contracts of OwnershipRules::OriginBit, OwnershipRules::SingleRoot)
+ok   OriginSlots (nint 64): proved (with the contracts of OwnershipRules::OriginBit, OwnershipRules::SingleRoot)
+ok   ExclusiveTransfer (nint 32): proved (with the contracts of OwnershipRules::CanTakeExclusive)
+ok   ExclusiveTransfer (nint 64): proved (with the contracts of OwnershipRules::CanTakeExclusive)
+ok   AttachField (nint 32): proved (with the contracts of OwnershipRules::CanAttach)
+ok   AttachField (nint 64): proved (with the contracts of OwnershipRules::CanAttach)
+ok   EndViews (nint 32): proved (with the contracts of OwnershipRules::AfterOwnerUse, OwnershipRules::AfterStorageChange, OwnershipRules::EndLoan)
+ok   EndViews (nint 64): proved (with the contracts of OwnershipRules::AfterOwnerUse, OwnershipRules::AfterStorageChange, OwnershipRules::EndLoan)
+ok   SpanSources (nint 32): proved (with the contracts of OwnershipRules::MatchesSpan, OwnershipRules::WithinBorrowSources)
+ok   SpanSources (nint 64): proved (with the contracts of OwnershipRules::MatchesSpan, OwnershipRules::WithinBorrowSources)
+ok   RemovedOwnership (nint 32): proved (with the contracts of OwnershipRules::RemovedElement, OwnershipRules::SharedProjection)
+ok   RemovedOwnership (nint 64): proved (with the contracts of OwnershipRules::RemovedElement, OwnershipRules::SharedProjection)
+ok   FieldJoin (nint 32): proved (with the contracts of OwnershipRules::JoinFieldFacts)
+ok   FieldJoin (nint 64): proved (with the contracts of OwnershipRules::JoinFieldFacts)
+ok   ReturnedTable (nint 32): proved (with the contracts of OwnershipRules::MeetTableFacts)
+ok   ReturnedTable (nint 64): proved (with the contracts of OwnershipRules::MeetTableFacts)
+ok   SliceOverlap (nint 32): proved (with the contracts of OwnershipRules::DisjointRanges, OwnershipRules::SliceStart)
+ok   SliceOverlap (nint 64): proved (with the contracts of OwnershipRules::DisjointRanges, OwnershipRules::SliceStart)
+ok   IterationLoan (nint 32): proved (with the contracts of OwnershipRules::LeavesIteration)
+ok   IterationLoan (nint 64): proved (with the contracts of OwnershipRules::LeavesIteration)
 ok   ContractStatement (nint 32): proved (with the contracts of BlockRules::Ends, BlockRules::Entry, BlockRules::Statement)
 ok   ContractStatement (nint 64): proved (with the contracts of BlockRules::Ends, BlockRules::Entry, BlockRules::Statement)
 ok   ContractReturn (nint 32): proved (with the contracts of BlockRules::Inside, BlockRules::TailCandidate, ControlFlow::ReturnsToContract)
@@ -1292,30 +1056,32 @@ ok   ScanStore (nint 32): proved (with the contracts of ControlFlow::OverwritesS
 ok   ScanStore (nint 64): proved (with the contracts of ControlFlow::OverwritesScan)
 ok   BranchOperands (nint 32): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
 ok   BranchOperands (nint 64): proved (with the contracts of BlockRules::BranchKind, BlockRules::BranchTest, WordOperations::ComparisonKind)
-ok   OrValue (nint 32): proved (with the contracts of SymbolicRules::FoldOr)
-ok   OrValue (nint 64): proved (with the contracts of SymbolicRules::FoldOr)
-ok   JoinedViews (nint 32): proved (with the contracts of OverflowMath::Views, SymbolicRules::JoinViews)
-ok   JoinedViews (nint 64): proved (with the contracts of OverflowMath::Views, SymbolicRules::JoinViews)
-ok   StringIdentity (nint 32): proved (with the contracts of SymbolicRules::JoinStringIds)
-ok   StringIdentity (nint 64): proved (with the contracts of SymbolicRules::JoinStringIds)
-ok   ObjectIdentity (nint 32): proved (with the contracts of SymbolicRules::JoinObjectIds)
-ok   ObjectIdentity (nint 64): proved (with the contracts of SymbolicRules::JoinObjectIds)
-ok   IdentityComparison (nint 32): proved (with the contracts of SymbolicRules::CompareById)
-ok   IdentityComparison (nint 64): proved (with the contracts of SymbolicRules::CompareById)
-ok   ScalarReuse (nint 32): proved (with the contracts of SymbolicRules::ReuseScalar)
-ok   ScalarReuse (nint 64): proved (with the contracts of SymbolicRules::ReuseScalar)
-ok   ScalarOperands (nint 32): proved (with the contracts of ExecutionRules::ScalarComparison, SymbolicRules::ReuseScalar)
-ok   ScalarOperands (nint 64): proved (with the contracts of ExecutionRules::ScalarComparison, SymbolicRules::ReuseScalar)
-ok   LocationComparison (nint 32): proved (with the contracts of SymbolicRules::ComparableLocations, SymbolicRules::LogicalOrdering)
-ok   LocationComparison (nint 64): proved (with the contracts of SymbolicRules::ComparableLocations, SymbolicRules::LogicalOrdering)
-ok   PointerOperands (nint 32): proved (with the contracts of SymbolicRules::PointerArithmetic)
-ok   PointerOperands (nint 64): proved (with the contracts of SymbolicRules::PointerArithmetic)
+ok   AndValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   AndValue (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   OrValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldOr)
+ok   OrValue (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldOr)
+ok   JoinedViews (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinViews, OverflowMath::Views)
+ok   JoinedViews (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinViews, OverflowMath::Views)
+ok   StringIdentity (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinStringIds)
+ok   StringIdentity (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinStringIds)
+ok   ObjectIdentity (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinObjectIds)
+ok   ObjectIdentity (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::JoinObjectIds)
+ok   IdentityComparison (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CompareById)
+ok   IdentityComparison (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CompareById)
+ok   ScalarReuse (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar)
+ok   ScalarReuse (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar)
+ok   ScalarOperands (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar, ExecutionRules::ScalarComparison)
+ok   ScalarOperands (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ReuseScalar, ExecutionRules::ScalarComparison)
+ok   LocationComparison (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::ComparableLocations, DotNetProve.Core.SymbolicRules::LogicalOrdering)
+ok   LocationComparison (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::ComparableLocations, DotNetProve.Core.SymbolicRules::LogicalOrdering)
+ok   PointerOperands (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::PointerArithmetic)
+ok   PointerOperands (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::PointerArithmetic)
 ok   OffsetRoundTrip (nint 32): proved (with the contracts of ConstantBits::Mask, WordOperations::AddOrSubtract, WordOperations::WrapOffset)
 ok   OffsetRoundTrip (nint 64): proved (with the contracts of ConstantBits::Mask, WordOperations::AddOrSubtract, WordOperations::WrapOffset)
-ok   ConversionPlan (nint 32): proved (with the contracts of SymbolicRules::CheckTruncation, SymbolicRules::NarrowPlan)
-ok   ConversionPlan (nint 64): proved (with the contracts of SymbolicRules::CheckTruncation, SymbolicRules::NarrowPlan)
-ok   WordResize (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, SymbolicRules::CanResizeWord)
-ok   WordResize (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, SymbolicRules::CanResizeWord)
+ok   ConversionPlan (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, DotNetProve.Core.SymbolicRules::NarrowPlan)
+ok   ConversionPlan (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, DotNetProve.Core.SymbolicRules::NarrowPlan)
+ok   WordResize (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, DotNetProve.Core.SymbolicRules::CanResizeWord)
+ok   WordResize (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::ResizeWord, DotNetProve.Core.SymbolicRules::CanResizeWord)
 ok   SwitchTable (nint 32): proved (with the contracts of InstructionStream::Next, InstructionStream::TableEnd)
 ok   SwitchTable (nint 64): proved (with the contracts of InstructionStream::Next, InstructionStream::TableEnd)
 ok   OperandSpan (nint 32): proved (with the contracts of DecodeRules::FixedEnd, IlDecoder::FixedOperandSize, InstructionStream::Next, InstructionStream::Operand)
@@ -1340,18 +1106,18 @@ ok   StackReceiver (nint 32): proved (with the contracts of ExecutionRules::Rece
 ok   StackReceiver (nint 64): proved (with the contracts of ExecutionRules::ReceiverIndex, IlRules::ReceiverDepth, InstructionStream::Receiver)
 ok   MutationLiteral (nint 32): proved (with the contracts of InstructionEffects::IntegerLiteral, InstructionStream::ImplicitInt)
 ok   MutationLiteral (nint 64): proved (with the contracts of InstructionEffects::IntegerLiteral, InstructionStream::ImplicitInt)
-ok   DecimalSource (nint 32): proved (with the contracts of NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput, PrimitiveRules::DecimalInteger, PrimitiveRules::Signed)
-ok   DecimalSource (nint 64): proved (with the contracts of NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput, PrimitiveRules::DecimalInteger, PrimitiveRules::Signed)
-ok   IntegerEndpoints (nint 32): proved (with the contracts of ConstantBits::Mask, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit, PrimitiveRules::Signed)
-ok   IntegerEndpoints (nint 64): proved (with the contracts of ConstantBits::Mask, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit, PrimitiveRules::Signed)
+ok   DecimalSource (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput)
+ok   DecimalSource (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput)
+ok   IntegerEndpoints (nint 32): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit)
+ok   IntegerEndpoints (nint 64): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit)
 ok   FloatCastRange (nint 32): proved (with the contracts of ConstantBits::Mask, IntegerConversions::Maximum, NumericCalls::ConversionWidth, NumericCalls::FloatLimit)
 ok   FloatCastRange (nint 64): proved (with the contracts of ConstantBits::Mask, IntegerConversions::Maximum, NumericCalls::ConversionWidth, NumericCalls::FloatLimit)
 ok   RoundDigits (nint 32): proved (with the contracts of NumericCalls::RoundOverload, NumericModel::DecimalPower)
 ok   RoundDigits (nint 64): proved (with the contracts of NumericCalls::RoundOverload, NumericModel::DecimalPower)
 ok   WitnessScale (nint 32): proved (with the contracts of NumericModel::DecimalPower, NumericModel::PackedPower)
 ok   WitnessScale (nint 64): proved (with the contracts of NumericModel::DecimalPower, NumericModel::PackedPower)
-ok   AbsoluteMagnitude (nint 32): proved (with the contracts of ConstantBits::Mask, NumericModel::SignMask, PrimitiveRules::FrameworkAssembly, ScalarLayout::AbsoluteInteger)
-ok   AbsoluteMagnitude (nint 64): proved (with the contracts of ConstantBits::Mask, NumericModel::SignMask, PrimitiveRules::FrameworkAssembly, ScalarLayout::AbsoluteInteger)
+ok   AbsoluteMagnitude (nint 32): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, NumericModel::SignMask, ScalarLayout::AbsoluteInteger)
+ok   AbsoluteMagnitude (nint 64): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, NumericModel::SignMask, ScalarLayout::AbsoluteInteger)
 ok   MathOperands (nint 32): proved (with the contracts of NumericCalls::Arguments, NumericCalls::MathTarget, NumericCalls::NumericType)
 ok   MathOperands (nint 64): proved (with the contracts of NumericCalls::Arguments, NumericCalls::MathTarget, NumericCalls::NumericType)
 ok   NumericPredicates (nint 32): proved (with the contracts of FloatRules::PredicateName, NumericCalls::DecimalTest, NumericCalls::FloatTest, ScalarLayout::DecimalOperator)
@@ -1366,8 +1132,8 @@ ok   BinaryDispatch (nint 32): proved (with the contracts of FloatRules::OrderOp
 ok   BinaryDispatch (nint 64): proved (with the contracts of FloatRules::OrderOperator, NumericCalls::Arithmetic, NumericCalls::FloatBinary, NumericModel::DecimalDivisor)
 ok   UnorderedPair (nint 32): proved (with the contracts of NumericCalls::NegateRelation, NumericModel::FloatRelation)
 ok   UnorderedPair (nint 64): proved (with the contracts of NumericCalls::NegateRelation, NumericModel::FloatRelation)
-ok   IntegerSlot (nint 32): proved (with the contracts of PrimitiveRules::FixedBytes, PrimitiveRules::Scalar, ScalarLayout::IntegerBits, ScalarLayout::Native, ScalarLayout::Size, ScalarLayout::StackBits)
-ok   IntegerSlot (nint 64): proved (with the contracts of PrimitiveRules::FixedBytes, PrimitiveRules::Scalar, ScalarLayout::IntegerBits, ScalarLayout::Native, ScalarLayout::Size, ScalarLayout::StackBits)
+ok   IntegerSlot (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Scalar, ScalarLayout::IntegerBits, ScalarLayout::Native, ScalarLayout::Size, ScalarLayout::StackBits)
+ok   IntegerSlot (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Scalar, ScalarLayout::IntegerBits, ScalarLayout::Native, ScalarLayout::Size, ScalarLayout::StackBits)
 ok   IntegerLoad (nint 32): proved (with the contracts of IlRules::LoadBits, IlRules::SignedLoad, IlRules::TypedLoad, OverflowMath::StackView, ScalarLayout::LoadWidth, ScalarLayout::StackBits)
 ok   IntegerLoad (nint 64): proved (with the contracts of IlRules::LoadBits, IlRules::SignedLoad, IlRules::TypedLoad, OverflowMath::StackView, ScalarLayout::LoadWidth, ScalarLayout::StackBits)
 ok   StoreFootprint (nint 32): proved (with the contracts of IlRules::LoadBits, IlRules::StoreBytes, ScalarLayout::LoadWidth, ScalarLayout::StackBits)
@@ -1380,8 +1146,8 @@ ok   CheckedCastPair (nint 32): proved (with the contracts of IntegerConversions
 ok   CheckedCastPair (nint 64): proved (with the contracts of IntegerConversions::CheckedUnsignedSource, IntegerConversions::SignedTarget, IntegerConversions::StackBits, IntegerConversions::TargetBits, ScalarLayout::StackBits)
 ok   ComparisonWidth (nint 32): proved (with the contracts of OverflowMath::ComparisonBits)
 ok   ComparisonWidth (nint 64): proved (with the contracts of OverflowMath::ComparisonBits)
-ok   NarrowingCheck (nint 32): proved (with the contracts of IntegerConversions::StackBits, IntegerConversions::TargetBits, SymbolicRules::CheckTruncation)
-ok   NarrowingCheck (nint 64): proved (with the contracts of IntegerConversions::StackBits, IntegerConversions::TargetBits, SymbolicRules::CheckTruncation)
+ok   NarrowingCheck (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
+ok   NarrowingCheck (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
 ok   RecordStorage (nint 32): proved (with the contracts of StorageLayout::Bits, StorageLayout::RowBytes, StorageLayout::SequenceStride)
 ok   RecordStorage (nint 64): proved (with the contracts of StorageLayout::Bits, StorageLayout::RowBytes, StorageLayout::SequenceStride)
 ok   PackedRows (nint 32): proved (with the contracts of NumericModel::PackedArray, StorageLayout::ArrayCopyElement)
@@ -1412,58 +1178,332 @@ ok   CharSpanPreview (nint 32): proved (with the contracts of TextMemory::Displa
 ok   CharSpanPreview (nint 64): proved (with the contracts of TextMemory::DisplayBytes, TextMemory::Prefix)
 ok   LiteralHandle (nint 32): proved (with the contracts of TextMemory::UserString)
 ok   LiteralHandle (nint 64): proved (with the contracts of TextMemory::UserString)
-ok   RecursiveEvidence (nint 32): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::ChangedDependencies, ResultPolicy::VerifiedAt)
-ok   RecursiveEvidence (nint 64): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::ChangedDependencies, ResultPolicy::VerifiedAt)
-ok   CaseBounds (nint 32): proved (with the contracts of ResultPolicy::Bound)
-ok   CaseBounds (nint 64): proved (with the contracts of ResultPolicy::Bound)
-ok   InferenceMode (nint 32): proved (with the contracts of ProofRules::CanInfer, ResultPolicy::Explain, ResultPolicy::Infer)
-ok   InferenceMode (nint 64): proved (with the contracts of ProofRules::CanInfer, ResultPolicy::Explain, ResultPolicy::Infer)
-ok   InferencePaths (nint 32): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
-ok   InferencePaths (nint 64): proved (with the contracts of SuggestionRules::Eligible, SuggestionRules::SimpleTheory)
-ok   ResultExpression (nint 32): proved (with the contracts of SuggestionRules::CanPost, SuggestionRules::Reserved)
-ok   ResultExpression (nint 64): proved (with the contracts of SuggestionRules::CanPost, SuggestionRules::Reserved)
-ok   LengthGuard (nint 32): proved (with the contracts of SuggestionRules::LengthThreshold, SuggestionRules::SignedConstant)
-ok   LengthGuard (nint 64): proved (with the contracts of SuggestionRules::LengthThreshold, SuggestionRules::SignedConstant)
-ok   WidenedExpression (nint 32): proved (with the contracts of SuggestionRules::ArithmeticSymbol, SuggestionRules::WideGuard)
-ok   WidenedExpression (nint 64): proved (with the contracts of SuggestionRules::ArithmeticSymbol, SuggestionRules::WideGuard)
-ok   MinimizedGuard (nint 32): proved (with the contracts of SuggestionRules::GuardSet, SuggestionRules::ValidDomain)
-ok   MinimizedGuard (nint 64): proved (with the contracts of SuggestionRules::GuardSet, SuggestionRules::ValidDomain)
-ok   CandidateAnswers (nint 32): proved (with the contracts of SuggestionRules::PostIndex)
-ok   CandidateAnswers (nint 64): proved (with the contracts of SuggestionRules::PostIndex)
-ok   GuardCaller (nint 32): proved (with the contracts of SuggestionRules::ExcludedCaller, SuggestionRules::Verified, SuggestionRules::WithholdGuard)
-ok   GuardCaller (nint 64): proved (with the contracts of SuggestionRules::ExcludedCaller, SuggestionRules::Verified, SuggestionRules::WithholdGuard)
-ok   FinalWidth (nint 32): proved (with the contracts of SuggestionRules::NeedsHints, SuggestionRules::SameSuggestion)
-ok   FinalWidth (nint 64): proved (with the contracts of SuggestionRules::NeedsHints, SuggestionRules::SameSuggestion)
-ok   SuggestionReport (nint 32): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
-ok   SuggestionReport (nint 64): proved (with the contracts of SuggestionRules::Change, SuggestionRules::ReportMethod)
-ok   RunOutcome (nint 32): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
-ok   RunOutcome (nint 64): proved (with the contracts of ResultPolicy::Missing, ResultPolicy::Success)
-ok   FailureExpectation (nint 32): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
-ok   FailureExpectation (nint 64): proved (with the contracts of ResultPolicy::Expected, ResultPolicy::ReasonMatches)
-ok   ObligationOutcome (nint 32): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
-ok   ObligationOutcome (nint 64): proved (with the contracts of ResultPolicy::Inconclusive, ResultPolicy::UncertainComparison)
-ok   UnconditionalPolicy (nint 32): proved (with the contracts of ResultPolicy::NeedsUnconditional, ResultPolicy::Status)
-ok   UnconditionalPolicy (nint 64): proved (with the contracts of ResultPolicy::NeedsUnconditional, ResultPolicy::Status)
-ok   ReportedOutcome (nint 32): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
-ok   ReportedOutcome (nint 64): proved (with the contracts of ResultPolicy::EditorProof, ResultPolicy::Status)
-ok   DependencyEvidence (nint 32): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
-ok   DependencyEvidence (nint 64): proved (with the contracts of ProofRules::BlocksCaller, ResultPolicy::VerifiedAt)
+ok   RecursiveEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ChangedDependencies, DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   RecursiveEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ChangedDependencies, DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   CaseBounds (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Bound)
+ok   CaseBounds (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Bound)
+ok   InferenceMode (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
+ok   InferenceMode (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Explain, DotNetProve.Core.OutcomePolicy::Infer, DotNetProve.Core.ProofRules::CanInfer)
+ok   InferencePaths (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::Eligible, DotNetProve.Core.SuggestionRules::SimpleTheory)
+ok   InferencePaths (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::Eligible, DotNetProve.Core.SuggestionRules::SimpleTheory)
+ok   ResultExpression (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::CanPost, DotNetProve.Core.SuggestionRules::Reserved)
+ok   ResultExpression (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::CanPost, DotNetProve.Core.SuggestionRules::Reserved)
+ok   LengthGuard (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::LengthThreshold, DotNetProve.Core.SuggestionRules::SignedConstant)
+ok   LengthGuard (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::LengthThreshold, DotNetProve.Core.SuggestionRules::SignedConstant)
+ok   WidenedExpression (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol, DotNetProve.Core.SuggestionRules::WideGuard)
+ok   WidenedExpression (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol, DotNetProve.Core.SuggestionRules::WideGuard)
+ok   MinimizedGuard (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::GuardSet, DotNetProve.Core.SuggestionRules::ValidDomain)
+ok   MinimizedGuard (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::GuardSet, DotNetProve.Core.SuggestionRules::ValidDomain)
+ok   CandidateAnswers (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::PostIndex)
+ok   CandidateAnswers (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::PostIndex)
+ok   GuardCaller (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ExcludedCaller, DotNetProve.Core.SuggestionRules::Verified, DotNetProve.Core.SuggestionRules::WithholdGuard)
+ok   GuardCaller (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ExcludedCaller, DotNetProve.Core.SuggestionRules::Verified, DotNetProve.Core.SuggestionRules::WithholdGuard)
+ok   FinalWidth (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::NeedsHints, DotNetProve.Core.SuggestionRules::SameSuggestion)
+ok   FinalWidth (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::NeedsHints, DotNetProve.Core.SuggestionRules::SameSuggestion)
+ok   SuggestionReport (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::Change, DotNetProve.Core.SuggestionRules::ReportMethod)
+ok   SuggestionReport (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::Change, DotNetProve.Core.SuggestionRules::ReportMethod)
+ok   RunOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
+ok   RunOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Missing, DotNetProve.Core.OutcomePolicy::Success)
+ok   FailureExpectation (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Expected, DotNetProve.Core.OutcomePolicy::ReasonMatches)
+ok   FailureExpectation (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Expected, DotNetProve.Core.OutcomePolicy::ReasonMatches)
+ok   ObligationOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Inconclusive, DotNetProve.Core.OutcomePolicy::UncertainComparison)
+ok   ObligationOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::Inconclusive, DotNetProve.Core.OutcomePolicy::UncertainComparison)
+ok   UnconditionalPolicy (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::NeedsUnconditional, DotNetProve.Core.OutcomePolicy::Status)
+ok   UnconditionalPolicy (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::NeedsUnconditional, DotNetProve.Core.OutcomePolicy::Status)
+ok   ReportedOutcome (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   ReportedOutcome (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   CoverageEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ConditionalCoverage, DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   CoverageEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ConditionalCoverage, DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
+ok   DependencyEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
+ok   DependencyEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
 ok   KnownOperation (nint 32): proved (with the contracts of WorkerRules::AtomicOperation)
 ok   KnownOperation (nint 64): proved (with the contracts of WorkerRules::AtomicOperation)
-ok   KnownWitnessPart (nint 32): proved (with the contracts of MachineRules::WitnessKind)
-ok   KnownWitnessPart (nint 64): proved (with the contracts of MachineRules::WitnessKind)
-ok   KnownReachability (nint 32): proved (with the contracts of SolverProtocol::Coverage)
-ok   KnownReachability (nint 64): proved (with the contracts of SolverProtocol::Coverage)
+ok   KnownWitnessPart (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
+ok   KnownWitnessPart (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
+ok   KnownReachability (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   KnownReachability (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
 ok   BatchDisposition (nint 32): proved (with the contracts of QueryPlan::Complete)
 ok   BatchDisposition (nint 64): proved (with the contracts of QueryPlan::Complete)
-ok   CacheEvidence (nint 32): proved (with the contracts of QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory, SolverRules::CacheMatch, SolverRules::ParseAnswer)
-ok   CacheEvidence (nint 64): proved (with the contracts of QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory, SolverRules::CacheMatch, SolverRules::ParseAnswer)
+ok   CacheEvidence (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer, QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory)
+ok   CacheEvidence (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer, QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory)
 ok   CacheLookup (nint 32): proved (with the contracts of QueryPlan::Reuse)
 ok   CacheLookup (nint 64): proved (with the contracts of QueryPlan::Reuse)
-ok   ObligationRetry (nint 32): proved (with the contracts of QueryPlan::RetryBudget, SolverProtocol::QuantifiedSeconds, SolverTimeout::Milliseconds)
-ok   ObligationRetry (nint 64): proved (with the contracts of QueryPlan::RetryBudget, SolverProtocol::QuantifiedSeconds, SolverTimeout::Milliseconds)
+ok   ObligationRetry (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::RetryBudget, SolverTimeout::Milliseconds)
+ok   ObligationRetry (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::RetryBudget, SolverTimeout::Milliseconds)
 ok   CoverageRetry (nint 32): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
 ok   CoverageRetry (nint 64): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
 ok   StoreByteFits (nint 32): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
 ok   StoreByteFits (nint 64): proved (with the contracts of ByteRanges::ByteLow, NumericModel::StoreWidth, StorageLayout::ByteHigh)
+ok   Comparison (nint 32): proved
+ok   Comparison (nint 64): proved
+ok   FieldHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldStart)
+ok   FieldHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldStart)
+ok   FixedBytes (nint 32): proved
+ok   StorageBytes (nint 32): proved
+ok   FixedBytes (nint 64): proved
+ok   StorageBytes (nint 64): proved
+ok   IntegerStackWidth (nint 32): proved
+ok   IntegerStackWidth (nint 64): proved
+ok   FrameworkAssembly (nint 32): proved
+ok   FrameworkAssembly (nint 64): proved
+ok   DecimalInteger (nint 32): proved
+ok   DecimalInteger (nint 64): proved
+ok   Timeout (nint 32): proved
+ok   Timeout (nint 64): proved
+ok   FirstPass (nint 32): proved
+ok   FirstPass (nint 64): proved
+ok   RetryIsolated (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
+ok   Remaining (nint 32): proved
+ok   RetryIsolated (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
+ok   Remaining (nint 64): proved
+ok   AfterTrial (nint 32): proved
+ok   ProbeBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   AfterTrial (nint 64): proved
+ok   ProbeBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   Coverage (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
+ok   Coverage (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
+ok   RetryUniversal (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
+ok   RetryUniversal (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
+ok   Batch (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
+ok   Batch (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
+ok   ParseAnswer (nint 32): proved
+ok   CacheMatch (nint 32): proved
+ok   ParseAnswer (nint 64): proved
+ok   CacheMatch (nint 64): proved
+ok   ModelDepth (nint 32): proved
+ok   ModelDepth (nint 64): proved
+ok   CacheSize (nint 32): proved
+ok   CacheSize (nint 64): proved
+ok   Signed (nint 32): proved
+ok   Signed (nint 64): proved
+ok   DomainBits (nint 32): proved
+ok   DomainBits (nint 64): proved
+ok   Predicate (nint 32): proved
+ok   Predicate (nint 64): proved
+ok   InitialAnswer (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   InitialAnswer (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   WitnessKind (nint 32): proved
+ok   WitnessKind (nint 64): proved
+ok   FinalCover (nint 32): proved
+ok   FinalCover (nint 64): proved
+ok   Status (nint 32): proved
+ok   Status (nint 64): proved
+ok   CanInfer (nint 32): proved
+ok   ExpectedFailure (nint 32): proved
+ok   CanInfer (nint 64): proved
+ok   ExpectedFailure (nint 64): proved
+ok   ChecksAt (nint 32): proved
+ok   ChecksAt (nint 64): proved
+ok   Obligation (nint 32): proved
+ok   Obligation (nint 64): proved
+ok   ConcreteMachine (nint 32): proved
+ok   AbstractComparison (nint 32): proved
+ok   ConcreteMachine (nint 64): proved
+ok   AbstractComparison (nint 64): proved
+ok   LoopContext (nint 32): proved
+ok   LoopContext (nint 64): proved
+ok   Redundant (nint 32): proved
+ok   Redundant (nint 64): proved
+ok   ErrorDiagnostic (nint 32): proved
+ok   ErrorDiagnostic (nint 64): proved
+ok   WorkerCount (nint 32): proved
+ok   WorkerCount (nint 64): proved
+ok   PreferSmall (nint 32): proved
+ok   SmallInputs (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleWord (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   PreferSmall (nint 64): proved
+ok   SmallInputs (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleWord (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   Duplicate (nint 32): proved
+ok   Explain (nint 32): proved
+ok   Duplicate (nint 64): proved
+ok   Explain (nint 64): proved
+ok   Target (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Target (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   InputType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   ResultType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   Scalar (nint 32): proved
+ok   Integral (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   InputType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   ResultType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
+ok   Scalar (nint 64): proved
+ok   Integral (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   ObserveArithmetic (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol)
+ok   ArithmeticSymbol (nint 32): proved
+ok   ObserveArithmetic (nint 64): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol)
+ok   ArithmeticSymbol (nint 64): proved
+ok   QuantifiedSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   QuantifiedSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   TrialBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::TryDecimalWitness)
+ok   TrialBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::TryDecimalWitness)
+ok   TrialWitness (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   CanRefine (nint 32): proved
+ok   TrialWitness (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   CanRefine (nint 64): proved
+ok   LocalInstances (nint 32): proved
+ok   LocalInstances (nint 64): proved
+ok   CanPersist (nint 32): proved
+ok   InMemory (nint 32): proved
+ok   CanRemember (nint 32): proved
+ok   CanPersist (nint 64): proved
+ok   InMemory (nint 64): proved
+ok   CanRemember (nint 64): proved
+ok   MissingWitness (nint 32): proved
+ok   MissingModelAllowed (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::MayLackModel)
+ok   ReadModel (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ModelAllowed)
+ok   MissingWitness (nint 64): proved
+ok   MissingModelAllowed (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::MayLackModel)
+ok   ReadModel (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ModelAllowed)
+ok   ProtocolError (nint 32): proved
+ok   ModelLine (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   ProtocolError (nint 64): proved
+ok   ModelLine (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   DefaultMemoryMb (nint 32): proved
+ok   DefaultMemoryMb (nint 64): proved
+ok   CleanExit (nint 32): proved
+ok   CleanExit (nint 64): proved
+ok   NegativeBound (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
+ok   wordMask (nint 32): proved
+ok   Magnitude (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
+ok   NegativeBound (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
+ok   wordMask (nint 64): proved
+ok   Magnitude (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
+ok   Spec (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   AttributeShape (nint 32): proved
+ok   Spec (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   AttributeShape (nint 64): proved
+ok   CandidateTransition (nint 32): proved
+ok   Transition (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::CandidateTransition)
+ok   Initializer (nint 32): proved
+ok   CandidateTransition (nint 64): proved
+ok   Transition (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::CandidateTransition)
+ok   Initializer (nint 64): proved
+ok   ImmutableRecord (nint 32): proved
+ok   NeedsMembership (nint 32): proved
+ok   ImmutableRecord (nint 64): proved
+ok   NeedsMembership (nint 64): proved
+ok   MatchesCommand (nint 32): proved
+ok   SeenAfter (nint 32): proved
+ok   MatchesCommand (nint 64): proved
+ok   SeenAfter (nint 64): proved
+ok   RelevantPath (nint 32): proved
+ok   RelevantPath (nint 64): proved
+ok   CheckPartition (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   CheckPartition (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   FoldAnd (nint 32): proved
+ok   FoldAnd (nint 64): proved
+ok   FoldOr (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   FoldOr (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
+ok   JoinViews (nint 32): proved
+ok   JoinViews (nint 64): proved
+ok   JoinStringIds (nint 32): proved
+ok   JoinStringIds (nint 64): proved
+ok   JoinObjectIds (nint 32): proved
+ok   JoinObjectIds (nint 64): proved
+ok   CompareById (nint 32): proved
+ok   CompareById (nint 64): proved
+ok   ReuseScalar (nint 32): proved
+ok   ReuseScalar (nint 64): proved
+ok   ComparableLocations (nint 32): proved
+ok   LogicalOrdering (nint 32): proved
+ok   ComparableLocations (nint 64): proved
+ok   LogicalOrdering (nint 64): proved
+ok   PointerArithmetic (nint 32): proved
+ok   PointerArithmetic (nint 64): proved
+ok   NarrowPlan (nint 32): proved
+ok   CheckTruncation (nint 32): proved
+ok   NarrowPlan (nint 64): proved
+ok   CheckTruncation (nint 64): proved
+ok   CanResizeWord (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   CanResizeWord (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   Scalar (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
+ok   Scalar (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
+ok   ChangedDependencies (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   VerifiedAt (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   BlocksCaller (nint 32): proved
+ok   ChangedDependencies (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   VerifiedAt (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   BlocksCaller (nint 64): proved
+ok   Bound (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
+ok   Bound (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::MergeBound)
+ok   Infer (nint 32): proved
+ok   Explain (nint 32): proved
+ok   Infer (nint 64): proved
+ok   Explain (nint 64): proved
+ok   Eligible (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleTheory (nint 32): proved
+ok   Eligible (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   SimpleTheory (nint 64): proved
+ok   Reserved (nint 32): proved
+ok   CanPost (nint 32): proved
+ok   Reserved (nint 64): proved
+ok   CanPost (nint 64): proved
+ok   SignedConstant (nint 32): proved
+ok   LengthThreshold (nint 32): proved
+ok   SignedConstant (nint 64): proved
+ok   LengthThreshold (nint 64): proved
+ok   WideGuard (nint 32): proved
+ok   WideGuard (nint 64): proved
+ok   GuardSet (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   ValidDomain (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   GuardSet (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
+ok   ValidDomain (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   PostIndex (nint 32): proved
+ok   PostIndex (nint 64): proved
+ok   WithholdGuard (nint 32): proved
+ok   ExcludedCaller (nint 32): proved
+ok   Verified (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   WithholdGuard (nint 64): proved
+ok   ExcludedCaller (nint 64): proved
+ok   Verified (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   SameSuggestion (nint 32): proved
+ok   NeedsHints (nint 32): proved
+ok   SameSuggestion (nint 64): proved
+ok   NeedsHints (nint 64): proved
+ok   ReportMethod (nint 32): proved
+ok   Change (nint 32): proved
+ok   ReportMethod (nint 64): proved
+ok   Change (nint 64): proved
+ok   Missing (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
+ok   Success (nint 32): proved
+ok   Missing (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Matched)
+ok   Success (nint 64): proved
+ok   ReasonMatches (nint 32): proved
+ok   Expected (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   ReasonMatches (nint 64): proved
+ok   Expected (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ExpectedFailure)
+ok   UncertainComparison (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
+ok   Inconclusive (nint 32): proved
+ok   UncertainComparison (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison)
+ok   Inconclusive (nint 64): proved
+ok   NeedsUnconditional (nint 32): proved
+ok   NeedsUnconditional (nint 64): proved
+ok   EditorProof (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   EditorProof (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   ConditionalCoverage (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   ConditionalCoverage (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   FieldStart (nint 32): proved
+ok   FieldStart (nint 64): proved
+ok   RetryUnknown (nint 32): proved
+ok   RetryUnknown (nint 64): proved
+ok   Witness (nint 32): proved
+ok   Witness (nint 64): proved
+ok   RetryQuantified (nint 32): proved
+ok   RetryQuantified (nint 64): proved
+ok   FinishBatch (nint 32): proved
+ok   FinishBatch (nint 64): proved
+ok   |PositiveUpTo|_| (nint 32): proved
+ok   |PositiveUpTo|_| (nint 64): proved
+ok   TryDecimalWitness (nint 32): proved
+ok   TryDecimalWitness (nint 64): proved
+ok   MayLackModel (nint 32): proved
+ok   ModelAllowed (nint 32): proved
+ok   MayLackModel (nint 64): proved
+ok   ModelAllowed (nint 64): proved
+ok   |ExactProof|_| (nint 32): proved
+ok   |ExactProof|_| (nint 64): proved
+ok   MergeBound (nint 32): proved
+ok   MergeBound (nint 64): proved
+ok   Matched (nint 32): proved
+ok   Matched (nint 64): proved
 exit 0

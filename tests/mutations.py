@@ -28,6 +28,34 @@ def report(assembly, *args, code=1, contracts=False, timeout=90):
     return result
 
 
+def external_contracts(assembly):
+    lengths = report(assembly, '--only', 'Other.Example::Length', contracts=True)
+    overloads = report(assembly, '--only', 'Other.Example::Get', contracts=True)
+    signature = 'Other.Example::Get(Int64)Int64'
+    exact = report(assembly, '--only', signature, contracts=True)
+    for result in (lengths, overloads, exact):
+        assert not result['errors'] and not result['partial'], result
+    assert lengths['counts'] == {'required': 2, 'inconclusive': 2}, lengths
+    assert overloads['counts'] == {'required': 2, 'uncovered': 2}, overloads
+    assert exact['contracts'] == [r for r in overloads['contracts'] if r['method'] == signature], exact
+    for width in (32, 64):
+        def row(result, method):
+            match, = [r for r in result['contracts'] if r['method'] == method and r['width'] == width]
+            return match
+
+        valid = row(lengths, 'Other.Example::Length(Other.Label)Int32')
+        assert valid['status'] == 'required', valid
+        broken = row(lengths, 'Other.Example::Length(Other.BrokenLabel)Int32')
+        assert broken['status'] == 'inconclusive' and not broken['callers'], broken
+        assert 'original failed: unchecked initializer Other.BrokenLabel::.ctor()' in broken['message'], broken
+        checked = row(overloads, 'Other.Example::Get(Int32)Int32')
+        assert checked['status'] == 'required' and checked['callers'][0]['caller'] == 'ExternalCallers::Checked(Int32)Boolean', checked
+        ordinary = row(exact, signature)
+        assert ordinary['status'] == 'uncovered' and not ordinary['callers'], ordinary
+        assert ordinary['uncheckedCallers'] == [
+            {'caller': 'ExternalCallers::Ordinary(Int64)Int64', 'reason': 'no [Prove] or method contract'}], ordinary
+
+
 def check(assembly, fs):
     original = assembly.read_bytes()
     result = report(assembly)
@@ -48,7 +76,14 @@ def check(assembly, fs):
             source = summary['contracts'] if contracts else result['mutations']
             return [r for r in source if r['width'] == width and '::' + name + '(' in r['method']]
 
+        # Each body has one edit. Its matching Ensures must remain intact.
+        bitwise = [('unionFlags', 'Or -> And')] if fs else [('CommonBits', 'And -> Or'), ('ChangedBits', 'Xor -> Or')]
+        for name, change in bitwise:
+            edit, = rows(name)
+            assert edit['change'] == change and edit['status'] == 'killed', edit
         if fs:
+            weak, = rows('weakUnion')
+            assert weak['change'] == 'Or -> And' and weak['status'] == 'survived' and weak['counterexample'], weak
             # Named predicates stay fixed. Null substitutions affect only the body.
             note = rows('note')
             assert Counter(r['status'] for r in note) == {'survived': 4, 'killed': 1}, note
@@ -218,6 +253,9 @@ def check(assembly, fs):
         odd, = rows('AtOddIndex', contracts=True)
         assert step['status'] == 'required' and '(under invariant)' not in step['callers'][0]['message'], step
         assert odd['status'] == 'inconclusive' and '(under invariant)' in odd['callers'][0]['message'], odd
+        # The enum contract allows either tier, so swapping the two results survives.
+        membership = rows('Membership')
+        assert any(r['status'] == 'survived' and r['counterexample'] for r in membership), membership
         for target in ['Membership', 'Single']:
             guarantee, = rows(target, contracts=True)
             assert guarantee['status'] == 'required', guarantee
@@ -240,6 +278,8 @@ def check(assembly, fs):
     assert required['counts'] == {'required': 2}
     assert exact['mutations'] and set(exact['counts']) == {'killed'}
     if not fs:
+        assert not any(r['method'].startswith('Other.Example::') for r in summary['contracts']), summary
+        external_contracts(assembly)
         for name in ['Missing', 'Wrapper', 'Cutoff']:
             bad = report(assembly, '--only', name)
             assert bad['errors'] and not bad['mutations'], bad
@@ -683,6 +723,23 @@ with tempfile.TemporaryDirectory() as work:
 # Check the intended caller, even if another caller already needed that
 # clause.
 if len(sys.argv) == 3:
+    # A simple name stays local. A qualified signature can target the referenced F# library.
+    local = report(sys.argv[2], '--only', 'ProtocolError', contracts=True)
+    assert local['errors'] == ['No method matching ProtocolError.'] and not local['contracts'], local
+    signature = 'DotNetProve.Core.SolverProtocol::ProtocolError(Boolean,Boolean,Boolean,Boolean)Boolean'
+    external = report(sys.argv[2], '--only', signature, code=0, contracts=True)
+    assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
+    assert external['counts'] == {'required': 2}, external
+
+    # The two F# witness rules rely on the same private mask guarantee.
+    core = Path(sys.argv[2]).with_name('DotNetProve.Core.dll')
+    mask = report(core, '--only', 'DotNetProve.Core.QueryRules::wordMask', code=0, contracts=True)
+    for width in (32, 64):
+        clause, = [row for row in mask['contracts'] if row['width'] == width]
+        required = {c['caller'] for c in clause['callers'] if c['status'] == 'required'}
+        assert required == {'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
+                            'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64'}, clause
+
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
     union = report(sys.argv[2], '--only', 'InputCases::Union', code=0, contracts=True)
@@ -720,7 +777,7 @@ if len(sys.argv) == 3:
         assert effects == ['required', 'required', 'preserved'], reuse
     print('ok   cache lookup needs the miss and promotion rules at both widths')
 
-    incomplete = report(sys.argv[2], '--only', 'ResultPolicy::Inconclusive', contracts=True)
+    incomplete = report(sys.argv[2], '--only', 'DotNetProve.Core.OutcomePolicy::Inconclusive', contracts=True)
     for width in (32, 64):
         effects = [c['status'] for row in incomplete['contracts'] if row['width'] == width
                    for c in row['callers'] if c['caller'].startswith('CallerProofs::ObligationOutcome(')]
@@ -728,7 +785,7 @@ if len(sys.argv) == 3:
     print('ok   obligation outcome needs both skip rules at both widths')
 
     # Knowing the exact merged bound already implies the separate upper limits.
-    bounds = report(sys.argv[2], '--only', 'ResultPolicy::Bound', contracts=True)
+    bounds = report(sys.argv[2], '--only', 'DotNetProve.Core.OutcomePolicy::Bound', contracts=True)
     for width in (32, 64):
         effects = [c['status'] for row in bounds['contracts'] if row['width'] == width
                    for c in row['callers'] if c['caller'].startswith('CallerProofs::CaseBounds(')]
@@ -790,8 +847,8 @@ if len(sys.argv) == 3:
         ('QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
         ('QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
         ('QueryPlan::ReplaySeconds', ['SearchBudget'], ['preserved', 'preserved', 'required']),
-        ('QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
-        ('QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
+        ('DotNetProve.Core.QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
+        ('DotNetProve.Core.QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
         # The exact choices imply the redundant index and mask bounds.
         ('ScheduleSteps::FirstLocal', ['LocalPriority'], ['preserved', 'required']),
         ('WaitGraph::Enter', ['MonitorOwner'], ['required', 'preserved']),
@@ -799,6 +856,8 @@ if len(sys.argv) == 3:
         ('WorkerDispatch::AtomicField', ['AtomicOperands'], ['required', 'required', 'preserved']),
         ('WorkerDispatch::Candidates', ['RunnableSibling'], ['required', 'preserved', 'required']),
         ('WorkerDispatch::Defer', ['WakeConflict'], ['required', 'preserved']),
+        # The exact flag effects already imply that using an owner never clears a bit.
+        ('OwnershipRules::AfterOwnerUse', ['EndViews'], ['preserved', 'required', 'required', 'required']),
     ]:
         if target not in mixed:
             mixed[target] = report(sys.argv[2], '--only', target, contracts=True)
@@ -811,6 +870,21 @@ if len(sys.argv) == 3:
         print(f'ok   {target} has the expected effect on each caller at both widths')
 
     for target, caller, clauses in [
+        ('OwnershipRules::OriginBit', 'CallerProofs::OriginSlots', 2),
+        ('OwnershipRules::CanTakeExclusive', 'CallerProofs::ExclusiveTransfer', 1),
+        ('OwnershipRules::CanAttach', 'CallerProofs::AttachField', 1),
+        ('OwnershipRules::EndLoan', 'CallerProofs::EndViews', 2),
+        ('OwnershipRules::WithinBorrowSources', 'CallerProofs::SpanSources', 1),
+        ('OwnershipRules::JoinFieldFacts', 'CallerProofs::FieldJoin', 3),
+        ('OwnershipRules::SingleRoot', 'CallerProofs::OriginSlots', 1),
+        ('OwnershipRules::DisjointRanges', 'CallerProofs::SliceOverlap', 1),
+        ('OwnershipRules::MatchesSpan', 'CallerProofs::SpanSources', 1),
+        ('OwnershipRules::SliceStart', 'CallerProofs::SliceOverlap', 1),
+        ('OwnershipRules::LeavesIteration', 'CallerProofs::IterationLoan', 1),
+        ('OwnershipRules::AfterStorageChange', 'CallerProofs::EndViews', 2),
+        ('OwnershipRules::SharedProjection', 'CallerProofs::RemovedOwnership', 3),
+        ('OwnershipRules::MeetTableFacts', 'CallerProofs::ReturnedTable', 4),
+        ('OwnershipRules::RemovedElement', 'CallerProofs::RemovedOwnership', 3),
         ('ScalarLayout::AbsoluteInteger', 'CallerProofs::AbsoluteMagnitude', 1),
         ('ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
         ('ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),
@@ -842,22 +916,25 @@ if len(sys.argv) == 3:
         ('MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
         ('StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
         ('StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
-        ('ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
-        ('ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
-        ('ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
-        ('ProofRules::LoopContext', 'CallerProofs::InductionEntry', 1),
-        ('ProofRules::Redundant', 'CallerProofs::RedundantGuard', 1),
-        ('ProofRules::ErrorDiagnostic', 'CallerProofs::CoverageSeverity', 1),
-        ('ProofRules::WorkerCount', 'CallerProofs::ProofWave', 2),
-        ('EvidenceRules::SmallInputs', 'CallerProofs::SmallWitness', 1),
-        ('EvidenceRules::SimpleWord', 'CallerProofs::SmallWitness', 1),
-        ('EvidenceRules::PreferSmall', 'CallerProofs::SmallWitness', 1),
-        ('EvidenceRules::Duplicate', 'CallerProofs::RepeatedFailure', 1),
-        ('EvidenceRules::Explain', 'CallerProofs::RepeatedFailure', 1),
-        ('CandidateRules::Target', 'CallerProofs::MethodCandidate', 1),
-        ('CandidateRules::InputType', 'CallerProofs::CandidateSignature', 1),
-        ('CandidateRules::ResultType', 'CallerProofs::CandidateSignature', 1),
-        ('CandidateRules::ObserveArithmetic', 'CallerProofs::ArithmeticCandidate', 1),
+        ('DotNetProve.Core.ProofRules::ChecksAt', 'CallerProofs::InlineChecks', 2),
+        ('DotNetProve.Core.ProofRules::Obligation', 'CallerProofs::PendingObligation', 3),
+        ('DotNetProve.Core.ProofRules::ConcreteMachine', 'CallerProofs::ConcreteTrace', 1),
+        ('DotNetProve.Core.ProofRules::LoopContext', 'CallerProofs::InductionEntry', 1),
+        ('DotNetProve.Core.ProofRules::Redundant', 'CallerProofs::RedundantGuard', 1),
+        ('DotNetProve.Core.ProofRules::ErrorDiagnostic', 'CallerProofs::CoverageSeverity', 1),
+        ('DotNetProve.Core.ProofRules::WorkerCount', 'CallerProofs::ProofWave', 2),
+        ('DotNetProve.Core.EvidenceRules::SmallInputs', 'CallerProofs::SmallWitness', 1),
+        ('DotNetProve.Core.EvidenceRules::SimpleWord', 'CallerProofs::SmallWitness', 1),
+        ('DotNetProve.Core.EvidenceRules::PreferSmall', 'CallerProofs::SmallWitness', 1),
+        ('DotNetProve.Core.EvidenceRules::Duplicate', 'CallerProofs::RepeatedFailure', 1),
+        ('DotNetProve.Core.EvidenceRules::Explain', 'CallerProofs::RepeatedFailure', 1),
+        ('DotNetProve.Core.CandidateRules::Comparison', 'CallerProofs::MethodCandidate', 1),
+        ('DotNetProve.Core.CandidateRules::Scalar', 'CallerProofs::CandidateSignature', 1),
+        ('DotNetProve.Core.SuggestionRules::ArithmeticSymbol', 'CallerProofs::ArithmeticCandidate', 1),
+        ('DotNetProve.Core.CandidateRules::Target', 'CallerProofs::MethodCandidate', 1),
+        ('DotNetProve.Core.CandidateRules::InputType', 'CallerProofs::CandidateSignature', 1),
+        ('DotNetProve.Core.CandidateRules::ResultType', 'CallerProofs::CandidateSignature', 1),
+        ('DotNetProve.Core.CandidateRules::ObserveArithmetic', 'CallerProofs::ArithmeticCandidate', 1),
         ('ExecutionRules::CheckMeasure', 'CallerProofs::InductionEntry', 1),
         ('ExecutionRules::ObserveConstant', 'CallerProofs::EntryConstants', 1),
         ('ExecutionRules::TraceArithmetic', 'CallerProofs::ArithmeticCandidate', 1),
@@ -890,19 +967,19 @@ if len(sys.argv) == 3:
         ('QueryPlan::ModelStep', 'CallerProofs::ModelBoundary', 2),
         ('QueryPlan::ReadCache', 'CallerProofs::CacheRecords', 1),
         ('QueryPlan::Recheck', 'CallerProofs::PartialEvidence', 1),
-        ('QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
-        ('QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
-        ('QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
-        ('SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::MissingModelAllowed', 'CallerProofs::ModelRequest', 1),
-        ('SolverProtocol::MissingWitness', 'CallerProofs::ModelRequest', 1),
-        ('SolverProtocol::ModelLine', 'CallerProofs::ModelContinuation', 1),
-        ('SolverProtocol::ProtocolError', 'CallerProofs::ModelContinuation', 1),
-        ('SolverProtocol::ReadModel', 'CallerProofs::ModelRequest', 1),
-        ('SolverRules::CleanExit', 'CallerProofs::SolverExit', 2),
-        ('SolverRules::LocalInstances', 'CallerProofs::LocalEligibility', 1),
+        ('DotNetProve.Core.QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
+        ('DotNetProve.Core.QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::MissingModelAllowed', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverProtocol::MissingWitness', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverProtocol::ModelLine', 'CallerProofs::ModelContinuation', 1),
+        ('DotNetProve.Core.SolverProtocol::ProtocolError', 'CallerProofs::ModelContinuation', 1),
+        ('DotNetProve.Core.SolverProtocol::ReadModel', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverRules::CleanExit', 'CallerProofs::SolverExit', 2),
+        ('DotNetProve.Core.SolverRules::LocalInstances', 'CallerProofs::LocalEligibility', 1),
         ('InstructionEffects::ContractWrite', 'CallerProofs::ClauseMemory', 1),
         ('InstructionEffects::ContractWrite', 'CallerProofs::ReadOnlyExpression', 1),
         ('InstructionEffects::DroppedOrThrown', 'CallerProofs::ClauseExit', 1),
@@ -930,24 +1007,24 @@ if len(sys.argv) == 3:
         ('InstructionEffects::AwaitSpill', 'CallerProofs::AwaitSlots', 1),
         ('ScheduleSteps::AwaiterAddress', 'CallerProofs::AwaitAddresses', 1),
         ('ScheduleSteps::SpillTarget', 'CallerProofs::AwaitAddresses', 1),
-        ('MachineRules::Spec', 'CallerProofs::HistorySignature', 1),
-        ('MachineRules::AttributeShape', 'CallerProofs::HistorySignature', 1),
+        ('DotNetProve.Core.MachineRules::Spec', 'CallerProofs::HistorySignature', 1),
+        ('DotNetProve.Core.MachineRules::AttributeShape', 'CallerProofs::HistorySignature', 1),
         ('HistoryChecks::Predicate', 'CallerProofs::HistorySignature', 1),
-        ('MachineRules::CandidateTransition', 'CallerProofs::HistoryMethods', 1),
-        ('MachineRules::Transition', 'CallerProofs::HistoryMethods', 1),
-        ('MachineRules::Initializer', 'CallerProofs::HistoryMethods', 1),
+        ('DotNetProve.Core.MachineRules::CandidateTransition', 'CallerProofs::HistoryMethods', 1),
+        ('DotNetProve.Core.MachineRules::Transition', 'CallerProofs::HistoryMethods', 1),
+        ('DotNetProve.Core.MachineRules::Initializer', 'CallerProofs::HistoryMethods', 1),
         ('HistoryChecks::CompatibleContracts', 'CallerProofs::HistoryContracts', 1),
-        ('MachineRules::ImmutableRecord', 'CallerProofs::HistoryRecord', 1),
-        ('MachineRules::NeedsMembership', 'CallerProofs::HistoryRecord', 1),
+        ('DotNetProve.Core.MachineRules::ImmutableRecord', 'CallerProofs::HistoryRecord', 1),
+        ('DotNetProve.Core.MachineRules::NeedsMembership', 'CallerProofs::HistoryRecord', 1),
         ('HistoryChecks::FieldAllowed', 'CallerProofs::HistorySlice', 1),
         ('HistoryChecks::FieldLow', 'CallerProofs::HistorySlice', 1),
         ('HistoryChecks::ValidInitial', 'CallerProofs::HistoryInitial', 1),
         ('HistoryChecks::Successor', 'CallerProofs::HistoryInitial', 3),
         ('HistoryChecks::IncludeCommand', 'CallerProofs::HistoryWitness', 1),
-        ('MachineRules::MatchesCommand', 'CallerProofs::HistoryObserved', 1),
-        ('MachineRules::SeenAfter', 'CallerProofs::HistoryObserved', 1),
-        ('MachineRules::RelevantPath', 'CallerProofs::HistoryPath', 1),
-        ('MachineRules::CheckPartition', 'CallerProofs::HistoryCover', 1),
+        ('DotNetProve.Core.MachineRules::MatchesCommand', 'CallerProofs::HistoryObserved', 1),
+        ('DotNetProve.Core.MachineRules::SeenAfter', 'CallerProofs::HistoryObserved', 1),
+        ('DotNetProve.Core.MachineRules::RelevantPath', 'CallerProofs::HistoryPath', 1),
+        ('DotNetProve.Core.MachineRules::CheckPartition', 'CallerProofs::HistoryCover', 1),
         ('HistoryChecks::CanRefine', 'CallerProofs::HistoryRefinement', 1),
         ('HistoryChecks::RefinementProgress', 'CallerProofs::HistoryRefinement', 1),
         ('BlockRules::Ends', 'CallerProofs::ContractStatement', 1),
@@ -979,20 +1056,21 @@ if len(sys.argv) == 3:
         ('ControlFlow::InvalidContinuation', 'CallerProofs::ScanContinuation', 1),
         ('ControlFlow::OverwritesScan', 'CallerProofs::ScanStore', 1),
         ('BlockRules::BranchTest', 'CallerProofs::BranchOperands', 3),
-        ('SymbolicRules::FoldOr', 'CallerProofs::OrValue', 4),
-        ('SymbolicRules::JoinViews', 'CallerProofs::JoinedViews', 3),
-        ('SymbolicRules::JoinStringIds', 'CallerProofs::StringIdentity', 1),
-        ('SymbolicRules::JoinObjectIds', 'CallerProofs::ObjectIdentity', 1),
-        ('SymbolicRules::CompareById', 'CallerProofs::IdentityComparison', 1),
-        ('SymbolicRules::ReuseScalar', 'CallerProofs::ScalarReuse', 1),
+        ('DotNetProve.Core.SymbolicRules::FoldAnd', 'CallerProofs::AndValue', 4),
+        ('DotNetProve.Core.SymbolicRules::FoldOr', 'CallerProofs::OrValue', 4),
+        ('DotNetProve.Core.SymbolicRules::JoinViews', 'CallerProofs::JoinedViews', 3),
+        ('DotNetProve.Core.SymbolicRules::JoinStringIds', 'CallerProofs::StringIdentity', 1),
+        ('DotNetProve.Core.SymbolicRules::JoinObjectIds', 'CallerProofs::ObjectIdentity', 1),
+        ('DotNetProve.Core.SymbolicRules::CompareById', 'CallerProofs::IdentityComparison', 1),
+        ('DotNetProve.Core.SymbolicRules::ReuseScalar', 'CallerProofs::ScalarReuse', 1),
         ('ExecutionRules::ScalarComparison', 'CallerProofs::ScalarOperands', 1),
-        ('SymbolicRules::ComparableLocations', 'CallerProofs::LocationComparison', 1),
-        ('SymbolicRules::LogicalOrdering', 'CallerProofs::LocationComparison', 1),
-        ('SymbolicRules::PointerArithmetic', 'CallerProofs::PointerOperands', 5),
+        ('DotNetProve.Core.SymbolicRules::ComparableLocations', 'CallerProofs::LocationComparison', 1),
+        ('DotNetProve.Core.SymbolicRules::LogicalOrdering', 'CallerProofs::LocationComparison', 1),
+        ('DotNetProve.Core.SymbolicRules::PointerArithmetic', 'CallerProofs::PointerOperands', 5),
         ('WordOperations::AddOrSubtract', 'CallerProofs::OffsetRoundTrip', 1),
         ('WordOperations::WrapOffset', 'CallerProofs::OffsetRoundTrip', 1),
-        ('SymbolicRules::NarrowPlan', 'CallerProofs::ConversionPlan', 3),
-        ('SymbolicRules::CanResizeWord', 'CallerProofs::WordResize', 1),
+        ('DotNetProve.Core.SymbolicRules::NarrowPlan', 'CallerProofs::ConversionPlan', 3),
+        ('DotNetProve.Core.SymbolicRules::CanResizeWord', 'CallerProofs::WordResize', 1),
         ('InstructionStream::TableEnd', 'CallerProofs::SwitchTable', 2),
         ('InstructionStream::MissingEnd', 'CallerProofs::MethodEnd', 1),
         ('DecodeRules::FallsOffEnd', 'CallerProofs::MethodEnd', 1),
@@ -1029,7 +1107,9 @@ if len(sys.argv) == 3:
         ('NumericModel::DecimalDivisor', 'CallerProofs::BinaryDispatch', 1),
         ('NumericModel::FloatRelation', 'CallerProofs::UnorderedPair', 1),
         ('NumericCalls::NegateRelation', 'CallerProofs::UnorderedPair', 1),
-        ('PrimitiveRules::Scalar', 'CallerProofs::IntegerSlot', 1),
+        ('DotNetProve.Core.PrimitiveRules::Integral', 'CallerProofs::CandidateSignature', 1),
+        ('DotNetProve.Core.PrimitiveRules::FixedBytes', 'CallerProofs::CandidateSignature', 1),
+        ('DotNetProve.Core.PrimitiveRules::Scalar', 'CallerProofs::IntegerSlot', 1),
         ('IlRules::SignedLoad', 'CallerProofs::IntegerLoad', 1),
         ('IlRules::TypedLoad', 'CallerProofs::IntegerLoad', 1),
         ('IlRules::StoreBytes', 'CallerProofs::StoreFootprint', 1),
@@ -1040,7 +1120,7 @@ if len(sys.argv) == 3:
         ('IntegerConversions::CheckedUnsignedSource', 'CallerProofs::CheckedCastPair', 1),
         ('IntegerConversions::SignedTarget', 'CallerProofs::CheckedCastPair', 1),
         ('IntegerConversions::StackBits', 'CallerProofs::CheckedCastPair', 1),
-        ('SymbolicRules::CheckTruncation', 'CallerProofs::NarrowingCheck', 1),
+        ('DotNetProve.Core.SymbolicRules::CheckTruncation', 'CallerProofs::NarrowingCheck', 1),
         ('StorageLayout::RowBytes', 'CallerProofs::RecordStorage', 1),
         ('StorageLayout::SequenceStride', 'CallerProofs::RecordStorage', 1),
         ('NumericModel::PackedArray', 'CallerProofs::PackedRows', 1),
@@ -1069,42 +1149,46 @@ if len(sys.argv) == 3:
         ('StorageLayout::GrowthCheck', 'StorageLayout::InputGrowthLimit', 1),
         ('StorageLimits::MaxPayload', 'StorageLayout::ArrayLimit', 1),
         ('WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 9),
-        ('ResultPolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
-        ('ResultPolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
-        ('ResultPolicy::Expected', 'CallerProofs::FailureExpectation', 1),
-        ('ResultPolicy::ReasonMatches', 'CallerProofs::FailureExpectation', 1),
-        ('ResultPolicy::Missing', 'CallerProofs::RunOutcome', 1),
-        ('ResultPolicy::Success', 'CallerProofs::RunOutcome', 1),
-        ('ResultPolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
-        ('ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
-        ('ResultPolicy::Explain', 'CallerProofs::InferenceMode', 1),
-        ('ResultPolicy::Infer', 'CallerProofs::InferenceMode', 1),
-        ('SuggestionRules::Eligible', 'CallerProofs::InferencePaths', 1),
-        ('SuggestionRules::SimpleTheory', 'CallerProofs::InferencePaths', 1),
-        ('SuggestionRules::CanPost', 'CallerProofs::ResultExpression', 1),
-        ('SuggestionRules::Reserved', 'CallerProofs::ResultExpression', 1),
-        ('SuggestionRules::LengthThreshold', 'CallerProofs::LengthGuard', 1),
-        ('SuggestionRules::SignedConstant', 'CallerProofs::LengthGuard', 1),
-        ('SuggestionRules::ArithmeticSymbol', 'CallerProofs::WidenedExpression', 1),
-        ('SuggestionRules::WideGuard', 'CallerProofs::WidenedExpression', 1),
-        ('SuggestionRules::GuardSet', 'CallerProofs::MinimizedGuard', 1),
-        ('SuggestionRules::ValidDomain', 'CallerProofs::MinimizedGuard', 1),
-        ('SuggestionRules::PostIndex', 'CallerProofs::CandidateAnswers', 1),
-        ('SuggestionRules::ExcludedCaller', 'CallerProofs::GuardCaller', 1),
-        ('SuggestionRules::Verified', 'CallerProofs::GuardCaller', 1),
-        ('SuggestionRules::WithholdGuard', 'CallerProofs::GuardCaller', 1),
-        ('SuggestionRules::NeedsHints', 'CallerProofs::FinalWidth', 1),
-        ('SuggestionRules::SameSuggestion', 'CallerProofs::FinalWidth', 1),
-        ('SuggestionRules::Change', 'CallerProofs::SuggestionReport', 1),
-        ('SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
-        ('ResultPolicy::Status', 'CallerProofs::ReportedOutcome', 8),
-        ('ResultPolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
-        ('ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
-        ('MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
-        ('SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
+        ('DotNetProve.Core.OutcomePolicy::VerifiedAt', 'CallerProofs::DependencyEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::UncertainComparison', 'CallerProofs::ObligationOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::Expected', 'CallerProofs::FailureExpectation', 1),
+        ('DotNetProve.Core.OutcomePolicy::ReasonMatches', 'CallerProofs::FailureExpectation', 1),
+        ('DotNetProve.Core.OutcomePolicy::Missing', 'CallerProofs::RunOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::Success', 'CallerProofs::RunOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::ChangedDependencies', 'CallerProofs::RecursiveEvidence', 1),
+        ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.ProofRules::CanInfer', 'CallerProofs::FailureEvidence', 1),
+        ('DotNetProve.Core.ProofRules::ExpectedFailure', 'CallerProofs::FailureEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::Explain', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.OutcomePolicy::Infer', 'CallerProofs::InferenceMode', 1),
+        ('DotNetProve.Core.SuggestionRules::Eligible', 'CallerProofs::InferencePaths', 1),
+        ('DotNetProve.Core.SuggestionRules::SimpleTheory', 'CallerProofs::InferencePaths', 1),
+        ('DotNetProve.Core.SuggestionRules::CanPost', 'CallerProofs::ResultExpression', 1),
+        ('DotNetProve.Core.SuggestionRules::Reserved', 'CallerProofs::ResultExpression', 1),
+        ('DotNetProve.Core.SuggestionRules::LengthThreshold', 'CallerProofs::LengthGuard', 1),
+        ('DotNetProve.Core.SuggestionRules::SignedConstant', 'CallerProofs::LengthGuard', 1),
+        ('DotNetProve.Core.SuggestionRules::ArithmeticSymbol', 'CallerProofs::WidenedExpression', 1),
+        ('DotNetProve.Core.SuggestionRules::WideGuard', 'CallerProofs::WidenedExpression', 1),
+        ('DotNetProve.Core.SuggestionRules::GuardSet', 'CallerProofs::MinimizedGuard', 1),
+        ('DotNetProve.Core.SuggestionRules::ValidDomain', 'CallerProofs::MinimizedGuard', 1),
+        ('DotNetProve.Core.SuggestionRules::PostIndex', 'CallerProofs::CandidateAnswers', 1),
+        ('DotNetProve.Core.SuggestionRules::ExcludedCaller', 'CallerProofs::GuardCaller', 1),
+        ('DotNetProve.Core.SuggestionRules::Verified', 'CallerProofs::GuardCaller', 1),
+        ('DotNetProve.Core.SuggestionRules::WithholdGuard', 'CallerProofs::GuardCaller', 1),
+        ('DotNetProve.Core.SuggestionRules::NeedsHints', 'CallerProofs::FinalWidth', 1),
+        ('DotNetProve.Core.SuggestionRules::SameSuggestion', 'CallerProofs::FinalWidth', 1),
+        ('DotNetProve.Core.SuggestionRules::Change', 'CallerProofs::SuggestionReport', 1),
+        ('DotNetProve.Core.SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
+        ('DotNetProve.Core.OutcomePolicy::Status', 'CallerProofs::ReportedOutcome', 8),
+        ('DotNetProve.Core.OutcomePolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
+        ('DotNetProve.Core.OutcomePolicy::ConditionalCoverage', 'CallerProofs::CoverageEvidence', 1),
+        ('DotNetProve.Core.OutcomePolicy::NeedsUnconditional', 'CallerProofs::UnconditionalPolicy', 1),
+        ('DotNetProve.Core.ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
+        ('DotNetProve.Core.MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
+        ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
         ('QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
         ('QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
-        ('SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
+        ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
     ]:
         result = report(sys.argv[2], '--only', target, code=0, contracts=True)
         rows = result['contracts']

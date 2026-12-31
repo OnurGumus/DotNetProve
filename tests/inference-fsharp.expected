@@ -22,6 +22,11 @@ FAIL keyword (nint 64): divides by zero at Infer::keyword IL_0003 when type = 0 
        Verified suggestion for Infer::keyword(Int32)Int32
          Contract.Requires(``type`` <> 0)
          Contract.Ensures(Contract.Result<int>() = 100 / ``type``)
+FAIL escaped (nint 64): divides by zero at Infer::escaped IL_0002 when mod = 0 (0x0), __LINE__ = 0 (0x0)
+       divides MinValue by -1 at Infer::escaped IL_0002 when mod = -2147483648 (0x80000000), __LINE__ = -1 (0xFFFFFFFF)
+       Verified suggestion for Infer::escaped(Int32,Int32)Int32
+         Contract.Requires(``__LINE__`` <> 0 && (``mod`` <> System.Int32.MinValue || ``__LINE__`` <> -1))
+         Contract.Ensures(Contract.Result<int>() = ``mod`` / ``__LINE__``)
 ok   same (nint 64): proved
 ok   increment (nint 64): proved
        Verified suggestion for Infer/Copies::increment(Int32)Int32

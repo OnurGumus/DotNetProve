@@ -449,6 +449,11 @@ Unions with `NoEquality` or `CustomEquality` can still yield workflow facts.
 Discovery omits drafts that rely on standard equality for these types. Write a
 pattern match to check the case directly.
 
+If two transitions share a name and state type, discovery keeps the facts.
+Only edge specs can use the command type to select an overload. State and
+seen-flag specs need a distinct transition name. If an initializer and a
+state case share the starting name, rename one before requesting drafts.
+
 #### Incomplete searches
 
 If the checker can't finish exploring the workflow at any one of the requested

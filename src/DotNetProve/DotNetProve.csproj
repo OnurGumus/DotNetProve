@@ -26,7 +26,10 @@
     <Z3Dir>$(MSBuildThisFileDirectory)../../z3/$(Z3Rid)/</Z3Dir>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../tests/usage/CallerChecks.cs" Condition="'$(CheckUsage)' == 'true'" />
+    <ProjectReference Include="../DotNetProve.Core/DotNetProve.Core.fsproj" />
+    <Using Include="DotNetProve.Core" />
+    <ProjectReference Include="../../tests/usage/CallerChecks.csproj" Condition="'$(CheckUsage)' == 'true'" />
+    <Using Include="CallerChecks" Alias="Contract" Condition="'$(CheckUsage)' == 'true'" />
     <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
@@ -42,6 +45,7 @@
     <Compile Include="../../tests/self/QueryProofs.cs" />
     <Compile Include="../../tests/self/InstructionProofs.cs" />
     <Compile Include="../../tests/self/HistoryProofs.cs" />
+    <Compile Include="../../tests/self/OwnershipProofs.cs" />
     <Compile Include="../../tests/self/ControlFlowProofs.cs" />
     <Compile Include="../../tests/self/CallerProofs.cs" />
   </ItemGroup>

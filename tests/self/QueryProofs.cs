@@ -104,15 +104,29 @@ static partial class CallerProofs
         return diagnostic == (answer == SolverAnswer.Unsat) && read == (answer == SolverAnswer.Sat);
     }
 
-    // While reading a multiline model, a second answer must never be
-    // swallowed as continuation text. Only the known diagnostic is exempt.
+    // A missing-model diagnostic is allowed only outside a model. An echo
+    // or a second solver answer must not become part of the witness.
     [Prove]
-    public static bool ModelContinuation(string line, bool error, bool missing)
+    public static bool ModelContinuation(string line, bool error, bool missing, bool echo)
     {
-        bool bad = SolverProtocol.ProtocolError(line == "unsupported", error, error && missing);
-        bool text = SolverProtocol.ModelLine(line, bad);
-        if (line == "unsupported" || error && !missing) return bad && !text;
-        return !bad && text == (SolverRules.ParseAnswer(line) == SolverAnswer.Invalid);
+        bool unsupported = line == "unsupported";
+        bool outer = SolverProtocol.ProtocolError(unsupported, error, error && missing, false);
+        if (outer != (unsupported || error && !missing)) return false;
+        bool bad = SolverProtocol.ProtocolError(unsupported, error, error && missing, true);
+        bool text = SolverProtocol.ModelLine(line, bad, echo);
+        if (unsupported || error || echo) return !text;
+        return text == (SolverRules.ParseAnswer(line) == SolverAnswer.Invalid);
+    }
+
+    // Even the largest available-memory report and the smallest per-worker
+    // share must stay within the solver's supported process limits.
+    [Prove]
+    public static bool WorkerMemory(long availableBytes, int jobs)
+    {
+        Prove.Assume(availableBytes >= 0 && jobs > 0);
+        int mb = SolverRules.DefaultMemoryMb(availableBytes, jobs);
+        long share = availableBytes / (8L * 1024 * 1024) / jobs;
+        return mb == (share < 64 ? 64 : share > 1024 ? 1024 : (int)share);
     }
 
     // The outer list can close only at the final character of its line.
@@ -148,10 +162,22 @@ static partial class CallerProofs
     {
         Prove.Assume(bits >= 1 && bits <= 64 && bound >= 0 && (ulong)bound <= (1UL << (bits - 1)));
         ulong lower = QueryRules.NegativeBound(bound, bits);
-        ulong mask = ulong.MaxValue >> (64 - bits);
+        ulong mask = ConstantBits.Mask(bits);
         if (bound == 0) return lower == 0;
         if (lower != mask - (ulong)bound + 1) return false;
         return QueryRules.Magnitude(lower, bits) == (ulong)bound;
+    }
+
+    // Compare the F# witness arithmetic against the constant folder for
+    // all words, including unused high bits and the minimum signed word.
+    [Prove]
+    public static bool WitnessWord(ulong word, int bound, int bits)
+    {
+        Prove.Assume(bits >= 1 && bits <= 64 && bound >= 0);
+        long signed = ConstantBits.SignExtend(word, bits);
+        ulong magnitude = signed >= 0 ? (ulong)signed : unchecked(0UL - (ulong)signed);
+        return QueryRules.Magnitude(word, bits) == magnitude &&
+            QueryRules.NegativeBound(bound, bits) == ConstantEvaluator.Normalize(unchecked((ulong)-bound), bits);
     }
 }
 #endif

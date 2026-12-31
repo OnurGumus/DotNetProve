@@ -284,11 +284,11 @@ sealed class Solver(Options options) : IDisposable
     static readonly System.Text.RegularExpressions.Regex MissingModel =
         new(@"^\(error ""line [0-9]+ column [0-9]+: model is not available""\)$", System.Text.RegularExpressions.RegexOptions.Multiline);
 
-    static bool IsError(string line)
+    static bool IsError(string line, bool insideModel = false)
     {
         line = line.Trim();
         bool error = line.StartsWith("(error", StringComparison.Ordinal);
-        return SolverProtocol.ProtocolError(line == "unsupported", error, error && MissingModel.IsMatch(line));
+        return SolverProtocol.ProtocolError(line == "unsupported", error, error && MissingModel.IsMatch(line), insideModel);
     }
 
     // The solver echoes our IDs in order, including non-contiguous IDs
@@ -321,7 +321,10 @@ sealed class Solver(Options options) : IDisposable
                 do
                 {
                     string line = lines[i];
-                    if (!SolverProtocol.ModelLine(line, IsError(line))) break;
+                    // A decimal echo starts the next query. Bit-vector literals
+                    // beginning with #x or #b are still valid model data.
+                    bool echo = line.Length > 1 && line[0] == '#' && char.IsAsciiDigit(line[1]);
+                    if (!SolverProtocol.ModelLine(line, IsError(line, insideModel: true), echo)) break;
                     for (int pos = 0; pos < line.Length; pos++)
                     {
                         depth = QueryPlan.ModelStep(depth, line[pos], pos, line.Length);

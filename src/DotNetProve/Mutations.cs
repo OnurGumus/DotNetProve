@@ -79,11 +79,16 @@ sealed partial class Proof
                 foreach (var (i, target) in arms)
                     yield return new(method, pc, $"switch default -> case {i}", SwitchEdit: (-1, target));
             }
-            if (code is Add or Sub or Mul)
+            ILOpCode? replacement = code switch
             {
-                var replacement = code == Add ? Sub : Add;
-                yield return new(method, pc, $"{code} -> {replacement}", Opcode: replacement);
-            }
+                Add => Sub,
+                Sub or Mul => Add,
+                ILOpCode.And or Xor => ILOpCode.Or,
+                ILOpCode.Or => ILOpCode.And,
+                _ => null
+            };
+            if (replacement is { } otherOp)
+                yield return new(method, pc, $"{code} -> {otherOp}", Opcode: otherOp);
             if (IntLiteral(ins) is int n && !hidden.Contains(pc))
             {
                 // Avoid Boolean encodings and the zero operands of decimal
@@ -170,6 +175,7 @@ sealed partial class Proof
         // Body edits compare immutable data by value. Contract omissions
         // need no result comparator.
         bool Supported(string type) => contracts || type == "String" || PrimitiveRules.Integral(type)
+            || world.Enums.TryGetValue(type, out var underlying) && PrimitiveRules.Integral(underlying)
             || RecordState(type) && ImmutableGraph(type)
             || OpenName(type) is ResultType or OptionType && TrySlotOf(type)?.Kind is 'V' or 'p'
                 && FunctionalTypes(type).All(Payload);
@@ -670,12 +676,16 @@ sealed partial class Proof
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
         var assumptions = new HashSet<TrustedAssume>();
-        var m = world.Specs;
-        foreach (var h in m.R.MethodDefinitions)
+        // The assumed type can belong to a dependency of either the caller or the target.
+        if (world.Types.GetValueOrDefault(type) is not var (m, owner))
+            return new("cannot resolve initializer type " + type);
+        bool found = false;
+        foreach (var h in m.R.GetTypeDefinition(owner).GetMethods())
         {
-            if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
             var method = world.Resolve(m, h).RequireDefinition();
-            if (method == caller || !ChecksInitialization(method)) continue;
+            if (!ChecksInitialization(method)) continue;
+            found = true;
+            if (method == caller) continue;
             var key = (method, width, omit);
             if (!_initializerTrials.TryGetValue(key, out var verified))
             {
@@ -689,6 +699,7 @@ sealed partial class Proof
             if (!verified.Proved)
                 return new($"unchecked initializer {method.Key}: {verified.Message}") { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
+        if (!found) return new("no checkable initializer for " + type);
         return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
     }
 
@@ -952,6 +963,12 @@ sealed partial class Proof
             using var trials = new Solver(options) { Budget = budget };
             return StrengthenContracts(options, trials, methods);
         }
+        bool Selected(MethodRef method) => options.Only is not { } only ||
+            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+        // Only follow a named external contract when no local method matches.
+        // Unfiltered scans and simple method names stay in the input assembly.
+        bool external = options.MutateContracts && options.Only?.Contains("::", StringComparison.Ordinal) == true
+            && !methods.Any(Selected);
         var callers = new Dictionary<MethodRef, List<MethodRef>>();
         List<string> errors = [];
         foreach (var spec in methods)
@@ -988,7 +1005,7 @@ sealed partial class Proof
                 {
                     foreach (var target in called.Distinct())
                     {
-                        if (target == null || target.M != m) continue;
+                        if (target == null || target.M != m && !(external && Selected(target))) continue;
                         if (!callers.TryGetValue(target, out var list)) callers[target] = list = [];
                         list.Add(spec);
                     }
@@ -998,9 +1015,7 @@ sealed partial class Proof
         }
         using var solver = new Solver(options) { Budget = budget };
         if (options.MutateContracts)
-            return AnalyzeContractMutations(options, solver, methods, callers, errors);
-        bool Selected(MethodRef method) => options.Only is not { } only ||
-            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+            return AnalyzeContractMutations(options, solver, methods, callers, errors, Selected, external);
         var targets = methods.Where(t => Selected(t) && (coverage == null || coverage.For(t) != null)).ToArray();
         var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
         var rules = new Dictionary<MethodRef, List<MethodRef>>();

@@ -13,13 +13,15 @@ tests/run.sh --self
 
 The normal tool checks a separate Release build with `SelfProof=true`.
 That build enables contracts and loop annotations on the
-[production helpers](../src/DotNetProve/SelfProof.props).
+[C# helpers](../src/DotNetProve/SelfProof.props) and contracts on the
+[F# policies](../src/DotNetProve.Core/DotNetProve.Core.fsproj). The C# tool
+references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 522 |
+| Production methods | 528 |
 | Reference functions | 5 |
-| Caller checks | 204 |
+| Caller checks | 221 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -81,8 +83,8 @@ The command exits with status 1 because two caller proofs remain open.
 | 64 | Proved | Proved | `Contract.Result<int>() == 0` |
 
 [`DependencyEvidence`](../tests/self/CallerProofs.cs) checks the two decisions
-together. [`VerifiedAt`](../src/DotNetProve/ResultPolicy.cs) accepts only an
-exact proof at the requested width. [`BlocksCaller`](../src/DotNetProve/ProofRules.cs)
+together. [`VerifiedAt`](../src/DotNetProve.Core/OutcomePolicy.fs) accepts only an
+exact proof at the requested width. [`BlocksCaller`](../src/DotNetProve.Core/ProofRules.fs)
 propagates a missing proof for a contract or object check at that width.
 A result at another width can do neither.
 
@@ -129,7 +131,8 @@ dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
 ```
 
 Expect `required` at each width. Omit `--only StorageLimits::StorageBytes`
-to examine every supported clause. Many helpers have callers only in
+to examine supported clauses in the input assembly. Use a qualified name
+to select a callee in the F# library. Many helpers have callers only in
 the full engine, outside the smaller self-proof assembly. These clauses
 can appear as `uncovered`. A failure that depends on a hypothetical
 loop state stays `inconclusive` unless the analysis can also reach the
@@ -157,12 +160,12 @@ dotnet build tests/vacuity -c Release -o out/vacuity
 dotnet run -c Release --project src/DotNetProve -- out/vacuity/Specs.dll \
     --only ReachableFailure --widths 16,32,64
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only ProofRules::Obligation --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.ProofRules::Obligation --widths 32,64
 ```
 
 `ReachableFailure` exits with status 1 and shows `n = 1` at all three widths.
 With `--mutate-contracts`, DotNetProve withholds each guarantee of
-`ProofRules::Obligation` separately. It reports all three as `required`
+`DotNetProve.Core.ProofRules::Obligation` separately. All three are `required`
 by [`PendingObligation`](../tests/self/PolicyProofs.cs) and exits with status 0.
 That caller asks what happens to the same assertion in two contexts.
 A speculative pass must flag doubt about an unresolved assertion. The
@@ -285,7 +288,7 @@ the expression evaluator.
 Suppose two arguments can refer to the same object. The proof handles
 that case up to length eight and the distinct-object case up to length
 three. The overall result must say three in either order. Try the command
-above with `--only ResultPolicy::Bound`.
+above with `--only DotNetProve.Core.OutcomePolicy::Bound`.
 
 * The exact merge rule is `required`. An upper limit alone would allow
   zero, even though both cases cover length three.
@@ -308,7 +311,7 @@ uses two checks to avoid this trap.
 The next solver answers belong to candidate postconditions. For three
 candidates the answers occupy slots 2, 3 and 4. `CandidateAnswers` checks
 that the indices stay in bounds and distinct candidates never share an
-answer. Try `--only SuggestionRules::PostIndex` in the mutation command.
+answer. Try `--only DotNetProve.Core.SuggestionRules::PostIndex` in the mutation command.
 
 Why does one slot matter? [`DenyAll`](../tests/discovery/Examples.cs)
 always returns `false`. In a temporary build we changed the offset from
@@ -317,6 +320,15 @@ two to one in both `PostIndex` and its contract. The first candidate,
 The tool suggested that `DenyAll` always returns `true`. The caller proof
 caught the indexing mistake at 16, 32 and 64 bits. The [discovery
 tests](../tests/discovery.py) check the actual suggestion in C# and F#.
+
+An input name can also change what a suggestion means. For example, if
+an F# function takes an integer named `isNull`, the hint `isNull items`
+would call that integer as a function. Both [inference](../src/DotNetProve/Inference.cs)
+and [fallback hints](../src/DotNetProve/SafetyHints.cs) now check for names
+that shadow identifiers in generated contracts. For F# identifiers such as
+`mod` or `__LINE__`, the renderer restores the double backticks that the
+compiler removed. The [round-trip test](../tests/inference-roundtrip.py)
+compiles the inferred clauses and proves them at both widths.
 
 ### What can a preserved guarantee tell us?
 
@@ -338,9 +350,9 @@ array, that leaves `uint.MaxValue - 12` bytes.
 The [caller checks](../tests/self/CallerProofs.cs) also ask what values
 consumers can expect. For example, `KnownReachability` requires every solver
 answer to produce `Possible`, `Impossible` or `Unknown`. Try the command above
-with `--only SolverProtocol::Coverage`. Without the fallback guarantee, an
-unrecognized answer could produce an unnamed enum value under the weakened
-contract. The other checks cover atomic operation names, witness kinds,
+with `--only DotNetProve.Core.SolverProtocol::Coverage`. Without the fallback
+guarantee, an unrecognized answer could produce an unnamed enum value
+under the weakened contract. The other checks cover atomic operation names, witness kinds,
 argument boundaries and [byte extraction](#which-bits-does-a-store-write).
 
 ### Can one input arrangement settle the question?
@@ -479,17 +491,24 @@ out parameter passes the same allocation check.
 ### Where do uncovered helpers run?
 
 Run the [caller map](../scripts/map-self-callers.sh) with Z3 on PATH.
-Pass `StorageLayout::SameSpan` to check one helper. Without a method name
-the script scans the entire self-proof assembly, which can take several minutes.
+Pass a type-qualified name to check one helper. For an F# helper include
+its namespace. Without a name the script scans both self-proof assemblies,
+which can take several minutes.
 
 ```sh
 scripts/map-self-callers.sh StorageLayout::SameSpan
+scripts/map-self-callers.sh DotNetProve.Core.MachineRules::Spec
 scripts/map-self-callers.sh > callers.csv
 ```
 
-The current full scan covers 721 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 638 cases. In the
-other 83 cases the callers still prove. Every clause has a checked caller
+The [scan](../scripts/scan-self-contracts.py) checks the C# and F# assemblies
+separately. For each F# guarantee it also checks callers in the C# assembly.
+A clause is uncovered only when neither assembly has a checked caller. An
+inconclusive result in either assembly keeps the clause unresolved.
+
+The current full scan covers 760 postconditions at each of 32 and 64 bits.
+Withholding a single clause breaks a caller proof in 675 cases. In the
+other 85 cases the callers still prove. Every clause has a checked caller
 and every result is conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
 some guarantees are [preserved](#can-three-preserved-guarantees-still-protect-a-proof).
@@ -499,7 +518,8 @@ Two clauses can each be dispensable as long as the other remains.
 
 Each CSV row identifies an uncovered postcondition and the widths at which
 it was uncovered. The [reader](../tests/self/ProductionCallers.cs) looks up
-the helper in the normal Release assembly. It lists the methods that
+the helper in the normal Release builds. It follows direct calls through
+metadata references from the CLI into the F# library and lists the methods that
 reference it, their IL offsets and source locations when symbols are available.
 It requires a unique type and method name in Release and stops on ambiguous
 overloads. A `Call` names a call site. A `Ldftn` loads a method reference,
@@ -524,7 +544,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 184 of the 522 production
+The current snapshot names callee contracts in 198 of the 528 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
@@ -537,19 +557,28 @@ With 32-bit multiplication, both 4 and 536,870,916 satisfy
 `bytes * 8 == 32` after wrapping. Both implementations returned the right
 size, but their postconditions allowed either answer. Using `8L` in
 [`StorageLimits`](../src/DotNetProve/StorageLimits.cs) and
-[`PrimitiveRules`](../src/DotNetProve/PrimitiveRules.cs) proved both callers.
+[`PrimitiveRules`](../src/DotNetProve.Core/PrimitiveRules.fs) proved both callers.
 Restoring only the old postconditions refuted both callers at both widths.
+
+The [ownership caller checks](../tests/self/OwnershipProofs.cs) exercise
+31 postconditions across 16 helpers. For example, ending mutable loans and
+then using the owner must invalidate the same views as relocating storage.
+The three precise effects of `AfterOwnerUse` already imply its first
+guarantee that no flag is cleared. Removing that one clause preserves the
+proof. Removing any of the other three breaks it.
 
 ### Checks in the production build
 
 `tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
 running CLI, including calls from methods outside the self-proof assembly.
-The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
-expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
+The C# tool and F# library share a test-only [recorder](../tests/usage/CallerChecks.cs).
+It records the file and line of each precondition reached once per process
+and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. In the 500-method build the suite reached all
-288 explicit preconditions without a violation. Each site identifies a file
+the remaining time budget. The suite reached all 296 explicit
+preconditions in the self-checked helpers, including 63 in the F# library,
+without a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
 
@@ -581,7 +610,7 @@ zero divisor at the failing width and no guard on the already safe method.
 The [failure reason tests](../tests/usage/oracle/Reasons.cs) check the
 verdict and the expected outcome separately. A trailing separator used to
 make `[ProveFails("overflows|")]` accept a false return. The
-[matching rule](../src/DotNetProve/ResultPolicy.cs) now requires a nonempty
+[matching rule](../src/DotNetProve.Core/OutcomePolicy.fs) now requires a nonempty
 alternative for each problem, including when two problems occur in one method.
 The checker reads the constructor signature to distinguish an omitted
 reason from an explicit empty string. A parameterless attribute can still
@@ -622,20 +651,34 @@ proof that a state was unreachable.
 - [ControlFlow](../src/DotNetProve/ControlFlow.cs) checks branch boundaries
   in contracts and loops. The backwards scan for an `OldValue` operand
   accumulates stack depth in 64 bits.
-- [SymbolicRules](../src/DotNetProve/SymbolicRules.cs) checks Boolean folding,
-  narrowing, reference comparisons and pointer arithmetic.
+- [SymbolicRules](../src/DotNetProve.Core/SymbolicRules.fs) checks Boolean folding,
+  narrowing, reference comparisons and pointer arithmetic. The
+  [caller proofs](../tests/self/CallerProofs.cs) check that folding AND
+  and OR preserves the expression for both values of an unknown operand.
   [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
 - [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
   section bounds and progress of the balanced byte lookup.
   [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
-- [PrimitiveRules](../src/DotNetProve/PrimitiveRules.cs) checks storage and
-  stack widths. [CandidateRules](../src/DotNetProve/CandidateRules.cs) checks
-  inference, discovery and comparison eligibility.
+- [MachineRules](../src/DotNetProve.Core/MachineRules.fs) checks workflow
+  signatures, command matching and the boundaries between witness steps.
+  [HistoryMethods](../tests/self/HistoryProofs.cs) checks that every usable
+  transition passes the initial screen for discovery.
+- [PrimitiveRules](../src/DotNetProve.Core/PrimitiveRules.fs) checks storage and
+  stack widths. [CandidateRules](../src/DotNetProve.Core/CandidateRules.fs) checks
+  inference, discovery and comparison eligibility. A shared active pattern
+  recognizes scalar inputs and results. Inference accepts Booleans and
+  fixed-size 32-bit and 64-bit integers. Native integers remain outside
+  that set even when their storage size on the host is four or eight bytes.
+  The [caller proof](../tests/self/PolicyProofs.cs)
+  checks that every arithmetic operation accepted for inference has a
+  source symbol. Unsigned division and remainder can appear in a trace,
+  but have no signed source expression.
 
 [Runtime checks](../tests/self/SemanticsChecks.cs) compare branch encodings
-against Reflection.Emit, exercise three-valued Boolean logic and check every
+against Reflection.Emit, check managed storage sizes against
+`Unsafe.SizeOf<T>()`, exercise three-valued Boolean logic and check every
 binary16 bit pattern. In a temporary copy we introduced 20 faults across the
 new helpers. All 20 were refuted at both widths. Dropping the out argument
 check admitted a one-argument `TryGetValue`. Removing signed remainder from
@@ -767,7 +810,7 @@ dotnet run -c Release --project src/DotNetProve -- out/conversions/Specs.dll \
 
 `SliceWrite` proves the contents of both elements. `SliceAlwaysFirst`
 expects a counterexample at `first = false`. In a temporary build we let
-[`ReuseScalar`](../src/DotNetProve/SymbolicRules.cs) reuse a span when
+[`ReuseScalar`](../src/DotNetProve.Core/SymbolicRules.fs) reuse a span when
 the two internal terms matched. Both terms used the same placeholder.
 The prover lost the choice of offset and falsely proved `SliceAlwaysFirst`.
 We changed the helper's contract to match that behavior. The helper passed
@@ -852,7 +895,7 @@ after the search has removed the initializer checks from its numbering.
 
 ## Which results can support a proof?
 
-[SolverRules](../src/DotNetProve/SolverRules.cs) checks when a response can
+[SolverRules](../src/DotNetProve.Core/SolverRules.fs) checks when a response can
 settle an obligation, witness reachability or enter the cache. A batch needs
 one answer per requested ID in order and a clean solver run. A proof cache hit
 requires unanimous `unsat`. Reachability requires unanimous `sat` for reuse.
@@ -866,7 +909,13 @@ bad response twice and check that the second request reaches the solver.
 Z3 can legitimately return 1 for a request for a model after `unsat`. The
 reader checks the diagnostic and the question it follows.
 
-[ProofRules](../src/DotNetProve/ProofRules.cs) checks when to retain an
+A missing-model diagnostic is legal only in place of a model. The old
+reader could include that diagnostic or the next query ID in a multiline
+counterexample. [ModelContinuation](../tests/self/QueryProofs.cs) checks
+both cases against the [F# protocol rules](../src/DotNetProve.Core/SolverProtocol.fs).
+The reader tests send both malformed responses through the CLI.
+
+[ProofRules](../src/DotNetProve.Core/ProofRules.fs) checks when to retain an
 obligation, how body checks propagate and when a dependency invalidates a
 caller. A result bounded by length cannot justify an unrestricted call.
 A negative `Prove.UpTo` bound used to exclude every array, even proving
@@ -914,9 +963,9 @@ require the concrete witness in both mixed cases and no witness for skipped case
 
 [`ObligationOutcome`](../tests/self/CallerProofs.cs) models the final
 decision in `CheckObligations`. It needs the comparison rule and both
-skip rules from [ResultPolicy](../src/DotNetProve/ResultPolicy.cs).
-Removing the guarantee that the ordinary path returns zero preserves
-the proof because the caller only tests for skip codes 1 and 2.
+skip rules from [OutcomePolicy](../src/DotNetProve.Core/OutcomePolicy.fs).
+Removing the guarantee for `Continue` preserves the proof because the
+caller only tests for `SkipInvariant` and `SkipComparison`.
 
 ### What makes an expected failure pass?
 
@@ -954,6 +1003,13 @@ The checker now reads the failure description and solver answer separately.
 The [solver test](../tests/solver.sh) pairs a counterexample with an actual
 `unknown` response. Even `BothReasons` must fail in that case.
 
+[`FailureEvidence`](../tests/self/PolicyProofs.cs) checks the same combination
+against both inference and expected failures. In a temporary build, we let a
+refutation take precedence over an unknown answer in the [F# rules](../src/DotNetProve.Core/ProofRules.fs)
+and changed both contracts to match. Both helpers proved. The caller failed
+at 32 and 64 bits with `refuted = true`, `unknown = true`, `dependency = false`
+and `reason = false`.
+
 [`FailureExpectation`](../tests/self/CallerProofs.cs) checks the decision
 for one alternative and one problem, using two flags to summarize the other
 alternatives and the other problems. Withholding either `ReasonMatches`
@@ -988,7 +1044,7 @@ requested widths, and `discovery.methods`, which lists findings.
 | Discovery alongside a failed expectation | At least one failing check | 1 |
 
 [`RunOutcome`](../tests/self/CallerProofs.cs) checks how
-[`Missing` and `Success`](../src/DotNetProve/ResultPolicy.cs) combine.
+[`Missing` and `Success`](../src/DotNetProve.Core/OutcomePolicy.fs) combine.
 Removing either guarantee breaks the proof. The [CLI tests](../tests/usage/compare.py)
 compare the process exit code in text, MSBuild and JSON modes with
 `expectationsMet`. They also check that a blank filter cannot silently
@@ -1010,10 +1066,39 @@ For example, a counterexample makes a matching `[ProveFails]` test pass.
 | Expected counterexample, but the claim proved | `proved` | No | No |
 
 [`ReportedOutcome`](../tests/self/CallerProofs.cs) checks that
-[`Status`](../src/DotNetProve/ResultPolicy.cs) returns one of the eight
-documented values and that `EditorProof` agrees with the unrestricted
-success case. Withholding any one of the eight status guarantees or the
-editor guarantee breaks the proof.
+[`Status`](../src/DotNetProve.Core/OutcomePolicy.fs) returns one of the eight
+ordinary report values and that `EditorProof` agrees with the unrestricted
+success case. [`StatusPrecedence`](../tests/self/PolicyProofs.cs) compares
+the F# result with the original C# decision order. For example, if one
+obligation has a counterexample and another is undecided, the status must
+be `unknown`. The [runtime check](../tests/self/CallerTests.cs) repeats the
+comparison for all 128 flag combinations with contracts erased.
+
+[`CoverageEvidence`](../tests/self/CallerProofs.cs) checks how assumptions
+affect badges and coverage. A policy can approve an assumption for the
+badge. The underlying coverage still depends on it. If the proof also
+uses a length bound, the editor and CLI both classify its lines as bounded.
+[`LimitedAssumption`](../tests/usage/callers/WidthEvidence.cs) exercises this
+case with a bound at 32 bits and the same assumption alone at 64 bits.
+The JSON report lists the assumption at both widths.
+
+The [coverage check](../tests/self-coverage.py) follows the C# callers into
+`DotNetProve.Core` and checks each dependency at the same width. This includes
+the shared [active pattern](../src/DotNetProve.Core/EvidenceRules.fs) that
+limits a simple witness to four inputs of at most 64 bits each.
+The [suggestion rules](../src/DotNetProve.Core/SuggestionRules.fs) use it
+to accept up to 32 guards before minimization and up to four afterward.
+They also use the [exact proof pattern](../src/DotNetProve.Core/OutcomePolicy.fs)
+to reject bounded evidence when checking a caller.
+
+[`WitnessWord`](../tests/self/QueryProofs.cs) compares the [F# query rules](../src/DotNetProve.Core/QueryRules.fs)
+with the C# constant folder for every word width from 1 through 64.
+This includes words with unused high bits set and the minimum signed
+value, whose magnitude only fits in an unsigned word of the same width.
+
+The self-test also runs `--mutate` on the F# assembly itself. A changed
+branch must either violate a check or prove equivalent. For example, a
+change that accepts zero bits violates the active pattern's postcondition.
 
 The [CLI tests](../tests/usage/compare.py) match editor records to JSON by
 assembly, method signature and width. The [shim test](../tests/shims.py)
@@ -1046,7 +1131,7 @@ prints `unsat`, writes a diagnostic to stderr and exits with code zero.
 The answer count matches, but the run must fail and the next check must
 ask the solver again.
 
-In a temporary build we made [`CleanExit`](../src/DotNetProve/SolverRules.cs)
+In a temporary build we made [`CleanExit`](../src/DotNetProve.Core/SolverRules.fs)
 and its contract ignore stderr. The helper passed its own check and the
 tool incorrectly proved `Wrong`. [`SolverExit`](../tests/self/QueryProofs.cs)
 rejected the change because a dirty exit must force the whole batch to

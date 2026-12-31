@@ -85,6 +85,10 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
         return [a['text'] for a in notes.get(method, []) if a['level'] == 'Suggested']
     assert items['before'][-1] == ('Contract.Ensures(Contract.Result<bool>() = (first < last))' if fs
                                    else 'Contract.Ensures(Contract.Result<bool>() == (first < last));')
+    # Fallback hints must respect the same source names as proved contracts.
+    shadowed = next(m for m in structured['discovery']['methods'] if m['name'].lower() == 'shadowed')
+    assert not any(a['level'] == 'Suggested' for a in shadowed['advice']), shadowed
+    assert not any(s.startswith('Contract.') for s in shadowed['suggestions']), shadowed
     assert any('items.Count' in clause for clause in suggested('fromlist'))
     assert any(('position' if fs else 'offset') + ' < xs.Count' in clause for clause in suggested('forward'))
     assert not items['forward']
@@ -134,6 +138,7 @@ for project, fs in [('Discovery', False), ('DiscoveryFs', True)]:
         assert 'Contract.Requires(high >= 0 && high < values.Length);' in hints('partition')
         assert not any(a['level'] == 'Suggested' for a in notes.get('sort', []))
         assert any(n['level'] == 'Required for proof' for n in notes['sortrange'])
+        assert any(n['level'] == 'Required for proof' for n in notes['shadowedrecursion'])
         assert 'Contract.Requires(other != null);' not in hints('divideandadd')
         assert any('other != null' in a['text'] for a in enabled['divideandadd']['advice'])
         for suffix in ('required', 'optional', 'allowed'):

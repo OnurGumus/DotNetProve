@@ -28,6 +28,14 @@ if [ "$mode" = "--usage" ]; then
             echo "No production preconditions reached" >&2
             code=1
         else
+            for policy in "$root"/src/DotNetProve.Core/*.fs; do
+                grep -Fq 'Contract.Requires(' "$policy" || continue
+                source=${policy##*/}
+                if ! grep -Fq "$source:" "$DOTNETPROVE_USAGE_DIR"/*.hits; then
+                    echo "No preconditions recorded for $source" >&2
+                    code=1
+                fi
+            done
             echo "Reached $(cat "$DOTNETPROVE_USAGE_DIR"/*.hits | sort -u | awk 'END { print NR }') distinct production preconditions"
         fi
         rm -rf "$work"
@@ -327,6 +335,30 @@ PYTHON
         echo "ok   Zero rejects an unresolved node projection"
     fi
     if [ "$name" = self ]; then
+        # Mutation analysis follows edits inside one assembly. Target the F#
+        # implementation directly, including its shared active patterns.
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate \
+            --widths 32,64 --report json > "$work/core-mutations.json" \
+            || { cat "$work/core-mutations.json"; exit 1; }
+        python3 - "$work/core-mutations.json" "$out.json" <<'PYTHON'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as source:
+    report = json.load(source)
+if report["partial"] or report["errors"] or report["excludedSpecs"]:
+    sys.exit("Incomplete F# mutation check")
+for row in report["mutations"]:
+    if row["status"] not in ("killed", "equivalent") or row["opaqueAssumptions"] or row["trustedContracts"]:
+        sys.exit(f"Unchecked F# mutation: {row}")
+with open(sys.argv[2], encoding="utf-8") as source:
+    checks = json.load(source)["checks"]
+for width in (32, 64):
+    policies = {c["signature"] for c in checks if c["assembly"] == "DotNetProve.Core" and c["width"] == width}
+    killed = {row["method"] for row in report["mutations"] if row["width"] == width and row["status"] == "killed"}
+    missing = policies - killed
+    if missing:
+        sys.exit(f"No detected mutation at {width} bits for {missing}")
+print("ok   F# policy mutations at both widths", report["counts"])
+PYTHON
         dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
             --only StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
             || { cat "$work/storage-guarantee.txt"; exit 1; }
@@ -351,6 +383,24 @@ PYTHON
             exit 1
         fi
         echo "ok   mapped all four InputGrowthLimit clauses without caller proofs at both widths"
+        # An F# helper with no checked caller in the stripped build must still
+        # name its actual C# Release call site. In the full build both external
+        # and library-only guarantees have checked callers.
+        scan=(python3 "$root/scripts/scan-self-contracts.py" "$work/tool/DotNetProve.dll")
+        "${scan[@]}" "$work/map-base/DotNetProve.dll" DotNetProve.Core.MachineRules::Spec > "$work/machine.json"
+        dotnet run --project "$dir" -c Release --no-build -- --references \
+            "$work/tool/DotNetProve.dll" "$work/machine.json" > "$work/machine.csv"
+        grep -Eq '"32,64",1,1,"Proof::PrepareMachine .* Call StateMachines.cs:' "$work/machine.csv"
+        for target in DotNetProve.Core.MachineRules::Spec DotNetProve.Core.QueryRules::wordMask; do
+            "${scan[@]}" "$out/DotNetProve.dll" "$target" > "$work/covered.json"
+            python3 - "$work/covered.json" "$target" <<'PYTHON'
+import json, sys
+rows = json.load(open(sys.argv[1]))["contracts"]
+assert len(rows) == 2 and {r["width"] for r in rows} == {32, 64}, rows
+assert all(r["method"].startswith(sys.argv[2] + "(") and r["status"] == "required" for r in rows), rows
+PYTHON
+        done
+        echo "ok   mapped C# and F# callers of F# guarantees at both widths"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
         if [ "$code" -ne 2 ] || ! grep -Eq '^prove: error PROVE002: Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then

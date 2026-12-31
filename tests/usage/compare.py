@@ -13,7 +13,8 @@ assembly = work / "oracle" / "Oracle.dll"
 def compare_editor(dll, report, *args):
     """Match every editor badge against the JSON verdict at the same width."""
     proc = subprocess.run(["dotnet", work / "tool" / "DotNetProve.dll", dll, "--report", "msbuild", *args],
-                          env=dict(os.environ, DOTNETPROVE_EDITOR="1"), text=True, stdout=subprocess.PIPE)
+                          env=dict(os.environ, DOTNETPROVE_EDITOR="1", DOTNETPROVE_LINE_COVERAGE="1"),
+                          text=True, stdout=subprocess.PIPE)
     if proc.returncode != (0 if report["expectationsMet"] else 1):
         sys.exit(f"Editor exit code disagrees with JSON: {proc.stdout}")
     pending = {(c["assembly"], c["signature"], c["width"]): c for c in report["checks"]}
@@ -25,6 +26,9 @@ def compare_editor(dll, report, *args):
         if check is None or editor["ok"] != check["expectationMet"]:
             sys.exit(f"Unexpected editor result: {editor}")
         proved = check["status"] == "proved" and check["expectationMet"] and not check["expectedFailure"]
+        if check["method"] == "LimitedAssumption":
+            if not editor["reached"] or editor["coverageConditional"] != (check["status"] == "conditional"):
+                sys.exit(f"Editor coverage disagrees with JSON: {editor} vs {check}")
         if editor["proved"] != proved:
             sys.exit(f"Editor proof disagrees with JSON: {editor} vs {check}")
     if pending:
@@ -226,7 +230,7 @@ def caller_checks(root, widths, edges, *options, success=False):
     report = json.loads(result.stdout)
     if result.returncode != int(not success) or report["error"] or report["expectationsMet"] != success:
         sys.exit(f"Unexpected caller run for {root} at {widths}: {report}")
-    if root == "Forward" and widths == "16,32,64":
+    if root == "LimitedAssumption" or (root == "Forward" and widths == "16,32,64"):
         compare_editor(callers, report, "--only", root, "--widths", widths, *options)
     pending = {(method, int(width)) for method in edges for width in widths.split(",")}
     for row in report["checks"]:
@@ -240,6 +244,11 @@ def caller_checks(root, widths, edges, *options, success=False):
     if pending:
         sys.exit(f"Missing transitive checks: {pending}")
 
+
+for method, width, row in caller_checks("LimitedAssumption", "32,64", {"LimitedAssumption": []}, success=True):
+    if row["status"] != ("bounded" if width == 32 else "conditional") or not row["assumptions"]:
+        sys.exit(f"Missing bounded or conditional evidence: {row}")
+print("ok   bounded evidence takes precedence over assumptions in editor coverage")
 
 leaf = ["CallChain::Leaf(Int32)Int32"]
 for root in ("Root", "BadArgument"):

@@ -125,11 +125,24 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 506 production
-methods with a proved result at both widths. Each named dependency must have its
-own proof at the same width. Register proof-only reference functions in
-`references` and [caller checks](tests/self/CallerProofs.cs) with their expected
-callee in `callers`. Use full signatures so overloads remain distinct.
+The [coverage check](tests/self-coverage.py) requires at least 528 production
+methods across the C# and F# assemblies with a proved result at both widths.
+Each named dependency must have its own proof at the same width. Register
+proof-only reference functions in `references` and [caller checks](tests/self/CallerProofs.cs)
+with their expected callee in `callers`. Use full signatures so overloads remain distinct.
+
+Keep pure decisions in [DotNetProve.Core](src/DotNetProve.Core) when they can
+be expressed without the interpreter's mutable state. The CLI owns IL
+traversal, solver processes and diagnostics. Dependencies flow from C# to F#.
+
+When moving a helper, compare its old and new bodies on the original
+input domain with contracts erased. Check the compiled signature too.
+For example, F# can infer a generic comparison that works for an `int`
+caller while the helper itself has no concrete proof. Give that parameter
+an explicit type. Use `NoCompilerInlining` on shared helpers when the
+proof needs a visible call and record it in `core_dependencies`.
+The self-test mutates the F# assembly directly. Use a qualified method
+name to check how its contract affects a C# caller.
 
 Use [the caller map](docs/self-verification.md#where-do-uncovered-helpers-run)
 to find production uses of helpers that lack a checked caller.

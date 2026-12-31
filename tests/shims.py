@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "warning PROVE010" in output
     badge, = [json.loads(line.removeprefix("PROVE_EDITOR ")) for line in output.splitlines()
               if line.startswith("PROVE_EDITOR ")]
-    assert badge["name"] == "Exact" and badge["ok"] and not badge["proved"], badge
+    assert badge["name"] == "Exact" and badge["ok"] and not badge["proved"] and badge["coverageConditional"], badge
     assert "assuming Supplier" in run(*first, "--only", "Exact", code=1)
     explicit = ("--no-neighbours", "--ref", specs.parent / "App.dll", "--ref", specs.parent / "Tax.dll")
     assert "proved (assuming" in run(*explicit, "--ref", real, *both, "--only", "Exact")

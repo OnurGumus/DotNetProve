@@ -291,7 +291,7 @@ which checks notice. Your source and DLL stay as they are.
 | Option | Effect |
 | --- | --- |
 | `--mutate` | [Check spec strength](topics/spec-strength.md#checking-spec-strength-with-mutations) by changing one operation at a time. Use `--only` to select the implementation. |
-| `--mutate-contracts` | [Check caller dependencies](topics/spec-strength.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select the callee with `--only`. Requires compiled contracts. |
+| `--mutate-contracts` | [Check caller dependencies](topics/spec-strength.md#which-guarantees-do-callers-need) by withholding one `Ensures` clause at a time. Select a referenced callee with `--only Namespace.Type::Method` or a full signature. Requires compiled contracts. |
 
 ### Handle code the prover can't follow
 

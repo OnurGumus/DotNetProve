@@ -1,16 +1,15 @@
-// Compiled only into the temporary CLI for tests/run.sh --usage.
+// Shared by the temporary CLI and its F# library for tests/run.sh --usage.
 // Keep the normal compiler's erasure of postconditions, while recording
 // the Requires expressions reached as the CLI proves the test projects.
 #if CONTRACTS_FULL || SELF_PROOF
 #error Caller checks and IL proofs must use separate assemblies.
 #endif
 
-global using Contract = CallerChecks;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
-static class CallerChecks
+public static class CallerChecks
 {
     // Keep a single record per reached precondition per process. Log failures
     // immediately so even a caller that catches an exception cannot hide one.

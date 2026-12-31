@@ -1,9 +1,37 @@
-#if SELF_PROOF
 using System.Reflection;
 using static System.Reflection.Metadata.ILOpCode;
 
 static partial class CallerProofs
 {
+    // Compare the F# policy with the original C# order, even for overlapping flags.
+#if SELF_PROOF
+    [Prove]
+#endif
+    public static bool StatusPrecedence(bool exact, bool conditional, bool bounded, bool skipped,
+        bool dependency, bool unknown, bool refuted)
+    {
+        string expected = exact ? (conditional ? "conditional" : "proved")
+            : bounded ? "bounded"
+            : skipped ? "skipped"
+            : dependency ? "dependency_unproved"
+            : unknown ? "unknown"
+            : refuted ? "refuted" : "error";
+        return OutcomePolicy.Status(exact, conditional, bounded, skipped, dependency, unknown, refuted) == expected;
+    }
+
+#if SELF_PROOF
+    // A refutation mixed with an undecided obligation cannot justify
+    // inference or an expected failure. A dependency needs a reason.
+    [Prove]
+    public static bool FailureEvidence(bool refuted, bool dependency, bool reason, bool unknown)
+    {
+        bool infer = ProofRules.CanInfer(true, "refuted", refuted, unknown);
+        bool expected = ProofRules.ExpectedFailure(refuted, reason, dependency, unknown);
+        if (unknown) return !infer && !expected;
+        if (refuted) return infer && expected;
+        return !infer && expected == (reason && dependency);
+    }
+
     // A call in a Requires expression can itself call a helper past
     // that helper's entry block. Both still run on the admitted inputs.
     [Prove]
@@ -157,7 +185,11 @@ static partial class CallerProofs
         if (type == "Void") return !input && result == discovery;
         if (type == "String") return input == discovery && !result;
         if (type == "Byte[]" || type == "Int32[]" || type == "Int64[]") return input && !result;
-        return input == result && result == CandidateRules.Scalar(type);
+        // Inference accepts Boolean and fixed-width 32/64-bit integers.
+        // Native integers have no fixed size, even on a 32/64-bit host.
+        bool candidate = CandidateRules.Scalar(type);
+        bool supported = PrimitiveRules.Integral(type) && (type == "Boolean" || PrimitiveRules.FixedBytes(type) >= 4);
+        return input == result && result == candidate && candidate == supported;
     }
 
     // Inference only uses equal-width operands. Unsigned division and
@@ -167,6 +199,8 @@ static partial class CallerProofs
     {
         bool observe = CandidateRules.ObserveArithmetic(count, left, right, op);
         bool trace = ExecutionRules.TraceArithmetic(op);
+        bool render = SuggestionRules.ArithmeticSymbol(op) != "";
+        if (render != (trace && op != "bvudiv" && op != "bvurem")) return false;
         if (op == "bvudiv" || op == "bvurem") return trace && !observe;
         if (trace != (ExecutionRules.CanWrap(op) || op == "bvsdiv" || op == "bvsrem")) return false;
         bool width = ExecutionRules.ObserveConstant(0, true, false, false, left);
@@ -226,5 +260,5 @@ static partial class CallerProofs
         if (!local || logical || !atBase) return !keep;
         return keep == (op == (int)Conv_i || op == (int)Conv_u);
     }
-}
 #endif
+}

@@ -7,6 +7,8 @@
   </PropertyGroup>
   <Import Project="../../src/DotNetProve/SelfProof.props" />
   <ItemGroup>
+    <ProjectReference Include="../../src/DotNetProve.Core/DotNetProve.Core.fsproj" />
+    <Using Include="DotNetProve.Core" />
     <Compile Include="../../src/DotNetProve/SolverCache.cs" />
   </ItemGroup>
 </Project>

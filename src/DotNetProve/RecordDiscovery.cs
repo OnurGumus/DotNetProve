@@ -7,6 +7,7 @@ sealed partial class Proof
     void RecordFacts(RecordShape record, TransitionGraph graph, MachineDomain commands,
         List<Advice> facts, Func<string, string, string?, string?> spec)
     {
+        static string Id(string name) => SourceName(name, fs: true);
         static string Title(string s) => s switch { "true" => "True", "false" => "False", _ => s };
         var paths = graph.Histories;
         var fields = record.Fields;
@@ -19,8 +20,8 @@ sealed partial class Proof
             if (group.Length == 0 || group.Length == paths.Count) continue;
             string condition = $"{field.Name} = {label}";
             string suffix = $"{field.Name}Is{Title(label)}";
-            string literal = field.Domain.Slot.Type == "Boolean" ? label : $"{TypeShort(field.Domain.Slot.RequireType())}.{label}";
-            string guard = $"value.{field.Name} <> {literal} || ";
+            string literal = field.Domain.Slot.Type == "Boolean" ? label : $"{Id(TypeShort(field.Domain.Slot.RequireType()))}.{Id(label)}";
+            string guard = $"value.{Id(field.Name)} <> {literal} || ";
 
             foreach (var flag in fields.Where(f => f != field && f.Domain.Slot.Type == "Boolean"))
             {
@@ -28,7 +29,7 @@ sealed partial class Proof
                 if (!group.All(s => flag.Read(s) == value) || paths.Keys.All(s => flag.Read(s) == value)) continue;
                 string expected = flag.Domain.Members[value];
                 facts.Add(new("Invariant", $"When {condition}, {flag.Name} = {expected}.",
-                    spec($"{suffix}Implies{flag.Name}Is{Title(expected)}", guard + $"value.{flag.Name} = {expected}", null)));
+                    spec($"{suffix}Implies{flag.Name}Is{Title(expected)}", guard + $"value.{Id(flag.Name)} = {expected}", null)));
             }
 
             for (int i = 0; i < fields.Length; i++)
@@ -42,7 +43,7 @@ sealed partial class Proof
                 var same = group.Where(Equal).OrderBy(s => paths[s].Length).ToArray();
                 if (same.Length == 0 && paths.Keys.Any(Equal))
                     facts.Add(new("Invariant", $"When {condition}, {left.Name} <> {right.Name}.",
-                        spec($"{suffix}Separates{left.Name}And{right.Name}", guard + $"value.{left.Name} <> value.{right.Name}", null)));
+                        spec($"{suffix}Separates{left.Name}And{right.Name}", guard + $"value.{Id(left.Name)} <> value.{Id(right.Name)}", null)));
                 else if (same.Length != 0 && same.Length != group.Length)
                 {
                     var names = new IdentityNames();

@@ -44,7 +44,16 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
         s == Status.Paid && c == Command.Pay ? Status.Shipped : Apply(s, c);
     static Status Wide(Status s, Command c) =>
         System.IntPtr.Size == 8 && s == Status.Pending && c == Command.Retry ? Status.Shipped : Apply(s, c);
-''' if ext == 'cs' else ''
+    enum Lamp { @default, @new }
+    enum Switch { @switch, Down }
+    static Lamp @event(Lamp s, Switch c) => c == Switch.@switch ? Lamp.@new : s;
+    static Lamp cmd(Lamp s, Switch c) => @event(s, c);
+''' if ext == 'cs' else '''
+type Lamp = ``default`` = 0 | ``new`` = 1
+type Switch = Up = 0 | Down = 1
+let ``mod`` (s: Lamp) c = if c = Switch.Up then Lamp.``new`` else s
+let after s c = ``mod`` s c
+''' if project == 'histories-fsharp' else ""
     def build(snippets):
         src.write_text(start + '\n' + extra + '\n'.join(snippets) + end)
         subprocess.run(['dotnet', 'build', dest, '-c', 'Release', '-o', dest / 'out', '-v:q'], check=True)
@@ -126,7 +135,15 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
         assert 'Reaching Shipped requires Pay.' not in broken and 'Cancelled is terminal.' not in broken
         assert 'Shipped is reachable without Pay via [Cancel, Retry, Ship]' in output
 
-    verified = run(build(facts.values()))
+    # Attribute and expression names need source escapes. In an idempotence
+    # draft the call must still refer to the transition, even for cmd/after.
+    drafts = list(facts.values())
+    if project in ('histories', 'histories-fsharp'):
+        for transition in (('event', 'cmd') if ext == 'cs' else ('mod', 'after')):
+            escaped, output = discover(dll, transition)
+            assert len(escaped) == 4 and 'new is terminal.' in escaped, output
+            drafts.extend(escaped.values())
+    verified = run(build(drafts))
     checks = [json.loads(line.removeprefix('PROVE_EDITOR ')) for line in verified.splitlines()
               if line.startswith('PROVE_EDITOR ')]
     # Current F# builds can also emit constructor obligations.
@@ -134,9 +151,9 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
     checks = [c for c in checks if c['name'] != '.ctor']
     for width in [32, 64]:
         completed = [c for c in checks if c['width'] == width]
-        assert len(completed) == len(facts) and all(c['proved'] and c['result'] == 'proved (all finite histories)'
+        assert len(completed) == len(drafts) and all(c['proved'] and c['result'] == 'proved (all finite histories)'
                                                     for c in completed), verified
-    print(f'ok   {project} discovered and rechecked {len(facts)} workflow specs at both widths')
+    print(f'ok   {project} discovered and rechecked {len(drafts)} workflow specs at both widths')
 
 # NoEquality unions can still have graph facts, but equality drafts would not compile.
 output = run(work / 'histories-unions/Specs.dll', '--only', 'advance', '--suggest', '--suggest-specs')
@@ -159,3 +176,48 @@ run(dll, '--suggest-specs', code=2)
 run(dll, '--suggest', '--suggest-initial', code=2)
 small = run(dll, '--only', 'Apply', '--suggest', '--suggest-budget', '1')
 assert 'Incomplete' in small and '  Invariant  ' not in small
+
+# The state and seen-flag forms have no command parameter. They cannot
+# disambiguate overloads sharing the same state. Edge specs still can.
+overloads = work / 'overloaded-workflows'
+overloads.mkdir(exist_ok=True)
+template = (root / 'tests/histories/Specs.csproj').read_text()
+(overloads / 'Specs.csproj').write_text(template.replace('../../annotations/', str(root / 'annotations') + '/'))
+source = """
+static class Lamp
+{
+    enum State { Off, On }
+    enum Switch { Up, Down }
+    enum Dial { Left, Right }
+    static State Set(State state, Switch command) => command == Switch.Up ? State.On : state;
+    static State Set(State state, Dial command) => command == Dial.Left ? State.Off : state;
+"""
+
+def overloaded_dll(drafts, extra=''):
+    (overloads / 'Lamp.cs').write_text(source + extra + '\n'.join(drafts) + '\n}\n')
+    subprocess.run(['dotnet', 'build', overloads, '-c', 'Release', '-o', overloads / 'out', '-v:q'], check=True)
+    return overloads / 'out/Specs.dll'
+
+output = run(overloaded_dll([]), '--only', 'Set', '--suggest', '--suggest-specs', '--suggest-budget', '5000')
+methods = [json.loads(line.removeprefix('PROVE_SUGGEST ')) for line in output.splitlines()
+           if line.startswith('PROVE_SUGGEST ')]
+assert len(methods) == 2, output
+facts = {a['text']: a.get('spec') for row in methods for a in row['advice'] if a['level'] == 'Invariant'}
+assert facts['On is unreachable.'] is None and facts['Reaching On requires Up.'] is None, facts
+assert 'Switch cmd' in facts['On is terminal.'] and 'Dial cmd' in facts['Off is terminal.'], facts
+drafts = [a['spec'] for row in methods for a in row['advice'] if a.get('spec')]
+output = run(overloaded_dll(drafts))
+verified = [json.loads(line.removeprefix('PROVE_EDITOR ')) for line in output.splitlines()
+            if line.startswith('PROVE_EDITOR ')]
+for width in (32, 64):
+    rows = [row for row in verified if row['width'] == width]
+    assert len(rows) == len(drafts) and all(row['proved'] and row['result'] == 'proved (all finite histories)'
+                                            for row in rows), output
+print('ok   overloaded transitions keep facts and only draft unambiguous specs')
+
+
+# nameof(State.Off) and nameof(Off) both become "Off" in the attribute.
+output = run(overloaded_dll([], '    static State Off() => State.On;\n'),
+             '--only', 'Set', '--suggest', '--suggest-specs', '--suggest-budget', '5000')
+assert 'On is terminal.' in output and 'Off is terminal.' in output and '[StateMachine' not in output, output
+print('ok   ambiguous initial states keep facts and omit drafts')

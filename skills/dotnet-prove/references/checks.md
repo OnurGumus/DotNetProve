@@ -50,7 +50,9 @@ Read `lineCoverage.summary.modules` for each module's line percentage,
 branch counts and highest method CRAP score. When available, check
 `conditional` and `bounded` on the summary, module and method metric before
 calling a line unchecked. Both counts require evidence at every point and
-width and earn no unconditional credit. Compare the intended property
+width and earn no unconditional credit. If a proof uses both a bound and
+an assumption, coverage counts it as bounded. Inspect the check's
+`assumptions` as well. Compare the intended property
 with `summary.methods[].guarantees`. A helper can carry `Ensures` evidence
 from an excluded caller or a separate specs assembly. An ownership check can cover a calculation
 without establishing that its result is correct. Look for surviving edits
@@ -139,10 +141,18 @@ A missing warning alone does not establish that a case is reachable.
 
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
-unchanged contracts and specs that reach the method. Use `--mutate-contracts --only Discount
---report json` to omit individual `Ensures` clauses in callers. Inspect
-`contracts[].callers` at each width. A required clause prevents a failure
-under a weaker summary. That failure can be impossible for the real body.
+unchanged contracts and specs that reach the method, including methods
+that return enums. Bitwise AND, OR and XOR edits can also appear in
+compiled Boolean expressions. Check the reported operation and input.
+Use `--mutate-contracts --only Discount --report json`
+to omit individual `Ensures` clauses in callers. For a referenced callee,
+pass the callers’ assembly as input and use `--only Namespace.Type::Method`
+or a full signature. A matching local method takes precedence. Check every
+referenced overload, including `uncovered` rows with only `uncheckedCallers`.
+An unchecked initializer in the defining assembly leaves the baseline
+inconclusive. Inspect `contracts[].callers` at each width. A required clause
+prevents a failure under a weaker summary. That failure can be impossible
+for the real body.
 A preserved proof covers just the observed callers and one omission at a
 time. For an invariant-only failure in a caller without nested loops,
 contract mutation retries the failed checks from entry for up to two

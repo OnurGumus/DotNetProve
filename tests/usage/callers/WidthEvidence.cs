@@ -2,6 +2,20 @@ using System.Diagnostics.Contracts;
 
 static class WidthEvidence
 {
+    static int Imported(int value)
+    {
+        Contract.Assume(value >= 0);
+        return value;
+    }
+
+    // Both widths use a trusted input. Only the narrow proof has a bound.
+    [Prove]
+    static unsafe bool LimitedAssumption(int length)
+    {
+        if (sizeof(nint) == 4) Prove.UpTo(length, 4);
+        return Imported(length) >= 0;
+    }
+
     // For length 3 this contract fails on both narrow targets. Only the
     // 32-bit proof excludes that input, leaving a bounded result.
     static unsafe int Limited(int length)

@@ -110,6 +110,8 @@ public static class Relations
     public static int Window(string text, int start, int count) => text.Substring(start, count).Length;
     public static int Ranked(int x) => x < 0 ? -2 : x > 0 ? 2 : 0;
     public static int Clamp(int value, int low, int high) => Math.Clamp(value, low, high);
+    public static int Shadowed(System.Collections.Generic.List<int> items, int Contract) => items[Contract];
+    public static int ShadowedRecursion(int Contract) => Contract > 0 ? 1 + ShadowedRecursion(Contract - 1) : 0;
     public static int FromList(System.Collections.Generic.List<int> items, int position) => items[position];
     public static int CountOf(System.Collections.Generic.List<int> items) => items.Count;
     public static int Forward(System.Collections.Generic.List<int> xs, int offset) => FromList(xs, offset);
