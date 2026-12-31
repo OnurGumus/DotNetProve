@@ -14878,7 +14878,7 @@ sealed partial class Proof
             // Two neighbors of a single middle position need both sets of
             // pair instances in the same query. Leave time for that pass.
             int cap = _tailIndices != 0 ? 3 : 1;
-            var local = Ask(trial, all, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
+            var local = Ask(trial, all, Smt.CheckInstances, SolverRules.FirstPass(seconds, cap, true),
                 inputs, out var error, dependencies, pairs: lifted);
             if (error != null) return error;
             foreach (var (i, result) in local)
@@ -14905,7 +14905,7 @@ sealed partial class Proof
             if (pending.Count > 0 && loop && !_s.MixedTheory && _s.HasVariableDivisions && dependencies != null)
             {
                 var trial = Ask(_s.AbstractDivisions(defs), pending, Smt.CheckInstances,
-                    SolverTimeout.FirstPass(seconds, 2, true), inputs, out var error, dependencies, Instances.Accesses);
+                    SolverRules.FirstPass(seconds, 2, true), inputs, out var error, dependencies, Instances.Accesses);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
@@ -14921,7 +14921,7 @@ sealed partial class Proof
                 // to use their bounds before bit-blasting multiplication.
                 int cap = _columns.Count != 0 || _sortedSnapshots.Count != 0 ? 30
                     : _s.BoundWideProducts ? 12 : _repeatedCopy ? 10 : 1;
-                var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverTimeout.FirstPass(seconds, cap, true),
+                var trial = Ask(abstracted, pending, Smt.CheckInstances, SolverRules.FirstPass(seconds, cap, true),
                     inputs, out var error, dependencies, Instances.All);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
@@ -14946,7 +14946,7 @@ sealed partial class Proof
                 // positions of the result witness. Give those instances time
                 // before the much larger general quantifier search.
                 int budget = _shiftedReads.Count == 0 ? QueryPlan.LocalSeconds(seconds)
-                    : SolverTimeout.FirstPass(seconds, 30, true);
+                    : SolverRules.FirstPass(seconds, 30, true);
                 var local = Ask(defs, pending, loop ? Smt.CheckInstances : "(check-sat)", budget, inputs, out var error, dependencies);
                 if (error != null) return error;
                 foreach (var answer in local) answers[answer.Key] = answer.Value;
@@ -15009,7 +15009,7 @@ sealed partial class Proof
             if (_machine == null && stringBatch && SimplifyTextResults && remaining.Count > 0)
             {
                 var trial = Ask(QuantifiedDefinitions(defs), remaining, ProductQuery.Check,
-                    SolverTimeout.FirstPass(seconds, 30, true), inputs, out var error);
+                    SolverRules.FirstPass(seconds, 30, true), inputs, out var error);
                 if (error != null) return error;
                 foreach (var (i, result) in trial)
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
@@ -15129,7 +15129,7 @@ sealed partial class Proof
                 if (stalled.Count > 0)
                 {
                     var solved = Ask(quantified, stalled, "(check-sat-using (then simplify propagate-values solve-eqs smt))",
-                        SolverTimeout.FirstPass(seconds, 1, true), inputs, out var error);
+                        SolverRules.FirstPass(seconds, 1, true), inputs, out var error);
                     if (error != null) return error;
                     foreach (var (i, result) in solved)
                         if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
@@ -15143,7 +15143,7 @@ sealed partial class Proof
                         // Substitute the fixed length before instantiating
                         // both copies of a mutated sequence predicate.
                         var sampled = Ask(real + single, stalled, _compareMutation ? ProductQuery.Check : "(check-sat)",
-                            SolverTimeout.FirstPass(seconds, 1, true), inputs, out error);
+                            SolverRules.FirstPass(seconds, 1, true), inputs, out error);
                         if (error != null) return error;
                         foreach (var (i, result) in sampled)
                             if (result.Answer == "sat") answers[i] = result;

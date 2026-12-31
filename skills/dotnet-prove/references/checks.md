@@ -139,8 +139,11 @@ A missing warning alone does not establish that a case is reachable.
 
 For [contract dependencies](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#which-guarantees-do-callers-need),
 build with `CONTRACTS_FULL`. Use `--mutate` to check body edits against
-unchanged contracts and specs that reach the method. Use `--mutate-contracts --only Discount
---report json` to omit individual `Ensures` clauses in callers. Inspect
+unchanged contracts and specs that reach the method, including methods
+that return enums. Use `--mutate-contracts --only Discount --report json`
+to omit individual `Ensures` clauses in callers. For a referenced callee,
+pass the callers’ assembly as input and use `--only Namespace.Type::Method`
+or a full signature. A matching local method takes precedence. Inspect
 `contracts[].callers` at each width. A required clause prevents a failure
 under a weaker summary. That failure can be impossible for the real body.
 A preserved proof covers just the observed callers and one omission at a

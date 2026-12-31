@@ -218,6 +218,9 @@ def check(assembly, fs):
         odd, = rows('AtOddIndex', contracts=True)
         assert step['status'] == 'required' and '(under invariant)' not in step['callers'][0]['message'], step
         assert odd['status'] == 'inconclusive' and '(under invariant)' in odd['callers'][0]['message'], odd
+        # The enum contract allows either tier, so swapping the two results survives.
+        membership = rows('Membership')
+        assert any(r['status'] == 'survived' and r['counterexample'] for r in membership), membership
         for target in ['Membership', 'Single']:
             guarantee, = rows(target, contracts=True)
             assert guarantee['status'] == 'required', guarantee
@@ -683,6 +686,14 @@ with tempfile.TemporaryDirectory() as work:
 # Check the intended caller, even if another caller already needed that
 # clause.
 if len(sys.argv) == 3:
+    # A simple name stays local. A qualified signature can target the referenced F# library.
+    local = report(sys.argv[2], '--only', 'ProtocolError', contracts=True)
+    assert local['errors'] == ['No method matching ProtocolError.'] and not local['contracts'], local
+    signature = 'DotNetProve.Core.SolverProtocol::ProtocolError(Boolean,Boolean,Boolean,Boolean)Boolean'
+    external = report(sys.argv[2], '--only', signature, code=0, contracts=True)
+    assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
+    assert external['counts'] == {'required': 2}, external
+
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
     union = report(sys.argv[2], '--only', 'InputCases::Union', code=0, contracts=True)
@@ -893,16 +904,16 @@ if len(sys.argv) == 3:
         ('QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
         ('QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
         ('QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
-        ('SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
-        ('SolverProtocol::MissingModelAllowed', 'CallerProofs::ModelRequest', 1),
-        ('SolverProtocol::MissingWitness', 'CallerProofs::ModelRequest', 1),
-        ('SolverProtocol::ModelLine', 'CallerProofs::ModelContinuation', 1),
-        ('SolverProtocol::ProtocolError', 'CallerProofs::ModelContinuation', 1),
-        ('SolverProtocol::ReadModel', 'CallerProofs::ModelRequest', 1),
-        ('SolverRules::CleanExit', 'CallerProofs::SolverExit', 2),
-        ('SolverRules::LocalInstances', 'CallerProofs::LocalEligibility', 1),
+        ('DotNetProve.Core.SolverProtocol::CanPersist', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::CanRemember', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::InMemory', 'CallerProofs::CacheModes', 1),
+        ('DotNetProve.Core.SolverProtocol::MissingModelAllowed', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverProtocol::MissingWitness', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverProtocol::ModelLine', 'CallerProofs::ModelContinuation', 1),
+        ('DotNetProve.Core.SolverProtocol::ProtocolError', 'CallerProofs::ModelContinuation', 1),
+        ('DotNetProve.Core.SolverProtocol::ReadModel', 'CallerProofs::ModelRequest', 1),
+        ('DotNetProve.Core.SolverRules::CleanExit', 'CallerProofs::SolverExit', 2),
+        ('DotNetProve.Core.SolverRules::LocalInstances', 'CallerProofs::LocalEligibility', 1),
         ('InstructionEffects::ContractWrite', 'CallerProofs::ClauseMemory', 1),
         ('InstructionEffects::ContractWrite', 'CallerProofs::ReadOnlyExpression', 1),
         ('InstructionEffects::DroppedOrThrown', 'CallerProofs::ClauseExit', 1),
@@ -1097,14 +1108,14 @@ if len(sys.argv) == 3:
         ('SuggestionRules::SameSuggestion', 'CallerProofs::FinalWidth', 1),
         ('SuggestionRules::Change', 'CallerProofs::SuggestionReport', 1),
         ('SuggestionRules::ReportMethod', 'CallerProofs::SuggestionReport', 1),
-        ('ResultPolicy::Status', 'CallerProofs::ReportedOutcome', 8),
+        ('DotNetProve.Core.OutcomePolicy::Status', 'CallerProofs::ReportedOutcome', 8),
         ('ResultPolicy::EditorProof', 'CallerProofs::ReportedOutcome', 1),
         ('ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
         ('MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
-        ('SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
+        ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
         ('QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
         ('QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
-        ('SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
+        ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
     ]:
         result = report(sys.argv[2], '--only', target, code=0, contracts=True)
         rows = result['contracts']

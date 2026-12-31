@@ -18,7 +18,7 @@ static class QueryPlan
         Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 60);
         Contract.Ensures((Contract.Result<int>() == 0) == (parsed && seconds == 0));
         Contract.Ensures(Contract.Result<int>() == (parsed && seconds >= 0 && seconds < 60 ? seconds : 60));
-        return SolverTimeout.FirstPass(QueryRules.Timeout(parsed, seconds), 60, true);
+        return SolverRules.FirstPass(QueryRules.Timeout(parsed, seconds), 60, true);
     }
 
     // Zero here means no retry. Never pass it to the solver as a finite timeout.
@@ -47,7 +47,7 @@ static class QueryPlan
         Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 5 && Contract.Result<int>() <= seconds);
         Contract.Ensures((Contract.Result<int>() == 0) == (seconds == 0));
         Contract.Ensures(Contract.Result<int>() == 5 || Contract.Result<int>() == seconds);
-        return SolverTimeout.FirstPass(seconds, 5, true);
+        return SolverRules.FirstPass(seconds, 5, true);
     }
 
     // A local instance can disprove a counterexample, never establish one.

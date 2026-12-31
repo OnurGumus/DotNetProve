@@ -305,7 +305,7 @@ why it can't be checked.
 - static and non-generic
 - parameters of any type the prover can model, such as integers, decimals,
   records and options
-- an integer, Boolean, string, immutable F# reference record, option or `Result` with
+- an integer, enum, Boolean, string, immutable F# reference record, option or `Result` with
   supported immutable payloads. Examples include records with `DateTimeOffset`
   fields, pairs in `Ok` and lists of records in `Error`. When both results
   have the same list length, the prover must establish that it is at most
@@ -718,9 +718,15 @@ intended API before removing any guarantee.
 
 ### Limits of contract mutation
 
+To check a callee in a referenced assembly, pass the callers’ assembly
+as input and select the callee with `--only Namespace.Type::Method` or its
+full signature. If no local method matches, the prover follows resolved
+direct calls to the selected callee. Unfiltered scans and simple names
+select only local methods.
+
 This mode considers:
 
-- direct calls in the same assembly from static, non-generic Boolean specs,
+- direct calls from the input assembly’s static, non-generic Boolean specs,
   [checked async callers](trusted-contracts.md#check-call-sites-across-an-await)
   and methods with contracts
 - parameters and results of any type the prover can model, such as records,

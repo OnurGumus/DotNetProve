@@ -3,11 +3,16 @@
     <TargetFramework>net10.0</TargetFramework>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
     <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <DefineConstants Condition="'$(CheckUsage)' == 'true'">$(DefineConstants);CHECK_USAGE</DefineConstants>
     <WarningsAsErrors>$(WarningsAsErrors);FS0025</WarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../tests/usage/CallerChecks.csproj" Condition="'$(CheckUsage)' == 'true'" />
     <PackageReference Include="FSharp.Core" Version="10.1.401" />
     <Compile Include="OutcomePolicy.fs" />
     <Compile Include="EvidenceRules.fs" />
+    <Compile Include="../../tests/usage/Checks.fs" Condition="'$(CheckUsage)' == 'true'" />
+    <Compile Include="SolverRules.fs" />
+    <Compile Include="SolverProtocol.fs" />
   </ItemGroup>
 </Project>

@@ -104,15 +104,29 @@ static partial class CallerProofs
         return diagnostic == (answer == SolverAnswer.Unsat) && read == (answer == SolverAnswer.Sat);
     }
 
-    // While reading a multiline model, a second answer must never be
-    // swallowed as continuation text. Only the known diagnostic is exempt.
+    // A missing-model diagnostic is allowed only outside a model. An echo
+    // or a second solver answer must not become part of the witness.
     [Prove]
-    public static bool ModelContinuation(string line, bool error, bool missing)
+    public static bool ModelContinuation(string line, bool error, bool missing, bool echo)
     {
-        bool bad = SolverProtocol.ProtocolError(line == "unsupported", error, error && missing);
-        bool text = SolverProtocol.ModelLine(line, bad);
-        if (line == "unsupported" || error && !missing) return bad && !text;
-        return !bad && text == (SolverRules.ParseAnswer(line) == SolverAnswer.Invalid);
+        bool unsupported = line == "unsupported";
+        bool outer = SolverProtocol.ProtocolError(unsupported, error, error && missing, false);
+        if (outer != (unsupported || error && !missing)) return false;
+        bool bad = SolverProtocol.ProtocolError(unsupported, error, error && missing, true);
+        bool text = SolverProtocol.ModelLine(line, bad, echo);
+        if (unsupported || error || echo) return !text;
+        return text == (SolverRules.ParseAnswer(line) == SolverAnswer.Invalid);
+    }
+
+    // Even the largest available-memory report and the smallest per-worker
+    // share must stay within the solver's supported process limits.
+    [Prove]
+    public static bool WorkerMemory(long availableBytes, int jobs)
+    {
+        Prove.Assume(availableBytes >= 0 && jobs > 0);
+        int mb = SolverRules.DefaultMemoryMb(availableBytes, jobs);
+        long share = availableBytes / (8L * 1024 * 1024) / jobs;
+        return mb == (share < 64 ? 64 : share > 1024 ? 1024 : (int)share);
     }
 
     // The outer list can close only at the final character of its line.

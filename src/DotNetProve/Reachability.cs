@@ -1,7 +1,5 @@
 using System.Diagnostics.Contracts;
 
-enum Reachability { Impossible, Unknown, Possible }
-
 static class InputCases
 {
     // Existential reachability across different input alias arrangements.

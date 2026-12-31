@@ -170,6 +170,7 @@ sealed partial class Proof
         // Body edits compare immutable data by value. Contract omissions
         // need no result comparator.
         bool Supported(string type) => contracts || type == "String" || PrimitiveRules.Integral(type)
+            || world.Enums.TryGetValue(type, out var underlying) && PrimitiveRules.Integral(underlying)
             || RecordState(type) && ImmutableGraph(type)
             || OpenName(type) is ResultType or OptionType && TrySlotOf(type)?.Kind is 'V' or 'p'
                 && FunctionalTypes(type).All(Payload);
@@ -952,6 +953,12 @@ sealed partial class Proof
             using var trials = new Solver(options) { Budget = budget };
             return StrengthenContracts(options, trials, methods);
         }
+        bool Selected(MethodRef method) => options.Only is not { } only ||
+            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+        // Only follow a named external contract when no local method matches.
+        // Unfiltered scans and simple method names stay in the input assembly.
+        bool external = options.MutateContracts && options.Only?.Contains("::", StringComparison.Ordinal) == true
+            && !methods.Any(Selected);
         var callers = new Dictionary<MethodRef, List<MethodRef>>();
         List<string> errors = [];
         foreach (var spec in methods)
@@ -988,7 +995,7 @@ sealed partial class Proof
                 {
                     foreach (var target in called.Distinct())
                     {
-                        if (target == null || target.M != m) continue;
+                        if (target == null || target.M != m && !(external && Selected(target))) continue;
                         if (!callers.TryGetValue(target, out var list)) callers[target] = list = [];
                         list.Add(spec);
                     }
@@ -998,9 +1005,10 @@ sealed partial class Proof
         }
         using var solver = new Solver(options) { Budget = budget };
         if (options.MutateContracts)
+        {
+            if (external) methods = [.. methods, .. callers.Keys.Where(target => target.M != m)];
             return AnalyzeContractMutations(options, solver, methods, callers, errors);
-        bool Selected(MethodRef method) => options.Only is not { } only ||
-            only == MethodName(method.Key) || only == Short(method.Key) || only == method.Key;
+        }
         var targets = methods.Where(t => Selected(t) && (coverage == null || coverage.For(t) != null)).ToArray();
         var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
         var rules = new Dictionary<MethodRef, List<MethodRef>>();

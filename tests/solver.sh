@@ -250,6 +250,9 @@ set -eu
 if ! grep -Fq '(get-value' "$1"; then exec "$REAL_Z3" "$@"; fi
 case "$MODE" in
     incomplete) printf '#0\nsat\n((x #x00000000)\n' ;;
+    nested-diagnostic) printf '#0\nsat\n((x #x00000000)\n(error "line 5 column 14: model is not available")\n)\n' ;;
+    multiline) printf '#0\nsat\n((in_a\n#x7fffffff))\n' ;;
+    nested-id) printf '#0\nsat\n((x #x00000000)\n#1\n)\n' ;;
     nested-answer) printf '#0\nsat\n((x #x00000000)\nunsat\n)\n' ;;
     unsupported) printf '#0\nsat\n((x #x00000000)\nunsupported\n)\n' ;;
     trailing) printf '#0\nsat\n((x #x00000000)) ((y #x00000000))\n' ;;
@@ -263,10 +266,12 @@ case "$MODE" in
 esac
 WRAPPER
 chmod +x "$work/solver/model"
-for mode in incomplete nested-answer unsupported trailing missing misplaced; do
+for mode in incomplete nested-diagnostic nested-id nested-answer unsupported trailing missing misplaced; do
     MODE=$mode run --only Wrong --z3 "$work/solver/model" > "$work/invalid-model"
     grep -q 'FAIL Wrong .*z3 failed' "$work/invalid-model"
 done
+MODE=multiline run --only Wrong --z3 "$work/solver/model" > "$work/valid-witness"
+grep -q 'FAIL Wrong .*returns false at D::Wrong when a = 2147483647' "$work/valid-witness"
 MODE=crlf dotnet "$tool" "$work/csharp/Specs.dll" --only ClampInRange \
     --z3 "$work/solver/model" > "$work/valid-model"
 grep -q '^ok   ClampInRange' "$work/valid-model"

@@ -12,6 +12,9 @@ references = {
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
+    "CallerProofs::WorkerMemory(Int64,Int32)Boolean": {
+        "DotNetProve.Core.SolverRules::DefaultMemoryMb(Int64,Int32)Int32",
+    },
     "CallerProofs::StatusPrecedence(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
     },
@@ -133,20 +136,20 @@ callers = {
     },
     "CallerProofs::AliasCoverage(String,String,String)Boolean": {
         "InputCases::Union(Reachability,Reachability)Reachability",
-        "SolverProtocol::Coverage(String)Reachability",
+        "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::AliasGuard(String,String,String,String)Boolean": {
         "InputCases::Union(Reachability,Reachability)Reachability",
         "ProofRules::Redundant(Reachability,Reachability)Boolean",
-        "SolverProtocol::Coverage(String)Reachability",
+        "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::RedundantGuard(String,String)Boolean": {
         "ProofRules::Redundant(Reachability,Reachability)Boolean",
-        "SolverProtocol::Coverage(String)Reachability",
+        "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::CoverageSeverity(String,Boolean)Boolean": {
         "ProofRules::ErrorDiagnostic(String)Boolean",
-        "SolverProtocol::Coverage(String)Reachability",
+        "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::ProofWave(Int32,Int32,Boolean)Boolean": {
         "ProofRules::WorkerCount(Int32,Int32,Boolean)Int32",
@@ -271,7 +274,7 @@ callers = {
     },
     "CallerProofs::LocalBudget(Int32)Boolean": {
         "QueryPlan::LocalSeconds(Int32)Int32",
-        "SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
+        "DotNetProve.Core.SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
     },
     "CallerProofs::SearchBudget(Boolean,Int32)Boolean": {
         "QueryPlan::MillisecondBudget(Boolean,Int32)Int32",
@@ -288,32 +291,32 @@ callers = {
         "QueryRules::TrialWitness(String)Boolean",
     },
     "CallerProofs::LocalEligibility(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
-        "SolverRules::LocalInstances(Boolean,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.SolverRules::LocalInstances(Boolean,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::CacheRecords(Int64,Int32)Boolean": {
         "QueryPlan::ReadCache(Int64,Int32)Boolean",
     },
     "CallerProofs::CacheModes(Boolean,Boolean,Boolean,Boolean,Int32)Boolean": {
-        "SolverProtocol::CanPersist(Boolean,Boolean,Boolean)Boolean",
-        "SolverProtocol::CanRemember(Boolean,Boolean,Int32)Boolean",
-        "SolverProtocol::InMemory(Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SolverProtocol::CanPersist(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SolverProtocol::CanRemember(Boolean,Boolean,Int32)Boolean",
+        "DotNetProve.Core.SolverProtocol::InMemory(Boolean,Boolean)Boolean",
     },
     "CallerProofs::ModelRequest(Boolean,Boolean,SolverAnswer,Int32)Boolean": {
-        "SolverProtocol::MissingModelAllowed(Boolean,Boolean,SolverAnswer)Boolean",
-        "SolverProtocol::MissingWitness(Boolean,SolverAnswer,Int32)Boolean",
-        "SolverProtocol::ReadModel(Boolean,SolverAnswer,Boolean)Boolean",
+        "DotNetProve.Core.SolverProtocol::MissingModelAllowed(Boolean,Boolean,SolverAnswer)Boolean",
+        "DotNetProve.Core.SolverProtocol::MissingWitness(Boolean,SolverAnswer,Int32)Boolean",
+        "DotNetProve.Core.SolverProtocol::ReadModel(Boolean,SolverAnswer,Boolean)Boolean",
     },
-    "CallerProofs::ModelContinuation(String,Boolean,Boolean)Boolean": {
-        "SolverProtocol::ModelLine(String,Boolean)Boolean",
-        "SolverProtocol::ProtocolError(Boolean,Boolean,Boolean)Boolean",
-        "SolverRules::ParseAnswer(String)SolverAnswer",
+    "CallerProofs::ModelContinuation(String,Boolean,Boolean,Boolean)Boolean": {
+        "DotNetProve.Core.SolverProtocol::ModelLine(String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SolverProtocol::ProtocolError(Boolean,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
     },
     "CallerProofs::ModelBoundary(Int32,Char,Int32,Int32)Boolean": {
         "QueryPlan::ModelStep(Int32,Char,Int32,Int32)Int32",
     },
     "CallerProofs::SolverExit(Int32,Boolean,Boolean,Boolean)Boolean": {
         "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
-        "SolverRules::CleanExit(Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.SolverRules::CleanExit(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::SmallInterval(Int32,Int32)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
@@ -899,7 +902,7 @@ callers = {
     "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
     "CallerProofs::KnownWitnessPart(Int32,Int32,Int32,Boolean)Boolean":
         {"MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
-    "CallerProofs::KnownReachability(String)Boolean": {"SolverProtocol::Coverage(String)Reachability"},
+    "CallerProofs::KnownReachability(String)Boolean": {"DotNetProve.Core.SolverProtocol::Coverage(String)Reachability"},
     "CallerProofs::BatchDisposition(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
         "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
     },
@@ -907,14 +910,14 @@ callers = {
         "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
         "QueryPlan::Match(String,SolverAnswer)Boolean",
         "QueryPlan::TryMemory(String,Boolean)Boolean",
-        "SolverRules::CacheMatch(SolverAnswer,SolverAnswer)Boolean",
-        "SolverRules::ParseAnswer(String)SolverAnswer",
+        "DotNetProve.Core.SolverRules::CacheMatch(SolverAnswer,SolverAnswer)Boolean",
+        "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
     },
     "CallerProofs::CacheLookup(Boolean,Boolean,Int32,Int32)Boolean": {
         "QueryPlan::Reuse(Boolean,Boolean,Int32,Int32)Int32",
     },
     "CallerProofs::ObligationRetry(String,Int32,Int32)Boolean": {
-        "SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
+        "DotNetProve.Core.SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
         "QueryPlan::RetryBudget(String,Int32,Int32)Int32",
         "SolverTimeout::Milliseconds(Int32)Int32",
     },

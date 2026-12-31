@@ -21,7 +21,7 @@ references the F# library. The library has no dependency on the tool.
 | --- | ---: |
 | Production methods | 525 |
 | Reference functions | 5 |
-| Caller checks | 206 |
+| Caller checks | 207 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -340,9 +340,9 @@ array, that leaves `uint.MaxValue - 12` bytes.
 The [caller checks](../tests/self/CallerProofs.cs) also ask what values
 consumers can expect. For example, `KnownReachability` requires every solver
 answer to produce `Possible`, `Impossible` or `Unknown`. Try the command above
-with `--only SolverProtocol::Coverage`. Without the fallback guarantee, an
-unrecognized answer could produce an unnamed enum value under the weakened
-contract. The other checks cover atomic operation names, witness kinds,
+with `--only DotNetProve.Core.SolverProtocol::Coverage`. Without the fallback
+guarantee, an unrecognized answer could produce an unnamed enum value
+under the weakened contract. The other checks cover atomic operation names, witness kinds,
 argument boundaries and [byte extraction](#which-bits-does-a-store-write).
 
 ### Can one input arrangement settle the question?
@@ -546,8 +546,9 @@ Restoring only the old postconditions refuted both callers at both widths.
 
 `tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
 running CLI, including calls from methods outside the self-proof assembly.
-The test-only [recorder](../tests/usage/CallerChecks.cs) reports each reached
-expression once and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
+The C# tool and F# library share a test-only [recorder](../tests/usage/CallerChecks.cs).
+It records the file and line of each precondition reached once per process
+and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. In the 500-method build the suite reached all
@@ -854,7 +855,7 @@ after the search has removed the initializer checks from its numbering.
 
 ## Which results can support a proof?
 
-[SolverRules](../src/DotNetProve/SolverRules.cs) checks when a response can
+[SolverRules](../src/DotNetProve.Core/SolverRules.fs) checks when a response can
 settle an obligation, witness reachability or enter the cache. A batch needs
 one answer per requested ID in order and a clean solver run. A proof cache hit
 requires unanimous `unsat`. Reachability requires unanimous `sat` for reuse.
@@ -867,6 +868,12 @@ The same happened on an unexplained exit code of 1. The tests submit each
 bad response twice and check that the second request reaches the solver.
 Z3 can legitimately return 1 for a request for a model after `unsat`. The
 reader checks the diagnostic and the question it follows.
+
+A missing-model diagnostic is legal only in place of a model. The old
+reader could include that diagnostic or the next query ID in a multiline
+counterexample. [ModelContinuation](../tests/self/QueryProofs.cs) checks
+both cases against the [F# protocol rules](../src/DotNetProve.Core/SolverProtocol.fs).
+The reader tests send both malformed responses through the CLI.
 
 [ProofRules](../src/DotNetProve/ProofRules.cs) checks when to retain an
 obligation, how body checks propagate and when a dependency invalidates a
@@ -1059,7 +1066,7 @@ prints `unsat`, writes a diagnostic to stderr and exits with code zero.
 The answer count matches, but the run must fail and the next check must
 ask the solver again.
 
-In a temporary build we made [`CleanExit`](../src/DotNetProve/SolverRules.cs)
+In a temporary build we made [`CleanExit`](../src/DotNetProve.Core/SolverRules.fs)
 and its contract ignore stderr. The helper passed its own check and the
 tool incorrectly proved `Wrong`. [`SolverExit`](../tests/self/QueryProofs.cs)
 rejected the change because a dirty exit must force the whole batch to

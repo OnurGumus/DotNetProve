@@ -28,7 +28,8 @@
   <ItemGroup>
     <ProjectReference Include="../DotNetProve.Core/DotNetProve.Core.fsproj" />
     <Using Include="DotNetProve.Core" />
-    <Compile Include="../../tests/usage/CallerChecks.cs" Condition="'$(CheckUsage)' == 'true'" />
+    <ProjectReference Include="../../tests/usage/CallerChecks.csproj" Condition="'$(CheckUsage)' == 'true'" />
+    <Using Include="CallerChecks" Alias="Contract" Condition="'$(CheckUsage)' == 'true'" />
     <Compile Include="../../annotations/Prove.cs" Condition="'$(SelfProof)' == 'true'" />
     <None Include="../../README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
