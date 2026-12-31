@@ -224,3 +224,24 @@ let alternativeBlocks (keep: bool) (x: int) =
                yield 4 ]
     ys.Head = x && ys[1] = (if keep then 1 else 3) &&
         ys[2] = (if keep then 2 else 4) && ys[ys.Length - 1] = 4
+
+// Option.toList has a symbolic length. The collector must keep the
+// contents of the computed element even when it reads by index.
+[<Prove>]
+let indexedComputedText (value: string) (keep: bool) (emit: bool) =
+    if value.Length > 5 then true
+    else
+        let a = if keep then Some (value + "x") else None
+        let ys = [ if emit then yield! Option.toList a
+                   yield value ]
+        if emit && keep then ys.Length = 2 && ys.Head[value.Length] = 'x'
+        else ys.Length = 1 && ys.Head = value
+
+[<ProveFails("returns false")>]
+let wrongIndexedText (value: string) (keep: bool) =
+    if value.Length > 5 then true
+    else
+        let a = if keep then Some (value + "x") else None
+        let ys = [ yield "first"
+                   yield! Option.toList a ]
+        not keep || ys[1][value.Length] = 'y'

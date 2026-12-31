@@ -1,0 +1,13 @@
+ok   Required (nint 32): proved
+ok   Required (nint 64): proved
+ok   Optional (nint 32): fails, as it must: returns false at Consumer::Optional when r = { Name = null, N = 0 }
+ok   Optional (nint 64): fails, as it must: returns false at Consumer::Optional when r = { Name = null, N = 0 }
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   BaseMayBeNull (nint 32): fails, as it must: returns false at Derived::BaseMayBeNull when d = { Item = Named`1<String>#1, Item = an object not modelled }, Named`1<String>#1 = { Name = null, N = 0 }
+ok   BaseMayBeNull (nint 64): fails, as it must: returns false at Derived::BaseMayBeNull when d = { Item = Named`1<String>#1, Item = an object not modelled }, Named`1<String>#1 = { Name = null, N = 0 }
+ok   DerivedRequired (nint 32): proved
+ok   DerivedRequired (nint 64): proved
+exit 0

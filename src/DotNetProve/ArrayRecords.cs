@@ -301,15 +301,19 @@ sealed partial class Proof
 
     // A getter is allowed in read-only projections only when its entire
     // body reads a field. No virtual dispatch or arbitrary user code.
-    bool FieldGetter(Callee c)
+    bool FieldGetter(Callee c) => FieldAccessor(c, setter: false);
+
+    bool FieldAccessor(Callee c, bool setter)
     {
-        if (!c.HasThis || c.Sig.ParameterTypes.Length != 0 || c.Def is not { } fn
-            || !MethodName(c.Key).StartsWith("get_", StringComparison.Ordinal) || Overridable(fn))
+        if (!c.HasThis || c.Sig.ParameterTypes.Length != (setter ? 1 : 0) || c.Def is not { } fn
+            || !MethodName(c.Key).StartsWith(setter ? "set_" : "get_", StringComparison.Ordinal) || Overridable(fn))
             return false;
         int at = fn.M.R.GetMethodDefinition(fn.H).RelativeVirtualAddress;
         if (at == 0) return false;
         var il = fn.M.Pe.GetMethodBody(at).GetILReader();
-        return il.Length == 7 && il.ReadByte() == (byte)ILOpCode.Ldarg_0 && il.ReadByte() == (byte)ILOpCode.Ldfld
+        return il.Length == (setter ? 8 : 7) && il.ReadByte() == (byte)ILOpCode.Ldarg_0
+            && (!setter || il.ReadByte() == (byte)ILOpCode.Ldarg_1)
+            && il.ReadByte() == (byte)(setter ? ILOpCode.Stfld : ILOpCode.Ldfld)
             && OpenName(FieldOwner(FieldName(fn.M, il.ReadInt32()))) == DeclaringType(fn) && il.ReadByte() == (byte)ILOpCode.Ret;
     }
 

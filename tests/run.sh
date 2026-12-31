@@ -56,7 +56,7 @@ status=0
 # broken, broken-fsharp and examples/expenses/failing hold what must be
 # reported: their expected reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions runtime-operations framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp startup-fsharp validation-fsharp text-results-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp values-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
+for name in self conversions runtime-operations framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp fsharp/consumer startup-fsharp validation-fsharp text-results-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp values-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -93,7 +93,7 @@ for name in self conversions runtime-operations framework-values span-escape arr
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
         assumptions|assumptions-fsharp|inlined-contracts-fsharp|opaque|opaque-fsharp|trusted-contracts|trusted-contracts-fsharp) options=(--report msbuild --widths 32,64) ;;
-        histories-data-fsharp|histories-data-csharp|node-traversal|map-contracts-fsharp) options+=(--widths 32,64) ;;
+        histories-data-fsharp|histories-data-csharp|node-traversal|map-contracts-fsharp|fsharp/consumer) options+=(--widths 32,64) ;;
         inference|inference-fsharp) options+=(--infer) ;;
     esac
     [ "$name" = no-escape-fsharp ] && options+=(--ref "$out/FSharp.Core.dll")

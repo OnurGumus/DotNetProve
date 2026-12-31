@@ -71,11 +71,23 @@ sealed partial class Proof
             else
             {
                 var last = _s.Binary("bvsub", items.Length, OneIndex);
+                // Indexed reads can happen after Close, on a different
+                // branch. Capture the store path and memory at yield time.
                 var path = st.Path;
+                var memory = st.Mem;
                 Val Read(Val i)
                 {
                     var item = items.At(_s.Binary("bvsub", last, i));
-                    return text ? StringIdToStore(item, path) : Pack(item);
+                    if (!text) return Pack(item);
+                    var selected = _s.And(path, _s.Compare("bvult", i, items.Length));
+                    if (item.Span is not { Id: null }) return StringIdToStore(item, selected);
+                    var store = new State { Path = selected, Mem = memory, Stack = [] };
+                    var id = SequenceStringId(item, store, f);
+                    // A deferred store cannot extend the original state's
+                    // path. Guard its content predicate by block membership.
+                    if (store.Path != selected)
+                        _s.Defs.Append($"(assert (=> {selected.Smt} {store.Path.Smt}))\n");
+                    return id;
                 }
                 prefix = PrependBlock(length, items.Length, Read, prefix);
             }
