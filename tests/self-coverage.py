@@ -419,7 +419,7 @@ callers = {
         "ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::HistorySignature(Int32,Boolean,Int32,Boolean,Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
-        "HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
         "DotNetProve.Core.MachineRules::AttributeShape(Int32,Boolean)Boolean",
         "DotNetProve.Core.MachineRules::Spec(Boolean,Int32,Int32,Boolean,Int32)Boolean",
     },
@@ -429,29 +429,30 @@ callers = {
         "DotNetProve.Core.MachineRules::Transition(Boolean,Int32,Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryContracts(Boolean,Boolean)Boolean": {
-        "HistoryChecks::CompatibleContracts(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.HistoryChecks::CompatibleContracts(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryRecord(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.MachineRules::ImmutableRecord(Boolean,Boolean,Int32,Boolean)Boolean",
         "DotNetProve.Core.MachineRules::NeedsMembership(Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistorySlice(Int32,Int32,Int32,Int32)Boolean": {
-        "HistoryChecks::FieldAllowed(Int32,Int32,Int32,Int32)Boolean",
-        "HistoryChecks::FieldEnd(Int32,Int32,Int32)Int32",
-        "HistoryChecks::FieldLow(Int32,Int32)Int32",
-        "HistoryChecks::RecordWidth(Int32)Int32",
+        "DotNetProve.Core.HistoryChecks::FieldAllowed(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.HistoryChecks::FieldEnd(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.HistoryChecks::FieldLow(Int32,Int32)Int32",
+        "DotNetProve.Core.HistoryChecks::RecordWidth(Int32)Int32",
     },
     "CallerProofs::HistoryMember(UInt64,Int32)Boolean": {
         "ConstantBits::Mask(Int32)UInt64",
-        "HistoryChecks::Member(UInt64,Int32)UInt64",
+        "DotNetProve.Core.HistoryChecks::Member(UInt64,Int32)UInt64",
+        "ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
     },
     "CallerProofs::HistoryInitial(String,Boolean)Boolean": {
-        "HistoryChecks::Successor(String)Int32",
-        "HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean",
+        "DotNetProve.Core.HistoryChecks::Successor(String)Int32",
+        "DotNetProve.Core.HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean",
     },
     "CallerProofs::HistoryWitness(Int32,Int32,Int32,Boolean)Boolean": {
-        "HistoryChecks::IncludeCommand(WitnessPart)Boolean",
-        "HistoryChecks::TransitionChecks(Int32,Int32)Int32",
+        "DotNetProve.Core.HistoryChecks::IncludeCommand(WitnessPart)Boolean",
+        "DotNetProve.Core.HistoryChecks::TransitionChecks(Int32,Int32)Int32",
         "DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart",
     },
     "CallerProofs::HistoryObserved(UInt64,UInt64,Boolean,Boolean,UInt64,UInt64,Boolean,Boolean)Boolean": {
@@ -462,13 +463,13 @@ callers = {
         "DotNetProve.Core.MachineRules::RelevantPath(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryCover(String,Boolean,Boolean)Boolean": {
-        "HistoryChecks::SourceCover(Boolean,Boolean)Boolean",
+        "DotNetProve.Core.HistoryChecks::SourceCover(Boolean,Boolean)Boolean",
         "DotNetProve.Core.MachineRules::CheckPartition(String,Boolean)Boolean",
         "DotNetProve.Core.MachineRules::FinalCover(Boolean,Boolean)Boolean",
     },
     "CallerProofs::HistoryRefinement(Int32,Int32,Boolean,Boolean)Boolean": {
-        "HistoryChecks::CanRefine(Int32,Int32)Boolean",
-        "HistoryChecks::RefinementProgress(Boolean,Boolean)Boolean",
+        "DotNetProve.Core.HistoryChecks::CanRefine(Int32,Int32)Boolean",
+        "DotNetProve.Core.HistoryChecks::RefinementProgress(Boolean,Boolean)Boolean",
     },
     "CallerProofs::ContractStatement(String,Int32,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.BlockRules::Ends(String)Boolean",
@@ -1290,6 +1291,37 @@ core_dependencies["DotNetProve.Core.PrimitiveRules::Integral(String)Boolean"] = 
 }
 core_dependencies["DotNetProve.Core.PrimitiveRules::Scalar(String)Boolean"] = {
     "DotNetProve.Core.PrimitiveRules::Integral(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::FieldAllowed(Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.HistoryChecks::FieldEnd(Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::FieldEnd(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.HistoryChecks::RecordWidth(Int32)Int32",
+    "DotNetProve.Core.MachineRules::FieldHigh(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::Member(UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean"] = {
+    "DotNetProve.Core.MachineRules::Predicate(Int32,Boolean,Boolean,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::RecordWidth(Int32)Int32"] = {
+    "DotNetProve.Core.HistoryChecks::StateWidth(Int32,Boolean,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::SourceCover(Boolean,Boolean)Boolean"] = {
+    "DotNetProve.Core.MachineRules::FinalCover(Boolean,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::StateWidth(Int32,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.MachineRules::DomainBits(Int32,Boolean,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::Successor(String)Int32"] = {
+    "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::TransitionChecks(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart",
+}
+core_dependencies["DotNetProve.Core.HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean"] = {
+    "DotNetProve.Core.MachineRules::InitialAnswer(String,Boolean)Boolean",
 }
 core_dependencies["DotNetProve.Core.MachineRules::FieldHigh(Int32,Int32)Int32"] = {
     "DotNetProve.Core.MachineRules::FieldStart(Int32)Int32",

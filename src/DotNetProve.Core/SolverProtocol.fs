@@ -79,7 +79,7 @@ let RetryIsolated (answer: string) budget first =
     Contract.Ensures(Contract.Result<bool>() = (answer = "unknown" && int64 budget - int64 first > 0L))
     SolverRules.RetryUnknown (SolverRules.ParseAnswer answer) budget first
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Coverage (answer: string) =
     Contract.Requires(not (isNull answer))
     Contract.Ensures((Contract.Result<Reachability>() = Reachability.Possible) = (answer = "sat"))

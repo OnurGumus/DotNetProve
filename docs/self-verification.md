@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 299 explicit
-preconditions, including 166 in the F# library. The suite reports the
+preconditions, including 170 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -849,7 +849,9 @@ In the [approvals example](../tests/histories-payload/Orders.fs),
 would give a false proof.
 
 The [search](../src/DotNetProve/StateMachines.cs) asks the solver whether
-there is a successor it still needs to explore. The same three answers
+there is a successor it still needs to explore.
+[HistoryChecks](../src/DotNetProve.Core/HistoryChecks.fs) interprets
+the answer and checks the bounds of encoded record fields. The same three answers
 matter when checking that a record initializer produces exactly one state.
 
 | Solver answer | Searching for a successor | After excluding the first initial state |

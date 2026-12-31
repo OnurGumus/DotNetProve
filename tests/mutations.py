@@ -835,13 +835,14 @@ if len(sys.argv) == 3:
     assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
     assert external['counts'] == {'required': 2}, external
 
-    # Witness, table and storage calculations share the same mask guarantee.
+    # Witness, history, table and storage calculations share the same mask guarantee.
     core = Path(sys.argv[2]).with_name('DotNetProve.Core.dll')
     mask = report(core, '--only', 'DotNetProve.Core.QueryRules::wordMask', code=0, contracts=True)
     for width in (32, 64):
         clause, = [row for row in mask['contracts'] if row['width'] == width]
         required = {c['caller'] for c in clause['callers'] if c['status'] == 'required'}
-        assert required == {'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
+        assert required == {'DotNetProve.Core.HistoryChecks::Member(UInt64,Int32)UInt64',
+                            'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
                             'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64',
                             'DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64',
                             'DotNetProve.Core.StorageLimits::MaxPayload(Int32,Boolean)UInt64'}, clause
@@ -894,7 +895,17 @@ if len(sys.argv) == 3:
         ('InitializerRules::BlobLayout', ['ByteRanges::Blob'], ['required']),
         ('InitializerRules::FitsSection', ['ByteRanges::CanRead'], ['required']),
         ('InitializerRules::Split', ['ByteRanges::Middle', 'ByteRanges::RightHalf'], ['preserved', 'required']),
-        ('MachineRules::FieldHigh', ['ByteRanges::ByteHigh'], ['required']),
+        ('MachineRules::FieldHigh', ['ByteRanges::ByteHigh', 'HistoryChecks::FieldEnd'], ['required']),
+        ('MachineRules::DomainBits', ['HistoryChecks::StateWidth'], ['required'] * 2),
+        ('MachineRules::Predicate', ['HistoryChecks::Predicate'], ['required']),
+        ('MachineRules::InitialAnswer', ['HistoryChecks::ValidInitial'], ['required']),
+        ('MachineRules::WitnessKind', ['HistoryChecks::TransitionChecks'],
+         ['preserved', 'required', 'preserved', 'preserved']),
+        ('MachineRules::FinalCover', ['HistoryChecks::SourceCover'], ['required']),
+        ('SolverProtocol::Coverage', ['HistoryChecks::Successor'], ['required', 'required', 'preserved']),
+        ('HistoryChecks::StateWidth', ['HistoryChecks::RecordWidth'], ['required']),
+        ('HistoryChecks::RecordWidth', ['HistoryChecks::FieldEnd'], ['required'] * 2),
+        ('HistoryChecks::FieldEnd', ['HistoryChecks::FieldAllowed'], ['required'] * 2),
         ('ByteRanges::ByteHigh', ['ByteRanges::ByteLow'], ['required']),
         ('ByteRanges::Bits', ['ByteRanges::ByteLow', 'ScalarLayout::IntegerBits'], ['required']),
         ('PrimitiveRules::FixedBytes', ['ScalarLayout::Size', 'ScalarLayout::IntegerBits'], ['required']),
@@ -1017,9 +1028,9 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ControlFlow::PreviousDepth', ['OperandDepth'], ['required', 'preserved']),
         # Exact member bits, coverage placement and transition count
         # already imply the respective secondary guarantees.
-        ('HistoryChecks::Member', ['HistoryMember'], ['required', 'preserved']),
-        ('HistoryChecks::SourceCover', ['HistoryCover'], ['required', 'preserved']),
-        ('HistoryChecks::TransitionChecks', ['HistoryWitness'], ['required', 'preserved']),
+        ('DotNetProve.Core.HistoryChecks::Member', ['HistoryMember'], ['required', 'preserved']),
+        ('DotNetProve.Core.HistoryChecks::SourceCover', ['HistoryCover'], ['required', 'preserved']),
+        ('DotNetProve.Core.HistoryChecks::TransitionChecks', ['HistoryWitness'], ['required', 'preserved']),
         # The exact budgets and magnitudes imply the corresponding bounds.
         ('QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
         ('QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
@@ -1186,24 +1197,24 @@ if len(sys.argv) == 3:
         ('ScheduleSteps::SpillTarget', 'CallerProofs::AwaitAddresses', 1),
         ('DotNetProve.Core.MachineRules::Spec', 'CallerProofs::HistorySignature', 1),
         ('DotNetProve.Core.MachineRules::AttributeShape', 'CallerProofs::HistorySignature', 1),
-        ('HistoryChecks::Predicate', 'CallerProofs::HistorySignature', 1),
+        ('DotNetProve.Core.HistoryChecks::Predicate', 'CallerProofs::HistorySignature', 1),
         ('DotNetProve.Core.MachineRules::CandidateTransition', 'CallerProofs::HistoryMethods', 1),
         ('DotNetProve.Core.MachineRules::Transition', 'CallerProofs::HistoryMethods', 1),
         ('DotNetProve.Core.MachineRules::Initializer', 'CallerProofs::HistoryMethods', 1),
-        ('HistoryChecks::CompatibleContracts', 'CallerProofs::HistoryContracts', 1),
+        ('DotNetProve.Core.HistoryChecks::CompatibleContracts', 'CallerProofs::HistoryContracts', 1),
         ('DotNetProve.Core.MachineRules::ImmutableRecord', 'CallerProofs::HistoryRecord', 1),
         ('DotNetProve.Core.MachineRules::NeedsMembership', 'CallerProofs::HistoryRecord', 1),
-        ('HistoryChecks::FieldAllowed', 'CallerProofs::HistorySlice', 1),
-        ('HistoryChecks::FieldLow', 'CallerProofs::HistorySlice', 1),
-        ('HistoryChecks::ValidInitial', 'CallerProofs::HistoryInitial', 1),
-        ('HistoryChecks::Successor', 'CallerProofs::HistoryInitial', 3),
-        ('HistoryChecks::IncludeCommand', 'CallerProofs::HistoryWitness', 1),
+        ('DotNetProve.Core.HistoryChecks::FieldAllowed', 'CallerProofs::HistorySlice', 1),
+        ('DotNetProve.Core.HistoryChecks::FieldLow', 'CallerProofs::HistorySlice', 1),
+        ('DotNetProve.Core.HistoryChecks::ValidInitial', 'CallerProofs::HistoryInitial', 1),
+        ('DotNetProve.Core.HistoryChecks::Successor', 'CallerProofs::HistoryInitial', 3),
+        ('DotNetProve.Core.HistoryChecks::IncludeCommand', 'CallerProofs::HistoryWitness', 1),
         ('DotNetProve.Core.MachineRules::MatchesCommand', 'CallerProofs::HistoryObserved', 1),
         ('DotNetProve.Core.MachineRules::SeenAfter', 'CallerProofs::HistoryObserved', 1),
         ('DotNetProve.Core.MachineRules::RelevantPath', 'CallerProofs::HistoryPath', 1),
         ('DotNetProve.Core.MachineRules::CheckPartition', 'CallerProofs::HistoryCover', 1),
-        ('HistoryChecks::CanRefine', 'CallerProofs::HistoryRefinement', 1),
-        ('HistoryChecks::RefinementProgress', 'CallerProofs::HistoryRefinement', 1),
+        ('DotNetProve.Core.HistoryChecks::CanRefine', 'CallerProofs::HistoryRefinement', 1),
+        ('DotNetProve.Core.HistoryChecks::RefinementProgress', 'CallerProofs::HistoryRefinement', 1),
         ('DotNetProve.Core.BlockRules::Ends', 'CallerProofs::ContractStatement', 1),
         ('DotNetProve.Core.BlockRules::Statement', 'CallerProofs::ContractStatement', 1),
         ('DotNetProve.Core.BlockRules::TailCandidate', 'CallerProofs::ContractReturn', 1),
