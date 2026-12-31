@@ -19,7 +19,7 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 529 |
+| Production methods | 531 |
 | Reference functions | 5 |
 | Caller checks | 221 |
 
@@ -507,8 +507,8 @@ separately. For each F# guarantee it also checks callers in the C# assembly.
 A clause is uncovered only when neither assembly has a checked caller. An
 inconclusive result in either assembly keeps the clause unresolved.
 
-The current full scan covers 761 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 676 cases. In the
+The current full scan covers 763 postconditions at each of 32 and 64 bits.
+Withholding a single clause breaks a caller proof in 678 cases. In the
 other 85 cases the callers still prove. Every clause has a checked caller
 and every result is conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
@@ -545,7 +545,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 199 of the 529 production
+The current snapshot names callee contracts in 237 of the 531 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)

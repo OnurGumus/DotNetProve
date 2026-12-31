@@ -10,8 +10,14 @@ open DotNetProve.Core.Checks
 
 // Keep the input at Int32 width. Narrowing to the enum's UInt16 could
 // turn an invalid instruction into a permitted one.
-let inline internal (|Opcode|_|) (code: ILOpCode) (op: int) = op = int code
-let inline internal (|Between|_|) (first: ILOpCode) (last: ILOpCode) (op: int) =
+[<Pure; NoCompilerInlining>]
+let internal (|Opcode|_|) (code: ILOpCode) (op: int) =
+    Contract.Ensures(not (Contract.Result<bool>()) = (int code <> op))
+    op = int code
+
+[<Pure; NoCompilerInlining>]
+let internal (|Between|_|) (first: ILOpCode) (last: ILOpCode) (op: int) =
+    Contract.Ensures(not (Contract.Result<bool>()) = (op < int first || op > int last))
     int first <= op && op <= int last
 
 // The numeric encodings in the contracts are independent of the enum names.
@@ -110,14 +116,16 @@ let StoreBytes op nativeWidth elementBits =
          elif op = 0xdf || op = 0x9b then nativeWidth / 8
          elif op = 0xa4 then elementBits / 8
          else 0))
-    match op with
-    | Opcode Stind_i1 | Opcode Stelem_i1 -> 1
-    | Opcode Stind_i2 | Opcode Stelem_i2 -> 2
-    | Opcode Stind_i4 | Opcode Stind_r4 | Opcode Stelem_i4 | Opcode Stelem_r4 -> 4
-    | Opcode Stind_i8 | Opcode Stind_r8 | Opcode Stelem_i8 | Opcode Stelem_r8 -> 8
-    | Opcode Stind_i | Opcode Stelem_i -> nativeWidth / 8
-    | Opcode Stelem -> elementBits / 8
-    | _ -> 0
+    if uint32 op > uint32 UInt16.MaxValue then 0
+    else
+        match LanguagePrimitives.EnumOfValue<uint16, ILOpCode> (uint16 op) with
+        | ILOpCode.Stind_i1 | ILOpCode.Stelem_i1 -> 1
+        | ILOpCode.Stind_i2 | ILOpCode.Stelem_i2 -> 2
+        | ILOpCode.Stind_i4 | ILOpCode.Stind_r4 | ILOpCode.Stelem_i4 | ILOpCode.Stelem_r4 -> 4
+        | ILOpCode.Stind_i8 | ILOpCode.Stind_r8 | ILOpCode.Stelem_i8 | ILOpCode.Stelem_r8 -> 8
+        | ILOpCode.Stind_i | ILOpCode.Stelem_i -> nativeWidth / 8
+        | ILOpCode.Stelem -> elementBits / 8
+        | _ -> 0
 
 // Only explicit local operations may run as a single worker step.
 [<Pure>]

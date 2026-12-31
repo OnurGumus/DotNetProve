@@ -863,6 +863,8 @@ if len(sys.argv) == 3:
         ('MemoryRanges::FitsRegion', ['InitializerRules::FitsSection', 'ByteRanges::InBounds'], ['required']),
         ('MemoryRanges::ByteOffset', ['ByteRanges::ScaledBytes', 'TextMemory::Bytes'], ['required']),
         ('TextMemory::Bytes', ['TextMemory::Offset', 'TextMemory::StoredBytes'], ['required']),
+        ('IlRules::|Opcode|_|', ['IlRules::Prefix', 'InstructionEffects::ReferencesMethod'], ['required']),
+        ('IlRules::|Between|_|', ['IlRules::WorkerInstruction', 'InstructionSemantics::ShortBranch'], ['required']),
         ('IlRules::SmallConstant', ['InstructionEffects::IntegerLiteral'], ['preserved', 'required']),
         ('InitializerRules::StaticStorage', ['ByteRanges::StaticData'], ['required']),
         ('InitializerRules::BlobLayout', ['ByteRanges::Blob'], ['required']),

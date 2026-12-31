@@ -988,16 +988,16 @@ ok   BranchDelta (nint 32): proved
 ok   BranchDelta (nint 64): proved
 ok   CallPops (nint 32): proved
 ok   CallPops (nint 64): proved
-ok   Prefix (nint 32): proved
-ok   FallsThrough (nint 32): proved
-ok   Prefix (nint 64): proved
-ok   FallsThrough (nint 64): proved
+ok   Prefix (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FallsThrough (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   Prefix (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FallsThrough (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   Comparison (nint 32): proved
 ok   Comparison (nint 64): proved
-ok   WorkerInstruction (nint 32): proved
-ok   WorkerInstruction (nint 64): proved
-ok   NegatesTest (nint 32): proved
-ok   NegatesTest (nint 64): proved
+ok   WorkerInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   WorkerInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   NegatesTest (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   NegatesTest (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   BranchOperator (nint 32): proved
 ok   BranchOperator (nint 64): proved
 ok   Timeout (nint 32): proved
@@ -1056,26 +1056,26 @@ ok   WitnessKind (nint 32): proved
 ok   WitnessKind (nint 64): proved
 ok   FinalCover (nint 32): proved
 ok   FinalCover (nint 64): proved
-ok   DirectBranch (nint 32): proved
-ok   ShortBranch (nint 32): proved
-ok   DirectBranch (nint 64): proved
-ok   ShortBranch (nint 64): proved
-ok   ReceiverDepth (nint 32): proved
-ok   ReceiverDepth (nint 64): proved
+ok   DirectBranch (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ShortBranch (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   DirectBranch (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ShortBranch (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReceiverDepth (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReceiverDepth (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   SmallConstant (nint 32): proved
 ok   SmallConstant (nint 64): proved
 ok   BinaryOperator (nint 32): proved
 ok   BinaryOperator (nint 64): proved
-ok   ShiftOperator (nint 32): proved
-ok   ShiftOperator (nint 64): proved
-ok   DivisionChecks (nint 32): proved
-ok   DivisionChecks (nint 64): proved
-ok   CheckedSigned (nint 32): proved
-ok   CheckedOperator (nint 32): proved
-ok   CheckedSigned (nint 64): proved
-ok   CheckedOperator (nint 64): proved
-ok   ComparisonOperator (nint 32): proved
-ok   ComparisonOperator (nint 64): proved
+ok   ShiftOperator (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ShiftOperator (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   DivisionChecks (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   DivisionChecks (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedSigned (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedOperator (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedSigned (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedOperator (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ComparisonOperator (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ComparisonOperator (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   EntryBits (nint 32): proved
 ok   CountLimit (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::Capacity)
 ok   EntryBits (nint 64): proved
@@ -1210,54 +1210,54 @@ ok   Magnitude (nint 32): proved (with the contracts of DotNetProve.Core.QueryRu
 ok   NegativeBound (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
 ok   wordMask (nint 64): proved
 ok   Magnitude (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
-ok   MethodPointer (nint 32): proved
-ok   ReferencesMethod (nint 32): proved
-ok   CallSite (nint 32): proved
-ok   MethodPointer (nint 64): proved
-ok   ReferencesMethod (nint 64): proved
-ok   CallSite (nint 64): proved
-ok   InstanceField (nint 32): proved
-ok   InteriorAddress (nint 32): proved
-ok   FieldMutation (nint 32): proved
-ok   InstanceField (nint 64): proved
-ok   InteriorAddress (nint 64): proved
-ok   FieldMutation (nint 64): proved
-ok   RecoversCapture (nint 32): proved
-ok   ConsumesReceiver (nint 32): proved
-ok   RecoversCapture (nint 64): proved
-ok   ConsumesReceiver (nint 64): proved
-ok   ContractWrite (nint 32): proved
-ok   ReadsThroughPointer (nint 32): proved
+ok   MethodPointer (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReferencesMethod (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CallSite (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   MethodPointer (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReferencesMethod (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CallSite (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InstanceField (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InteriorAddress (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FieldMutation (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InstanceField (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InteriorAddress (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FieldMutation (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   RecoversCapture (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ConsumesReceiver (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   RecoversCapture (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ConsumesReceiver (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ContractWrite (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReadsThroughPointer (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   StoreBytes (nint 32): proved
-ok   ChangesArgument (nint 32): proved
-ok   SlotAddress (nint 32): proved
-ok   ContractWrite (nint 64): proved
-ok   ReadsThroughPointer (nint 64): proved
+ok   ChangesArgument (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   SlotAddress (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ContractWrite (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   ReadsThroughPointer (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   StoreBytes (nint 64): proved
-ok   ChangesArgument (nint 64): proved
-ok   SlotAddress (nint 64): proved
-ok   DroppedOrThrown (nint 32): proved
-ok   FinallyTransfer (nint 32): proved
-ok   DroppedOrThrown (nint 64): proved
-ok   FinallyTransfer (nint 64): proved
-ok   MayUseComparer (nint 32): proved
-ok   MayUseComparer (nint 64): proved
-ok   AnnotationInstruction (nint 32): proved
-ok   OldValueInstruction (nint 32): proved
-ok   PredicateInstruction (nint 32): proved
-ok   AnnotationInstruction (nint 64): proved
-ok   OldValueInstruction (nint 64): proved
-ok   PredicateInstruction (nint 64): proved
-ok   FoldControl (nint 32): proved
-ok   InductionInstruction (nint 32): proved
-ok   CheckedArithmetic (nint 32): proved
-ok   FoldControl (nint 64): proved
-ok   InductionInstruction (nint 64): proved
-ok   CheckedArithmetic (nint 64): proved
-ok   AsyncSetup (nint 32): proved
-ok   AwaitSpill (nint 32): proved
-ok   AsyncSetup (nint 64): proved
-ok   AwaitSpill (nint 64): proved
+ok   ChangesArgument (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   SlotAddress (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   DroppedOrThrown (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FinallyTransfer (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   DroppedOrThrown (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FinallyTransfer (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   MayUseComparer (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   MayUseComparer (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AnnotationInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   OldValueInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   PredicateInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AnnotationInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   OldValueInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   PredicateInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FoldControl (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InductionInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedArithmetic (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FoldControl (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   InductionInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CheckedArithmetic (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AsyncSetup (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AwaitSpill (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AsyncSetup (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AwaitSpill (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   Spec (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   AttributeShape (nint 32): proved
 ok   Spec (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
@@ -1306,10 +1306,10 @@ ok   NarrowPlan (nint 64): proved
 ok   CheckTruncation (nint 64): proved
 ok   CanResizeWord (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   CanResizeWord (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
-ok   PlainLoad (nint 32): proved
-ok   PlainLoad (nint 64): proved
-ok   IntegerLiteral (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::SmallConstant)
-ok   IntegerLiteral (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::SmallConstant)
+ok   PlainLoad (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   PlainLoad (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   IntegerLiteral (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::SmallConstant)
+ok   IntegerLiteral (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::SmallConstant)
 ok   AbsoluteInteger (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
 ok   AbsoluteInteger (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
 ok   Scalar (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
@@ -1324,12 +1324,12 @@ ok   IntegerBits (nint 64): proved (with the contracts of DotNetProve.Core.ByteR
 ok   StackBits (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::IntegerStackWidth)
 ok   LoadBits (nint 32): proved
 ok   LoadWidth (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::LoadBits, DotNetProve.Core.ScalarLayout::LoadStackBits, DotNetProve.Core.ScalarLayout::StackBits)
-ok   SignedLoad (nint 32): proved
-ok   TypedLoad (nint 32): proved
+ok   SignedLoad (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   TypedLoad (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   LoadBits (nint 64): proved
 ok   LoadWidth (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::LoadBits, DotNetProve.Core.ScalarLayout::LoadStackBits, DotNetProve.Core.ScalarLayout::StackBits)
-ok   SignedLoad (nint 64): proved
-ok   TypedLoad (nint 64): proved
+ok   SignedLoad (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   TypedLoad (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   CompatibleStore (nint 32): proved
 ok   ViewOf (nint 32): proved
 ok   CompatibleStore (nint 64): proved
@@ -1440,6 +1440,10 @@ ok   ByteLow (nint 32): proved (with the contracts of DotNetProve.Core.ByteRange
 ok   ByteHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
 ok   ByteLow (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.ByteRanges::ByteHigh)
 ok   ByteHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
+ok   |Opcode|_| (nint 32): proved
+ok   |Opcode|_| (nint 64): proved
+ok   |Between|_| (nint 32): proved
+ok   |Between|_| (nint 64): proved
 ok   RetryUnknown (nint 32): proved
 ok   RetryUnknown (nint 64): proved
 ok   Witness (nint 32): proved

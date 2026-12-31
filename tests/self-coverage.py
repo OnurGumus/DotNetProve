@@ -1078,6 +1078,55 @@ core_dependencies["DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32"
 core_dependencies["DotNetProve.Core.InstructionEffects::IntegerLiteral(Int32,Int32)Int32"] = {
     "DotNetProve.Core.IlRules::SmallConstant(Int32)Int32",
 }
+# These active patterns compare the original Int32 before any conversion
+# to the narrower metadata enum. Keep the comparisons visible to the proof.
+opcode = "DotNetProve.Core.IlRules::|Opcode|_|(System.Reflection.Metadata.ILOpCode,Int32)Boolean"
+between = "DotNetProve.Core.IlRules::|Between|_|(System.Reflection.Metadata.ILOpCode,System.Reflection.Metadata.ILOpCode,Int32)Boolean"
+for caller in (
+    "IlRules::CheckedArithmetic(Int32)Boolean",
+    "IlRules::ConsumesReceiver(Int32)Boolean",
+    "IlRules::FallsThrough(Int32)Boolean",
+    "IlRules::Prefix(Int32)Boolean",
+    "IlRules::SignedLoad(Int32)Boolean",
+    "IlRules::TypedLoad(Int32)Boolean",
+    "InstructionEffects::AsyncSetup(Int32,Int32,Int32)Boolean",
+    "InstructionEffects::CallSite(Int32)Boolean",
+    "InstructionEffects::ChangesArgument(Int32)Boolean",
+    "InstructionEffects::DroppedOrThrown(Int32)Boolean",
+    "InstructionEffects::FieldMutation(Int32)Boolean",
+    "InstructionEffects::FinallyTransfer(Int32)Boolean",
+    "InstructionEffects::FoldControl(Int32)Boolean",
+    "InstructionEffects::InstanceField(Int32)Boolean",
+    "InstructionEffects::IntegerLiteral(Int32,Int32)Int32",
+    "InstructionEffects::InteriorAddress(Int32)Boolean",
+    "InstructionEffects::MayUseComparer(Int32)Boolean",
+    "InstructionEffects::MethodPointer(Int32)Boolean",
+    "InstructionEffects::RecoversCapture(Int32)Boolean",
+    "InstructionEffects::ReferencesMethod(Int32)Boolean",
+    "InstructionEffects::SlotAddress(Int32)Boolean",
+    "InstructionSemantics::CheckedOperator(Int32)String",
+    "InstructionSemantics::CheckedSigned(Int32)Boolean",
+    "InstructionSemantics::ComparisonOperator(Int32)String",
+    "InstructionSemantics::DivisionChecks(Int32)Int32",
+    "InstructionSemantics::NegatesTest(Int32)Boolean",
+    "InstructionSemantics::ShiftOperator(Int32)String",
+):
+    core_dependencies.setdefault("DotNetProve.Core." + caller, set()).update({opcode})
+for caller in (
+    "IlRules::AnnotationInstruction(Int32)Boolean",
+    "IlRules::DirectBranch(Int32)Boolean",
+    "IlRules::InductionInstruction(Int32)Boolean",
+    "IlRules::OldValueInstruction(Int32)Boolean",
+    "IlRules::PlainLoad(Int32)Boolean",
+    "IlRules::PredicateInstruction(Int32)Boolean",
+    "IlRules::ReceiverDepth(Int32)Int32",
+    "IlRules::WorkerInstruction(Int32)Boolean",
+    "InstructionEffects::AwaitSpill(Int32,Boolean,Int32,Int32,Int32)Boolean",
+    "InstructionEffects::ContractWrite(Int32)Boolean",
+    "InstructionEffects::ReadsThroughPointer(Int32)Boolean",
+    "InstructionSemantics::ShortBranch(Int32)Boolean",
+):
+    core_dependencies.setdefault("DotNetProve.Core." + caller, set()).update({opcode, between})
 core_dependencies["DotNetProve.Core.TextMemory::Bytes(Int32)UInt64"] = {
     "DotNetProve.Core.MemoryRanges::ByteOffset(UInt32,Int32)UInt64",
 }
@@ -1224,7 +1273,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 529:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 529")
+if len(production) < 531:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 531")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)
