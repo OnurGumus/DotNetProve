@@ -159,3 +159,48 @@ run(dll, '--suggest-specs', code=2)
 run(dll, '--suggest', '--suggest-initial', code=2)
 small = run(dll, '--only', 'Apply', '--suggest', '--suggest-budget', '1')
 assert 'Incomplete' in small and '  Invariant  ' not in small
+
+# The state and seen-flag forms have no command parameter. They cannot
+# disambiguate overloads sharing the same state. Edge specs still can.
+overloads = work / 'overloaded-workflows'
+overloads.mkdir(exist_ok=True)
+template = (root / 'tests/histories/Specs.csproj').read_text()
+(overloads / 'Specs.csproj').write_text(template.replace('../../annotations/', str(root / 'annotations') + '/'))
+source = """
+static class Lamp
+{
+    enum State { Off, On }
+    enum Switch { Up, Down }
+    enum Dial { Left, Right }
+    static State Set(State state, Switch command) => command == Switch.Up ? State.On : state;
+    static State Set(State state, Dial command) => command == Dial.Left ? State.Off : state;
+"""
+
+def overloaded_dll(drafts, extra=''):
+    (overloads / 'Lamp.cs').write_text(source + extra + '\n'.join(drafts) + '\n}\n')
+    subprocess.run(['dotnet', 'build', overloads, '-c', 'Release', '-o', overloads / 'out', '-v:q'], check=True)
+    return overloads / 'out/Specs.dll'
+
+output = run(overloaded_dll([]), '--only', 'Set', '--suggest', '--suggest-specs', '--suggest-budget', '5000')
+methods = [json.loads(line.removeprefix('PROVE_SUGGEST ')) for line in output.splitlines()
+           if line.startswith('PROVE_SUGGEST ')]
+assert len(methods) == 2, output
+facts = {a['text']: a.get('spec') for row in methods for a in row['advice'] if a['level'] == 'Invariant'}
+assert facts['On is unreachable.'] is None and facts['Reaching On requires Up.'] is None, facts
+assert 'Switch cmd' in facts['On is terminal.'] and 'Dial cmd' in facts['Off is terminal.'], facts
+drafts = [a['spec'] for row in methods for a in row['advice'] if a.get('spec')]
+output = run(overloaded_dll(drafts))
+verified = [json.loads(line.removeprefix('PROVE_EDITOR ')) for line in output.splitlines()
+            if line.startswith('PROVE_EDITOR ')]
+for width in (32, 64):
+    rows = [row for row in verified if row['width'] == width]
+    assert len(rows) == len(drafts) and all(row['proved'] and row['result'] == 'proved (all finite histories)'
+                                            for row in rows), output
+print('ok   overloaded transitions keep facts and only draft unambiguous specs')
+
+
+# nameof(State.Off) and nameof(Off) both become "Off" in the attribute.
+output = run(overloaded_dll([], '    static State Off() => State.On;\n'),
+             '--only', 'Set', '--suggest', '--suggest-specs', '--suggest-budget', '5000')
+assert 'On is terminal.' in output and 'Off is terminal.' in output and '[StateMachine' not in output, output
+print('ok   ambiguous initial states keep facts and omit drafts')

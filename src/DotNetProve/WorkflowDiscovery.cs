@@ -144,9 +144,23 @@ sealed partial class Proof
                 .Concat(commandDomain.Payloads.Values.SelectMany(p =>
                     p.Domain.Members.Values.Append(TypeShort(p.Domain.Slot.RequireType()))))
                 .All(s => Regex.IsMatch(s, @"\A[A-Za-z_][A-Za-z0-9_]*\z"));
+        // nameof loses the overload and whether the seed names a case or a method.
+        // Only edge predicates have a command parameter to narrow the search.
+        bool Binds(string? commandHint)
+        {
+            try
+            {
+                var owner = _code.R.GetTypeDefinition(_code.R.GetMethodDefinition(_self.H).GetDeclaringType());
+                return ResolveTransition(_code, owner, method, stateType, commandHint).Def == _self;
+            }
+            catch (Unsupported) { return false; }
+        }
+        bool canDraft = simple && (record != null || !Initializers(_self, stateType, initial).Any());
+        bool stateSpec = canDraft && Binds(null);
+        bool edgeSpec = canDraft && Binds(commandType);
         string? Spec(string suffix, string body, bool edge = false, string? observed = null)
         {
-            if (!simple) return null;
+            if (!(edge ? edgeSpec : stateSpec)) return null;
             string name = method + suffix;
             string? watch = observed == null ? null : $"{command}.{observed}";
             if (fs)
