@@ -6,7 +6,7 @@ Reuse existing markers. For a new setup, prefer
 
 For a local file instead, run `dotnet prove annotations csharp` or include
 `annotations/Prove.cs` once from the matching checkout.
-For CLI 0.1.19 use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.19/annotations/Prove.cs).
+For CLI 0.1.32 use [Prove.cs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.32/annotations/Prove.cs).
 
 Append `CONTRACTS_FULL` only in the proof build, as shown in the
 [contract setup](https://onurgumus.github.io/DotNetProve/how-to/specs.html#set-up-contracts).

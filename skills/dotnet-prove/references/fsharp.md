@@ -10,7 +10,7 @@ Append `CONTRACTS_FULL` only in the proof build, as shown in the
 
 For a local file instead, run `dotnet prove annotations fsharp` or copy
 `annotations/Prove.fs` from the matching checkout.
-For CLI 0.1.19 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.19/annotations/Prove.fs).
+For CLI 0.1.32 use [Prove.fs from that release](https://github.com/OnurGumus/DotNetProve/blob/v0.1.32/annotations/Prove.fs).
 Keep its `namespace global` and `NoInlining` declarations. Include the local
 file once before files that use the markers.
 
