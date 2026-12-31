@@ -826,6 +826,8 @@ if len(sys.argv) == 3:
         ('WorkerDispatch::AtomicField', ['AtomicOperands'], ['required', 'required', 'preserved']),
         ('WorkerDispatch::Candidates', ['RunnableSibling'], ['required', 'preserved', 'required']),
         ('WorkerDispatch::Defer', ['WakeConflict'], ['required', 'preserved']),
+        # The exact flag effects already imply that using an owner never clears a bit.
+        ('OwnershipRules::AfterOwnerUse', ['EndViews'], ['preserved', 'required', 'required', 'required']),
     ]:
         if target not in mixed:
             mixed[target] = report(sys.argv[2], '--only', target, contracts=True)
@@ -838,6 +840,21 @@ if len(sys.argv) == 3:
         print(f'ok   {target} has the expected effect on each caller at both widths')
 
     for target, caller, clauses in [
+        ('OwnershipRules::OriginBit', 'CallerProofs::OriginSlots', 2),
+        ('OwnershipRules::CanTakeExclusive', 'CallerProofs::ExclusiveTransfer', 1),
+        ('OwnershipRules::CanAttach', 'CallerProofs::AttachField', 1),
+        ('OwnershipRules::EndLoan', 'CallerProofs::EndViews', 2),
+        ('OwnershipRules::WithinBorrowSources', 'CallerProofs::SpanSources', 1),
+        ('OwnershipRules::JoinFieldFacts', 'CallerProofs::FieldJoin', 3),
+        ('OwnershipRules::SingleRoot', 'CallerProofs::OriginSlots', 1),
+        ('OwnershipRules::DisjointRanges', 'CallerProofs::SliceOverlap', 1),
+        ('OwnershipRules::MatchesSpan', 'CallerProofs::SpanSources', 1),
+        ('OwnershipRules::SliceStart', 'CallerProofs::SliceOverlap', 1),
+        ('OwnershipRules::LeavesIteration', 'CallerProofs::IterationLoan', 1),
+        ('OwnershipRules::AfterStorageChange', 'CallerProofs::EndViews', 2),
+        ('OwnershipRules::SharedProjection', 'CallerProofs::RemovedOwnership', 3),
+        ('OwnershipRules::MeetTableFacts', 'CallerProofs::ReturnedTable', 4),
+        ('OwnershipRules::RemovedElement', 'CallerProofs::RemovedOwnership', 3),
         ('ScalarLayout::AbsoluteInteger', 'CallerProofs::AbsoluteMagnitude', 1),
         ('ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
         ('ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),

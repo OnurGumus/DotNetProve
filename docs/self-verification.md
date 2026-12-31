@@ -21,7 +21,7 @@ references the F# library. The library has no dependency on the tool.
 | --- | ---: |
 | Production methods | 528 |
 | Reference functions | 5 |
-| Caller checks | 211 |
+| Caller checks | 221 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -491,17 +491,24 @@ out parameter passes the same allocation check.
 ### Where do uncovered helpers run?
 
 Run the [caller map](../scripts/map-self-callers.sh) with Z3 on PATH.
-Pass `StorageLayout::SameSpan` to check one helper. Without a method name
-the script scans the entire self-proof assembly, which can take several minutes.
+Pass a type-qualified name to check one helper. For an F# helper include
+its namespace. Without a name the script scans both self-proof assemblies,
+which can take several minutes.
 
 ```sh
 scripts/map-self-callers.sh StorageLayout::SameSpan
+scripts/map-self-callers.sh DotNetProve.Core.MachineRules::Spec
 scripts/map-self-callers.sh > callers.csv
 ```
 
-The current full scan covers 721 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 638 cases. In the
-other 83 cases the callers still prove. Every clause has a checked caller
+The [scan](../scripts/scan-self-contracts.py) checks the C# and F# assemblies
+separately. For each F# guarantee it also checks callers in the C# assembly.
+A clause is uncovered only when neither assembly has a checked caller. An
+inconclusive result in either assembly keeps the clause unresolved.
+
+The current full scan covers 760 postconditions at each of 32 and 64 bits.
+Withholding a single clause breaks a caller proof in 675 cases. In the
+other 85 cases the callers still prove. Every clause has a checked caller
 and every result is conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
 some guarantees are [preserved](#can-three-preserved-guarantees-still-protect-a-proof).
@@ -511,7 +518,8 @@ Two clauses can each be dispensable as long as the other remains.
 
 Each CSV row identifies an uncovered postcondition and the widths at which
 it was uncovered. The [reader](../tests/self/ProductionCallers.cs) looks up
-the helper in the normal Release assembly. It lists the methods that
+the helper in the normal Release builds. It follows direct calls through
+metadata references from the CLI into the F# library and lists the methods that
 reference it, their IL offsets and source locations when symbols are available.
 It requires a unique type and method name in Release and stops on ambiguous
 overloads. A `Call` names a call site. A `Ldftn` loads a method reference,
@@ -552,6 +560,13 @@ size, but their postconditions allowed either answer. Using `8L` in
 [`PrimitiveRules`](../src/DotNetProve.Core/PrimitiveRules.fs) proved both callers.
 Restoring only the old postconditions refuted both callers at both widths.
 
+The [ownership caller checks](../tests/self/OwnershipProofs.cs) exercise
+31 postconditions across 16 helpers. For example, ending mutable loans and
+then using the owner must invalidate the same views as relocating storage.
+The three precise effects of `AfterOwnerUse` already imply its first
+guarantee that no flag is cleared. Removing that one clause preserves the
+proof. Removing any of the other three breaks it.
+
 ### Checks in the production build
 
 `tests/run.sh --usage` also evaluates explicit `Requires` expressions in the
@@ -561,8 +576,9 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. In the 500-method build the suite reached all
-288 explicit preconditions without a violation. Each site identifies a file
+the remaining time budget. The suite reached all 296 explicit
+preconditions in the self-checked helpers, including 63 in the F# library,
+without a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
 

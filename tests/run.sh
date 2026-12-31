@@ -383,6 +383,24 @@ PYTHON
             exit 1
         fi
         echo "ok   mapped all four InputGrowthLimit clauses without caller proofs at both widths"
+        # An F# helper with no checked caller in the stripped build must still
+        # name its actual C# Release call site. In the full build both external
+        # and library-only guarantees have checked callers.
+        scan=(python3 "$root/scripts/scan-self-contracts.py" "$work/tool/DotNetProve.dll")
+        "${scan[@]}" "$work/map-base/DotNetProve.dll" DotNetProve.Core.MachineRules::Spec > "$work/machine.json"
+        dotnet run --project "$dir" -c Release --no-build -- --references \
+            "$work/tool/DotNetProve.dll" "$work/machine.json" > "$work/machine.csv"
+        grep -Eq '"32,64",1,1,"Proof::PrepareMachine .* Call StateMachines.cs:' "$work/machine.csv"
+        for target in DotNetProve.Core.MachineRules::Spec DotNetProve.Core.QueryRules::wordMask; do
+            "${scan[@]}" "$out/DotNetProve.dll" "$target" > "$work/covered.json"
+            python3 - "$work/covered.json" "$target" <<'PYTHON'
+import json, sys
+rows = json.load(open(sys.argv[1]))["contracts"]
+assert len(rows) == 2 and {r["width"] for r in rows} == {32, 64}, rows
+assert all(r["method"].startswith(sys.argv[2] + "(") and r["status"] == "required" for r in rows), rows
+PYTHON
+        done
+        echo "ok   mapped C# and F# callers of F# guarantees at both widths"
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/invalid.dll" --no-neighbours > "$work/invalid.txt" 2>&1 || code=$?
         if [ "$code" -ne 2 ] || ! grep -Eq '^prove: error PROVE002: Invalid IL: invalid 0x06[0-9a-f]{6} DecoderChecks/Sample::\.ctor\(Int32\)Void: truncated opcode at IL_' "$work/invalid.txt"; then

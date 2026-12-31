@@ -11,16 +11,16 @@ using System.Text.Json;
 // need not match the separate build that contains the contracts.
 static class ProductionCallers
 {
-    record Site(string Caller, int Token, int Offset, ILOpCode Kind, string Source);
+    record Site(string Caller, string Assembly, int Token, int Offset, ILOpCode Kind, string Source);
 
     // Group by the responsibility of the helper. Count distinct referencing
     // methods separately from multiple IL sites in the same method.
     static string Area(string name) => name.Split("::")[0] switch
     {
         "StorageLayout" or "StorageLimits" or "MemoryRanges" or "ScalarLayout" or "ByteRanges"
-            or "TextMemory" => "Storage",
+            or "TextMemory" or "DotNetProve.Core.PrimitiveRules" => "Storage",
         "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "OverflowMath"
-            or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
+            or "DotNetProve.Core.SymbolicRules" or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
         "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
             or "DotNetProve.Core.OutcomePolicy" or "QueryPlan" => "Solver",
         "TableRules" => "Collections",
@@ -45,8 +45,42 @@ static class ProductionCallers
         // The self helpers currently have unique type-qualified names. Never
         // assign the references of one overload to a different overload.
         var targets = clauses.Select(c => c.Key.Method).Distinct().ToLookup(key => key.Split('(')[0]);
+        var sites = targets.ToDictionary(t => t.Key, _ => new List<Site>());
+        var definitions = new HashSet<string>();
+        Scan(path, sites, definitions);
+        Scan(Path.Combine(Path.GetDirectoryName(path), "DotNetProve.Core.dll"), sites, definitions);
+        foreach (var group in targets)
+            if (group.Count() != 1 || !definitions.Contains(group.Key))
+                throw new InvalidDataException($"Expected a unique method in both builds for {group.Key}");
+
+        Console.Error.WriteLine($"Mapped {clauses.Length} uncovered clauses on {sites.Count} helpers. " +
+            $"Found {sites.Values.Sum(list => list.Count)} IL sites. " +
+            $"{sites.Values.Count(list => list.Count == 0)} helpers have no static references.");
+        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
+        var rows = clauses.Select(group =>
+        {
+            var method = group.Key.Method;
+            var refs = sites[method.Split('(')[0]];
+            var source = group.First().GetProperty("source");
+            string file = source.ValueKind == JsonValueKind.Null ? "" :
+                Path.GetFileName(source.GetProperty("file").GetString()) + ":" + source.GetProperty("line");
+            string widths = string.Join(",", group.Select(c => c.GetProperty("width").GetInt32()).Order());
+            string locations = string.Join(" | ", refs.Select(r =>
+                $"{r.Caller} (0x{r.Token:x8}) IL_{r.Offset:x4} {r.Kind} {r.Source}"));
+            return new { Area = Area(method), Method = method, group.Key.Site, File = file, Widths = widths,
+                Callers = refs.Select(r => (r.Assembly, r.Token)).Distinct().Count(), Sites = refs.Count, Locations = locations };
+        }).OrderBy(r => r.Area == "Other").ThenByDescending(r => r.Callers).ThenByDescending(r => r.Sites)
+          .ThenBy(r => r.Method, StringComparer.Ordinal).ThenBy(r => r.Site, StringComparer.Ordinal);
+        Console.WriteLine("Area,Helper,Ensures,Source,Uncovered widths,Referencing methods,IL sites,Release references");
+        foreach (var r in rows)
+            Console.WriteLine($"{r.Area},{Quote(r.Method)},{r.Site},{Quote(r.File)},{Quote(r.Widths)},{r.Callers},{r.Sites},{Quote(r.Locations)}");
+    }
+
+    static void Scan(string path, Dictionary<string, List<Site>> sites, HashSet<string> definitions)
+    {
         using var pe = new PEReader(File.OpenRead(path));
         MetadataReader metadata = pe.GetMetadataReader();
+        string assembly = metadata.GetString(metadata.GetAssemblyDefinition().Name);
         pe.TryOpenAssociatedPortablePdb(path, File.OpenRead, out var provider, out _);
         using var symbols = provider;
         var pdb = symbols?.GetMetadataReader();
@@ -76,13 +110,27 @@ static class ProductionCallers
             return location;
         }
 
-        var definitions = metadata.MethodDefinitions.Where(h => targets.Contains(Name(h))).ToLookup(Name);
-        foreach (var group in targets)
-            if (group.Count() != 1 || definitions[group.Key].Count() != 1)
-                throw new InvalidDataException($"Expected a unique method in both builds for {group.Key}");
-        var sites = targets.ToDictionary(t => definitions[t.Key].Single(), _ => new List<Site>());
+        // A call across the project boundary uses a MemberRef. Resolve only
+        // top-level types in our F# library, never a namesake in another DLL.
+        string Target(EntityHandle target)
+        {
+            if (target.Kind == HandleKind.MethodDefinition)
+                return Name((MethodDefinitionHandle)target);
+            if (target.Kind != HandleKind.MemberReference) return null;
+            var member = metadata.GetMemberReference((MemberReferenceHandle)target);
+            if (member.Parent.Kind != HandleKind.TypeReference) return null;
+            var type = metadata.GetTypeReference((TypeReferenceHandle)member.Parent);
+            if (type.ResolutionScope.Kind != HandleKind.AssemblyReference) return null;
+            var reference = metadata.GetAssemblyReference((AssemblyReferenceHandle)type.ResolutionScope);
+            if (!metadata.StringComparer.Equals(reference.Name, "DotNetProve.Core")) return null;
+            return $"{metadata.GetString(type.Namespace)}.{metadata.GetString(type.Name)}::{metadata.GetString(member.Name)}";
+        }
+
         foreach (var h in metadata.MethodDefinitions)
         {
+            string caller = Name(h);
+            if (sites.ContainsKey(caller) && !definitions.Add(caller))
+                throw new InvalidDataException($"Ambiguous Release method {caller}");
             var method = metadata.GetMethodDefinition(h);
             if (method.RelativeVirtualAddress == 0) continue;
             var il = pe.GetMethodBody(method.RelativeVirtualAddress).GetILReader();
@@ -98,34 +146,11 @@ static class ProductionCallers
                     var target = MetadataTokens.EntityHandle(il.ReadInt32());
                     if (target.Kind == HandleKind.MethodSpecification)
                         target = metadata.GetMethodSpecification((MethodSpecificationHandle)target).Method;
-                    if (target.Kind != HandleKind.MethodDefinition) continue;
-                    if (sites.TryGetValue((MethodDefinitionHandle)target, out var references))
-                        references.Add(new(Name(h), MetadataTokens.GetToken(h), pc, code, Location(h, pc)));
+                    if (Target(target) is { } name && sites.TryGetValue(name, out var references))
+                        references.Add(new(caller, assembly, MetadataTokens.GetToken(h), pc, code, Location(h, pc)));
                 }
                 else il.Offset += IlDecoder.FixedOperandSize(op);
             }
         }
-
-        Console.Error.WriteLine($"Mapped {clauses.Length} uncovered clauses on {sites.Count} helpers. " +
-            $"Found {sites.Values.Sum(list => list.Count)} IL sites. " +
-            $"{sites.Values.Count(list => list.Count == 0)} helpers have no static references.");
-        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
-        var rows = clauses.Select(group =>
-        {
-            var method = group.Key.Method;
-            var refs = sites[definitions[method.Split('(')[0]].Single()];
-            var source = group.First().GetProperty("source");
-            string file = source.ValueKind == JsonValueKind.Null ? "" :
-                Path.GetFileName(source.GetProperty("file").GetString()) + ":" + source.GetProperty("line");
-            string widths = string.Join(",", group.Select(c => c.GetProperty("width").GetInt32()).Order());
-            string locations = string.Join(" | ", refs.Select(r =>
-                $"{r.Caller} (0x{r.Token:x8}) IL_{r.Offset:x4} {r.Kind} {r.Source}"));
-            return new { Area = Area(method), Method = method, group.Key.Site, File = file, Widths = widths,
-                Callers = refs.Select(r => r.Token).Distinct().Count(), Sites = refs.Count, Locations = locations };
-        }).OrderBy(r => r.Area == "Other").ThenByDescending(r => r.Callers).ThenByDescending(r => r.Sites)
-          .ThenBy(r => r.Method, StringComparer.Ordinal).ThenBy(r => r.Site, StringComparer.Ordinal);
-        Console.WriteLine("Area,Helper,Ensures,Source,Uncovered widths,Referencing methods,IL sites,Release references");
-        foreach (var r in rows)
-            Console.WriteLine($"{r.Area},{Quote(r.Method)},{r.Site},{Quote(r.File)},{Quote(r.Widths)},{r.Callers},{r.Sites},{Quote(r.Locations)}");
     }
 }
