@@ -2252,7 +2252,6 @@ sealed record Slot(int StackWidth, int Bits, bool Signed, char Kind = 's', int E
     // A field holding an object: its declared nullness (Module.FieldNullness).
     public byte Nullness { get; init; }
     public CaseStorage? Cases { get; init; }
-    public MapAnnotations MapValues { get; init; }
     public bool NonNullElements { get; init; }
     // A field of a class no model describes (OpaqueFields.cs).
     public bool DefaultComparer { get; init; }
@@ -3266,8 +3265,9 @@ sealed partial class Proof
                 }
                 bool required = DeclaredNonNull(self, seq, tableType) || Shared(i) &&
                     Enumerable.Range(0, args.Length).Any(j => block[i] == block[j] && DeclaredNonNull(self, j + (instance ? 0 : 1), tableType));
-                var mapValues = m.IsFSharp ? MapValueAnnotations(tableType, structs, index => m.Nullness(h, seq, index)) : default;
-                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem, mapValues);
+                bool requiredValue = m.IsFSharp &&
+                    RequiredMapValue(tableType, structs, index => m.Nullness(h, seq, index));
+                args[i] = InputTable(tableType, name, required ? null : NullInput(name), ref mem, requiredValue);
                 continue;
             }
             if (slot.Kind == 'S' && FrameworkRune(slot.Elem)) _runeInputs.Add(name);
@@ -3496,6 +3496,14 @@ sealed partial class Proof
         // follow the entry rules below, even through a wrapper field.
         _firstNonInput = _regions.Count;
         _entryMemory = mem;
+        if (m.IsFSharp)
+            for (int i = instance ? 1 : 0; i < slots.Length; i++)
+            {
+                int seq = i + (instance ? 0 : 1);
+                if (slots[i] is { Kind: 'r' or 'D', Type: { } type } &&
+                    (ReferenceRecord(OpenName(type)) || OpenName(type) == MapType))
+                    _annotatedInputs.Add((type, args[i], Annotations(type, structs, index => m.Nullness(h, seq, index))));
+            }
         for (int i = 0; i < slots.Length; i++)
             if (slots[i].Cases != null)
                 args[i] = CaseInput(slots[i], inNames[i]);
@@ -10317,7 +10325,7 @@ sealed partial class Proof
                     HashSet<string> structs = [];
                     string declared = fd.DecodeSignature(new TypeText(m, structs: structs), null);
                     slot = slot with { Bits = 32, Nullness = FieldAnnotation(),
-                        MapValues = m.IsFSharp ? MapValueAnnotations(declared, structs, index => m.FieldNullness(fh, index)) : default };
+                        NonNullElements = m.IsFSharp && RequiredMapValue(declared, structs, index => m.FieldNullness(fh, index)) };
                 }
                 else if (!isValue && slot.Kind == 'l' && RecordState(type) &&
                     (ImmutableGraph(ft) || ReferenceListElement(FunctionalTypes(ft)[0])))
@@ -14715,6 +14723,7 @@ sealed partial class Proof
         if (_windowWitnesses.Count != 0) SearchShortInputs();
         ConstrainMapExtrema();
         ConstrainTableCounts();
+        ConstrainInputAnnotations();
         ConstrainSplitLiterals();
         if (_machine == null) return CheckObligations(options);
         // Force a single interpretation across the whole trace, even

@@ -1,81 +1,7 @@
-using System.Collections.Immutable;
 using System.Reflection;
-
-readonly record struct MapAnnotations(bool Required, ImmutableArray<int> RequiredFields = default);
 
 sealed partial class Proof
 {
-    // F# emits nullable flags in signature order. A scalar key consumes
-    // no flag, while an ID consumes one plus all its phantom arguments.
-    static int AnnotationWidth(string type, HashSet<string> structs)
-    {
-        if (type.EndsWith(']') && type.LastIndexOf('[') is >= 0 and int bracket)
-            return 1 + AnnotationWidth(type[..bracket], structs);
-        string open = OpenName(type);
-        if (open == type) return structs.Contains(type) || PrimitiveRules.Scalar(type) ? 0 : 1;
-        // Generic structs carry a placeholder except for Nullable<T>.
-        return (open == NullableType ? 0 : 1) + FunctionalTypes(type).Sum(t => AnnotationWidth(t, structs));
-    }
-
-    MapAnnotations MapValueAnnotations(string map, HashSet<string> structs, Func<int, byte> annotation)
-    {
-        if (OpenName(map) != MapType || FunctionalTypes(map) is not [var key, var value] ||
-            value.StartsWith('!')) return default;
-        int index = 1 + AnnotationWidth(key, structs);
-        bool required = annotation(index++) != 2;
-        string open = OpenName(value);
-        if (value == open || !ClosedFSharpClass(value) || !ReferenceRecord(open)) return new(required);
-
-        // Read each type argument at its use site. Nullable and non-null
-        // arguments have the same CLR type and share the cached layout.
-        var arguments = FunctionalTypes(value);
-        var flags = new byte[arguments.Length];
-        for (int i = 0; i < arguments.Length; i++)
-        {
-            int width = AnnotationWidth(arguments[i], structs);
-            if (width != 0 && !arguments[i].StartsWith('!')) flags[i] = annotation(index);
-            index += width;
-        }
-        var (m, h) = world.Types[open]!.Value;
-        var layout = LayoutOf(value);
-        var offsets = ImmutableArray.CreateBuilder<int>();
-        foreach (var fh in m.R.GetTypeDefinition(h).GetFields())
-        {
-            var field = m.R.GetFieldDefinition(fh);
-            if ((field.Attributes & FieldAttributes.Static) != 0) continue;
-            string declared = field.DecodeSignature(new TypeText(m), null);
-            if (!declared.StartsWith('!') || !int.TryParse(declared.AsSpan(1), out int arg) ||
-                (uint)arg >= (uint)flags.Length || flags[arg] != 1 || m.FieldNullness(fh) == 2) continue;
-            var member = layout.Fields.Find(x => m.R.StringComparer.Equals(field.Name, x.Name));
-            if (member.Slot?.Kind is 'z' or 'o') offsets.Add(member.Offset);
-        }
-        return new(required, offsets.ToImmutable());
-    }
-
-    Val ReadMapValue(string entry, Slot slot, TableRef table, Cond present, State st)
-    {
-        var value = ReadTableValue(entry, slot);
-        if (table.RequiredFields.IsDefaultOrEmpty) return value;
-        var recordId = ObjectId(value) ?? throw new Unsupported("a map value without record identity");
-        // Only constrain the selected input record. Other records of the
-        // same CLR type (including new values stored by Add) may allow null.
-        Cond active = _s.And(st.Path, present);
-        if (table.Descriptor is { } descriptor)
-            active = _s.And(active, _s.Compare("bvult", descriptor, Smt.Const(NewIds, 32)));
-        foreach (int region in ObjectRegions(value))
-        {
-            if (!_regions[region].PreExisting) continue;
-            var selected = _s.And(active, _s.Compare("=", recordId, IdOf(region)));
-            foreach (int offset in table.RequiredFields)
-            {
-                var id = LoadMem(st.Mem, new(region, Smt.Const((ulong)offset, 64)), 4);
-                Cond live = _s.NonZero(id);
-                _s.Defs.Append($"(assert (=> {selected.Smt} {live.Smt}))\n");
-            }
-        }
-        return value;
-    }
-
     // A generated single-case union compares just its payload. Custom
     // comparison, null-represented cases and mutable backing fields need
     // a different key model.
@@ -147,9 +73,8 @@ sealed partial class Proof
 
     readonly List<(string Version, string Type, Val Key, Cond Path, bool Min)> _mapExtrema = [];
 
-    Val MapExtreme(TableRef table, string[] types, bool min, State st, Frame f, int pc)
+    Val MapExtreme(string version, string[] types, bool min, State st, Frame f, int pc)
     {
-        string version = table.Version;
         var slot = SlotOf(types[0]);
         if (slot.Kind != 's' || slot.Number != NumberKind.Bits || IsStruct(slot) || FrameworkTime(types[0]))
             throw new Unsupported("Map.minKeyValue and Map.maxKeyValue need integral keys");
@@ -163,7 +88,7 @@ sealed partial class Proof
         string entry = $"({version} {k.Smt})";
         Cond member = ContainsEntry(entry);
         _s.Defs.Append($"(assert (=> {st.Path.Smt} {member.Smt}))\n");
-        return new Val("pair", 0, null) { Items = TupleItems([key, ReadMapValue(entry, SlotOf(types[1]), table, member, st)]) };
+        return new Val("pair", 0, null) { Items = TupleItems([key, ReadTableValue(entry, SlotOf(types[1]))]) };
     }
 
     // A selected key is present and bounds every observed binding, including

@@ -25,11 +25,11 @@ sealed partial class Proof
                 $"(declare-fun mapEntry ((_ BitVec 32) (_ BitVec 64)) {TableSort})\n");
             _mapFunctions = true;
         }
-        var key = (slot.RequireType(), id.Smt, slot.MapValues.Required);
+        var key = (slot.RequireType(), id.Smt, slot.NonNullElements);
         if (!_initialMaps.TryGetValue(key, out string? version))
         {
             var count = _s.Name($"((_ zero_extend 1) (mapSize {id.Smt}))", 32);
-            string entry = InitialMapEntry($"(mapEntry {id.Smt} k)", FunctionalTypes(slot.RequireType()), slot.MapValues.Required);
+            string entry = InitialMapEntry($"(mapEntry {id.Smt} k)", FunctionalTypes(slot.RequireType()), slot.NonNullElements);
             version = TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} {entry})");
             _initialMaps.Add(key, version);
         }
@@ -41,7 +41,6 @@ sealed partial class Proof
             version = JoinTables(selected, _storedMaps[i].Version, version);
         }
         if (_indices.Count == 0 && id.K == null) _mapSources[version] = input;
-        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id)))
-            { Table = new(version, Descriptor: id, RequiredFields: slot.MapValues.RequiredFields) };
+        return new Val("collection", 0, null, Null: _s.Not(_s.NonZero(id))) { Table = new(version, Descriptor: id) };
     }
 }

@@ -113,3 +113,74 @@ let scalarKeyNullableValue (m: Map<int, Plain | null>) =
 [<Prove>]
 let requiredMinimumName (m: Map<int, Named<string>>) =
     m.IsEmpty || (snd (Map.minKeyValue m)).Name.Length >= 0
+
+// The annotations belong to the input, including when its map passes
+// through another record, a branch, or a persistent update.
+type Container<'t> = { Entries: Map<string, 't> }
+type Nested = { Item: Named<string> }
+type Packed = { Items: Map<int, Named<string>> }
+
+[<Prove>]
+let directName (r: Named<string>) = r.Name.Length >= 0
+
+[<ProveFails("returns false")>]
+let nullableDirectName (r: Named<string | null>) = not (isNull r.Name)
+
+[<Prove>]
+let nestedName (r: Nested) = r.Item.Name.Length >= 0
+
+[<Prove>]
+let requiredContainer (d: Container<Plain>) =
+    match Map.tryFind "k" d.Entries with
+    | Some r -> r.N = d.Entries["k"].N
+    | None -> true
+
+[<ProveFails("returns false")>]
+let optionalContainer (d: Container<Plain | null>) =
+    match Map.tryFind "k" d.Entries with
+    | Some r -> not (isNull r)
+    | None -> true
+
+[<NoCompilerInlining>]
+let private packedLookup (p: Packed) =
+    match Map.tryFind 0 p.Items with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<Prove>]
+let packedName (m: Map<int, Named<string>>) = packedLookup { Items = m }
+
+[<Prove>]
+let removedName (m: Map<int, Named<string>>) =
+    match Map.tryFind 0 (Map.remove 1 m) with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<Prove>]
+let updatedName (m: Map<int, Named<string>>) =
+    match Map.tryFind 0 (Map.add 1 { Name = "a"; N = 1 } m) with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<Prove>]
+let joinedName (m: Map<int, Named<string>>) (n: Map<int, Named<string>>) flag =
+    match Map.tryFind 0 (if flag then m else n) with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<ProveFails("returns false")>]
+let addedNullableName (m: Map<int, Named<string | null>>) =
+    let n = Map.add 1 { Name = null; N = 0 } m
+    not (isNull n[1].Name)
+
+[<Prove>]
+let requiredContainerName (d: Container<Named<string>>) =
+    match Map.tryFind "k" d.Entries with
+    | Some r -> r.Name.Length >= 0
+    | None -> true
+
+[<ProveFails("returns false")>]
+let optionalContainerName (d: Container<Named<string | null>>) =
+    match Map.tryFind "k" d.Entries with
+    | Some r -> not (isNull r.Name)
+    | None -> true
