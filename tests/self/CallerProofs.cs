@@ -200,7 +200,7 @@ static partial class CallerProofs
     {
         Prove.Assume(length >= 0);
         bool missing = InstructionStream.MissingEnd(length, IlRules.Prefix(op));
-        bool fall = DecodeRules.FallsOffEnd(length, length, op);
+        bool fall = IlOperands.FallsOffEnd(length, length, op);
         if (length == 0) return missing;
         return (missing || fall) == IlRules.FallsThrough(op) && !(missing && fall);
     }
@@ -270,8 +270,8 @@ static partial class CallerProofs
     {
         Prove.Assume(arguments >= 0 && locals >= 0);
         int bad = InstructionStream.BadSlot(op, operand, arguments, locals);
-        int arg = IlDecoder.ArgumentIndex(op, operand);
-        int local = IlDecoder.LocalIndex(op, operand);
+        int arg = IlOperands.ArgumentIndex(op, operand);
+        int local = IlOperands.LocalIndex(op, operand);
         if (arg >= arguments) return bad == arg;
         if (local >= locals) return bad == local;
         return bad == -1;
@@ -282,7 +282,7 @@ static partial class CallerProofs
     [Prove]
     public static bool ParameterSlot(bool method, bool hasThis, bool instance, int parameters, int p)
     {
-        bool matches = DecodeRules.SignatureMatches(method, hasThis, instance);
+        bool matches = IlOperands.SignatureMatches(method, hasThis, instance);
         if (!method || hasThis != instance) return !matches;
         if (!matches) return false;
         int count = InstructionStream.ArgumentCount(parameters, instance);

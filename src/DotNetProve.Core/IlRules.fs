@@ -21,7 +21,7 @@ let internal (|Between|_|) (first: ILOpCode) (last: ILOpCode) (op: int) =
     int first <= op && op <= int last
 
 // The numeric encodings in the contracts are independent of the enum names.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Prefix op =
     Contract.Ensures(Contract.Result<bool>() =
         (op = 0xfe12 || op = 0xfe13 || op = 0xfe14 || op = 0xfe16 || op = 0xfe1e))
@@ -29,7 +29,7 @@ let Prefix op =
     | Opcode Unaligned | Opcode Volatile | Opcode Tail | Opcode Constrained | Opcode Readonly -> true
     | _ -> false
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let FallsThrough op =
     Contract.Ensures(not (Contract.Result<bool>()) =
         (op = 0x27 || op = 0x2a || op = 0x2b || op = 0x38 || op = 0x7a || op = 0xdc || op = 0xdd ||
@@ -46,7 +46,7 @@ let DirectBranch op =
     | Between Br_s Blt_un | Opcode Leave | Opcode Leave_s -> true
     | _ -> false
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let BranchDelta operand shortForm =
     Contract.Requires(not shortForm || operand >= 0 && operand <= 255)
     Contract.Ensures(Contract.Result<int>() = (if shortForm && operand >= 128 then operand - 256 else operand))
@@ -60,7 +60,7 @@ let SmallConstant op =
     op - int Ldc_i4_0
 
 // Newobj creates its own receiver, even for an instance constructor.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let CallPops parameters hasThis (op: int) =
     Contract.Requires(parameters >= 0 && parameters < Int32.MaxValue)
     Contract.Ensures(Contract.Result<int>() - parameters = (if op = 0x73 || not hasThis then 0 else 1))

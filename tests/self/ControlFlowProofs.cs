@@ -50,7 +50,7 @@ static partial class CallerProofs
     public static bool ClauseLocal(ushort op, bool afterClosure, int slot, int read, int pc, int start, int end)
     {
         int access = BlockRules.LocalAccess(op, afterClosure);
-        if (IlDecoder.StoresLocal(op))
+        if (IlOperands.StoresLocal(op))
             return access == (afterClosure ? 0 : 1);
         if (access != -1) return false;
         bool escapes = ControlFlow.EscapesClause(slot, read, pc, start, end);

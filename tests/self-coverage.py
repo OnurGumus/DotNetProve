@@ -488,7 +488,7 @@ callers = {
         "BlockRules::Inside(Int32,Int32,Int32)Boolean",
         "BlockRules::LocalAccess(Int32,Boolean)Int32",
         "DotNetProve.Core.ControlFlow::EscapesClause(Int32,Int32,Int32,Int32,Int32)Boolean",
-        "IlDecoder::StoresLocal(Int32)Boolean",
+        "DotNetProve.Core.IlOperands::StoresLocal(Int32)Boolean",
     },
     "CallerProofs::OperandDepth(Int64,Int32,Int32)Boolean": {
         "DotNetProve.Core.ControlFlow::PreviousDepth(Int64,Int32,Int32)Int64",
@@ -647,7 +647,7 @@ callers = {
         "InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::MethodEnd(Int32,UInt16)Boolean": {
-        "DecodeRules::FallsOffEnd(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.IlOperands::FallsOffEnd(Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.IlRules::FallsThrough(Int32)Boolean",
         "DotNetProve.Core.IlRules::Prefix(Int32)Boolean",
         "InstructionStream::MissingEnd(Int32,Boolean)Boolean",
@@ -678,15 +678,15 @@ callers = {
         "InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::DeclaredSlot(UInt16,UInt16,Int32,Int32)Boolean": {
-        "DecodeRules::InvalidArgument(Int32,Int32,Int32)Int32",
-        "DecodeRules::InvalidLocal(Int32,Int32,Int32)Int32",
-        "IlDecoder::ArgumentIndex(Int32,Int32)Int32",
-        "IlDecoder::LocalIndex(Int32,Int32)Int32",
+        "DotNetProve.Core.IlOperands::InvalidArgument(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.IlOperands::InvalidLocal(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.IlOperands::ArgumentIndex(Int32,Int32)Int32",
+        "DotNetProve.Core.IlOperands::LocalIndex(Int32,Int32)Int32",
         "InstructionStream::BadSlot(UInt16,UInt16,Int32,Int32)Int32",
         "InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ParameterSlot(Boolean,Boolean,Boolean,Int32,Int32)Boolean": {
-        "DecodeRules::SignatureMatches(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.IlOperands::SignatureMatches(Boolean,Boolean,Boolean)Boolean",
         "ExecutionRules::ParameterIndex(Int32,Boolean,Int32)Int32",
         "InstructionStream::ArgumentCount(Int32,Boolean)Int32",
     },
@@ -1120,6 +1120,10 @@ for caller in (
 ):
     core_dependencies.setdefault("DotNetProve.Core." + caller, set()).update({opcode})
 for caller in (
+    "IlOperands::ArgumentLoad(Int32,Int32)Int32",
+    "IlOperands::LoadsLocal(Int32)Boolean",
+    "IlOperands::LocalIndex(Int32,Int32)Int32",
+    "IlOperands::StoresLocal(Int32)Boolean",
     "IlRules::AnnotationInstruction(Int32)Boolean",
     "IlRules::DirectBranch(Int32)Boolean",
     "IlRules::InductionInstruction(Int32)Boolean",
@@ -1134,6 +1138,31 @@ for caller in (
     "InstructionSemantics::ShortBranch(Int32)Boolean",
 ):
     core_dependencies.setdefault("DotNetProve.Core." + caller, set()).update({opcode, between})
+core_dependencies["DotNetProve.Core.IlOperands::ArgumentIndex(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::ArgumentLoad(Int32,Int32)Int32",
+    opcode,
+}
+core_dependencies["DotNetProve.Core.IlOperands::ArgumentSlots(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.IlRules::CallPops(Int32,Boolean,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.IlOperands::DirectTarget(Int32,Int32,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.ControlFlow::BranchTarget(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.IlRules::BranchDelta(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.IlOperands::FallsOffEnd(Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.IlRules::FallsThrough(Int32)Boolean",
+    "DotNetProve.Core.IlRules::Prefix(Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.IlOperands::InvalidArgument(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::ArgumentIndex(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.IlOperands::InvalidLocal(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::LocalIndex(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.IlOperands::SwitchInstructionEnd(Int32,UInt32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::InstructionEnd(Int32,Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.IlOperands::SwitchSize(UInt32)Int32",
+}
 core_dependencies["DotNetProve.Core.TextMemory::Bytes(Int32)UInt64"] = {
     "DotNetProve.Core.MemoryRanges::ByteOffset(UInt32,Int32)UInt64",
 }

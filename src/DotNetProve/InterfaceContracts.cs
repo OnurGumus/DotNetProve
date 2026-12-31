@@ -125,7 +125,7 @@ sealed partial class Proof
                 ILOpCode.Ldarg => operand.ReadUInt16(),
                 _ => -1
             };
-            if (IlDecoder.ArgumentLoad(op, index) == 0
+            if (IlOperands.ArgumentLoad(op, index) == 0
                 || code is ILOpCode.Ldarga or ILOpCode.Ldarga_s or ILOpCode.Starg or ILOpCode.Starg_s
                     or ILOpCode.Callvirt or ILOpCode.Newobj or ILOpCode.Switch or ILOpCode.Throw
                     or ILOpCode.Ldsfld or ILOpCode.Ldsflda or ILOpCode.Ldfld or ILOpCode.Ldflda)

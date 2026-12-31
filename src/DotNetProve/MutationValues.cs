@@ -67,7 +67,7 @@ sealed partial class Proof
             var a = body[i - 1];
             var b = body[i + 1];
             var second = body[i + 2];
-            if (IlDecoder.ArgumentLoad((int)a.Code, a.Operand) < 0 || a.Code != b.Code || a.Operand != b.Operand
+            if (IlOperands.ArgumentLoad((int)a.Code, a.Operand) < 0 || a.Code != b.Code || a.Operand != b.Operand
                 || body.Any(x => x.Target > a.Pc && x.Target <= second.Pc ||
                     x.SwitchTargets?.Any(t => t > a.Pc && t <= second.Pc) == true)) continue;
             var peer = fields.FirstOrDefault(x => MetadataTokens.GetToken(x) == second.Operand);
@@ -114,7 +114,7 @@ sealed partial class Proof
                 if (store == body.Count || body[store].Code != Stelem || boxed && body[store - 1].Code != Box) break;
                 constants.Add(body[j + 1].Pc);
                 var load = body[start];
-                int arg = IlDecoder.ArgumentLoad((int)load.Code, load.Operand);
+                int arg = IlOperands.ArgumentLoad((int)load.Code, load.Operand);
                 if (!sig.Header.IsInstance && store == start + (boxed ? 2 : 1) &&
                     arg >= 0 && arg < sig.ParameterTypes.Length && sig.ParameterTypes[arg] == "String")
                     holes.Add((load, arg));
@@ -167,9 +167,9 @@ sealed partial class Proof
         {
             var ins = body[i];
             if (ins.Target >= 0 || ins.SwitchTargets != null) straight = false;
-            if (straight && IlDecoder.StoresLocal((int)ins.Code))
+            if (straight && IlOperands.StoresLocal((int)ins.Code))
             {
-                int slot = IlDecoder.LocalIndex((int)ins.Code, ins.Operand);
+                int slot = IlOperands.LocalIndex((int)ins.Code, ins.Operand);
                 if (slot >= 0 && slot < locals.Length && !available.Any(x => !x.Argument && x.Index == slot))
                     available.Add(new(false, slot, locals[slot]));
             }
@@ -181,8 +181,8 @@ sealed partial class Proof
             {
                 var load = body[i - k];
                 int op = (int)load.Code;
-                int arg = IlDecoder.ArgumentLoad(op, load.Operand);
-                int local = IlDecoder.LoadsLocal(op) ? IlDecoder.LocalIndex(op, load.Operand) : -1;
+                int arg = IlOperands.ArgumentLoad(op, load.Operand);
+                int local = IlOperands.LoadsLocal(op) ? IlOperands.LocalIndex(op, load.Operand) : -1;
                 if (arg < 0 && local < 0) break;
                 if (arg >= parameters.Length || local >= locals.Length) break;
                 var source = arg >= 0 ? new SlotEdit(true, arg, parameters[arg]) : new SlotEdit(false, local, locals[local]);

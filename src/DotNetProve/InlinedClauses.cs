@@ -339,7 +339,7 @@ sealed partial class Proof
             if (op == 0xfe) op = 0xfe00 | il.ReadByte();
             var code = (ILOpCode)op;
             if (code is not (ILOpCode.Nop or ILOpCode.Ret or ILOpCode.Ldstr or ILOpCode.Ldnull or ILOpCode.Call) &&
-                IlDecoder.ArgumentLoad(op, 0) < 0) return false;
+                IlOperands.ArgumentLoad(op, 0) < 0) return false;
             if (code == ILOpCode.Call) calls++;
             il.Offset += OperandSize(code);
         }

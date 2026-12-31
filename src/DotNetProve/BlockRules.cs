@@ -65,7 +65,7 @@ static class BlockRules
         Contract.Requires(op >= 0 && op <= ushort.MaxValue);
         Contract.Ensures(Contract.Result<int>() ==
             (op >= 10 && op <= 13 || op == 0x13 || op == 0xfe0e ? afterClosure ? 0 : 1 : -1));
-        if (!IlDecoder.StoresLocal(op)) return -1;
+        if (!IlOperands.StoresLocal(op)) return -1;
         return afterClosure ? 0 : 1;
     }
 

@@ -49,72 +49,6 @@ static class IlDecoder
         };
     }
 
-    // Bare argument loads only. Taking an address or storing an
-    // argument must not match a loop that reads its input directly.
-    [Pure]
-    public static int ArgumentLoad(int op, int operand)
-    {
-        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
-        Contract.Ensures(Contract.Result<int>() ==
-            (op >= 0x02 && op <= 0x05 ? op - 2 : op == 0x0e || op == 0xfe09 ? operand : -1));
-
-        return op switch
-        {
-            >= (int)ILOpCode.Ldarg_0 and <= (int)ILOpCode.Ldarg_3 => op - (int)ILOpCode.Ldarg_0,
-            (int)ILOpCode.Ldarg or (int)ILOpCode.Ldarg_s => operand,
-            _ => -1,
-        };
-    }
-
-    [Pure]
-    public static int ArgumentIndex(int op, int operand)
-    {
-        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
-        Contract.Ensures(Contract.Result<int>() ==
-            (op >= 0x02 && op <= 0x05 ? op - 2 :
-             op >= 0x0e && op <= 0x10 || op >= 0xfe09 && op <= 0xfe0b ? operand : -1));
-
-        return op is (int)ILOpCode.Ldarga or (int)ILOpCode.Ldarga_s or (int)ILOpCode.Starg or (int)ILOpCode.Starg_s
-            ? operand : ArgumentLoad(op, operand);
-    }
-
-    // Address loads identify a local, but do not read its value.
-    [Pure]
-    public static int LocalIndex(int op, int operand)
-    {
-        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
-        Contract.Ensures(Contract.Result<int>() ==
-            (op >= 0x06 && op <= 0x0d ? (op - 6) % 4 :
-             op >= 0x11 && op <= 0x13 || op >= 0xfe0c && op <= 0xfe0e ? operand : -1));
-
-        return op switch
-        {
-            >= (int)ILOpCode.Ldloc_0 and <= (int)ILOpCode.Ldloc_3 => op - (int)ILOpCode.Ldloc_0,
-            >= (int)ILOpCode.Stloc_0 and <= (int)ILOpCode.Stloc_3 => op - (int)ILOpCode.Stloc_0,
-            (int)ILOpCode.Ldloc or (int)ILOpCode.Ldloc_s or (int)ILOpCode.Stloc or (int)ILOpCode.Stloc_s
-                or (int)ILOpCode.Ldloca or (int)ILOpCode.Ldloca_s => operand,
-            _ => -1,
-        };
-    }
-
-    [Pure]
-    public static bool LoadsLocal(int op)
-    {
-        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
-        Contract.Ensures(Contract.Result<bool>() == (op >= 0x06 && op <= 0x09 || op == 0x11 || op == 0xfe0c));
-
-        return op is >= (int)ILOpCode.Ldloc_0 and <= (int)ILOpCode.Ldloc_3 or (int)ILOpCode.Ldloc or (int)ILOpCode.Ldloc_s;
-    }
-
-    [Pure]
-    public static bool StoresLocal(int op)
-    {
-        Contract.Requires(op >= 0 && op <= ushort.MaxValue);
-        Contract.Ensures(Contract.Result<bool>() == (op >= 0x0a && op <= 0x0d || op == 0x13 || op == 0xfe0e));
-
-        return op is >= (int)ILOpCode.Stloc_0 and <= (int)ILOpCode.Stloc_3 or (int)ILOpCode.Stloc or (int)ILOpCode.Stloc_s;
-    }
-
     // The contract scan calls this on every instruction. Leave operands
     // of unrelated instructions for their own decoders.
     public static int ReadLocal(int op, ref BlobReader il)
@@ -127,35 +61,6 @@ static class IlDecoder
             2 => il.ReadUInt16(),
             _ => throw new BadImageFormatException("invalid local operand size")
         };
-    }
-
-    // Include the four-byte count. Reject overflow before multiplying.
-    [Pure]
-    public static int SwitchSize(uint count)
-    {
-        Contract.Ensures(Contract.Result<int>() ==
-            (4L * (count + 1L) > int.MaxValue ? -1L : 4L * (count + 1L)));
-
-        return count > (int.MaxValue - 4) / 4 ? -1 : 4 + (int)count * 4;
-    }
-
-    // -1 means that the instruction is incomplete. A successful step
-    // consumes the opcode and its entire operand and makes strict progress.
-    [Pure]
-    public static int InstructionEnd(int start, int opcodeBytes, int operandBytes, int length)
-    {
-        Contract.Requires(length >= 0);
-        Contract.Requires(opcodeBytes == 1 || opcodeBytes == 2);
-        Contract.Ensures(Contract.Result<int>() ==
-            (start < 0 || operandBytes < 0 || (long)start + opcodeBytes + operandBytes > length
-                ? -1L : (long)start + opcodeBytes + operandBytes));
-        Contract.Ensures(Contract.Result<int>() == -1 ||
-            (Contract.Result<int>() > start && Contract.Result<int>() <= length));
-
-        if (start < 0 || start > length - opcodeBytes || operandBytes < 0)
-            return -1;
-        int operand = start + opcodeBytes;
-        return operandBytes > length - operand ? -1 : operand + operandBytes;
     }
 
     // The reader already consumed the opcode. Read the count before
@@ -181,7 +86,7 @@ static class IlDecoder
         var sig = metadata.GetBlobReader(method.Signature);
         var header = sig.ReadSignatureHeader();
         bool instance = (method.Attributes & System.Reflection.MethodAttributes.Static) == 0;
-        if (!DecodeRules.SignatureMatches(header.Kind == SignatureKind.Method, header.IsInstance, instance))
+        if (!IlOperands.SignatureMatches(header.Kind == SignatureKind.Method, header.IsInstance, instance))
             throw new BadImageFormatException("invalid method signature header");
         if (header.IsGeneric) sig.ReadCompressedInteger();
         int arguments = InstructionStream.ArgumentCount(sig.ReadCompressedInteger(), instance);
@@ -249,7 +154,7 @@ static class IlDecoder
             }
             il.Offset = end;
             prefixed = IlRules.Prefix(op);
-            if (DecodeRules.FallsOffEnd(end, il.Length, op))
+            if (IlOperands.FallsOffEnd(end, il.Length, op))
                 throw new BadImageFormatException($"instruction falls past end of method at IL_{start:x4}");
         }
         if (InstructionStream.MissingEnd(il.Length, prefixed))

@@ -10,7 +10,7 @@ static class InstructionStream
         Contract.Ensures(Contract.Result<int>() == (parameters < 0 || parameters > 0x1fffffff ? -1 : parameters + (instance
             ? 1 : 0)));
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() <= 0x20000000);
-        return (uint)parameters > 0x1fffffff ? -1 : DecodeRules.ArgumentSlots(parameters, instance);
+        return (uint)parameters > 0x1fffffff ? -1 : IlOperands.ArgumentSlots(parameters, instance);
     }
 
     public static int TableEnd(int offset, uint entries, int length)
@@ -18,7 +18,7 @@ static class InstructionStream
         Contract.Ensures((Contract.Result<int>() == -1) == (offset < 0 || offset + 4L * entries > length));
         Contract.Ensures(Contract.Result<int>() == -1 || Contract.Result<int>() >= offset && Contract.Result<int>() <=
             length && Contract.Result<int>() - offset == 4L * entries);
-        return offset < 0 || offset > length ? -1 : DecodeRules.SwitchEnd(offset, entries, length);
+        return offset < 0 || offset > length ? -1 : IlOperands.SwitchEnd(offset, entries, length);
     }
 
     public static int Next(int start, ushort op, uint entries, int length)
@@ -29,7 +29,7 @@ static class InstructionStream
             start + 5L + 4L * entries));
         Contract.Ensures(op == 0x45 || length < 0 || Contract.Result<int>() == DecodeRules.FixedEnd(start, op, length));
         if (length < 0) return -1;
-        return op == 0x45 ? DecodeRules.SwitchInstructionEnd(start, entries, length) :
+        return op == 0x45 ? IlOperands.SwitchInstructionEnd(start, entries, length) :
             DecodeRules.FixedEnd(start, op, length);
     }
 
@@ -58,7 +58,7 @@ static class InstructionStream
         Contract.Ensures(Contract.Result<int>() == -1 || Contract.Result<int>() >= 0 && Contract.Result<int>() < length);
         if (!IlRules.DirectBranch(op) || end < 0 || end > length) return -1;
         bool small = InstructionSemantics.ShortBranch(op);
-        return DecodeRules.DirectTarget(end, small ? operand & 255 : operand, small, length);
+        return IlOperands.DirectTarget(end, small ? operand & 255 : operand, small, length);
     }
 
     public static bool ValidTarget(int target, int length)
@@ -86,7 +86,7 @@ static class InstructionStream
             255 : op >= 0xfe0c && op <= 0xfe0e ? operand & 65535 : -1));
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() <= ushort.MaxValue);
         int size = DecodeRules.LocalOperandSize(op);
-        return size < 0 ? -1 : IlDecoder.LocalIndex(op, size == 1 ? (byte)operand : (ushort)operand);
+        return size < 0 ? -1 : IlOperands.LocalIndex(op, size == 1 ? (byte)operand : (ushort)operand);
     }
 
     public static int Argument(ushort op, int operand)
@@ -94,7 +94,7 @@ static class InstructionStream
         Contract.Ensures(Contract.Result<int>() == (op >= 2 && op <= 5 ? op - 2 : op == 0x0e ? operand & 255 : op == 0xfe09
             ? operand & 65535 : -1));
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() <= ushort.MaxValue);
-        return IlDecoder.ArgumentLoad(op, op == 0x0e ? (byte)operand : (ushort)operand);
+        return IlOperands.ArgumentLoad(op, op == 0x0e ? (byte)operand : (ushort)operand);
     }
 
     // Address loads identify a slot without reading or overwriting the local.
@@ -103,25 +103,25 @@ static class InstructionStream
         Contract.Ensures((Contract.Result<int>() == 1) == (op >= 6 && op <= 9 || op == 0x11 || op == 0xfe0c));
         Contract.Ensures((Contract.Result<int>() == -1) == (op >= 10 && op <= 13 || op == 0x13 || op == 0xfe0e));
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() <= 1);
-        return IlDecoder.LoadsLocal(op) ? 1 : IlDecoder.StoresLocal(op) ? -1 : 0;
+        return IlOperands.LoadsLocal(op) ? 1 : IlOperands.StoresLocal(op) ? -1 : 0;
     }
 
     public static int BadSlot(ushort op, ushort operand, int arguments, int locals)
     {
         Contract.Ensures(arguments < 0 || locals < 0 || Contract.Result<int>() == (IsArgument(op) ?
-            DecodeRules.InvalidArgument(op, operand, arguments) : DecodeRules.InvalidLocal(op, operand,
+            IlOperands.InvalidArgument(op, operand, arguments) : IlOperands.InvalidLocal(op, operand,
             locals)));
         Contract.Ensures(Contract.Result<int>() >= -1 && Contract.Result<int>() <= ushort.MaxValue);
         if (arguments < 0 || locals < 0) return -1;
-        int arg = DecodeRules.InvalidArgument(op, operand, arguments);
-        return arg < 0 ? DecodeRules.InvalidLocal(op, operand, locals) : arg;
+        int arg = IlOperands.InvalidArgument(op, operand, arguments);
+        return arg < 0 ? IlOperands.InvalidLocal(op, operand, locals) : arg;
     }
 
     public static bool IsArgument(ushort op)
     {
         Contract.Ensures(Contract.Result<bool>() == (op >= 2 && op <= 5 || op >= 14 && op <= 16 || op >= 0xfe09 && op <=
             0xfe0b));
-        return IlDecoder.ArgumentIndex(op, 0) >= 0;
+        return IlOperands.ArgumentIndex(op, 0) >= 0;
     }
 
     // A switch needs the variable-length decoder.

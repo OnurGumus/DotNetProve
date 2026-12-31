@@ -108,7 +108,7 @@ static class DecoderChecks
         bool local = load || store || parts[0] == "ldloca";
         bool argument = parts[0] == "ldarg";
         bool anyArgument = argument || parts[0] is "starg" or "ldarga";
-        if (IlDecoder.LoadsLocal(op) != load || IlDecoder.StoresLocal(op) != store)
+        if (IlOperands.LoadsLocal(op) != load || IlOperands.StoresLocal(op) != store)
             throw new Exception($"Wrong local access for {code}");
 
         // The suffix encodes either a fixed slot or a short operand.
@@ -125,9 +125,9 @@ static class DecoderChecks
         {
             if (width == 1 && operand > 255) continue;
             int index = parts.Length == 2 && int.TryParse(parts[1], out int n) ? n : operand;
-            if (IlDecoder.ArgumentLoad(op, operand) != (argument ? index : -1) ||
-                IlDecoder.ArgumentIndex(op, operand) != (anyArgument ? index : -1) ||
-                IlDecoder.LocalIndex(op, operand) != (local ? index : -1) ||
+            if (IlOperands.ArgumentLoad(op, operand) != (argument ? index : -1) ||
+                IlOperands.ArgumentIndex(op, operand) != (anyArgument ? index : -1) ||
+                IlOperands.LocalIndex(op, operand) != (local ? index : -1) ||
                 InstructionStream.Argument((ushort)op, operand) != (argument ? index : -1) ||
                 InstructionStream.Local((ushort)op, operand) != (local ? index : -1))
                 throw new Exception($"Wrong slot for {code} with operand {operand}");
@@ -221,7 +221,7 @@ static class DecoderChecks
                 OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1,
                 OperandType.InlineVar => 2,
                 OperandType.InlineI8 or OperandType.InlineR => 8,
-                OperandType.InlineSwitch => IlDecoder.SwitchSize(0),
+                OperandType.InlineSwitch => IlOperands.SwitchSize(0),
                 OperandType.InlineBrTarget or OperandType.InlineField or OperandType.InlineI or OperandType.InlineMethod
                     or OperandType.InlineSig or OperandType.InlineString or OperandType.InlineTok or OperandType.InlineType
                     or OperandType.ShortInlineR => 4,
@@ -274,10 +274,10 @@ static class DecoderChecks
             InstructionStream.FoldTarget(14, 1, 15) != -1 ||
             InstructionStream.ValidTarget(15, 15))
             throw new Exception("Wrong switch target boundary");
-        if (IlDecoder.SwitchSize(536870910) != 2147483644 || IlDecoder.SwitchSize(536870911) != -1 ||
+        if (IlOperands.SwitchSize(536870910) != 2147483644 || IlOperands.SwitchSize(536870911) != -1 ||
             ControlFlow.BranchTarget(1, int.MaxValue, int.MaxValue) != -1 ||
             ControlFlow.BranchTarget(int.MaxValue, int.MinValue, int.MaxValue) != -1 ||
-            IlDecoder.InstructionEnd(int.MaxValue, 2, 0, int.MaxValue) != -1)
+            IlOperands.InstructionEnd(int.MaxValue, 2, 0, int.MaxValue) != -1)
             throw new Exception("Wrong decoder bounds");
         Console.WriteLine("ok   self IL decoder");
     }

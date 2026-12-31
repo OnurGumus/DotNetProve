@@ -49,15 +49,15 @@ static class CompositionChecks
         {
             long end = 5L + 4L * count;
             long expected = end <= length ? end : -1;
-            Check(DecodeRules.SwitchEnd(5, count, length) == expected, "switch operand size");
-            Check(DecodeRules.SwitchInstructionEnd(0, count, length) == expected, "switch length");
+            Check(IlOperands.SwitchEnd(5, count, length) == expected, "switch operand size");
+            Check(IlOperands.SwitchInstructionEnd(0, count, length) == expected, "switch length");
             Check(InstructionStream.TableEnd(5, count, length) == expected, "switch table reader");
             Check(InstructionStream.Next(0, 0x45, count, length) == expected, "switch validator");
         }
         for (int operand = 0; operand <= 255; operand++)
         {
             int signed = unchecked((sbyte)operand);
-            Check(DecodeRules.DirectTarget(128, operand, true, 256) == 128 + signed, "short branch");
+            Check(IlOperands.DirectTarget(128, operand, true, 256) == 128 + signed, "short branch");
         }
 
         // Enumerate predecessors directly instead of constructing a mask
