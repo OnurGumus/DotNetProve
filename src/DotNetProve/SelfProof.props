@@ -16,7 +16,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)InstructionEffects.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ControlFlow.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)InitializerRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)TableRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)DecodeRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)ExecutionRules.cs" />

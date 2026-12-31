@@ -829,14 +829,15 @@ if len(sys.argv) == 3:
     assert Counter(row['width'] for row in external['contracts']) == {32: 1, 64: 1}, external
     assert external['counts'] == {'required': 2}, external
 
-    # The two F# witness rules rely on the same private mask guarantee.
+    # The witness and table rules share the same mask guarantee.
     core = Path(sys.argv[2]).with_name('DotNetProve.Core.dll')
     mask = report(core, '--only', 'DotNetProve.Core.QueryRules::wordMask', code=0, contracts=True)
     for width in (32, 64):
         clause, = [row for row in mask['contracts'] if row['width'] == width]
         required = {c['caller'] for c in clause['callers'] if c['status'] == 'required'}
         assert required == {'DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64',
-                            'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64'}, clause
+                            'DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64',
+                            'DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64'}, clause
 
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
@@ -849,13 +850,21 @@ if len(sys.argv) == 3:
             assert effects == expected, (caller, width, effects)
     print('ok   alias coverage and guard redundancy use the expected guarantees at both widths')
 
-    # The exact capacity implies the separate Int32 upper bound.
-    capacity = report(sys.argv[2], '--only', 'TableRules::Capacity', contracts=True)
-    for width in (32, 64):
-        effects = [c['status'] for row in capacity['contracts'] if row['width'] == width
-                   for c in row['callers'] if c['caller'].startswith('TableRules::CountLimit(')]
-        assert effects == ['required', 'preserved'], capacity
-    print('ok   CountLimit needs the exact key capacity at both widths')
+    # Check callers inside the F# library too. The exact widths and
+    # capacities imply the separate range bounds.
+    for callee, caller, expected in [
+        ('EntryBits', 'Capacity', ['preserved', 'required']),
+        ('Capacity', 'CountLimit', ['required', 'preserved']),
+        ('ReadsValue', 'KeyOperation', ['required']),
+    ]:
+        target = 'DotNetProve.Core.TableRules::' + callee
+        result = report(core, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
+        assert not result['partial'] and not result['errors'], result
+        for width in (32, 64):
+            effects = [c['status'] for row in result['contracts'] if row['width'] == width
+                       for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.TableRules::{caller}(')]
+            assert effects == expected, (target, caller, width, effects)
+        print(f'ok   {target} has the expected effect on {caller} at both widths')
 
     # For these first passes, a nonzero remainder is already nonnegative.
     retry = report(sys.argv[2], '--only', 'QueryPlan::RetryBudget', contracts=True)
@@ -905,7 +914,7 @@ if len(sys.argv) == 3:
         # The general quotient and remainder rule already covers division by one.
         ('WordOperations::UnsignedDivision', ['DivideByOneOrTwo'], ['required', 'preserved']),
         # The exact argument count also bounds it, including a missing module receiver.
-        ('TableRules::ArgumentCount', ['TableReceiver'], ['preserved', 'required']),
+        ('DotNetProve.Core.TableRules::ArgumentCount', ['TableReceiver'], ['preserved', 'required']),
         # Either the midpoint formula or the right child's length fixes the split.
         ('ByteRanges::Middle', ['InitializerLookup'], ['preserved'] * 3),
         # A low word or an identity for stride one cannot size a general region.
@@ -996,13 +1005,13 @@ if len(sys.argv) == 3:
         ('InstructionSemantics::ComparisonOperator', 'CallerProofs::ComparisonInstruction', 1),
         ('WordOperations::Bitwise', 'CallerProofs::BitwiseInstruction', 1),
         ('WordOperations::DivideWords', 'CallerProofs::ZeroDividend', 1),
-        ('TableRules::CountLimit', 'CallerProofs::MissingKeyBudget', 1),
-        ('TableRules::SupportedSlot', 'CallerProofs::TableSlots', 1),
-        ('TableRules::ValidSignature', 'CallerProofs::TableReceiver', 1),
-        ('TableRules::KeyOperation', 'CallerProofs::TableOperands', 1),
-        ('TableRules::KeyOperation', 'CallerProofs::TableAllocation', 1),
-        ('TableRules::MayAllocate', 'CallerProofs::TableAllocation', 1),
-        ('TableRules::ReportsChange', 'CallerProofs::TableWrite', 1),
+        ('DotNetProve.Core.TableRules::CountLimit', 'CallerProofs::MissingKeyBudget', 1),
+        ('DotNetProve.Core.TableRules::SupportedSlot', 'CallerProofs::TableSlots', 1),
+        ('DotNetProve.Core.TableRules::ValidSignature', 'CallerProofs::TableReceiver', 1),
+        ('DotNetProve.Core.TableRules::KeyOperation', 'CallerProofs::TableOperands', 1),
+        ('DotNetProve.Core.TableRules::KeyOperation', 'CallerProofs::TableAllocation', 1),
+        ('DotNetProve.Core.TableRules::MayAllocate', 'CallerProofs::TableAllocation', 1),
+        ('DotNetProve.Core.TableRules::ReportsChange', 'CallerProofs::TableWrite', 1),
         ('ByteRanges::InitializerToken', 'CallerProofs::InitializerHandles', 1),
         ('ByteRanges::StaticData', 'CallerProofs::InitializerStorage', 1),
         ('ByteRanges::Blob', 'CallerProofs::InitializerBlob', 1),

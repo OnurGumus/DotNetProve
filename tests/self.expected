@@ -306,26 +306,6 @@ ok   FitsSection (nint 32): proved (with the contracts of MemoryRanges::FitsRegi
 ok   FitsSection (nint 64): proved (with the contracts of MemoryRanges::FitsRegion)
 ok   Split (nint 32): proved
 ok   Split (nint 64): proved
-ok   EntryBits (nint 32): proved
-ok   EntryBits (nint 64): proved
-ok   Capacity (nint 32): proved (with the contracts of ConstantBits::Mask, TableRules::EntryBits)
-ok   Capacity (nint 64): proved (with the contracts of ConstantBits::Mask, TableRules::EntryBits)
-ok   CountLimit (nint 32): proved (with the contracts of ConstantBits::Mask, TableRules::Capacity)
-ok   CountLimit (nint 64): proved (with the contracts of ConstantBits::Mask, TableRules::Capacity)
-ok   SupportedSlot (nint 32): proved
-ok   SupportedSlot (nint 64): proved
-ok   MayAllocate (nint 32): proved
-ok   MayAllocate (nint 64): proved
-ok   ValidSignature (nint 32): proved
-ok   ValidSignature (nint 64): proved
-ok   ArgumentCount (nint 32): proved
-ok   ArgumentCount (nint 64): proved
-ok   ReadsValue (nint 32): proved
-ok   ReadsValue (nint 64): proved
-ok   KeyOperation (nint 32): proved (with the contracts of TableRules::ReadsValue)
-ok   KeyOperation (nint 64): proved (with the contracts of TableRules::ReadsValue)
-ok   ReportsChange (nint 32): proved
-ok   ReportsChange (nint 64): proved
 ok   Normalize (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Normalize (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   SignedDivision (nint 32): proved
@@ -814,18 +794,18 @@ ok   CheckedInstruction (nint 32): proved (with the contracts of InstructionSema
 ok   CheckedInstruction (nint 64): proved (with the contracts of InstructionSemantics::CheckedOperator, InstructionSemantics::CheckedSigned)
 ok   ComparisonInstruction (nint 32): proved (with the contracts of InstructionSemantics::BranchOperator, InstructionSemantics::ComparisonOperator)
 ok   ComparisonInstruction (nint 64): proved (with the contracts of InstructionSemantics::BranchOperator, InstructionSemantics::ComparisonOperator)
-ok   MissingKeyBudget (nint 32): proved (with the contracts of TableRules::CountLimit, TableRules::EntryBits)
-ok   MissingKeyBudget (nint 64): proved (with the contracts of TableRules::CountLimit, TableRules::EntryBits)
-ok   TableSlots (nint 32): proved (with the contracts of TableRules::SupportedSlot)
-ok   TableSlots (nint 64): proved (with the contracts of TableRules::SupportedSlot)
-ok   TableReceiver (nint 32): proved (with the contracts of IlRules::CallPops, TableRules::ArgumentCount, TableRules::ValidSignature)
-ok   TableReceiver (nint 64): proved (with the contracts of IlRules::CallPops, TableRules::ArgumentCount, TableRules::ValidSignature)
-ok   TableOperands (nint 32): proved (with the contracts of TableRules::KeyOperation, TableRules::ReadsValue)
-ok   TableOperands (nint 64): proved (with the contracts of TableRules::KeyOperation, TableRules::ReadsValue)
-ok   TableAllocation (nint 32): proved (with the contracts of TableRules::KeyOperation, TableRules::MayAllocate, TableRules::ReadsValue)
-ok   TableAllocation (nint 64): proved (with the contracts of TableRules::KeyOperation, TableRules::MayAllocate, TableRules::ReadsValue)
-ok   TableWrite (nint 32): proved (with the contracts of IlRules::CallPushes, TableRules::ReportsChange)
-ok   TableWrite (nint 64): proved (with the contracts of IlRules::CallPushes, TableRules::ReportsChange)
+ok   MissingKeyBudget (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::CountLimit, DotNetProve.Core.TableRules::EntryBits)
+ok   MissingKeyBudget (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::CountLimit, DotNetProve.Core.TableRules::EntryBits)
+ok   TableSlots (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::SupportedSlot)
+ok   TableSlots (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::SupportedSlot)
+ok   TableReceiver (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::ArgumentCount, DotNetProve.Core.TableRules::ValidSignature, IlRules::CallPops)
+ok   TableReceiver (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::ArgumentCount, DotNetProve.Core.TableRules::ValidSignature, IlRules::CallPops)
+ok   TableOperands (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::KeyOperation, DotNetProve.Core.TableRules::ReadsValue)
+ok   TableOperands (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::KeyOperation, DotNetProve.Core.TableRules::ReadsValue)
+ok   TableAllocation (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::KeyOperation, DotNetProve.Core.TableRules::MayAllocate, DotNetProve.Core.TableRules::ReadsValue)
+ok   TableAllocation (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::KeyOperation, DotNetProve.Core.TableRules::MayAllocate, DotNetProve.Core.TableRules::ReadsValue)
+ok   TableWrite (nint 32): proved (with the contracts of DotNetProve.Core.TableRules::ReportsChange, IlRules::CallPushes)
+ok   TableWrite (nint 64): proved (with the contracts of DotNetProve.Core.TableRules::ReportsChange, IlRules::CallPushes)
 ok   InitializerHandles (nint 32): proved (with the contracts of ByteRanges::InitializerToken)
 ok   InitializerHandles (nint 64): proved (with the contracts of ByteRanges::InitializerToken)
 ok   InitializerStorage (nint 32): proved (with the contracts of ByteRanges::StaticData, InitializerRules::DataField, InitializerRules::StaticStorage)
@@ -1286,6 +1266,24 @@ ok   WitnessKind (nint 32): proved
 ok   WitnessKind (nint 64): proved
 ok   FinalCover (nint 32): proved
 ok   FinalCover (nint 64): proved
+ok   EntryBits (nint 32): proved
+ok   CountLimit (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::Capacity)
+ok   EntryBits (nint 64): proved
+ok   CountLimit (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::Capacity)
+ok   SupportedSlot (nint 32): proved
+ok   SupportedSlot (nint 64): proved
+ok   ValidSignature (nint 32): proved
+ok   ArgumentCount (nint 32): proved
+ok   ValidSignature (nint 64): proved
+ok   ArgumentCount (nint 64): proved
+ok   KeyOperation (nint 32): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|, DotNetProve.Core.TableRules::ReadsValue)
+ok   ReadsValue (nint 32): proved
+ok   KeyOperation (nint 64): proved (with the contracts of DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|, DotNetProve.Core.TableRules::ReadsValue)
+ok   ReadsValue (nint 64): proved
+ok   MayAllocate (nint 32): proved
+ok   MayAllocate (nint 64): proved
+ok   ReportsChange (nint 32): proved
+ok   ReportsChange (nint 64): proved
 ok   Status (nint 32): proved
 ok   Status (nint 64): proved
 ok   CanInfer (nint 32): proved
@@ -1492,6 +1490,8 @@ ok   RetryQuantified (nint 32): proved
 ok   RetryQuantified (nint 64): proved
 ok   FinishBatch (nint 32): proved
 ok   FinishBatch (nint 64): proved
+ok   Capacity (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::EntryBits)
+ok   Capacity (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask, DotNetProve.Core.TableRules::EntryBits)
 ok   |PositiveUpTo|_| (nint 32): proved
 ok   |PositiveUpTo|_| (nint 64): proved
 ok   TryDecimalWitness (nint 32): proved

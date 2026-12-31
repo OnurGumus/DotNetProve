@@ -45,10 +45,11 @@ soundness of the whole prover or compliance by every caller.
 
 A proof must establish the preconditions of the calls it reaches. It can
 then use the callee's postconditions. For example,
-[`Capacity`](../src/DotNetProve/TableRules.cs) must establish a nonnegative
-width for both `EntryBits` and `ConstantBits.Mask`. The report names both
-dependencies. Its caller `CountLimit` has a separate proof that checks how
-it interprets the result. The next caller, `ConstrainTableCounts` in
+[`Capacity`](../src/DotNetProve.Core/TableRules.fs) must establish a nonnegative
+width for `EntryBits`. Its postcondition uses `QueryRules.wordMask` only
+for widths from 1 through 30. The report names both dependencies.
+A separate proof checks how `CountLimit` interprets the result.
+The next caller, `ConstrainTableCounts` in
 [Collections.cs](../src/DotNetProve/Collections.cs), builds symbolic
 constraints in the full engine. Integration tests exercise that step.
 
@@ -398,7 +399,7 @@ look at the third guarantee. It is `required` for `AliasCoverage` and
 
 Consider the claim that a string map can never have exactly two entries.
 The F# value `Map.ofList [("a", 1); ("b", 2)]` disproves it. For string keys,
-[`Capacity`](../src/DotNetProve/TableRules.cs) returns zero to signal that
+[`Capacity`](../src/DotNetProve.Core/TableRules.fs) returns zero to signal that
 the key space adds no upper bound. In a deliberately faulty build,
 interpreting zero as the maximum count excluded that map and the prover
 accepted the false claim.
@@ -408,8 +409,8 @@ scalar keys of 31 bits or more this way. For Boolean keys it returns two,
 and for byte keys it returns 256. Try the annotated build from above.
 
 ```sh
-dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only TableRules::Capacity --widths 16,32,64
+dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.Core.dll \
+    --mutate-contracts --only DotNetProve.Core.TableRules::Capacity --widths 16,32,64
 ```
 
 At each width, the exact capacity is `required` for the caller proof.
@@ -577,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The suite reached all 296 explicit
-preconditions in the self-checked helpers, including 63 in the F# library,
+preconditions in the self-checked helpers, including 70 in the F# library,
 without a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -659,7 +660,7 @@ proof that a state was unreachable.
   operations, quiet NaNs, decimal scales and memory writes.
 - [InitializerRules](../src/DotNetProve/InitializerRules.cs) checks metadata,
   section bounds and progress of the balanced byte lookup.
-  [TableRules](../src/DotNetProve/TableRules.cs) checks key capacity and
+  [TableRules](../src/DotNetProve.Core/TableRules.fs) checks key capacity and
   whether operations have enough arguments to read a value or out location.
 - [MachineRules](../src/DotNetProve.Core/MachineRules.fs) checks workflow
   signatures, command matching and the boundaries between witness steps.

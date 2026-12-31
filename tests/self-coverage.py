@@ -68,29 +68,29 @@ callers = {
         "InstructionSemantics::ComparisonOperator(Int32)String",
     },
     "CallerProofs::MissingKeyBudget(Boolean,Boolean,Int32,Boolean)Boolean": {
-        "TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
-        "TableRules::EntryBits(Boolean,Int32)Int32",
+        "DotNetProve.Core.TableRules::CountLimit(Boolean,Boolean,Int32)Int32",
+        "DotNetProve.Core.TableRules::EntryBits(Boolean,Int32)Int32",
     },
     "CallerProofs::TableSlots(Boolean,Boolean,Int32,Boolean,Boolean)Boolean": {
-        "TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::SupportedSlot(Boolean,Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::TableReceiver(Int32,Boolean,Boolean,Boolean,Int32,Boolean)Boolean": {
         "IlRules::CallPops(Int32,Boolean,Int32)Int32",
-        "TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
-        "TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ArgumentCount(Int32,Boolean,Boolean)Int32",
+        "DotNetProve.Core.TableRules::ValidSignature(Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::TableOperands(String,Boolean,Int32)Boolean": {
-        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
-        "TableRules::ReadsValue(String,Int32)Boolean",
+        "DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
     },
     "CallerProofs::TableAllocation(String)Boolean": {
-        "TableRules::KeyOperation(String,Int32,Boolean)Boolean",
-        "TableRules::MayAllocate(String,Boolean)Boolean",
-        "TableRules::ReadsValue(String,Int32)Boolean",
+        "DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::MayAllocate(String,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
     },
     "CallerProofs::TableWrite(Boolean,Boolean,Boolean,Boolean)Boolean": {
         "IlRules::CallPushes(Boolean,Int32)Int32",
-        "TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.TableRules::ReportsChange(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::InitializerHandles(Int32,Int32)Boolean": {
         "ByteRanges::InitializerToken(Int32,Int32)Boolean",
@@ -1011,6 +1011,18 @@ if not report["expectationsMet"]:
 core_dependencies = {
     f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
     for method in ("SmallInputs(Boolean,Int32,Boolean,Int32)", "SimpleWord(Boolean,Boolean,Int32)")
+}
+core_dependencies["DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64"] = {
+    "DotNetProve.Core.TableRules::EntryBits(Boolean,Int32)Int32",
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TableRules::CountLimit(Boolean,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.TableRules::Capacity(Boolean,Boolean,Int32)UInt64",
+    "DotNetProve.Core.QueryRules::wordMask(Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.TableRules::KeyOperation(String,Int32,Boolean)Boolean"] = {
+    "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
+    "DotNetProve.Core.TableRules::ReadsValue(String,Int32)Boolean",
 }
 for method in ("Magnitude(UInt64,Int32)", "NegativeBound(Int32,Int32)"):
     core_dependencies[f"DotNetProve.Core.QueryRules::{method}UInt64"] = {
