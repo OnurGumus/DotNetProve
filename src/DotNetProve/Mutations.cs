@@ -676,12 +676,16 @@ sealed partial class Proof
         var assumed = new SortedSet<string>(StringComparer.Ordinal);
         var trusted = new SortedSet<string>(StringComparer.Ordinal);
         var assumptions = new HashSet<TrustedAssume>();
-        var m = world.Specs;
-        foreach (var h in m.R.MethodDefinitions)
+        // The assumed type can belong to a dependency of either the caller or the target.
+        if (world.Types.GetValueOrDefault(type) is not var (m, owner))
+            return new("cannot resolve initializer type " + type);
+        bool found = false;
+        foreach (var h in m.R.GetTypeDefinition(owner).GetMethods())
         {
-            if (m.TypeName(m.R.GetMethodDefinition(h).GetDeclaringType()) != type) continue;
             var method = world.Resolve(m, h).RequireDefinition();
-            if (method == caller || !ChecksInitialization(method)) continue;
+            if (!ChecksInitialization(method)) continue;
+            found = true;
+            if (method == caller) continue;
             var key = (method, width, omit);
             if (!_initializerTrials.TryGetValue(key, out var verified))
             {
@@ -695,6 +699,7 @@ sealed partial class Proof
             if (!verified.Proved)
                 return new($"unchecked initializer {method.Key}: {verified.Message}") { Opaque = [.. assumed], Trusted = [.. trusted] };
         }
+        if (!found) return new("no checkable initializer for " + type);
         return new("proved") { Opaque = [.. assumed], Trusted = [.. trusted], Assumptions = [.. assumptions] };
     }
 
@@ -1010,10 +1015,7 @@ sealed partial class Proof
         }
         using var solver = new Solver(options) { Budget = budget };
         if (options.MutateContracts)
-        {
-            if (external) methods = [.. methods, .. callers.Keys.Where(target => target.M != m)];
-            return AnalyzeContractMutations(options, solver, methods, callers, errors);
-        }
+            return AnalyzeContractMutations(options, solver, methods, callers, errors, Selected, external);
         var targets = methods.Where(t => Selected(t) && (coverage == null || coverage.For(t) != null)).ToArray();
         var names = targets.Select(t => (DeclaringType(t), MethodName(t.Key))).ToHashSet();
         var rules = new Dictionary<MethodRef, List<MethodRef>>();

@@ -28,6 +28,34 @@ def report(assembly, *args, code=1, contracts=False, timeout=90):
     return result
 
 
+def external_contracts(assembly):
+    lengths = report(assembly, '--only', 'Other.Example::Length', contracts=True)
+    overloads = report(assembly, '--only', 'Other.Example::Get', contracts=True)
+    signature = 'Other.Example::Get(Int64)Int64'
+    exact = report(assembly, '--only', signature, contracts=True)
+    for result in (lengths, overloads, exact):
+        assert not result['errors'] and not result['partial'], result
+    assert lengths['counts'] == {'required': 2, 'inconclusive': 2}, lengths
+    assert overloads['counts'] == {'required': 2, 'uncovered': 2}, overloads
+    assert exact['contracts'] == [r for r in overloads['contracts'] if r['method'] == signature], exact
+    for width in (32, 64):
+        def row(result, method):
+            match, = [r for r in result['contracts'] if r['method'] == method and r['width'] == width]
+            return match
+
+        valid = row(lengths, 'Other.Example::Length(Other.Label)Int32')
+        assert valid['status'] == 'required', valid
+        broken = row(lengths, 'Other.Example::Length(Other.BrokenLabel)Int32')
+        assert broken['status'] == 'inconclusive' and not broken['callers'], broken
+        assert 'original failed: unchecked initializer Other.BrokenLabel::.ctor()' in broken['message'], broken
+        checked = row(overloads, 'Other.Example::Get(Int32)Int32')
+        assert checked['status'] == 'required' and checked['callers'][0]['caller'] == 'ExternalCallers::Checked(Int32)Boolean', checked
+        ordinary = row(exact, signature)
+        assert ordinary['status'] == 'uncovered' and not ordinary['callers'], ordinary
+        assert ordinary['uncheckedCallers'] == [
+            {'caller': 'ExternalCallers::Ordinary(Int64)Int64', 'reason': 'no [Prove] or method contract'}], ordinary
+
+
 def check(assembly, fs):
     original = assembly.read_bytes()
     result = report(assembly)
@@ -250,6 +278,8 @@ def check(assembly, fs):
     assert required['counts'] == {'required': 2}
     assert exact['mutations'] and set(exact['counts']) == {'killed'}
     if not fs:
+        assert not any(r['method'].startswith('Other.Example::') for r in summary['contracts']), summary
+        external_contracts(assembly)
         for name in ['Missing', 'Wrapper', 'Cutoff']:
             bad = report(assembly, '--only', name)
             assert bad['errors'] and not bad['mutations'], bad

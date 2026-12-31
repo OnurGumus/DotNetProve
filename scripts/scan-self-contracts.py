@@ -22,7 +22,7 @@ def scan(assembly, method=None, external=False):
     if result["partial"]:
         sys.exit(f"Incomplete contract scan for {method or assembly}")
     rows = result["contracts"]
-    # The external lookup only finds direct, checked callers in the CLI.
+    # A library-only method may have no direct call in the CLI.
     # The exact signature has already been verified in the library itself.
     if external and not rows and result["errors"] == [f"No method matching {method}."]:
         return {}

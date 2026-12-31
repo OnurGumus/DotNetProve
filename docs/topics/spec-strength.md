@@ -723,8 +723,11 @@ intended API before removing any guarantee.
 To check a callee in a referenced assembly, pass the callers’ assembly
 as input and select the callee with `--only Namespace.Type::Method` or its
 full signature. If no local method matches, the prover follows resolved
-direct calls to the selected callee. Unfiltered scans and simple names
-select only local methods.
+direct calls from the input assembly. A qualified name selects every
+referenced overload. An overload used only by unchecked callers reports
+`uncovered` when its baseline proves. Use the full signature to select
+just that overload. Unfiltered scans and simple names select only local
+methods.
 
 This mode considers:
 
@@ -733,8 +736,9 @@ This mode considers:
   and methods with contracts
 - parameters and results of any type the prover can model, such as records,
   options and maps as well as integers, strings and enums. When a proof takes a
-  type's objects as built by its constructors, those constructors are checked
-  first.
+  type's objects as built by its constructors, the prover checks them in
+  the assembly that defines the type. If it cannot verify initialization,
+  the trial is `inconclusive`.
 
 A proof using `[AssumeContract]` can still show which clauses a caller needs.
 For example, `twice` needs the length bound from `size`, whose proof relies on

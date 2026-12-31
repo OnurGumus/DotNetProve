@@ -49,20 +49,26 @@ sealed partial class Proof
 
     sealed record UncheckedCaller(string caller, string reason);
 
-    // Only scan for diagnostic evidence when a guarantee lacks a checked
-    // caller. A direct call is not evidence that omitting the clause matters.
-    Dictionary<string, List<UncheckedCaller>> UncheckedCallers(MethodRef[] methods, HashSet<string> targets)
+    // A direct call identifies a target even when the caller cannot participate in a trial.
+    HashSet<(MethodRef Caller, MethodRef Target)> ContractSites(MethodRef[] methods,
+        Dictionary<TypeDefinitionHandle, MethodRef> machines, Func<MethodRef, bool> include)
+    {
+        var sites = new HashSet<(MethodRef, MethodRef)>();
+        foreach (var (caller, call, _) in CallerSites(methods, machines))
+            if (call.Def is { } target && include(target))
+                sites.Add((caller, target));
+        return sites;
+    }
+
+    Dictionary<string, List<UncheckedCaller>> UncheckedCallers(
+        HashSet<(MethodRef Caller, MethodRef Target)> sites, Dictionary<TypeDefinitionHandle, MethodRef> machines,
+        HashSet<MethodRef> uncovered)
     {
         var found = new Dictionary<string, List<UncheckedCaller>>();
-        if (targets.Count == 0) return found;
-        var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
-        var sites = new HashSet<(MethodRef Caller, string Target)>();
-        foreach (var (caller, call, _) in CallerSites(methods, machines))
-            if (call.Def is { } target && target.M == caller.M && targets.Contains(target.Key))
-                sites.Add((caller, target.Key));
-        var reported = new HashSet<(MethodRef Source, string Target)>();
+        var reported = new HashSet<(MethodRef Source, MethodRef Target)>();
         foreach (var (caller, target) in sites)
         {
+            if (!uncovered.Contains(target)) continue;
             var source = caller;
             string reason;
             if (TaskKickoff(caller, machines) is { } kickoff)
@@ -74,7 +80,7 @@ sealed partial class Proof
                 reason = "call outside the checked contract mutation sites";
             else reason = "no [Prove] or method contract";
             if (!reported.Add((source, target))) continue;
-            if (!found.TryGetValue(target, out var list)) found[target] = list = [];
+            if (!found.TryGetValue(target.Key, out var list)) found[target.Key] = list = [];
             list.Add(new(source.Key, reason));
         }
         return found;
@@ -140,15 +146,18 @@ sealed partial class Proof
     }
 
     int AnalyzeContractMutations(Options options, Solver solver, MethodRef[] methods,
-        Dictionary<MethodRef, List<MethodRef>> callers, List<string> errors)
+        Dictionary<MethodRef, List<MethodRef>> callers, List<string> errors, Func<MethodRef, bool> selected, bool external)
     {
+        // Keep the caller scan in the input assembly, including async state machine ownership.
+        var machines = new Dictionary<TypeDefinitionHandle, MethodRef>();
+        var sites = external ? ContractSites(methods, machines, t => t.M != world.Specs && selected(t)) : null;
+        var targets = sites == null ? methods.Where(selected) : sites.Select(s => s.Target).Distinct();
+        var uncovered = new HashSet<MethodRef>();
         List<GuaranteeResult> rows = [];
         bool? hasClauses = null;
         bool AssemblyHasClauses() => hasClauses ??= methods.Any(m => Clauses(m).Any(c => c.Clause is "Requires" or "Ensures"));
-        foreach (var method in methods)
+        foreach (var method in targets)
         {
-            if (options.Only is { } only && only != MethodName(method.Key) && only != Short(method.Key) && only != method.Key)
-                continue;
             try
             {
                 var guarantees = Guarantees(method);
@@ -156,7 +165,11 @@ sealed partial class Proof
                     errors.Add(method.Key + ": " + MissingGuarantee(method, AssemblyHasClauses()));
                 foreach (var omit in guarantees)
                     foreach (int width in options.Widths.Distinct())
-                        rows.Add(CheckGuarantee(options, solver, omit, width, callers.GetValueOrDefault(method) ?? []));
+                    {
+                        var row = CheckGuarantee(options, solver, omit, width, callers.GetValueOrDefault(method) ?? []);
+                        if (row.status == "uncovered") uncovered.Add(method);
+                        rows.Add(row);
+                    }
             }
             catch (Unsupported e) { errors.Add(method.Key + ": " + e.Message); }
         }
@@ -164,10 +177,14 @@ sealed partial class Proof
             errors.Add(options.Only is { } name ? $"No method matching {name}." :
                 AssemblyHasClauses() ? "No supported Ensures on static, non-generic methods. Select a method with --only for details."
                 : "No matching Ensures. If contracts were expected, check that the build defines CONTRACTS_FULL.");
-        var uncheckedSites = UncheckedCallers(methods, rows.Where(r => r.status == "uncovered").Select(r => r.method).ToHashSet());
-        for (int i = 0; i < rows.Count; i++)
-            if (rows[i].status == "uncovered")
-                rows[i] = rows[i] with { uncheckedCallers = uncheckedSites.GetValueOrDefault(rows[i].method) ?? [] };
+        if (uncovered.Count != 0)
+        {
+            sites ??= ContractSites(methods, machines, uncovered.Contains);
+            var uncheckedSites = UncheckedCallers(sites, machines, uncovered);
+            for (int i = 0; i < rows.Count; i++)
+                if (rows[i].status == "uncovered")
+                    rows[i] = rows[i] with { uncheckedCallers = uncheckedSites.GetValueOrDefault(rows[i].method) ?? [] };
+        }
         bool ok = !_partialMutations && errors.Count == 0 && rows.All(r => r.status == "required");
         var counts = rows.GroupBy(r => r.status).ToDictionary(g => g.Key, g => g.Count());
         if (options.Json)
