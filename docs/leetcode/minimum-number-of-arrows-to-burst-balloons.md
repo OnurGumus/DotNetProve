@@ -4,15 +4,16 @@
 
 The closed balloons `[1, 2]` and `[2, 3]` share the point 2. One arrow hits both.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MinimumArrows/Solution.cs) · [C# proof](../../examples/algorithms/MinimumArrows/Proof.cs) · [F# solution](../../examples/algorithms/MinimumArrows/Solution.fs) · [F# proof](../../examples/algorithms/MinimumArrows/Proof.fs) · [Runtime tests](../../examples/algorithms/MinimumArrows/Program.cs)
 
-- **Inputs** — 1–100,000 pairs of signed 32-bit endpoints with start strictly below end.
-- **Checked by** `MinimumShots` — The result is the minimum number of points hitting every closed interval.
-- **Model** — The proof pairs a covering with equally many disjoint intervals and trusts sorting to preserve each row.
-- **Limit** — Both endpoints belong to a balloon. A single arrow can hit two balloons that just touch.
-- **Mutation** — Fire again when a balloon starts exactly at the previous arrow. Touching intervals then cost a second arrow.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`MinimumShots`): The result is the minimum number of points hitting every closed interval.
+- **Inputs**: 1–100,000 pairs of signed 32-bit endpoints with start strictly below end.
+- **How it checks**: The proof pairs a covering with equally many disjoint intervals and trusts sorting to preserve each row.
+- **Keep in mind**: Both endpoints belong to a balloon. A single arrow can hit two balloons that just touch.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The verifier checks that sorting uses the right endpoint and both projected colu
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example MinimumArrows
+```
+
+## Try a mistake
+
+Fire again when a balloon starts exactly at the previous arrow. Touching intervals then cost a second arrow.
 
 The edit must refute `MinimumShots` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example MinimumArrows
 dotnet prove example MinimumArrows --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 On a path from 5 down to 3, only 5 qualifies. The child must remember the largest ancestor.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/GoodNodes/Solution.cs) · [C# proof](../../examples/algorithms/GoodNodes/Proof.cs) · [F# solution](../../examples/algorithms/GoodNodes/Solution.fs) · [F# proof](../../examples/algorithms/GoodNodes/Proof.fs) · [Runtime tests](../../examples/algorithms/GoodNodes/Program.cs)
 
-- **Inputs** — A binary tree of 1–100,000 nodes with unrestricted signed values.
-- **Checked by** `CountMatchesPaths` — The count includes exactly the nodes at least as large as every ancestor.
-- **Model** — The reference tracks the path to each node. A tie with the path maximum qualifies.
-- **Limit** — The comparison requires a unique root path and sufficient traversal storage.
-- **Mutation** — Pass the old maximum into the left branch. A left child can incorrectly qualify below its parent.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CountMatchesPaths`): The count includes exactly the nodes at least as large as every ancestor.
+- **Inputs**: A binary tree of 1–100,000 nodes with unrestricted signed values.
+- **How it checks**: The reference tracks the path to each node. A tie with the path maximum qualifies.
+- **Keep in mind**: The comparison requires a unique root path and sufficient traversal storage.
 
 ## How the proof works
 
@@ -28,12 +29,19 @@ The verifier finds that error on a two-node tree.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example GoodNodes
+```
+
+## Try a mistake
+
+Pass the old maximum into the left branch. A left child can incorrectly qualify below its parent.
 
 The edit must refute `CountMatchesPaths` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example GoodNodes
 dotnet prove example GoodNodes --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 With values `[3, 2]`, weights `[4, 5]` and k = 2, the sum is 5 and the minimum weight is 4. The score is 20.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MaxScore/Solution.cs) · [C# proof](../../examples/algorithms/MaxScore/Proof.cs) · [F# solution](../../examples/algorithms/MaxScore/Solution.fs) · [F# proof](../../examples/algorithms/MaxScore/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxScore/Program.cs)
 
-- **Inputs** — Two arrays of the same length 1–100,000, values 0–100,000, and a selection size k from one through that length.
-- **Checked by** `BestSelection` — The result maximizes the sum from the first array times the minimum from the second over the same k distinct indices.
-- **Model** — The proof trusts paired sorting, reversal, copying and priority order. Tied keys keep their paired values.
-- **Limit** — Nonnegative sums and thresholds are essential to the comparison with every selection.
-- **Mutation** — Add the threshold to the sum. The same selection scores 9.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`BestSelection`): The result maximizes the sum from the first array times the minimum from the second over the same k distinct indices.
+- **Inputs**: Two arrays of the same length 1–100,000, values 0–100,000, and a selection size k from one through that length.
+- **How it checks**: The proof trusts paired sorting, reversal, copying and priority order. Tied keys keep their paired values.
+- **Keep in mind**: Nonnegative sums and thresholds are essential to the comparison with every selection.
 
 ## How the proof works
 
@@ -38,12 +39,19 @@ independently for any input order, including the running sum and overflow.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example MaxScore
+```
+
+## Try a mistake
+
+Add the threshold to the sum. The same selection scores 9.
 
 The edit must refute `ThresholdRecord`, `PrefixScores`, `BestSelection` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example MaxScore
 dotnet prove example MaxScore --mistake
 ```
 

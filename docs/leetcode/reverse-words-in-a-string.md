@@ -5,15 +5,16 @@
 For `"  red   fox 7 "` we want `"7 fox red"`. How can we specify where
 the `o` in `fox` belongs without writing a second word-reversal algorithm?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ReverseWords/Solution.cs) · [C# proof](../../examples/algorithms/ReverseWords/Proof.cs) · [F# solution](../../examples/algorithms/ReverseWords/Solution.fs) · [F# proof](../../examples/algorithms/ReverseWords/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseWords/Program.cs)
 
-- **Inputs** — 1–10,000 characters including at least one non-space. Word characters can extend beyond letters and digits.
-- **Checked by** `WordPositions` — The result reverses the words, preserves letters within each word and uses one space between words.
-- **Model** — The proof follows an arbitrary non-space character and counts the words and letters in its suffix.
-- **Limit** — Only the ordinary space separates words. All-space inputs have no witness.
-- **Mutation** — Keep the final buffer separator. Even a single word gains a trailing space.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`WordPositions`): The result reverses the words, preserves letters within each word and uses one space between words.
+- **Inputs**: 1–10,000 characters including at least one non-space. Word characters can extend beyond letters and digits.
+- **How it checks**: The proof follows an arbitrary non-space character and counts the words and letters in its suffix.
+- **Keep in mind**: Only the ordinary space separates words. All-space inputs have no witness.
 
 ## Scan left, copy forward
 

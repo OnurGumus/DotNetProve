@@ -4,15 +4,16 @@
 
 If one target is the root and the other is its child, their lowest common ancestor is the root itself.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LowestCommonAncestor/Solution.cs) · [C# proof](../../examples/algorithms/LowestCommonAncestor/Proof.cs) · [F# solution](../../examples/algorithms/LowestCommonAncestor/Solution.fs) · [F# proof](../../examples/algorithms/LowestCommonAncestor/Proof.fs) · [Runtime tests](../../examples/algorithms/LowestCommonAncestor/Program.cs)
 
-- **Inputs** — Up to 100,000 nodes of the concrete tree type. Both distinct target objects occur in the tree. Values may repeat.
-- **Checked by** `FirstContainingSubtree` — The returned object is the lowest subtree root containing both targets, including a target that contains the other.
-- **Model** — Postorder identifies the first qualifying subtree. The two membership flags refer to object identity.
-- **Limit** — Missing targets, identical references and derived node types are excluded.
-- **Mutation** — Assign both targets the same bit. A subtree containing both can no longer signal that it found the pair.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FirstContainingSubtree`): The returned object is the lowest subtree root containing both targets, including a target that contains the other.
+- **Inputs**: Up to 100,000 nodes of the concrete tree type. Both distinct target objects occur in the tree. Values may repeat.
+- **How it checks**: Postorder identifies the first qualifying subtree. The two membership flags refer to object identity.
+- **Keep in mind**: Missing targets, identical references and derived node types are excluded.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ If one target is the root and the other is its child, their lowest common ancest
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example LowestCommonAncestor
+```
+
+## Try a mistake
+
+Assign both targets the same bit. A subtree containing both can no longer signal that it found the pair.
 
 The edit must refute `FirstContainingSubtree` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example LowestCommonAncestor
 dotnet prove example LowestCommonAncestor --mistake
 ```
 

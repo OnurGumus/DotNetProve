@@ -4,15 +4,16 @@
 
 The binary digits of 5 are 101. Removing the low bit leaves 10, which has one set bit. The removed bit adds one.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/CountingBits/Solution.cs) · [C# proof](../../examples/algorithms/CountingBits/Proof.cs) · [F# solution](../../examples/algorithms/CountingBits/Solution.fs) · [F# proof](../../examples/algorithms/CountingBits/Proof.fs) · [Runtime tests](../../examples/algorithms/CountingBits/Program.cs)
 
-- **Inputs** — An upper bound from zero through 100,000.
-- **Checked by** `EveryBitCount` — The returned array gives the number of set bits at every index from zero through the bound.
-- **Model** — Zero has count zero. Each positive index contributes its low bit plus the count at half the index rounded down.
-- **Limit** — The recurrence covers nonnegative indices only.
-- **Mutation** — Mask away the low bit. The count for 1 becomes zero.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryBitCount`): The returned array gives the number of set bits at every index from zero through the bound.
+- **Inputs**: An upper bound from zero through 100,000.
+- **How it checks**: Zero has count zero. Each positive index contributes its low bit plus the count at half the index rounded down.
+- **Keep in mind**: The recurrence covers nonnegative indices only.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ For 13, binary 1101, the answer is the count for 6 plus one. Division by two alw
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example CountingBits
+```
+
+## Try a mistake
+
+Mask away the low bit. The count for 1 becomes zero.
 
 The edit must refute `EveryBitCount` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example CountingBits
 dotnet prove example CountingBits --mistake
 ```
 

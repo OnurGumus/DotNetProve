@@ -168,7 +168,7 @@ def read_chapter(name):
 def lesson_source(name, body):
     """Show actual compiled sources side by side. Keep supporting lemmas in the linked files."""
     source = re.search(r'algorithms/(\w+)/Proof\.cs', body)
-    checked = re.search(r'^- \*\*Checked by\*\* (.*?) — ', body, re.M)
+    checked = re.search(r'^- \*\*Claim\*\* \((.*?)\): ', body, re.M)
     targets = re.findall(r'`(\w+)`', checked[1]) if checked else []
     if not source or not targets or body.count('<!-- paired source -->') != 1:
         raise SystemExit(f'{name}: specify a proof file, main claim and source position')
@@ -199,8 +199,8 @@ def lesson_source(name, body):
             raise SystemExit(f'{name}: missing or incomplete {lang} claim {method}')
         return dedent(result[0].rstrip())
 
-    def pair(label, cs, fs):
-        return (f'<details class="lesson-source">\n<summary>{label}</summary>\n\n'
+    def pair(label, cs, fs, opened=''):
+        return (f'<details class="lesson-source"{opened}>\n<summary>{label}</summary>\n\n'
                 f'```csharp\n{cs}\n```\n\n<div class="fs-alt"></div>\n\n'
                 f'```fsharp no-check reason="Built in examples/algorithms/FSharp with the linked source files"\n'
                 f'{fs}\n```\n\n</details>')
@@ -208,7 +208,7 @@ def lesson_source(name, body):
     solution = pair('Read the solution', code('Trie.cs' if project == 'Trie' else 'Solution.cs'),
                     code('Solution.fs'))
     primary = pair('Read the main proof', *('\n\n'.join(claim(lang, m) for m in targets)
-                                           for lang in ('cs', 'fs')))
+                                           for lang in ('cs', 'fs')), opened=' open')
     methods = re.findall(r'\[Prove\b[^\]]*\]\s+static (?:void|bool) (\w+)\(', proofs['cs'])
     twins = re.findall(r'\[<Prove\b[^>]*>\]\s+let (?:rec )?(\w+)\b', proofs['fs'])
     if methods != EXAMPLES[project]['proofs'] or sorted(twins) != sorted(methods):
@@ -216,9 +216,7 @@ def lesson_source(name, body):
     supporting = [m for m in methods if m not in targets]
     if supporting:
         names = ', '.join(f'`{m}`' for m in supporting)
-        primary += f'\n\n<details class="lesson-source">\n<summary>Supporting checks ({len(supporting)})</summary>\n\n'
-        primary += (f'Find {names} in the [C# proof](../../examples/algorithms/{project}/Proof.cs) '
-                    f'or the [F# proof](../../examples/algorithms/{project}/Proof.fs).\n\n</details>')
+        primary += f'\n\nThe proof files also contain supporting checks: {names}.'
     return body.replace('<!-- paired source -->', solution + '\n\n' + primary)
 
 

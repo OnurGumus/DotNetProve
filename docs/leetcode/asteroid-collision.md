@@ -4,15 +4,16 @@
 
 In `[5, 10, -5]`, the incoming −5 meets 10 first. The two positive asteroids survive.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/AsteroidCollision/Solution.cs) · [C# proof](../../examples/algorithms/AsteroidCollision/Proof.cs) · [F# solution](../../examples/algorithms/AsteroidCollision/Solution.fs) · [F# proof](../../examples/algorithms/AsteroidCollision/Proof.fs) · [Runtime tests](../../examples/algorithms/AsteroidCollision/Program.cs)
 
-- **Inputs** — Up to 10,000 nonzero integers in −1,000…1,000. Empty and singleton inputs are also covered.
-- **Checked by** `Survivors` — The result has the same length and entries as the survivors after all arrivals.
-- **Model** — Separate reference rows record the surviving prefix and the boundary of each destroyed suffix.
-- **Limit** — The walkthrough explains why disjoint collisions commute. The proof compares against one reduction order.
-- **Mutation** — Reverse the direction test. A negative arrival no longer collides with a positive top.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`Survivors`): The result has the same length and entries as the survivors after all arrivals.
+- **Inputs**: Up to 10,000 nonzero integers in −1,000…1,000. Empty and singleton inputs are also covered.
+- **How it checks**: Separate reference rows record the surviving prefix and the boundary of each destroyed suffix.
+- **Keep in mind**: The walkthrough explains why disjoint collisions commute. The proof compares against one reduction order.
 
 ## How the proof works
 
@@ -28,12 +29,19 @@ For each legal input, start row zero empty. Scan each previous row backwards unt
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example AsteroidCollision
+```
+
+## Try a mistake
+
+Reverse the direction test. A negative arrival no longer collides with a positive top.
 
 The edit must refute `ExposedPair` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example AsteroidCollision
 dotnet prove example AsteroidCollision --mistake
 ```
 

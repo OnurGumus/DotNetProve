@@ -6,15 +6,16 @@ In `[1, 2, 2, 1, 1, 3]`, the counts are 3, 2 and 1. The answer is
 `true`. In `[1, 2]`, both counts are 1, so the answer is `false`.
 Numbers missing from the array do not compete for frequency zero.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/UniqueOccurrences/Solution.cs) · [C# proof](../../examples/algorithms/UniqueOccurrences/Proof.cs) · [F# solution](../../examples/algorithms/UniqueOccurrences/Solution.fs) · [F# proof](../../examples/algorithms/UniqueOccurrences/Proof.fs) · [Runtime tests](../../examples/algorithms/UniqueOccurrences/Program.cs)
 
-- **Inputs** — 1–1,000 integers in −1,000…1,000.
-- **Checked by** `DistinctFrequencies` — The result is true exactly when distinct values present in the input have different counts.
-- **Model** — The reference compares frequencies of distinct keys in the bounded value range.
-- **Limit** — Zero frequencies of absent values must be ignored.
-- **Mutation** — Reject the first value with a given frequency. Even a one-element array fails.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`DistinctFrequencies`): The result is true exactly when distinct values present in the input have different counts.
+- **Inputs**: 1–1,000 integers in −1,000…1,000.
+- **How it checks**: The reference compares frequencies of distinct keys in the bounded value range.
+- **Keep in mind**: Zero frequencies of absent values must be ignored.
 
 ## Give each frequency an owner
 

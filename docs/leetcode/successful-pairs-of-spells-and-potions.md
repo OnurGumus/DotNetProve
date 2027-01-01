@@ -4,15 +4,16 @@
 
 A spell of 2 and potions `[2, 3, 4]` give two successes at threshold 6. Equality counts.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/SuccessfulPairs/Solution.cs) · [C# proof](../../examples/algorithms/SuccessfulPairs/Proof.cs) · [F# solution](../../examples/algorithms/SuccessfulPairs/Solution.fs) · [F# proof](../../examples/algorithms/SuccessfulPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/SuccessfulPairs/Program.cs)
 
-- **Inputs** — Each array has 1–100,000 entries. The observed spell is 1–100,000 and the target is 1–10¹⁰. Even negative potions are allowed.
-- **Checked by** `EveryPair` — Every output slot counts qualifying potion occurrences for that spell, including ties at the target.
-- **Model** — The sort model tracks the rank of each occurrence. Products use 64-bit arithmetic. The arrays may coincide.
-- **Limit** — A positive spell is needed for qualifying potions to occupy a sorted suffix.
-- **Mutation** — Require the product to exceed the threshold. The potion of strength 3 stops qualifying.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryPair`): Every output slot counts qualifying potion occurrences for that spell, including ties at the target.
+- **Inputs**: Each array has 1–100,000 entries. The observed spell is 1–100,000 and the target is 1–10¹⁰. Even negative potions are allowed.
+- **How it checks**: The sort model tracks the rank of each occurrence. Products use 64-bit arithmetic. The arrays may coincide.
+- **Keep in mind**: A positive spell is needed for qualifying potions to occupy a sorted suffix.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ The verifier checks the copy, the output loop and the [binary search boundary](.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example SuccessfulPairs
+```
+
+## Try a mistake
+
+Require the product to exceed the threshold. The potion of strength 3 stops qualifying.
 
 The edit must refute `SharedInputs` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example SuccessfulPairs
 dotnet prove example SuccessfulPairs --mistake
 ```
 

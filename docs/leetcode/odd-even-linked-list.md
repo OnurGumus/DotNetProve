@@ -4,15 +4,16 @@
 
 The nodes `A → B → C → D` must become `A → C → B → D`. Position determines the group.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/OddEvenList/Solution.cs) · [C# proof](../../examples/algorithms/OddEvenList/Proof.cs) · [F# solution](../../examples/algorithms/OddEvenList/Solution.fs) · [F# proof](../../examples/algorithms/OddEvenList/Proof.fs) · [Runtime tests](../../examples/algorithms/OddEvenList/Program.cs)
 
-- **Inputs** — Any finite acyclic chain, including null. Values are unrestricted.
-- **Checked by** `StablePositions` — Odd positions come first, then even positions. Both groups retain their original nodes and order.
-- **Model** — The head has position one. A snapshot identifies each node independently of its value.
-- **Limit** — The claim concerns links and identity. It does not compare payloads separately.
-- **Mutation** — Terminate the odd chain before attaching the even one. A two-node list loses B.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`StablePositions`): Odd positions come first, then even positions. Both groups retain their original nodes and order.
+- **Inputs**: Any finite acyclic chain, including null. Values are unrestricted.
+- **How it checks**: The head has position one. A snapshot identifies each node independently of its value.
+- **Keep in mind**: The claim concerns links and identity. It does not compare payloads separately.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ Label the nodes A through E. After the first two edits A points to C and B point
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example OddEvenList
+```
+
+## Try a mistake
+
+Terminate the odd chain before attaching the even one. A two-node list loses B.
 
 The edit must refute `StablePositions` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example OddEvenList
 dotnet prove example OddEvenList --mistake
 ```
 

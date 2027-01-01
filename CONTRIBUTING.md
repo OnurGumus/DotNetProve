@@ -57,10 +57,12 @@ joins the page for its technique and the [study plan](docs/leetcode/study-plan.m
 Give a guide its own page when it covers a subject from the start.
 
 For each LeetCode walkthrough, keep the [verification summary](docs/leetcode/index.md#check-the-assumptions)
-next to the links to both proof files. Compare **Inputs** with the problem
-constraints and both specs. State the result under **Checked**, the assumptions
-under **Model** and what remains outside the claim under **Limit**. Under
-**Mutation**, link the exercise or name the check in [the mutation suite](examples/algorithms/check-steps.py).
+under **What the proof covers**, after the question and the links to both proof
+files. Name the main checks and state the result under **Claim**. Compare
+**Inputs** with the problem constraints and both specs. Put the reference
+calculation and assumptions under **How it checks** and what remains outside the
+claim under **Keep in mind**. Describe the edit under **Try a mistake** and name
+the check in [the mutation suite](examples/algorithms/check-steps.py) that catches it.
 If the suite has no case, say so. When the verdict changes, update the
 [overview](docs/leetcode/index.md) and study plan together.
 

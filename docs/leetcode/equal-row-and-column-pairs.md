@@ -5,15 +5,16 @@
 In a two-by-two grid filled with sevens, each row matches both columns.
 The answer is four. Counting distinct sequences would give only one.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/EqualPairs/Solution.cs) · [C# proof](../../examples/algorithms/EqualPairs/Proof.cs) · [F# solution](../../examples/algorithms/EqualPairs/Solution.fs) · [F# proof](../../examples/algorithms/EqualPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/EqualPairs/Program.cs)
 
-- **Inputs** — A square grid of side 1–200. Any signed integer entries and shared rows are allowed.
-- **Checked by** `CountsExactlyEqualPairs` — The count includes every ordered row and column pair that matches at every position.
-- **Model** — Read-only comparisons use the same index along a row and down a column.
-- **Limit** — Equal rows at different indices count separately. Rectangular non-square grids are outside the domain.
-- **Mutation** — Start the count at one. Even a one-cell grid would have two matching pairs.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CountsExactlyEqualPairs`): The count includes every ordered row and column pair that matches at every position.
+- **Inputs**: A square grid of side 1–200. Any signed integer entries and shared rows are allowed.
+- **How it checks**: Read-only comparisons use the same index along a row and down a column.
+- **Keep in mind**: Equal rows at different indices count separately. Rectangular non-square grids are outside the domain.
 
 ## State what counts
 

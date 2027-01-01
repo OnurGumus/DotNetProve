@@ -5,15 +5,16 @@
 Suppose three nodes hold `4 → 4 → 4`. Printing the values gives the same
 line before and after reversal. How can we tell whether any links changed?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ReverseList/Solution.cs) · [C# proof](../../examples/algorithms/ReverseList/Proof.cs) · [F# solution](../../examples/algorithms/ReverseList/Solution.fs) · [F# proof](../../examples/algorithms/ReverseList/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseList/Program.cs)
 
-- **Inputs** — Any finite acyclic chain, including null and repeated values.
-- **Checked by** `ReversesNodes` — Traversing the result visits exactly the original objects in reverse order and ends at null.
-- **Model** — The reference reverses a snapshot of node identities taken before any links change.
-- **Limit** — Payload preservation is checked separately at runtime. Cyclic lists are outside the proof.
-- **Mutation** — Clear each link instead of pointing it to the previous node. Only the last node survives.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ReversesNodes`): Traversing the result visits exactly the original objects in reverse order and ends at null.
+- **Inputs**: Any finite acyclic chain, including null and repeated values.
+- **How it checks**: The reference reverses a snapshot of node identities taken before any links change.
+- **Keep in mind**: Payload preservation is checked separately at runtime. Cyclic lists are outside the proof.
 
 ## Save the suffix first
 
@@ -69,6 +70,10 @@ ReverseList proved at 32, 64 bits — ReversesNodes
 ```
 
 [Setup](index.md#run-a-proof) · [See a reversal fail](../topics/linked-lists.md#see-a-reversal-fail)
+
+## Try a mistake
+
+Clear each link instead of pointing it to the previous node. Only the last node survives.
 
 The edit must refute `ReversesNodes` in both languages at 32 and 64 bits.
 

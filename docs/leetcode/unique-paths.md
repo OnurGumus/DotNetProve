@@ -4,15 +4,16 @@
 
 On a two-by-three grid the single downward move can happen in any of three positions. There are three paths.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/UniquePaths/Solution.cs) · [C# proof](../../examples/algorithms/UniquePaths/Proof.cs) · [F# solution](../../examples/algorithms/UniquePaths/Solution.fs) · [F# proof](../../examples/algorithms/UniquePaths/Proof.fs) · [Runtime tests](../../examples/algorithms/UniquePaths/Program.cs)
 
-- **Inputs** — Both dimensions are 1–100 and the problem guarantees at most 2,000,000,000 paths.
-- **Checked by** `GridPaths` — The result equals the destination entry in the table of rightward and downward path counts.
-- **Model** — The first row and column contain ones. Every other cell sums its two predecessors. Every partial route extends to the destination.
-- **Limit** — Dimensions alone do not suffice. A grid whose path count exceeds signed 32-bit range has no admissible reference table.
-- **Mutation** — Seed the first row with zeroes. No count can grow from that base.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`GridPaths`): The result equals the destination entry in the table of rightward and downward path counts.
+- **Inputs**: Both dimensions are 1–100 and the problem guarantees at most 2,000,000,000 paths.
+- **How it checks**: The first row and column contain ones. Every other cell sums its two predecessors. Every partial route extends to the destination.
+- **Keep in mind**: Dimensions alone do not suffice. A grid whose path count exceeds signed 32-bit range has no admissible reference table.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The table exists for every permitted answer. Any route to an intermediate cell e
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example UniquePaths
+```
+
+## Try a mistake
+
+Seed the first row with zeroes. No count can grow from that base.
 
 The edit must refute `GridPaths` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example UniquePaths
 dotnet prove example UniquePaths --mistake
 ```
 

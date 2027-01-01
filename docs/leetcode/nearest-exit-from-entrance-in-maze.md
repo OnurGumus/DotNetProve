@@ -4,15 +4,16 @@
 
 Start at the middle of a three-by-three maze. If the only open neighbor is the right boundary, the nearest exit is one move away.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/NearestExit/Solution.cs) · [C# proof](../../examples/algorithms/NearestExit/Proof.cs) · [F# solution](../../examples/algorithms/NearestExit/Solution.fs) · [F# proof](../../examples/algorithms/NearestExit/Proof.fs) · [Runtime tests](../../examples/algorithms/NearestExit/Program.cs)
 
-- **Inputs** — A rectangular maze with 1–100 rows and 1–100 columns with an open entrance. Only dots are traversable.
-- **Checked by** `MinimumDistance` — The return value is the shortest distance to another open boundary cell, or −1 if none is reachable.
-- **Model** — Each horizontal or vertical move costs one. The distance reference excludes the entrance even on the boundary.
-- **Limit** — Diagonal moves and walls with a traversal cost are outside the model.
-- **Mutation** — Visit the left neighbor twice. The only exit to the right is missed.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`MinimumDistance`): The return value is the shortest distance to another open boundary cell, or −1 if none is reachable.
+- **Inputs**: A rectangular maze with 1–100 rows and 1–100 columns with an open entrance. Only dots are traversable.
+- **How it checks**: Each horizontal or vertical move costs one. The distance reference excludes the entrance even on the boundary.
+- **Keep in mind**: Diagonal moves and walls with a traversal cost are outside the model.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ At a pop of distance *d*, the remaining FIFO entries have distance *d* or *d* + 
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example NearestExit
+```
+
+## Try a mistake
+
+Visit the left neighbor twice. The only exit to the right is missed.
 
 The edit must refute `MinimumDistance` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example NearestExit
 dotnet prove example NearestExit --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 A root with just a right child has depth 2. The empty left subtree contributes zero.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MaxDepth/Solution.cs) · [C# proof](../../examples/algorithms/MaxDepth/Proof.cs) · [F# solution](../../examples/algorithms/MaxDepth/Solution.fs) · [F# proof](../../examples/algorithms/MaxDepth/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxDepth/Program.cs)
 
-- **Inputs** — Finite binary trees of depth at most 10,000, including null. This covers the 10,000-node limit.
-- **Checked by** `DepthMatchesLongestPath` — The result equals the longest root-to-leaf path in nodes, with zero for the empty tree.
-- **Model** — The reference compares both child paths after accounting for the root.
-- **Limit** — Recursive calls require sufficient stack even for a one-sided tree.
-- **Mutation** — Measure the left subtree twice. The right child disappears from the depth.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`DepthMatchesLongestPath`): The result equals the longest root-to-leaf path in nodes, with zero for the empty tree.
+- **Inputs**: Finite binary trees of depth at most 10,000, including null. This covers the 10,000-node limit.
+- **How it checks**: The reference compares both child paths after accounting for the root.
+- **Keep in mind**: Recursive calls require sufficient stack even for a one-sided tree.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ For a root with only a right leaf, reading the left child twice returns one inst
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example MaxDepth
+```
+
+## Try a mistake
+
+Measure the left subtree twice. The right child disappears from the depth.
 
 The edit must refute `DepthMatchesLongestPath` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example MaxDepth
 dotnet prove example MaxDepth --mistake
 ```
 

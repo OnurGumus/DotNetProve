@@ -4,15 +4,16 @@
 
 Scan `"ab*c"`. The star removes the surviving `b`, so the answer is `"ac"`.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/RemoveStars/Solution.cs) · [C# proof](../../examples/algorithms/RemoveStars/Proof.cs) · [F# solution](../../examples/algorithms/RemoveStars/Solution.fs) · [F# proof](../../examples/algorithms/RemoveStars/Proof.fs) · [Runtime tests](../../examples/algorithms/RemoveStars/Program.cs)
 
-- **Inputs** — 1–100,000 characters. Each star must have a surviving character to its left. The proof treats every non-star as a letter.
-- **Checked by** `SurvivingPrefix` — The result has the expected length and every surviving character occupies its expected position.
-- **Model** — A prefix balance starts at zero and rises for letters or falls for stars. Nonnegative balances encode legal pops.
-- **Limit** — An unmatched star violates the input condition. The proof says nothing about error handling.
-- **Mutation** — Push `a` for every letter. The stack has the right size but returns `"aa"` for `"ab*c"`.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`SurvivingPrefix`): The result has the expected length and every surviving character occupies its expected position.
+- **Inputs**: 1–100,000 characters. Each star must have a surviving character to its left. The proof treats every non-star as a letter.
+- **How it checks**: A prefix balance starts at zero and rises for letters or falls for stars. Nonnegative balances encode legal pops.
+- **Keep in mind**: An unmatched star violates the input condition. The proof says nothing about error handling.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ Read `ab*c` from left to right. The stack depths are 0, 1, 2, 1, 2. Both `b` and
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example RemoveStars
+```
+
+## Try a mistake
+
+Push `a` for every letter. The stack has the right size but returns `"aa"` for `"ab*c"`.
 
 For `RemoveStars("ab*c")`, expect `"ac"` from the original and `"aa"` from the edited copy. The edit must refute `SurvivingPrefix` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example RemoveStars
 dotnet prove example RemoveStars --mistake
 ```
 

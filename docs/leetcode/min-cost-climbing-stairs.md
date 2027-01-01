@@ -4,15 +4,16 @@
 
 For stair costs `[10, 15, 20]` start on the second stair and pay 15 to reach the top.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ClimbingCost/Solution.cs) · [C# proof](../../examples/algorithms/ClimbingCost/Proof.cs) · [F# solution](../../examples/algorithms/ClimbingCost/Solution.fs) · [F# proof](../../examples/algorithms/ClimbingCost/Proof.fs) · [Runtime tests](../../examples/algorithms/ClimbingCost/Program.cs)
 
-- **Inputs** — 2–1,000 stairs with costs from zero through 999.
-- **Checked by** `LastJump` — The result equals the minimum cost to reach the top starting at either of the first two steps.
-- **Model** — The reference starts both positions at zero and pays the departure cost for each one- or two-step move.
-- **Limit** — The stated bound on the table follows because paying for every stair costs at most 999,000.
-- **Mutation** — Charge one extra unit on each update. The resulting cost is too high.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`LastJump`): The result equals the minimum cost to reach the top starting at either of the first two steps.
+- **Inputs**: 2–1,000 stairs with costs from zero through 999.
+- **How it checks**: The reference starts both positions at zero and pays the departure cost for each one- or two-step move.
+- **Keep in mind**: The stated bound on the table follows because paying for every stair costs at most 999,000.
 
 ## How the proof works
 
@@ -30,12 +31,19 @@ legal masks on small staircases.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example ClimbingCost
+```
+
+## Try a mistake
+
+Charge one extra unit on each update. The resulting cost is too high.
 
 The edit must refute `LastJump` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example ClimbingCost
 dotnet prove example ClimbingCost --mistake
 ```
 

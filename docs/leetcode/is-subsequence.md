@@ -6,15 +6,16 @@ Does `"aba"` occur in `"aabba"` if we allow gaps? We can use positions
 `[0, 2, 4]` or `[1, 3, 4]`. A proof has to accept either witness and
 explain why a failed search rules out *every* witness.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/IsSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/IsSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/IsSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/IsSubsequence/Proof.fs) · [Runtime tests](../../examples/algorithms/IsSubsequence/Program.cs)
 
-- **Inputs** — A pattern of 0–100 and text of 0–10,000 characters. Both can contain arbitrary UTF-16 code units.
-- **Checked by** `ExactlyWhenEmbedded` — The result is true exactly when the pattern occurs in order with gaps allowed.
-- **Model** — A reference table records reachable prefix lengths. A text position can contribute only once.
-- **Limit** — Matching uses exact character equality, including case.
-- **Mutation** — Advance on a mismatch. Even `"a"` against `"a"` fails.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ExactlyWhenEmbedded`): The result is true exactly when the pattern occurs in order with gaps allowed.
+- **Inputs**: A pattern of 0–100 and text of 0–10,000 characters. Both can contain arbitrary UTF-16 code units.
+- **How it checks**: A reference table records reachable prefix lengths. A text position can contribute only once.
+- **Keep in mind**: Matching uses exact character equality, including case.
 
 ## Take the first available match
 

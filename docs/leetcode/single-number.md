@@ -4,15 +4,16 @@
 
 In `[2, 2, 1]`, the two copies of 2 cancel and 1 remains.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/SingleNumber/Solution.cs) · [C# proof](../../examples/algorithms/SingleNumber/Proof.cs) · [F# solution](../../examples/algorithms/SingleNumber/Solution.fs) · [F# proof](../../examples/algorithms/SingleNumber/Proof.fs) · [Runtime tests](../../examples/algorithms/SingleNumber/Program.cs)
 
-- **Inputs** — 1–30,000 signed integers. The problem requires pairs except for one singleton. The bit claim accepts arbitrary multiplicities.
-- **Checked by** `OddMultiplicityBit` — Each result bit equals the parity of the number of inputs carrying that bit.
-- **Model** — The prefix mask starts empty and cancels equal bits in pairs.
-- **Limit** — Identifying a unique element requires the multiplicity rule. Multiple odd counts can produce a value absent from the array.
-- **Mutation** — Combine bits with OR. The bit from the repeated 2 survives and the result is 3.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`OddMultiplicityBit`): Each result bit equals the parity of the number of inputs carrying that bit.
+- **Inputs**: 1–30,000 signed integers. The problem requires pairs except for one singleton. The bit claim accepts arbitrary multiplicities.
+- **How it checks**: The prefix mask starts empty and cancels equal bits in pairs.
+- **Keep in mind**: Identifying a unique element requires the multiplicity rule. Multiple odd counts can produce a value absent from the array.
 
 ## How the proof works
 
@@ -27,12 +28,19 @@ sign bit and gives the mask an independent meaning.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example SingleNumber
+```
+
+## Try a mistake
+
+Combine bits with OR. The bit from the repeated 2 survives and the result is 3.
 
 The edit must refute `OddMultiplicityBit` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example SingleNumber
 dotnet prove example SingleNumber --mistake
 ```
 

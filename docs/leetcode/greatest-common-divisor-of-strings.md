@@ -6,15 +6,16 @@ Both `"AB"` and `"ABAB"` repeat to form `"ABABABAB"` and `"ABAB"`.
 How do you prove that the solution returns the longer answer? Start by
 separating two questions. Does the returned block work? Can any longer block work?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/GcdOfStrings/Solution.cs) · [C# proof](../../examples/algorithms/GcdOfStrings/Proof.cs) · [F# solution](../../examples/algorithms/GcdOfStrings/Solution.fs) · [F# proof](../../examples/algorithms/GcdOfStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/GcdOfStrings/Program.cs)
 
-- **Inputs** — Two strings of 1–1,000 characters each, including characters outside A–Z.
-- **Checked by** `DividesBoth` and `Longest` — The result repeats to form both inputs and has maximum length, or is empty when no divisor exists.
-- **Model** — An arbitrary candidate must divide both lengths and match both periodic patterns.
-- **Limit** — Comparison uses exact code units without case folding or normalization.
-- **Mutation** — Stop the search before length one. The common block of `"AA"` and `"A"` disappears.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`DividesBoth` and `Longest`): The result repeats to form both inputs and has maximum length, or is empty when no divisor exists.
+- **Inputs**: Two strings of 1–1,000 characters each, including characters outside A–Z.
+- **How it checks**: An arbitrary candidate must divide both lengths and match both periodic patterns.
+- **Keep in mind**: Comparison uses exact code units without case folding or normalization.
 
 ## Recognize a repeating block
 

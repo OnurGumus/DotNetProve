@@ -6,15 +6,16 @@ For `[1, 2, 3, 3]` and `[1, 1, 2, 2]`, the answer is `[[3], []]`.
 The two copies of 3 earn one entry. The two copies of 1 in the second
 input earn none because 1 also appears in the first.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/FindDifference/Solution.cs) · [C# proof](../../examples/algorithms/FindDifference/Proof.cs) · [F# solution](../../examples/algorithms/FindDifference/Solution.fs) · [F# proof](../../examples/algorithms/FindDifference/Proof.fs) · [Runtime tests](../../examples/algorithms/FindDifference/Program.cs)
 
-- **Inputs** — Two arrays of 1–1,000 integers each, with values in −1,000…1,000.
-- **Checked by** `BothDifferences` — The two output rows contain exactly the distinct values exclusive to each respective input.
-- **Model** — An arbitrary value tests membership in both directions. Strict row order excludes duplicates.
-- **Limit** — The implementation promises increasing rows even though the problem allows other orders.
-- **Mutation** — Add the lookup offset during reconstruction. A stored zero comes back as 2,000.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`BothDifferences`): The two output rows contain exactly the distinct values exclusive to each respective input.
+- **Inputs**: Two arrays of 1–1,000 integers each, with values in −1,000…1,000.
+- **How it checks**: An arbitrary value tests membership in both directions. Strict row order excludes duplicates.
+- **Keep in mind**: The implementation promises increasing rows even though the problem allows other orders.
 
 ## Turn a value into a slot
 

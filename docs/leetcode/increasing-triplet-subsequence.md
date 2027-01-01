@@ -6,15 +6,16 @@ Look at `[2, 4, 1, 5]`. After we read `1`, the smallest value is `1`
 and the best pair ends at `4`. But `1` comes **after** `4`. How can the
 next value `5` complete a triplet?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/IncreasingTriplet/Solution.cs) · [C# proof](../../examples/algorithms/IncreasingTriplet/Proof.cs) · [F# solution](../../examples/algorithms/IncreasingTriplet/Solution.fs) · [F# proof](../../examples/algorithms/IncreasingTriplet/Proof.fs) · [Runtime tests](../../examples/algorithms/IncreasingTriplet/Program.cs)
 
-- **Inputs** — 1–500,000 signed 32-bit integers, including duplicates and both extremes.
-- **Checked by** `ExactlyWhenPresent` — The result is true exactly when three strictly increasing values occur at increasing indices.
-- **Model** — Independent searches compare values directly. Equal values cannot advance a strict chain.
-- **Limit** — The Boolean result supplies no indices or count of triples.
-- **Mutation** — Use a strict comparison for the middle value. A second 2 in `[1, 2, 2]` can then look like a third, larger value.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ExactlyWhenPresent`): The result is true exactly when three strictly increasing values occur at increasing indices.
+- **Inputs**: 1–500,000 signed 32-bit integers, including duplicates and both extremes.
+- **How it checks**: Independent searches compare values directly. Equal values cannot advance a strict chain.
+- **Keep in mind**: The Boolean result supplies no indices or count of triples.
 
 ## Remember what each number means
 

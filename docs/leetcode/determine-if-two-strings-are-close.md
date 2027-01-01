@@ -7,15 +7,16 @@ The words `"aab"` and `"abb"` are close. Swap the names of `a` and
 frequency pattern occurs in `"ccd"`, but neither operation can introduce
 a letter that was absent.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/CloseStrings/Solution.cs) · [C# proof](../../examples/algorithms/CloseStrings/Proof.cs) · [F# solution](../../examples/algorithms/CloseStrings/Solution.fs) · [F# proof](../../examples/algorithms/CloseStrings/Proof.fs) · [Runtime tests](../../examples/algorithms/CloseStrings/Program.cs)
 
-- **Inputs** — Two words of 1–100,000 lowercase English letters each.
-- **Checked by** `SameLettersAndFrequencies` — The decision matches equality of the letter sets and of the multisets of positive frequencies.
-- **Model** — Position swaps reorder letters and global swaps permute frequencies among present letters.
-- **Limit** — The walkthrough explains why the criterion characterizes reachability. The check produces no swap sequence.
-- **Mutation** — Reject equal lengths at the first guard. Even two identical words fail.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`SameLettersAndFrequencies`): The decision matches equality of the letter sets and of the multisets of positive frequencies.
+- **Inputs**: Two words of 1–100,000 lowercase English letters each.
+- **How it checks**: Position swaps reorder letters and global swaps permute frequencies among present letters.
+- **Keep in mind**: The walkthrough explains why the criterion characterizes reachability. The check produces no swap sequence.
 
 ## Why these two checks settle the question
 

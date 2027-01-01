@@ -4,15 +4,16 @@
 
 In `RRDDD`, the first two R senators remove two D turns. The remaining D bans one R and the next R wins. A majority alone cannot predict the winner.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/Dota2Senate/Solution.cs) · [C# proof](../../examples/algorithms/Dota2Senate/Proof.cs) · [F# solution](../../examples/algorithms/Dota2Senate/Solution.fs) · [F# proof](../../examples/algorithms/Dota2Senate/Proof.fs) · [Runtime tests](../../examples/algorithms/Dota2Senate/Program.cs)
 
-- **Inputs** — 1–10,000 seats, each Radiant or Dire.
-- **Checked by** `WinningStrategy` — The predicted party can force a win against every legal sequence of opposing bans.
-- **Model** — A turn removes one opponent and moves the actor to the back. Queue tickets and a recursive game describe the same order.
-- **Limit** — The winning strategy assumes each actor follows the game’s turn and ban rules.
-- **Mutation** — Let the later ticket act first. Even `RD` then gives victory to Dire.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`WinningStrategy`): The predicted party can force a win against every legal sequence of opposing bans.
+- **Inputs**: 1–10,000 seats, each Radiant or Dire.
+- **How it checks**: A turn removes one opponent and moves the actor to the back. Queue tickets and a recursive game describe the same order.
+- **Keep in mind**: The winning strategy assumes each actor follows the game’s turn and ban rules.
 
 ## How the proof works
 
@@ -67,12 +68,19 @@ The runtime oracle independently solves the game by considering legal bans for e
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example Dota2Senate
+```
+
+## Try a mistake
+
+Let the later ticket act first. Even `RD` then gives victory to Dire.
 
 The edit must refute `LiveWindow`, `SmallSenate`, `OpeningBloc`, `TurnOrder` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example Dota2Senate
 dotnet prove example Dota2Senate --mistake
 ```
 

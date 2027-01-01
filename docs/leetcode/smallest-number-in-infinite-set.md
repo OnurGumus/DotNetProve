@@ -4,15 +4,16 @@
 
 Pop twice, add 1 back twice, then pop again. The three results are 1, 2 and 1.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/SmallestInfiniteSet/Solution.cs) · [C# proof](../../examples/algorithms/SmallestInfiniteSet/Proof.cs) · [F# solution](../../examples/algorithms/SmallestInfiniteSet/Solution.fs) · [F# proof](../../examples/algorithms/SmallestInfiniteSet/Proof.fs) · [Runtime tests](../../examples/algorithms/SmallestInfiniteSet/Program.cs)
 
-- **Inputs** — At most 1,000 operations on a fresh set. Restored numbers range from 1 through 1,000.
-- **Checked by** `InitiallyPresent`, `FirstPresent`, `RestoreOne` — Initially all represented values are present. A pop removes only the least available value and a restore affects only its argument.
-- **Model** — The proof tracks the first 1,001 positive integers. The call limit guarantees an available slot before every pop.
-- **Limit** — The finite representation does not justify unlimited pops.
-- **Mutation** — Mark the restored value as missing. The next pop skips it.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`InitiallyPresent`, `FirstPresent`, `RestoreOne`): Initially all represented values are present. A pop removes only the least available value and a restore affects only its argument.
+- **Inputs**: At most 1,000 operations on a fresh set. Restored numbers range from 1 through 1,000.
+- **How it checks**: The proof tracks the first 1,001 positive integers. The call limit guarantees an available slot before every pop.
+- **Keep in mind**: The finite representation does not justify unlimited pops.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ Start with every positive number present. Popping twice, restoring 1 twice and p
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example SmallestInfiniteSet
+```
+
+## Try a mistake
+
+Mark the restored value as missing. The next pop skips it.
 
 After two pops and restoring 1, the last pop must return `1` in the original and `3` in the edited copy. The exercise runs both languages.
 
 ```sh
-dotnet prove example SmallestInfiniteSet
 dotnet prove example SmallestInfiniteSet --mistake
 ```
 

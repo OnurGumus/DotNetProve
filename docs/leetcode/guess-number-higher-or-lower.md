@@ -4,15 +4,16 @@
 
 With upper bound 3 and hidden number 2, the first midpoint is already the answer.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/GuessNumber/Solution.cs) · [C# proof](../../examples/algorithms/GuessNumber/Proof.cs) · [F# solution](../../examples/algorithms/GuessNumber/Solution.fs) · [F# proof](../../examples/algorithms/GuessNumber/Proof.fs) · [Runtime tests](../../examples/algorithms/GuessNumber/Program.cs)
 
-- **Inputs** — Any hidden integer from one through the upper bound, which can reach 2,147,483,647.
-- **Checked by** `FindsHiddenNumber` — The search returns the hidden integer for every legal pair of bounds and pick.
-- **Model** — A local judge compares each guess with the same fixed pick.
-- **Limit** — The external judge must use the same feedback convention and keep its pick fixed.
-- **Mutation** — Treat equality like a guess that is too small. The update discards the hidden number.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FindsHiddenNumber`): The search returns the hidden integer for every legal pair of bounds and pick.
+- **Inputs**: Any hidden integer from one through the upper bound, which can reach 2,147,483,647.
+- **How it checks**: A local judge compares each guess with the same fixed pick.
+- **Keep in mind**: The external judge must use the same feedback convention and keep its pick fixed.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ For a hidden 6 in 1 through 10, a guess of 5 rules out 1 through 5. A guess of 8
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example GuessNumber
+```
+
+## Try a mistake
+
+Treat equality like a guess that is too small. The update discards the hidden number.
 
 The runtime exercise checks both languages. The original must return `2` and the edited copy must return `3`.
 
 ```sh
-dotnet prove example GuessNumber
 dotnet prove example GuessNumber --mistake
 ```
 

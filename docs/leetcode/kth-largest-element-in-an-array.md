@@ -4,15 +4,16 @@
 
 In `[5, 5, 2]`, the second largest value is 5. Both occurrences count toward its rank.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/KthLargest/Solution.cs) · [C# proof](../../examples/algorithms/KthLargest/Proof.cs) · [F# solution](../../examples/algorithms/KthLargest/Solution.fs) · [F# proof](../../examples/algorithms/KthLargest/Proof.fs) · [Runtime tests](../../examples/algorithms/KthLargest/Program.cs)
 
-- **Inputs** — 1–100,000 entries in −10,000…10,000 and a rank k from one through the length.
-- **Checked by** `ThresholdRank` — Fewer than k entries exceed the answer and at least k reach it.
-- **Model** — Counting positions gives duplicate values separate ranks.
-- **Limit** — The claim concerns the value at that rank. It does not select a particular occurrence.
-- **Mutation** — Require more than k eligible values. A threshold with exactly k values is rejected.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ThresholdRank`): Fewer than k entries exceed the answer and at least k reach it.
+- **Inputs**: 1–100,000 entries in −10,000…10,000 and a rank k from one through the length.
+- **How it checks**: Counting positions gives duplicate values separate ranks.
+- **Keep in mind**: The claim concerns the value at that rank. It does not select a particular occurrence.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ For `[5, 5, 1]` and rank 2, two entries reach 5 but none reaches 6. Count entrie
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example KthLargest
+```
+
+## Try a mistake
+
+Require more than k eligible values. A threshold with exactly k values is rejected.
 
 For `FindKthLargest([5, 5, 2], 2)`, the runtime exercise requires `5` from the original and `2` from the edited copy in both languages.
 
 ```sh
-dotnet prove example KthLargest
 dotnet prove example KthLargest --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 A zero root and two zero children give five downward paths summing to zero. No path can cross between siblings.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/PathSum/Solution.cs) · [C# proof](../../examples/algorithms/PathSum/Proof.cs) · [F# solution](../../examples/algorithms/PathSum/Solution.fs) · [F# proof](../../examples/algorithms/PathSum/Proof.fs) · [Runtime tests](../../examples/algorithms/PathSum/Program.cs)
 
-- **Inputs** — A binary tree with up to 1,000 nodes, including null. Values and target may be signed integers.
-- **Checked by** `CountPaths` — The answer counts every nonempty downward path whose sum equals the target.
-- **Model** — A 64-bit prefix sum and the earlier sums on the current branch distinguish different starts, even when sums repeat.
-- **Limit** — Paths may start below the root but cannot cross from one branch to another.
-- **Mutation** — Increment the departing prefix count. Stale paths inflate the answer from five to seven.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CountPaths`): The answer counts every nonempty downward path whose sum equals the target.
+- **Inputs**: A binary tree with up to 1,000 nodes, including null. Values and target may be signed integers.
+- **How it checks**: A 64-bit prefix sum and the earlier sums on the current branch distinguish different starts, even when sums repeat.
+- **Keep in mind**: Paths may start below the root but cannot cross from one branch to another.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ A three-node chain of zeroes has six paths of sum zero. To keep equal sums at di
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example PathSum
+```
+
+## Try a mistake
+
+Increment the departing prefix count. Stale paths inflate the answer from five to seven.
 
 The edit must refute `CountPaths` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example PathSum
 dotnet prove example PathSum --mistake
 ```
 

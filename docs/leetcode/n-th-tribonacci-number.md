@@ -4,15 +4,16 @@
 
 Starting at 0, 1, 1, the next two terms are 2 and 4. Three previous entries determine each new term.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/Tribonacci/Solution.cs) · [C# proof](../../examples/algorithms/Tribonacci/Proof.cs) · [F# solution](../../examples/algorithms/Tribonacci/Solution.fs) · [F# proof](../../examples/algorithms/Tribonacci/Proof.fs) · [Runtime tests](../../examples/algorithms/Tribonacci/Program.cs)
 
-- **Inputs** — An index from zero through 37.
-- **Checked by** `ThreeTerms` — The answer equals the entry of the sequence starting 0, 1, 1 with each later term the sum of the preceding three.
-- **Model** — The three base cases and an equation relating four calls define the sequence.
-- **Limit** — The next term exceeds the signed 32-bit result range.
-- **Mutation** — Drop the final addend. The first computed term becomes 1.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ThreeTerms`): The answer equals the entry of the sequence starting 0, 1, 1 with each later term the sum of the preceding three.
+- **Inputs**: An index from zero through 37.
+- **How it checks**: The three base cases and an equation relating four calls define the sequence.
+- **Keep in mind**: The next term exceeds the signed 32-bit result range.
 
 ## How the proof works
 
@@ -31,12 +32,19 @@ permutations with factorials and checks all 38 inputs, including zero separately
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example Tribonacci
+```
+
+## Try a mistake
+
+Drop the final addend. The first computed term becomes 1.
 
 The edit must refute `ThreeTerms` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example Tribonacci
 dotnet prove example Tribonacci --mistake
 ```
 

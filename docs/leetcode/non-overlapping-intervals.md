@@ -4,15 +4,16 @@
 
 The intervals `[1, 2]` and `[2, 3]` touch at 2. Both can stay, so the removal count is zero.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/EraseOverlap/Solution.cs) · [C# proof](../../examples/algorithms/EraseOverlap/Proof.cs) · [F# solution](../../examples/algorithms/EraseOverlap/Solution.fs) · [F# proof](../../examples/algorithms/EraseOverlap/Proof.fs) · [Runtime tests](../../examples/algorithms/EraseOverlap/Program.cs)
 
-- **Inputs** — 1–100,000 endpoint pairs with start strictly below end. The proof accepts the full signed integer range.
-- **Checked by** `FewestRemovals` — The answer is the minimum number of rows to remove so the rest are disjoint.
-- **Model** — A packing and a covering of equal size certify optimality. Sorting must preserve whole rows, including duplicates.
-- **Limit** — Touching endpoints are compatible because the intervals exclude their left endpoint.
-- **Mutation** — Reject a start equal to the previous end. The algorithm removes one interval unnecessarily.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FewestRemovals`): The answer is the minimum number of rows to remove so the rest are disjoint.
+- **Inputs**: 1–100,000 endpoint pairs with start strictly below end. The proof accepts the full signed integer range.
+- **How it checks**: A packing and a covering of equal size certify optimality. Sorting must preserve whole rows, including duplicates.
+- **Keep in mind**: Touching endpoints are compatible because the intervals exclude their left endpoint.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The verifier checks the sort key and both column projections. It uses the framew
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example EraseOverlap
+```
+
+## Try a mistake
+
+Reject a start equal to the previous end. The algorithm removes one interval unnecessarily.
 
 The edit must refute `FewestRemovals` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example EraseOverlap
 dotnet prove example EraseOverlap --mistake
 ```
 

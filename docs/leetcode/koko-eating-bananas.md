@@ -4,15 +4,16 @@
 
 For one pile of 6 and two hours, speed 3 finishes exactly on time. Speed 2 needs a third hour.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/EatingSpeed/Solution.cs) · [C# proof](../../examples/algorithms/EatingSpeed/Proof.cs) · [F# solution](../../examples/algorithms/EatingSpeed/Solution.fs) · [F# proof](../../examples/algorithms/EatingSpeed/Proof.fs) · [Runtime tests](../../examples/algorithms/EatingSpeed/Program.cs)
 
-- **Inputs** — 1–10,000 piles of 1–10⁹ bananas. The deadline ranges from the pile count to 10⁹ hours.
-- **Checked by** `FirstFeasibleRate` — The returned speed meets the deadline and every slower positive speed misses it.
-- **Model** — A reference table adds rounded-up hours for any candidate speed. One hour can serve only one pile.
-- **Limit** — The lower bound on the deadline guarantees a feasible speed.
-- **Mutation** — Reject equality at the deadline. Speed 3 is incorrectly discarded.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FirstFeasibleRate`): The returned speed meets the deadline and every slower positive speed misses it.
+- **Inputs**: 1–10,000 piles of 1–10⁹ bananas. The deadline ranges from the pile count to 10⁹ hours.
+- **How it checks**: A reference table adds rounded-up hours for any candidate speed. One hour can serve only one pile.
+- **Keep in mind**: The lower bound on the deadline guarantees a feasible speed.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ For each prefix of piles, a faster midpoint takes at most the reference time and
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example EatingSpeed
+```
+
+## Try a mistake
+
+Reject equality at the deadline. Speed 3 is incorrectly discarded.
 
 The edit must refute `DeadlineBoundary` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example EatingSpeed
 dotnet prove example EatingSpeed --mistake
 ```
 

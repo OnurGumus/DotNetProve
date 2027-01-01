@@ -4,15 +4,16 @@
 
 Two roots can differ while both trees have leaves 2 then 3. Reversing those leaves changes the answer.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LeafSimilar/Solution.cs) · [C# proof](../../examples/algorithms/LeafSimilar/Proof.cs) · [F# solution](../../examples/algorithms/LeafSimilar/Solution.fs) · [F# proof](../../examples/algorithms/LeafSimilar/Proof.fs) · [Runtime tests](../../examples/algorithms/LeafSimilar/Program.cs)
 
-- **Inputs** — Two trees of 1–200 nodes each. Leaf values can be any signed integers.
-- **Checked by** `CompareTraversals` — The decision compares the complete leaf sequences, including order, multiplicity and length.
-- **Model** — A left-to-right traversal supplies the reference leaf values.
-- **Limit** — Interior values and differences in tree shape do not affect the comparison.
-- **Mutation** — Skip a left subtree or visit the right subtree twice. A leftmost leaf goes missing.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CompareTraversals`): The decision compares the complete leaf sequences, including order, multiplicity and length.
+- **Inputs**: Two trees of 1–200 nodes each. Leaf values can be any signed integers.
+- **How it checks**: A left-to-right traversal supplies the reference leaf values.
+- **Keep in mind**: Interior values and differences in tree shape do not affect the comparison.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The traversal argument uses induction on the number of unvisited nodes. The stac
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example LeafSimilar
+```
+
+## Try a mistake
+
+Skip a left subtree or visit the right subtree twice. A leftmost leaf goes missing.
 
 The edit must refute `CompareTraversals` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example LeafSimilar
 dotnet prove example LeafSimilar --mistake
 ```
 

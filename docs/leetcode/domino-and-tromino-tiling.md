@@ -4,15 +4,16 @@
 
 A board of width 3 has five tilings. Three use only dominoes and two use a pair of trominoes.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/Tilings/Solution.cs) · [C# proof](../../examples/algorithms/Tilings/Proof.cs) · [F# solution](../../examples/algorithms/Tilings/Solution.fs) · [F# proof](../../examples/algorithms/Tilings/Proof.fs) · [Runtime tests](../../examples/algorithms/Tilings/Program.cs)
 
-- **Inputs** — A two-row board of width 1–1,000.
-- **Checked by** `BoardRecurrence` and `TilingFrontier` — The rolling total agrees with the tiling recurrence. A separate check verifies the local placement identity for each boundary mask.
-- **Model** — The model counts domino and L-shaped tromino placements modulo 1,000,000,007.
-- **Limit** — The result is a residue. The walkthrough connects the four boundary cases to all complete boards.
-- **Mutation** — Halve the coefficient of the previous count. Width 3 then loses two tilings.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`BoardRecurrence` and `TilingFrontier`): The rolling total agrees with the tiling recurrence. A separate check verifies the local placement identity for each boundary mask.
+- **Inputs**: A two-row board of width 1–1,000.
+- **How it checks**: The model counts domino and L-shaped tromino placements modulo 1,000,000,007.
+- **Keep in mind**: The result is a residue. The walkthrough connects the four boundary cases to all complete boards.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ For each of the four masks, the number of ways to finish after three more column
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example Tilings
+```
+
+## Try a mistake
+
+Halve the coefficient of the previous count. Width 3 then loses two tilings.
 
 For `NumTilings(3)`, the runtime exercise requires `5` from the original and `3` from the edited copy in both languages.
 
 ```sh
-dotnet prove example Tilings
 dotnet prove example Tilings --mistake
 ```
 

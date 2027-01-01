@@ -7,15 +7,16 @@ For `[1, 1, 1]`, one of those ones must go. Both cases follow the same
 rule. Find an interval with at most one zero, then subtract one from
 its length.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/DeleteOne/Solution.cs) · [C# proof](../../examples/algorithms/DeleteOne/Proof.cs) · [F# solution](../../examples/algorithms/DeleteOne/Solution.fs) · [F# proof](../../examples/algorithms/DeleteOne/Proof.fs) · [Runtime tests](../../examples/algorithms/DeleteOne/Program.cs)
 
-- **Inputs** — A nonempty binary array of at most 100,000 entries.
-- **Checked by** `ExactlyOneDeletion` — The answer is the longest run of ones obtainable after exactly one deletion.
-- **Model** — An interval with at most one zero contributes its length minus one, even for all ones.
-- **Limit** — Allowing zero deletions changes the answer on all-one arrays.
-- **Mutation** — Count the full window. This keeps the position that must be deleted.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ExactlyOneDeletion`): The answer is the longest run of ones obtainable after exactly one deletion.
+- **Inputs**: A nonempty binary array of at most 100,000 entries.
+- **How it checks**: An interval with at most one zero contributes its length minus one, even for all ones.
+- **Keep in mind**: Allowing zero deletions changes the answer on all-one arrays.
 
 ## Why the interval model covers every deletion
 

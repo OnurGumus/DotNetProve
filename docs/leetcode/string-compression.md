@@ -6,15 +6,16 @@ Compressing `"aabbbbbbbbbbbbc"` produces `"a2b12c"` in the first six
 slots. The input and output share storage. How do we know that writing
 the digits of one count cannot corrupt the next run?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/StringCompression/Solution.cs) · [C# proof](../../examples/algorithms/StringCompression/Proof.cs) · [F# solution](../../examples/algorithms/StringCompression/Solution.fs) · [F# proof](../../examples/algorithms/StringCompression/Proof.fs) · [Runtime tests](../../examples/algorithms/StringCompression/Program.cs)
 
-- **Inputs** — 1–2,000 characters, including digits and symbols. The proof accepts any character array in this range.
-- **Checked by** `EveryRun` — The returned length and every used character encode the original maximal runs in place.
-- **Model** — An arbitrary run and output position select the symbol or a digit of its decimal count.
-- **Limit** — Slots beyond the returned length have no specified contents.
-- **Mutation** — Write the count only for runs longer than two. The run `aa` loses its digit.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryRun`): The returned length and every used character encode the original maximal runs in place.
+- **Inputs**: 1–2,000 characters, including digits and symbols. The proof accepts any character array in this range.
+- **How it checks**: An arbitrary run and output position select the symbol or a digit of its decimal count.
+- **Keep in mind**: Slots beyond the returned length have no specified contents.
 
 ## Leave the unread suffix alone
 

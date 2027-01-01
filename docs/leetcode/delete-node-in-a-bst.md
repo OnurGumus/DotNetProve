@@ -5,15 +5,16 @@
 If a root with key 8 has children 3 and 12, either child can become the root
 when we remove 8. How can one check accept both valid shapes?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/TreeRemove/Solution.cs) · [C# proof](../../examples/algorithms/TreeRemove/Proof.cs) · [F# solution](../../examples/algorithms/TreeRemove/Solution.fs) · [F# proof](../../examples/algorithms/TreeRemove/Proof.fs) · [Runtime tests](../../examples/algorithms/TreeRemove/Program.cs)
 
-- **Inputs** — Any finite binary search tree with strictly increasing in-order keys, including null. The requested key may be absent.
-- **Checked by** `PreservesOtherKeys` — The remaining keys equal the original set minus the requested key and still have strict search order.
-- **Model** — A set snapshot and an independent order check permit multiple valid tree shapes.
-- **Limit** — Key equality leaves node identity and balancing unspecified. Recursion needs sufficient stack.
-- **Mutation** — Return an empty tree whenever the left child is absent. Removing a node with only a right child then loses its child too.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`PreservesOtherKeys`): The remaining keys equal the original set minus the requested key and still have strict search order.
+- **Inputs**: Any finite binary search tree with strictly increasing in-order keys, including null. The requested key may be absent.
+- **How it checks**: A set snapshot and an independent order check permit multiple valid tree shapes.
+- **Keep in mind**: Key equality leaves node identity and balancing unspecified. Recursion needs sufficient stack.
 
 ## Keep the keys and their order
 
@@ -69,6 +70,10 @@ TreeRemove proved at 32, 64 bits — PreservesOtherKeys
 ```
 
 [Setup](index.md#run-a-proof) · [How removal is checked](../topics/binary-trees.md#how-the-prover-checks-a-removal)
+
+## Try a mistake
+
+Return an empty tree whenever the left child is absent. Removing a node with only a right child then loses its child too.
 
 The edit must refute `PreservesOtherKeys` in both languages at 32 and 64 bits.
 
