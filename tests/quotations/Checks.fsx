@@ -34,10 +34,12 @@ prove <@ fun (x: int) y -> (x < y) = (y >= x && x <> y) && (x <= y) = not (x > y
 |> check "signed comparisons" ((=) Proved)
 
 let smaller = <@ fun (x: int) y -> if x < y then x else y @>
-prove <@ fun x y -> let z = (%smaller) y x in z <= x && z <= y @>
+proveWithBudget 30000 <@ fun x y -> let z = (%smaller) y x in z <= x && z <= y @>
 |> check "curried splice" ((=) Proved)
-proveWithBudget 1 <@ fun x -> x + 1 > x @>
-|> check "budget expired" (function Unresolved reason -> reason.Contains("budget") | _ -> false)
+try
+    proveWithBudget 0 <@ fun x -> x + 1 > x @> |> ignore
+    failwith "Accepted a zero budget"
+with :? ArgumentException as ex when ex.ParamName = "budgetMs" -> ()
 prove <@ fun (x: int) -> let mutable copy = x in copy = x @> |> check "mutation" unsupported
 prove <@ fun (x: int) -> DateTime.Now.Day = x @> |> check "property read" unsupported
 prove <@ fun x -> Checked.(+) x 1 > x @> |> check "checked arithmetic" unsupported

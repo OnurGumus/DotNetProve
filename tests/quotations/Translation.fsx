@@ -35,15 +35,22 @@ compareResults <@ fun x y -> (x < 0) <> (x = y) || (x > y) = (y = 1) @>
 compareResults <@ fun x y -> let z = if x > y then y else x in z + 1 = x @>
 
 let signature = "Spec::Property(Int32)Boolean"
-let read (json: string) =
+let read exitCode (json: string) =
     use doc = JsonDocument.Parse json
-    verdict signature 0 doc.RootElement
+    verdict signature exitCode doc.RootElement
 
 let valid = """{"expectationsMet":true,"error":null,"checks":[{
     "assembly":"Quotation","signature":"Spec::Property(Int32)Boolean",
     "status":"proved","message":"proved","expectedFailure":false,
     "problems":[],"diagnostics":[],"assumptions":[]}]}"""
-if read valid <> Proved then failwith "Did not accept the matching proof"
+if read 0 valid <> Proved then failwith "Did not accept the matching proof"
+// Exercise the timeout report without racing the real solver against a timer.
+let expired = """{"expectationsMet":false,"error":null,"checks":[{
+    "assembly":"Quotation","signature":"Spec::Property(Int32)Boolean",
+    "status":"skipped","message":"skipped: budget expired","expectedFailure":false,
+    "problems":[],"diagnostics":[],"assumptions":[]}]}"""
+if read 1 expired <> Unresolved "skipped: budget expired" then failwith "Lost the timeout reason"
+
 for bad in [
     """{"expectationsMet":true,"error":null,"checks":[]}"""
     valid.Replace("\"error\":null", "\"error\":null,\"partial\":true")
@@ -54,6 +61,6 @@ for bad in [
     valid.Replace("\"assumptions\":[]", "\"assumptions\":[{}]")
     valid.Replace("\"expectedFailure\":false", "\"expectedFailure\":true")
 ] do
-    match read bad with
+    match read 0 bad with
     | Unresolved _ -> ()
     | other -> failwithf "Unexpected %A for report %s" other bad

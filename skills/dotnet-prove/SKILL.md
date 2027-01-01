@@ -1,21 +1,21 @@
 ---
 name: dotnet-prove
 description: >-
-  Verify C#/F#, DotNetProve.Annotations, counterexamples,
+  Verify C# and F# with DotNetProve.Annotations, counterexamples,
   Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
   BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
   TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
   move, stale views, business rules, decision tables, workflows,
-  concurrency, async, Queue, Stack, PriorityQueue, races, deadlocks,
+  concurrency, async loops, Queue/Stack/PriorityQueue, races, deadlocks,
   model checking, loop inference, sliding windows,
-  linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
-  F# quotations, FSI, records, unions, active patterns, Choice, higher-order functions,
+  linked lists, trees, tries, graphs, grids, sorting, interval packing, C#/F# unions,
+  records, FSI quotations, active patterns, Choice, higher-order functions,
   list pipelines, folds, closures, computation expressions,
   FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
   equivalence, reachability, opaque calls, proof coverage, CRAP,
-  mutation testing, MCP, failed or skipped proofs.
+  mutation testing, MCP, failed/skipped proofs.
 ---
 
 # Write and verify .NET contracts

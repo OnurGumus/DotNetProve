@@ -90,7 +90,12 @@ let proveWithBudget (budgetMs: int) (quotation: Expr<'T>) =
             let signature = emitSpec path quotation
             run path signature budgetMs
         finally
-            temp.Delete(true)
+            // A file lock after the prover exits must not replace its verdict.
+            try temp.Delete(true)
+            with
+            | :? IOException
+            | :? UnauthorizedAccessException ->
+                eprintfn "DotNetProve could not remove temporary directory %s" temp.FullName
     with
     | UnsupportedExpression reason -> Unsupported reason
     | ex -> Unresolved ex.Message
