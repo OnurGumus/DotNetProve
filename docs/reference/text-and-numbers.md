@@ -582,6 +582,15 @@ checks that the truncated value fits on every path to the cast. For example,
 `x >= 1f && x < 12f` guarantees that `(int)x` is between 1 and 11.
 Testing only `x < 1f || x >= 12f` to reject invalid inputs lets `NaN` through.
 
+For a `float` to `int` cast, the prover can check the inputs to a calculation
+and carry their bounds through addition, subtraction, multiplication and
+branch choices. It rounds each step to `float`. In
+[`MovedTile`](../../tests/zero/FloatingPoint.cs), each key bit is 0 or 1,
+so the difference is between −1 and 1 for every key combination. With a
+frame time from 0 to 50 ms, multiplying that difference by the time and
+`0.003f` gives a step smaller than 0.16 in either direction. If the bounds
+do not settle the cast, the prover checks the full expression.
+
 If the value can be `NaN`, infinite or outside the range after truncation,
 the prover skips the cast on these targets. With .NET 9 or later CoreLib,
 it maps `NaN` to zero and clamps out-of-range values to the nearest endpoint.

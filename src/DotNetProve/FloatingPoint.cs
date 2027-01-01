@@ -35,6 +35,7 @@ sealed partial class Smt
         return format.Length != 0 ? format : throw new Unsupported("floating-point width " + width);
     }
 
+    public SingleBounds? Singles;
     readonly Dictionary<string, string> _floatingTerms = new();
 
     public string FP(Val v)
@@ -54,6 +55,7 @@ sealed partial class Smt
 
     public void StoreFloats(string previous, string next, ulong start, int bytes, Val bits)
     {
+        if (start == 0 && bytes >= 4) Singles?.NoteSource(next, bits.Smt, 0);
         if (!_floatChoice || SharesDefinitions || start > ulong.MaxValue - (ulong)bytes) return;
         List<FloatField>? fields = null;
         if (_floatFields.TryGetValue(previous, out var prior))
@@ -71,6 +73,7 @@ sealed partial class Smt
 
     public void LoadFloats(string memory, ulong start, int bytes, Val read)
     {
+        if (bytes >= 4) Singles?.NoteSource(read.Smt, memory, start);
         if (SharesDefinitions || !_floatFields.TryGetValue(memory, out var fields)) return;
         List<FloatField>? packed = null;
         foreach (var field in fields)
@@ -89,6 +92,7 @@ sealed partial class Smt
     {
         _floatChoice = true;
         RecordFloat(result, Term($"(_ FloatingPoint {FormatOf(a.Width)})", $"(ite {c.Smt} {FP(a)} {FP(b)})"));
+        Singles?.Track(result, "join", a, b);
     }
 }
 
@@ -150,6 +154,8 @@ sealed partial class Proof
         bool floating = v.Number == NumberKind.Float;
         string op = FloatRules.ConversionOpcode(floating, unsigned);
         Val result = FloatResult($"((_ {op} {Smt.FormatOf(width)}) RNE {(floating ? FP(v) : v.Smt)})", width, canBeNaN: floating);
+        if (!floating && !unsigned && width == 32 && v.Width == 32)
+            _s.Singles?.ConvertMask(v, result);
         if (!floating && !unsigned && v.Width is 32 or 64 && width == 64 && _indices.Count == 0)
             _ratioIntegers[result.Smt] = v;
         if (!floating && !unsigned && v.Width == 32 && width == 64) _convertedInts[result.Smt] = v;
@@ -177,7 +183,8 @@ sealed partial class Proof
         {
             // The target only matters outside the range after truncation.
             // NaN and infinities also fail ok. Never assume the guard.
-            CheckCastRange(_s.And(st.Path, _s.Not(ok)));
+            if (bits != 32 || !signed || !TryBoundCast(v, result, st.Path))
+                CheckCastRange(_s.And(st.Path, _s.Not(ok)));
         }
         else
         {
@@ -250,6 +257,7 @@ sealed partial class Proof
         string kind = NumericModel.FloatOperation(op);
         if (kind.Length == 0) throw new Unsupported("floating-point " + op);
         Val result = FloatResult($"(fp.{kind} RNE {x} {y})", a.Width);
+        _s.Singles?.Track(result, kind, a, b);
         RatioOperation(kind, a, b, result);
         if (kind == "div" && _convertedInts.TryGetValue(a.Smt, out var numerator)
             && _convertedInts.TryGetValue(b.Smt, out var denominator))
@@ -264,6 +272,11 @@ sealed partial class Proof
         if (kind.Length == 0) throw new Unsupported("floating-point comparison " + op);
         string expression = $"(fp.{kind} {FP(a)} {FP(b)})";
         Cond c = _s.Name(expression);
+        if (_s.Singles is { } singles && a.Width == 32)
+        {
+            if (a.K is ulong left) singles.SuggestEndpoint(b, BitConverter.UInt32BitsToSingle((uint)left));
+            if (b.K is ulong right) singles.SuggestEndpoint(a, BitConverter.UInt32BitsToSingle((uint)right));
+        }
         RatioComparison(kind, a, b, c.Smt, expression);
         // Both operands of each division came from signed Int32 values
         // converted exactly to binary64.

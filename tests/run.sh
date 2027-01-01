@@ -52,6 +52,20 @@ if [ -z "${Z3:-}" ]; then
         if [ -x "$solver" ]; then export Z3="$solver"; break; fi
     done
 fi
+
+check_movement() {
+    local spec width
+    for spec in "$@"; do
+        dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 32,64 \
+            --timeout 10 --require-unconditional --report text > "$work/movement.txt" \
+            || { cat "$work/movement.txt"; exit 1; }
+        for width in 32 64; do
+            grep -Fq "ok   $spec (nint $width): proved" "$work/movement.txt" \
+                || { cat "$work/movement.txt"; exit 1; }
+        done
+    done
+}
+
 status=0
 # broken, broken-fsharp and examples/expenses/failing hold what must be
 # reported: their expected reports have failures and exit 1.
@@ -254,6 +268,9 @@ PYTHON
         python3 "$root/tests/workflow-preservation.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$name"
     fi
     if [ "$name" = zero ]; then
+        # Check the cast and its result within the solver limit from #489.
+        check_movement MovedTile ChosenTile
+        echo "ok   Zero coordinate checks with a 10-second query limit"
         bash "$root/tests/zero-regions/portable/check.sh" "$work/tool/DotNetProve.dll" "$work/regions"
         # Reject wrappers that ignore the offset or return an empty span for the full array.
         dotnet build "$root/tests/zero-lib" "${build[@]}" -p:DefineConstants=IGNORE_START \
@@ -765,15 +782,7 @@ PYTHON
     fi
     if [ "$name" = fsharp ]; then
         # Reuse branch facts both directly (#448) and across struct returns (#471).
-        for spec in move positions tuplePositions recordPositions calculatedPositions normalizedPositions; do
-            dotnet "$work/tool/DotNetProve.dll" "$out/Specs.dll" --only "$spec" --widths 32,64 \
-                --timeout 10 --require-unconditional --report text > "$work/movement.txt" \
-                || { cat "$work/movement.txt"; exit 1; }
-            for width in 32 64; do
-                grep -Fq "ok   $spec (nint $width): proved" "$work/movement.txt" \
-                    || { cat "$work/movement.txt"; exit 1; }
-            done
-        done
+        check_movement move positions tuplePositions recordPositions calculatedPositions normalizedPositions
         echo "ok   F# coordinate checks with a 10-second query limit"
         dotnet fsi --reference:"$out/Specs.dll" --exec "$dir/RecordRuntime.fsx"
         echo "ok   F# record fold and null comparisons at runtime"
