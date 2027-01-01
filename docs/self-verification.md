@@ -21,7 +21,7 @@ references the F# library. The library has no dependency on the tool.
 | --- | ---: |
 | Production methods | 535 |
 | Reference functions | 5 |
-| Caller checks | 221 |
+| Caller checks | 223 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -582,8 +582,8 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The self-checked helpers have 315 explicit
-preconditions, including 314 in the F# library. The suite reports the
+the remaining time budget. The self-checked helpers have 316 explicit
+preconditions, including 315 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -1354,17 +1354,22 @@ The self-proof build checks [`NoThrow`](topics/exceptions.md#checking-for-except
 32 production helpers at both native widths. Sixteen cover ownership and
 three cover word shifts. Six cover signed and unsigned
 division, including masking, sign extension and the signed division guard.
-Seven cover [type and method names](../src/DotNetProve/TypeNames.cs),
-including `World.FrameworkReference`. Running [discovery](topics/discover-contracts.md#discovering-contracts)
+Seven cover the [type parser](../src/DotNetProve/TypeNames.cs) and
+[name rules](../src/DotNetProve.Core/TypeNames.fs), including
+`TypeNames.FrameworkReference`. Running [discovery](topics/discover-contracts.md#discovering-contracts)
 on the Release assembly identified this helper outside the original self-proof
-set. Its new check covers every pair of non-null assembly and token strings.
+set. The proof checks the exact name and token pairs. `FrameworkFacade`
+checks that an accepted pair names a framework assembly.
 
 `OpenName` strips generic
 arguments from a type name and `Short` strips the parameter list from a
 method key. Each accepts any non-null string. If there is no delimiter,
 the search can return −1. In a temporary build, slicing directly at the
 search result made both methods fail at both widths. The original methods
-check the index before slicing.
+check the index before slicing. `MethodKey` also checks that `Short` stops
+at the first opening parenthesis and preserves every preceding UTF-16
+code unit. The exception check alone missed mutations that returned a
+different string without throwing.
 
 The other ten helpers already had proofs that checked for exceptions.
 The annotation makes that guarantee explicit across calls. For example,

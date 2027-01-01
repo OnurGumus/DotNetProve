@@ -168,6 +168,15 @@ static void CheckNames(string prefix, int remaining)
         foreach (char c in "a/.,<>[]") CheckNames(prefix + c, remaining - 1);
 }
 
+foreach (string name in new[] { "", "Ω<😀>::M", "Closure/<>c::Run", "A\0B" })
+    if (TypeNames.Short(name) != name || TypeNames.Short(name + "(Foo(Int32))String") != name)
+        throw new Exception($"Wrong method key for '{name}'");
+
+if (!TypeNames.FrameworkReference("System.Runtime", "B03F5F7F11D50A3A") ||
+    TypeNames.FrameworkReference("System.Runtime", "7CEC85D7BEA7798E") ||
+    TypeNames.FrameworkReference("Other", "B03F5F7F11D50A3A"))
+    throw new Exception("Wrong framework name or public key token");
+
 CheckNames("", 6);
 // A maximum-length string on the 16-bit model can have one more part
 // than fits in that model's address space. Keep the final empty part.

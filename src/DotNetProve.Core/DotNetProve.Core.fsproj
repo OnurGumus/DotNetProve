@@ -64,6 +64,7 @@
     <Compile Include="NumericModel.fs" />
     <Compile Include="FloatRules.fs" />
     <Compile Include="NumericCalls.fs" />
+    <Compile Include="TypeNames.fs" />
     <Compile Include="../../tests/self/DecoderMutations.fs" Condition="'$(SelfProof)' == 'true'" />
   </ItemGroup>
 </Project>

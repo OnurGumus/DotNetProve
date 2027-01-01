@@ -180,7 +180,8 @@ interpret the input and select the result type, stack width and numeric limits.
 The [runtime checks](tests/self/ConversionChecks.cs) use the .NET opcode table
 and compare constant resizing and endpoints with `BigInteger`.
 
-[TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
+[Name rules](src/DotNetProve.Core/TypeNames.fs) check framework identities,
+name delimiters and method keys. The [parser](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
 top-level commas and the number, lengths and contents of the parts. The proof
 checks each slice and the returned array. Runtime checks also compare each part
 with the original parser.

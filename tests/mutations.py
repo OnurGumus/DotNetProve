@@ -1138,6 +1138,8 @@ if len(sys.argv) == 3:
     # Removing either alone leaves the other, which also implies the lower bound.
     mixed = {}
     for target, callers, expected in [
+        # The delimiter and prefix clauses already imply the length bound.
+        ('DotNetProve.Core.TypeNames::Short', ['MethodKey'], ['preserved', 'required', 'required']),
         # The general quotient and remainder rule already covers division by one.
         ('DotNetProve.Core.WordOperations::UnsignedDivision', ['DivideByOneOrTwo'], ['required', 'preserved']),
         # The exact argument count also bounds it, including a missing module receiver.
@@ -1521,6 +1523,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
         ('DotNetProve.Core.QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
         ('DotNetProve.Core.QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
+        ('DotNetProve.Core.TypeNames::FrameworkReference', 'CallerProofs::FrameworkFacade', 1),
         ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
     ]:
         result = report(sys.argv[2], '--only', target, code=0, contracts=True)
@@ -1534,7 +1537,7 @@ if len(sys.argv) == 3:
     # Parser trials recheck quantified invariants over strings and arrays.
     for target, code, callers in [
         ('World::GenericArgsAt', 0, {'OpenTypeBoundary': ['required', 'required']}),
-        ('World::StartsName', 0, {'GenericArgsAt': ['required']}),
+        ('DotNetProve.Core.TypeNames::StartsName', 0, {'GenericArgsAt': ['required']}),
         ('World::SplitArgs', 1, {'TypeArgumentSlots': ['preserved', 'required']}),
         ('World::ArgumentEnd', 0, {'ArgumentBoundary': ['required'] * 3,
                                    'SplitArgs': ['required', 'preserved', 'preserved']}),

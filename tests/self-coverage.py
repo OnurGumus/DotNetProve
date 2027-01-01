@@ -989,9 +989,16 @@ callers = {
         "DotNetProve.Core.ByteRanges::ByteLow(Int32)Int32",
         "DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32",
     },
+    "CallerProofs::FrameworkFacade(String,String)Boolean": {
+        "DotNetProve.Core.TypeNames::FrameworkReference(String,String)Boolean",
+        "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+    },
+    "CallerProofs::MethodKey(String,Int32)Boolean": {
+        "DotNetProve.Core.TypeNames::Short(String)String",
+    },
     "World::OpenTypeBoundary(String,Int32)Boolean": {
         "World::GenericArgsAt(String)Int32",
-        "World::StartsName(Char)Boolean",
+        "DotNetProve.Core.TypeNames::StartsName(Char)Boolean",
     },
     "World::TypeArgumentSlots(String)Boolean": {"World::SplitArgs(String)String[]"},
     "World::ArgumentBoundary(String,Int32)Boolean": {"World::ArgumentEnd(String,Int32)Int32"},

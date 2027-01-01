@@ -1,23 +1,17 @@
-ok   FrameworkReference (nint 32): proved
-ok   FrameworkReference (nint 64): proved
-ok   StartsName (nint 32): proved
-ok   StartsName (nint 64): proved
-ok   GenericArgsAt (nint 32): proved (with the contracts of World::StartsName)
-ok   GenericArgsAt (nint 64): proved (with the contracts of World::StartsName)
+ok   GenericArgsAt (nint 32): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName)
+ok   GenericArgsAt (nint 64): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName)
 ok   ArgumentEnd (nint 32): proved
 ok   ArgumentEnd (nint 64): proved
 ok   SplitArgs (nint 32): proved (with the contracts of World::ArgumentEnd)
 ok   SplitArgs (nint 64): proved (with the contracts of World::ArgumentEnd)
-ok   OpenTypeBoundary (nint 32): proved (with the contracts of World::GenericArgsAt, World::StartsName)
-ok   OpenTypeBoundary (nint 64): proved (with the contracts of World::GenericArgsAt, World::StartsName)
+ok   OpenTypeBoundary (nint 32): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName, World::GenericArgsAt)
+ok   OpenTypeBoundary (nint 64): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName, World::GenericArgsAt)
 ok   TypeArgumentSlots (nint 32): proved (with the contracts of World::SplitArgs)
 ok   TypeArgumentSlots (nint 64): proved (with the contracts of World::SplitArgs)
 ok   ArgumentBoundary (nint 32): proved (with the contracts of World::ArgumentEnd)
 ok   ArgumentBoundary (nint 64): proved (with the contracts of World::ArgumentEnd)
-ok   OpenName (nint 32): proved (with the contracts of World::GenericArgsAt, World::StartsName)
-ok   OpenName (nint 64): proved (with the contracts of World::GenericArgsAt, World::StartsName)
-ok   Short (nint 32): proved
-ok   Short (nint 64): proved
+ok   OpenName (nint 32): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName, World::GenericArgsAt)
+ok   OpenName (nint 64): proved (with the contracts of DotNetProve.Core.TypeNames::StartsName, World::GenericArgsAt)
 ok   ZeroOperand (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::FoldZero, DotNetProve.Core.InstructionSemantics::BinaryOperator)
 ok   ZeroOperand (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::FoldZero, DotNetProve.Core.InstructionSemantics::BinaryOperator)
 ok   ShiftBit (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.ConstantBits::SignExtend, DotNetProve.Core.ConstantEvaluator::Shift, DotNetProve.Core.InstructionSemantics::ShiftOperator, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
@@ -276,6 +270,10 @@ ok   ScanStore (nint 32): proved (with the contracts of DotNetProve.Core.Control
 ok   ScanStore (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::OverwritesScan)
 ok   BranchOperands (nint 32): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.BlockRules::BranchTest, DotNetProve.Core.ExecutionRules::ComparisonKind)
 ok   BranchOperands (nint 64): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.BlockRules::BranchTest, DotNetProve.Core.ExecutionRules::ComparisonKind)
+ok   FrameworkFacade (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.TypeNames::FrameworkReference)
+ok   FrameworkFacade (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.TypeNames::FrameworkReference)
+ok   MethodKey (nint 32): proved (with the contracts of DotNetProve.Core.TypeNames::Short)
+ok   MethodKey (nint 64): proved (with the contracts of DotNetProve.Core.TypeNames::Short)
 ok   AndValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
 ok   AndValue (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)
 ok   OrValue (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldOr)
@@ -454,6 +452,8 @@ ok   CoverageRetry (nint 32): proved (with the contracts of DotNetProve.Core.Que
 ok   CoverageRetry (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryPlan::RetryBudget)
 ok   StoreByteFits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, DotNetProve.Core.NumericModel::StoreWidth)
 ok   StoreByteFits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, DotNetProve.Core.NumericModel::StoreWidth)
+ok   StartsName (nint 32): proved
+ok   StartsName (nint 64): proved
 ok   BinaryOperator (nint 32): proved
 ok   FoldZero (nint 32): proved
 ok   BinaryOperator (nint 64): proved
@@ -980,6 +980,10 @@ ok   OverwritesScan (nint 32): proved
 ok   OverwritesScan (nint 64): proved
 ok   BranchTest (nint 32): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.ExecutionRules::ComparisonKind, DotNetProve.Core.InstructionSemantics::BranchOperator)
 ok   BranchTest (nint 64): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.ExecutionRules::ComparisonKind, DotNetProve.Core.InstructionSemantics::BranchOperator)
+ok   FrameworkReference (nint 32): proved
+ok   FrameworkReference (nint 64): proved
+ok   Short (nint 32): proved
+ok   Short (nint 64): proved
 ok   FoldAnd (nint 32): proved
 ok   FoldAnd (nint 64): proved
 ok   FoldOr (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::FoldAnd)

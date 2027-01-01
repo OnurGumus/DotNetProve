@@ -6556,7 +6556,7 @@ sealed partial class Proof
         string name = m.R.GetString(assembly.Name);
         string token = Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []);
         return assembly.Culture.IsNil && (name == facade ? token == (facade == "System.Runtime.Intrinsics" ? "CC7B13FFCD2DDD51" : "B03F5F7F11D50A3A")
-            : World.FrameworkReference(name, token));
+            : FrameworkReference(name, token));
     }
 
     // The class C# makes for a lambda's captured variables (<>c__DisplayClass),

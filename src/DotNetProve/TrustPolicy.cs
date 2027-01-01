@@ -182,7 +182,7 @@ sealed partial class Proof
             // typeof(Math), for example, can refer to the System.Runtime facade.
             if (owner.AssemblyName is { } reference && world.Types.GetValueOrDefault(type)?.M is { } core &&
                 core == world.Types.GetValueOrDefault("System.Object")?.M && !world.AmbiguousStorage.Contains(type) &&
-                World.FrameworkReference(reference.Name, Convert.ToHexString(reference.PublicKeyOrToken.AsSpan())))
+                FrameworkReference(reference.Name, Convert.ToHexString(reference.PublicKeyOrToken.AsSpan())))
                 assembly = Identity(core);
             BindRule(type, assembly,
                 marker == "TrustBorrowedGettersAttribute" ? "getters" : "*", facts, fromFile: false);

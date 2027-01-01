@@ -4,6 +4,24 @@ using static System.Reflection.Metadata.ILOpCode;
 // Check properties needed by callers outside the self-proof assembly.
 static partial class CallerProofs
 {
+    // A matching public key token cannot turn an arbitrary assembly into
+    // a framework facade. In particular, a threading-only name is ineligible.
+    [Prove]
+    public static bool FrameworkFacade(string source, string token) =>
+        !TypeNames.FrameworkReference(source, token) || PrimitiveRules.FrameworkAssembly(source, false);
+
+    // Diagnostics strip parameters without altering the declaring type or
+    // method. Check any character, including a candidate earlier delimiter.
+    [Prove]
+    public static bool MethodKey(string key, int candidate)
+    {
+        string name = TypeNames.Short(key);
+        if (name.Length > key.Length || name.Length < key.Length && key[name.Length] != '(')
+            return false;
+        return candidate < 0 || candidate >= name.Length ||
+            key[candidate] != '(' && name[candidate] == key[candidate];
+    }
+
     // A symbolic operand can still be true or false. Folding must preserve
     // the conjunction for both choices, including a known false on either side.
     [Prove]
