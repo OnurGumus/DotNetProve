@@ -45,6 +45,11 @@ includes instructions for features on the main branch.
 
 See the [extension guide](https://marketplace.visualstudio.com/items?itemName=novian.dotnetprove) for verified Quick Fixes, contract hovers and settings.
 
+## Rider plugin
+
+The [Rider plugin](rider/README.md) checks C# and F# contracts as you edit.
+Click a verdict or failing input to inspect the proof in the DotNetProve tool window.
+
 ## Command line
 
 Install the [.NET tool](https://onurgumus.github.io/DotNetProve/reference/cli.html#install-as-a.net-tool) from NuGet with the .NET 10 SDK or newer.

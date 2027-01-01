@@ -1,0 +1,34 @@
+<idea-plugin url="https://github.com/OnurGumus/DotNetProve">
+    <id>novian.dotnetprove</id>
+    <name>DotNetProve</name>
+    <vendor url="https://onurgumus.github.io/DotNetProve/">Novian</vendor>
+    <description><![CDATA[
+        <p>Check C# and F# contracts in Rider. DotNetProve uses Z3 to check the inputs
+        your preconditions allow. When a contract fails, see a failing input next to the code.</p>
+        <ul>
+            <li>Check a project as you type, on save, or from the Tools menu.</li>
+            <li>Click a verdict to see results for each target framework and native integer width.</li>
+            <li>Inspect warnings and skipped checks in the DotNetProve tool window.
+            Turn on Coverage there to see line markers.</li>
+        </ul>
+        <p>Requires a .NET 10 or newer SDK and a local SDK-style project.
+        The prover and Z3 are included. Proof builds run locally and can restore packages
+        and execute project targets. Only check projects you trust.</p>
+        <p><a href="https://onurgumus.github.io/DotNetProve/">Documentation</a> ·
+        <a href="https://github.com/OnurGumus/DotNetProve/issues">Report an issue</a></p>
+    ]]></description>
+    <change-notes>Initial release with live C# and F# proof checks, inline counterexamples,
+        per-target verdicts and optional coverage markers.</change-notes>
+    <depends>com.intellij.modules.rider</depends>
+    <extensions defaultExtensionNs="com.intellij">
+        <postStartupActivity implementation="novian.dotnetprove.Startup"/>
+        <toolWindow id="DotNetProve" anchor="bottom" icon="/icons/prove.svg"
+                    factoryClass="novian.dotnetprove.ProofWindow"/>
+    </extensions>
+    <actions>
+        <action id="DotNetProve.Check" class="novian.dotnetprove.CheckAction" text="DotNetProve: Check Project"
+                description="Check the current C# or F# project">
+            <add-to-group group-id="ToolsMenu" anchor="last"/>
+        </action>
+    </actions>
+</idea-plugin>
