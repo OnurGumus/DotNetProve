@@ -218,7 +218,7 @@ sealed partial class Proof
     bool CloseTaskLoop(ref Activation worker, TaskLoopShape loop)
     {
         var st = worker.Local;
-        if (st.Stack.Count != 0 || worker.Machine is not { Pending: false, Completed: null } machine)
+        if (st.Stack.Count != 0 || worker.Machine is not { Phase.CanRun: true } machine)
             throw new Unsupported("nonempty async loop stack");
         if (machine.Loop is not { } entry)
         {

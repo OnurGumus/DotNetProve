@@ -74,6 +74,22 @@ let CycleStart start a b c d =
     let fourth = Owner third a b c d
     firstRepeat start first second third fourth
 
+// Use delegate order, even when the first chain starts outside the cycle.
+// Each argument is the first repeated worker from one chain, or -1.
+[<Pure>]
+let FirstCycle fromA fromB fromC fromD =
+    Contract.Requires(fromA >= -1 && fromA < 4)
+    Contract.Requires(fromB >= -1 && fromB < 4)
+    Contract.Requires(fromC >= -1 && fromC < 4)
+    Contract.Requires(fromD >= -1 && fromD < 4)
+    Contract.Ensures(Contract.Result<int>() =
+        (if fromA >= 0 then fromA elif fromB >= 0 then fromB elif fromC >= 0 then fromC else fromD))
+    match fromA, fromB, fromC with
+    | -1, -1, -1 -> fromD
+    | -1, -1, _ -> fromC
+    | -1, _, _ -> fromB
+    | _ -> fromA
+
 [<Pure>]
 let CanCycle workers blocked =
     Contract.Ensures(Contract.Result<bool>() = (workers >= 2 && workers <= 4 && blocked >= 2 && blocked <= workers))

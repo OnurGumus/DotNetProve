@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Immutable;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection.Metadata;
+using Slot = DotNetProve.Core.Worker<string, string>;
 
 // Exercise the production call chains with contracts erased. Derive the
 // expected answers independently of IL decoding and the solver.
@@ -15,6 +17,8 @@ static class CallerTests
     public static void Run()
     {
         ProofPolicy();
+        AsyncPhases();
+        WorkerResults();
 
         // Exercise the same comparison with both assemblies' contracts erased.
         for (int flags = 0; flags < 128; flags++)
@@ -135,7 +139,6 @@ static class CallerTests
         Check(!SuggestionRules.ValidDomain("sat", "unknown"), "unresolved obligation");
         Check(SuggestionRules.NeedsHints(false, 1, 2, false, false, false), "partial width coverage");
         Check(!SuggestionRules.NeedsHints(false, 2, 2, false, false, false), "complete width coverage");
-        Check(!ScheduleSteps.BuilderReady(true, true, false), "repeated suspension");
         Check(ScheduleSteps.AtomicIndex("CompareExchange", 3, 2) == -1, "missing comparand");
         for (int owner = -1; owner < 4; owner++)
         for (int worker = 0; worker < 4; worker++)
@@ -147,6 +150,64 @@ static class CallerTests
             Check(exit == (owner == worker ? 1 : -1), "monitor exit");
         }
         Console.WriteLine("ok   storage, UTF-16, division, discovery, witnesses and monitor callers");
+    }
+
+    static void WorkerResults()
+    {
+        // Finish slots in reverse order. Every slot can still be active,
+        // have returned void, or have returned a distinct tuple element.
+        for (int count = 2; count <= 4; count++)
+        for (int mask = 0; mask < (int)Math.Pow(3, count); mask++)
+        {
+            var start = Enumerable.Range(0, count).Select(i => Slot.Start($"frame{i}")).ToImmutableArray();
+            var workers = start;
+            bool finished = true, hasTuple = true;
+            int digits = mask;
+            for (int i = count - 1; i >= 0; i--, digits /= 3)
+            {
+                int state = digits % 3;
+                finished &= state != 0;
+                hasTuple &= state == 2;
+                if (state != 0) workers = workers.SetItem(i, Slot.Finish(state == 2 ? $"value{i}" : null));
+                Check(start[i].RequireActive() == $"frame{i}" && start[i].Result == null, "saved worker");
+                Check(workers[i].Active == (state == 0 ? $"frame{i}" : null), "active worker");
+                Check(workers[i].Result == (state == 2 ? $"value{i}" : null), "finished worker result");
+            }
+            Check(Workers.AllFinished(workers) == finished, "worker completion");
+            var results = Workers.TryCollectResults(workers);
+            Check(results.HasValue == hasTuple, "complete tuple");
+            if (hasTuple)
+                Check(results.Value.SequenceEqual(Enumerable.Range(0, count).Select(i => $"value{i}")), "delegate order");
+        }
+    }
+
+    static void AsyncPhases()
+    {
+        AsyncPhase<string> running = default;
+        var yielding = running.TrySuspend(true).Value;
+        var resuming = yielding.TryReturnFromYield(concurrent: true).Value;
+        var completed = running.TryComplete(true, "result").Value;
+        var phases = new[] { running, yielding, resuming, completed };
+        Check(phases.Distinct().Count() == 4, "schedule distinguishes async phases");
+        Check(!completed.Equals(running.TryComplete(true, "other").Value), "schedule distinguishes task results");
+
+        // Exercise every operation on every phase, including calls between
+        // MoveNext returning and the scheduler recording the resume.
+        foreach (var phase in phases)
+        {
+            bool active = phase.Equals(running);
+            Check(phase.CanRun == active && phase.NeedsResume == phase.Equals(resuming), "async dispatch");
+            Check(phase.Result == (phase.Equals(completed) ? "result" : null), "task result lifetime");
+            Check(phase.TrySuspend(true).HasValue == active && phase.TryComplete(true, "x").HasValue == active,
+                "builder only runs during execution");
+            Check(!phase.TrySuspend(false).HasValue && !phase.TryComplete(false, "x").HasValue &&
+                !phase.TryComplete(true, null).HasValue, "invalid builder or missing result");
+            Check(Nullable.Equals(phase.TryReturnFromYield(concurrent: true), phase.Equals(yielding) ? resuming : null),
+                "concurrent yield queues a resume");
+            Check(Nullable.Equals(phase.TryReturnFromYield(concurrent: false), phase.Equals(yielding) ? running : null),
+                "ordinary yield resumes inline");
+            Check(Nullable.Equals(phase.TryResume(), phase.Equals(resuming) ? running : null), "resume exactly once");
+        }
     }
 
     static void ProofPolicy()

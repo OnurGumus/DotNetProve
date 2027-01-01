@@ -6,8 +6,65 @@ using System.Numerics;
 // traversal and check the interpreter's arithmetic against unbounded sums.
 static class EngineChecks
 {
+    static void SchedulerChoices()
+    {
+        int checks = 0;
+        for (int n = 2; n <= 4; n++)
+        {
+            var steps = new WorkerStep[n];
+            Enumerate(0);
+
+            void Enumerate(int index)
+            {
+                if (index < n)
+                {
+                    // A reentrant Enter is shared and never waits for itself.
+                    foreach (var step in new[] { WorkerStep.Finished, WorkerStep.Local, WorkerStep.Shared })
+                    {
+                        steps[index] = step;
+                        Enumerate(index + 1);
+                    }
+                    for (int owner = 0; owner < n; owner++)
+                    {
+                        if (owner == index) continue;
+                        steps[index] = WorkerStep.NewWaiting(100 + owner, owner);
+                        Enumerate(index + 1);
+                    }
+                    return;
+                }
+
+                int local = Array.FindIndex(steps, step => step.IsLocal);
+                int shared = 0, cycle = -1;
+                for (int i = 0; i < n; i++)
+                {
+                    if (steps[i].IsShared) shared |= 1 << i;
+                    if (cycle >= 0) continue;
+                    var seen = new HashSet<int>();
+                    int j = i;
+                    while (steps[j].IsWaiting && seen.Add(j)) j = steps[j].Owner;
+                    if (steps[j].IsWaiting) cycle = j;
+                }
+                for (int sleeping = 0; sleeping < 1 << n; sleeping++)
+                {
+                    var choice = Scheduler.Choose(steps, sleeping);
+                    bool correct = cycle >= 0 ? choice.IsDeadlock && choice.CycleStart == cycle
+                        : local >= 0 ? choice.IsRunLocal && choice.Index == local
+                        : shared == 0 ? choice.IsStuck
+                        : (sleeping & shared) == shared ? choice.IsPruned
+                        : choice.IsExplore && choice.Runnable == shared;
+                    if (!correct)
+                        throw new Exception($"Wrong scheduler decision for [{string.Join(", ", steps)}], sleeping {sleeping}");
+                    checks++;
+                }
+            }
+        }
+        if (checks != 21800) throw new Exception($"Missing scheduler choices, checked {checks}");
+        Console.WriteLine($"ok   {checks} scheduler choices with two to four workers");
+    }
+
     public static void Run()
     {
+        SchedulerChoices();
         int graphs = 0;
         int[] owners = new int[4];
         for (int n = 2; n <= owners.Length; n++)

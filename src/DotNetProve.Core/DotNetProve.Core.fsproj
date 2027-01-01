@@ -53,7 +53,12 @@
     <Compile Include="ScheduleReduction.fs" />
     <Compile Include="WorkerRules.fs" />
     <Compile Include="ScheduleSteps.fs" />
+    <Compile Include="AsyncPhase.fs" />
+    <Compile Include="Worker.fs" />
     <Compile Include="WaitGraph.fs" />
+    <Compile Include="Scheduler.fs" />
+    <Compile Include="Monitors.fs" />
+    <Compile Include="ScheduleKey.fs" />
     <Compile Include="WorkerDispatch.fs" />
     <Compile Include="OwnershipRules.fs" />
     <Compile Include="InputCases.fs" />

@@ -309,16 +309,16 @@ sealed partial class Proof
                 }
                 if (x.Code == ILOpCode.Ret)
                 {
-                    if (worker.Machine is { Pending: true } suspended)
+                    if (worker.Machine is { } suspended && suspended.Phase.TryReturnFromYield(concurrent: false) is { } running)
                     {
                         if (nested) throw new Unsupported("suspension in a nested F# result task");
                         if (loop != null) throw new Unsupported("explicit suspension in an async loop");
                         if (CannotSuspend()) continue;
                         if (managed) st.Mem = AwaitHavoc(st.Mem);
-                        pending.Push(worker with { Local = Start(st.Path, st.Mem), Machine = suspended with { Pending = false } });
+                        pending.Push(worker with { Local = Start(st.Path, st.Mem), Machine = suspended with { Phase = running } });
                         continue;
                     }
-                    var value = worker.Machine == null ? TakeAsync(st) : worker.Machine.Completed;
+                    var value = worker.Machine == null ? TakeAsync(st) : worker.Machine.Phase.Result;
                     if (resultFactory && value?.Awaited == null)
                         throw new Unsupported("unknown task returned by an F# result helper");
                     if (value?.Awaited == null && value?.IsNullLiteral != true)
@@ -363,7 +363,7 @@ sealed partial class Proof
                         // The inlined TaskResult builder tests its own completion
                         // before calling SetResult. Never expose the builder's task.
                         if (TakeAsync(st) != MachineBuilder) throw new Unsupported("unknown task builder");
-                        st.Stack.Add(Smt.Const(builderMachine.Completed == null ? 0UL : 1UL, 32));
+                        st.Stack.Add(Smt.Const(builderMachine.Phase.Result == null ? 0UL : 1UL, 32));
                         st.Pc = after.End;
                         Add(st);
                         continue;

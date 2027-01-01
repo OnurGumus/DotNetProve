@@ -127,7 +127,7 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 538 production
+The [coverage check](tests/self-coverage.py) requires at least 539 production
 methods across the C# and F# assemblies with a proved result at both widths.
 Each named dependency must have its own proof at the same width. Register
 proof-only reference functions in `references` and [caller checks](tests/self/CallerProofs.cs)
