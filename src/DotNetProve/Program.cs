@@ -3009,7 +3009,7 @@ sealed partial class Proof
             throw new Unsupported("check [Reachable] separately from other proof markers");
         if (m.HasAttribute(h, "InvariantAttribute") &&
             (!reach && aggregate == null && !m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute")))
-            throw new Unsupported("[Invariant] requires a [StateMachine] spec");
+            throw new Unsupported("[Invariant] requires a [StateMachine], [Aggregate] or [Reachable] spec");
         if (trial == Trial.Throws) _throwPaths = new(StringComparer.Ordinal);
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);

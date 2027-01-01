@@ -18,8 +18,8 @@ FAIL InvalidPayment (nint 32): [Invariant] 'ValidPayment' fails at Sales::ValidP
 FAIL InvalidPayment (nint 64): [Invariant] 'ValidPayment' fails at Sales::ValidPayment when history = [Pay(0, true)], state = Pending -> Paid(0)
 FAIL BadHelperSignature (nint 32): skipped: [Invariant] needs a unique static bool 'Apply(Status)' in the same type or module
 FAIL BadHelperSignature (nint 64): skipped: [Invariant] needs a unique static bool 'Apply(Status)' in the same type or module
-FAIL MissingMachine (nint 32): skipped: [Invariant] requires a [StateMachine] spec
-FAIL MissingMachine (nint 64): skipped: [Invariant] requires a [StateMachine] spec
+FAIL MissingMachine (nint 32): skipped: [Invariant] requires a [StateMachine], [Aggregate] or [Reachable] spec
+FAIL MissingMachine (nint 64): skipped: [Invariant] requires a [StateMachine], [Aggregate] or [Reachable] spec
 FAIL CheckEachState (nint 32): [Invariant] 'StartsOnly' fails at Finite::StartsOnly when history = [Finish], state = Done
 FAIL CheckEachState (nint 64): [Invariant] 'StartsOnly' fails at Finite::StartsOnly when history = [Finish], state = Done
 ok   UnsignedLimit (nint 32): proved (all finite histories) (inferred and proved Stored.Amount >= 3000000000)
