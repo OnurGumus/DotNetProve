@@ -27,6 +27,14 @@ sealed class StateMachineAttribute : Attribute
     public StateMachineAttribute(string transition, string initial, string observed) { }
 }
 
+/// <summary>Check a state predicate or (before, command, action, after) rule over all finite histories.
+/// The named functions decide(command, state) and fold(event, state) handle PersistEvent and DeferEvent.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class AggregateAttribute : Attribute
+{
+    public AggregateAttribute(string decide, string fold, string initial) { }
+}
+
 /// <summary>Find a finite command history reaching a state that satisfies this Boolean predicate, including the initial state.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class ReachableAttribute : Attribute
@@ -34,7 +42,7 @@ sealed class ReachableAttribute : Attribute
     public ReachableAttribute(string transition, string initial) { }
 }
 
-/// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
+/// <summary>Strengthens a StateMachine or Aggregate proof with a checked state predicate.</summary>
 /// <remarks>Name a pure static bool method taking the state in the same type.
 /// The prover checks every named predicate initially and after each step.</remarks>
 [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]

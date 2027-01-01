@@ -219,7 +219,7 @@ sealed partial class Proof
         if (!MutationSignature(method, false) || DeclaringType(method) == "Prove"
             || m.HasAttribute(method.H, "ProveAttribute") || m.HasAttribute(method.H, "ProveFailsAttribute")
             || m.HasAttribute(method.H, "EquivalentToAttribute") || TrustedContract(method)
-            || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
+            || m.HasAttribute(method.H, "ConcurrentProveAttribute") || m.HasAttribute(method.H, "AggregateAttribute") || m.HasAttribute(method.H, "StateMachineAttribute")
             || m.HasAttribute(method.H, "DecisionTableAttribute") || m.HasAttribute(method.H, "NoOverflowAttribute")
             || m.HasAttribute(method.H, "NoAllocAttribute") || m.HasAttribute(method.H, "NoEscapeAttribute") || m.HasOwnership(method.H))
             throw new Unsupported("expected a static scalar, immutable record or Result implementation without incompatible proof markers");
@@ -289,7 +289,7 @@ sealed partial class Proof
 
     static bool ExcludedMutationTrial(MethodRef method) =>
         method.M.HasAttribute(method.H, "ProveFailsAttribute") ||
-        method.M.HasAttribute(method.H, "StateMachineAttribute") ||
+        method.M.HasAttribute(method.H, "AggregateAttribute") || method.M.HasAttribute(method.H, "StateMachineAttribute") ||
         method.M.HasAttribute(method.H, "ConcurrentProveAttribute");
 
     TrialResult MutationTrial(Options options, Solver solver, MethodRef method, int width, Mutation? edit = null,

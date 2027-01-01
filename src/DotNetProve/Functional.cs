@@ -586,11 +586,14 @@ sealed partial class Proof
                 PushBool(MapEqual(a, b, FunctionalTypes(mapType), st, f));
             return true;
         }
-        if (key.EndsWith("::GenericEqualityIntrinsic", StringComparison.Ordinal) &&
+        bool withComparer = _machine != null && callee.Key ==
+            "Microsoft.FSharp.Core.LanguagePrimitives/HashCompare::GenericEqualityWithComparerIntrinsic(System.Collections.IEqualityComparer,!!0,!!0)Boolean`1";
+        if ((withComparer || key.EndsWith("::GenericEqualityIntrinsic", StringComparison.Ordinal)) &&
             methodArgs.Length == 1 && TrySlotOf(methodArgs[0])?.Kind is 'l' or 'p' or 'V' or 'J' &&
             callee.ReferencedAssembly == "FSharp.Core")
         {
             Val b = Pop(), a = Pop();
+            if (withComparer && Pop().Smt != "generic equality") throw new Unsupported("custom structural comparer");
             PushBool(FunctionalEqual(a, b, FunctionalTypes(methodArgs[0]), st, f));
             return true;
         }

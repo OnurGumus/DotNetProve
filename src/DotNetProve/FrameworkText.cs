@@ -284,7 +284,8 @@ sealed partial class Proof
                 all = _s.And(all, test(ElementOf(st, text, Smt.Const(i, 32))));
             return all;
         }
-        return Quantify(lo, hi, st, f, false, false, (i, _) => test(ElementOf(st, text, i)));
+        return Quantify(lo, hi, st, f, false, false, (i, _) => test(ElementOf(st, text, i)),
+            exactText: _machine?.Aggregate != null);
     }
 
     // Does value's text stand in `text` at this offset? The caller knows that it fits.

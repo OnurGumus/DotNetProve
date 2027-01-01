@@ -196,17 +196,22 @@ sealed partial class Proof
         var state = MachineArgument(machine.State, before.RequireValue());
         var input = MachineArgument(machine.Command, command);
         _frames.Push(new WriteFrame(before.Mem) { Pure = true });
-        var returns = Run(apply, [state, input], [], before.Path, before.Mem);
+        var outcomes = machine.Aggregate is { } pair ? AggregateStep(pair, state, input, before).ToList() : null;
+        var returns = outcomes?.Select(x => x.State).ToList() ?? Run(apply, [state, input], [], before.Path, before.Mem);
         _machineLiterals = null;
         _frames.Pop();
         var after = DataResult(machine.State, apply, apply, returns);
         machine.StepChecks = _obligations.Count;
         // Keep each return's actual memory. In particular, reading a newly
         // stored decimal can reuse the exact value before packing.
-        foreach (var ret in returns)
+        for (int i = 0; i < returns.Count; i++)
         {
+            var ret = returns[i];
             CheckStateRules(machine, ret, seen);
-            if (machine.Edge) DataRule(_self, [state, input, ret.RequireValue()], ret, "transition rule fails");
+            if (!machine.Edge) continue;
+            if (outcomes == null) DataRule(_self, [state, input, ret.RequireValue()], ret, "transition rule fails");
+            else DataRule(_self, [state, input, outcomes[i].Decision, ret.RequireValue()], ret,
+                $"transition rule fails on {outcomes[i].Case}");
         }
         return after;
     }

@@ -1,0 +1,31 @@
+ok   neutral (nint 32): proved (all finite histories)
+ok   neutral (nint 64): proved (all finite histories)
+ok   reserveOnce (nint 32): proved (all finite histories)
+ok   reserveOnce (nint 64): proved (all finite histories)
+FAIL noDuplicate (nint 32): transition rule fails on PersistEvent at Reservation::noDuplicate when history = [Reserve(0), Reserve(0)], state = State(Owner = Some 0) -> State(Owner = Some 0)
+FAIL noDuplicate (nint 64): transition rule fails on PersistEvent at Reservation::noDuplicate when history = [Reserve(0), Reserve(0)], state = State(Owner = Some 0) -> State(Owner = Some 0)
+FAIL noLostOwner (nint 32): transition rule fails on DeferEvent at Reservation::noLostOwner when history = [Reserve(-1), Reserve(0)], state = State(Owner = Some -1) -> State(Owner = None)
+FAIL noLostOwner (nint 64): transition rule fails on DeferEvent at Reservation::noLostOwner when history = [Reserve(-1), Reserve(0)], state = State(Owner = Some -1) -> State(Owner = None)
+FAIL mustBeReserved (nint 32): state invariant fails at Reservation::mustBeReserved when history = [], state = State(Owner = None)
+FAIL mustBeReserved (nint 64): state invariant fails at Reservation::mustBeReserved when history = [], state = State(Owner = None)
+FAIL missingFold (nint 32): skipped: [Aggregate] needs a unique static 'missing(Event, State)' without contracts in the same type
+FAIL missingFold (nint 64): skipped: [Aggregate] needs a unique static 'missing(Event, State)' without contracts in the same type
+ok   recordsOwner (nint 32): proved (all finite histories)
+ok   recordsOwner (nint 64): proved (all finite histories)
+FAIL unsupportedSingle (nint 32): skipped: [Aggregate] unsupported action Reservation/PersistOnly/Other, expected PersistEvent or DeferEvent
+FAIL unsupportedSingle (nint 64): skipped: [Aggregate] unsupported action Reservation/PersistOnly/Other, expected PersistEvent or DeferEvent
+FAIL originalPayload (nint 32): violates [Aggregate] purity: writes to pre-existing memory at Reservation/EventPurity/MutableEvent::set_Owner IL_0002 when history = [Reserve(0)], prior state = State(Owner = None)
+FAIL originalPayload (nint 64): violates [Aggregate] purity: writes to pre-existing memory at Reservation/EventPurity/MutableEvent::set_Owner IL_0002 when history = [Reserve(0)], prior state = State(Owner = None)
+ok   bounded (nint 32): proved (all finite histories)
+ok   bounded (nint 64): proved (all finite histories)
+FAIL tooSmall (nint 32): state invariant fails at Reservation/Counter::tooSmall when history = [Increment, Increment], state = State(Count = 2)
+FAIL tooSmall (nint 64): state invariant fails at Reservation/Counter::tooSmall when history = [Increment, Increment], state = State(Count = 2)
+FAIL safe (nint 32): throws at Reservation/Counter::unsafeFold IL_0028 when history = [Increment, Increment], prior state = State(Count = 1)
+FAIL safe (nint 64): throws at Reservation/Counter::unsafeFold IL_0028 when history = [Increment, Increment], prior state = State(Count = 1)
+ok   guarded (nint 32): proved (all finite histories)
+ok   guarded (nint 64): proved (all finite histories)
+FAIL needsTime (nint 32): skipped: [Aggregate] cannot read envelope metadata or modify an envelope
+FAIL needsTime (nint 64): skipped: [Aggregate] cannot read envelope metadata or modify an envelope
+FAIL unsupported (nint 32): skipped: [Aggregate] unsupported action Reservation/Publication/Decision/_Ignore, expected PersistEvent or DeferEvent
+FAIL unsupported (nint 64): skipped: [Aggregate] unsupported action Reservation/Publication/Decision/_Ignore, expected PersistEvent or DeferEvent
+exit 1

@@ -740,7 +740,8 @@ foreach (MethodDefinitionHandle h in specs.R.MethodDefinitions)
     // checked at `new` (a factory without a contract: no caller outside
     // the assembly checks it).
     if (!specs.HasAttribute(h, "ProveFailsAttribute") && !specs.HasAttribute(h, "ProveAttribute")
-        && !specs.HasAttribute(h, "DecisionTableAttribute") && !specs.HasAttribute(h, "StateMachineAttribute") && !specs.HasAttribute(h, "ReachableAttribute")
+        && !specs.HasAttribute(h, "DecisionTableAttribute") && !specs.HasAttribute(h, "AggregateAttribute")
+        && !specs.HasAttribute(h, "StateMachineAttribute") && !specs.HasAttribute(h, "ReachableAttribute")
         && !specs.HasAttribute(h, "InvariantAttribute")
         && !specs.HasAttribute(h, "ConcurrentProveAttribute") && !specs.HasAttribute(h, "NoThrowAttribute")
         && !specs.HasAttribute(h, "MustThrowAttribute") && !specs.HasAttribute(h, "ThrowsAttribute")
@@ -935,7 +936,7 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
     }
     if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "DecisionTableAttribute"))
         result += " (decision table)";
-    if (result.StartsWith("proved") && d.Ref.M.HasAttribute(d.Ref.H, "StateMachineAttribute"))
+    if (result.StartsWith("proved") && (d.Ref.M.HasAttribute(d.Ref.H, "StateMachineAttribute") || d.Ref.M.HasAttribute(d.Ref.H, "AggregateAttribute")))
     {
         result += " (all finite histories)";
         if (d.InferredBounds != null) result += " (inferred and proved " + d.InferredBounds + ")";
@@ -1158,7 +1159,7 @@ if (options.Json)
     EndJson(shims.Length == 0 ? new { expectationsMet, error = selectionError, discovery } : new { expectationsMet, error = selectionError, shims });
 else if (!matched && options.Msbuild && only == null)
 {
-    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [NoThrow], [MustThrow], [Throws], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
+    Console.WriteLine("prove: error PROVE003: no [Prove] spec, [DecisionTable], [StateMachine], [Aggregate], [ConcurrentProve], [Pure], [NoEscape], [NoAlloc], [NoOverflow], [NoThrow], [MustThrow], [Throws], [EquivalentTo] or [Deterministic] method or contract to prove (is CONTRACTS_FULL defined?)");
 }
 else if (!matched && options.Msbuild)
     Console.WriteLine($"prove: error PROVE003: {selectionError}");
@@ -3002,19 +3003,25 @@ sealed partial class Proof
         ReadOpaqueTargets();
         CheckTrustedContract(self);
         bool reach = m.HasAttribute(h, "ReachableAttribute");
+        var aggregate = m.FindAttribute(h, "AggregateAttribute");
         if (reach && (m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute") ||
             m.HasAttribute(h, "ProveFailsAttribute")))
             throw new Unsupported("check [Reachable] separately from other proof markers");
         if (m.HasAttribute(h, "InvariantAttribute") &&
-            (!reach && !m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute")))
-            throw new Unsupported("[Invariant] requires a [StateMachine] spec");
+            (!reach && aggregate == null && !m.HasAttribute(h, "StateMachineAttribute") || m.HasAttribute(h, "ConcurrentProveAttribute")))
+            throw new Unsupported("[Invariant] requires a [StateMachine], [Aggregate] or [Reachable] spec");
         if (trial == Trial.Throws) _throwPaths = new(StringComparer.Ordinal);
         if (ReadExceptionContract(self)) infer = false;
         world.Implementations.TryGetValue(self, out var implementations);
         var interfaces = implementations?.GetValueOrDefault(derived ?? DeclaringType(self));
         bool ownership = m.HasOwnership(h) || world.ReceiverChecks.Contains(self);
-        if (ownership && (reach || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "StateMachineAttribute")))
+        if (ownership && (aggregate != null || reach || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "StateMachineAttribute")))
             throw new Unsupported("check ownership separately from concurrency and state machines");
+        if (aggregate is { } pair)
+        {
+            PrepareAggregate(pair, sig);
+            return;
+        }
         if (m.HasAttribute(h, "ConcurrentProveAttribute"))
         {
             PrepareConcurrent(sig);
@@ -3805,7 +3812,7 @@ sealed partial class Proof
         // sentinel need not have a model here. StaticField still requires
         // one if the method actually reads it.
         if (m.R.GetString(md.Name) != ".cctor" && !(_cctorOf == md.GetDeclaringType() && _cctorModule == m)
-            && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()))
+            && Statics(m, md.GetDeclaringType()) is null && !OnlySentinel(m, md.GetDeclaringType()) && !OnlyUnionTags(m, md.GetDeclaringType()))
             throw StaticInitializationError(m, md.GetDeclaringType());
         KeepPlaceholderPrivate(method, pass);
         var body = m.Pe.GetMethodBody(md.RelativeVirtualAddress);
@@ -3832,7 +3839,7 @@ sealed partial class Proof
             _entrySites.RemoveWhere(pc => pc >= f.PreconditionsEnd);
         }
         var ownerArgs = typeArgs.Length > 0 && m.R.GetTypeDefinition(md.GetDeclaringType()).GetGenericParameters().Count > 0
-            && (RecordState(DeclaringType(method)) || WrapperPayload(DeclaringType(method)) != null) ? typeArgs : null;
+            && (RecordState(DeclaringType(method)) || WrapperPayload(DeclaringType(method)) != null || GenericUnionRoot(DeclaringType(method)) != null) ? typeArgs : null;
         f.LocalSlots = body.LocalSignature.IsNil ? []
             : m.R.GetStandaloneSignature(body.LocalSignature).DecodeLocalSignature(new TypeText(m), ownerArgs)
                 .Select(t => LocalSlot(Subst(t, typeArgs), m.IsFSharp && body.LocalVariablesInitialized)).ToArray();
@@ -5752,8 +5759,9 @@ sealed partial class Proof
     {
         if (type == of || of == "System.Object")
             return true;
-        // Unlike variant interfaces, distinct closed, sealed F# classes
-        // cannot denote the same object, even with the same generic head.
+        // A nested case inherits its own union instantiation. Other closed
+        // F# records and union cases are disjoint, even with the same head.
+        if (ClosedUnionRoot(type) == of) return true;
         if (ClosedFSharpClass(of) && ClosedFSharpClass(type))
             return false;
         if (depth > 32)
@@ -5832,6 +5840,7 @@ sealed partial class Proof
 
     List<string>? FindConcreteTypes(string type)
     {
+        if (ClosedUnionRoot(type) != null && !IsSealed(OpenName(type))) return null;
         if (ClosedFSharpClass(type)) return [type];
         // A union's object is one of its cases': a struct case boxed.
         if (UnionCases(type) is { } cases)
@@ -7044,8 +7053,12 @@ sealed partial class Proof
                         // Union singletons, compiler caches, TextWriter.Null
                         // and stateless F# module values. MayBeSingleton guards
                         // comparisons with a possible alias.
+                        // A module-level aggregate seed can be a record literal.
+                        // DataDomain already checked its fields are read-only.
+                        bool seed = fsharpStartup && _machine?.Aggregate != null && _machine.State.Slot.Type == type &&
+                            RecordState(type) && PlainFieldCtor(callee.Def) && stack.All(v => v.IsNullLiteral || v.K != null);
                         if (l.IsValueType || writer == null && FSharpUnion(type) is null && !FunctionCache(m, th, type)
-                            && !(fsharpStartup && EmptyFSharpObject(m, callee)))
+                            && !seed && !(fsharpStartup && EmptyFSharpObject(m, callee)))
                             return _statics[(m, th)] = null;
                         int n = callee.Sig.ParameterTypes.Length;
                         var args = new Val[n + 1];
@@ -9400,7 +9413,7 @@ sealed partial class Proof
 
     Cond Quantify(Val lo, Val hi, State st, Frame outer, bool exists, bool shortCircuit, Func<Val, Cond, Cond> predicate,
         List<ArrayUse>? reads = null, bool filter = false, bool firstMatch = false, bool inclusive = false,
-        bool allWords = false, Action<string, Func<string, string>>? lift = null)
+        bool allWords = false, Action<string, Func<string, string>>? lift = null, bool exactText = false)
     {
         string q = $"fa{_forAlls++}";
         _s.Defs.Append($"(declare-const {q} (_ BitVec 32))\n");
@@ -9560,6 +9573,9 @@ sealed partial class Proof
             _s.Quantifiers.Add((inner.Smt, q, lo.Smt, hi.Smt, exists, real));
             return inner;
         }
+        // Aggregate induction builds queries directly from the definitions.
+        // Preserve the full text guard there, including during history replay.
+        if (exactText) return _s.Name(real);
         return RegisterQuantifier(q, lo, hi, exists, real);
     }
 
@@ -10312,7 +10328,7 @@ sealed partial class Proof
         if (!type.EndsWith('>') || type.Contains('!')) return false;
         string open = OpenName(type);
         return open != type && (ReferenceRecord(open) && IsSealed(open) && InvariantOf(open) == null ||
-            WrapperPayload(open) != null);
+            WrapperPayload(open) != null || GenericUnionRoot(open) != null);
     }
 
     Layout LayoutOf(string type)
@@ -10341,6 +10357,8 @@ sealed partial class Proof
         if ((td.Attributes & TypeAttributes.LayoutMask) == TypeAttributes.ExplicitLayout)
             throw new Unsupported("explicit layout of " + type);
         string? baseType = td.BaseType.IsNil ? null : m.TypeName(td.BaseType);
+        if (arguments != null && td.BaseType.Kind == HandleKind.TypeSpecification)
+            baseType = m.R.GetTypeSpecification((TypeSpecificationHandle)td.BaseType).DecodeSignature(new TypeText(m), arguments);
         bool isValue = baseType == "System.ValueType" && type != "System.Enum";
         _layouts[type] = null;
         try { return _layouts[type] = Lay(m, td, type, baseType, isValue, arguments); }
@@ -10707,7 +10725,8 @@ sealed partial class Proof
         {
             var mr = m.R.GetMemberReference((MemberReferenceHandle)handle);
             if (mr.Parent.Kind == HandleKind.TypeSpecification &&
-                (RecordState(OpenName(FieldOwner(full))) || WrapperPayload(OpenName(FieldOwner(full))) != null))
+                (RecordState(OpenName(FieldOwner(full))) || WrapperPayload(OpenName(FieldOwner(full))) != null ||
+                 GenericUnionRoot(OpenName(FieldOwner(full))) != null))
             {
                 var owner = m.R.GetTypeSpecification((TypeSpecificationHandle)mr.Parent);
                 full = Subst(owner.DecodeSignature(new TypeText(m), frame.TypeArgs), frame.TypeArgs) + "::" + m.R.GetString(mr.Name);
@@ -12566,14 +12585,9 @@ sealed partial class Proof
                 // A new object (or struct) in memory of its own, zero, made
                 // by running its constructor on it.
                 string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
-                var recordArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                var recordArgs = OwnerArguments(f, callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray());
                 if (recordArgs.Length > 0)
                 {
-                    // A single-case union factory calls its own constructor
-                    // with the enclosing type parameters (!0, !1, ...).
-                    if (type == DeclaringType(method) && WrapperPayload(type) != null &&
-                        recordArgs.SequenceEqual(Enumerable.Range(0, f.TypeArgs.Length).Select(i => "!" + i)))
-                        recordArgs = f.TypeArgs;
                     type += "<" + string.Join(",", recordArgs) + ">";
                     if (!ClosedFSharpClass(type)) throw new Unsupported("new " + Short(key));
                     var ctor = callee.Def;
@@ -12702,7 +12716,7 @@ sealed partial class Proof
                     Push(NullLiteral);
                     Next(); return;
                 }
-                string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                string[] typeArgs = OwnerArguments(f, callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray());
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 if (code == ILOpCode.Call && methodArgs is [var writerType] && NonNullWriterCast(m, callee, writerType))
                 {
@@ -12853,10 +12867,12 @@ sealed partial class Proof
                 if (typeArgs.Length > 0)
                 {
                     var owner = DeclaringType(callee.Def);
-                    bool factory = !callee.HasThis && methodArgs.Length == 0 && WrapperPayload(owner) != null &&
+                    bool union = GenericUnionRoot(owner) != null && IsGenerated(callee.Def) && methodArgs.Length == 0;
+                    bool factory = !callee.HasThis && methodArgs.Length == 0 && (WrapperPayload(owner) != null || union) &&
                         callee.Def.M.FSharpMapping(callee.Def.M.R.GetMethodDefinition(callee.Def.H).GetCustomAttributes(),
                             Module.FSharpKind.UnionCase, out _);
-                    if (!(FieldGetter(callee) || FieldAccessor(callee, setter: true) || factory) ||
+                    if (!(FieldGetter(callee) || FieldAccessor(callee, setter: true) || factory ||
+                        union && (IsCtor(callee.Def) || MethodName(key) == "get_Tag")) ||
                         !ClosedFSharpClass(owner + "<" + string.Join(",", typeArgs) + ">"))
                         throw new Unsupported("a member of a generic type: " + Short(key));
                     var fn = callee.Def;
@@ -13248,6 +13264,13 @@ sealed partial class Proof
                 if (!_regions[at.Mem].Logical)
                     throw new Unsupported($"a field of {l.Type} in raw memory, laid out here as no target does");
                 var field = new RefV(at.Mem, _s.Binary("bvadd", at.Offset, Smt.Const((ulong)offset, 64)));
+                if (_machine?.Aggregate != null && _aggregateEnvelopes.TryGetValue(at.Mem, out var envelope))
+                {
+                    if (code != ILOpCode.Ldfld || field.Offset.K != (ulong)envelope.Offset)
+                        throw new Unsupported("[Aggregate] cannot read envelope metadata or modify an envelope");
+                    Push(envelope.Payload);
+                    Next(); return;
+                }
                 if (v != null && slot.FieldParameter is { } parameter)
                     CheckGenericStore(st, at.Mem, parameter, v, fieldName, method, pc);
                 if (slot.Cases is { } cases)
@@ -13681,6 +13704,7 @@ sealed partial class Proof
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
         {
+            if (_machine != null && slot.Type == "System.Collections.IEqualityComparer" && v.Smt == "generic equality") return v;
             if (slot.Type == TaskType && ReferenceEquals(v, CachedCompletion)) return v;
             if (slot.Type == "System.Object" && v.List != null) return v;
             if (slot.Type == "System.Object" && v.Smt is "array" or "string")

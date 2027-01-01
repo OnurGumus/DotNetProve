@@ -47,11 +47,16 @@ type StateMachineAttribute(transition: string, initial: string, observed: string
     inherit Attribute()
     new(transition, initial) = StateMachineAttribute(transition, initial, null)
 
+/// <summary>Check a state predicate or (before, command, action, after) rule over all finite histories.
+/// The named functions decide(command, state) and fold(event, state) handle PersistEvent and DeferEvent.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type AggregateAttribute(decide: string, fold: string, initial: string) = inherit Attribute()
+
 /// <summary>Find a finite command history reaching a state that satisfies this Boolean predicate, including the initial state.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type ReachableAttribute(transition: string, initial: string) = inherit Attribute()
 
-/// <summary>Strengthens a StateMachine proof with a checked state predicate.</summary>
+/// <summary>Strengthens a StateMachine or Aggregate proof with a checked state predicate.</summary>
 /// <remarks>Name a pure function from state to bool in the same module.
 /// The prover checks every named predicate initially and after each step.</remarks>
 [<AttributeUsage(AttributeTargets.Method, AllowMultiple = true)>]

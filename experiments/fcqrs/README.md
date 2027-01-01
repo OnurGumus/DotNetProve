@@ -5,7 +5,39 @@ the aggregate replies with the previous result or asks to store a second
 completion event. A rule about the document's phase alone cannot distinguish
 those outcomes.
 
-## Reproduce the experiment
+## Check the compiled functions directly
+
+[Slug.fs](aggregate/Slug.fs) and [Documents.fs](aggregate/Documents.fs)
+use `Aggregate` to bind local wrappers to the sample's actual initializer,
+decision and fold. Build a trusted FCQRS checkout first. From the
+DotNetProve root, run the following with the host Z3 available.
+
+```sh
+fcqrs="$HOME/Repos/FCQRS"
+dotnet build "$fcqrs/samples/getting-started-fsharp" -c Release
+dotnet build src/DotNetProve -c Release
+dotnet build experiments/fcqrs/aggregate -c Release -p:FCQRSRoot="$fcqrs"
+dotnet src/DotNetProve/bin/Release/net10.0/DotNetProve.dll \
+    experiments/fcqrs/aggregate/bin/Release/net10.0/Specs.dll \
+    --widths 32,64 --require-unconditional
+```
+
+Check for four proved rules at each width.
+
+- `firstWrite` checks who can take a slug, the response to another document
+  and the reply to a retry by its owner.
+- `neutral` checks that folding a deferred response preserves the slug state.
+- `valid` checks that publication progress requires a document.
+- `completion` checks that a matching completion while waiting requests a
+  write and records the supplied result. It also forbids completion writes
+  in all other cases.
+
+These rules use symbolic payloads across finite histories. The wrappers
+read only the payload fields of the envelopes. No actor, database or saga
+runs. The separate experiment below deliberately limits the command values
+so that it can extract a graph and compare faulty implementations.
+
+## Reproduce the graph experiment
 
 Use a trusted FCQRS checkout. This run used commit `abf07a6`. From the
 DotNetProve root, with the .NET 11 SDK, Python 3 and the bundled Z3 available, run
