@@ -52,5 +52,9 @@
     <Compile Include="OwnershipRules.fs" />
     <Compile Include="InputCases.fs" />
     <Compile Include="OverflowMath.fs" />
+    <Compile Include="DecodeRules.fs" />
+    <Compile Include="InstructionStream.fs" />
+    <Compile Include="IlDecoder.fs" />
+    <Compile Include="../../tests/self/DecoderMutations.fs" Condition="'$(SelfProof)' == 'true'" />
   </ItemGroup>
 </Project>

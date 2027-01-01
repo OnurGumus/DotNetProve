@@ -132,8 +132,9 @@ proof-only reference functions in `references` and [caller checks](tests/self/Ca
 with their expected callee in `callers`. Use full signatures so overloads remain distinct.
 
 Keep pure decisions in [DotNetProve.Core](src/DotNetProve.Core) when they can
-be expressed without the interpreter's mutable state. The CLI owns IL
-traversal, solver processes and diagnostics. Dependencies flow from C# to F#.
+be expressed without the interpreter's mutable state. The [IL decoder](src/DotNetProve.Core/IlDecoder.fs)
+validates byte streams before the CLI interprets them. The CLI owns interpreter
+state, solver processes and diagnostics. Dependencies flow from C# to F#.
 
 When moving a helper, compare its old and new bodies on the original
 input domain with contracts erased. Check the compiled signature too.
@@ -184,7 +185,7 @@ top-level commas and the number, lengths and contents of the parts. The proof
 checks each slice and the returned array. Runtime checks also compare each part
 with the original parser.
 
-[IlDecoder](src/DotNetProve/IlDecoder.cs) covers fixed operand widths.
+[DecodeRules](src/DotNetProve.Core/DecodeRules.fs) covers fixed operand widths.
 [IlOperands](src/DotNetProve.Core/IlOperands.fs) covers switch sizes, instruction
 ends, and argument and local slots.
 [ControlFlow](src/DotNetProve.Core/ControlFlow.fs) checks relative branch bounds.

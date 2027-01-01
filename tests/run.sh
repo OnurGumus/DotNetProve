@@ -127,7 +127,12 @@ for name in self conversions runtime-operations framework-values span-escape arr
     if [ "$name" = self ]; then
         # Show the failed contracts instead of dumping the entire JSON report.
         mv "$out.out" "$out.json"
-        python3 "$root/tests/self-coverage.py" "$out.json" > "$out.out"
+        # The CLI follows contracted dependencies. EncodedSize is a pure
+        # reference whose body is read directly inside a postcondition.
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" \
+            --only EncodedSize --require-unconditional \
+            --report json --widths 32,64 > "$work/encoding.json" || code=$?
+        python3 "$root/tests/self-coverage.py" "$out.json" "$work/encoding.json" > "$out.out"
         if [ "$code" != 0 ]; then
             echo "Self-proof process exited with status $code" >&2
             exit 1

@@ -28,7 +28,11 @@ requires one proved result per signature at each width, 32 and 64 bits.
 Each caller must use its intended callees. Each dependency must prove
 at the same width. Skipped, bounded, missing and duplicate results fail
 coverage. The [runtime tests](../tests/self/Program.cs) compile the same
-helpers without annotations.
+helpers with contract calls erased. The suite checks the
+[encoding reference](../src/DotNetProve.Core/DecodeRules.fs) directly in the
+F# assembly because its body is used inside a guarantee. The mutation build
+also compares that reference with the decoder for every fixed opcode and
+checks the switch marker separately.
 
 **How far does this reach?** Each guarantee depends on its preconditions,
 the IL interpreter, the models and Z3. These checks cannot establish the
@@ -545,10 +549,10 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 251 of the 532 production
+The current snapshot names callee contracts in 252 of the 532 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
-`SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
+`SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
 must exclude a switch before asking for a fixed operand size.
 
 Two callers exposed a gap in the storage contracts.
@@ -578,7 +582,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 304 explicit
-preconditions, including 249 in the F# library. The suite reports the
+preconditions, including 253 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -1430,11 +1434,10 @@ overload from both the helper and its contract, the helper passed,
 ## Purity
 
 The self-proof build checks [`[Pure]`](topics/side-effects.md#checking-purity) on the
-production helpers and reference implementations. The normal Release build
-omits the attributes.
+production helpers and reference implementations.
 
-`ConstantBits`, `IntegerConversions`, `MemoryRanges` and `ScheduleReduction` promise
-purity for the whole class. The decoder and type parser mark individual methods. For example, `ReadLocal`
+`ConstantBits` and `IntegerConversions` promise purity for the whole class.
+The F# modules and the type parser mark individual methods. For example, `ReadLocal`
 advances its caller's reader, while `SplitArgs` writes only to fresh storage.
 
 In temporary builds, incrementing a static counter in `Mask`, `FixedOperandSize` or
@@ -1732,7 +1735,7 @@ compiler-generated names and Unicode.
 
 The IL instruction `ldc.i4.8` puts 8 on the stack. Its opcode carries the
 value, so there are no operand bytes to read. Both the interpreter and the
-mutation pass ask [`ImplicitInt`](../src/DotNetProve/InstructionStream.cs)
+mutation pass ask [`ImplicitInt`](../src/DotNetProve.Core/InstructionStream.fs)
 for that value.
 
 In a temporary build we changed the helper and its contract to give 7 for
@@ -1801,8 +1804,10 @@ distinguish a test on one value from a comparison of two values.
 the comparison operator. The caller proof checks that every two-value
 branch selects a recognized operator.
 
-[IlDecoder](../src/DotNetProve/IlDecoder.cs) checks fixed operand widths
-against a separate numeric encoding table.
+[DecodeRules](../src/DotNetProve.Core/DecodeRules.fs) checks fixed operand widths
+against a separate numeric encoding table. The [IL reader](../src/DotNetProve.Core/IlDecoder.fs)
+uses the [stream checks](../src/DotNetProve.Core/InstructionStream.fs) before
+consuming operands and validating branch targets.
 [IlOperands](../src/DotNetProve.Core/IlOperands.fs) checks argument and
 local indices, switch sizes and instruction ends. The switch size includes
 the count and every displacement. The end of a complete instruction must advance

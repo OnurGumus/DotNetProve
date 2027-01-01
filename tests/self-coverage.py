@@ -2,13 +2,13 @@
 import json
 import sys
 
-# These definitions exist only under SELF_PROOF. Count production methods
+# These definitions exist only in proof builds. Count production methods
 # once by full signature, regardless of native width and contract count.
 references = {
     "ConstantBits::ReferenceMask(Int32)UInt64",
     "ConstantBits::ReferenceSignExtend(UInt64,Int32)Int64",
     "ConstantBits::ReferenceCanFold(UInt64,UInt64,Int32)Boolean",
-    "IlDecoder::EncodedSize(Int32)Int32",
+    "DotNetProve.Core.DecodeRules::EncodedSize(Int32)Int32",
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
@@ -343,12 +343,12 @@ callers = {
         "DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64",
     },
     "CallerProofs::MethodOperands(UInt16)Boolean": {
-        "IlDecoder::FixedOperandSize(Int32)Int32",
+        "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
         "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
         "DotNetProve.Core.InstructionEffects::CallSite(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::MethodPointer(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::ReferencesMethod(Int32)Boolean",
-        "InstructionStream::Operand(UInt16)Int32",
+        "DotNetProve.Core.InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::StatementResult(Int32,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.BlockRules::Statement(Int32,Boolean,Boolean)Boolean",
@@ -375,7 +375,7 @@ callers = {
         "DotNetProve.Core.InstructionEffects::InstanceField(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::ReadsThroughPointer(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
-        "InstructionStream::IsArgument(UInt16)Boolean",
+        "DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ClauseExit(Int32)Boolean": {
         "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
@@ -387,8 +387,8 @@ callers = {
         "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::MayUseComparer(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
-        "InstructionStream::Argument(UInt16,Int32)Int32",
-        "InstructionStream::IsArgument(UInt16)Boolean",
+        "DotNetProve.Core.InstructionStream::Argument(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ReadOnlyExpression(Int32)Boolean": {
         "DotNetProve.Core.IlRules::AnnotationInstruction(Int32)Boolean",
@@ -407,15 +407,15 @@ callers = {
     "CallerProofs::AwaitSlots(UInt16,UInt16,Int32)Boolean": {
         "DotNetProve.Core.InstructionEffects::AsyncSetup(Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::AwaitSpill(Int32,Boolean,Int32,Int32,Int32)Boolean",
-        "InstructionStream::Argument(UInt16,Int32)Int32",
-        "InstructionStream::ImplicitInt(Int32)Int32",
-        "InstructionStream::Local(UInt16,Int32)Int32",
-        "InstructionStream::LocalAction(UInt16)Int32",
+        "DotNetProve.Core.InstructionStream::Argument(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::ImplicitInt(Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Local(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::LocalAction(UInt16)Int32",
     },
     "CallerProofs::AwaitAddresses(UInt16,UInt16,Int32,Boolean)Boolean": {
         "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
-        "InstructionStream::Argument(UInt16,Int32)Int32",
-        "InstructionStream::Local(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Argument(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Local(UInt16,Int32)Int32",
         "DotNetProve.Core.ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean",
     },
@@ -639,74 +639,74 @@ callers = {
         "DotNetProve.Core.SymbolicRules::CanResizeWord(Int32,Int32)Boolean",
     },
     "CallerProofs::SwitchTable(Int32,UInt32,Int32)Boolean": {
-        "InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
-        "InstructionStream::TableEnd(Int32,UInt32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::TableEnd(Int32,UInt32,Int32)Int32",
     },
     "CallerProofs::OperandSpan(UInt16,Int32,Int32)Boolean": {
-        "DecodeRules::FixedEnd(Int32,Int32,Int32)Int32",
-        "IlDecoder::FixedOperandSize(Int32)Int32",
-        "InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
-        "InstructionStream::Operand(UInt16)Int32",
+        "DotNetProve.Core.DecodeRules::FixedEnd(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::MethodEnd(Int32,UInt16)Boolean": {
         "DotNetProve.Core.IlOperands::FallsOffEnd(Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.IlRules::FallsThrough(Int32)Boolean",
         "DotNetProve.Core.IlRules::Prefix(Int32)Boolean",
-        "InstructionStream::MissingEnd(Int32,Boolean)Boolean",
+        "DotNetProve.Core.InstructionStream::MissingEnd(Int32,Boolean)Boolean",
     },
     "CallerProofs::LoopJump(UInt16,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
         "DotNetProve.Core.InstructionSemantics::ShortBranch(Int32)Boolean",
-        "InstructionStream::Jump(Int32,Int32,Int32,Int32)Int32",
-        "InstructionStream::Target(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Jump(Int32,Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Target(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::FoldEdge(Int32,Int32,Int32)Boolean": {
-        "InstructionStream::FoldTarget(Int32,Int32,Int32)Int32",
-        "InstructionStream::Target(Int32,Int32,Int32)Int32",
-        "InstructionStream::ValidTarget(Int32,Int32)Boolean",
+        "DotNetProve.Core.InstructionStream::FoldTarget(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Target(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::ValidTarget(Int32,Int32)Boolean",
     },
     "CallerProofs::LoopLocal(UInt16,Int32)Boolean": {
-        "IlDecoder::FixedOperandSize(Int32)Int32",
+        "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
         "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
-        "InstructionStream::Local(UInt16,Int32)Int32",
-        "InstructionStream::LocalAction(UInt16)Int32",
-        "InstructionStream::LocalBytes(Int32)Int32",
-        "InstructionStream::Operand(UInt16)Int32",
+        "DotNetProve.Core.InstructionStream::Local(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::LocalAction(UInt16)Int32",
+        "DotNetProve.Core.InstructionStream::LocalBytes(Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Operand(UInt16)Int32",
     },
     "CallerProofs::LoopArgument(UInt16,Int32)Boolean": {
         "DotNetProve.Core.IlRules::PlainLoad(Int32)Boolean",
         "DotNetProve.Core.InstructionEffects::ChangesArgument(Int32)Boolean",
-        "InstructionStream::Argument(UInt16,Int32)Int32",
-        "InstructionStream::IsArgument(UInt16)Boolean",
+        "DotNetProve.Core.InstructionStream::Argument(UInt16,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::DeclaredSlot(UInt16,UInt16,Int32,Int32)Boolean": {
         "DotNetProve.Core.IlOperands::InvalidArgument(Int32,Int32,Int32)Int32",
         "DotNetProve.Core.IlOperands::InvalidLocal(Int32,Int32,Int32)Int32",
         "DotNetProve.Core.IlOperands::ArgumentIndex(Int32,Int32)Int32",
         "DotNetProve.Core.IlOperands::LocalIndex(Int32,Int32)Int32",
-        "InstructionStream::BadSlot(UInt16,UInt16,Int32,Int32)Int32",
-        "InstructionStream::IsArgument(UInt16)Boolean",
+        "DotNetProve.Core.InstructionStream::BadSlot(UInt16,UInt16,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean",
     },
     "CallerProofs::ParameterSlot(Boolean,Boolean,Boolean,Int32,Int32)Boolean": {
         "DotNetProve.Core.IlOperands::SignatureMatches(Boolean,Boolean,Boolean)Boolean",
         "DotNetProve.Core.ExecutionRules::ParameterIndex(Int32,Boolean,Int32)Int32",
-        "InstructionStream::ArgumentCount(Int32,Boolean)Int32",
+        "DotNetProve.Core.InstructionStream::ArgumentCount(Int32,Boolean)Int32",
     },
     "CallerProofs::CallInputs(Int32,Int32,Boolean,Int32)Boolean": {
         "DotNetProve.Core.ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
         "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
         "DotNetProve.Core.InstructionEffects::CallSite(Int32)Boolean",
-        "InstructionStream::ArgumentWindow(Int32,Boolean,Int32,Int32)Int32",
-        "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::ArgumentWindow(Int32,Boolean,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Receiver(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::StackReceiver(Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
         "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
-        "InstructionStream::Receiver(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.InstructionStream::Receiver(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::MutationLiteral(Int32,Int32)Boolean": {
         "DotNetProve.Core.InstructionEffects::IntegerLiteral(Int32,Int32)Int32",
-        "InstructionStream::ImplicitInt(Int32)Int32",
+        "DotNetProve.Core.InstructionStream::ImplicitInt(Int32)Int32",
     },
     "CallerProofs::DecimalSource(String,Boolean,Boolean)Boolean": {
         "NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean",
@@ -996,19 +996,25 @@ callers = {
     "World::TypeArgumentSlots(String)Boolean": {"World::SplitArgs(String)String[]"},
     "World::ArgumentBoundary(String,Int32)Boolean": {"World::ArgumentEnd(String,Int32)Int32"},
 }
-with open(sys.argv[1], encoding="utf-8") as source:
-    try:
-        report = json.load(source)
-    except json.JSONDecodeError as error:
-        sys.exit(f"Invalid self-proof report ({error}): {error.doc[:2000]}")
-if report["error"]:
-    sys.exit(f"Failed self-check: {report['error']}")
-if not report["expectationsMet"]:
-    for check in report["checks"]:
-        if not check["expectationMet"] or check["status"] != "proved":
-            print(f"FAIL {check['signature']} (nint {check['width']}) "
-                  f"{check['status']}: {check['message']}", file=sys.stderr)
-    sys.exit("Failed self-check: unmet expectation")
+# Uncontracted reference functions are checked directly in their own
+# assembly. Check all reports together for duplicates and missing widths.
+checks = []
+for path in sys.argv[1:]:
+    with open(path, encoding="utf-8") as source:
+        try:
+            report = json.load(source)
+        except json.JSONDecodeError as error:
+            sys.exit(f"Invalid self-proof report ({error}): {error.doc[:2000]}")
+    if report["error"]:
+        sys.exit(f"Failed self-check: {report['error']}")
+    if not report["expectationsMet"]:
+        for check in report["checks"]:
+            if not check["expectationMet"] or check["status"] != "proved":
+                print(f"FAIL {check['signature']} (nint {check['width']}) "
+                      f"{check['status']}: {check['message']}", file=sys.stderr)
+        sys.exit("Failed self-check: unmet expectation")
+    checks.extend(report["checks"])
+
 # The checked active pattern is a production helper, with its own callers in F#.
 core_dependencies = {
     f"DotNetProve.Core.EvidenceRules::{method}Boolean": {"DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean"}
@@ -1127,6 +1133,7 @@ for caller in (
 ):
     core_dependencies.setdefault("DotNetProve.Core." + caller, set()).update({opcode})
 for caller in (
+    "DecodeRules::FixedOperandSize(Int32)Int32",
     "IlOperands::ArgumentLoad(Int32,Int32)Int32",
     "IlOperands::LoadsLocal(Int32)Boolean",
     "IlOperands::LocalIndex(Int32,Int32)Int32",
@@ -1166,6 +1173,72 @@ core_dependencies["DotNetProve.Core.BlockRules::LocalAccess(Int32,Boolean)Int32"
 }
 core_dependencies["DotNetProve.Core.BlockRules::Statement(Int32,Boolean,Boolean)Boolean"] = {
     "DotNetProve.Core.ControlFlow::CallStatement(Boolean,Boolean,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.DecodeRules::FixedEnd(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
+    "DotNetProve.Core.IlOperands::InstructionEnd(Int32,Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.DecodeRules::LocalOperandSize(Int32)Int32"] = {
+    "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
+    "DotNetProve.Core.IlOperands::LocalIndex(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Argument(UInt16,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::ArgumentLoad(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::ArgumentCount(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.IlOperands::ArgumentSlots(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::ArgumentWindow(Int32,Boolean,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ExecutionRules::CallWindow(Int32,Boolean,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::BadSlot(UInt16,UInt16,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::InvalidArgument(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.IlOperands::InvalidLocal(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::FoldTarget(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ControlFlow::ForwardTarget(Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::ImplicitInt(Int32)Int32"] = {
+    "DotNetProve.Core.IlRules::SmallConstant(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::IsArgument(UInt16)Boolean"] = {
+    "DotNetProve.Core.IlOperands::ArgumentIndex(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Jump(Int32,Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::DirectTarget(Int32,Int32,Boolean,Int32)Int32",
+    "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
+    "DotNetProve.Core.InstructionSemantics::ShortBranch(Int32)Boolean",
+    "DotNetProve.Core.InstructionStream::Target(Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Local(UInt16,Int32)Int32"] = {
+    "DotNetProve.Core.DecodeRules::LocalOperandSize(Int32)Int32",
+    "DotNetProve.Core.IlOperands::LocalIndex(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::LocalAction(UInt16)Int32"] = {
+    "DotNetProve.Core.IlOperands::LoadsLocal(Int32)Boolean",
+    "DotNetProve.Core.IlOperands::StoresLocal(Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::LocalBytes(Int32)Int32"] = {
+    "DotNetProve.Core.DecodeRules::LocalOperandSize(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Next(Int32,UInt16,UInt32,Int32)Int32"] = {
+    "DotNetProve.Core.DecodeRules::FixedEnd(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
+    "DotNetProve.Core.IlOperands::SwitchInstructionEnd(Int32,UInt32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Operand(UInt16)Int32"] = {
+    "DotNetProve.Core.DecodeRules::FixedOperandSize(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Receiver(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ExecutionRules::ReceiverIndex(Int32,Int32)Int32",
+    "DotNetProve.Core.IlRules::ReceiverDepth(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::TableEnd(Int32,UInt32,Int32)Int32"] = {
+    "DotNetProve.Core.IlOperands::SwitchEnd(Int32,UInt32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.InstructionStream::Target(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ControlFlow::BranchTarget(Int32,Int32,Int32)Int32",
 }
 core_dependencies["DotNetProve.Core.ExecutionRules::CallWindow(Int32,Boolean,Int32,Int32)Int32"] = {
     "DotNetProve.Core.IlRules::CallPops(Int32,Boolean,Int32)Int32",
@@ -1494,7 +1567,7 @@ core_dependencies["DotNetProve.Core.SymbolicRules::CanResizeWord(Int32,Int32)Boo
     "DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|(Int32,Int32)Boolean",
 }
 seen = {32: set(), 64: set()}
-for check in report["checks"]:
+for check in checks:
     width, signature = check["width"], check["signature"]
     if (check["status"] != "proved" or not check["expectationMet"] or check["expectedFailure"] or check["diagnostics"]
             or check["problems"] or width not in seen or signature in seen[width]):
@@ -1511,7 +1584,7 @@ if seen[32] != seen[64]:
     sys.exit(f"Missing width for {seen[32] ^ seen[64]}")
 # A caller can only rely on a contract proved in the same width model.
 # Include full signatures so an overload cannot stand in for the dependency.
-for check in report["checks"]:
+for check in checks:
     missing = set(check["dependencies"]) - seen[check["width"]]
     if missing:
         sys.exit(f"Missing dependencies of {check['signature']} at {check['width']} bits: {missing}")

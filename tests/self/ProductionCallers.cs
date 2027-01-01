@@ -21,10 +21,10 @@ static class ProductionCallers
             or "DotNetProve.Core.StorageLimits" or "DotNetProve.Core.ByteRanges"
             or "DotNetProve.Core.MemoryRanges" or "DotNetProve.Core.InitializerRules"
             or "DotNetProve.Core.PrimitiveRules" => "Storage",
-        "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "OverflowMath"
+        "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "DotNetProve.Core.OverflowMath"
             or "DotNetProve.Core.SymbolicRules" or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
         "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
-            or "DotNetProve.Core.OutcomePolicy" or "QueryPlan" => "Solver",
+            or "DotNetProve.Core.OutcomePolicy" or "DotNetProve.Core.QueryPlan" => "Solver",
         "DotNetProve.Core.TableRules" => "Collections",
         _ => "Other"
     };
@@ -151,7 +151,7 @@ static class ProductionCallers
                     if (Target(target) is { } name && sites.TryGetValue(name, out var references))
                         references.Add(new(caller, assembly, MetadataTokens.GetToken(h), pc, code, Location(h, pc)));
                 }
-                else il.Offset += IlDecoder.FixedOperandSize(op);
+                else il.Offset += DecodeRules.FixedOperandSize(op);
             }
         }
     }

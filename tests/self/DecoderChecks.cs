@@ -227,7 +227,7 @@ static class DecoderChecks
                     or OperandType.ShortInlineR => 4,
                 _ => throw new Exception($"Unhandled operand of {op}")
             };
-            if (code != ILOpCode.Switch && IlDecoder.FixedOperandSize((int)code) != width)
+            if (code != ILOpCode.Switch && DecodeRules.FixedOperandSize((int)code) != width)
                 throw new Exception($"Wrong operand size for {op}");
             if (InstructionStream.Operand((ushort)code) != (code == ILOpCode.Switch ? -1 : width) ||
                 InstructionStream.Next(0, (ushort)code, 0, op.Size + width) != op.Size + width)
