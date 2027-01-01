@@ -10,6 +10,12 @@ sealed class Counters
     public void TenAtomic() { FiveAtomic(); FiveAtomic(); }
     public void Publish() { Y++; X = 1; }
     public int Read() => X;
+    public void FlagX() { Volatile.Write(ref X, 1); Volatile.Write(ref X, Volatile.Read(ref X) + 1); Volatile.Write(ref X, Volatile.Read(ref X) + 1); }
+    public void FlagY() { Volatile.Write(ref Y, 1); Volatile.Write(ref Y, Volatile.Read(ref Y) + 1); Volatile.Write(ref Y, Volatile.Read(ref Y) + 1); }
+    public void TwiceFlagX() { FlagX(); FlagX(); }
+    public void TwiceFlagY() { FlagY(); FlagY(); }
+    public void PublishFlag() { Volatile.Write(ref Y, 1); Volatile.Write(ref X, 1); }
+    public int ReadFlag() => Volatile.Read(ref X);
     public void Up() { FiveAtomic(); Atomic(); }
     public void Down()
     {
@@ -48,6 +54,24 @@ static class Reduction
     {
         var c = new Counters();
         var (seen, _) = Prove.Concurrent(c.Read, () => { c.Publish(); return 0; });
+        return seen == 0;
+    }
+
+    // Volatile accesses to different fields commute as plain ones do.
+    [ConcurrentProve]
+    static bool IndependentVolatile()
+    {
+        var c = new Counters();
+        Prove.Concurrent(c.TwiceFlagX, c.TwiceFlagY);
+        return c.X == 3 && c.Y == 3;
+    }
+
+    // As LateConflict: a volatile read waits for the conflicting write.
+    [ConcurrentProve]
+    static bool LateVolatileConflict()
+    {
+        var c = new Counters();
+        var (seen, _) = Prove.Concurrent(c.ReadFlag, () => { c.PublishFlag(); return 0; });
         return seen == 0;
     }
 

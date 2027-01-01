@@ -1076,7 +1076,8 @@ sequential consistency.
 
 Some events can swap places without changing anything. Two reads are one
 example. Accesses to different fields or different objects are another,
-including supported atomic updates. The checker doesn't repeat such events in
+including supported atomic updates and `Volatile` reads and writes of `int`
+fields. The checker doesn't repeat such events in
 every order. This is called **partial-order reduction**.
 
 To decide whether two events are independent, the checker compares the actual
@@ -1114,6 +1115,7 @@ matter, so the checker keeps both.
 | [C# example](../tests/concurrency/Reduction.cs) | With reductions | Without reductions |
 | --- | --- | --- |
 | `IndependentFields` increments two different fields five times each | Proved | Exploration limit |
+| `IndependentVolatile` reads and writes two different fields with `Volatile` | Proved | Exploration limit |
 | `SharedAtomic` performs ten atomic increments per worker on one field | Proved | Exploration limit |
 | `BeyondBudget` interleaves atomic increments and decrements | Exploration limit | Exploration limit |
 

@@ -23,6 +23,14 @@ sealed partial class Proof
             if (slot != ScalarSlot("Int32") && slot.Type != "Boolean") return null;
             return new(obj.Mem, (ulong)offset, slot.Bits / 8, write);
         }
+        // Under sequential consistency these are plain accesses. Only the
+        // four-byte overloads fit the byte-overlap proof below.
+        if (x.Call is VolatileType + "Read(Int32&)Int32" or VolatileType + "Write(Int32&,Int32)Void")
+        {
+            bool write = x.Call.StartsWith(VolatileType + "Write", StringComparison.Ordinal);
+            return stack[write ? ^2 : ^1] is { Smt: "atomic field", Ref: { Offset.K: ulong offset } at }
+                ? new(at.Mem, offset, 4, write) : null;
+        }
         if (x.Call?.StartsWith(InterlockedType, StringComparison.Ordinal) == true)
         {
             var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
