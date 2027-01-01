@@ -222,6 +222,10 @@ callers = {
         "DotNetProve.Core.WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32",
         "DotNetProve.Core.WaitGraph::Owner(Int32,Int32,Int32,Int32,Int32)Int32",
     },
+    "CallerProofs::SelectedCycle(Int32,Int32,Int32,Int32)Boolean": {
+        "DotNetProve.Core.WaitGraph::FirstCycle(Int32,Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32",
+    },
     "CallerProofs::CycleSearch(Int32,Int32)Boolean": {
         "DotNetProve.Core.ScheduleReduction::ValidWorkers(Int32,Boolean)Boolean",
         "DotNetProve.Core.WaitGraph::CanCycle(Int32,Int32)Boolean",
@@ -233,6 +237,10 @@ callers = {
     "CallerProofs::MonitorOwner(Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.WaitGraph::BlockingOwner(Int32,Int32)Int32",
         "DotNetProve.Core.WaitGraph::Enter(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
+    },
+    "CallerProofs::MonitorRelease(Int32,Int32,Int32,Int32)Boolean": {
+        "DotNetProve.Core.WaitGraph::BlockingOwner(Int32,Int32)Int32",
         "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::RunnableSibling(Int32,Int32,Int32,Int32,Boolean)Boolean": {
@@ -1820,7 +1828,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 538:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 538")
+if len(production) < 539:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 539")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

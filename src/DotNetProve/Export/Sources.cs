@@ -16,7 +16,7 @@ static class Sources
     public static bool MightContainProof(string text) =>
         text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
         || text.Contains("NoOverflow") || text.Contains("NoThrow") || text.Contains("MustThrow") || text.Contains("Throws") || text.Contains("EquivalentTo") || text.Contains("Deterministic")
-        || text.Contains("DecisionTable") || text.Contains("StateMachine") || text.Contains("Reachable")
+        || text.Contains("DecisionTable") || text.Contains("Aggregate") || text.Contains("StateMachine") || text.Contains("Reachable")
         || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer")
         || text.Contains("Owned") || text.Contains("Borrowed") || text.Contains("CheckOwnership");
 

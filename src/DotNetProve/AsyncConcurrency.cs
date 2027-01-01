@@ -53,8 +53,8 @@ sealed partial class Proof
     // Hoisted variables belong to one invocation. MoveNext starts with fresh
     // IL locals on each resumption but retains these fields and shared memory.
     sealed record AsyncBody(string Type, int Arguments, Dictionary<string, int> Captures);
-    sealed record AsyncState(ImmutableDictionary<string, Val> Fields, bool Pending = false,
-        bool Resuming = false, Val? Completed = null, TaskLoopEntry? Loop = null);
+    sealed record AsyncState(ImmutableDictionary<string, Val> Fields,
+        AsyncPhase<Val> Phase = default, TaskLoopEntry? Loop = null);
     static readonly Val MachineThis = new("async machine", 0, null);
     static readonly Val MachineData = new("async data", 0, null);
     static readonly Val MachineBuilder = new("async builder", 0, null);
@@ -239,7 +239,7 @@ sealed partial class Proof
             return true;
         }
         if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
-            worker.Code.Instructions[x.End].Call is not (EnterTaken or TryEnterTaken))
+            !MonitorCall.Decode(worker.Code.Instructions[x.End].Call).WritesFlag)
         {
             st.Stack.Add(new("async local", 0, null, Held: new(false, x.Local)));
             return true;
@@ -358,17 +358,17 @@ sealed partial class Proof
         if (BuilderCall(call, "AwaitUnsafeOnCompleted"))
         {
             if (ReadAsyncValue(TakeAsync(st), st, machine) != MachineThis || ReadAsyncValue(TakeAsync(st), st, machine) != YieldReady ||
-                !ScheduleSteps.BuilderReady(TakeAsync(st) == MachineBuilder, machine.Pending, machine.Completed != null))
+                machine.Phase.TrySuspend(TakeAsync(st) == MachineBuilder) is not { } suspended)
                 throw new Unsupported("[ConcurrentProve] unsupported task suspension");
-            worker = worker with { Machine = machine with { Pending = true } };
+            worker = worker with { Machine = machine with { Phase = suspended } };
             return true;
         }
         if (BuilderCall(call, "SetResult"))
         {
             var result = call.Sig.ParameterTypes.Length == 0 ? NullLiteral : TakeAsync(st);
-            if (!ScheduleSteps.BuilderReady(TakeAsync(st) == MachineBuilder, machine.Pending, machine.Completed != null))
+            if (machine.Phase.TryComplete(TakeAsync(st) == MachineBuilder, CompletedTask(result)) is not { } completed)
                 throw new Unsupported("invalid async completion");
-            worker = worker with { Machine = machine with { Completed = CompletedTask(result) } };
+            worker = worker with { Machine = machine with { Phase = completed } };
             return true;
         }
         switch (method)

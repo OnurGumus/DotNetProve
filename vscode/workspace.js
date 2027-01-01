@@ -56,7 +56,7 @@ function hasContracts(text) {
     return /\b(?:ArgumentNullException\s*\.\s*ThrowIfNull|ArgumentException\s*\.\s*ThrowIfNullOrEmpty|ArgumentOutOfRangeException\s*\.\s*ThrowIf(?:Negative|Zero))\b/.test(source)
         || /\bContract\s*\.\s*(Requires|Ensures|Invariant|EndContractBlock)\b|\bProve\s*\.\s*(Modifies|ReadOnly|EnsuresPermutation)\b/.test(source)
         || /\busing\s+(?:static\s+|\w+\s*=\s*)System\.Diagnostics\.Contracts\.(?:Contract|PureAttribute)\b/.test(source)
-        || /\[<?(?:[^\[\]]*[,;])?\s*(?:(?:return|param|field)\s*:\s*)?(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|Trusted|AssumeContract|CheckOwnership|(?:Assume)?BorrowedReceiver|Owned(?:Elements)?|Borrowed(?:Mut)?(?:From)?|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
+        || /\[<?(?:[^\[\]]*[,;])?\s*(?:(?:return|param|field)\s*:\s*)?(?:global::)?(?:\w+\.)*(?:Prove(?:Fails)?|ConcurrentProve|StateMachine|Aggregate|Trusted|AssumeContract|CheckOwnership|(?:Assume)?BorrowedReceiver|Owned(?:Elements)?|Borrowed(?:Mut)?(?:From)?|NoAlloc|NoEscape|NoOverflow|NoThrow|MustThrow|Throws|EquivalentTo|Deterministic|Pure)(?:Attribute)?\b/.test(source);
 }
 
 // A workspace glob misses policies above the open folder. Subscribe to

@@ -48,7 +48,8 @@ sealed partial class Proof
         CheckElementName(type);
         if (Primitive(type) == "String")
             return new Slot(0, 32, false, 'z') { Type = "System.String" };
-        if (SlotOf(type) is { Kind: 'r', Type: not null } && world.Types.ContainsKey(type) && IsSealed(type))
+        if (SlotOf(type) is { Kind: 'r', Type: not null } && world.Types.ContainsKey(type) &&
+            (IsSealed(type) || FSharpUnion(type) == type && NeverNullInFSharp(world.Types[type]!.Value.M, type) && ConcreteTypes(type) != null))
             return new Slot(0, 32, false, 'o') { Type = type };
         return FunctionalScalar(type);
     }

@@ -333,7 +333,10 @@ compare or store it.
 A [`StateMachine`](../business-rules.md) proof skips `IsNullOrWhiteSpace`, because it
 looks at every character of a text of unknown length. Move that test into an
 [opaque helper](fsharp.md#opaque-deterministic-helpers) of your own if the rule
-doesn't depend on what counts as blank.
+doesn't depend on what counts as blank. An
+[`Aggregate` rule](../business-rules.md#wire-an-aggregate-decision-to-its-fold)
+keeps the full character check in the induction query. An undecided solver
+query still leaves the proof open.
 
 ### Ordering text
 

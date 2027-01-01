@@ -550,6 +550,25 @@ static class Checks {
     assert checks["Empty"]["status"] == "error" and checks["Empty"]["diagnostics"][0]["code"] == "PROVE004", report
     assert checks["Complete"]["status"] == "proved" and "decision table" in checks["Complete"]["message"], report
 
+    report = call("prove_temporary", project="Counter.fsproj", widths=[32, 64], spec="""module Retry
+type Phase = Empty | Done
+type Command = Finish | Wait
+type Event = Finished | Waiting
+type Action<'a> = PersistEvent of 'a | DeferEvent of 'a
+let decide cmd state =
+    match cmd, state with
+    | Finish, Empty -> PersistEvent Finished
+    | Finish, Done -> DeferEvent Finished
+    | Wait, _ -> DeferEvent Waiting
+let fold event state = match event with Finished -> Done | Waiting -> state
+[<Aggregate(nameof decide, nameof fold, nameof Phase.Empty)>]
+let once before (_: Command) (action: Action<Event>) (_: Phase) =
+    match action with PersistEvent _ -> before = Empty | _ -> true
+""")
+    assert report["expectationsMet"] and len(report["checks"]) == 2, report
+    assert {c["width"] for c in report["checks"]} == {32, 64}, report
+    assert all(c["method"] == "once" and c["status"] == "proved" and "all finite histories" in c["message"]
+               for c in report["checks"]), report
     report = call("prove_temporary", project="Counter.fsproj", spec="""module Checks
 [<Prove>]
 let matches (n: int) = Counter.next n = n + 1

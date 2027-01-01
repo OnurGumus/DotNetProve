@@ -97,6 +97,46 @@ for a, b, final in product(range(1, 4), repeat=3):
         return start != int.MinValue || a != int.MinValue + {a}
             || b != int.MinValue + {b} || pair.Value != int.MinValue + {final};
     }}''')
+# A's inner exit leaves the outer acquisition in place. B can acquire
+# before A (0), fail during A (-1), or acquire after A (2). Observing 1
+# would expose an early release. A must still own the gate after reentry.
+source.append('''
+    sealed class NestedGate
+    {
+        readonly object gate = new();
+        int value;
+
+        public bool Hold()
+        {
+            Monitor.Enter(gate);
+            bool taken = false;
+            Monitor.TryEnter(gate, ref taken);
+            value = 1;
+            if (taken) Monitor.Exit(gate);
+            bool mine = Monitor.IsEntered(gate);
+            value = 2;
+            Monitor.Exit(gate);
+            return taken && mine;
+        }
+
+        public int Observe()
+        {
+            if (!Monitor.TryEnter(gate)) return -1;
+            int seen = value;
+            Monitor.Exit(gate);
+            return seen;
+        }
+    }''')
+for held, seen in product((False, True), range(-1, 3)):
+    name = f'NestedGate{int(held)}{seen + 1}'
+    expected[name] = held and seen in (-1, 0, 2)
+    source.append(f'''    [ConcurrentProve]
+    static bool {name}()
+    {{
+        var pair = new NestedGate();
+        var (owns, observed) = Prove.Concurrent(pair.Hold, pair.Observe);
+        return owns != {str(held).lower()} || observed != {seen};
+    }}''')
 # Independent reads, then conflicting writes, then reads again. A sleep
 # set must allow the later conflicts, preserving each worker's local old.
 cross = set()
@@ -166,7 +206,7 @@ for reduced, original in zip(lines, raw):
     assert reduced == original, (original, reduced)
 actual = {}
 for line in lines:
-    match = re.match(r'(ok|FAIL)\s+((?:Exclude|Await|Symbolic|Volatile|(?:Volatile)?(?:Cross|Ring))\d+) ', line)
+    match = re.match(r'(ok|FAIL)\s+((?:Exclude|Await|Symbolic|NestedGate|Volatile|(?:Volatile)?(?:Cross|Ring))\d+) ', line)
     assert match and match[2] not in actual, line
     failed = match[1] == 'FAIL'
     if match[2].startswith('Await') and failed:

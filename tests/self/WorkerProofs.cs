@@ -29,6 +29,22 @@ static partial class CallerProofs
         return next == first || second == first || third == first || WaitGraph.Owner(third, a, b, c, d) == first;
     }
 
+    // The diagnostic must start on the cycle, even when the earliest
+    // worker to reach it was only waiting on one of its members.
+    [Prove]
+    public static bool SelectedCycle(int a, int b, int c, int d)
+    {
+        Prove.Assume(a >= -1 && a < 4 && b >= -1 && b < 4 && c >= -1 && c < 4 && d >= -1 && d < 4);
+        int fromA = WaitGraph.CycleStart(0, a, b, c, d);
+        int fromB = WaitGraph.CycleStart(1, a, b, c, d);
+        int fromC = WaitGraph.CycleStart(2, a, b, c, d);
+        int fromD = WaitGraph.CycleStart(3, a, b, c, d);
+        int worker = WaitGraph.FirstCycle(fromA, fromB, fromC, fromD);
+        if (worker < 0)
+            return worker == -1 && fromA == -1 && fromB == -1 && fromC == -1 && fromD == -1;
+        return worker < 4 && WaitGraph.CycleStart(worker, a, b, c, d) == worker;
+    }
+
     // A partial deadlock still needs a check when another worker can run.
     [Prove]
     public static bool CycleSearch(int workers, int blocked)
@@ -62,6 +78,19 @@ static partial class CallerProofs
         int entered = WaitGraph.Enter(owner, worker, depth);
         if (depth > 0 && owner != worker) return blocked == owner && entered == -1;
         return blocked == -1 && entered > 0 && WaitGraph.Release(worker, worker, entered) == depth;
+    }
+
+    // A failed exit cannot release the gate. A successful one stops
+    // blocking other workers only when it removes the last acquisition.
+    [Prove]
+    public static bool MonitorRelease(int owner, int worker, int depth, int observer)
+    {
+        Prove.Assume(owner >= -1 && owner < 4 && worker >= 0 && worker < 4 && observer >= 0 && observer < 4);
+        Prove.Assume(depth >= 0 && (depth == 0) == (owner == -1));
+        int remaining = WaitGraph.Release(owner, worker, depth);
+        if (owner != worker) return remaining == -1;
+        int blocked = remaining == 0 ? -1 : WaitGraph.BlockingOwner(owner, observer);
+        return remaining == depth - 1 && blocked == (depth > 1 && observer != owner ? owner : -1);
     }
 
     // Check membership one worker at a time. A negative mask skips

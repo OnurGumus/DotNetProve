@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text.RegularExpressions;
+using Microsoft.FSharp.Core;
 
 sealed record ConcurrentSetup(int Workers, string Marker);
 sealed record ConcurrentSchedule(Dictionary<string, object> Inputs, string[] Steps);
@@ -42,6 +43,11 @@ sealed partial class Proof
     sealed record Activation(WorkerCode Code, State Local, Activation? Parent = null,
         ImmutableStack<int>? Finally = null, AsyncState? Machine = null, int BackEdges = 0)
     {
+        public FrameView<Activation, Val> View => new(Code,
+            Parent is null ? default : FSharpValueOption<Activation>.Some(Parent),
+            Local.Pc, BackEdges, Local.Args, Local.Locals, Local.Stack, Finally ?? ImmutableStack<int>.Empty,
+            Machine is { } m ? FrameKind<Val>.NewAsync(m.Phase, m.Fields) : FrameKind<Val>.Synchronous);
+
         public Instruction Next => Code.Instructions[Local.Pc];
 
         // Saved continuations are immutable. Only the resumed stack frame gets
@@ -55,13 +61,14 @@ sealed partial class Proof
     }
 
     sealed record Access(string Label, Val? Value = null, bool Boolean = false);
-    sealed record Ownership(int Worker, int Depth);
-    readonly record struct Worker(Activation? Active, Val? Result = null);
-    sealed record Schedule(Activation Spec, State Shared, ImmutableArray<Worker> Workers = default,
+    sealed record Schedule(Activation Spec, State Shared, ImmutableArray<Worker<Activation, Val>> Workers = default,
         ImmutableList<Access>? History = null)
     {
+        public ScheduleKey<Activation, Val, Cond> Key =>
+            new(Spec, Sleeping, Shared.Path, Shared.Mem, Locks, Workers);
+
         public int Sleeping { get; init; }
-        public ImmutableDictionary<int, Ownership> Locks { get; init; } = ImmutableDictionary<int, Ownership>.Empty;
+        public MonitorState Locks { get; init; } = MonitorState.Empty;
     }
     Dictionary<int, ImmutableList<Access>>? _concurrent;
 
@@ -86,7 +93,8 @@ sealed partial class Proof
         var references = new Dictionary<(string Memory, int Offset), Val>();
         // Keep the original enumerator available for differential tests.
         bool reduce = Environment.GetEnvironmentVariable("DOTNETPROVE_CONCURRENT_REDUCTION") != "0";
-        var visited = new HashSet<Schedule>(new ScheduleComparer());
+        var visited = new HashSet<ScheduleKey<Activation, Val, Cond>>(
+            new ScheduleComparer<Activation, Val, Cond>(static frame => frame.View));
         if (reduce) _s.ShareDefinitions();
         int steps = 0, paths = 0;
 
@@ -137,14 +145,14 @@ sealed partial class Proof
                 Path = Cond.True, Stack = [] }, parent, Machine: machine);
         }
 
-        Activation Start(Val worker, string result)
+        Worker<Activation, Val> Start(Val worker, string result)
         {
             if (worker.Del is not { } d || d.Target is { } target && !KnownReceiver(target))
                 throw new Unsupported("[ConcurrentProve] needs delegates with known targets");
             var activation = Enter(d.Fn, d.Target == null ? [] : [d.Target]);
             if (activation.Code.Result != result)
                 throw new Unsupported("[ConcurrentProve] worker return type mismatch");
-            return activation;
+            return Worker<Activation, Val>.Start(activation);
         }
 
         var names = ParameterNames(_code, _code.R.GetMethodDefinition(_self.H));
@@ -185,34 +193,27 @@ sealed partial class Proof
 
         void ScheduleWorkers(Schedule s)
         {
-            // A wait cycle is permanent even if unrelated workers can still
-            // advance. Only actual blocking enters participate in this graph.
-            Span<int> waiting = stackalloc int[ScheduleReduction.MaxWorkers];
-            waiting.Fill(-1);
-            int runnable = 0, local = -1, blocked = 0;
-            for (int i = 0; i < s.Workers.Length; i++)
+            Span<WorkerStep> steps = stackalloc WorkerStep[s.Workers.Length];
+            for (int i = 0; i < steps.Length; i++)
+                steps[i] = s.Workers[i].Active is not { } worker ? WorkerStep.Finished :
+                    BlockedOn(worker, i, s.Locks) ?? (SharedAccess(worker) ? WorkerStep.Shared : WorkerStep.Local);
+
+            var choice = Scheduler.Choose(steps, s.Sleeping);
+            if (choice.IsDeadlock)
             {
-                if (s.Workers[i].Active is not { } worker) continue;
-                if (BlockedOn(worker, i, s.Locks) is int gate)
-                {
-                    waiting[i] = gate;
-                    blocked++;
-                }
-                else if (!SharedAccess(worker))
-                {
-                    local = ScheduleSteps.FirstLocal(local, i);
-                }
-                else runnable = WorkerRules.IncludeWorker(runnable, i);
-            }
-            if (WaitGraph.CanCycle(s.Workers.Length, blocked) && Deadlock(s, waiting, LockName)) return;
-            if (local >= 0)
-            {
-                RunWorker(s, local);
+                Deadlock(s, steps, choice.CycleStart, LockName);
                 return;
             }
-            if (runnable == 0)
+            if (choice.IsRunLocal)
+            {
+                RunWorker(s, choice.Index);
+                return;
+            }
+            if (choice.IsPruned) return;
+            if (!choice.IsExplore)
                 throw new Unsupported("[ConcurrentProve] no runnable worker or monitor cycle");
-            if (ScheduleSteps.Pruned(runnable, s.Sleeping) || reduce && !visited.Add(s)) return;
+            if (reduce && !visited.Add(s.Key)) return;
+            int runnable = choice.Runnable;
 
             // Push in reverse so DFS explores A, B, C, D. A successor may
             // defer earlier siblings and already sleeping events only while
@@ -227,7 +228,7 @@ sealed partial class Proof
                     for (int j = 0; j < s.Workers.Length; j++)
                         if (WorkerRules.ContainsWorker(candidates, j))
                             sleeping = WorkerDispatch.Defer(sleeping, j,
-                                Independent(s.Workers[i].Active!, s.Workers[j].Active!), candidates);
+                                Independent(s.Workers[i].RequireActive(), s.Workers[j].RequireActive()), candidates);
                 }
                 RunWorker(s with { Sleeping = sleeping }, i);
             }
@@ -262,9 +263,9 @@ sealed partial class Proof
             if (x.Pc == marker.Pc)
             {
                 int startAt = st.Stack.Count - types.Length;
-                var workers = ImmutableArray.CreateBuilder<Worker>(types.Length);
+                var workers = ImmutableArray.CreateBuilder<Worker<Activation, Val>>(types.Length);
                 for (int i = 0; i < types.Length; i++)
-                    workers.Add(new(Start(st.Stack[startAt + i], types[i])));
+                    workers.Add(Start(st.Stack[startAt + i], types[i]));
                 st.Stack.RemoveRange(startAt, types.Length);
                 st.Pc = x.End;
                 pending.Push(new(s.Spec with { Local = st }, st, workers.MoveToImmutable(), History: []));
@@ -289,7 +290,7 @@ sealed partial class Proof
 
         void RunWorker(Schedule s, int workerIndex)
         {
-            var worker = s.Workers[workerIndex].Active!;
+            var worker = s.Workers[workerIndex].RequireActive();
             var frame = worker.Code.Frame;
             var method = frame.Method;
             var m = method.M;
@@ -299,19 +300,21 @@ sealed partial class Proof
             var trace = s.History!;
             var locks = s.Locks;
 
-            void Save(Activation? next, State shared, Val? result = null)
+            void Save(Activation next, State shared) => Enqueue(Worker<Activation, Val>.Start(next), shared);
+
+            void Enqueue(Worker<Activation, Val> next, State shared)
             {
                 if (shared.Path.K == false) return;
-                var workers = s.Workers.SetItem(workerIndex, new(next, result));
+                var workers = s.Workers.SetItem(workerIndex, next);
                 var updated = s with { Shared = shared, History = trace, Locks = locks, Workers = workers };
-                if (next == null && workers.All(w => w.Active == null))
+                if (next.Done && Workers.AllFinished(workers))
                 {
-                    if (reduce && !visited.Add(updated)) return;
+                    if (reduce && !visited.Add(updated.Key)) return;
                     var spec = updated.Spec.Resume(shared);
                     if (ScheduleSteps.CopyResults(types[0], TaskType))
                     {
-                        var results = workers.Select(w => w.Result ??
-                            throw new Unsupported("[ConcurrentProve] missing worker result")).ToImmutableArray();
+                        var results = Workers.TryCollectResults(workers) ??
+                            throw new Unsupported("[ConcurrentProve] missing worker result");
                         spec.Stack.Add(new Val("concurrent results", 0, null) { ConcurrentResults = results });
                     }
                     updated = updated with { Spec = updated.Spec with { Local = spec }, Workers = default };
@@ -325,10 +328,10 @@ sealed partial class Proof
                 Save(worker with { Local = st }, st);
             }
 
-            if (worker.Machine is { Resuming: true } resume)
+            if (worker.Machine is { } resume && resume.Phase.TryResume() is { } running)
             {
                 trace = trace.Add(new(id + " resumes"));
-                Save(worker with { Machine = resume with { Resuming = false } }, st);
+                Save(worker with { Machine = resume with { Phase = running } }, st);
                 return;
             }
             if (worker.Machine != null && AsyncStorage(ref worker, st))
@@ -343,17 +346,17 @@ sealed partial class Proof
             }
             if (x.Code == ILOpCode.Ret)
             {
-                if (worker.Machine is { Pending: true } suspended)
+                if (worker.Machine is { } suspended && suspended.Phase.TryReturnFromYield(concurrent: true) is { } resuming)
                 {
-                    if (locks.Values.Any(l => l.Worker == workerIndex))
+                    if (locks.HeldBy(workerIndex).HasValue)
                         throw new Unsupported("[ConcurrentProve] a monitor held across an await");
                     trace = trace.Add(new(id + " awaits Task.Yield"));
                     var fresh = new State { Args = [MachineThis], Locals = InitialLocals(frame), Path = st.Path, Mem = st.Mem, Stack = [] };
-                    Save(worker with { Local = fresh, Machine = suspended with { Pending = false, Resuming = true } }, st);
+                    Save(worker with { Local = fresh, Machine = suspended with { Phase = resuming } }, st);
                     return;
                 }
                 Val? value = worker.Machine != null
-                    ? worker.Machine.Completed ?? throw new Unsupported("[ConcurrentProve] incomplete task")
+                    ? worker.Machine.Phase.Result ?? throw new Unsupported("[ConcurrentProve] incomplete task")
                     : worker.Code.Result == "Void" ? null : st.Stack[^1];
                 string? taskResult = TaskResult(worker.Code.Result);
                 if (taskResult != null && value?.Awaited == null)
@@ -366,16 +369,15 @@ sealed partial class Proof
                 }
                 else
                 {
-                    foreach (var (gate, held) in locks)
-                        if (held.Worker == workerIndex)
-                        {
-                            Oblige(st, Cond.False, $"{id} returns holding {LockName(gate)} (depth {held.Depth})", method, x.Pc);
-                            return;
-                        }
+                    if (locks.HeldBy(workerIndex) is { } held)
+                    {
+                        Oblige(st, Cond.False, $"{id} returns holding {LockName(held.Gate)} (depth {held.Depth})", method, x.Pc);
+                        return;
+                    }
                     if (taskResult != null) value = taskResult == "Void" ? null : value!.Awaited;
                     if (value != null && taskResult != FSharpUnit)
                         trace = trace.Add(new(id + " returns", value, (taskResult ?? worker.Code.Result) == "Boolean"));
-                    Save(null, st, value);
+                    Enqueue(Worker<Activation, Val>.Finish(value), st);
                 }
                 return;
             }
@@ -458,7 +460,7 @@ sealed partial class Proof
                 return;
             }
             if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
-                frame.LocalSlots[x.Local].Type == "Boolean" && worker.Code.Instructions[x.End].Call is EnterTaken or TryEnterTaken)
+                frame.LocalSlots[x.Local].Type == "Boolean" && MonitorCall.Decode(worker.Code.Instructions[x.End].Call).WritesFlag)
             {
                 st.Stack.Add(new Val("lockTaken", 0, null, Held: new(false, x.Local)));
                 Next();
@@ -565,7 +567,7 @@ sealed partial class Proof
     // A ready continuation only restores private state. Like any other
     // local computation, dispatch it canonically and schedule its next
     // shared operation against every runnable worker.
-    bool SharedAccess(Activation a) => a.Machine?.Resuming != true && (SynchronizationCall(a.Next) ||
+    bool SharedAccess(Activation a) => a.Machine?.Phase.NeedsResume != true && (SynchronizationCall(a.Next) ||
         !PrivateAsyncField(a) && (a.Next.Code == ILOpCode.Stfld ||
         a.Next.Code == ILOpCode.Ldfld && !ClosureField(a) && Field(a.Code.Frame.Method.M, a.Next.Operand).Slot.Kind != 'o'));
 

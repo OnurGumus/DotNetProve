@@ -23,6 +23,7 @@ sealed partial class Proof
         public bool Reach { get; init; }
         public MethodRef? Transition { get; init; }
         public MethodRef? InductiveStep;
+        public AggregatePair? Aggregate { get; init; }
         public MethodRef[] Invariants { get; init; } = [];
         public int InvariantChecks;
         public Func<string, int, string>? Trace;

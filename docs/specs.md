@@ -183,6 +183,7 @@ Some questions need a different kind of spec:
 | Question | Attribute | Guide |
 | --- | --- | --- |
 | Do these rules leave gaps or overlap? | `[DecisionTable]` | [Decision tables](topics/decision-tables.md) |
+| Does a retry request a duplicate write or change state? | `[Aggregate]` | [Decisions and folds](business-rules.md#wire-an-aggregate-decision-to-its-fold) |
 | Can any sequence of commands break this rule? | `[StateMachine]` | [Workflows](topics/state-machines.md) |
 | Can the workflow ever get into this state? | `[Reachable]` | [Finding a reachable state](business-rules.md#finding-a-reachable-state) |
 | Can several calls running at once break this rule? | `[ConcurrentProve]` | [Concurrent calls](concurrency.md) |

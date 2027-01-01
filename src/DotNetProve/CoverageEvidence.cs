@@ -71,7 +71,7 @@ sealed partial class CoverageIndex
             yield break;
         }
         foreach (string name in new[] { "Prove", "NoOverflow", "NoThrow", "Throws", "MustThrow", "NoAlloc",
-            "EquivalentTo", "Deterministic", "DecisionTable", "StateMachine", "ConcurrentProve" })
+            "EquivalentTo", "Deterministic", "DecisionTable", "Aggregate", "StateMachine", "ConcurrentProve" })
             if (m.HasAttribute(h, name + "Attribute")) yield return name;
         if (m.RequiresPurity(h)) yield return "Pure";
         if (_probe.HasPostcondition(result.Ref)) yield return "Ensures";

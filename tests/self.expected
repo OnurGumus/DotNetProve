@@ -106,12 +106,16 @@ ok   NativeStackBase (nint 32): proved (with the contracts of DotNetProve.Core.E
 ok   NativeStackBase (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::KeepStackAddress)
 ok   DeadlockTrace (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
 ok   DeadlockTrace (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   SelectedCycle (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::FirstCycle, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   SelectedCycle (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::FirstCycle, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
 ok   CycleSearch (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers, DotNetProve.Core.WaitGraph::CanCycle)
 ok   CycleSearch (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers, DotNetProve.Core.WaitGraph::CanCycle)
 ok   MonitorStack (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::GateIndex, DotNetProve.Core.WorkerRules::ArgumentStart)
 ok   MonitorStack (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::GateIndex, DotNetProve.Core.WorkerRules::ArgumentStart)
 ok   MonitorOwner (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
 ok   MonitorOwner (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
+ok   MonitorRelease (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Release)
+ok   MonitorRelease (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Release)
 ok   RunnableSibling (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
 ok   RunnableSibling (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
 ok   WakeConflict (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Defer, DotNetProve.Core.WorkerRules::ContainsWorker)
@@ -642,6 +646,8 @@ ok   firstRepeat (nint 32): proved (with the contracts of DotNetProve.Core.Sched
 ok   CycleStart (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
 ok   Owner (nint 64): proved
 ok   firstRepeat (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::FollowWait, DotNetProve.Core.WorkerRules::IncludeWorker)
+ok   FirstCycle (nint 32): proved
+ok   FirstCycle (nint 64): proved
 ok   CanCycle (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers)
 ok   ValidWorkers (nint 32): proved
 ok   CanCycle (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers)

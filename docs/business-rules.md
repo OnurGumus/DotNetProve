@@ -29,6 +29,8 @@ You describe a workflow with ordinary code, in three parts:
 You then write a rule as a function that returns `true` when all is well, and
 mark it with `StateMachine`. The first argument names the transition to
 check and the second names the initial state or a function that creates it.
+For separate decision and fold functions, use an
+[aggregate rule](#wire-an-aggregate-decision-to-its-fold).
 
 DotNetProve looks for a sequence of commands, of any length, that breaks the
 rule. These words come up in the results:
@@ -247,6 +249,72 @@ what it **should** do. If the code has a bug, the bug can show up as a
 suggested rule. Compare each line with your policy before you keep it. The
 [discovery guide](topics/discover-contracts.md#discovering-business-invariants) explains the rest
 of the report.
+
+## Wire an aggregate decision to its fold
+
+A reservation should write once. If the same caller retries, both a second
+write and a deferred reply can leave the same owner in place. Check the
+action as well as the state to catch the extra write.
+
+```fsharp
+module Reservation
+
+type Action<'event> = PersistEvent of 'event | DeferEvent of 'event
+type Command = Reserve of int
+type Event = Reserved of int | Unavailable
+type State = { Owner: int option }
+
+let initial () = { Owner = None }
+
+let decide (Reserve id) state =
+    match state.Owner with
+    | None -> PersistEvent (Reserved id)
+    | Some owner when owner = id -> DeferEvent (Reserved id)
+    | Some _ -> DeferEvent Unavailable
+
+let fold event state =
+    match event with
+    | Reserved id -> { Owner = Some id }
+    | Unavailable -> state
+
+[<Aggregate(nameof decide, nameof fold, nameof initial)>]
+let reserveOnce (before: State) (Reserve id) (action: Action<Event>) (after: State) =
+    match before.Owner, action, after.Owner with
+    | None, PersistEvent (Reserved who), Some owner -> id = who && owner = id
+    | Some old, DeferEvent (Reserved who), Some owner -> old = id && who = id && old = owner
+    | Some old, DeferEvent Unavailable, Some owner -> old <> id && old = owner
+    | _ -> false
+```
+
+Put the rule, initializer and two functions in the same module. The three
+names in `Aggregate` select the functions. DotNetProve starts at `initial ()`,
+runs `decide command before`, extracts the event from either action, then
+runs `fold event before`. The rule receives the original action and the
+returned state. Each successor becomes the starting point for another
+command. A single-argument rule such as `let valid (state: State) = ...`
+checks the initial state and every successor. You can strengthen either
+rule with a checked [invariant](topics/workflow-invariants.md).
+
+Change the same-owner branch to return `PersistEvent (Reserved id)`.
+Two identical reservations now break the rule on `PersistEvent` even
+though the owner stays the same.
+
+The checker accepts pure static functions over supported workflow states
+and commands. It checks the two functions for purity separately. Even an
+event freshly allocated by `decide` must remain unchanged during `fold`.
+The action must be an F# reference union. A single `PersistEvent` case is
+enough. Each handled case carries one reference event of the type accepted
+by the fold. For FCQRS envelopes, the prover supplies `CommandDetails` and
+`EventDetails`. The rule receives the command payload.
+Reading other envelope fields or encountering an unsupported action such
+as a batch leaves the proof unresolved.
+
+See the [FCQRS example](https://github.com/OnurGumus/DotNetProve/tree/main/experiments/fcqrs/aggregate)
+for wrappers around an existing assembly. Check deferred neutrality explicitly
+with a rule requiring `before = after` on `DeferEvent`. Together with a
+deterministic fold, this explains why omitting deferred events from an
+ordered replay preserves state. The proof covers the requested actions and
+their folds. Journal delivery, snapshots and saga execution remain outside it.
 
 ## Radio playlists and a bounded queue
 
