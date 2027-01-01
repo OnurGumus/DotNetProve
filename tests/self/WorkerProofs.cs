@@ -29,6 +29,22 @@ static partial class CallerProofs
         return next == first || second == first || third == first || WaitGraph.Owner(third, a, b, c, d) == first;
     }
 
+    // The diagnostic must start on the cycle, even when the earliest
+    // worker to reach it was only waiting on one of its members.
+    [Prove]
+    public static bool SelectedCycle(int a, int b, int c, int d)
+    {
+        Prove.Assume(a >= -1 && a < 4 && b >= -1 && b < 4 && c >= -1 && c < 4 && d >= -1 && d < 4);
+        int fromA = WaitGraph.CycleStart(0, a, b, c, d);
+        int fromB = WaitGraph.CycleStart(1, a, b, c, d);
+        int fromC = WaitGraph.CycleStart(2, a, b, c, d);
+        int fromD = WaitGraph.CycleStart(3, a, b, c, d);
+        int worker = WaitGraph.FirstCycle(fromA, fromB, fromC, fromD);
+        if (worker < 0)
+            return worker == -1 && fromA == -1 && fromB == -1 && fromC == -1 && fromD == -1;
+        return worker < 4 && WaitGraph.CycleStart(worker, a, b, c, d) == worker;
+    }
+
     // A partial deadlock still needs a check when another worker can run.
     [Prove]
     public static bool CycleSearch(int workers, int blocked)

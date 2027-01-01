@@ -1285,6 +1285,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ExecutionRules::UnsignedFloatWidth', 'CallerProofs::UnsignedPrecision', 1),
         ('DotNetProve.Core.ExecutionRules::KeepStackAddress', 'CallerProofs::NativeStackBase', 1),
         ('DotNetProve.Core.WaitGraph::CycleStart', 'CallerProofs::DeadlockTrace', 3),
+        ('DotNetProve.Core.WaitGraph::FirstCycle', 'CallerProofs::SelectedCycle', 1),
         ('DotNetProve.Core.WaitGraph::CanCycle', 'CallerProofs::CycleSearch', 1),
         ('DotNetProve.Core.WaitGraph::BlockingOwner', 'CallerProofs::MonitorOwner', 1),
         ('DotNetProve.Core.WorkerDispatch::Independent', 'CallerProofs::SharedBytes', 1),

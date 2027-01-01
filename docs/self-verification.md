@@ -19,11 +19,11 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 538 |
+| Production methods | 539 |
 | Reference functions | 5 |
-| Caller checks | 226 |
+| Caller checks | 227 |
 
-Of the 538 production methods in this report, 534 are in the F# library.
+Of the 539 production methods in this report, 535 are in the F# library.
 The four C# methods in [the type parser](../src/DotNetProve/TypeNames.cs)
 are `GenericArgsAt`, `ArgumentEnd`, `SplitArgs` and `OpenName`. They use
 loop invariants or call a parser that does. Body mutation currently rejects
@@ -561,7 +561,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 257 of the 538 production
+The current snapshot names callee contracts in 257 of the 539 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
@@ -1580,6 +1580,13 @@ waiting to resume and finished. The self-proof checks the builder guard.
 [Runtime tests](../tests/self/CallerTests.cs) exercise every transition
 from each phase and check that schedule comparison distinguishes phases
 and completed results.
+
+[FirstCycle](../src/DotNetProve.Core/WaitGraph.fs) selects the first
+cycle found across four wait chains in delegate order. Its
+[caller proof](../tests/self/WorkerProofs.cs) checks that the chosen
+worker lies on a cycle and that a negative answer means all four chains
+terminate. Missing workers have no outgoing edge. Runtime tests check
+which owner each worker waits for.
 
 The [scheduler](../src/DotNetProve.Core/Scheduler.fs) checks for a
 monitor cycle before selecting a local or shared step. A cycle remains
