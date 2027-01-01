@@ -69,6 +69,9 @@ at the relevant method and leave the source unchanged.
    contracts is checked directly. At a checked call site the caller must
    establish the preconditions and can rely on the postconditions.
    Verify each side, including helpers whose promises the proof uses.
+   To model a database or HTTP call locally, put `Prove.UseContract`
+   after the clauses and name a [ContractModel witness](references/checks.md#trusted-contracts).
+   Report the dependency on the method and callers that use its guarantee.
    Use `--check-callers` to include unannotated direct callers of emitted
    `Contract.Requires` clauses. With `--only`, select the caller by its
    source name, including for calls after an await or inside a lambda.
@@ -194,7 +197,9 @@ loop test, even when the loop never awaits. See
 When a spec is skipped because it reaches a method the prover can't
 read, state a [trusted contract](references/checks.md#trusted-contracts) with
 `[AssumeContract("Shop.Orders.Client::Send")]`. Include the target's namespace
-even when the contract is in the same namespace. A `PROVE012` warning means
+even when the contract is in the same namespace. For different responses in
+different proofs, [scope each witness to a spec](references/checks.md#trusted-contracts)
+with a second argument. A `PROVE012` warning means
 the caller was checked without that contract. Correct the name and rerun
 both checks. Take the clauses from documentation or
 tests and tell the user that the real method was not checked.

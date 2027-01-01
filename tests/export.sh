@@ -49,6 +49,12 @@ public static class Pricing
         Contract.Ensures(Contract.Result<int>() >= 0);
         return 0;
     }
+    [ContractModel("System.Math::Abs")]
+    static int LocalMagnitude(int value)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        return 0;
+    }
     [TrustedAttribute, OpaqueDeterministic]
     static string Key(string value) => value;
     [MustThrow(typeof(System.ArgumentException))]
@@ -61,6 +67,7 @@ public static class Pricing
         Contract.Requires(
             n >= 0);
         Contract.Ensures(Contract.Result<int>() >= 0);
+        Prove.UseContract(nameof(LocalMagnitude));
         return n * 2 / 10;
     }
 }
@@ -254,6 +261,11 @@ let magnitude (value: int) : int =
     Contract.Ensures((Contract.Result<int>() >= 0))
     0
 
+[<ContractModel("System.Math::Abs")>]
+let localMagnitude (value: int) : int =
+    Contract.Ensures(Contract.Result<int>() >= 0)
+    0
+
 [<TrustedAttribute; OpaqueDeterministic>]
 let key (value: string) = value
 
@@ -268,6 +280,7 @@ let reference (n: int) = 1 + n
 let next (n: int) =
     Contract.Requires(n >= 0)
     Contract.Ensures(Contract.Result<int>() > n)
+    Prove.UseContract(nameof localMagnitude)
     n + 1
 
 [<Prove>]
@@ -321,7 +334,7 @@ record "Add counter"
 export_branch --branch counter
 git show counter:Demo.fs | grep -Fq '    data[0]'
 git show counter:Demo.fs | grep -q 'i <- i + 1'
-if git show counter:Demo.fs | grep -q 'Prove'; then exit 1; fi
+if git show counter:Demo.fs | grep -Eq 'Prove|localMagnitude|ContractModel'; then exit 1; fi
 cat >> Demo.fs <<'FS'
 
 type Packet = { [<Owned>] Data: byte[] }

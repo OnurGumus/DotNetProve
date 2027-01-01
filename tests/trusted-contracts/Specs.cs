@@ -875,3 +875,234 @@ static class UnmatchedCalls
     [Prove]
     static async Task<bool> AwaitCompleted() => await Task.FromResult(true);
 }
+
+static class Scenarios
+{
+    static int Draw(int count) => Scoring.Pick(count);
+
+    [AssumeContract("Scoring::Pick", nameof(FirstDraw))]
+    static int First(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [AssumeContract("Scoring::Pick", "Scenarios::LastDraw(Int32)Boolean")]
+    static int Last(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() == count - 1);
+        return count - 1;
+    }
+
+    static int CheckedDraw(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() < n);
+        return Draw(n);
+    }
+
+    [Prove] static bool FirstDraw(int n) => n <= 1 || Draw(n) == 0;
+    [Prove] static bool LastDraw(int n) => n <= 1 || CheckedDraw(n) == n - 1;
+    [ProveFails("returns false")] static bool DefaultDraw() => Draw(2) == 0;
+
+    [AssumeContract("Scoring::Pick", "Typo"), ProveFails("skipped: [AssumeContract] cannot resolve a unique spec")]
+    static int NoSuchSpec(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", nameof(Draw)), ProveFails("skipped: [AssumeContract] Scenarios::Draw must be a [Prove]")]
+    static int NotASpec(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", nameof(Conflict)), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int Duplicate(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", "Scenarios::Conflict"), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int AlsoDuplicate(int n) => 0;
+
+    [ProveFails("skipped: [AssumeContract] found more than one contract")] static bool Conflict() => Draw(2) == 0;
+
+    [AssumeContract("Scoring::Pick", nameof(NoRead))]
+    static int UnusedPick(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [ProveFails("skipped: [AssumeContract] did not use Scenarios::UnusedPick")]
+    static bool NoRead() => true;
+}
+
+static class Speech
+{
+    static Task<int> Read(int index) => throw new NotImplementedException();
+
+    [AssumeContract("Speech::Read", nameof(Interrupted))]
+    static int Disconnect(int index)
+    {
+        Contract.Requires(index >= 0 && index <= 1);
+        Contract.Ensures(index == 0
+            ? Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+            : Contract.Result<int>() == -1);
+        return index == 0 ? 1 : -1;
+    }
+
+    [Prove]
+    static async Task<bool> Interrupted()
+    {
+        int first = await Read(0);
+        if (first <= 0) return false;
+        int second = await Read(1);
+        return second == -1;
+    }
+}
+
+static class ScopeIsolation
+{
+    static int Pick() => 0;
+    static int A(int n) => 0;
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(Scoped))]
+    static int One()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [Prove]
+    static bool Scoped()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return Pick() == 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] cannot reuse the scoped summary")]
+    static bool Unrelated() => Pick() == 0 && Scoped();
+
+    [AssumeContract("ScopeIsolation::A", nameof(MixedClauses))]
+    static int ZeroWhenAllowed(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0 && (n != 0 || Pick() == 0));
+        return 0;
+    }
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(MixedClauses))]
+    static int Different()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] scoped call inside another contract")]
+    static bool MixedClauses(int n) => A(n) == 0 && n != 0;
+
+    static bool Every()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return new[] { 0 }.All(x => Pick() == x);
+    }
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(ThroughLambda))]
+    static int Nonzero()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] cannot follow a scoped call through ScopeIsolation::Every")]
+    static bool ThroughLambda() => Pick() == 1 && Every();
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(NeverCalled))]
+    static int UnreachablePick()
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [ProveFails("skipped: [AssumeContract] did not use ScopeIsolation::UnreachablePick")]
+    static bool NeverCalled(int n)
+    {
+        Contract.Requires(n > 10);
+        return n > 5 || Pick() == 0;
+    }
+}
+
+static class Prices
+{
+    static int Read(int id) => throw new NotImplementedException();
+
+    [ContractModel("Prices::Read")]
+    static int StoredPrice(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+        return 0;
+    }
+
+    static int Invoice(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101);
+        Prove.UseContract(nameof(StoredPrice));
+        return Read(id) + 1;
+    }
+
+    static int Receipt(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return Invoice(id);
+    }
+
+    [ProveFails("breaks the Requires of Prices::Invoice")]
+    static bool InvalidId() => Invoice(0) > 0;
+
+    [ProveFails("breaks its Ensures")]
+    static int Overpromised(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() == 1);
+        Prove.UseContract(nameof(StoredPrice));
+        return Read(id) + 1;
+    }
+
+    [ProveFails("skipped: Prove.UseContract needs a unique [ContractModel]")]
+    static int MissingModel(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() > 0);
+        Prove.UseContract("Missing");
+        return 1;
+    }
+
+    [ContractModel("Client::Send")]
+    static int Unavailable(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 503);
+        return 503;
+    }
+
+    static bool ShouldRetry(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.UseContract(nameof(Unavailable));
+        return Client.Send(id).Result == 503;
+    }
+
+    [ContractModel("Prices::Read"), ProveFails("breaks its Ensures")]
+    static int ImpossiblePrice(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 1;
+    }
+
+    [ProveFails("relies on the contract of Prices::ImpossiblePrice, which is not proved")]
+    static int BrokenInvoice(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        Prove.UseContract(nameof(ImpossiblePrice));
+        return Read(id);
+    }
+
+    [ProveFails("relies on the contract of Prices::BrokenInvoice, which is not proved")]
+    static bool BrokenReceipt(int id) => BrokenInvoice(id) == 0;
+}

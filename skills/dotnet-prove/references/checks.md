@@ -263,6 +263,16 @@ for reviewed external facts. Check the declared scope before adding approvals.
 
 ## Trusted contracts
 
+For a [local database or HTTP model](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-database-or-http-call-inside-a-function),
+mark a static witness with `[ContractModel("Client::Read")]` or
+`[<ContractModel("Client::read")>]`. Place `Prove.UseContract(nameof(Model))`
+in C# or `Prove.UseContract(nameof model)` in F# immediately after the
+function's `Ensures`. Keep the real adapter call in the body. Verify the
+witness, the function and a caller. Check that the caller establishes
+the preconditions and its report carries the same conditional assumption.
+Use `CONTRACTS_FULL` and matching annotations. An unused or unreachable
+selection leaves the scenario unresolved.
+
 With `--require-unconditional`, use `--allow-assumption Type::Method` only
 for an explicitly accepted witness. Copy its case-sensitive name from the
 conditional verdict, including its namespace. Review unused-name warnings.
@@ -286,6 +296,15 @@ Use the compiled name, including any namespace. For a client in
 `Shop.Orders`, use `[AssumeContract("Shop.Orders.Client::Send")]`. If a
 caller reports `PROVE012`, check the suggested name against the intended
 overload. Rerun the witness and caller and inspect `checks[].assumptions`.
+
+To [model different responses per proof](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#give-one-proof-its-own-contract),
+use `[AssumeContract("Client::Read", nameof(Interrupted))]` or
+`[<AssumeContract("Client::read", "interrupted")>]` on the witness. The
+second argument names a spec in the same type or module, or a qualified
+`Type::Method` in the same assembly. It overrides the default for that proof,
+including calls through helpers. Use a matching prover that supports the
+two-argument form. Verify the selected witness in each result and check an
+unrelated spec for leakage. Keep scenario assumptions out of the default.
 
 Use a static witness. Include the receiver first for instance targets and
 name closed generic calls like `Client::Echo<Int32>`. Supported records,

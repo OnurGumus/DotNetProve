@@ -378,3 +378,63 @@ type PendingOrders() =
         pending <- System.Collections.Generic.Queue<Stock>()
         pending.Enqueue Unchecked.defaultof<Stock>
     }
+
+// The adapter reports a byte count, 0 for completion, or -1 for disconnect.
+// Model delivery by event index, independently of network timing.
+module Speech =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (index: int) : int = failwith "stream adapter"
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let receive () =
+        let first = read 0
+        if first <= 0 then None
+        else
+            let second = read 1
+            if second <= 0 || read 2 <> 0 then None
+            else Some (first + second)
+
+    [<AssumeContract("Orders/Speech::read", "complete")>]
+    let twoChunks (index: int) =
+        Contract.Requires(index >= 0 && index <= 2)
+        Contract.Ensures(if index < 2 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                         else Contract.Result<int>() = 0)
+        if index < 2 then 1 else 0
+
+    [<AssumeContract("Orders/Speech::read", "interrupted")>]
+    let disconnect (index: int) =
+        Contract.Requires(index >= 0 && index <= 1)
+        Contract.Ensures(if index = 0 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                         else Contract.Result<int>() = -1)
+        if index = 0 then 1 else -1
+
+    [<Prove>]
+    let complete () =
+        match receive () with
+        | Some bytes -> bytes >= 2 && bytes <= 8192
+        | None -> false
+
+    [<Prove>]
+    let interrupted () = (receive ()).IsNone
+
+module Prices =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) : int = failwith "database"
+
+    [<ContractModel("Orders/Prices::read")>]
+    let storedPrice (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100)
+        0
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let invoice (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101)
+        Prove.UseContract(nameof storedPrice)
+        read id + 1
+
+    let receipt (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() > 0)
+        invoice id
