@@ -93,6 +93,83 @@ A **non-null field** that holds an object, string or array must be set by the ti
   may rely on.
 - Individual stores to the field are checked for null too.
 
+Inherited fields count too. For example, a subclass of `System.IO.TextWriter`
+inherits non-null newline fields, so its constructor gets a check even without
+a contract. For the recognized CoreLib initializer, the prover follows the
+base constructor and models the shared `CoreNewLine` array. Its length comes
+from the runtime's newline literal. A subclass may already have changed its
+characters.
+
+`TextWriter.Null` is a single non-null writer. CoreLib constructs it before
+setting the shared newline array. The prover keeps that initialization order
+and follows the singleton's overrides. For example, `TextWriter.Null.WriteLine(1 / n)`
+still fails for `n = 0` because the division runs before the call.
+The singleton's `NewLine` matches the newline literal in the referenced
+runtime, even when the host running the prover uses a different platform.
+
+On .NET 10 the singleton's `WriteAsync`, `WriteLineAsync` and `FlushAsync`
+overrides return `Task.CompletedTask`. You can check `IsCompleted`,
+`IsCompletedSuccessfully`, `IsCanceled` and `IsFaulted` on that result.
+This relies on the runtime getter loading the cached task. A custom
+writer can return a task that is still running or has failed.
+
+On .NET 10, `TextWriter.Null.Encoding` returns `Encoding.Unicode`, the
+read-only UTF-16 little-endian encoding with code page 1200. A custom
+writer can return `Encoding.UTF8` instead. For these two framework
+instances, the prover checks `ReferenceEquals`, `CodePage`, `IsReadOnly`,
+`IsSingleByte` and the preamble bytes.
+For example, `TextWriter.Null.Encoding.GetBytes("A")` returns
+`41 00` in hexadecimal. See the [UTF-16 byte rules](text-and-numbers.md#utf-16-little-endian-encoding)
+and [UTF-8 length bounds](text-and-numbers.md#utf-8-and-base64url).
+
+F# `use` and C# `using` can dispose `TextWriter.Null`. The singleton still
+accepts writes afterward. For an exact writer type, the prover follows
+`Close()` and `Dispose()` through the virtual `Dispose(bool)` call, including
+changes made by an override. It treats the subsequent
+`GC.SuppressFinalize` call as a no-op only when the writer has no finalizer
+of its own or inherited from a base class.
+
+A `TextWriter` argument can be `TextWriter.Null`, another writer, or a null
+reference if the signature permits it. Two arguments can refer to the same
+writer. A helper can promise the singleton with
+`Contract.Ensures(ReferenceEquals(Contract.Result<TextWriter>(), TextWriter.Null))`.
+The caller can then use the singleton's overrides.
+
+A type test such as `writer is IncrementingWriter` can also identify a
+sealed subclass, including inside a helper or when reading a writer field.
+A factory can give callers the same information with
+`Contract.Ensures(Contract.Result<TextWriter>() is IncrementingWriter)`.
+The prover follows the override, including writes to the object's fields.
+
+For an open subclass, only a sealed override fixes the implementation
+for every derived type. For example, a check for `RecordingWriter` lets
+the prover follow its sealed `Write(int)`. Its `WriteLine(int)` can still
+be overridden.
+If an argument, field or factory result is declared as `RecordingWriter`,
+a further check for `IncrementingWriter` selects that override. When a
+`TextWriter` and a `RecordingWriter` refer to the same object, the type
+check and writes through either reference apply to both.
+See the [F# writer checks](../../tests/startup-fsharp/Writers.fs) and
+[C# override checks](../../tests/csharp/TextWriters.cs).
+
+An unknown override can prevent a proof even when a known implementation
+disproves the claim. For a static check with one writer object and optional
+scalar or string inputs, the prover can retry with `TextWriter.Null` or
+compatible classes in the checked assembly with public parameterless
+constructors. It interprets the constructor and reruns the check from entry.
+Several parameters can refer to that one writer. A candidate must fit
+every parameter type in the alias case.
+For example, the `OpenWriteLine` check fails with
+`recorder = new IncrementingWriter()` and `value = 0` because this override
+stores `1`. If no example refutes the claim, the call remains unresolved.
+
+Downcasting a writer to an ordinary F# writer subclass with `:?>` works
+without an explicit `--ref` to FSharp.Core. The cast keeps the same object.
+A null reference throws `NullReferenceException` unless the target allows
+null with `[<AllowNullLiteral>]`. An incompatible writer, including
+`TextWriter.Null` when casting to a custom subclass, throws
+`InvalidCastException`.
+
 ### Compiler settings
 
 - **Annotations off.** Code compiled without annotations, or under `#nullable disable`, is called oblivious. Anything

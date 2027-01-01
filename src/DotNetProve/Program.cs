@@ -444,13 +444,20 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             }
             string RunWithPruning()
             {
-                try { return Run(proof); }
-                catch (Unsupported) when (proof.DeferredOpaquePath || (interpreted != proof && proof.HasSymbolicAssumption))
+                while (true)
                 {
-                    // Restart this pass before pruning. An unsupported instruction
-                    // may have left a partially evaluated frame or constraints.
-                    proof = proof.RetryWithPruning();
-                    return Run(proof);
+                    try { return Run(proof); }
+                    catch (Unsupported e) when (proof.RefineWriter(e) is { } refined)
+                    {
+                        proof = refined;
+                    }
+                    catch (Unsupported) when (!proof.PruneCalls &&
+                        (proof.DeferredOpaquePath || (interpreted != proof && proof.HasSymbolicAssumption)))
+                    {
+                        // Restart before pruning. An unsupported instruction
+                        // may have left a partially evaluated frame or constraints.
+                        proof = proof.RetryWithPruning();
+                    }
                 }
             }
             try
@@ -485,9 +492,10 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
             {
                 (proof, result) = (witness.Proof, witness.Result);
             }
-            catch (Unsupported)
+            catch (Unsupported error)
             {
-                if (proof.ConfirmInferredFailure(Run) is not { } confirmed) throw;
+                var sample = trial == Trial.None && !infer ? proof.WriterCounterexample(error, Run) : null;
+                if ((sample ?? proof.ConfirmInferredFailure(Run)) is not { } confirmed) throw;
                 (proof, result) = confirmed;
             }
             if (result == "proved")
@@ -2910,7 +2918,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null, bool NullThrow = false);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null, bool NullThrow = false, string? RuntimeException = null);
 
 sealed partial class Proof
 {
@@ -3397,6 +3405,18 @@ sealed partial class Proof
             }
             if (slot.Kind == 'r' && slot.Type is not null)
             {
+                if (_writerSample is { } sample)
+                {
+                    if (sample.Name == name)
+                        args[i] = SampleWriter(sample.Ctor, ref mem);
+                    else if (Shared(i) && inNames[First(i)] == sample.Name)
+                    {
+                        args[i] = args[First(i)];
+                        _aliases.Add($"{InputName(name)} is {InputName(sample.Name)}");
+                    }
+                    else throw new Unsupported("unrelated writer input");
+                    continue;
+                }
                 // An object: any fields, in memory of its own; null too, but
                 // `this` and F# code's own types.
                 bool mayBeNull = instance && i == 0 ? captured != null && CaptureMayBeNull(self, captured)
@@ -3446,9 +3466,11 @@ sealed partial class Proof
                     int j = First(i);
                     int region = args[j].Ref?.Mem ?? throw new Unsupported("missing shared object");
                     int at = _objectInputs.FindIndex(o => o.Name == inNames[j]);
-                    // A later alias can pin down the exact class even if
-                    // it adds no fields to the base layout.
-                    if (exact || l.Size > _objectInputs[at].Layout.Size)
+                    // A later alias can pin down an override even if the
+                    // subclass adds no fields to the base layout.
+                    Layout previous = _objectInputs[at].Layout;
+                    if (exact || l.Size > previous.Size || l.Size == previous.Size && l.Type != previous.Type
+                        && IsA(l.Type, previous.Type, cases: false) == true)
                     {
                         _regions[region] = _regions[region] with { Size = Smt.Const((ulong)l.Size, 64), Fields = l, Exact = exact };
                         _objectInputs[at] = (inNames[j], l);
@@ -3518,6 +3540,7 @@ sealed partial class Proof
             }
             else args[i] = v;
         }
+        BindWriterInputs(objects, slots, args);
         // A union input can occupy several pooled regions. All inputs
         // follow the entry rules below, even through a wrapper field.
         _firstNonInput = _regions.Count;
@@ -3563,7 +3586,7 @@ sealed partial class Proof
         // as objects reached through fields. Replay once per alias group,
         // after its layout is settled. A receiver may still be unfinished.
         foreach (int i in objects)
-            if (!(instance && i == 0) && (!Shared(i) || First(i) == i) && args[i].Ref is { } at
+            if (_writerSample == null && !(instance && i == 0) && (!Shared(i) || First(i) == i) && args[i].Ref is { } at
                 && _regions[at.Mem] is { Exact: true, Fields.IsValueType: false })
                 Constructed(at.Mem, mem[at.Mem], args[i].Null);
         var pass = contracted ? new Pass { Where = where, Result = FreshResult(sig.ReturnType) } : null;
@@ -3795,6 +3818,7 @@ sealed partial class Proof
         {
             f.LambdaEntry = lambdaEntry;
             f.OldSites = LambdaOldSites(m, f.Il);
+            if (f.OldSites.Count > 0) _predicateSnapshots[method] = f.OldSites;
         }
         if (pass is { BlockOnly: true } || trace != null && pass is not null)
             f.BlockEnd = Contracts(method).BlockEnd;
@@ -4903,6 +4927,18 @@ sealed partial class Proof
         return r;
     }
 
+    // Check the getter in the referenced runtime, independently of
+    // the runtime hosting the prover.
+    Instruction? ConstantLoad(MethodRef fn)
+    {
+        var md = fn.M.R.GetMethodDefinition(fn.H);
+        if (md.RelativeVirtualAddress == 0) return null;
+        var body = fn.M.Pe.GetMethodBody(md.RelativeVirtualAddress);
+        return body.ExceptionRegions.Length == 0 &&
+            Instructions(new Frame { Method = fn, Il = body.GetILReader() }, false) is [var load, { Code: ILOpCode.Ret }]
+            && BodyEdit(fn, load.Pc) == null ? load : null;
+    }
+
     // Framework models must not replace user code with the same name.
     void RequireFrameworkMember(Callee callee)
     {
@@ -5528,6 +5564,9 @@ sealed partial class Proof
         if (_loaded.TryGetValue(key, out Val? known))
             return known;
         var madeHere = made?.ToHashSet() ?? [];
+        // Include the singleton before enumerating possible references.
+        // A contract can name it even if its caller has never loaded it.
+        bool hasNullWriter = type == TextWriterType && NullWriter()?.Ref != null;
         var regions = new List<int>();
         for (int k = 0; k < _regions.Count; k++)
             if (_regions[k].IsObject && (madeHere.Contains(k) || _regions[k].PreExisting || _escapedAll || _escaped.Contains(k)) && CanBe(k, type))
@@ -5536,7 +5575,8 @@ sealed partial class Proof
         var types = ConcreteTypes(type);
         if (types is null && UnionCases(type) is not null)
             throw new Unsupported($"a union {TypeShort(type)} with a case of an open type");
-        foreach (string t in types ?? [type])
+        string[] subtypes = types == null ? WriterSubtypes(type) : [];
+        foreach (string t in types ?? [type, .. subtypes])
         {
             if (types is not null && Singletons(t) is { } singles)
             {
@@ -5550,7 +5590,9 @@ sealed partial class Proof
                 continue;
             }
             _pooled[t] = n + 1;
-            regions.Add(MakeObject($"{TypeShort(t)}#{n + 1}", t, types is not null));
+            int region = MakeObject($"{TypeShort(t)}#{n + 1}", t, types is not null || t != type && IsSealed(t));
+            if (hasNullWriter || subtypes.Length != 0) MarkWriterRegion(region, subtypes);
+            regions.Add(region);
         }
         Val v = new(id.Smt, 0, id.K, Null: _s.Compare("=", id, Smt.Const(0, 32)), Obj: new(regions.ToArray(), beyond, type));
         _loaded[key] = v;
@@ -5587,8 +5629,8 @@ sealed partial class Proof
             return opaque;
         if (IsA(own, type, cases: cases) != false)
             return true;
-        if (!r.Exact && Related(own, type))
-            throw new Unsupported($"a reference of type {type} that may be {r.Name}, of type {own}");
+        if (!r.Exact && Related(own, type) && !_writerAlternatives.Contains((region, type)))
+            throw OpenTypeTest(region, type, $"a reference of type {type} that may be {r.Name}, of type {own}");
         return false;
     }
 
@@ -6027,6 +6069,37 @@ sealed partial class Proof
 
     static string MethodName(string key)
         => key[(key.IndexOf("::", StringComparison.Ordinal) + 2)..key.IndexOf('(')];
+
+    bool MatchesReferenceType(int region, string target)
+    {
+        Region source = _regions[region];
+        string own = source.RequireLayout().Type;
+        // A dynamic cast to a derived interface doesn't guarantee
+        // the object will accept another cast to a base interface.
+        if (!source.Exact && target != "System.Object" && world.Types.TryGetValue(OpenName(own), out var d)
+            && d is var (tm, th) && (tm.R.GetTypeDefinition(th).Attributes & TypeAttributes.Interface) != 0)
+            throw new Unsupported($"a type test ({TypeShort(target)}) of {source.Name}, an open interface");
+        bool? isA = IsA(own, target, cases: false);
+        // One of an open type may be of a type derived from it.
+        if (isA is null || isA == false && !source.Exact && Related(own, target)
+            && !_writerAlternatives.Contains((region, target)))
+            throw OpenTypeTest(region, target, $"a type test ({TypeShort(target)}) of {source.Name}, which may be of a type derived from {TypeShort(own)}");
+        return isA.Value;
+    }
+
+    // A class can remain open while sealing an inherited virtual slot.
+    // Interfaces are different: a subclass may reimplement the interface.
+    Callee? SealedOverride(Callee callee, string type)
+    {
+        var method = callee.RequireDefinition();
+        var declaring = method.M.R.GetMethodDefinition(method.H).GetDeclaringType();
+        if ((method.M.R.GetTypeDefinition(declaring).Attributes & TypeAttributes.Interface) != 0
+            || type == DeclaringType(method) || IsA(type, DeclaringType(method), cases: false) != true)
+            return null;
+        var target = Override(callee, type);
+        return target.Def is { } def && (def.M.R.GetMethodDefinition(def.H).Attributes & MethodAttributes.Final) != 0
+            ? target : null;
+    }
 
     // The method a virtual call on an object of exactly `type` runs.
     Callee Override(Callee callee, string type)
@@ -6690,6 +6763,8 @@ sealed partial class Proof
     Slot StaticField(Module m, int token, out string name, out Dictionary<string, Val> values)
     {
         var h = MetadataTokens.EntityHandle(token);
+        if (h.Kind == HandleKind.MemberReference && NullWriterField(m, token) is var (core, field))
+            return StaticField(core, MetadataTokens.GetToken(field), out name, out values);
         if (h.Kind != HandleKind.FieldDefinition)
             throw new Unsupported("a static field of another assembly");
         var fd = m.R.GetFieldDefinition((FieldDefinitionHandle)h);
@@ -6770,6 +6845,7 @@ sealed partial class Proof
     bool MayBeSingleton(Val x, Val y)
         => ObjectRegions(x).Any(s => _staticObjects.Contains(s)
             && ObjectRegions(y).Any(k => k != s && !_staticObjects.Contains(k) && _regions[k] is { IsObject: true, Fields: { } layout }
+                && !(_otherWriters.Contains(k) && _regions[s].Fields?.Type == TextWriterType + "/NullTextWriter")
                 && (!_regions[k].Exact || Singletons(layout.Type) is null) && IsA(_regions[s].RequireLayout().Type, layout.Type) != false));
     Dictionary<string, Val>? Statics(Module m, TypeDefinitionHandle th)
     {
@@ -6788,11 +6864,16 @@ sealed partial class Proof
         // newly initialized data do not belong to the triggering method.
         var frames = _frames;
         var purity = _purity;
+        // A failed initializer makes the static value unavailable. The
+        // caller's handlers must only see exceptions from the later use.
+        var handler = _catchSite;
+        _catchSite = null;
         if (purity != null) _frames = new();
         _purity = null;
         try { values = StaticsRun(m, th, made); }
         finally
         {
+            _catchSite = handler;
             _frames = frames;
             _purity = purity;
             // Each check it made must hold for certain.
@@ -6844,6 +6925,8 @@ sealed partial class Proof
         bool fsharpStartup = m.IsFSharp && own.StartsWith("<StartupCode$", StringComparison.Ordinal);
         try
         {
+            var writer = own == TextWriterType + "::" ? TextWriterStartup(m, cctor, body) : null;
+            if (writer != null) values[own + "s_coreNewLine"] = NullLiteral;
             // A module containing only the generated init@ trigger is safe
             // exactly when its file initializer is safe. Do not import the
             // file's fields into the module or skip any other module code.
@@ -6858,6 +6941,11 @@ sealed partial class Proof
             var literals = fsharpStartup ? StartupCollections(m, th, cctor, il) : null;
             while (il.RemainingBytes > 0)
             {
+                if (writer is { } newline && il.Offset == newline.Literal)
+                {
+                    stack.Add(TextWriterBuffer(newline.Length));
+                    il.Offset = newline.Store;
+                }
                 if (literals != null && stack.Count == 0 && literals.TryGetValue(il.Offset, out int store))
                 {
                     stack.Add(StartupCollection);
@@ -6953,10 +7041,10 @@ sealed partial class Proof
                             return _statics[(m, th)] = null;
                         string type = callee.Key[..callee.Key.IndexOf("::", StringComparison.Ordinal)];
                         Layout l = LayoutOf(type);
-                        // Union singletons, compiler caches and stateless F#
-                        // module values. MayBeSingleton guards identity tests
-                        // against a possible alias of the latter.
-                        if (l.IsValueType || FSharpUnion(type) is null && !FunctionCache(m, th, type)
+                        // Union singletons, compiler caches, TextWriter.Null
+                        // and stateless F# module values. MayBeSingleton guards
+                        // comparisons with a possible alias.
+                        if (l.IsValueType || writer == null && FSharpUnion(type) is null && !FunctionCache(m, th, type)
                             && !(fsharpStartup && EmptyFSharpObject(m, callee)))
                             return _statics[(m, th)] = null;
                         int n = callee.Sig.ParameterTypes.Length;
@@ -8135,7 +8223,7 @@ sealed partial class Proof
         if (setup > 0) after.Add((0, setup, -1));
         // The block's instructions: where each starts, its stack effect, the
         // contract member it calls, the branch targets it has.
-        var ins = new List<(int Start, int End, int Pops, int Pushes, string? Contract, int[] Targets)>();
+        var ins = new List<ContractInstruction>();
         var throws = new List<int>();
         // A result is available only at exit. A singleton can be stored
         // directly, but a call taking it can still read mutable state.
@@ -8254,7 +8342,7 @@ sealed partial class Proof
                     throws.Add(start);
                 if (code == ILOpCode.Throw && throwGuards?.ContainsValue(il.Offset) == true)
                     contract = "EndContractBlock";
-                ins.Add((start, il.Offset, pops, pushes, contract, targets));
+                ins.Add(new(start, il.Offset, pops, pushes, contract, targets, leaves.Contains(start)));
             }
         }
         // A local set in one part of the block and read outside it would be
@@ -8505,19 +8593,12 @@ sealed partial class Proof
                 {
                     if (ins[j].Contract != "OldValue")
                         continue;
-                    long need = 1;
-                    int s = j - 1;
-                    for (; s >= 0 && ins[s].Start >= from; s--)
+                    int opFrom = OperandStart(ins, j, from), opTo = ins[j].Start;
+                    if (opFrom < 0)
                     {
-                        need = ControlFlow.PreviousDepth(need, ins[s].Pops, ins[s].Pushes);
-                        if (need <= 0)
-                            break;
+                        problem ??= "a Contract.OldValue without a self-contained operand";
+                        continue;
                     }
-                    int opFrom = s >= 0 ? ins[s].Start : 0, opTo = ins[j].Start;
-                    // A branch into or inside it makes the reading back wrong.
-                    if (need != 0 || ins.Any(x => ControlFlow.BranchInOperand(x.Start, x.Targets.Length, opFrom, opTo)
-                                                  || x.Targets.Any(t => ControlFlow.SkipsEvaluation(t, opFrom, opTo))))
-                        problem ??= "a Contract.OldValue of an expression with branches";
                     // OldValue and the rest of its Ensures run on different
                     // passes. Even a singleton temporary needs its store on
                     // the pass where it is read.
@@ -9196,10 +9277,12 @@ sealed partial class Proof
     public bool HasSymbolicAssumption { get; private set; }
     int _collectorChecksLeft = -1;
     int _queueChecksLeft = 16;
-    bool PruneCalls { get; init; }
-    public Proof RetryWithPruning() => new Proof(world, nativeWidth)
+    public bool PruneCalls { get; private init; }
+    public Proof RetryWithPruning() => Restart(true, _testedWriters);
+    Proof Restart(bool prune, string[] writers) => new Proof(world, nativeWidth)
     {
-        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = true, _skipQueueOrder = _skipQueueOrder,
+        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = prune, _skipQueueOrder = _skipQueueOrder,
+        Intrinsics = Intrinsics, _testedWriters = writers, ShortInputRun = ShortInputRun, QueueReplay = QueueReplay,
         _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
         ReachWitness = _safetyOnly ? ReachWitness : null
     };
@@ -9261,61 +9344,6 @@ sealed partial class Proof
 
     // "Type::field" -> "Type".
     static string FieldOwner(string field) => field[..field.LastIndexOf("::", StringComparison.Ordinal)];
-
-    // A predicate runs only after the body, when we have its symbolic index.
-    // Mark the array loads feeding each OldValue so they use the immutable
-    // memory at this particular call's entry. Keep the ordinary bounds checks
-    // and the predicate's path (including short-circuit guards). Accept only a
-    // self-contained stack expression: a local, call or branch could supply
-    // a value already computed from the post-state.
-    HashSet<int> LambdaOldSites(Module m, BlobReader il)
-    {
-        var targets = BranchTargets(il);
-        var sites = new HashSet<int>();
-        var expr = new List<(int Pc, ILOpCode Code)>();
-        bool changedArg = false;
-        while (il.RemainingBytes > 0)
-        {
-            int pc = il.Offset;
-            if (targets.Contains(pc))
-                expr.Clear();
-            int op = il.ReadByte();
-            if (op == 0xFE)
-                op = 0xFE00 | il.ReadByte();
-            var code = (ILOpCode)op;
-            var operand = il;
-            if (code == ILOpCode.Switch)
-            {
-                IlDecoder.SkipSwitch(ref il);
-            }
-            else
-                il.Offset += OperandSize(code);
-            if (InstructionEffects.ChangesArgument((int)code))
-                changedArg = true;
-            if (code == ILOpCode.Call && CalleeName(m, MetadataTokens.EntityHandle(operand.ReadInt32())) == ContractType + "OldValue")
-            {
-                long need = 1;
-                for (int j = expr.Count - 1; j >= 0 && need > 0; j--)
-                {
-                    var (at, instruction) = expr[j];
-                    var (pops, pushes) = StackEffect(instruction);
-                    need = ControlFlow.PreviousDepth(need, pops, pushes);
-                    sites.Add(at);
-                }
-                if (need != 0)
-                    throw new Unsupported("a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays");
-                sites.Add(pc);
-            }
-            if (IlRules.OldValueInstruction((int)code)
-                || code == ILOpCode.Ldfld && ClosureModelled(FieldOwner(FieldName(m, operand.ReadInt32()))))
-                expr.Add((pc, code));
-            else
-                expr.Clear();
-        }
-        if (changedArg && sites.Count > 0)
-            throw new Unsupported("a quantified Contract.OldValue in a predicate with writable arguments");
-        return sites;
-    }
 
     // Contract.ForAll(lo, hi, i => p(i)): the lambda's body is run once, on a
     // fresh index q, giving p(q) as definitions that mention q. Those (and
@@ -9753,7 +9781,7 @@ sealed partial class Proof
     bool ContractMember(string name, int count, string[] methodArgs, State st, Frame f, int pc)
     {
         if (name is not ("ForAll" or "Exists"))
-            _requiresRewriter = true;
+            _replayContracts.Add(f.Method);
         var stack = st.Stack;
         Val Pop() { Val v = stack[^1]; stack.RemoveAt(stack.Count - 1); return v; }
         switch (name)
@@ -9799,6 +9827,9 @@ sealed partial class Proof
                 return true;
             }
             case "Result":
+                // A predicate can refer to the return value without any
+                // OldValue reads of its own, even in a separate clause.
+                if (f.OldSites != null) _predicateSnapshots[f.Method] = f.OldSites;
                 if (_checkingResult && f.Pass == null && _lambdaResult.Count > 0)
                     _resultSite ??= _firstEnsures;
                 stack.Add(f.Pass?.Result ?? (f.Pass is null && _lambdaResult.Count > 0 ? _lambdaResult.Peek() : null)
@@ -10888,7 +10919,7 @@ sealed partial class Proof
             return;
         }
         _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison,
-            PredicateIndex: _indices.TryPeek(out var index) ? index : null,
+            PredicateIndex: _indices.TryPeek(out var index) ? index : null, RuntimeException: exception,
             NullThrow: exception == "System.NullReferenceException" && _indices.Count == 0 &&
                 _compareMutation && _mutation?.Slot is { Index: -1, Type: "String" }));
     }
@@ -11149,6 +11180,8 @@ sealed partial class Proof
                 throw new Unsupported("comparing closures by object identity");
             if (a.IsAsyncMarker || b.IsAsyncMarker)
                 throw new Unsupported("comparing F# async builders or activations by object identity");
+            if (op == "=" && ReferenceEquals(a, CachedCompletion) && ReferenceEquals(b, CachedCompletion))
+                return Cond.True;
             if (a.Workflow != null || b.Workflow != null || a.Awaited != null || b.Awaited != null)
                 throw new Unsupported("comparing tasks or F# async workflows by object identity");
             bool Collection(Val v) => v.Copy != null || v.Sequence != null || ExecutionRules.ReferenceCollection(v.Strings != null, v.List != null,
@@ -12649,7 +12682,16 @@ sealed partial class Proof
                     r.Offset = end;
                     Next(); return;
                 }
-                if (EncodingMember(m, target, callee, st, f, pc, add))
+                if (callee.Key == "System.Environment::get_NewLine()String" && !callee.HasThis &&
+                    world.FrameworkCoreVersion != null && callee.Def is { } newline &&
+                    newline.M == world.Types.GetValueOrDefault("System.Object")?.M &&
+                    ConstantLoad(newline) is { Code: ILOpCode.Ldstr } literal)
+                {
+                    RequireFrameworkMember(callee);
+                    Push(LiteralString(newline.M.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(literal.Operand)))));
+                    Next(); return;
+                }
+                if (CachedTaskMember(callee, st) || EncodingMember(m, target, callee, st, f, pc, add))
                 {
                     if (st.Path.K != false) Next();
                     return;
@@ -12662,10 +12704,36 @@ sealed partial class Proof
                 }
                 string[] typeArgs = callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
                 string[] methodArgs = callee.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                if (code == ILOpCode.Call && methodArgs is [var writerType] && NonNullWriterCast(m, callee, writerType))
+                {
+                    Val writerValue = stack[^1];
+                    if (writerValue is { Obj: not null, Ref: null })
+                    {
+                        Split(st, writerValue, add, method, pc);
+                        return;
+                    }
+                    if (!NotNull(writerValue, "checks the runtime type")) return;
+                    if (writerValue.Ref is not { } source || !_regions[source.Mem].IsObject)
+                        throw new Unsupported($"a cast to {TypeShort(writerType)} of something not an object");
+                    if (!MatchesReferenceType(source.Mem, writerType))
+                    {
+                        ExceptionCheck(st, Cond.False, "System.InvalidCastException",
+                            $"casts a {TypeShort(_regions[source.Mem].RequireLayout().Type)} to {TypeShort(writerType)}", f, pc);
+                        return;
+                    }
+                    stack[^1] = writerValue with { Null = null };
+                    Next(); return;
+                }
                 if (code == ILOpCode.Call && CollectorCall(callee, typeArgs, st, f, pc))
                 {
                     if (st.Path.K != false) Next();
                     return;
+                }
+                if (code == ILOpCode.Call && callee.Key == "System.GC::SuppressFinalize(Object)Void"
+                    && WriterWithoutFinalizer(method, callee, stack[^1]))
+                {
+                    Pop();
+                    Next(); return;
                 }
                 if (!callee.HasThis && callee.Key == "System.Object::ReferenceEquals(Object,Object)Boolean")
                 {
@@ -12842,6 +12910,9 @@ sealed partial class Proof
                     Val self = stack[^(callee.Sig.ParameterTypes.Length + 1)];
                     if (self.Ref is { } at && at.Mem != EmptyRegion() && _regions[at.Mem] is { IsObject: true, Exact: true } exact)
                         callee = Override(callee, exact.RequireLayout().Type);
+                    else if (self.Ref is { } receiver && _regions[receiver.Mem] is { IsObject: true, Fields: { } layout }
+                        && SealedOverride(callee, layout.Type) is { } implementation)
+                        callee = implementation;
                     else if (key == ProviderUtcNow && callee.HasThis && FrameworkTime(OffsetType))
                     {
                         RequireFrameworkMember(callee);
@@ -12850,7 +12921,15 @@ sealed partial class Proof
                         Next(); return;
                     }
                     else if (!self.IsNullLiteral && !(self.Ref is { } e && e.Mem == EmptyRegion()))
-                        throw new Unsupported("a virtual call to " + Short(key));
+                    {
+                        // A guard or checked Ensures may have ruled out
+                        // the open writer before virtual dispatch split.
+                        if (self.Ref is { } other && _otherWriters.Contains(other.Mem) && !CallFeasible(st.Path))
+                            return;
+                        var error = new Unsupported("a virtual call to " + Short(key));
+                        if (self.Ref is { } unresolved) _openCall = (error, unresolved.Mem);
+                        throw error;
+                    }
                 }
                 // F# may use callvirt here. A constructor proof took its object as new, fields
                 // zero; a base or chained call runs it on one that may not be.
@@ -13059,24 +13138,17 @@ sealed partial class Proof
                         target = "System." + target;
                     }
                 }
-                // A dynamic cast to a derived interface doesn't guarantee
-                // the object will accept another cast to a base interface.
-                if (!of.Exact && target != "System.Object" && world.Types.TryGetValue(OpenName(own), out var d)
-                    && d is var (tm, th) && (tm.R.GetTypeDefinition(th).Attributes & TypeAttributes.Interface) != 0)
-                    throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, an open interface");
-                bool? isA = IsA(own, target, cases: false);
-                // One of an open type may be of a type derived from it.
-                if (isA is null || isA == false && !of.Exact && Related(own, target))
-                    throw new Unsupported($"a type test ({TypeShort(target)}) of {of.Name}, which may be of a type derived from {TypeShort(own)}");
-                if (isA == true)
+                if (MatchesReferenceType(at.Mem, target))
                     Push(v);
                 else if (code == ILOpCode.Isinst)
                     Push(NullLiteral);
                 else
                 {
-                    // A failed cast throws, but of null.
+                    // CLR reference casts preserve null. An incompatible
+                    // non-null object throws, including for unbox.any.
                     Cond isNull = Smt.NullOf(v);
-                    Oblige(st, isNull, $"casts a {TypeShort(own)} to {TypeShort(target)}", method, pc);
+                    ExceptionCheck(st, isNull, "System.InvalidCastException",
+                        $"casts a {TypeShort(own)} to {TypeShort(target)}", f, pc);
                     if (isNull.K == false)
                         return;
                     st.Path = _s.And(st.Path, isNull);
@@ -13257,7 +13329,8 @@ sealed partial class Proof
                     }
                     else
                     {
-                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored)
+                        if (slot.Nullness == 1 && Smt.NullOf(v) is { K: not false } stored
+                            && !InitialNullWriterBuffer(method, at.Mem, fieldName))
                             Oblige(st, _s.Not(stored), $"stores null in {Short(FieldName(m, fieldToken))}, which its type says can't be", method, pc);
                         foreach (int k in ObjectRegions(v))
                             if (!_regions[k].PreExisting)
@@ -13608,6 +13681,7 @@ sealed partial class Proof
             return ArrayId(v) is not null ? v : throw new Unsupported("an array field set to something not a whole array");
         if (slot.Kind == 'r')
         {
+            if (slot.Type == TaskType && ReferenceEquals(v, CachedCompletion)) return v;
             if (slot.Type == "System.Object" && v.List != null) return v;
             if (slot.Type == "System.Object" && v.Smt is "array" or "string")
                 throw new Unsupported(v.Smt == "array" ? "an array passed as object" : "a string passed as object");
@@ -13674,7 +13748,7 @@ sealed partial class Proof
             return;
         }
         _indices.TryPeek(out string? index);
-        Oblige(st, ok, what, f.Method, pc, stopsScan: index);
+        Oblige(st, ok, what, f.Method, pc, stopsScan: index, exception: exception);
         st.Path = _s.And(st.Path, ok);
     }
 
@@ -14830,6 +14904,7 @@ sealed partial class Proof
             new[] { sp.Name + "_len" }.Concat(sp.Start is null ? [] : [sp.Start]).Concat(Enumerable.Range(0, 16).Select(k => SpanByte(sp, k)))))
             .Concat(_objectInputs.SelectMany(o => Enumerable.Range(0, o.Layout.Size).Select(k => $"({o.Name}_mem (_ bv{k} 64))")))
             .Concat(_choiceInputs.Select(c => c.Id))
+            .Concat(_writerInputs.Values.Select(v => v.Smt))
             .Concat(_choiceParameters.Select(p => p.Value.Choice!.Id.Smt))
             .Concat(_stringInputs.SelectMany(n => new[] { n, $"(str_len {n})" }.Concat(Enumerable.Range(0, 2 * StringPreview).Select(k => $"(str_byte {n} (_ bv{k} 64))"))))
             .Concat(_frameworkText.Where(c => c.Key == EscapeData).Select(c => $"(str_len {c.Output.Span!.Id!.Smt})"))
@@ -15550,7 +15625,7 @@ sealed partial class Proof
                 Found.Add(new(problems[^1], o.AtMethod, o.AtPc, o.Caller, requirement, answer, witness, underInvariant, schedule, o.What,
                     IsComparison(index) && _comparisons![index] is Comparison.Mutation or Comparison.MutationThrow));
                 if (options.Replay && answer == "sat")
-                    Replays.Add($"replay #{Found.Count} {Replay(options, o.What, model, underInvariant)}");
+                    AddReplay(options, o, model, underInvariant, sampledTexts);
             }
         }
         Refuted = sat;
@@ -15862,6 +15937,8 @@ sealed partial class Proof
         }
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
+        if (_writerSample is { } writerSample)
+            parts.Add($"{InputName(writerSample.Name)} = " + (writerSample.Ctor == null ? "TextWriter.Null" : $"new {TypeShort(DeclaringType(writerSample.Ctor))}()"));
         bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         var hidden = HiddenChoiceParts(Value, nulls, parts);
@@ -15964,6 +16041,11 @@ sealed partial class Proof
         {
             if (nulls.Contains(name))
                 continue;
+            if (DescribeWriter(name, Value) is string writer)
+            {
+                parts.Add($"{InputName(name)} = {writer}");
+                continue;
+            }
             BigInteger v = 0;
             for (int k = layout.Size - 1; k >= 0; k--)
             {

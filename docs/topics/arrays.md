@@ -296,11 +296,13 @@ Inside `Contract.OldValue(...)`, use only:
 - array reads
 - arguments
 - captured values
-- simple arithmetic
+- simple arithmetic and comparisons
+- conditional expressions whose branches supply a single value
 
-Calls, local variables of the predicate and branches inside `OldValue` are skipped as
-unsupported. A condition outside it works, such as
-`i == k || a[i] == Contract.OldValue(a[i])`.
+In `Contract.OldValue(a[i] > 0 ? a[i] : 0)`, both the test and the
+selected element use the array on entry. A condition outside it, such as
+`i == k || a[i] == Contract.OldValue(a[i])`, can guard a read.
+Calls and local variables of the predicate inside `OldValue` remain unsupported.
 
 Other limits on `ForAll` and `Exists`:
 

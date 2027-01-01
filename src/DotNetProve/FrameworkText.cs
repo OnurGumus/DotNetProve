@@ -607,16 +607,26 @@ sealed partial class Proof
 
     // Null sorts first. Otherwise the first characters that differ decide,
     // by their difference. If there are none, the shorter text sorts first,
-    // and only the sign is known: the number differs between .NET versions.
+    // and the magnitude can differ between .NET versions.
     Val CompareOrdinal(Val a, Val b, State st, Frame f)
     {
         Cond noA = Smt.NullOf(a), noB = Smt.NullOf(b);
         Val less = Smt.Const(uint.MaxValue, 32);
         if (noA.K == true) return _s.Ite(noB, ZeroIndex, less);
         if (noB.K == true) return _s.Ite(noA, ZeroIndex, OneIndex);
-        if (LiteralText(a) is { } left && LiteralText(b) is { } right && noA.K == false && noB.K == false
-            && (left == right || !left.StartsWith(right, StringComparison.Ordinal) && !right.StartsWith(left, StringComparison.Ordinal)))
-            return Smt.Const((uint)string.CompareOrdinal(left, right), 32);
+        Val? literalPrefix = null;
+        if (LiteralText(a) is { } left && LiteralText(b) is { } right && noA.K == false && noB.K == false)
+        {
+            var exact = Smt.Const((uint)string.CompareOrdinal(left, right), 32);
+            if (left == right || !left.StartsWith(right, StringComparison.Ordinal) && !right.StartsWith(left, StringComparison.Ordinal))
+                return exact;
+            // Only use the host's prefix magnitude for the same CoreLib.
+            // Keep the text-class link below so a symbolic pair equal to
+            // these literals must give the same result in either order.
+            if (world.Types.GetValueOrDefault("System.String")?.M is { } core &&
+                core.R.GetGuid(core.R.GetModuleDefinition().Mvid) == typeof(string).Module.ModuleVersionId)
+                literalPrefix = exact;
+        }
         if (_indices.Count != 0)
             throw new Unsupported("String.CompareOrdinal inside a quantified predicate");
         SpanV x = Text(a, "CompareOrdinal"), y = Text(b, "CompareOrdinal");
@@ -648,7 +658,7 @@ sealed partial class Proof
         Cond same = _s.Compare("=", at, shorter);
         st.Path = _s.And(st.Path, _s.Or(_s.Not(live), facts));
         if (swapped) longer = _s.Binary("bvsub", ZeroIndex, longer);
-        Val decided = _s.Ite(same, longer, _s.Binary("bvsub", CharOf(x, at), CharOf(y, at)));
+        Val decided = literalPrefix ?? _s.Ite(same, longer, _s.Binary("bvsub", CharOf(x, at), CharOf(y, at)));
         // Different symbolic indices may select the same two strings. Link
         // the result to their text classes, including the otherwise unknown
         // magnitude when one is a prefix. Reversing the pair negates it.

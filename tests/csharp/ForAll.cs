@@ -191,7 +191,7 @@ public static class QuantifiedOld
         Contract.Ensures(Contract.ForAll(0, a.Length, i => Contract.OldValue(a[i + 1]) >= int.MinValue));
     }
 
-    [ProveFails("skipped: a quantified Contract.OldValue")]
+    [ProveFails("breaks its Ensures")]
     public static void BranchInOld(int[] a)
     {
         Contract.Requires(a != null && a.Length == 2);

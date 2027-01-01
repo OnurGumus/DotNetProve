@@ -414,7 +414,7 @@ ok   HalfValue (nint 64): proved
 ok   SingleValue (nint 64): proved
 ok   DoubleValue (nint 64): proved
 ok   ChooseSnapshot (nint 64): proved
-ok   ChooseInsideSnapshot (nint 64): skipped, as it must: a Contract.OldValue of an expression with branches
+ok   ChooseInsideSnapshot (nint 64): proved
 ok   StoreBeforeEnsures (nint 64): skipped, as it must: a contract block with a statement that writes memory (Stelem_i4 at IL_001a)
 ok   DivideBeforeEnsures (nint 64): skipped, as it must: a contract block with a throw or a dropped value beside an Ensures, run after the body only (IL_0016)
 ok   RectangleSize (nint 64): proved
@@ -568,7 +568,7 @@ ok   Flip (nint 64): proved
 ok   WrongFrame (nint 64): fails, as it must: breaks its Ensures (IL_0042) at QuantifiedOld::WrongFrame when a = 2 items [00 00 00 00 01 00 00 20]
 ok   BadOldIndex (nint 64): fails, as it must: reads an array out of range at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
        reads outside its memory at QuantifiedOld/<>c__DisplayClass4_0::<BadOldIndex>b__0 IL_0009 when a = 1 items [00 00 00 00]
-ok   BranchInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   BranchInOld (nint 64): fails, as it must: breaks its Ensures (IL_0042) at QuantifiedOld::BranchInOld when a = 2 items [00 00 01 00 01 01 00 01]
 ok   OldIndex (nint 64): proved
 ok   SwapPair (nint 64): proved
 ok   SetLast (nint 64): proved
@@ -581,7 +581,7 @@ ok   AliasCount (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at
 ok   AliasFrame (nint 64): fails, as it must: breaks its Ensures (IL_0046) at ArrayContractTraps::AliasFrame when a = 1 items [01] (when b is a)
 ok   DropFirst (nint 64): proved
 ok   CallsDropFirst (nint 64): fails, as it must: breaks Prove.EnsuresPermutation at ArrayContractTraps::CallsDropFirst when a = 1 items [01]
-ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a straight-line operand over arguments and captured arrays
+ok   CallInOld (nint 64): skipped, as it must: a quantified Contract.OldValue needs a self-contained operand over arguments and captured arrays
 ok   ZeroAllowed (nint 64): fails, as it must: breaks its Ensures (IL_0083) at QuantifiedChecks::ZeroAllowed when a = 1 items [00 00 00 00]
 ok   WhiteSpaceLiterals (nint 64): proved
 ok   WhiteSpaceNull (nint 64): proved
@@ -2035,6 +2035,28 @@ ok   IncludesKnownHit (nint 64): proved
 ok   UnjustifiedSearchBound (nint 64): fails, as it must: returns false at TextSearchChecks::UnjustifiedSearchBound when d = 1 (0x1), text = "x" (1 char)
 ok   RemainderNeedsArithmetic (nint 64): proved
 ok   ThreeStringPaths (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 64): proved
+ok   SealedWrite (nint 64): proved
+ok   OpenWriteLine (nint 64): fails, as it must: returns false at WriterChecks::OpenWriteLine when recorder = new IncrementingWriter(), value = 0 (0x0)
+ok   OtherRecorder (nint 64): skipped, as it must: a virtual call to System.IO.TextWriter::WriteLine
+ok   CheckedWriterType (nint 64): proved
+ok   CreateIncrementingWriter (nint 64): proved
+ok   WriteThroughContract (nint 64): proved (with the contracts of WriterChecks::CreateIncrementingWriter)
+ok   WrongContractWrite (nint 64): fails, as it must: returns false at WriterChecks::WrongContractWrite
+ok   WriteThroughHelper (nint 64): proved
+ok   WriteThroughField (nint 64): proved
+ok   NarrowRecorder (nint 64): proved
+ok   EveryRecorderIncrements (nint 64): fails, as it must: returns false at WriterChecks::EveryRecorderIncrements when writer = RecordingWriter
+ok   NarrowRecorderField (nint 64): proved
+ok   SharedRecorder (nint 64): proved
+ok   CreateRecorder (nint 64): proved
+ok   NarrowRecorderResult (nint 64): proved (with the contracts of WriterChecks::CreateRecorder)
+ok   OnlyIncrementing (nint 64): fails, as it must: returns false at WriterChecks::OnlyIncrementing when writer = RecordingWriter
+ok   OpenAfterTypeTest (nint 64): fails, as it must: returns false at WriterChecks::OpenAfterTypeTest when writer = new IncrementingWriter(), value = 0 (0x0)
+ok   WrongWriteLine (nint 64): fails, as it must: returns false at WriterChecks::WrongWriteLine when writer = IncrementingWriter
+ok   OnlyKnownWriters (nint 64): fails, as it must: returns false at WriterChecks::OnlyKnownWriters when writer = another TextWriter
+ok   WriterAliases (nint 64): proved
 ok   ValidateCount (nint 64): proved
 ok   AlwaysReturns (nint 64): proved
 ok   AlwaysRejects (nint 64): proved

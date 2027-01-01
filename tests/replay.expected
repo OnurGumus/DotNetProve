@@ -19,6 +19,8 @@ ok   Null (nint 64): fails, as it must: reads the Length of null at Specs::Null 
        replay #1 confirmed (NullReferenceException)
 ok   Prefix (nint 64): fails, as it must: returns false at Specs::Prefix when a = 17 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
        replay #1 skipped (only a prefix of the input is available)
+ok   RequiresPayload (nint 64): fails, as it must: makes a string longer than .NET allows at Specs::RequiresPayload IL_0022 when data = 2147483583 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+       replay #1 skipped (only a prefix of the input is available)
 ok   Induction (nint 64): fails, as it must: returns false at Specs::Induction when loop IL_002b local 0 = 0 (under invariant), loop IL_002b local 1 = 2 (under invariant)
        replay #1 skipped (loop state may be unreachable)
 ok   MissingKey (nint 64): fails, as it must: looks up a missing key at Specs::MissingKey IL_0006 when k = 0 (0x0)
@@ -26,7 +28,65 @@ ok   MissingKey (nint 64): fails, as it must: looks up a missing key at Specs::M
 ok   DuplicateKey (nint 64): fails, as it must: adds a duplicate dictionary key at Specs::DuplicateKey IL_0011 when k = 0 (0x0)
        replay #1 confirmed (ArgumentException)
 ok   Requires (nint 64): fails, as it must: returns false at Specs::Requires when x = 1 (0x1)
-       replay #1 skipped (requires runtime contract rewriting)
+       replay #1 confirmed (returned false)
+ok   SecondClause (nint 64): fails, as it must: breaks its Ensures (IL_0024) at Specs::SecondClause when x = 0 (0x0)
+       replay #1 confirmed (Ensures failed)
+ok   NeedsOldValue (nint 64): fails, as it must: breaks its Ensures (IL_0026) at Specs::NeedsOldValue when data = 1 items [01 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   SeparateSnapshots (nint 64): fails, as it must: breaks its Ensures (IL_0049) at Specs::SeparateSnapshots when pair = 2 items [05 00 00 00 02 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   ReturnsOldElement (nint 64): fails, as it must: breaks its Ensures (IL_004b) at Specs::ReturnsOldElement when data = 1 items [2A 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   Reassigned (nint 64): fails, as it must: breaks its Ensures (IL_0024) at Specs::Reassigned when x = 1 (0x1)
+       replay #1 confirmed (Ensures failed)
+ok   EntryChoice (nint 64): fails, as it must: breaks its Ensures (IL_0052) at SnapshotReplay::EntryChoice when pair = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   ExitChoice (nint 64): fails, as it must: breaks its Ensures (IL_003b) at SnapshotReplay::ExitChoice when pair = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   GuardedIndex (nint 64): fails, as it must: breaks its Ensures (IL_0058) at SnapshotReplay::GuardedIndex when data = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   PredicateChoice (nint 64): fails, as it must: breaks its Ensures (IL_0058) at SnapshotReplay::PredicateChoice when data = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   QuantifiedResult (nint 64): fails, as it must: breaks its Ensures (IL_0058) at SnapshotReplay::QuantifiedResult when data = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   ResultOnly (nint 64): fails, as it must: breaks its Ensures (IL_004d) at SnapshotReplay::ResultOnly when data = 1 items [01 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   SeparatePredicates (nint 64): fails, as it must: breaks its Ensures (IL_006c) at SnapshotReplay::SeparatePredicates when data = 1 items [01 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   NestedQuantifiers (nint 64): fails, as it must: breaks its Ensures (IL_0058) at SnapshotReplay::NestedQuantifiers when data = 2 items [01 00 00 00 07 00 00 00]
+       replay #1 confirmed (Ensures failed)
+ok   EscapeNull (nint 64): fails, as it must: System.Uri::EscapeDataString with null input at TextReplay::EscapeNull IL_0001
+       replay #1 confirmed (ArgumentNullException)
+ok   UnescapeNull (nint 64): fails, as it must: System.Uri::UnescapeDataString with null input at TextReplay::UnescapeNull IL_0001
+       replay #1 confirmed (ArgumentNullException)
+ok   ReplaceNull (nint 64): fails, as it must: System.Text.RegularExpressions.Regex::Replace with null input at TextReplay::ReplaceNull IL_000b
+       replay #1 confirmed (ArgumentNullException)
+ok   InvalidPattern (nint 64): fails, as it must: invalid pattern in Regex.Replace at TextReplay::InvalidPattern IL_000f
+       replay #1 confirmed (RegexParseException)
+ok   .ctor (nint 64): proved
+ok   NullEncodingInput (nint 64): fails, as it must: Encoding.Unicode.GetBytes with null input at WriterReplay::NullEncodingInput IL_000b when text = null
+       replay #1 confirmed (ArgumentNullException)
+ok   DropsLastByte (nint 64): fails, as it must: returns false at WriterReplay::DropsLastByte when data = 1 items [00]
+       replay #1 confirmed (returned false)
+ok   PreservesLoneSurrogate (nint 64): fails, as it must: returns false at WriterReplay::PreservesLoneSurrogate when text = "\ud800" (1 char)
+       replay #1 confirmed (returned false)
+ok   VirtualWriter (nint 64): fails, as it must: returns false at WriterReplay::VirtualWriter when writer = new CountingWriter()
+       replay #1 confirmed (returned false)
+ok   SinkAfterCall (nint 64): fails, as it must: returns false at WriterReplay::SinkAfterCall when writer = TextWriter.Null
+       replay #1 confirmed (returned false)
+ok   SharedSink (nint 64): fails, as it must: returns false at WriterReplay::SharedSink when first = TextWriter.Null (when second is first)
+       replay #1 confirmed (returned false)
+ok   SharedSinkAfterCall (nint 64): fails, as it must: returns false at WriterReplay::SharedSinkAfterCall when first = TextWriter.Null (when second is first)
+       replay #1 confirmed (returned false)
+ok   SharedCounter (nint 64): fails, as it must: returns false at WriterReplay::SharedCounter when first = new CountingWriter() (when second is first)
+       replay #1 confirmed (returned false)
+ok   SharedUnknown (nint 64): skipped, as it must: a virtual call to System.IO.TextWriter::Write (when second is first)
+ok   OnlySink (nint 64): fails, as it must: returns false at WriterReplay::OnlySink when writer = another TextWriter
+       replay #1 confirmed (returned false using StringWriter)
+ok   ExcludeStringWriter (nint 64): fails, as it must: returns false at WriterReplay::ExcludeStringWriter when writer = another TextWriter
+       replay #1 confirmed (returned false using StreamWriter)
+ok   ExcludeBothWriters (nint 64): fails, as it must: returns false at WriterReplay::ExcludeBothWriters when writer = another TextWriter
+       replay #1 skipped (no compatible TextWriter representative)
 ok   MissingReceiver (nint 64): fails, as it must: creates a delegate for an instance method of null at PredicateReplay::MissingReceiver IL_000f
        replay #1 confirmed (ArgumentException)
 ok   AllNullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::All on null at PredicateReplay::AllNullSource IL_0020

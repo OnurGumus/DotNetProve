@@ -62,6 +62,37 @@ sealed partial class Proof
     static readonly Val YieldReady = new("yield awaiter", 0, null);
     static Val CompletedTask(Val value) => new("completed task", 0, null) { Awaited = value };
 
+    // Some synchronous APIs, including NullTextWriter's asynchronous
+    // overrides, return the runtime's already completed task. Keep this
+    // one identity separate from arbitrary completed operations.
+    static readonly Val CachedCompletion = CompletedTask(NullLiteral);
+    bool CachedTaskMember(Callee call, State st)
+    {
+        const string getter = TaskType + "::get_CompletedTask()" + TaskType;
+        if (call.Key is not (getter or TaskType + "::get_IsCompleted()Boolean" or
+            TaskType + "::get_IsCompletedSuccessfully()Boolean" or TaskType + "::get_IsCanceled()Boolean" or
+            TaskType + "::get_IsFaulted()Boolean")) return false;
+        if (world.FrameworkCoreVersion == null || call.Def is not { } fn ||
+            fn.M != world.Types.GetValueOrDefault("System.Object")?.M) return false;
+        RequireFrameworkMember(call);
+        if (call.Key == getter && !call.HasThis)
+        {
+            // The public API permits different instances. Only a getter
+            // that loads this readonly field establishes shared identity.
+            if (ConstantLoad(fn) is not { Code: ILOpCode.Ldsfld } load ||
+                MetadataTokens.EntityHandle(load.Operand) is not { Kind: HandleKind.FieldDefinition } field ||
+                FieldName(fn.M, load.Operand) != TaskType + "::s_cachedCompleted" ||
+                !fn.M.R.GetFieldDefinition((FieldDefinitionHandle)field)
+                    .Attributes.HasFlag(System.Reflection.FieldAttributes.InitOnly)) return false;
+            st.Stack.Add(CachedCompletion);
+            return true;
+        }
+        if (!call.HasThis || !ReferenceEquals(st.Stack[^1], CachedCompletion)) return false;
+        st.Stack[^1] = call.Key is TaskType + "::get_IsCompleted()Boolean" or
+            TaskType + "::get_IsCompletedSuccessfully()Boolean" ? OneIndex : ZeroIndex;
+        return true;
+    }
+
     // Only replace the compiler's boilerplate kickoff. A method that merely
     // forwards a task still executes its own IL in the ordinary worker.
     AsyncBody? AsyncEntry(ref Frame frame, ref List<Instruction> instructions)

@@ -187,3 +187,15 @@ let compareLiteralPrefix (xs: string list) =
 [<Prove>]
 let compareLiteralReversed (xs: string list) =
     xs <> ["ab"] || List.compareWith compare ["a"] ["ab"] = -List.compareWith compare xs ["a"]
+
+// On .NET 10 the second code unit of "a" is the terminator.
+[<Prove>]
+let literalPrefixMagnitude () =
+    List.compareWith compare ["a"] ["ab"] = -98 &&
+    List.compareWith compare ["z"; "ab"] ["z"; "a"] = 98
+
+[<ProveFails("List.take past the end of a list")>]
+let takePastEnd () = List.take 3 ["a"; "b"]
+
+[<ProveFails("List.skip past the end of a list")>]
+let skipPastEnd () = List.skip 3 ["a"; "b"]

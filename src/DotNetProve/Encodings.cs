@@ -93,7 +93,14 @@ sealed partial class Proof
         if ((!instance && c.Key is not (Utf8Getter or UnicodeGetter or Base64UrlText or UrlValid or UrlBytes))
             || UsesZeroCore() || c.HasThis != instance)
             return false;
-        if (target.Kind != HandleKind.MemberReference ||
+        // The NullTextWriter override calls Encoding.Unicode within CoreLib
+        // by method definition. User assemblies must reference the framework.
+        if (target.Kind == HandleKind.MethodDefinition)
+        {
+            if (c.Key != UnicodeGetter || world.FrameworkCoreVersion == null ||
+                m != world.Types.GetValueOrDefault("System.Object")?.M || c.Def?.M != m) return false;
+        }
+        else if (target.Kind != HandleKind.MemberReference ||
             !FrameworkTypeReference(m, m.R.GetMemberReference((MemberReferenceHandle)target).Parent, "System.Runtime"))
             return false;
         RequireFrameworkMember(c);

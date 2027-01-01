@@ -230,6 +230,8 @@ shorter list, the shorter list comes first. Equal lists give zero.
 Strings use ordinal comparison and null sorts before non-null text.
 Test the sign of the result when checking order. For example, comparing
 `["a"]` with `["z"]` gives a negative result that differs from `-1`.
+When one string is a prefix of the other, the exact result for two
+literals depends on the [target runtime](text-and-numbers.md#ordering-text).
 
 The prover also recognizes a reversed `String.CompareOrdinal` and the
 constant comparison `fun _ _ -> 0`, which compares only the lengths.

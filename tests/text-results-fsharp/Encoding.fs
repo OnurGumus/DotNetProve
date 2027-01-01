@@ -324,6 +324,15 @@ let unicodePastEnd (data: byte[]) =
     Contract.Requires(not (isNull data) && data.Length = 0)
     Encoding.Unicode.GetString(data, 0, 1)
 
+[<ProveFails("Encoding.Unicode.GetBytes with an invalid range")>]
+let bytesPastEnd () = Encoding.Unicode.GetBytes("a", 0, 2)
+
+[<ProveFails("Encoding.Unicode.GetCharCount with an invalid range")>]
+let charCountPastEnd () = Encoding.Unicode.GetCharCount([| 0uy |], 0, 2)
+
+[<ProveFails("Encoding.Unicode.GetByteCount with an invalid range")>]
+let byteCountPastEnd () = Encoding.Unicode.GetByteCount("a", 0, 2)
+
 [<Prove>]
 let isolatedPreamble () =
     let encoding = Encoding.Unicode

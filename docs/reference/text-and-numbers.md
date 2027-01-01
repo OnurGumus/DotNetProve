@@ -341,9 +341,11 @@ doesn't depend on what counts as blank.
 F#'s `compare`, `<` and the other operators use the same order for strings.
 
 At the first difference, the result is the difference between the two characters.
-When one text starts with the other, .NET versions return different numbers, so the
-prover knows only the sign. Test `CompareOrdinal(a, b) < 0`, and don't compare it
-with `-1`. A call inside a quantified predicate is skipped.
+When one text starts with the other, the magnitude can vary across .NET versions.
+For two literals, the prover uses the exact result when the target and the
+prover use the same CoreLib build. Otherwise rely on the sign for ordering.
+For example, test `CompareOrdinal(a, b) < 0`. A call inside a quantified
+predicate is skipped.
 
 ### Repeating text
 

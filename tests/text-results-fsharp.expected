@@ -78,6 +78,12 @@ ok   compareLiteralPrefix (nint 32): proved
 ok   compareLiteralPrefix (nint 64): proved
 ok   compareLiteralReversed (nint 32): proved
 ok   compareLiteralReversed (nint 64): proved
+ok   literalPrefixMagnitude (nint 32): proved
+ok   literalPrefixMagnitude (nint 64): proved
+ok   takePastEnd (nint 32): fails, as it must: List.take past the end of a list at StringLists::takePastEnd IL_001c
+ok   takePastEnd (nint 64): fails, as it must: List.take past the end of a list at StringLists::takePastEnd IL_001c
+ok   skipPastEnd (nint 32): fails, as it must: List.skip past the end of a list at StringLists::skipPastEnd IL_001c
+ok   skipPastEnd (nint 64): fails, as it must: List.skip past the end of a list at StringLists::skipPastEnd IL_001c
 ok   read (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
 WARN PROVE013: read (nint 32): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
 ok   read (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
@@ -204,6 +210,12 @@ ok   unicodeInvalidRange (nint 32): proved
 ok   unicodeInvalidRange (nint 64): proved
 ok   unicodePastEnd (nint 32): fails, as it must: Encoding.Unicode.GetString with an invalid range at Encodings::unicodePastEnd IL_0022 when data = 0 items []
 ok   unicodePastEnd (nint 64): fails, as it must: Encoding.Unicode.GetString with an invalid range at Encodings::unicodePastEnd IL_0022 when data = 0 items []
+ok   bytesPastEnd (nint 32): fails, as it must: Encoding.Unicode.GetBytes with an invalid range at Encodings::bytesPastEnd IL_000c
+ok   bytesPastEnd (nint 64): fails, as it must: Encoding.Unicode.GetBytes with an invalid range at Encodings::bytesPastEnd IL_000c
+ok   charCountPastEnd (nint 32): fails, as it must: Encoding.Unicode.GetCharCount with an invalid range at Encodings::charCountPastEnd IL_001a
+ok   charCountPastEnd (nint 64): fails, as it must: Encoding.Unicode.GetCharCount with an invalid range at Encodings::charCountPastEnd IL_001a
+ok   byteCountPastEnd (nint 32): fails, as it must: Encoding.Unicode.GetByteCount with an invalid range at Encodings::byteCountPastEnd IL_000c
+ok   byteCountPastEnd (nint 64): fails, as it must: Encoding.Unicode.GetByteCount with an invalid range at Encodings::byteCountPastEnd IL_000c
 ok   isolatedPreamble (nint 32): proved
 ok   isolatedPreamble (nint 64): proved
 ok   utf8IsUtf16 (nint 32): fails, as it must: returns false at Encodings::utf8IsUtf16

@@ -13,5 +13,6 @@
     <Compile Include="External.fs" />
     <Compile Include="Writes.fs" />
     <Compile Include="Caller.fs" />
+    <Compile Include="Writers.fs" />
   </ItemGroup>
 </Project>
