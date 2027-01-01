@@ -109,12 +109,13 @@ order, followed by the result, and returns a Boolean. Both use the subset above.
 The implementation can return an `int` or a `bool`.
 
 ```fsharp
-let eligible = <@ fun (income: int) -> income <= 10 @>
-let rejectHigh = <@ fun income accepted -> income <= 10 || not accepted @>
-let exact = <@ fun income accepted -> accepted = (income <= 10) @>
+open DotNetProve.Quotations;;
+let eligible = <@ fun (income: int) -> income <= 10 @>;;
+let rejectHigh = <@ fun income accepted -> income <= 10 || not accepted @>;;
+let exact = <@ fun income accepted -> accepted = (income <= 10) @>;;
 
-mutate eligible rejectHigh
-mutate eligible exact
+mutate eligible rejectHigh;;
+mutate eligible exact;;
 ```
 
 `mutate` checks the original unconditionally, then applies [body mutations](topics/spec-strength.md#checking-spec-strength-with-mutations)
