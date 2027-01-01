@@ -373,3 +373,17 @@ let spanCapacity (chars: char[]) =
 
 [<MustThrow(typeof<ArgumentNullException>)>]
 let nullChars () = Encoding.Unicode.GetByteCount((null: char[]), -1, -1)
+
+let private chooseEncoding unicode =
+    if unicode then Encoding.Unicode else Encoding.UTF8
+
+[<Prove>]
+let selectedRoundTrip unicode =
+    let enc = chooseEncoding unicode
+    enc.GetString(enc.GetBytes("A")) = "A"
+
+[<ProveFails("returns false")>]
+let oppositeDecoder unicode =
+    let enc = chooseEncoding unicode
+    let other = chooseEncoding (not unicode)
+    other.GetString(enc.GetBytes("A")) = "A"
