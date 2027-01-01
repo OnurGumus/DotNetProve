@@ -199,6 +199,7 @@ MemoryChecks.Run();
 ConversionChecks.Run();
 RuleChecks.Run();
 CacheChecks.Run();
+SourceChecks.Run();
 SemanticsChecks.Run();
 CompositionChecks.Run();
 CallerTests.Run();

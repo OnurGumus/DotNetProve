@@ -20,6 +20,8 @@
     <Compile Include="QueryPlan.fs" />
     <!-- Exercise disk I/O and hashing in the runtime suite. QueryPlan holds the verified cache decisions. -->
     <Compile Include="SolverCache.fs" Condition="'$(SelfProof)' != 'true'" />
+    <!-- Source recovery uses PDBs and regular expressions. Exercise it with compiled F# examples. -->
+    <Compile Include="FSharpText.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="TableRules.fs" />
     <Compile Include="MemoryRanges.fs" />
     <Compile Include="InitializerRules.fs" />
