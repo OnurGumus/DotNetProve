@@ -65,7 +65,7 @@ sealed partial class Proof
                 || m.HasAttribute(h, "ConcurrentProveAttribute") || m.HasAttribute(h, "MustThrowAttribute") || m.HasAttribute(h, "ThrowsAttribute")
                 || m.HasAttribute(h, "ProveFailsAttribute") || m.HasAttribute(h, "EquivalentToAttribute")
                 // A guarantee of the placeholder would be trusted for its target.
-                || m.HasAttribute(h, "AssumeContractAttribute")
+                || m.IsContractWitness(h)
                 || m.HasAttribute(h, "DeterministicAttribute") || m.HasAttribute(h, "NoEscapeAttribute") || m.HasOwnership(h)
                 || m.HasAttribute(h, "IteratorStateMachineAttribute") || m.HasAttribute(h, "AsyncStateMachineAttribute"))
                 continue;

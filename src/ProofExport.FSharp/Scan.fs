@@ -79,7 +79,7 @@ module FSharpSource =
                                 | "Aggregate" | "AggregateAttribute"
                                 | "StateMachine" | "StateMachineAttribute"
                                 | "Reachable" | "ReachableAttribute"
-                                | "AssumeContract" | "AssumeContractAttribute" -> true | a -> isTable a
+                                | "AssumeContract" | "AssumeContractAttribute" | "ContractModel" | "ContractModelAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
         | SynExpr.Paren(expr = inner) -> endsInRule inner
@@ -179,7 +179,7 @@ module FSharpSource =
                 let invariant = List.exists isInvariant names
                 if invariant || List.exists isSpec names then
                     let table = List.exists isTable names && endsInRule body
-                    let contract = names |> List.exists (fun a -> a = "AssumeContract" || a = "AssumeContractAttribute")
+                    let contract = names |> List.exists (fun a -> a = "AssumeContract" || a = "AssumeContractAttribute" || a = "ContractModel" || a = "ContractModelAttribute")
                     let boolean =
                         match ret with
                         | Some (SynBindingReturnInfo(typeName = ty)) -> booleanType ty
@@ -233,7 +233,7 @@ module FSharpSource =
                 match short with
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
-                | "Prove.Rule" | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
+                | "Prove.Rule" | "Prove.Assume" | "Prove.UseContract" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
                 | "Prove.Modifies" | "Prove.ReadOnly" | "Prove.EnsuresPermutation" ->
                     // A single 'do Contract.Requires(...)' owns the entire do
                     // binding. In a sequence only remove the call itself.

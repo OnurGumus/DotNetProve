@@ -107,12 +107,12 @@ static class CSharpSource
                 case MethodDeclarationSyntax method:
                     Add(method, "member");
                     var attrs = method.AttributeLists.SelectMany(l => l.Attributes).Select(AttributeName).ToList();
-                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"))
+                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "ContractInvariantMethod"))
                     {
                         string risk = "";
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
-                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"
+                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "ContractInvariantMethod"
                             or "Trusted" or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
@@ -127,7 +127,7 @@ static class CSharpSource
                                 .Any(invocation => invocation.ArgumentList.DescendantNodes().Any(MayHaveEffect)))
                                 risk = "invariant method may have side effects";
                         }
-                        else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) || !attrs.Contains("AssumeContract") &&
+                        else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) || !attrs.Contains("AssumeContract") && !attrs.Contains("ContractModel") &&
                                  method.ReturnType.ToString() is not ("bool" or "Boolean" or "System.Boolean") &&
                                  !(attrs.Contains("DecisionTable") && method.ReturnType.ToString() == "void" &&
                                    method.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(c => Call(c) == "Prove.Rule")))
@@ -136,7 +136,7 @@ static class CSharpSource
                     }
                     break;
                 case AttributeListSyntax list when list.Parent is not MethodDeclarationSyntax &&
-                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"):
+                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "ContractInvariantMethod"):
                     Add(list, "unsupported", "proof attribute outside a method");
                     break;
                 case AttributeListSyntax list when list.Attributes.Any(IsMark):
@@ -149,7 +149,7 @@ static class CSharpSource
                         ? full[prefix.Length..] : full;
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
-                        or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
+                        or "Prove.Rule" or "Prove.Assume" or "Prove.UseContract" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
                         or "Prove.Modifies" or "Prove.ReadOnly" or "Prove.EnsuresPermutation")) break;
                     var statement = call.Parent as ExpressionStatementSyntax;
                     string reason = statement?.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax

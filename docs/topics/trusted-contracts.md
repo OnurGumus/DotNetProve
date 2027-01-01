@@ -126,6 +126,159 @@ uses it.
 
 Callers never see the value the body returns. They know only the `Ensures`.
 
+## Model a database or HTTP call inside a function
+
+An invoice reads a price from a database and adds one. The price can be
+any integer from 0 to 100. Can a receipt rely on the invoice being positive?
+
+Give the database adapter a model with `ContractModel`. In the function
+that needs it, put `Prove.UseContract` immediately after the last contract
+clause. Ordinary `Requires` and `Ensures` trigger verification. Neither
+function needs a separate Boolean spec or a `Prove` attribute.
+
+The [C# example](../../tests/trusted-contracts/Specs.cs) belongs in the
+`Prices` class. The [F# example](../../tests/trusted-contracts-fsharp/Specs.fs)
+belongs in the `Prices` submodule of `Orders`. Both call an existing
+adapter that takes an integer ID and returns an integer.
+
+```csharp
+[ContractModel("Prices::Read")]
+static int StoredPrice(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+    return 0;
+}
+
+static int Invoice(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101);
+    Prove.UseContract(nameof(StoredPrice));
+    return Read(id) + 1;
+}
+
+static int Receipt(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() > 0);
+    return Invoice(id);
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+[<ContractModel("Orders/Prices::read")>]
+let storedPrice (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100)
+    0
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let invoice (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101)
+    Prove.UseContract(nameof storedPrice)
+    read id + 1
+
+let receipt (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    invoice id
+```
+
+The zero in the model shows its clauses are satisfiable. Change the
+invoice's promise to exactly one and the proof fails because a positive
+price is also allowed. The receipt must establish a positive ID. It can
+then use the verified invoice bounds. Both results are **conditional**
+on the stored price contract, which appears in both reports. If the model
+fails its own proof, neither guarantee is established.
+
+- Use a literal name or `nameof`. A model in another type or module can
+  be selected by its compiled name, such as `"Models::storedPrice"`.
+  Consecutive hints can select models for different targets.
+- The hint applies to the implementation being checked, including supported
+  helpers. Keep calls to the modeled dependency out of the public clauses.
+  The hint leaves other functions' calls to the same API unchanged.
+- Define `CONTRACTS_FULL` only in the proof build and pass that assembly
+  to the prover. Run the ordinary build without that symbol. Executing
+  `Contract.Requires` directly in an unrewritten proof build can terminate
+  the process. The hint never replaces the runtime call. Keep the adapter
+  and contracted function visible in F# with `MethodImplOptions.NoInlining`.
+- For a task-returning adapter, model its result. The
+  [HTTP status example](../../tests/trusted-contracts/Specs.cs) checks
+  `ShouldRetry` under an assumed 503 response. Test the real adapter,
+  failures and timeouts separately.
+
+## Give one proof its own contract
+
+Suppose a speech service streams audio. You want to check the same receiver
+twice, once with a complete response and once with a dropped connection.
+Give `AssumeContract` a second argument naming the spec. The selected
+contract replaces the default for that target throughout the proof, including
+calls through helpers. Other specs keep the default. If there is no default,
+other specs use the ordinary implementation or model.
+
+In the [F# streaming example](../../tests/trusted-contracts-fsharp/Specs.fs),
+`read index` returns the byte count for one event, zero for completion or
+−1 for a disconnect. Both specs call the same `receive` helper. The index
+is explicit because a trusted contract has no hidden cursor. Repeated
+reads at one index can return different sizes within the allowed range.
+
+| Spec | Witness for `Orders/Speech::read` | What the proof checks |
+| --- | --- | --- |
+| `complete` | `twoChunks` | Two chunks of 1–4,096 bytes each followed by completion yield a total of 2–8,192 bytes. |
+| `interrupted` | `disconnect` | A disconnect after the first chunk yields no completed response. The receiver never asks for a third event. |
+
+Here is the disconnect witness. Its precondition rules out reading index 2
+after the disconnect. The caller must establish that precondition on every
+read. The [C# version](../../tests/trusted-contracts/Specs.cs) uses a
+directly awaited `Task<int>`, so its witness describes the awaited integer.
+
+```csharp
+[AssumeContract("Speech::Read", nameof(Interrupted))]
+static int Disconnect(int index)
+{
+    Contract.Requires(index >= 0 && index <= 1);
+    Contract.Ensures(index == 0
+        ? Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+        : Contract.Result<int>() == -1);
+    return index == 0 ? 1 : -1;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+[<AssumeContract("Orders/Speech::read", "interrupted")>]
+let disconnect (index: int) =
+    Contract.Requires(index >= 0 && index <= 1)
+    Contract.Ensures(if index = 0 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                     else Contract.Result<int>() = -1)
+    if index = 0 then 1 else -1
+```
+
+In the F# example, try returning `Some first` when the second read reports a disconnect.
+`interrupted` then returns false. Both proofs are conditional on the
+adapter's behavior. Test the real transport, timing and audio separately.
+For streams of arbitrary length, model the events as commands in a
+[state machine](../business-rules.md).
+
+A short spec name selects a method in the witness's own type or F# module.
+Elsewhere in the same assembly use `Type::Method` with its namespace.
+For overloads, use the
+full signature from the report, such as `Scenarios::LastDraw(Int32)Boolean`.
+The spec needs `Prove`, `ProveFails`, `StateMachine` or `Reachable`.
+The prover must find a feasible path to each selected witness. It skips
+incompatible spec summaries, calls to scoped targets inside another
+witness's clauses and helper callbacks it cannot safely follow.
+Check for compiler inlining and confirm each witness name in the
+result. Run the whole project to catch misspelled spec names that a filtered
+`--only` run can miss. Use matching annotations and prover versions.
+Older provers may treat the first argument
+as an assembly-wide contract even when a second argument is present.
+
 ## When the same input gives the same result
 
 Two calls can return different results, even for equal arguments. Add
@@ -357,7 +510,8 @@ fully qualified contract and fails its precondition at `n = 0`.
   nothing the spec can see. In a [`NoThrow`](exceptions.md#checking-for-exceptions),
   `NoAlloc` or `NoOverflow` method, the contract needs the same attribute.
   `Throws` and `MustThrow` aren't accepted.
-- **One contract per method.** With two, every spec that calls it is skipped.
+- **One default per target signature and one override per spec.** Duplicate
+  contracts within a scope leave that selection unresolved.
 - **Assumptions.** The body can't rely on an `Assume`, even one in a helper. It
   would leave out the inputs where the contract is impossible. State the
   restriction as a `Requires` instead.

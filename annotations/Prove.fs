@@ -112,8 +112,14 @@ type OpaqueDeterministicAttribute(helper: string | null) =
 
 /// <summary>Trust this function's Requires and Ensures for "Module::function" (include the namespace if present), with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
-type AssumeContractAttribute(target: string) =
+type AssumeContractAttribute(target: string, forSpec: string | null) =
     inherit Attribute()
+    /// Use the contract as the default. Supply a second argument to override it in one named spec, including calls through helpers.
+    new(target: string) = AssumeContractAttribute(target, null)
+
+/// <summary>A trusted witness enabled only by Prove.UseContract in the function being checked.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ContractModelAttribute(target: string) = inherit Attribute()
 
 /// <summary>Compare two pure integer functions in the same module or type.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
@@ -514,6 +520,10 @@ type Prove =
     /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
+
+    /// <summary>After Requires and Ensures, select a ContractModel witness by name for this implementation.</summary>
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member UseContract(witness: string) = ()
 
     /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
     /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>

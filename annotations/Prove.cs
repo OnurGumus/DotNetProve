@@ -115,6 +115,16 @@ sealed class OpaqueDeterministicAttribute : Attribute
 sealed class AssumeContractAttribute(string target) : Attribute
 {
     public string Target { get; } = target;
+    /// <summary>Use this contract only while checking the named spec, including calls through helpers.</summary>
+    public AssumeContractAttribute(string target, string forSpec) : this(target) { ForSpec = forSpec; }
+    public string ForSpec { get; }
+}
+
+/// <summary>A trusted witness enabled only by Prove.UseContract in the function being checked.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class ContractModelAttribute(string target) : Attribute
+{
+    public string Target { get; } = target;
 }
 
 /// <summary>Compare two pure static integer functions in the same type.</summary>
@@ -598,6 +608,10 @@ static class Prove
     /// <remarks>If the assumption appears in the contract block, callers must establish it.
     /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     public static void Assume(bool c) { }
+
+    /// <summary>After Requires and Ensures, select a ContractModel witness by name for this implementation.</summary>
+    [System.Diagnostics.Conditional("CONTRACTS_FULL")]
+    public static void UseContract(string witness) { }
 
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
     /// <remarks>

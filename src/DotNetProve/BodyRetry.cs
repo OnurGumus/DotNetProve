@@ -19,6 +19,11 @@ sealed partial class Proof
         // that the first trial never entered. Check that body on this
         // pass too, subject to the same safety checks as the outer call.
         if (!retry.Candidates.Contains(def) && !(_mutationTrial && retry.Active.Count > 0)) return false;
+        return CanInlineSummary(call, def);
+    }
+
+    bool CanInlineSummary(Callee call, MethodRef def)
+    {
         if (def.M.ShimTarget != null || Recursive(def) || TrustedContract(def) ||
             _opaqueTargets.Contains(def) || OpaqueHelper(def) || !DirectHelperBody(call) ||
             ExcludedMutationTrial(def) || def.M.HasAttribute(def.H, "MustThrowAttribute") ||
@@ -42,7 +47,7 @@ sealed partial class Proof
             var md = method.M.R.GetMethodDefinition(method.H);
             if (md.RelativeVirtualAddress == 0) return false;
             var il = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
-            foreach (var (call, _) in Calls(method.M, il))
+            foreach (var (call, _) in Calls(method.M, il, includePointers: world.HasScopedContracts))
             {
                 // CoreLib cannot statically call back into the specs.
                 if (call is null) return false;

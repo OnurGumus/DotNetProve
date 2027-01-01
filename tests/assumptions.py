@@ -191,6 +191,27 @@ for row in caller["Caller"]:
 # that it is possible, so that stays proved.
 trusted = checks("trusted-contracts")
 strict = checks("trusted-contracts", "--require-unconditional", code=1)
+for project, names, owner in (
+    ("trusted-contracts", ("Receipt", "Invoice", "StoredPrice", "Read"), "Prices"),
+    ("trusted-contracts-fsharp", ("receipt", "invoice", "storedPrice", "read"), "Orders/Prices"),
+):
+    caller, implementation, model, target = names
+    rows = checks(project, "--only", caller)
+    assert rows.keys() == {caller, implementation, model}, rows
+    for row in rows[caller] + rows[implementation]:
+        fact, = row["assumptions"]
+        assert row["status"] == "conditional" and fact["kind"] == "trustedContract", row
+        assert fact["contract"] == f"{owner}::{model}(Int32)Int32", row
+        assert fact["method"] == f"{owner}::{target}(Int32)Int32", row
+    assert all(row["status"] == "proved" for row in rows[model]), rows
+    run(project, "--only", caller, "--require-unconditional", code=1)
+for name, witness in (("FirstDraw", "First"), ("LastDraw", "Last")):
+    selected = checks("trusted-contracts", "--only", name, "--jobs", "4")
+    assert selected.keys() == {name, witness}, selected
+    for row in selected[name] + trusted[name]:
+        fact, = row["assumptions"]
+        assert row["status"] == "conditional" and fact["contract"] == f"Scenarios::{witness}(Int32)Int32", row
+        assert fact["method"] == "Scoring::Pick(Int32)Int32", row
 allowed = ("--require-unconditional", "--allow-assumption", "Trusted::Pick")
 for c in checks("trusted-contracts", "--only", "ThroughContract", *allowed)["ThroughContract"]:
     assert c["status"] == "conditional" and c["expectationMet"] and c["assumptions"], c
@@ -204,7 +225,7 @@ unused = subprocess.run(["dotnet", tool, work / "trusted-contracts/Specs.dll", "
 assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and json.loads(unused.stdout)["expectationsMet"]
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
-    "Record", "Save", "Checked", "Recheck", "Unused", ".ctor",
+    "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
     "CountsSends", "ReplacesBatch", "RequiredChild",
     "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
 }
@@ -216,8 +237,18 @@ for name, group in trusted.items():
     for check in group:
         assert check["expectationMet"], check
         found = [a for a in check["assumptions"] if a["kind"] == "trustedContract"]
-        if name in contracts:
+        if name in contracts or name in ("Disconnect", "UnusedPick", "StoredPrice", "Unavailable",
+                                         "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
+                "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif name in ("FirstDraw", "LastDraw", "Scoped", "Invoice", "Receipt", "ShouldRetry"):
+            assert check["status"] == "conditional" and len(found) == 1, check
+        elif name == "Interrupted":
+            assert check["status"] == "conditional" and len(found) == 1, check
+            assert found[0]["contract"] == "Speech::Disconnect(Int32)Int32", check
+        elif name in ("DefaultDraw", "CheckedDraw"):
+            assert [a["contract"] for a in found] == ["Trusted::Pick(Int32)Int32"], check
+            assert check["status"] == ("refuted" if name == "DefaultDraw" else "conditional"), check
         elif name in uses:
             assert [a["contract"].split("(")[0] for a in found] == ["Trusted::" + uses[name]] and found[0]["source"]["line"] > 0, check
             assert check["status"] == ("refuted" if name in ("EmptyCustomer", "TooStrong", "PlaceholderStaysPrivate") else "conditional"), check

@@ -232,6 +232,80 @@ ok   AwaitCompleted (nint 32): proved
 tests/trusted-contracts/Specs.cs(876,49): warning PROVE012: AwaitCompleted (nint 32): [AssumeContract] for Task::FromResult<Boolean> was not applied to System.Threading.Tasks.Task::FromResult<Boolean>. Include the namespace in the target (IL_000b)
 ok   AwaitCompleted (nint 64): proved
 tests/trusted-contracts/Specs.cs(876,49): warning PROVE012: AwaitCompleted (nint 64): [AssumeContract] for Task::FromResult<Boolean> was not applied to System.Threading.Tasks.Task::FromResult<Boolean>. Include the namespace in the target (IL_000b)
+ok   First (nint 32): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   First (nint 64): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   Last (nint 32): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   Last (nint 64): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   CheckedDraw (nint 32): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   CheckedDraw (nint 64): proved (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   FirstDraw (nint 32): proved (conditional on the trusted contract Scenarios::First for Scoring::Pick(Int32)Int32)
+ok   FirstDraw (nint 64): proved (conditional on the trusted contract Scenarios::First for Scoring::Pick(Int32)Int32)
+ok   LastDraw (nint 32): proved (conditional on the trusted contract Scenarios::Last for Scoring::Pick(Int32)Int32)
+ok   LastDraw (nint 64): proved (conditional on the trusted contract Scenarios::Last for Scoring::Pick(Int32)Int32)
+ok   DefaultDraw (nint 32): fails, as it must: returns false at Scenarios::DefaultDraw (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   DefaultDraw (nint 64): fails, as it must: returns false at Scenarios::DefaultDraw (conditional on the trusted contract Trusted::Pick for Scoring::Pick(Int32)Int32)
+ok   NoSuchSpec (nint 32): skipped, as it must: [AssumeContract] cannot resolve a unique spec Scenarios::Typo in the witness assembly
+ok   NoSuchSpec (nint 64): skipped, as it must: [AssumeContract] cannot resolve a unique spec Scenarios::Typo in the witness assembly
+ok   NotASpec (nint 32): skipped, as it must: [AssumeContract] Scenarios::Draw must be a [Prove], [ProveFails], [StateMachine] or [Reachable] spec
+ok   NotASpec (nint 64): skipped, as it must: [AssumeContract] Scenarios::Draw must be a [Prove], [ProveFails], [StateMachine] or [Reachable] spec
+ok   Duplicate (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   Duplicate (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   AlsoDuplicate (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   AlsoDuplicate (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   Conflict (nint 32): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   Conflict (nint 64): skipped, as it must: [AssumeContract] found more than one contract for Scoring::Pick(Int32)Int32
+ok   UnusedPick (nint 32): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   UnusedPick (nint 64): proved (the contract is possible, Scoring::Pick(Int32)Int32 is not checked)
+ok   NoRead (nint 32): skipped, as it must: [AssumeContract] did not use Scenarios::UnusedPick(Int32)Int32 for Scoring::Pick(Int32)Int32 on a feasible path
+ok   NoRead (nint 64): skipped, as it must: [AssumeContract] did not use Scenarios::UnusedPick(Int32)Int32 for Scoring::Pick(Int32)Int32 on a feasible path
+ok   Disconnect (nint 32): proved (the contract is possible, Speech::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Disconnect (nint 64): proved (the contract is possible, Speech::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Interrupted (nint 32): proved (conditional on the trusted contract Speech::Disconnect for Speech::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Interrupted (nint 64): proved (conditional on the trusted contract Speech::Disconnect for Speech::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   One (nint 32): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   One (nint 64): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   Scoped (nint 32): proved (conditional on the trusted contract ScopeIsolation::One for ScopeIsolation::Pick()Int32)
+ok   Scoped (nint 64): proved (conditional on the trusted contract ScopeIsolation::One for ScopeIsolation::Pick()Int32)
+ok   Unrelated (nint 32): skipped, as it must: [AssumeContract] cannot reuse the scoped summary of ScopeIsolation::Scoped()Boolean
+ok   Unrelated (nint 64): skipped, as it must: [AssumeContract] cannot reuse the scoped summary of ScopeIsolation::Scoped()Boolean
+ok   ZeroWhenAllowed (nint 32): proved (the contract is possible, ScopeIsolation::A(Int32)Int32 is not checked)
+ok   ZeroWhenAllowed (nint 64): proved (the contract is possible, ScopeIsolation::A(Int32)Int32 is not checked)
+ok   Different (nint 32): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   Different (nint 64): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   MixedClauses (nint 32): skipped, as it must: [AssumeContract] scoped call inside another contract: ScopeIsolation::Different()Int32
+ok   MixedClauses (nint 64): skipped, as it must: [AssumeContract] scoped call inside another contract: ScopeIsolation::Different()Int32
+ok   Every (nint 32): proved
+ok   Every (nint 64): proved
+ok   Nonzero (nint 32): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   Nonzero (nint 64): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   ThroughLambda (nint 32): skipped, as it must: [AssumeContract] cannot follow a scoped call through ScopeIsolation::Every()Boolean
+ok   ThroughLambda (nint 64): skipped, as it must: [AssumeContract] cannot follow a scoped call through ScopeIsolation::Every()Boolean
+ok   UnreachablePick (nint 32): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   UnreachablePick (nint 64): proved (the contract is possible, ScopeIsolation::Pick()Int32 is not checked)
+ok   NeverCalled (nint 32): skipped, as it must: [AssumeContract] did not use ScopeIsolation::UnreachablePick()Int32 for ScopeIsolation::Pick()Int32 on a feasible path (conditional on the trusted contract ScopeIsolation::UnreachablePick for ScopeIsolation::Pick()Int32)
+ok   NeverCalled (nint 64): skipped, as it must: [AssumeContract] did not use ScopeIsolation::UnreachablePick()Int32 for ScopeIsolation::Pick()Int32 on a feasible path (conditional on the trusted contract ScopeIsolation::UnreachablePick for ScopeIsolation::Pick()Int32)
+ok   StoredPrice (nint 32): proved (the contract is possible, Prices::Read(Int32)Int32 is not checked)
+ok   StoredPrice (nint 64): proved (the contract is possible, Prices::Read(Int32)Int32 is not checked)
+ok   Invoice (nint 32): proved (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   Invoice (nint 64): proved (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   Receipt (nint 32): proved (with the contracts of Prices::Invoice) (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   Receipt (nint 64): proved (with the contracts of Prices::Invoice) (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   InvalidId (nint 32): fails, as it must: breaks the Requires of Prices::Invoice at Prices::InvalidId IL_0001 (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   InvalidId (nint 64): fails, as it must: breaks the Requires of Prices::Invoice at Prices::InvalidId IL_0001 (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   Overpromised (nint 32): fails, as it must: breaks its Ensures (IL_0011) at Prices::Overpromised when id = 2 (0x2) (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   Overpromised (nint 64): fails, as it must: breaks its Ensures (IL_0011) at Prices::Overpromised when id = 2 (0x2) (conditional on the trusted contract Prices::StoredPrice for Prices::Read(Int32)Int32)
+ok   MissingModel (nint 32): skipped, as it must: Prove.UseContract needs a unique [ContractModel] witness: Missing
+ok   MissingModel (nint 64): skipped, as it must: Prove.UseContract needs a unique [ContractModel] witness: Missing
+ok   Unavailable (nint 32): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Unavailable (nint 64): proved (the contract is possible, Client::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   ShouldRetry (nint 32): proved (conditional on the trusted contract Prices::Unavailable for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ShouldRetry (nint 64): proved (conditional on the trusted contract Prices::Unavailable for Client::Send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ImpossiblePrice (nint 32): fails, as it must: breaks its Ensures (IL_0008) at Prices::ImpossiblePrice when id = 0 (0x0)
+ok   ImpossiblePrice (nint 64): fails, as it must: breaks its Ensures (IL_0008) at Prices::ImpossiblePrice when id = 0 (0x0)
+ok   BrokenInvoice (nint 32): fails, as it must: relies on the contract of Prices::ImpossiblePrice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
+ok   BrokenInvoice (nint 64): fails, as it must: relies on the contract of Prices::ImpossiblePrice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
+ok   BrokenReceipt (nint 32): fails, as it must: relies on the contract of Prices::BrokenInvoice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
+ok   BrokenReceipt (nint 64): fails, as it must: relies on the contract of Prices::BrokenInvoice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved
