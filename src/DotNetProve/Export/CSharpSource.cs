@@ -68,6 +68,8 @@ static class CSharpSource
         var parts = new List<Part>();
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
+            MethodDeclarationSyntax { Identifier.ValueText: "nameof" } => "nameof",
+            LocalFunctionStatementSyntax { Identifier.ValueText: "nameof" } => "nameof",
             BaseTypeDeclarationSyntax t => t.Identifier.ValueText,
             TypeParameterSyntax t => t.Identifier.ValueText,
             UsingDirectiveSyntax u => u.Alias?.Name.Identifier.ValueText,
@@ -78,7 +80,7 @@ static class CSharpSource
             CatchDeclarationSyntax c => c.Identifier.ValueText,
             VariableDeclaratorSyntax v => v.Identifier.ValueText,
             _ => null
-        }).Where(s => s is "Contract" or "Prove").ToHashSet();
+        }).Where(s => s is "Contract" or "Prove" or "nameof").ToHashSet();
         bool shadowedProve = shadowed.Contains("Prove");
         bool MayHaveEffect(SyntaxNode node) => PossibleEffect(node, shadowedProve);
         bool imported = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
@@ -157,7 +159,13 @@ static class CSharpSource
                     if (name is "Contract.Assert" or "Contract.Assume" ||
                         name == "Contract.Requires" && call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax })
                         reason = "possibly executable runtime contract";
-                    if (call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
+                    bool modelName = name == "Prove.UseContract" && !shadowed.Contains("nameof") &&
+                        call.ArgumentList.Arguments is [{ Expression: InvocationExpressionSyntax
+                        {
+                            Expression: IdentifierNameSyntax { Identifier.Text: "nameof" },
+                            ArgumentList.Arguments: [{ Expression: IdentifierNameSyntax }]
+                        } }];
+                    if (!modelName && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
                         reason = "proof argument may have side effects";
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";

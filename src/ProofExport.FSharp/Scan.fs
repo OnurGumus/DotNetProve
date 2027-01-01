@@ -113,7 +113,7 @@ module FSharpSource =
         let shadowed = HashSet<string>(StringComparer.Ordinal)
         let mutable imported = false
         let declare (id: Ident) =
-            if id.idText = "Contract" || id.idText = "Prove" || knownFunction id.idText then
+            if id.idText = "Contract" || id.idText = "Prove" || id.idText = "nameof" || knownFunction id.idText then
                 shadowed.Add(id.idText) |> ignore
         ParsedInput.fold (fun () _ node ->
             match node with
@@ -142,6 +142,11 @@ module FSharpSource =
                 if not marks.IsEmpty then
                     let risk = if marks.Length = list.Attributes.Length then "" else "mixed F# attributes"
                     add list.Range "mark" owner risk
+
+        let rec inModelHint = function
+            | SyntaxNode.SynExpr (SynExpr.Paren _) :: rest -> inModelHint rest
+            | SyntaxNode.SynExpr (SynExpr.App(funcExpr = fn)) :: _ -> functionName fn = "Prove.UseContract"
+            | _ -> false
 
         let visit () path node =
             let owner =
@@ -224,7 +229,7 @@ module FSharpSource =
                         members |> List.choose (function SynMemberDefn.ValField(fieldInfo = field) -> Some field | _ -> None)
                     | _ -> []
                 for SynField(attributes = attrs) in fields do attributes attrs owner
-            | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, _, r)) ->
+            | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, arg, r)) ->
                 let full = functionName fn
                 let prefix = "System.Diagnostics.Contracts."
                 let short =
@@ -259,6 +264,7 @@ module FSharpSource =
                     add (defaultArg initializer r) kind owner risk
                 | _ when shadowed.Contains(full) || shadowed.Contains(full.Split('.')[0]) ->
                     add r "effect" owner ""
+                | "nameof" when inModelHint path && (match arg with SynExpr.Ident _ -> true | _ -> false) -> ()
                 | _ when not (knownFunction short) ->
                     match fn with
                     | SynExpr.App(_, true, _, _, _) -> () // second half of an infix operator
