@@ -2416,7 +2416,7 @@ sealed partial class Smt
     public List<string> LiteralTests { get; } = new();
     public ProductQuery? Products { get; private set; }
 
-    string Define(string prefix, string sort, string args, string body, ProductQuery.Binary? binary = null, string? operation = null, int width = 0)
+    string Define(string prefix, string sort, string args, string body, ProductTerm? binary = null, string? operation = null, int width = 0)
     {
         var key = (sort, args, body);
         if (_definitions != null && _definitions.TryGetValue(key, out var known)) return known;
@@ -2760,7 +2760,7 @@ sealed partial class Smt
         bool variable = a.K == null && b.K == null &&
             (op is "bvmul" or "bvsrem" or "bvurem" && w is 32 or 64 || op == "bvmul" && w == 128);
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", body,
-            abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
+            abstractable ? new ProductTerm(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
             variable ? op : null, w), w, null);
         if (_words.Count != 0 && w is 32 or 64 && op is "bvadd" or "bvsub")
             _sums[result.Smt] = (a.Smt, b.Smt, op == "bvadd" ? 1 : -1);
@@ -2787,7 +2787,7 @@ sealed partial class Smt
         }
         if (RecordHead && a.K == null && b.K == null && op is "bvslt" or "bvsle" or "bvsgt" or "bvsge")
             return new(Define("c", "Bool", "()", $"({op} {a.Smt} {b.Smt})",
-                new ProductQuery.Binary(op, w, a.Smt, b.Smt, false)), null);
+                new ProductTerm(op, w, a.Smt, b.Smt, false)), null);
         var test = Name($"({op} {a.Smt} {b.Smt})");
         if (w == 32 && Singles != null) test = Singles.Compare(op, a, b, test);
         if (op == "=" && (a.K is > 0 || b.K is > 0) && LiteralTests.Count < 8)

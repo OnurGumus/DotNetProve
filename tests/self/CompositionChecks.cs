@@ -10,8 +10,41 @@ static class CompositionChecks
         if (!condition) throw new Exception($"Inconsistent {what}");
     }
 
+    static void ProductQueries()
+    {
+        var query = new ProductQuery();
+        string script = "";
+        void Add(string name, string op, string left, string right, bool constant = false)
+        {
+            string sort = op == "bvsle" ? "Bool" : "(_ BitVec 32)";
+            script += $"(define-fun {name} () {sort} (";
+            query.Record(script.Length, name, new ProductTerm(op, 32, left, right, constant));
+            script += $"{op} {left} {right}))\n";
+        }
+
+        Add("p", "bvmul", "a", "b");
+        Check(query.Materialize(script) == "(declare-const p (_ BitVec 32))\n(assert (= p (bvmul a b)))\n",
+            "product materialization");
+        Add("q", "bvmul", "c", "d");
+        Add("r", "bvsle", "p", "q");
+        Check(query.TryCoarse && query.HasOrder && query.Work == 5_000_000, "paired product budget");
+        string normal = query.Abstract(script);
+        Check(normal.Contains("(product_32 a b)") && normal.Contains("(define-fun r () Bool (bvsle p q))") &&
+            normal.Contains("(bvule c (_ bv32767 32))") && normal.Contains("(bvule a (_ bv32767 32))") &&
+            normal.Contains("(and (bvsge q (_ bv0 32)) (bvsle q p))") &&
+            normal.Contains("(and (bvsge p (_ bv0 32)) (bvsle p q))"), "both product bounds");
+        string coarse = query.Abstract(script, coarse: true);
+        Check(coarse.Contains("(not (less_32 b a))") && coarse.Contains("(bvsle_of_32 p q)") &&
+            !coarse.Contains("(assert (=>"), "coarse product order");
+        Add("s", "bvmul", "p", "(_ bv3 32)", true);
+        Check(!query.TryCoarse && query.Work == 2_000_000, "constant stride");
+        string incomplete = script[..^1];
+        Check(query.Materialize(incomplete) == incomplete, "discard partial rewrites");
+    }
+
     public static void Run()
     {
+        ProductQueries();
         // Sign-extend two 8-bit operands by interpreting them as CLR sbytes.
         // The interpreter must keep both exceptional pairs symbolic.
         for (int x = -128; x <= 127; x++)

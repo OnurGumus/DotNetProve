@@ -1,6 +1,18 @@
 #if SELF_PROOF
 static partial class CallerProofs
 {
+    // A pair can share a signed comparison only at a supported width.
+    // Check the largest product the query allows, before any narrowing.
+    [Prove]
+    public static bool ProductCeiling(int left, int right)
+    {
+        ulong limit = QueryPlan.ProductLimit(left, right);
+        if (left != right || left is not (32 or 64)) return limit == 0;
+        ulong next = limit + 1;
+        return next * next == (1UL << (left - 2)) &&
+            limit * limit < (1UL << (left - 1));
+    }
+
     // The local pass and the shared quantified pass reserve the same
     // five seconds at most. A shorter user timeout must win in both.
     [Prove]

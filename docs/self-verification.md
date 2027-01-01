@@ -19,9 +19,9 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 535 |
+| Production methods | 536 |
 | Reference functions | 5 |
-| Caller checks | 223 |
+| Caller checks | 224 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -550,7 +550,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 256 of the 535 production
+The current snapshot names callee contracts in 256 of the 536 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
@@ -1150,6 +1150,22 @@ tool incorrectly proved `Wrong`. [`SolverExit`](../tests/self/QueryProofs.cs)
 rejected the change because a dirty exit must force the whole batch to
 `Reject`. Other tests put a second solver answer inside a multiline model
 or omit a requested witness. Both must produce a solver error.
+
+### When can the solver compare two products?
+
+The [product query](../src/DotNetProve.Core/ProductQuery.fs) can replace
+multiplication with a commutative function that returns zero for a zero
+factor. Real multiplication satisfies those rules, so the prover can keep
+an `unsat` reply. A model for the replacement function may use values that
+real multiplication cannot produce.
+
+For a pair of 32-bit products, the query can also order the results when
+each unsigned factor is at most 32,767 and the corresponding factors are
+ordered. For 64 bits the limit is 2,147,483,647. The
+[caller proof](../tests/self/QueryProofs.cs) checks that the largest
+permitted product stays below the sign bit and that mismatched or
+unsupported widths disable the bound. The [runtime tests](../tests/self/CompositionChecks.cs)
+check both directions of the implication and the separate comparison query.
 
 ### When is a batch safe to cache?
 

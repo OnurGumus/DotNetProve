@@ -1522,6 +1522,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
         ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
         ('DotNetProve.Core.QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
+        ('DotNetProve.Core.QueryPlan::ProductLimit', 'CallerProofs::ProductCeiling', 1),
         ('DotNetProve.Core.QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
         ('DotNetProve.Core.TypeNames::FrameworkReference', 'CallerProofs::FrameworkFacade', 1),
         ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),

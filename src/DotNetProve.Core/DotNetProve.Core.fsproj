@@ -42,6 +42,8 @@
     <Compile Include="InstructionEffects.fs" />
     <Compile Include="InstructionSemantics.fs" />
     <Compile Include="ExecutionRules.fs" />
+    <!-- Verify the limit in QueryPlan and exercise the SMT text builder at runtime. -->
+    <Compile Include="ProductQuery.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="BlockRules.fs" />
     <Compile Include="TextMemory.fs" />
     <Compile Include="ScheduleReduction.fs" />

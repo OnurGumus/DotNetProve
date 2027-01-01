@@ -138,6 +138,8 @@ ok   BuilderAction (nint 32): proved (with the contracts of DotNetProve.Core.Sch
 ok   BuilderAction (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::BuilderReady)
 ok   ScheduleEvidence (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::Complete, DotNetProve.Core.WorkerRules::ConcreteExecution)
 ok   ScheduleEvidence (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::Complete, DotNetProve.Core.WorkerRules::ConcreteExecution)
+ok   ProductCeiling (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::ProductLimit)
+ok   ProductCeiling (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::ProductLimit)
 ok   LocalBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
 ok   LocalBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
 ok   SearchBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::MillisecondBudget, DotNetProve.Core.QueryPlan::ReplaySeconds)
@@ -700,6 +702,8 @@ ok   BuilderReady (nint 32): proved
 ok   BuilderReady (nint 64): proved
 ok   Complete (nint 32): proved
 ok   Complete (nint 64): proved
+ok   ProductLimit (nint 32): proved
+ok   ProductLimit (nint 64): proved
 ok   LocalSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   QuantifiedSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   LocalSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)

@@ -114,3 +114,15 @@ let Reuse previous current (count: int) capacity =
 let TryMemory expected disk =
     Contract.Ensures(Contract.Result<bool>() = (not disk && expected = "unsat"))
     not disk && Match expected SolverAnswer.Unsat
+
+// For two products of equal width, bound all four factors so neither
+// product can wrap or set its sign bit. Zero disables the extra implication.
+[<Pure>]
+let ProductLimit leftWidth rightWidth =
+    Contract.Ensures(Contract.Result<uint64>() =
+        (if leftWidth = 32 && rightWidth = 32 then 32767UL
+         elif leftWidth = 64 && rightWidth = 64 then 2147483647UL
+         else 0UL))
+    match leftWidth with
+    | 32 | 64 when leftWidth = rightWidth -> (1UL <<< (leftWidth / 2 - 1)) - 1UL
+    | _ -> 0UL

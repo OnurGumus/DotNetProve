@@ -291,6 +291,9 @@ callers = {
         "DotNetProve.Core.WorkerRules::Complete(Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
+    "CallerProofs::ProductCeiling(Int32,Int32)Boolean": {
+        "DotNetProve.Core.QueryPlan::ProductLimit(Int32,Int32)UInt64",
+    },
     "CallerProofs::LocalBudget(Int32)Boolean": {
         "DotNetProve.Core.QueryPlan::LocalSeconds(Int32)Int32",
         "DotNetProve.Core.SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
@@ -1807,7 +1810,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 535:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 535")
+if len(production) < 536:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 536")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)
