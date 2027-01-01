@@ -374,6 +374,48 @@ for version in 0.1.2 0.1.7 0.1.8; do
     git show "legacy-$version":Demo.fs | grep -q 'let answer = 42'
 done
 
+# Matching by value alone could protect the new Release definition and
+# erase the Debug one. Only the literal path points to the removed helper.
+git switch -qc scoped main
+mkdir -p src
+cat > src/Flags.props <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+</Project>
+XML
+record "Scoped build constants"
+git switch -qc scoped-input
+cp "$root/annotations/Prove.fs" .
+cat > src/Flags.props <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Prove.fs" />
+    <Compile Include="$(Shared)\Prove.fs" />
+  </ItemGroup>
+</Project>
+XML
+record "Add release proof settings"
+dotnet "$tool" export --base scoped --branch scoped-result --no-verify
+cat > "$work/expected.props" <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Shared)\Prove.fs" />
+  </ItemGroup>
+</Project>
+XML
+git show scoped-result:src/Flags.props | diff -u "$work/expected.props" -
+
 # Regression cases for distinguishing application code from proof annotations.
 # Squash each preview to inspect just the latest fixture.
 mkdir "$work/receivers"

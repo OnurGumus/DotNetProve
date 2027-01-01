@@ -3,6 +3,16 @@ namespace ProofExport
 open System
 open System.IO
 
+// Each occurrence on the fork protects one exact match in the new snapshot.
+module internal Baseline =
+    let countBy key items = items |> Array.countBy key |> Map.ofArray
+
+    let consume key remaining =
+        match Map.tryFind key remaining with
+        | Some 1 -> Some (Map.remove key remaining)
+        | Some n -> Some (Map.add key (n - 1) remaining)
+        | None -> None
+
 // Use the same half-open spans for both languages. Keep the original text
 // outside edits, including indentation, line endings and unrelated comments.
 module SourceEdits =
@@ -52,17 +62,13 @@ module SourceEdits =
     let private identity (text: string) (part: Part) =
         part.Kind, part.Owner, text.Substring(part.Start, part.End - part.Start)
 
-    // Each baseline occurrence protects exactly one matching annotation.
-    // Remaining occurrences detect changes that would erase existing code.
     let private additions text original fsharp (current: Part[]) (baseline: Part[]) =
         let specs = current |> Array.filter (function Spec -> true | _ -> false)
         let effects = current |> Array.filter (fun p -> p.Kind = "effect")
-        let counts = baseline |> Array.filter candidate |> Array.countBy (identity original) |> Map.ofArray
+        let counts = baseline |> Array.filter candidate |> Baseline.countBy (identity original)
         let visit (remaining, edits) (_, part: Part) =
-            let key = identity text part
-            match Map.tryFind key remaining with
-            | Some 1 -> Map.remove key remaining, edits
-            | Some count -> Map.add key (count - 1) remaining, edits
+            match Baseline.consume (identity text part) remaining with
+            | Some rest -> rest, edits
             | None ->
                 if part.Risk.Length > 0 then stop text part part.Risk
                 match part with
