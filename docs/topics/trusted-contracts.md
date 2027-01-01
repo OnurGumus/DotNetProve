@@ -138,10 +138,13 @@ function needs a separate Boolean spec or a `Prove` attribute.
 
 The [C# example](../../tests/trusted-contracts/Specs.cs) belongs in the
 `Prices` class. The [F# example](../../tests/trusted-contracts-fsharp/Specs.fs)
-belongs in the `Prices` submodule of `Orders`. Both call an existing
-adapter that takes an integer ID and returns an integer.
+belongs in the `Prices` submodule of `Orders`. Replace the throwing
+`Read` stub with your database adapter. The invoice calls that adapter
+at runtime. Only the prover uses the stored price model.
 
 ```csharp
+static int Read(int id) => throw new System.NotImplementedException();
+
 [ContractModel("Prices::Read")]
 static int StoredPrice(int id)
 {
@@ -169,6 +172,12 @@ static int Receipt(int id)
 <div class="fs-alt"></div>
 
 ```fsharp
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let read (id: int) : int = failwith "database"
+
 [<ContractModel("Orders/Prices::read")>]
 let storedPrice (id: int) =
     Contract.Requires(id > 0)
@@ -251,6 +260,8 @@ static int Disconnect(int index)
 <div class="fs-alt"></div>
 
 ```fsharp
+open System.Diagnostics.Contracts
+
 [<AssumeContract("Orders/Speech::read", "interrupted")>]
 let disconnect (index: int) =
     Contract.Requires(index >= 0 && index <= 1)
