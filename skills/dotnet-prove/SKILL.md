@@ -7,7 +7,7 @@ description: >-
   BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
   TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
-  move, stale views, business rules, decision tables, workflows,
+  move, stale views, business rules, decision tables, workflows, event-sourced aggregates, decide and fold,
   concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
   model checking, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
@@ -145,7 +145,7 @@ Read the reference for the task before selecting a specialized check.
 | Task | Reference |
 | --- | --- |
 | Pick an attribute, check an interface, infer contracts, compare implementations or test spec strength | [Checks, discovery, EquivalentTo, mutation testing and proof shims](references/checks.md) |
-| Verify a policy, decision table or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
+| Verify a policy, decision table, aggregate decision and fold, or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup, exception promotion failure or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
 | Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, tree traversals, tries, balanced stack folds, weighted graphs, grids, sorting or interval scans | [Algorithm proofs and data structures](references/algorithms.md) |

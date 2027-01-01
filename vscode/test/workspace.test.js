@@ -24,6 +24,7 @@ test('standalone contract markers each select a project for proof', async t => {
     for (const marker of ['Contract.EndContractBlock()', 'Prove . Modifies(a, 0, 1)', 'Prove . ReadOnly(a)',
         'Prove.ReadOnly<int>(a)', 'Prove.EnsuresPermutation(a)',
         '[StateMachine(nameof(Apply), nameof(Initial))]', '[<StateMachine(nameof apply, nameof initial)>]',
+        '[<Aggregate(nameof decide, nameof fold, nameof initial)>]',
         '[Trusted]', '[<Trusted>]', '[AssumeContract("External::Lookup")]',
         '[CheckOwnership]', '[<CheckOwnership>]',
         '[BorrowedReceiver]', '[<BorrowedReceiver>]', '[AssumeBorrowedReceiver(typeof(ICfg), nameof(ICfg.Get))]',

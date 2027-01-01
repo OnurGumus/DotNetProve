@@ -76,6 +76,7 @@ module FSharpSource =
     let private isTable = function "DecisionTable" | "DecisionTableAttribute" -> true | _ -> false
     let private isSpec = function "Prove" | "ProveAttribute" | "ProveFails" | "ProveFailsAttribute"
                                 | "ConcurrentProve" | "ConcurrentProveAttribute"
+                                | "Aggregate" | "AggregateAttribute"
                                 | "StateMachine" | "StateMachineAttribute"
                                 | "Reachable" | "ReachableAttribute"
                                 | "AssumeContract" | "AssumeContractAttribute" -> true | a -> isTable a
