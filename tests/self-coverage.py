@@ -992,6 +992,13 @@ callers = {
         "DotNetProve.Core.ByteRanges::ByteLow(Int32)Int32",
         "DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32",
     },
+    "CallerProofs::TimeStorage(String)Boolean": {
+        "DotNetProve.Core.TimeRules::IsTimeType(String)Boolean",
+    },
+    "CallerProofs::TimeDispatch(String)Boolean": {
+        "DotNetProve.Core.TimeRules::Comparison(String)String",
+        "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
+    },
     "CallerProofs::FrameworkFacade(String,String)Boolean": {
         "DotNetProve.Core.TypeNames::FrameworkReference(String,String)Boolean",
         "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
@@ -1718,6 +1725,9 @@ core_dependencies["DotNetProve.Core.OverflowMath::ArithmeticViews(Boolean,Intege
 core_dependencies["DotNetProve.Core.OverflowMath::ExactArithmeticWidth(Int32)Int32"] = {
     "DotNetProve.Core.OverflowMath::ArithmeticBits(Int32,Boolean)Int32",
 }
+core_dependencies["DotNetProve.Core.TimeRules::Comparison(String)String"] = {
+    "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
+}
 core_dependencies["DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult"] = {
     "DotNetProve.Core.SolverProtocol::Batch(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
 }
@@ -1810,7 +1820,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 536:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 536")
+if len(production) < 538:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 538")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

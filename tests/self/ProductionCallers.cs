@@ -27,6 +27,7 @@ static class ProductionCallers
             or "DotNetProve.Core.WordOperations" or "DotNetProve.Core.IntegerConversions" or "DotNetProve.Core.FloatRules" => "Arithmetic",
         "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
             or "DotNetProve.Core.OutcomePolicy" or "DotNetProve.Core.QueryPlan" => "Solver",
+        "DotNetProve.Core.TimeRules" => "Time",
         "DotNetProve.Core.TypeNames" or "World" => "Type names",
         "DotNetProve.Core.TableRules" => "Collections",
         _ => "Other"

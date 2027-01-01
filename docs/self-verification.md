@@ -19,9 +19,9 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 536 |
+| Production methods | 538 |
 | Reference functions | 5 |
-| Caller checks | 224 |
+| Caller checks | 226 |
 
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
@@ -550,7 +550,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 256 of the 536 production
+The current snapshot names callee contracts in 257 of the 538 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
@@ -665,6 +665,10 @@ proof that a state was unreachable.
   and OR preserves the expression for both values of an unknown operand.
   [NumericModel](../src/DotNetProve.Core/NumericModel.fs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
+- [Time rules](../src/DotNetProve.Core/TimeRules.fs) check the scalar types
+  and comparison names. The [runtime tests](../tests/self/CompositionChecks.cs)
+  exercise exact overload selection and tick units. The CLI still checks
+  that a recognized type belongs to the runtime assembly.
 - [InitializerRules](../src/DotNetProve.Core/InitializerRules.fs) checks metadata,
   section bounds and progress of the balanced byte lookup.
   [TableRules](../src/DotNetProve.Core/TableRules.fs) checks key capacity and

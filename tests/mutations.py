@@ -1082,6 +1082,7 @@ if len(sys.argv) == 3:
         ('ScalarLayout::OrderOperator', {
             'ScalarLayout::DecimalOperator': ['preserved'] * 4 + ['required'],
             'NumericCalls::FloatBinary': ['required'] * 5,
+            'TimeRules::Comparison': ['required'] * 5,
         }),
     ]:
         result = report(core, '--only', 'DotNetProve.Core.' + target, code=0, contracts=True)
@@ -1524,6 +1525,10 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
         ('DotNetProve.Core.QueryPlan::ProductLimit', 'CallerProofs::ProductCeiling', 1),
         ('DotNetProve.Core.QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
+        ('DotNetProve.Core.TimeRules::IsTimeType', 'CallerProofs::TimeStorage', 1),
+        ('DotNetProve.Core.TimeRules::Comparison', 'CallerProofs::TimeDispatch', 1),
+        ('DotNetProve.Core.ScalarLayout::OrderOperator', 'CallerProofs::TimeDispatch', 5),
+        ('DotNetProve.Core.ScalarLayout::OrderOperator', 'CallerProofs::BinaryDispatch', 5),
         ('DotNetProve.Core.TypeNames::FrameworkReference', 'CallerProofs::FrameworkFacade', 1),
         ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
     ]:

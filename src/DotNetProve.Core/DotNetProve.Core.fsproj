@@ -36,6 +36,10 @@
     <Compile Include="StorageLayout.fs" />
     <Compile Include="SymbolicRules.fs" />
     <Compile Include="ScalarLayout.fs" />
+    <Compile Include="TimeRules.fs" />
+    <!-- The runtime tests cover the frozen signature table and ordinal suffixes. -->
+    <Compile Include="TimeUnits.fs" Condition="'$(SelfProof)' != 'true'" />
+    <Compile Include="TimeSignatures.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="IlRules.fs" />
     <Compile Include="ControlFlow.fs" />
     <Compile Include="IlOperands.fs" />

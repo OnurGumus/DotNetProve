@@ -10,6 +10,26 @@ static class CompositionChecks
         if (!condition) throw new Exception($"Inconsistent {what}");
     }
 
+    static void TimeMembers()
+    {
+        Check(TimeSignatures.IsKnown("System.TimeSpan::FromDays(Int32)System.TimeSpan") &&
+            TimeSignatures.IsKnown("System.TimeSpan::FromDays(Double)System.TimeSpan") &&
+            !TimeSignatures.IsKnown("System.TimeSpan::FromDays(Int64)System.TimeSpan") &&
+            !TimeSignatures.IsKnown("System.TimeSpan::FromDays"), "time overloads");
+        Check(TimeSignatures.IsKnown("System.DateTimeOffset::.ctor(Int64,System.TimeSpan)Void") &&
+            !TimeSignatures.IsKnown("System.DateTimeOffset::.ctor(System.TimeSpan,Int64)Void"), "offset constructor");
+        foreach (var (unit, ticks) in new[] {
+            ("Day", TimeSpan.TicksPerDay), ("Hour", TimeSpan.TicksPerHour),
+            ("Minute", TimeSpan.TicksPerMinute), ("Second", TimeSpan.TicksPerSecond),
+            ("Millisecond", TimeSpan.TicksPerMillisecond) })
+        {
+            foreach (string prefix in new[] { "From", "Add", "get_", "get_Total" })
+                Check(TimeUnits.TicksPer(prefix + unit + "s") == ticks, "time unit " + unit);
+            if (unit != "Day")
+                Check(TimeUnits.TicksPer("get_" + unit) == ticks, "date component " + unit);
+        }
+    }
+
     static void ProductQueries()
     {
         var query = new ProductQuery();
@@ -45,6 +65,7 @@ static class CompositionChecks
     public static void Run()
     {
         ProductQueries();
+        TimeMembers();
         // Sign-extend two 8-bit operands by interpreting them as CLR sbytes.
         // The interpreter must keep both exceptional pairs symbolic.
         for (int x = -128; x <= 127; x++)

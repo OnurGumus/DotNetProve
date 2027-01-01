@@ -11,10 +11,9 @@ sealed partial class Proof
 
     // The scalar is the comparison key. DateTimeOffset also carries a local offset.
     // In particular DateTimeOffset.Ticks is *not* the represented value.
-    const string DateOnlyType = "System.DateOnly";
-    static bool TimeType(string? type) => type is DateOnlyType or "System.DateTimeOffset" or "System.DateTime" or "System.TimeSpan";
+    const string DateOnlyType = TimeRules.DateOnlyType;
 
-    bool FrameworkTime(string? type) => type != null && TimeType(type) && !UsesZeroCore() &&
+    bool FrameworkTime(string? type) => type != null && TimeRules.IsTimeType(type) && !UsesZeroCore() &&
         !world.AmbiguousStorage.Contains(type) &&
         world.Types.GetValueOrDefault(type) is { } def &&
         world.Types.GetValueOrDefault("System.Object") is { } core && core.M == def.M;
@@ -36,7 +35,7 @@ sealed partial class Proof
         var member = m.R.GetMemberReference((MemberReferenceHandle)token);
         if (member.Parent.Kind != HandleKind.TypeReference) return false;
         string type = m.TypeName(member.Parent);
-        return TimeType(type) && slotType == type &&
+        return TimeRules.IsTimeType(type) && slotType == type &&
             m.R.StringComparer.Equals(member.Name, type == "System.DateTimeOffset" ? "get_UtcTicks" : "get_Ticks") &&
             FrameworkTypeReference(m, member.Parent, "System.Runtime") &&
             member.DecodeMethodSignature(new TypeText(m), null) is
@@ -118,21 +117,12 @@ sealed partial class Proof
         };
     }
 
-    static string TimeComparison(string op) => op switch
-    {
-        "op_LessThan" => "bvslt",
-        "op_LessThanOrEqual" => "bvsle",
-        "op_GreaterThan" => "bvsgt",
-        "op_GreaterThanOrEqual" => "bvsge",
-        "Equals" or "op_Equality" or "op_Inequality" => "=",
-        "Compare" or "CompareTo" => "compare",
-        _ => throw new Unsupported("time operation " + op)
-    };
+    static string TimeComparison(string op) =>
+        TimeRules.Comparison(op) is { Length: > 0 } comparison ? comparison : throw new Unsupported("time operation " + op);
 
     bool TimeCall(Callee call, State st, Frame frame, int pc)
     {
-        if (!call.Key.StartsWith("System.Date", StringComparison.Ordinal) &&
-            !call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal)) return false;
+        if (!TimeSignatures.MayBeTimeMember(call.Key)) return false;
         string key = Short(call.Key);
         int at = key.IndexOf("::", StringComparison.Ordinal);
         if (at < 0 || !FrameworkTime(key[..at])) return false;
@@ -157,7 +147,7 @@ sealed partial class Proof
             stack.Add(Receiver() with { OffsetTicks = null, Calendar = null });
             return true;
         }
-        if (TimeKey(call.Key))
+        if (TimeSignatures.IsKnown(call.Key))
         {
             var args = new Val[call.Sig.ParameterTypes.Length];
             for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
@@ -190,54 +180,14 @@ sealed partial class Proof
     const long PerDay = TimeSpan.TicksPerDay, PerHour = TimeSpan.TicksPerHour, PerMinute = TimeSpan.TicksPerMinute,
         PerSecond = TimeSpan.TicksPerSecond, PerMillisecond = TimeSpan.TicksPerMillisecond;
 
-    // DateTime.Kind passes through these operations unseen.
-    static readonly HashSet<string> _timeKeys =
-    [
-        "System.TimeSpan::.ctor(Int64)", "System.TimeSpan::.ctor(Int32,Int32,Int32)", "System.TimeSpan::FromTicks(Int64)",
-        "System.TimeSpan::op_Addition(System.TimeSpan,System.TimeSpan)", "System.TimeSpan::Add(System.TimeSpan)",
-        "System.TimeSpan::op_Subtraction(System.TimeSpan,System.TimeSpan)", "System.TimeSpan::Subtract(System.TimeSpan)",
-        "System.TimeSpan::op_UnaryNegation(System.TimeSpan)", "System.TimeSpan::Negate()", "System.TimeSpan::Duration()",
-        "System.TimeSpan::FromDays(Double)", "System.TimeSpan::FromHours(Double)", "System.TimeSpan::FromMinutes(Double)",
-        "System.TimeSpan::FromSeconds(Double)", "System.TimeSpan::FromMilliseconds(Double)",
-        "System.TimeSpan::FromDays(Int32)", "System.TimeSpan::FromHours(Int32)", "System.TimeSpan::FromMinutes(Int64)",
-        "System.TimeSpan::FromSeconds(Int64)", "System.TimeSpan::FromMilliseconds(Int64)",
-        "System.TimeSpan::get_Days()", "System.TimeSpan::get_Hours()", "System.TimeSpan::get_Minutes()",
-        "System.TimeSpan::get_Seconds()", "System.TimeSpan::get_Milliseconds()",
-        "System.TimeSpan::get_TotalDays()", "System.TimeSpan::get_TotalHours()", "System.TimeSpan::get_TotalMinutes()",
-        "System.TimeSpan::get_TotalSeconds()", "System.TimeSpan::get_TotalMilliseconds()",
-        "System.DateTime::get_Year()", "System.DateTime::get_Month()", "System.DateTime::get_Day()",
-        "System.DateOnly::.ctor(Int32,Int32,Int32)", "System.DateOnly::get_DayNumber()",
-        "System.DateOnly::get_Year()", "System.DateOnly::get_Month()", "System.DateOnly::get_Day()",
-        "System.DateTime::.ctor(Int64)", "System.DateTime::.ctor(Int32,Int32,Int32)",
-        "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32)",
-        "System.DateTime::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.DateTimeKind)",
-        "System.DateTime::op_Addition(System.DateTime,System.TimeSpan)", "System.DateTime::Add(System.TimeSpan)",
-        "System.DateTime::op_Subtraction(System.DateTime,System.TimeSpan)", "System.DateTime::Subtract(System.TimeSpan)",
-        "System.DateTime::op_Subtraction(System.DateTime,System.DateTime)", "System.DateTime::Subtract(System.DateTime)",
-        "System.DateTime::AddTicks(Int64)", "System.DateTime::AddDays(Double)", "System.DateTime::AddHours(Double)",
-        "System.DateTime::AddMinutes(Double)", "System.DateTime::AddSeconds(Double)", "System.DateTime::AddMilliseconds(Double)",
-        "System.DateTime::get_Date()", "System.DateTime::get_TimeOfDay()", "System.DateTime::get_DayOfWeek()",
-        "System.DateTime::get_Hour()", "System.DateTime::get_Minute()", "System.DateTime::get_Second()", "System.DateTime::get_Millisecond()",
-        OffsetCalendar, OffsetFromTicks,
-        "System.DateTimeOffset::op_Addition(System.DateTimeOffset,System.TimeSpan)", "System.DateTimeOffset::Add(System.TimeSpan)",
-        "System.DateTimeOffset::op_Subtraction(System.DateTimeOffset,System.TimeSpan)", "System.DateTimeOffset::Subtract(System.TimeSpan)",
-        "System.DateTimeOffset::AddTicks(Int64)", "System.DateTimeOffset::AddDays(Double)", "System.DateTimeOffset::AddHours(Double)",
-        "System.DateTimeOffset::AddMinutes(Double)", "System.DateTimeOffset::AddSeconds(Double)", "System.DateTimeOffset::AddMilliseconds(Double)",
-        "System.DateTimeOffset::get_Year()", "System.DateTimeOffset::get_Ticks()", "System.DateTimeOffset::get_Offset()",
-        "System.DateTimeOffset::op_Subtraction(System.DateTimeOffset,System.DateTimeOffset)",
-        "System.DateTimeOffset::Subtract(System.DateTimeOffset)", "System.DateTimeOffset::get_UtcDateTime()"
-    ];
-
-    static bool TimeKey(string key) => _timeKeys.Contains(key[..(key.LastIndexOf(')') + 1)]);
-
     // A direct .ctor call writes through its receiver. Only newobj
     // guarantees that the storage belongs to the result alone.
     bool TimeExpression(Callee call, ILOpCode code) =>
         ModelledTime(call) && (code == ILOpCode.Newobj || MethodName(call.Key) != ".ctor");
 
     bool ModelledTime(Callee call) =>
-        (call.Key.StartsWith("System.Date", StringComparison.Ordinal) || call.Key.StartsWith("System.TimeSpan::", StringComparison.Ordinal))
-        && TimeKey(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);
+        TimeSignatures.MayBeTimeMember(call.Key)
+        && TimeSignatures.IsKnown(call.Key) && FrameworkTime(call.Key[..call.Key.IndexOf("::", StringComparison.Ordinal)]);
 
     static long CalendarDate(Val[] args)
     {
@@ -245,13 +195,6 @@ sealed partial class Proof
         return n.Length == 3 ? new DateTime(n[0], n[1], n[2]).Ticks
             : new DateTime(n[0], n[1], n[2], n[3], n[4], n[5], n.Length == 7 ? (DateTimeKind)n[6] : DateTimeKind.Unspecified).Ticks;
     }
-
-    static long TicksPer(string op) =>
-        op.EndsWith("Days", StringComparison.Ordinal) ? PerDay
-        : op.EndsWith("Hours", StringComparison.Ordinal) || op.EndsWith("Hour", StringComparison.Ordinal) ? PerHour
-        : op.EndsWith("Minutes", StringComparison.Ordinal) || op.EndsWith("Minute", StringComparison.Ordinal) ? PerMinute
-        : op.EndsWith("Milliseconds", StringComparison.Ordinal) || op.EndsWith("Millisecond", StringComparison.Ordinal) ? PerMillisecond
-        : PerSecond;
 
     const string OutOfRange = "System.ArgumentOutOfRangeException", Overflows = "System.OverflowException";
 
@@ -374,7 +317,7 @@ sealed partial class Proof
             case "op_Addition" or "Add" or "AddTicks":
                 return Shift(_s.Binary("bvadd", args[0], args[1]));
             case "AddDays" or "AddHours" or "AddMinutes" or "AddSeconds" or "AddMilliseconds":
-                return Shift(_s.Binary("bvadd", args[0], UnitTicks(args[1], TicksPer(op))));
+                return Shift(_s.Binary("bvadd", args[0], UnitTicks(args[1], TimeUnits.TicksPer(op))));
             // Valid date ticks are nonnegative. Match the signed operations
             // emitted for Ticks / TicksPerDay and Ticks % TicksPerDay.
             case "get_Date":
@@ -388,13 +331,16 @@ sealed partial class Proof
             case "get_Hours" or "get_Minutes" or "get_Seconds" or "get_Milliseconds"
                 or "get_Hour" or "get_Minute" or "get_Second" or "get_Millisecond":
             {
-                long unit = TicksPer(op);
+                long unit = TimeUnits.TicksPer(op);
                 return Part(args[0], unit, unit == PerHour ? 24 : unit == PerMillisecond ? 1000 : 60, type == "System.TimeSpan");
             }
             case "get_TotalDays" or "get_TotalHours" or "get_TotalMinutes" or "get_TotalSeconds" or "get_TotalMilliseconds":
-                return Total(args[0], TicksPer(op));
+                return Total(args[0], TimeUnits.TicksPer(op));
             default:
-                return key.Contains("(Double)") ? Interval(args[0], TicksPer(op)) : Scaled(_s.Resize(args[0], 64, true), TicksPer(op));
+            {
+                long unit = TimeUnits.TicksPer(op);
+                return key.Contains("(Double)") ? Interval(args[0], unit) : Scaled(_s.Resize(args[0], 64, true), unit);
+            }
         }
 
         Val Scaled(Val units, long per)

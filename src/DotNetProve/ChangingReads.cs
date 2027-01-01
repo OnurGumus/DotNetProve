@@ -53,7 +53,7 @@ sealed partial class Proof
             next && !ReferenceEquals(st.Stack[^(call.Sig.ParameterTypes.Length + 1)], SharedRandom)) return false;
         RequireFrameworkMember(call);
         string type = call.Sig.ReturnType;
-        if (TimeType(type) && !FrameworkTime(type)) return false;
+        if (TimeRules.IsTimeType(type) && !FrameworkTime(type)) return false;
         // A single symbolic execution of a predicate may stand for many
         // invocations. One sampled value cannot represent all those reads.
         if (_indices.Count != 0 || _mapping != 0)

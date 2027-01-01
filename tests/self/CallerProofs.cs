@@ -4,6 +4,27 @@ using static System.Reflection.Metadata.ILOpCode;
 // Check properties needed by callers outside the self-proof assembly.
 static partial class CallerProofs
 {
+    // DateOnly stores days. The other three scalar time types compare
+    // ticks, including UTC ticks for DateTimeOffset.
+    [Prove]
+    public static bool TimeStorage(string name)
+    {
+        bool days = name == "System.DateOnly";
+        bool ticks = name is "System.DateTime" or "System.DateTimeOffset" or "System.TimeSpan";
+        return TimeRules.IsTimeType(name) == (days || ticks);
+    }
+
+    // Unknown names must reach the unsupported-operation path. Never
+    // interpret them as equality or a three-way comparison.
+    [Prove]
+    public static bool TimeDispatch(string op)
+    {
+        string result = TimeRules.Comparison(op);
+        if (op is "CompareTo" or "Compare") return result == "compare";
+        if (op is "op_Equality" or "op_Inequality" or "Equals") return result == "=";
+        return result == ScalarLayout.OrderOperator(op);
+    }
+
     // A matching public key token cannot turn an arbitrary assembly into
     // a framework facade. In particular, a threading-only name is ineligible.
     [Prove]

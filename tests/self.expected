@@ -272,6 +272,10 @@ ok   ScanStore (nint 32): proved (with the contracts of DotNetProve.Core.Control
 ok   ScanStore (nint 64): proved (with the contracts of DotNetProve.Core.ControlFlow::OverwritesScan)
 ok   BranchOperands (nint 32): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.BlockRules::BranchTest, DotNetProve.Core.ExecutionRules::ComparisonKind)
 ok   BranchOperands (nint 64): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.BlockRules::BranchTest, DotNetProve.Core.ExecutionRules::ComparisonKind)
+ok   TimeStorage (nint 32): proved (with the contracts of DotNetProve.Core.TimeRules::IsTimeType)
+ok   TimeStorage (nint 64): proved (with the contracts of DotNetProve.Core.TimeRules::IsTimeType)
+ok   TimeDispatch (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, DotNetProve.Core.TimeRules::Comparison)
+ok   TimeDispatch (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, DotNetProve.Core.TimeRules::Comparison)
 ok   FrameworkFacade (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.TypeNames::FrameworkReference)
 ok   FrameworkFacade (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.TypeNames::FrameworkReference)
 ok   MethodKey (nint 32): proved (with the contracts of DotNetProve.Core.TypeNames::Short)
@@ -984,6 +988,12 @@ ok   OverwritesScan (nint 32): proved
 ok   OverwritesScan (nint 64): proved
 ok   BranchTest (nint 32): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.ExecutionRules::ComparisonKind, DotNetProve.Core.InstructionSemantics::BranchOperator)
 ok   BranchTest (nint 64): proved (with the contracts of DotNetProve.Core.BlockRules::BranchKind, DotNetProve.Core.ExecutionRules::ComparisonKind, DotNetProve.Core.InstructionSemantics::BranchOperator)
+ok   IsTimeType (nint 32): proved
+ok   IsTimeType (nint 64): proved
+ok   Comparison (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   OrderOperator (nint 32): proved
+ok   Comparison (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   OrderOperator (nint 64): proved
 ok   FrameworkReference (nint 32): proved
 ok   FrameworkReference (nint 64): proved
 ok   Short (nint 32): proved
@@ -1129,11 +1139,9 @@ ok   QuietNaNMask (nint 32): proved (with the contracts of DotNetProve.Core.Cons
 ok   FloatMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.FloatRules::MagnitudeMask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
 ok   QuietNaNMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
 ok   FloatBinary (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticOperator, DotNetProve.Core.ScalarLayout::OrderOperator)
-ok   OrderOperator (nint 32): proved
 ok   Arithmetic (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::FloatOperation)
 ok   DecimalDivisor (nint 32): proved
 ok   FloatBinary (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticOperator, DotNetProve.Core.ScalarLayout::OrderOperator)
-ok   OrderOperator (nint 64): proved
 ok   Arithmetic (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::FloatOperation)
 ok   DecimalDivisor (nint 64): proved
 ok   FloatRelation (nint 32): proved

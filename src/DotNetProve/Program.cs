@@ -9880,7 +9880,7 @@ sealed partial class Proof
                     bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
                     int index = code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? il.ReadByte() : il.ReadUInt16();
                     string? type = frame == null ? null : (arg ? frame.ArgSlots : frame.LocalSlots)[index].Type;
-                    found.Add((arg, index, TimeType(type) && ReadsTicks(frame!.Method.M, type, il)));
+                    found.Add((arg, index, TimeRules.IsTimeType(type) && ReadsTicks(frame!.Method.M, type, il)));
                     continue;
                 }
                 case ILOpCode.Switch:
