@@ -1092,7 +1092,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.WorkerDispatch::Candidates', ['RunnableSibling'], ['required', 'preserved', 'required']),
         ('DotNetProve.Core.WorkerDispatch::Defer', ['WakeConflict'], ['required', 'preserved']),
         # The exact flag effects already imply that using an owner never clears a bit.
-        ('OwnershipRules::AfterOwnerUse', ['EndViews'], ['preserved', 'required', 'required', 'required']),
+        ('DotNetProve.Core.OwnershipRules::AfterOwnerUse', ['EndViews'], ['preserved', 'required', 'required', 'required']),
     ]:
         if target not in mixed:
             mixed[target] = report(sys.argv[2], '--only', target, contracts=True)
@@ -1105,21 +1105,21 @@ if len(sys.argv) == 3:
         print(f'ok   {target} has the expected effect on each caller at both widths')
 
     for target, caller, clauses in [
-        ('OwnershipRules::OriginBit', 'CallerProofs::OriginSlots', 2),
-        ('OwnershipRules::CanTakeExclusive', 'CallerProofs::ExclusiveTransfer', 1),
-        ('OwnershipRules::CanAttach', 'CallerProofs::AttachField', 1),
-        ('OwnershipRules::EndLoan', 'CallerProofs::EndViews', 2),
-        ('OwnershipRules::WithinBorrowSources', 'CallerProofs::SpanSources', 1),
-        ('OwnershipRules::JoinFieldFacts', 'CallerProofs::FieldJoin', 3),
-        ('OwnershipRules::SingleRoot', 'CallerProofs::OriginSlots', 1),
-        ('OwnershipRules::DisjointRanges', 'CallerProofs::SliceOverlap', 1),
-        ('OwnershipRules::MatchesSpan', 'CallerProofs::SpanSources', 1),
-        ('OwnershipRules::SliceStart', 'CallerProofs::SliceOverlap', 1),
-        ('OwnershipRules::LeavesIteration', 'CallerProofs::IterationLoan', 1),
-        ('OwnershipRules::AfterStorageChange', 'CallerProofs::EndViews', 2),
-        ('OwnershipRules::SharedProjection', 'CallerProofs::RemovedOwnership', 3),
-        ('OwnershipRules::MeetTableFacts', 'CallerProofs::ReturnedTable', 4),
-        ('OwnershipRules::RemovedElement', 'CallerProofs::RemovedOwnership', 3),
+        ('DotNetProve.Core.OwnershipRules::OriginBit', 'CallerProofs::OriginSlots', 2),
+        ('DotNetProve.Core.OwnershipRules::CanTakeExclusive', 'CallerProofs::ExclusiveTransfer', 1),
+        ('DotNetProve.Core.OwnershipRules::CanAttach', 'CallerProofs::AttachField', 1),
+        ('DotNetProve.Core.OwnershipRules::EndLoan', 'CallerProofs::EndViews', 2),
+        ('DotNetProve.Core.OwnershipRules::WithinBorrowSources', 'CallerProofs::SpanSources', 1),
+        ('DotNetProve.Core.OwnershipRules::JoinFieldFacts', 'CallerProofs::FieldJoin', 3),
+        ('DotNetProve.Core.OwnershipRules::SingleRoot', 'CallerProofs::OriginSlots', 1),
+        ('DotNetProve.Core.OwnershipRules::DisjointRanges', 'CallerProofs::SliceOverlap', 1),
+        ('DotNetProve.Core.OwnershipRules::MatchesSpan', 'CallerProofs::SpanSources', 1),
+        ('DotNetProve.Core.OwnershipRules::SliceStart', 'CallerProofs::SliceOverlap', 1),
+        ('DotNetProve.Core.OwnershipRules::LeavesIteration', 'CallerProofs::IterationLoan', 1),
+        ('DotNetProve.Core.OwnershipRules::AfterStorageChange', 'CallerProofs::EndViews', 2),
+        ('DotNetProve.Core.OwnershipRules::SharedProjection', 'CallerProofs::RemovedOwnership', 3),
+        ('DotNetProve.Core.OwnershipRules::MeetTableFacts', 'CallerProofs::ReturnedTable', 4),
+        ('DotNetProve.Core.OwnershipRules::RemovedElement', 'CallerProofs::RemovedOwnership', 3),
         ('DotNetProve.Core.ScalarLayout::AbsoluteInteger', 'CallerProofs::AbsoluteMagnitude', 1),
         ('ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
         ('ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),

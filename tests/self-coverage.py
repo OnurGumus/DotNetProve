@@ -556,40 +556,40 @@ callers = {
         "DotNetProve.Core.ExecutionRules::ComparisonKind(String)Int32",
     },
     "CallerProofs::OriginSlots(Int32,Int32)Boolean": {
-        "OwnershipRules::OriginBit(Int32)UInt64",
-        "OwnershipRules::SingleRoot(UInt64)Boolean",
+        "DotNetProve.Core.OwnershipRules::OriginBit(Int32)UInt64",
+        "DotNetProve.Core.OwnershipRules::SingleRoot(UInt64)Boolean",
     },
     "CallerProofs::ExclusiveTransfer(UInt64,UInt64,UInt64,Boolean)Boolean": {
-        "OwnershipRules::CanTakeExclusive(UInt64,UInt64,Boolean)Boolean",
+        "DotNetProve.Core.OwnershipRules::CanTakeExclusive(UInt64,UInt64,Boolean)Boolean",
     },
     "CallerProofs::AttachField(UInt64,UInt64,Boolean)Boolean": {
-        "OwnershipRules::CanAttach(UInt64,UInt64,Boolean)Boolean",
+        "DotNetProve.Core.OwnershipRules::CanAttach(UInt64,UInt64,Boolean)Boolean",
     },
     "CallerProofs::EndViews(UInt64,UInt64)Boolean": {
-        "OwnershipRules::AfterOwnerUse(UInt64,UInt64,Boolean)UInt64",
-        "OwnershipRules::AfterStorageChange(UInt64,UInt64)UInt64",
-        "OwnershipRules::EndLoan(UInt64,UInt64)UInt64",
+        "DotNetProve.Core.OwnershipRules::AfterOwnerUse(UInt64,UInt64,Boolean)UInt64",
+        "DotNetProve.Core.OwnershipRules::AfterStorageChange(UInt64,UInt64)UInt64",
+        "DotNetProve.Core.OwnershipRules::EndLoan(UInt64,UInt64)UInt64",
     },
     "CallerProofs::SpanSources(UInt64,UInt64,Boolean)Boolean": {
-        "OwnershipRules::MatchesSpan(UInt64,UInt64,Boolean)Boolean",
-        "OwnershipRules::WithinBorrowSources(UInt64,UInt64)Boolean",
+        "DotNetProve.Core.OwnershipRules::MatchesSpan(UInt64,UInt64,Boolean)Boolean",
+        "DotNetProve.Core.OwnershipRules::WithinBorrowSources(UInt64,UInt64)Boolean",
     },
     "CallerProofs::RemovedOwnership(UInt64,UInt64,Boolean)Boolean": {
-        "OwnershipRules::RemovedElement(UInt64,UInt64,Boolean)UInt64",
-        "OwnershipRules::SharedProjection(UInt64)UInt64",
+        "DotNetProve.Core.OwnershipRules::RemovedElement(UInt64,UInt64,Boolean)UInt64",
+        "DotNetProve.Core.OwnershipRules::SharedProjection(UInt64)UInt64",
     },
     "CallerProofs::FieldJoin(Int32,Int32)Boolean": {
-        "OwnershipRules::JoinFieldFacts(Int32,Int32)Int32",
+        "DotNetProve.Core.OwnershipRules::JoinFieldFacts(Int32,Int32)Int32",
     },
     "CallerProofs::ReturnedTable(Int32,Int32)Boolean": {
-        "OwnershipRules::MeetTableFacts(Int32,Int32,Boolean)Int32",
+        "DotNetProve.Core.OwnershipRules::MeetTableFacts(Int32,Int32,Boolean)Int32",
     },
     "CallerProofs::SliceOverlap(Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "OwnershipRules::DisjointRanges(Int32,Int32,Int32,Int32)Boolean",
-        "OwnershipRules::SliceStart(Int32,Int32)Int32",
+        "DotNetProve.Core.OwnershipRules::DisjointRanges(Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.OwnershipRules::SliceStart(Int32,Int32)Int32",
     },
     "CallerProofs::IterationLoan(Int32,Int32,Int32)Boolean": {
-        "OwnershipRules::LeavesIteration(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.OwnershipRules::LeavesIteration(Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::AndValue(Boolean,Boolean,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.SymbolicRules::FoldAnd(Boolean,Boolean,Boolean,Boolean)BooleanFold",

@@ -38,7 +38,7 @@ soundness of the whole prover or compliance by every caller.
 
 - **Calls and instructions** · [General proofs](../tests/self/CallerProofs.cs), [constant folding](../tests/self/FoldingProofs.cs), [instruction effects](../tests/self/InstructionProofs.cs), [control flow](../tests/self/ControlFlowProofs.cs)
 - **Data** · [Collections](../tests/self/TableProofs.cs), [byte ranges and initializers](../tests/self/RangeProofs.cs), [state machines](../tests/self/HistoryProofs.cs)
-- **Ownership** · [Origin bits, transfers, field moves, branch joins, mutable loans, shared projections, collection facts, item removal and return sources](../src/DotNetProve/OwnershipRules.cs)
+- **Ownership** · [Origin bits, transfers, field moves, branch joins, mutable loans, shared projections, collection facts, item removal and return sources](../src/DotNetProve.Core/OwnershipRules.fs)
 - **Execution** · [Evidence](../tests/self/PolicyProofs.cs), [worker scheduling](../tests/self/WorkerProofs.cs), [solver queries](../tests/self/QueryProofs.cs)
 
 ## How far do contracts reach?
@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 304 explicit
-preconditions, including 240 in the F# library. The suite reports the
+preconditions, including 242 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -1313,9 +1313,10 @@ branch already caps large timeouts. The solver finds the lower bound
 
 ## Determinism
 
-Six helpers carry [`Deterministic`](topics/side-effects.md#checking-determinism) in the
-self-proof build. DotNetProve checks `Mask`, `SignExtend`, `CanFoldSignedDivision`,
-`ArithmeticBits`, `ComparisonBits` and `Milliseconds` at both native widths.
+The self-proof build checks [determinism](topics/side-effects.md#checking-determinism)
+at both native widths for all 16 [ownership helpers](../src/DotNetProve.Core/OwnershipRules.fs)
+and for `Mask`, `SignExtend`, `CanFoldSignedDivision`, `ArithmeticBits`, `ComparisonBits`
+and `Milliseconds`. Each ownership helper also has `NoThrow` and `NoAlloc` checks.
 
 In a temporary copy of [`Milliseconds`](../src/DotNetProve.Core/SolverTimeout.fs),
 we replaced its exact result contract with a weaker nonnegative bound and
@@ -1365,8 +1366,10 @@ The checks use the original input domains, including the divisor restrictions.
 
 ## Integer overflow
 
-Nine helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
+The self-proof build checks these calculations for overflow and purity.
 
+- [OwnershipRules](../src/DotNetProve.Core/OwnershipRules.fs) checks origin shifts,
+  slice sums, range endpoints and loop boundaries.
 - [OverflowMath](../src/DotNetProve/OverflowMath.cs) checks which signed and
   unsigned interpretations to test given the available type information.
   It verifies that addition and subtraction get an extra bit, multiplication

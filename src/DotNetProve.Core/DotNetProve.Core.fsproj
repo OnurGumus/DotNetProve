@@ -47,5 +47,6 @@
     <Compile Include="ScheduleSteps.fs" />
     <Compile Include="WaitGraph.fs" />
     <Compile Include="WorkerDispatch.fs" />
+    <Compile Include="OwnershipRules.fs" />
   </ItemGroup>
 </Project>
