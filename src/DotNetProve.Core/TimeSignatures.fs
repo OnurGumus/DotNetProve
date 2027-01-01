@@ -4,10 +4,10 @@ open System
 open System.Collections.Frozen
 
 [<Literal>]
-let OffsetCalendar = TimeRules.OffsetType + "::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)"
+let OffsetCalendar = "System.DateTimeOffset::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)"
 
 [<Literal>]
-let OffsetFromTicks = TimeRules.OffsetType + "::.ctor(Int64,System.TimeSpan)"
+let OffsetFromTicks = "System.DateTimeOffset::.ctor(Int64,System.TimeSpan)"
 
 // DateTime.Kind passes through these operations unseen. Match the entire
 // parameter list so a new overload cannot inherit a model by name alone.
