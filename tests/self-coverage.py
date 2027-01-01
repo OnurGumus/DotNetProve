@@ -239,6 +239,10 @@ callers = {
         "DotNetProve.Core.WaitGraph::Enter(Int32,Int32,Int32)Int32",
         "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
     },
+    "CallerProofs::MonitorRelease(Int32,Int32,Int32,Int32)Boolean": {
+        "DotNetProve.Core.WaitGraph::BlockingOwner(Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
+    },
     "CallerProofs::RunnableSibling(Int32,Int32,Int32,Int32,Boolean)Boolean": {
         "DotNetProve.Core.WorkerDispatch::Candidates(Int32,Int32,Int32,Boolean)Int32",
         "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",

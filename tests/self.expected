@@ -114,6 +114,8 @@ ok   MonitorStack (nint 32): proved (with the contracts of DotNetProve.Core.Wait
 ok   MonitorStack (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::GateIndex, DotNetProve.Core.WorkerRules::ArgumentStart)
 ok   MonitorOwner (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
 ok   MonitorOwner (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
+ok   MonitorRelease (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Release)
+ok   MonitorRelease (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Release)
 ok   RunnableSibling (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
 ok   RunnableSibling (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
 ok   WakeConflict (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Defer, DotNetProve.Core.WorkerRules::ContainsWorker)

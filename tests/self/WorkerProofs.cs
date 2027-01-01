@@ -80,6 +80,19 @@ static partial class CallerProofs
         return blocked == -1 && entered > 0 && WaitGraph.Release(worker, worker, entered) == depth;
     }
 
+    // A failed exit cannot release the gate. A successful one stops
+    // blocking other workers only when it removes the last acquisition.
+    [Prove]
+    public static bool MonitorRelease(int owner, int worker, int depth, int observer)
+    {
+        Prove.Assume(owner >= -1 && owner < 4 && worker >= 0 && worker < 4 && observer >= 0 && observer < 4);
+        Prove.Assume(depth >= 0 && (depth == 0) == (owner == -1));
+        int remaining = WaitGraph.Release(owner, worker, depth);
+        if (owner != worker) return remaining == -1;
+        int blocked = remaining == 0 ? -1 : WaitGraph.BlockingOwner(owner, observer);
+        return remaining == depth - 1 && blocked == (depth > 1 && observer != owner ? owner : -1);
+    }
+
     // Check membership one worker at a time. A negative mask skips
     // the chosen worker. Zero explores it with no deferred siblings.
     [Prove]

@@ -29,12 +29,6 @@ sealed partial class Proof
     const string InterlockedType = "System.Threading.Interlocked::";
     const string VolatileType = "System.Threading.Volatile::";
     const string MonitorType = "System.Threading.Monitor::";
-    const string EnterLock = MonitorType + "Enter(Object)Void";
-    const string EnterTaken = MonitorType + "Enter(Object,Boolean&)Void";
-    const string TryEnterLock = MonitorType + "TryEnter(Object)Boolean";
-    const string TryEnterTaken = MonitorType + "TryEnter(Object,Boolean&)Void";
-    const string ExitLock = MonitorType + "Exit(Object)Void";
-    const string IsEntered = MonitorType + "IsEntered(Object)Boolean";
 
     static bool SynchronizationCall(Instruction x) =>
         x.Call != null && (x.Call.StartsWith(InterlockedType, StringComparison.Ordinal) ||
@@ -150,17 +144,13 @@ sealed partial class Proof
     // Only blocking Enter waits. A failed TryEnter remains runnable, as does
     // a recursive Enter by the owner. Invalid arguments must reach the call
     // so that they are diagnosed even when another worker owns the lock.
-    static WorkerStep? BlockedOn(Activation worker, int index, ImmutableDictionary<int, MonitorHold> locks)
+    static WorkerStep? BlockedOn(Activation worker, int index, MonitorState locks)
     {
-        if (worker.Next.Call is not (EnterLock or EnterTaken)) return null;
-        var local = worker.Local;
-        bool taken = worker.Next.Call == EnterTaken;
-        int start = WaitGraph.GateIndex(local.Stack.Count, taken);
-        if (start < 0 || taken && LockTaken(worker) != 0)
+        var call = MonitorCall.Decode(worker.Next.Call);
+        var stack = worker.Local.Stack;
+        if (call.BlockingGate(stack.Count) is not int start || call.WritesFlag && LockTaken(worker) != 0)
             return null;
-        var gate = local.Stack[start];
-        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && WaitGraph.BlockingOwner(held.Worker, index) >= 0
-            ? WorkerStep.NewWaiting(at.Mem, held.Worker) : null;
+        return stack[start].Ref is { } at ? locks.WaitingOn(at.Mem, index) : null;
     }
 
     void Deadlock(Schedule s, ReadOnlySpan<WorkerStep> steps, int first, Func<int, string> lockName)
@@ -182,19 +172,20 @@ sealed partial class Proof
     }
 
     bool MonitorStep(Callee call, ref Activation worker, State st, int index, Func<int, string> lockName,
-        ref ImmutableDictionary<int, MonitorHold> locks, out Access access)
+        ref MonitorState locks, out Access access)
     {
         var frame = worker.Code.Frame;
         string id = WorkerId(index);
         access = new("");
-        if (call.Key is not (EnterLock or EnterTaken or TryEnterLock or TryEnterTaken or ExitLock or IsEntered))
+        var operation = MonitorCall.Decode(call.Key);
+        if (operation.IsUnsupported)
             throw new Unsupported("[ConcurrentProve] unsupported Monitor overload " + call.Key);
         int count = call.Sig.ParameterTypes.Length;
-        int start = WaitGraph.GateIndex(st.Stack.Count, count == 2);
+        int start = WaitGraph.GateIndex(st.Stack.Count, operation.WritesFlag);
         if (start < 0) throw new Unsupported("[ConcurrentProve] missing Monitor argument");
         var gate = st.Stack[start];
         Val? flag = null;
-        if (call.Key is EnterTaken or TryEnterTaken)
+        if (operation.WritesFlag)
         {
             if (LockTaken(worker) is not ulong taken)
                 throw new Unsupported("[ConcurrentProve] Monitor requires a known local lockTaken flag");
@@ -215,32 +206,26 @@ sealed partial class Proof
             throw new Unsupported("[ConcurrentProve] needs a known lock object");
         int key = at.Mem;
         string name = lockName(key);
-        var owner = locks.GetValueOrDefault(key);
-        bool mine = owner?.Worker == index;
-        if (call.Key == ExitLock)
+        (locks, var effect) = locks.Step(operation, key, index);
+        if (effect.IsInvalidExit)
         {
-            int remaining = WaitGraph.Release(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
-            if (remaining < 0)
-            {
-                Oblige(st, Cond.False, $"{id} exits {name} without owning it", frame.Method, st.Pc);
-                return false;
-            }
-            locks = remaining == 0 ? locks.Remove(key) : locks.SetItem(key, new(index, remaining));
+            Oblige(st, Cond.False, $"{id} exits {name} without owning it", frame.Method, st.Pc);
+            return false;
+        }
+        if (effect.IsReleased)
+        {
             access = new($"{id} exits {name}");
             return true;
         }
-        if (call.Key == IsEntered)
+        if (effect.IsOwnership)
         {
-            st.Stack.Add(Smt.Const(mine ? 1UL : 0, 32));
+            st.Stack.Add(Smt.Const(effect.Mine ? 1UL : 0, 32));
             access = new($"{id} checks ownership of {name} =", st.Stack[^1], true);
             return true;
         }
-        int depth = WaitGraph.Enter(owner?.Worker ?? -1, index, owner?.Depth ?? 0);
-        bool acquired = depth > 0;
-        if (acquired)
-            locks = locks.SetItem(key, new(index, depth));
-        else if (call.Key is EnterLock or EnterTaken)
+        if (effect.IsBlocked)
             throw new Unsupported("[ConcurrentProve] blocked monitor was scheduled");
+        bool acquired = effect.IsAcquired;
         Val success = Smt.Const(acquired ? 1UL : 0, 32);
         if (flag?.Held is { } local) st.Locals[local.Index] = success;
         else if (flag != null && worker.Machine is { } machine)
@@ -248,7 +233,7 @@ sealed partial class Proof
             string field = flag.Smt[AsyncFieldAddress.Length..];
             worker = worker with { Machine = machine with { Fields = machine.Fields.SetItem(field, success) } };
         }
-        if (call.Key == TryEnterLock) st.Stack.Add(success);
+        if (operation.ReturnsSuccess) st.Stack.Add(success);
         access = new(acquired ? $"{id} enters {name}" : $"{id} cannot take {name}");
         return true;
     }

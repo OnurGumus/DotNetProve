@@ -239,7 +239,7 @@ sealed partial class Proof
             return true;
         }
         if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
-            worker.Code.Instructions[x.End].Call is not (EnterTaken or TryEnterTaken))
+            !MonitorCall.Decode(worker.Code.Instructions[x.End].Call).WritesFlag)
         {
             st.Stack.Add(new("async local", 0, null, Held: new(false, x.Local)));
             return true;

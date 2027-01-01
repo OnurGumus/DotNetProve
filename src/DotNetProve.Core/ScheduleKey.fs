@@ -6,8 +6,6 @@ open System.Collections.Immutable
 open System.Linq
 open System.Runtime.CompilerServices
 
-type MonitorHold = { Worker: int; Depth: int }
-
 [<Struct; RequireQualifiedAccess; NoEquality; NoComparison>]
 type FrameKind<'Value when 'Value : null> =
     | Synchronous
@@ -35,7 +33,7 @@ type ScheduleKey<'Frame, 'Value, 'Path when 'Frame : null and 'Value : null> =
       Sleeping: int
       Path: 'Path
       Memory: ImmutableDictionary<int, string>
-      Locks: ImmutableDictionary<int, MonitorHold>
+      Locks: MonitorState
       Workers: ImmutableArray<Worker<'Frame, 'Value>> }
 
 type ScheduleComparer<'Frame, 'Value, 'Path when 'Frame : null and 'Value : null>
@@ -73,7 +71,7 @@ type ScheduleComparer<'Frame, 'Value, 'Path when 'Frame : null and 'Value : null
         member _.Equals(x, y) =
             obj.ReferenceEquals(x.Spec, y.Spec) && x.Sleeping = y.Sleeping &&
             EqualityComparer<'Path>.Default.Equals(x.Path, y.Path) &&
-            sameMap x.Memory y.Memory && sameMap x.Locks y.Locks &&
+            sameMap x.Memory y.Memory && x.Locks = y.Locks &&
             Workers.same sameFrame x.Workers y.Workers
 
         member _.GetHashCode(s) =

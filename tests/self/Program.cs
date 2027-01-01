@@ -220,4 +220,5 @@ SemanticsChecks.Run();
 CompositionChecks.Run();
 CallerTests.Run();
 EngineChecks.Run();
+MonitorChecks.Run();
 ScheduleKeys.Run();

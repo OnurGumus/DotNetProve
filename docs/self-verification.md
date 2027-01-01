@@ -21,7 +21,7 @@ references the F# library. The library has no dependency on the tool.
 | --- | ---: |
 | Production methods | 539 |
 | Reference functions | 5 |
-| Caller checks | 227 |
+| Caller checks | 228 |
 
 Of the 539 production methods in this report, 535 are in the F# library.
 The four C# methods in [the type parser](../src/DotNetProve/TypeNames.cs)
@@ -1564,6 +1564,19 @@ The scheduler checks eligibility against the sleep set and limits workers to
 two through four. Monitor checks cover reentrant acquisition, release depth
 and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
 enumerate owners and workers, including attempts to release an unowned lock.
+
+The [monitor state](../src/DotNetProve.Core/Monitors.fs) records each
+held gate with its owner and recursion depth. Only a blocking enter
+can add a wait edge. A failed try-enter and an invalid exit both leave
+the snapshot unchanged. The [release proof](../tests/self/WorkerProofs.cs)
+checks the remaining depth and which workers still wait after a release.
+[Runtime tests](../tests/self/MonitorChecks.cs) exercise the six overloads
+in 408 transitions across four worker slots, with a second gate held.
+They also check that sibling schedules retain the original ownership.
+In the [nested lock example](../tests/concurrency-enumeration.py), one
+worker writes 1 before its inner exit and 2 before its outer exit. A
+second worker can read 0 or 2, or fail to acquire the lock. Reading 1
+would mean the inner exit released the gate too soon.
 
 A [worker](../src/DotNetProve.Core/Worker.fs) holds either a live frame
 or an optional return value. A finished action has no value but still

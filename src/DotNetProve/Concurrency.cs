@@ -68,7 +68,7 @@ sealed partial class Proof
             new(Spec, Sleeping, Shared.Path, Shared.Mem, Locks, Workers);
 
         public int Sleeping { get; init; }
-        public ImmutableDictionary<int, MonitorHold> Locks { get; init; } = ImmutableDictionary<int, MonitorHold>.Empty;
+        public MonitorState Locks { get; init; } = MonitorState.Empty;
     }
     Dictionary<int, ImmutableList<Access>>? _concurrent;
 
@@ -348,7 +348,7 @@ sealed partial class Proof
             {
                 if (worker.Machine is { } suspended && suspended.Phase.TryReturnFromYield(concurrent: true) is { } resuming)
                 {
-                    if (locks.Values.Any(l => l.Worker == workerIndex))
+                    if (locks.HeldBy(workerIndex).HasValue)
                         throw new Unsupported("[ConcurrentProve] a monitor held across an await");
                     trace = trace.Add(new(id + " awaits Task.Yield"));
                     var fresh = new State { Args = [MachineThis], Locals = InitialLocals(frame), Path = st.Path, Mem = st.Mem, Stack = [] };
@@ -369,12 +369,11 @@ sealed partial class Proof
                 }
                 else
                 {
-                    foreach (var (gate, held) in locks)
-                        if (held.Worker == workerIndex)
-                        {
-                            Oblige(st, Cond.False, $"{id} returns holding {LockName(gate)} (depth {held.Depth})", method, x.Pc);
-                            return;
-                        }
+                    if (locks.HeldBy(workerIndex) is { } held)
+                    {
+                        Oblige(st, Cond.False, $"{id} returns holding {LockName(held.Gate)} (depth {held.Depth})", method, x.Pc);
+                        return;
+                    }
                     if (taskResult != null) value = taskResult == "Void" ? null : value!.Awaited;
                     if (value != null && taskResult != FSharpUnit)
                         trace = trace.Add(new(id + " returns", value, (taskResult ?? worker.Code.Result) == "Boolean"));
@@ -461,7 +460,7 @@ sealed partial class Proof
                 return;
             }
             if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s &&
-                frame.LocalSlots[x.Local].Type == "Boolean" && worker.Code.Instructions[x.End].Call is EnterTaken or TryEnterTaken)
+                frame.LocalSlots[x.Local].Type == "Boolean" && MonitorCall.Decode(worker.Code.Instructions[x.End].Call).WritesFlag)
             {
                 st.Stack.Add(new Val("lockTaken", 0, null, Held: new(false, x.Local)));
                 Next();

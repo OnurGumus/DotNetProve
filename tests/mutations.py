@@ -1192,6 +1192,7 @@ if len(sys.argv) == 3:
         # The exact choices imply the redundant index and mask bounds.
         ('DotNetProve.Core.ScheduleSteps::FirstLocal', ['LocalPriority'], ['preserved', 'required']),
         ('DotNetProve.Core.WaitGraph::Enter', ['MonitorOwner'], ['required', 'preserved']),
+        ('DotNetProve.Core.WaitGraph::Release', ['MonitorOwner', 'MonitorRelease'], ['required', 'preserved']),
         ('DotNetProve.Core.WaitGraph::GateIndex', ['MonitorStack'], ['required', 'preserved']),
         ('DotNetProve.Core.WorkerDispatch::AtomicField', ['AtomicOperands'], ['required', 'required', 'preserved']),
         ('DotNetProve.Core.WorkerDispatch::Candidates', ['RunnableSibling'], ['required', 'preserved', 'required']),
@@ -1288,6 +1289,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.WaitGraph::FirstCycle', 'CallerProofs::SelectedCycle', 1),
         ('DotNetProve.Core.WaitGraph::CanCycle', 'CallerProofs::CycleSearch', 1),
         ('DotNetProve.Core.WaitGraph::BlockingOwner', 'CallerProofs::MonitorOwner', 1),
+        ('DotNetProve.Core.WaitGraph::BlockingOwner', 'CallerProofs::MonitorRelease', 1),
         ('DotNetProve.Core.WorkerDispatch::Independent', 'CallerProofs::SharedBytes', 1),
         ('DotNetProve.Core.ScheduleSteps::LocalInstruction', 'CallerProofs::LocalPriority', 1),
         ('DotNetProve.Core.ScheduleSteps::CrossesEntry', 'CallerProofs::WorkerEntry', 1),

@@ -25,7 +25,7 @@ static class ScheduleKeys
         var spec = new Frame(code);
         var frame = new Frame(code, new Frame(code));
         var memory = ImmutableDictionary<int, string>.Empty.Add(1, "a").Add(2, "b");
-        var locks = ImmutableDictionary<int, MonitorHold>.Empty.Add(7, new(0, 2));
+        var locks = MonitorChecks.Hold(0, 2);
         var slots = ImmutableArray.Create(Slot.Start(frame), Slot.Finish("ticket"));
         var key = new Key(spec, 1, "path", memory, locks, slots);
         Key With(Frame f) => new(spec, 1, "path", memory, locks, slots.SetItem(0, Slot.Start(f)));
@@ -43,15 +43,15 @@ static class ScheduleKeys
         // Equal contents can arrive through independent allocations.
         var copy = new Key(spec, 1, new string("path".ToCharArray()),
             ImmutableDictionary<int, string>.Empty.Add(2, "b").Add(1, "a"),
-            ImmutableDictionary<int, MonitorHold>.Empty.Add(7, new(0, 2)),
+            MonitorChecks.Hold(0, 2, otherFirst: true),
             [Slot.Start(new Frame(code, new Frame(code))), Slot.Finish(new string("ticket".ToCharArray()))]);
         Compare(key, copy, true, "reconstructed state");
         Compare(key, new(spec with { }, 1, "path", memory, locks, slots), false, "spec identity");
         Compare(key, new(spec, 0, "path", memory, locks, slots), false, "sleeping");
         Compare(key, new(spec, 1, "other", memory, locks, slots), false, "path");
         Compare(key, new(spec, 1, "path", memory.SetItem(1, "c"), locks, slots), false, "memory version");
-        Compare(key, new(spec, 1, "path", memory, locks.SetItem(7, new(1, 2)), slots), false, "owner");
-        Compare(key, new(spec, 1, "path", memory, locks.SetItem(7, new(0, 1)), slots), false, "depth");
+        Compare(key, new(spec, 1, "path", memory, MonitorChecks.Hold(1, 2), slots), false, "owner");
+        Compare(key, new(spec, 1, "path", memory, MonitorChecks.Hold(0, 1), slots), false, "depth");
         Compare(key, new(spec, 1, "path", memory, locks, slots.Add(default)), false, "worker count");
         Compare(key, new(spec, 1, "path", memory, locks, [slots[1], slots[0]]), false, "worker order");
         Compare(key, new(spec, 1, "path", memory, locks, [default, slots[1]]), false, "void vs running");
