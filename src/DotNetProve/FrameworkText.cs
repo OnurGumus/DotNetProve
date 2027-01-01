@@ -499,6 +499,29 @@ sealed partial class Proof
     readonly Dictionary<(string Text, bool Start, string Dropped), (Val At, Cond Facts)> _trimEnds = new();
     readonly Dictionary<(string Text, string Dropped), (Val Self, SpanV Text, bool Head, bool Tail)> _trimmedFrom = new();
     readonly Dictionary<(string, string), (Val At, Val Order, Cond Facts)> _firstDifferences = new();
+    bool _ordinalResultDeclared;
+    readonly Dictionary<SpanV, Val> _ordinalLiterals = new(), _ordinalInputs = new();
+
+    // Short literal equality compares characters directly. Link each literal
+    // to the text class of matching inputs, whichever comparison comes first.
+    // The ids themselves may differ even when all characters match.
+    Val? OrdinalId(Val value, State st)
+    {
+        var text = Text(value, "CompareOrdinal");
+        bool literal = LiteralText(value) != null;
+        Val? id = literal ? IdOfText(text) : text.Id;
+        // Keep localized resource text free of global assertions.
+        if (id == null || _resourceIds.Contains(id.Smt)) return id;
+        var (seen, others) = literal ? (_ordinalLiterals, _ordinalInputs) : (_ordinalInputs, _ordinalLiterals);
+        if (!seen.TryAdd(text, id)) return id;
+        foreach (var (other, otherId) in others)
+        {
+            Cond live = _s.NonZero(literal ? otherId : id);
+            Cond equal = SameText(text, other, st.Mem, live, indexed: false);
+            _s.Defs.Append($"(assert (=> (and {live.Smt} {equal.Smt}) (= (str_cls {id.Smt}) (str_cls {otherId.Smt}))))\n");
+        }
+        return id;
+    }
 
     // The part between the first and last character to keep.
     Val Trimmed(Val self, SpanV text, string name, Val? trim, State st, Frame f, int pc)
@@ -584,16 +607,26 @@ sealed partial class Proof
 
     // Null sorts first. Otherwise the first characters that differ decide,
     // by their difference. If there are none, the shorter text sorts first,
-    // and only the sign is known: the number differs between .NET versions.
+    // and the magnitude can differ between .NET versions.
     Val CompareOrdinal(Val a, Val b, State st, Frame f)
     {
         Cond noA = Smt.NullOf(a), noB = Smt.NullOf(b);
         Val less = Smt.Const(uint.MaxValue, 32);
         if (noA.K == true) return _s.Ite(noB, ZeroIndex, less);
         if (noB.K == true) return _s.Ite(noA, ZeroIndex, OneIndex);
-        if (LiteralText(a) is { } left && LiteralText(b) is { } right && noA.K == false && noB.K == false
-            && (left == right || !left.StartsWith(right, StringComparison.Ordinal) && !right.StartsWith(left, StringComparison.Ordinal)))
-            return Smt.Const((uint)string.CompareOrdinal(left, right), 32);
+        Val? literalPrefix = null;
+        if (LiteralText(a) is { } left && LiteralText(b) is { } right && noA.K == false && noB.K == false)
+        {
+            var exact = Smt.Const((uint)string.CompareOrdinal(left, right), 32);
+            if (left == right || !left.StartsWith(right, StringComparison.Ordinal) && !right.StartsWith(left, StringComparison.Ordinal))
+                return exact;
+            // Only use the host's prefix magnitude for the same CoreLib.
+            // Keep the text-class link below so a symbolic pair equal to
+            // these literals must give the same result in either order.
+            if (world.Types.GetValueOrDefault("System.String")?.M is { } core &&
+                core.R.GetGuid(core.R.GetModuleDefinition().Mvid) == typeof(string).Module.ModuleVersionId)
+                literalPrefix = exact;
+        }
         if (_indices.Count != 0)
             throw new Unsupported("String.CompareOrdinal inside a quantified predicate");
         SpanV x = Text(a, "CompareOrdinal"), y = Text(b, "CompareOrdinal");
@@ -625,7 +658,22 @@ sealed partial class Proof
         Cond same = _s.Compare("=", at, shorter);
         st.Path = _s.And(st.Path, _s.Or(_s.Not(live), facts));
         if (swapped) longer = _s.Binary("bvsub", ZeroIndex, longer);
-        Val decided = _s.Ite(same, longer, _s.Binary("bvsub", CharOf(x, at), CharOf(y, at)));
+        Val decided = literalPrefix ?? _s.Ite(same, longer, _s.Binary("bvsub", CharOf(x, at), CharOf(y, at)));
+        // Different symbolic indices may select the same two strings. Link
+        // the result to their text classes, including the otherwise unknown
+        // magnitude when one is a prefix. Reversing the pair negates it.
+        if (OrdinalId(a, st) is { } aId && OrdinalId(b, st) is { } bId)
+        {
+            if (!_ordinalResultDeclared)
+            {
+                _s.Defs.Append("(declare-fun ordinal_value ((_ BitVec 32) (_ BitVec 32)) (_ BitVec 32))\n");
+                _ordinalResultDeclared = true;
+            }
+            Val Order(Val i, Val j) => _s.Name($"(ordinal_value (str_cls {i.Smt}) (str_cls {j.Smt}))", 32);
+            Val value = _s.Binary("bvsub", Order(aId, bId), Order(bId, aId));
+            st.Path = _s.And(st.Path, _s.Or(_s.Not(live), _s.Compare("=", decided, value)));
+            decided = value;
+        }
         return _s.Ite(noA, _s.Ite(noB, ZeroIndex, less), _s.Ite(noB, OneIndex, decided));
     }
 }

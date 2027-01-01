@@ -192,6 +192,8 @@ sealed partial class Proof
         {
             if (x.Code is ILOpCode.Ret or ILOpCode.Tail or ILOpCode.Ldstr or ILOpCode.Isinst or ILOpCode.Castclass
                 || x.StoresLocal || SumExpression(m, x) || CallbackCall(m, x) != CallbackEffect.Unknown) continue;
+            if (x.Code == ILOpCode.Box && Primitive(m.TypeName(MetadataTokens.EntityHandle(x.Operand))) == "String")
+                continue;
             if (x.Code == ILOpCode.Ldsfld && FieldName(m, x.Operand).EndsWith("::@_instance", StringComparison.Ordinal))
                 continue;
             if (x.Code is not (ILOpCode.Call or ILOpCode.Newobj)) return false;

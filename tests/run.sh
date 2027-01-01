@@ -193,8 +193,33 @@ for name in self conversions runtime-operations framework-values span-escape arr
             grep -Fq "FAIL plainTask (nint $width): breaks the Requires of Orders::percent" "$work/filtered.txt"
         done
     fi
+    if [[ "$name" = text-results-fsharp || "$name" = startup-fsharp || "$name" = fsharp || "$name" = csharp ]]; then
+        check_replay() {
+            local spec=$1 expected=$2
+            dotnet "$work/tool/DotNetProve.dll" "$out/$(basename "${proj%.*}").dll" --only "$spec" --replay --report text \
+                > "$work/replay-$spec.txt" || { cat "$work/replay-$spec.txt"; exit 1; }
+            grep -Fxq "       replay #1 $expected" "$work/replay-$spec.txt" || { cat "$work/replay-$spec.txt"; exit 1; }
+            echo "ok   replay $spec"
+        }
+    fi
+    if [ "$name" = startup-fsharp ]; then
+        check_replay onlySink 'confirmed (returned false using StringWriter)'
+        check_replay clearRequiredBuffer 'confirmed (stored null)'
+    fi
     if [ "$name" = text-results-fsharp ]; then
         dotnet fsi --exec "$dir/Witness.fsx" "$out.txt"
+        check_replay positiveLength 'confirmed (Ensures failed)'
+        check_replay swap 'confirmed (Ensures failed)'
+        check_replay changedSuffix 'confirmed (returned false)'
+        check_replay changedBytes 'confirmed (returned false)'
+        check_replay unicodePastEnd 'confirmed (ArgumentOutOfRangeException)'
+        check_replay bytesPastEnd 'confirmed (ArgumentOutOfRangeException)'
+        check_replay charCountPastEnd 'confirmed (ArgumentOutOfRangeException)'
+        check_replay byteCountPastEnd 'confirmed (ArgumentOutOfRangeException)'
+        check_replay takePastEnd 'confirmed (InvalidOperationException)'
+        check_replay skipPastEnd 'confirmed (ArgumentOutOfRangeException)'
+        # Exercise the allocation guard without reserving a 2 GiB array in CI.
+        DOTNET_GCHeapHardLimit=40000000 check_replay unicodeTooLong 'skipped (insufficient memory for a large Unicode decode)'
     fi
     if [ "$name" = validation-fsharp ]; then
         # F# can inline half's precondition into the task state machine.
@@ -726,6 +751,10 @@ PYTHON
         echo "ok   16-bit managed lengths"
     fi
     if [ "$name" = csharp ]; then
+        check_replay WrongFrame 'confirmed (Ensures failed)'
+        check_replay BranchInOld 'confirmed (Ensures failed)'
+        check_replay BadOldIndex 'confirmed (IndexOutOfRangeException)'
+        grep -Fxq '       replay #2 confirmed (IndexOutOfRangeException)' "$work/replay-BadOldIndex.txt"
         # Change only the serialized System.Type argument. Keep the length
         # of the blob and the real checked arithmetic in the method intact.
         perl -0777 -pe 's/(System\.OverflowException, System\.Runtime, Version=[\d.]+, Culture=neutral, PublicKeyToken=)b03f5f7f11d50a3a/${1}null            /g or die "missing OverflowException"' \
@@ -781,6 +810,11 @@ PYTHON
         echo "ok   C# Debug loop conditions"
     fi
     if [ "$name" = fsharp ]; then
+        # Optimized tail recursion must retain the outer call's OldValue.
+        check_replay miscount 'confirmed (Ensures failed)'
+        check_replay tooMany 'confirmed (ArgumentException)'
+        check_replay emptyLast 'confirmed (ArgumentException)'
+        check_replay unchanged 'confirmed (Ensures failed)'
         # Reuse branch facts both directly (#448) and across struct returns (#471).
         check_movement move positions tuplePositions recordPositions calculatedPositions normalizedPositions
         echo "ok   F# coordinate checks with a 10-second query limit"

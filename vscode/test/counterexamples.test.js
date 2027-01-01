@@ -174,6 +174,23 @@ test('Unquote escapes F# keywords in qualified names and record fields', () => {
     assert.equal(call, 'global.Payroll.valid ({ ``let`` = true } : global.``Payroll``.``match``.``type``)');
 });
 
+test('Unquote preserves nulls and UTF-16 code units in F# string lists', () => {
+    const type = 'Microsoft.FSharp.Collections.FSharpList`1<String>';
+    const row = { name: 'valid', target: 'net10.0', result: 'returns false',
+        proof: { ok: false, method: 'Names::valid(' + type + ')Boolean' } };
+    const lone = { kind: 'String', value: '\ufffd', utf16: [0xd800] };
+    const tree = { kind: 'list', value: 'String', items: [
+        { kind: 'null', value: 'null' }, { kind: 'String', value: '\ud83d\ude00' }, lone
+    ] };
+    const call = () => testCall('let valid (xs: string list) =', row, { testableSpec: true,
+        arguments: [{ name: 'xs', type, tree }] }, 'Names');
+    assert.equal(call(), "global.Names.valid [null; \"\\ud83d\\ude00\"; global.System.String([| '\\ud800' |])]");
+    for (const invalid of [null, [], [65536], [-1], [1.5], ['1; run()'], [0, 1]]) {
+        lone.utf16 = invalid;
+        assert.equal(call(), undefined);
+    }
+});
+
 test('Unquote builds nested F# lists from typed data and ignores display text', () => {
     const type = 'Microsoft.FSharp.Collections.FSharpList`1<Payroll/Person>';
     const row = { name: 'eligible', target: 'net10.0', result: 'returns false',

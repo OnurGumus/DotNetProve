@@ -9,5 +9,6 @@
     <Compile Include="Specs.fs" />
     <Compile Include="Encoding.fs" />
     <Compile Include="RegexWitness.fs" />
+    <Compile Include="StringLists.fs" />
   </ItemGroup>
 </Project>

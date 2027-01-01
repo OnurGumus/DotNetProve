@@ -34,9 +34,15 @@ valid index. This is structural equality: it compares contents.
 
 ## List element types
 
+To check a list's length or emptiness, the prover can leave its elements
+unread. For example, it can check that reversing a list of string pairs
+preserves its length. Reading a pair requires separate support for the
+element type.
+
 | Element type | What you can do |
 | --- | --- |
 | Integers through 64 bits, enums, chars and bools | Everything in [basic operations](#basic-operations). |
+| Strings | Check the length or read a string at a valid index. Without nullable annotations, an element can be null. With null checking enabled, use <code>(string &#124; null) list</code> to allow null elements. |
 | F# reference records | Read a record at a valid index and use its fields. See [shared records](#shared-records). |
 | Decimals, and two-case reference unions with one decimal per case | Read values and match the cases. See [records with nested lists](#records-with-nested-lists). |
 | Immutable reference records with a list field alongside scalar or string fields | Read the fields. See [records with nested lists](#records-with-nested-lists). |
@@ -44,11 +50,34 @@ valid index. This is structural equality: it compares contents.
 ### Basic operations
 
 Use `[]`, `::`, `@`, pattern matching, length, emptiness, indexing, head, tail,
-`List.tryHead` and `List.rev`.
+`List.last` and `List.rev`. On an empty list, `List.tryHead` and `List.tryLast`
+return `None`. `List.tryItem i` returns `None` for negative indices and for
+indices at or beyond the length. A null element at a valid index gives
+`Some null`.
 
+- Use `List.exactlyOne` when the list must have length one. It throws
+  `ArgumentException` for both empty and longer lists. `List.tryExactlyOne`
+  returns `None` in those cases and `Some null` for `[null]`.
 - Guard partial operations, the ones that throw for some lists. For example,
   check that a list isn't empty before you read its head.
 - When adding elements, ensure the resulting length fits in `Int32`.
+
+### Prefixes and suffixes
+
+For `0 <= n && n <= xs.Length`, both `List.take n xs` and
+`List.truncate n xs` return the first `n` elements. `List.skip n xs`
+returns the remaining elements. Each element keeps its original identity.
+The [string list specs](../../tests/text-results-fsharp/StringLists.fs)
+check that appending the two parts gives back the original contents.
+
+| Operation | Negative count | Count greater than the length |
+| --- | --- | --- |
+| `List.take` | Throws `ArgumentException` | Throws `InvalidOperationException` |
+| `List.skip` | Returns the input | Throws `ArgumentOutOfRangeException` |
+| `List.truncate` | Returns `[]` | Keeps all elements |
+
+These operations need an indexed list. A symbolic filter can describe
+which elements survive without knowing their positions in the result.
 
 ### Conditional yields
 
@@ -183,8 +212,30 @@ decides whether a callback is read-only, so you don't need to annotate it.
 - For optimized F# loops, the prover recognizes simple comparisons on the head
   followed by a step to the tail with the other arguments unchanged.
 - A helper may receive a captured predicate.
-- For integral F# lists, `List.tryFind` returns the earliest retained match or
-  `None`. See also [record searches](#finding-the-first-record).
+- For integral and string lists, `List.tryFind` returns the earliest retained
+  match or `None`. See also [record searches](#finding-the-first-record).
+- On string lists, `List.contains` compares text, including nulls.
+  `List.find` returns the first matching string itself and throws
+  `KeyNotFoundException` if there is no match. For example, on `[null]`,
+  `List.tryFind isNull` returns `Some null`.
+- A `List.map` callback still runs when you only read the result's length.
+  Handle null strings before reading their length. See the
+  [string list checks](../../tests/text-results-fsharp/StringLists.fs).
+
+### Comparing two lists
+
+For `string list` and `int list`, `List.compareWith compare xs ys` returns
+the result of the first unequal pair. If the common prefix covers the
+shorter list, the shorter list comes first. Equal lists give zero.
+Strings use ordinal comparison and null sorts before non-null text.
+Test the sign of the result when checking order. For example, comparing
+`["a"]` with `["z"]` gives a negative result that differs from `-1`.
+When one string is a prefix of the other, the exact result for two
+literals depends on the [target runtime](text-and-numbers.md#ordering-text).
+
+The prover also recognizes a reversed `String.CompareOrdinal` and the
+constant comparison `fun _ _ -> 0`, which compares only the lengths.
+Comparers that capture mutable state remain unsupported.
 
 ### Copying lists to arrays
 

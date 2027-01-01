@@ -31,6 +31,39 @@ failure. JSON lists `weakContracts` or, on opt-in success, `usedBodies`.
 | Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
 | Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html). |
 
+When a spec intentionally discards output, pass [`TextWriter.Null`](https://onurgumus.github.io/DotNetProve/reference/types-and-nullability.html#elements-and-fields).
+Write arguments still run. If a helper returns this writer, a checked
+`ReferenceEquals` postcondition lets callers use its overrides. Keep an
+arbitrary writer input when the claim must cover other implementations.
+For a .NET 10 null writer, check `IsCompletedSuccessfully` on the task
+returned by `WriteAsync`, `WriteLineAsync` or `FlushAsync`. This relies on
+the specific override returning the framework's completed task.
+On .NET 10, `TextWriter.Null.Encoding` is `Encoding.Unicode`. Check
+`ReferenceEquals` for the shared instance or `CodePage` for the encoding
+used by a specific writer.
+For [UTF-16 ranges](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-16-little-endian-encoding),
+check offsets in bytes when decoding and code units when encoding.
+Include an empty range at the end, an odd byte count and a split surrogate
+pair. A null input takes precedence over an invalid range.
+Check the preamble separately from `GetBytes`. For a character array
+or span, check that twice the selected length fits in `Int32`.
+To check cleanup, inspect the writer after the `use` or `using` scope ends.
+A `Dispose(bool)` override can change state. Check for an inherited finalizer
+if the proof stops at `GC.SuppressFinalize`.
+A type test or a checked postcondition can identify a sealed subclass.
+On an open subclass, check whether the specific override is sealed.
+For trusted code, use [`--replay`](https://onurgumus.github.io/DotNetProve/topics/replay.html#what-is-supported)
+at the host's native integer width to reproduce a failure with `TextWriter.Null`
+or the writer constructor named in the report. When two parameters can
+refer to one writer, check the alias case after a write through either
+parameter. For `another TextWriter`, check the named substitute against
+the spec's assumptions. Replay tries `StringWriter`, then `StreamWriter`
+if the type tests exclude the first. If both are excluded, report the
+skipped replay. Passing examples leave an open virtual call unresolved.
+Replay can also observe a null store at the reported field assignment.
+For an F# writer downcast, check null and incompatible inputs separately.
+`TextWriter.Null` is a non-null writer and can fail the type check.
+
 ## Discover contracts
 
 For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.

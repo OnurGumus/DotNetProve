@@ -209,8 +209,12 @@ let ignoresSalary (incomes: Income list) =
 
 type MutablePerson = { mutable Incomes: Income list }
 
-[<ProveFails("skipped: mutable list element field")>]
+[<Prove>]
 let mutableRow (people: MutablePerson list) = people.Length >= 0
+
+[<ProveFails("skipped: mutable list element field")>]
+let mutableRowHead (people: MutablePerson list) =
+    people.IsEmpty || people.Head.Incomes.Length >= 0
 
 // No bound on either list. Decimal addition can throw before filtering.
 [<ProveFails("overflows (decimal arithmetic)")>]
@@ -233,8 +237,12 @@ let longIncomes (people: Person list) =
     Prove.Assume(people |> List.forall (fun p -> p.Incomes.Length = 9))
     eligible people |> List.forall (fun p -> total p <= 10_000m)
 
-[<ProveFails("skipped: nullable F# record list elements")>]
+[<Prove>]
 let nullablePeople (people: (Person | null) list) = people.Length >= 0
+
+[<ProveFails("skipped: nullable F# record list elements")>]
+let nullablePersonHead (people: (Person | null) list) =
+    people.IsEmpty || not (isNull people.Head)
 
 [<Prove>]
 let nobody () = List.isEmpty (eligible [])

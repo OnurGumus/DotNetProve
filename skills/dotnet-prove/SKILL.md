@@ -307,6 +307,15 @@ dotnet prove bin/proof/Specs.dll
   For verification-only requests,
   report the finding. Use `--replay` only for trusted code when execution is
   appropriate. It runs the assembly and dependencies with your permissions.
+  For simple contracts the worker checks an in-memory copy. Verify that
+  the reported postcondition failed and all preconditions held. For
+  `Contract.OldValue`, check the exact operand. Saving an array reference
+  leaves its elements mutable. Saving an element captures its entry value.
+  A branch inside `OldValue` uses entry values. A branch outside it can
+  read the final state. In indexed `ForAll` and `Exists` postconditions,
+  check the guard and every index read, including nested array reads. Report
+  any concrete substitute named by replay. An oversized Unicode decode
+  can allocate about 2 GiB for a byte array with a zero-filled suffix.
 - **Check for vacuity even on success** — Investigate [vacuity diagnostics](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-for-vacuous-proofs).
   Contradictory preconditions fail the proof. Redundant preconditions and
   unreachable assertions produce warnings. Check that representative legal inputs reach

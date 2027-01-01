@@ -1,3 +1,101 @@
+ok   createWriter (nint 32): proved
+ok   createWriter (nint 64): proved
+ok   sharedNewline (nint 32): proved
+ok   sharedNewline (nint 64): proved
+ok   mutableNewline (nint 32): proved
+ok   mutableNewline (nint 64): proved
+ok   discard (nint 32): proved
+ok   discard (nint 64): proved
+ok   discardCaller (nint 32): proved (with the contracts of Writers::discard)
+ok   discardCaller (nint 64): proved (with the contracts of Writers::discard)
+ok   guardedWrite (nint 32): proved
+ok   guardedWrite (nint 64): proved
+ok   unknownWriter (nint 32): skipped, as it must: a virtual call to System.IO.TextWriter::Write
+ok   unknownWriter (nint 64): skipped, as it must: a virtual call to System.IO.TextWriter::Write
+ok   alwaysRealWriter (nint 32): fails, as it must: returns false at Writers::alwaysRealWriter when writer = TextWriter.Null
+ok   alwaysRealWriter (nint 64): fails, as it must: returns false at Writers::alwaysRealWriter when writer = TextWriter.Null
+ok   differentInput (nint 32): fails, as it must: returns false at Writers::differentInput when writer = TextWriter.Null
+ok   differentInput (nint 64): fails, as it must: returns false at Writers::differentInput when writer = TextWriter.Null
+ok   onlySink (nint 32): fails, as it must: returns false at Writers::onlySink when writer = another TextWriter
+ok   onlySink (nint 64): fails, as it must: returns false at Writers::onlySink when writer = another TextWriter
+ok   sameSink (nint 32): proved
+ok   sameSink (nint 64): proved
+ok   cannotBothBeSink (nint 32): fails, as it must: returns false at Writers::cannotBothBeSink when a = TextWriter.Null (when b is a)
+ok   cannotBothBeSink (nint 64): fails, as it must: returns false at Writers::cannotBothBeSink when a = TextWriter.Null (when b is a)
+ok   missingWriter (nint 32): fails, as it must: returns false at Writers::missingWriter when writer = null
+ok   missingWriter (nint 64): fails, as it must: returns false at Writers::missingWriter when writer = null
+ok   distinctWriter (nint 32): proved
+ok   distinctWriter (nint 64): proved
+ok   differentNullWriters (nint 32): fails, as it must: returns false at Writers::differentNullWriters
+ok   differentNullWriters (nint 64): fails, as it must: returns false at Writers::differentNullWriters
+ok   discardText (nint 32): proved
+ok   discardText (nint 64): proved
+ok   sinkEncoding (nint 32): proved
+ok   sinkEncoding (nint 64): proved
+ok   sinkIsUtf8 (nint 32): fails, as it must: returns false at Writers::sinkIsUtf8
+ok   sinkIsUtf8 (nint 64): fails, as it must: returns false at Writers::sinkIsUtf8
+ok   customEncoding (nint 32): proved
+ok   customEncoding (nint 64): proved
+ok   selectedEncoding (nint 32): proved
+ok   selectedEncoding (nint 64): proved
+ok   sinkBytes (nint 32): proved
+ok   sinkBytes (nint 64): proved
+ok   selectedBytes (nint 32): proved
+ok   selectedBytes (nint 64): proved
+ok   oneBytePerChar (nint 32): fails, as it must: returns false at Writers::oneBytePerChar
+ok   oneBytePerChar (nint 64): fails, as it must: returns false at Writers::oneBytePerChar
+ok   sinkRoundTrip (nint 32): proved
+ok   sinkRoundTrip (nint 64): proved
+ok   selectedText (nint 32): proved
+ok   selectedText (nint 64): proved
+ok   evaluatedArgument (nint 32): fails, as it must: divides by zero at Writers::evaluatedArgument IL_0007 when n = 0 (0x0)
+ok   evaluatedArgument (nint 64): fails, as it must: divides by zero at Writers::evaluatedArgument IL_0007 when n = 0 (0x0)
+ok   preserveNewline (nint 32): proved
+ok   preserveNewline (nint 64): proved
+ok   reuseSink (nint 32): proved
+ok   reuseSink (nint 64): proved
+ok   disposeWriter (nint 32): proved
+ok   disposeWriter (nint 64): proved
+ok   ignoreClose (nint 32): fails, as it must: returns false at Writers::ignoreClose
+ok   ignoreClose (nint 64): fails, as it must: returns false at Writers::ignoreClose
+ok   clearRequiredBuffer (nint 32): fails, as it must: stores null in System.IO.TextWriter::CoreNewLine, which its type says can't be at Writers/Capture::ClearBuffer IL_0002
+ok   clearRequiredBuffer (nint 64): fails, as it must: stores null in System.IO.TextWriter::CoreNewLine, which its type says can't be at Writers/Capture::ClearBuffer IL_0002
+ok   makeRecorder (nint 32): proved
+ok   makeRecorder (nint 64): proved
+ok   readRecorder (nint 32): proved (with the contracts of Writers::makeRecorder)
+ok   readRecorder (nint 64): proved (with the contracts of Writers::makeRecorder)
+ok   checkedCast (nint 32): proved
+ok   checkedCast (nint 64): proved
+ok   nullCast (nint 32): proved
+ok   nullCast (nint 64): proved
+ok   wrongCast (nint 32): proved
+ok   wrongCast (nint 64): proved
+ok   optionalCast (nint 32): proved
+ok   optionalCast (nint 64): proved
+ok   wrongOptionalCast (nint 32): proved
+ok   wrongOptionalCast (nint 64): proved
+ok   catchWrongCast (nint 32): proved
+ok   catchWrongCast (nint 64): proved
+ok   sinkNewline (nint 32): proved
+ok   sinkNewline (nint 64): proved
+ok   discardAsync (nint 32): proved
+ok   discardAsync (nint 64): proved
+ok   discardRangeAsync (nint 32): proved
+ok   discardRangeAsync (nint 64): proved
+ok   faulted (nint 32): fails, as it must: returns false at Writers::faulted
+ok   faulted (nint 64): fails, as it must: returns false at Writers::faulted
+ok   evaluatedAsyncArgument (nint 32): fails, as it must: divides by zero at Writers::evaluatedAsyncArgument IL_0007 when n = 0 (0x0)
+ok   evaluatedAsyncArgument (nint 64): fails, as it must: divides by zero at Writers::evaluatedAsyncArgument IL_0007 when n = 0 (0x0)
+ok   writerPreamble (nint 32): proved
+ok   writerPreamble (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
+ok   .ctor (nint 32): proved
+ok   .ctor (nint 64): proved
 ok   callsWriter (nint 32): skipped, as it must: cannot rule out writes in the static constructor of Shop.Writes
 ok   callsWriter (nint 64): skipped, as it must: cannot rule out writes in the static constructor of Shop.Writes
 ok   externalWrite (nint 32): skipped, as it must: the static constructor of Shop.Writes (the static constructor of <StartupCode$Startup>.$Writes (a call Shop.External::get_values()String[]))

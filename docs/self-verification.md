@@ -740,13 +740,13 @@ bodies. Their postconditions put the choice in different places.
 | Method | Expected result in the postcondition | Verdict |
 | --- | --- | --- |
 | `ChooseSnapshot` | `first ? Contract.OldValue(pair[0]) : Contract.OldValue(pair[1])` | Proved |
-| `ChooseInsideSnapshot` | `Contract.OldValue(first ? pair[0] : pair[1])` | Skipped |
+| `ChooseInsideSnapshot` | `Contract.OldValue(first ? pair[0] : pair[1])` | Proved |
 
-The reader walks backwards from each `OldValue` call to find the instructions
-that produced its argument. In `ChooseSnapshot` each call has a single
-straight-line operand. In `ChooseInsideSnapshot`, one path jumps straight to the call
-with its value already on the stack. Following just the preceding instructions
-would miss that path. A skip leaves the claim open.
+Both methods use the Boolean argument `first`, which stays the same throughout
+the call. If the selector reads a mutable element such as `pair[0] > 0`,
+the placement changes the meaning. A selector inside `OldValue` runs on entry.
+A selector outside runs when the method returns. The
+[replay tests](../tests/replay/Specs.cs) exercise both cases.
 
 ```sh
 dotnet build tests/csharp -c Release -o out/csharp
@@ -756,12 +756,13 @@ dotnet run -c Release --project src/DotNetProve -- out/csharp/Specs.dll \
     --only ChooseInsideSnapshot --widths 16,32,64
 ```
 
-`ChooseSnapshot` proves. DotNetProve skips `ChooseInsideSnapshot` because
-the argument to `OldValue` contains a branch. The command succeeds because
-the test expects that specific skip. In a temporary build, allowing a jump
-directly to the call produced a spurious postcondition failure. The
-[`OldValueEdges` proof](../tests/self/ControlFlowProofs.cs) caught the
-off-by-one error even after the helper's contract changed with its code.
+In `ChooseInsideSnapshot`, one path jumps straight to the call with its
+value already on the stack. Walking backwards along just the other path
+would miss that value. The reader follows both paths to find the start of
+the expression and checks that each path supplies one argument. It skips
+an expression if it can't establish a single entry and matching stack
+depths. The [`OldValueEdges` proof](../tests/self/ControlFlowProofs.cs)
+covers the boundary case where the jump lands on the call itself.
 
 ### Where may a loop jump?
 

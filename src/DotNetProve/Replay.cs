@@ -7,17 +7,36 @@ using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-sealed record ReplayArgument(string[]? Values, int Alias = -1, uint StringId = 0, bool Intern = false, ListValueModel? Tree = null);
-sealed record ReplayRequest(string[] Assemblies, Guid ModuleId, int Token, ReplayArgument[] Arguments);
+sealed record ReplayWriter(int? ConstructorToken, string? Representative = null);
+sealed record ReplaySite(int Token, int Offset);
+sealed record ReplayContract(int Token, Dictionary<int, int> OldStarts, int[] TailJumps,
+    int ClosureEnd, int[]? PredicateSites = null);
+sealed record ReplayPlan(ReplayContract[] Contracts, ReplaySite? Ensures, ReplaySite? Store, ReplaySite? Decode);
+sealed record ReplayArgument(string[]? Values, int Alias = -1, uint StringId = 0, bool Intern = false,
+    ListValueModel? Tree = null, ReplayWriter? Writer = null, int? DecodeLength = null);
+sealed record ReplayRequest(string[] Assemblies, Guid ModuleId, int Token, ReplayArgument[] Arguments, ReplayPlan? Plan);
 
 sealed partial class Proof
 {
     public readonly List<string> Replays = new();
     (string[] Names, Slot[] Slots, int[] Blocks) _parameters;
-    bool _requiresRewriter;
+    readonly HashSet<MethodRef> _replayContracts = [];
+    readonly Dictionary<MethodRef, HashSet<int>> _predicateSnapshots = [];
+    bool _requiresRewriter => _replayContracts.Count != 0;
+    Action? _replayWriter;
 
-    string Replay(Options options, string problem, string model, bool underInvariant)
+    void AddReplay(Options options, Obligation failure, string model, bool underInvariant, List<string>? samples)
     {
+        int index = Found.Count;
+        void Record() => Replays.Add($"replay #{index} {Replay(options, failure, model, underInvariant, samples)}");
+        // Don't execute constructors for discarded counterexample trials.
+        if (_writerSample != null) _replayWriter += Record;
+        else Record();
+    }
+
+    string Replay(Options options, Obligation failure, string model, bool underInvariant, List<string>? samples)
+    {
+        string problem = failure.What;
         if (_machine != null) return "skipped (state machine history)";
         if (_concurrent != null) return "skipped (concurrent schedule)";
         if (problem == RepeatedScan) return "skipped (repeating loop state)";
@@ -31,13 +50,25 @@ sealed partial class Proof
         if (!md.Attributes.HasFlag(MethodAttributes.Static) ||
             !(_code.HasAttribute(_self.H, "ProveAttribute") || _code.HasAttribute(_self.H, "ProveFailsAttribute")))
             return "skipped (requires a marked static spec)";
-        if (_requiresRewriter || Relies.Count != 0)
+        if (_replayContracts.Any(m => m.M != _code) || _predicateSnapshots.Keys.Any(m => m.M != _code) ||
+            Relies.Any(m => !_replayContracts.Contains(m)))
             return "skipped (requires runtime contract rewriting)";
 
+        ReplaySite? site = failure.AtMethod.M == _code
+            ? new(MetadataTokens.GetToken(failure.AtMethod.H), failure.AtPc) : null;
+        var ensures = problem.StartsWith("breaks its Ensures", StringComparison.Ordinal) ? site : null;
+        var store = problem.StartsWith("stores null in ", StringComparison.Ordinal) ? site : null;
+        var decode = problem == "makes a string longer than .NET allows" && failure.AtMethod == _self ? site : null;
         string? expected = problem switch
         {
             "returns false" => "returned false",
+            _ when ensures != null => "Ensures failed",
+            _ when store != null => "stored null",
+            _ when decode != null => nameof(OverflowException),
             "creates a delegate for an instance method of null" or "List.forall2 reaches different list lengths" => nameof(ArgumentException),
+            "System.Uri::EscapeDataString with null input" or "System.Uri::UnescapeDataString with null input"
+                or "System.Text.RegularExpressions.Regex::Replace with null input" => nameof(ArgumentNullException),
+            "invalid pattern in Regex.Replace" => nameof(RegexParseException),
             "copies a string from a null character array"
                 or "calls System.Linq.Enumerable::All on null" or "calls System.Linq.Enumerable::Any on null"
                 or "calls System.Linq.Enumerable::All with a null predicate"
@@ -61,6 +92,14 @@ sealed partial class Proof
                 or "overflows (decimal arithmetic)" or "overflows (decimal conversion)"
                 or "overflows (checked arithmetic)" or "overflows (checked conversion)" => nameof(OverflowException),
             "reads an array out of range" or "writes an array out of range" => nameof(IndexOutOfRangeException),
+            "reads outside its memory" when _predicateSnapshots.TryGetValue(failure.AtMethod, out var sites) &&
+                sites.Contains(failure.AtPc) && _obligations.Any(o => o.AtMethod == failure.AtMethod &&
+                    o.AtPc == failure.AtPc && o.What == "reads an array out of range") => nameof(IndexOutOfRangeException),
+            // Keep the operation-specific outcomes above (including delegate
+            // construction). Otherwise use the type supplied by the guard.
+            _ when failure.RuntimeException is "System.ArgumentException" or "System.ArgumentOutOfRangeException"
+                or "System.ArgumentNullException" or "System.InvalidOperationException" or "System.NullReferenceException"
+                => failure.RuntimeException["System.".Length..],
             _ when problem.EndsWith(" of null", StringComparison.Ordinal) => nameof(NullReferenceException),
             _ => null
         };
@@ -70,7 +109,13 @@ sealed partial class Proof
         try
         {
             var id = _code.R.GetGuid(_code.R.GetModuleDefinition().Mvid);
-            var request = new ReplayRequest(options.Assemblies.ToArray(), id, MetadataTokens.GetToken(_self.H), ReplayArguments(model));
+            var arguments = ReplayArguments(model, samples, decode != null);
+            if (decode != null && arguments is not [{ DecodeLength: not null }])
+                return "skipped (no corresponding runtime outcome)";
+            ReplayPlan? plan = _requiresRewriter || store != null || ensures != null || decode != null
+                ? new(_replayContracts.Union(_predicateSnapshots.Keys).Select(ReplayClauses).ToArray(), ensures, store, decode)
+                : null;
+            var request = new ReplayRequest(options.Assemblies.ToArray(), id, MetadataTokens.GetToken(_self.H), arguments, plan);
             return CounterexampleReplay.Run(request, expected, _solver.Budget);
         }
         catch (Unsupported ex) { return $"skipped ({ex.Message})"; }
@@ -78,9 +123,22 @@ sealed partial class Proof
         catch (Exception ex) { return $"inconclusive ({ex.GetType().Name})"; }
     }
 
+    ReplayContract ReplayClauses(MethodRef method)
+    {
+        if (_predicateSnapshots.TryGetValue(method, out var sites))
+            return new(MetadataTokens.GetToken(method.H), [], [], 0, sites.ToArray());
+        // Reuse the proof's stack analysis. Each OldValue call offset names
+        // the first instruction that computes its operand at method entry.
+        var parts = ContractParts(method);
+        if (parts.Problem != null) throw new Unsupported(parts.Problem);
+        return new(MetadataTokens.GetToken(method.H),
+            parts.After.Where(p => p.OldAt >= 0).ToDictionary(p => p.OldAt, p => p.From),
+            _tailJumps.Where(j => j.Item1 == method).Select(j => j.Item2).ToArray(), ClosureSetupEnd(method));
+    }
+
     // Read the get-value response directly. Keep bit patterns (including -0
-    // and NaNs) intact and never fill in bytes missing from a partial model.
-    ReplayArgument[] ReplayArguments(string model)
+    // and NaNs) intact. Only a validated length-only decode can omit bytes.
+    ReplayArgument[] ReplayArguments(string model, List<string>? samples, bool decode)
     {
         BigInteger Read(string term)
         {
@@ -113,6 +171,18 @@ sealed partial class Proof
             if (node is { kind: "String", value.Length: 0, stringId: uint id }) CheckEmpty(id);
             if (node.items != null) foreach (var child in node.items) CheckTree(child);
         }
+        bool Interned(uint id) => _literalIds.Values.Any(lit => Read(Regex.Escape(lit.Smt)) == id);
+        ListValueModel SampleField(string name, int offset)
+        {
+            uint id = 0;
+            for (int k = offset + StringIdBytes - 1; k >= offset; k--)
+                id = (id << 8) | (byte)Read($@"\({name}_mem (?:\(_ bv{k} 64\)|#x{k:x16})\)");
+            if (id == 0) return new("null", "");
+            for (int j = 0; j < samples!.Count; j++)
+                if (Read($"sampleInput{j}") == id)
+                    return ListValueModel.Text(samples[j], id, Interned(id));
+            throw new Unsupported("incomplete record text");
+        }
         for (int i = 0; i < names.Length; i++)
         {
             Slot slot = slots[i];
@@ -136,7 +206,7 @@ sealed partial class Proof
             {
                 id = (uint)Read(name);
                 if (id == 0) { args[i] = new(null); continue; }
-                intern = _literalIds.Values.Any(lit => Read(Regex.Escape(lit.Smt)) == id);
+                intern = Interned(id);
             }
             else
             {
@@ -151,6 +221,43 @@ sealed partial class Proof
                     args[i] = new(null);
                     continue;
                 }
+                if (_writerSample is { } sample && sample.Name == names[i])
+                {
+                    args[i] = new(null, Writer: new(sample.Ctor == null ? null : MetadataTokens.GetToken(sample.Ctor.H)));
+                    continue;
+                }
+                if (_writerInputs.TryGetValue(names[i], out var writer))
+                {
+                    var selected = Read(Regex.Escape(writer.Smt));
+                    int region = ObjectRegions(writer).FirstOrDefault(k => IdOf(k).K == (ulong)selected, -1);
+                    if (region < 0 || !_staticObjects.Contains(region) && _regions[region].Fields?.Type != TextWriterType)
+                        throw new Unsupported("writer state is not available");
+                    // Type refinement partitions an open writer into its
+                    // tested subclasses and the objects outside all of them.
+                    // Prove.Assume is a no-op in the worker, so respect that
+                    // partition before choosing a concrete representative.
+                    string? representative = null;
+                    if (!_staticObjects.Contains(region))
+                    {
+                        if (!_writerAlternatives.Contains((region, "System.IO.StringWriter")))
+                            representative = nameof(StringWriter);
+                        else if (!_writerAlternatives.Contains((region, "System.IO.StreamWriter")))
+                            representative = nameof(StreamWriter);
+                        else throw new Unsupported("no compatible TextWriter representative");
+                    }
+                    args[i] = new(null, Writer: new(null, representative));
+                    continue;
+                }
+                if (samples is { Count: > 0 } && slot.Type is { } type && RecordState(type) &&
+                    _objectInputs.FirstOrDefault(o => o.Name == names[i]).Layout is { } layout &&
+                    layout.Type == type && layout.Fields.All(f => f.Slot is { Kind: 'z', Bits: 32 }))
+                {
+                    var fields = layout.Fields.Select(f => SampleField(name, f.Offset)).ToArray();
+                    var record = new ListValueModel("record", type, fields, layout.Fields.Select(f => FieldShown(f.Name)).ToArray());
+                    CheckTree(record);
+                    args[i] = new(null, Tree: record);
+                    continue;
+                }
                 if (slot.Kind != 'S' || slot.Type != "array")
                     throw new Unsupported("unsupported argument type");
             }
@@ -158,6 +265,13 @@ sealed partial class Proof
                 throw new Unsupported("replay of record array inputs");
             int size = text ? 2 : slot.ElemBytes;
             BigInteger length = Read(text ? $@"\(str_len {name}\)" : name + "_len");
+            int? decodeLength = null;
+            if (decode && names.Length == 1 && !text && slot.Elem == "Byte" &&
+                length > 2 * StorageLimits.MaxStringLength && length <= Array.MaxLength)
+            {
+                decodeLength = (int)length;
+                length = 16;
+            }
             if (length > (text ? 32 : 16) / size)
                 throw new Unsupported("only a prefix of the input is available");
             string fn = text ? "str_byte " + name : name + "_mem";
@@ -173,7 +287,7 @@ sealed partial class Proof
                 elements[j] = slot.Elem == "Decimal" ? ShowPackedDecimal(n) : n.ToString(CultureInfo.InvariantCulture);
             }
             if (text && elements.Length == 0) CheckEmpty(id);
-            args[i] = new(elements, StringId: id, Intern: intern);
+            args[i] = new(elements, StringId: id, Intern: intern, DecodeLength: decodeLength);
         }
         return args;
     }
@@ -181,7 +295,7 @@ sealed partial class Proof
 
 // Only the worker loads executable spec code. A fresh process per witness
 // also keeps static fields from leaking between replays.
-static class CounterexampleReplay
+static partial class CounterexampleReplay
 {
     public static string Run(ReplayRequest request, string expected, CancellationToken budget)
     {
@@ -221,7 +335,11 @@ static class CounterexampleReplay
             string? observed = JsonSerializer.Deserialize<string>(result);
             if (observed is null)
                 return "skipped (unsupported signature)";
-            return observed == expected ? $"confirmed ({observed})" : $"mismatch (expected {expected}, observed {observed})";
+            if (observed.StartsWith("skipped (", StringComparison.Ordinal)) return observed;
+            var writers = request.Arguments.Select(a => a.Writer?.Representative).OfType<string>().Distinct().ToArray();
+            string detail = writers.Length > 0 ? " using " + string.Join(", ", writers)
+                : request.Plan?.Decode != null ? " with zero-filled suffix" : "";
+            return observed == expected ? $"confirmed ({observed}{detail})" : $"mismatch (expected {expected}, observed {observed}{detail})";
         }
         catch (TimeoutException) { return "inconclusive (worker timed out)"; }
         // The counterexample itself is still valid.
@@ -258,11 +376,18 @@ static class CounterexampleReplay
                     return ctx.LoadFromAssemblyPath(core);
                 return null;
             };
-            var module = context.LoadFromAssemblyPath(request.Assemblies[^1]).ManifestModule;
+            var (module, token) = request.Plan == null
+                ? (context.LoadFromAssemblyPath(request.Assemblies[^1]).ManifestModule, request.Token)
+                : Instrument(context, request);
             if (module.ModuleVersionId != request.ModuleId)
                 return 1;
-            if (module.ResolveMethod(request.Token) is not MethodInfo method) return 1;
+            if (module.ResolveMethod(token) is not MethodInfo method) return 1;
             output.Write(JsonSerializer.Serialize(Invoke(method, request.Arguments)));
+            return 0;
+        }
+        catch (Unsupported ex)
+        {
+            output.Write(JsonSerializer.Serialize($"skipped ({ex.Message})"));
             return 0;
         }
         catch { return 1; }
@@ -310,20 +435,53 @@ static class CounterexampleReplay
         for (int i = 0; i < inputs.Length; i++)
         {
             Type type = parameters[i].ParameterType;
-            var (values, alias, stringId, intern, tree) = inputs[i];
+            var (values, alias, stringId, intern, tree, writer, decodeLength) = inputs[i];
             if (type.IsByRef || type.IsByRefLike || type.IsPointer)
                 return null;
             if (tree != null)
                 args[i] = BuildValue(type, tree, Text);
             else if (alias >= 0)
                 args[i] = args[alias];
+            else if (writer != null)
+            {
+                if (!typeof(TextWriter).IsAssignableFrom(type)) return null;
+                if (writer.ConstructorToken is int token)
+                {
+                    if (method.Module.ResolveMethod(token) is not ConstructorInfo
+                        { IsPublic: true, IsStatic: false, DeclaringType: { } owner } ctor ||
+                        ctor.Module != method.Module || ctor.GetParameters().Length != 0 ||
+                        owner.IsAbstract || owner.ContainsGenericParameters || !type.IsAssignableFrom(owner))
+                        return null;
+                    args[i] = ctor.Invoke(null);
+                }
+                else if (type == typeof(TextWriter))
+                    args[i] = writer.Representative switch
+                    {
+                        null => TextWriter.Null,
+                        nameof(StringWriter) => new StringWriter(),
+                        nameof(StreamWriter) => new StreamWriter(Stream.Null),
+                        _ => throw new Unsupported("unknown TextWriter representative")
+                    };
+                else return null;
+            }
             else if (values is null)
                 args[i] = null;
             else if (type == typeof(string) || type.IsSZArray)
             {
                 Type? element = type == typeof(string) ? typeof(char) : type.GetElementType();
                 if (element == null) return null;
-                Array array = Array.CreateInstance(element, values.Length);
+                Array array;
+                if (decodeLength is int length)
+                {
+                    if (type != typeof(byte[]) || (ulong)length <= 2 * StorageLimits.MaxStringLength || length > Array.MaxLength)
+                        return null;
+                    var memory = GC.GetGCMemoryInfo();
+                    if (!Environment.Is64BitProcess || memory.TotalAvailableMemoryBytes < (8L << 30) ||
+                        memory.MemoryLoadBytes > 0 && memory.HighMemoryLoadThresholdBytes - memory.MemoryLoadBytes < (3L << 30))
+                        throw new Unsupported("insufficient memory for a large Unicode decode");
+                    array = new byte[length];
+                }
+                else array = Array.CreateInstance(element, values.Length);
                 for (int j = 0; j < values.Length; j++)
                 {
                     object? value = Scalar(element, values[j]);
@@ -352,11 +510,16 @@ static class CounterexampleReplay
         }
         catch (TargetInvocationException ex) when (ex.InnerException != null)
         {
+            if (ex.InnerException is ReplayChecks.Failure check) return check.Message;
+            if (ex.InnerException is Unsupported unsupported) throw unsupported;
             if (ex.InnerException is FileNotFoundException or FileLoadException or TypeLoadException
                 or MissingMemberException or BadImageFormatException or DllNotFoundException)
                 throw;
             var type = ex.InnerException.GetType();
-            return type.Assembly == typeof(Exception).Assembly ? type.Name : $"threw {type.FullName}";
+            // RegexParseException lives outside CoreLib. Match the framework
+            // type itself so a user exception with the same name cannot confirm it.
+            return type.Assembly == typeof(Exception).Assembly || type == typeof(RegexParseException)
+                ? type.Name : $"threw {type.FullName}";
         }
     }
 
@@ -391,7 +554,7 @@ static class CounterexampleReplay
             var make = type.GetMethod(name, factory, [typeof(decimal)])!;
             return make.Invoke(null, [BuildValue(typeof(decimal), node.items!.Single(), text)]);
         }
-        if (type == typeof(string)) return node.kind == "null" ? null : text(node.stringId!.Value, node.value, node.intern);
+        if (type == typeof(string)) return node.kind == "null" ? null : text(node.stringId!.Value, node.StringValue(), node.intern);
         if (type == typeof(bool)) return bool.Parse(node.value);
         if (type == typeof(decimal)) return Scalar(type, node.value);
         BigInteger n = BigInteger.Parse(node.value, CultureInfo.InvariantCulture);

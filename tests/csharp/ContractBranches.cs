@@ -14,9 +14,7 @@ static class ContractBranches
         return result;
     }
 
-    // Moving the choice into OldValue creates two ways to reach the
-    // call. Walking backwards from the call would find just one of them.
-    [ProveFails("skipped: a Contract.OldValue of an expression with branches")]
+    // Both paths to the call belong to the same entry expression.
     public static int ChooseInsideSnapshot(bool first, int[] pair)
     {
         Contract.Requires(pair != null && pair.Length == 2);

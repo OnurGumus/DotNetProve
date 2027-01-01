@@ -4,35 +4,152 @@ using System.Text;
 
 sealed partial class Proof
 {
-    const string Utf8Text = "System.Text.Encoding::GetString(Byte[])String";
+    const string EncodingText = "System.Text.Encoding::GetString(Byte[])String";
+    const string EncodingCharCount = "System.Text.Encoding::GetCharCount(Byte[])Int32";
     const string UrlValid = "System.Buffers.Text.Base64Url::IsValid(System.ReadOnlySpan`1<Char>)Boolean";
     const string UrlBytes = "System.Buffers.Text.Base64Url::DecodeFromChars(System.ReadOnlySpan`1<Char>)Byte[]";
-    const string Utf8Bytes = "System.Text.Encoding::GetBytes(String)Byte[]";
+    const string EncodingBytes = "System.Text.Encoding::GetBytes(String)Byte[]";
+    const string EncodingByteCount = "System.Text.Encoding::GetByteCount(String)Int32";
+    const string EncodingByteSlice = "System.Text.Encoding::GetBytes(String,Int32,Int32)Byte[]";
+    const string EncodingByteSliceCount = "System.Text.Encoding::GetByteCount(String,Int32,Int32)Int32";
+    const string EncodingTextSlice = "System.Text.Encoding::GetString(Byte[],Int32,Int32)String";
+    const string EncodingCharSliceCount = "System.Text.Encoding::GetCharCount(Byte[],Int32,Int32)Int32";
+    const string EncodingTextSpan = "System.Text.Encoding::GetString(System.ReadOnlySpan`1<Byte>)String";
+    const string EncodingCharSpanCount = "System.Text.Encoding::GetCharCount(System.ReadOnlySpan`1<Byte>)Int32";
+    const string EncodingByteSpanCount = "System.Text.Encoding::GetByteCount(System.ReadOnlySpan`1<Char>)Int32";
+    const string EncodingArrayCount = "System.Text.Encoding::GetByteCount(Char[])Int32";
+    const string EncodingArraySliceCount = "System.Text.Encoding::GetByteCount(Char[],Int32,Int32)Int32";
+    const string EncodingArrayBytes = "System.Text.Encoding::GetBytes(Char[])Byte[]";
+    const string EncodingArraySlice = "System.Text.Encoding::GetBytes(Char[],Int32,Int32)Byte[]";
+    const string UnicodeGetter = "System.Text.Encoding::get_Unicode()System.Text.Encoding";
+    const string EncodingCodePage = "System.Text.Encoding::get_CodePage()Int32";
+    const string EncodingReadOnly = "System.Text.Encoding::get_IsReadOnly()Boolean";
+    const string EncodingSingleByte = "System.Text.Encoding::get_IsSingleByte()Boolean";
+    const string EncodingPreamble = "System.Text.Encoding::GetPreamble()Byte[]";
+    const string EncodingPreambleSpan = "System.Text.Encoding::get_Preamble()System.ReadOnlySpan`1<Byte>";
     const string Base64UrlText = "System.Buffers.Text.Base64Url::EncodeToString(System.ReadOnlySpan`1<Byte>)String";
-    static readonly Val Utf8Instance = Smt.Mixed with { Null = Cond.False };
+    const ulong Utf8Page = 65001, UnicodePage = 1200;
+    static readonly Val Utf8Instance = Smt.Mixed with { Null = Cond.False, SharedEncodingPage = Smt.Const(Utf8Page, 32) };
+    static readonly Val UnicodeInstance = Smt.Mixed with { Null = Cond.False, SharedEncodingPage = Smt.Const(UnicodePage, 32) };
     sealed record EncodedBytes(SpanV Source, Val SourceId, string Bytes, Val Length, Cond Path);
     readonly List<EncodedBytes> _utf8Results = [];
+    Val? _emptyBytes;
+
+    // Array.Empty<byte>() has one identity across calls and branches.
+    // It can also be an argument, so keep the shared-empty guard for
+    // comparisons against an array whose identity is unknown.
+    Val EmptyBytes(State st, MethodRef method, int pc)
+    {
+        if (_emptyBytes == null)
+            _emptyBytes = NewArray(st, "Byte", ZeroIndex, method, pc, shareEmpty: true);
+        else
+            st.Mem = st.Mem.SetItem(_emptyBytes.Span!.Mem, ZeroMem());
+        return _emptyBytes;
+    }
+
     // Keyed by the complete immutable token span, never a prefix or slice.
     readonly Dictionary<SpanV, (Val Length, string Bytes)> _urlTokens = [];
 
-    bool EncodingMember(Module m, EntityHandle target, Callee c, State st, Frame f, int pc)
+    // The shared encoding exposes constant data as a span, while
+    // GetPreamble returns a new, independently writable byte array.
+    readonly Dictionary<string, Val> _preambles = [];
+    Val Preamble(Val page, bool span, State st, Frame f, int pc)
     {
-        if (c.Key is not (Utf8Getter or Utf8Bytes or Utf8Text or Base64UrlText or UrlValid or UrlBytes) || UsesZeroCore()
-            || c.HasThis != (c.Key is Utf8Bytes or Utf8Text) || target.Kind != HandleKind.MemberReference
-            || !FrameworkTypeReference(m, m.R.GetMemberReference((MemberReferenceHandle)target).Parent, "System.Runtime"))
+        if (span && _preambles.TryGetValue(page.Smt, out var known)) return known;
+        Cond unicode = _s.Compare("=", page, UnicodeInstance.SharedEncodingPage!);
+        Val length = _s.Ite(unicode, Smt.Const(2, 32), Smt.Const(3, 32));
+        string Utf16() => LiteralBytes(Encoding.Unicode.GetPreamble());
+        string Utf8() => LiteralBytes(Encoding.UTF8.GetPreamble());
+        string memory = unicode.K switch
+        {
+            true => Utf16(),
+            false => Utf8(),
+            null => _s.MemFn($"(ite {unicode.Smt} ({Utf16()} a) ({Utf8()} a))")
+        };
+        if (!span)
+        {
+            var array = NewArray(st, "Byte", length, f.Method, pc);
+            st.Mem = st.Mem.SetItem(array.Span!.Mem, memory);
+            return array;
+        }
+        int region = _regions.Count;
+        _regions.Add(new("encoding preamble", _s.Resize(length, 64, false)));
+        _constantMem[region] = memory;
+        return _preambles[page.Smt] = new("span", 0, null, Span: new(region, Smt.Const(0, 64), length, 1));
+    }
+
+    bool EncodingMember(Module m, EntityHandle target, Callee c, State st, Frame f, int pc, Action<State> add)
+    {
+        bool convert = c.Key is EncodingBytes or EncodingText;
+        bool slice = c.Key is EncodingByteSlice or EncodingByteSliceCount or EncodingTextSlice or EncodingCharSliceCount
+            or EncodingArraySlice or EncodingArraySliceCount;
+        bool byteSpan = c.Key is EncodingTextSpan or EncodingCharSpanCount;
+        bool charArray = c.Key is EncodingArrayBytes or EncodingArraySlice or EncodingArrayCount or EncodingArraySliceCount;
+        bool count = c.Key is EncodingByteCount or EncodingCharCount or EncodingByteSliceCount or EncodingCharSliceCount
+            or EncodingCharSpanCount or EncodingByteSpanCount or EncodingArrayCount or EncodingArraySliceCount;
+        bool property = c.Key is EncodingCodePage or EncodingReadOnly or EncodingSingleByte;
+        bool preamble = c.Key is EncodingPreamble or EncodingPreambleSpan;
+        bool instance = convert || count || slice || byteSpan || charArray || property || preamble;
+        if ((!instance && c.Key is not (Utf8Getter or UnicodeGetter or Base64UrlText or UrlValid or UrlBytes))
+            || UsesZeroCore() || c.HasThis != instance)
+            return false;
+        // The NullTextWriter override calls Encoding.Unicode within CoreLib
+        // by method definition. User assemblies must reference the framework.
+        if (target.Kind == HandleKind.MethodDefinition)
+        {
+            if (c.Key != UnicodeGetter || world.FrameworkCoreVersion == null ||
+                m != world.Types.GetValueOrDefault("System.Object")?.M || c.Def?.M != m) return false;
+        }
+        else if (target.Kind != HandleKind.MemberReference ||
+            !FrameworkTypeReference(m, m.R.GetMemberReference((MemberReferenceHandle)target).Parent, "System.Runtime"))
             return false;
         RequireFrameworkMember(c);
         var stack = st.Stack;
-        if (c.HasThis && !ReferenceEquals(stack[^2], Utf8Instance)) return false;
+        if (convert && stack[^2].SharedEncodingPage == null) return false;
+        if ((count || slice || byteSpan || charArray) && stack[^(c.Sig.ParameterTypes.Length + 1)].SharedEncodingPage?.K != UnicodePage)
+            return false;
+        if ((property || preamble) && stack[^1].SharedEncodingPage == null) return false;
         if (_indices.Count != 0 || _mapping != 0 || _constructing != 0 || f.NoAlloc || f.NoOverflow || _rules != null)
             throw new Unsupported(Short(c.Key) + " in a repeated predicate, constructor, decision table or resource check");
-        if (c.Key == Utf8Getter)
+        if (c.Key is Utf8Getter or UnicodeGetter)
         {
-            stack.Add(Utf8Instance);
+            stack.Add(c.Key == Utf8Getter ? Utf8Instance : UnicodeInstance);
             return true;
         }
-        Val input = stack[^1];
-        stack.RemoveAt(stack.Count - 1);
+        if (preamble)
+        {
+            stack[^1] = Preamble(stack[^1].SharedEncodingPage!, c.Key == EncodingPreambleSpan, st, f, pc);
+            return true;
+        }
+        if (property)
+        {
+            stack[^1] = c.Key == EncodingCodePage ? stack[^1].SharedEncodingPage! :
+                c.Key == EncodingSingleByte ? ZeroIndex : OneIndex;
+            return true;
+        }
+        // Split before conversion so UTF-8 bounds and witness checks apply
+        // only to the path that actually selected the UTF-8 singleton.
+        if (convert && stack[^2].SharedEncodingPage is { K: null } page)
+        {
+            var utf8 = _s.Compare("=", page, Utf8Instance.SharedEncodingPage!);
+            var other = st.Fork(pc, _s.And(st.Path, utf8));
+            other.Resolved = true;
+            st.Path = _s.And(st.Path, _s.Not(utf8));
+            // A nested GetString(GetBytes(...)) can have the same receiver
+            // twice on the stack. Keep its bytes with the selected decoder
+            // until the next instruction has consumed the result.
+            for (int i = 0; i < stack.Count; i++)
+                if (stack[i].SharedEncodingPage == page)
+                {
+                    other.Stack[i] = Utf8Instance;
+                    stack[i] = UnicodeInstance;
+                }
+            st.Resolved = true;
+            add(other);
+        }
+        Val? size = slice ? PopNumber(st) : null;
+        Val? index = slice ? PopNumber(st) : null;
+        Val input = PopNumber(st);
         if (c.Key == Base64UrlText)
         {
             if (input.Span is not { ElemBytes: 1 } data)
@@ -47,22 +164,63 @@ sealed partial class Proof
             ReadUrl(chars, c.Key == UrlBytes, st, f, pc);
             return true;
         }
+        bool unicode = stack[^1].SharedEncodingPage?.K == UnicodePage;
         stack.RemoveAt(stack.Count - 1);
-        StringThrows(st, _s.Not(Smt.NullOf(input)), $"Encoding.UTF8.{MethodName(c.Key)} with null input", f, pc, "System.ArgumentNullException");
+        string encoding = unicode ? "Unicode" : "UTF8";
+        string operation = $"Encoding.{encoding}.{MethodName(c.Key)}";
+        // A default span is a valid empty view, even if its source was null.
+        if (!byteSpan && c.Key != EncodingByteSpanCount)
+            StringThrows(st, _s.Not(Smt.NullOf(input)), operation + " with null input", f, pc, "System.ArgumentNullException");
         if (st.Path.K == false) return true;
-        if (c.Key == Utf8Text)
+        SpanV Range(SpanV source)
         {
-            stack.Add(ReadUtf8(input, st, f, pc));
+            if (index == null || size == null) return source;
+            // Reject negative indices and counts without overflowing index + count.
+            Cond valid = _s.And(_s.Compare("bvule", index, source.Length),
+                _s.Compare("bvule", size, _s.Binary("bvsub", source.Length, index)));
+            StringThrows(st, valid, operation + " with an invalid range", f, pc, "System.ArgumentOutOfRangeException");
+            return new(source.Mem, _s.Binary("bvadd", source.Start, ScaledBytes(index, source.ElemBytes)), size, source.ElemBytes);
+        }
+        if (byteSpan || c.Key is EncodingText or EncodingCharCount or EncodingTextSlice or EncodingCharSliceCount)
+        {
+            if (input.Span is not { ElemBytes: 1 } data)
+                throw new Unsupported("decoding an unknown byte sequence");
+            if (byteSpan) UseSpan(st, data, f.Method, pc);
+            else ReadArrayLength(st, input, f, pc);
+            var selected = Range(data);
+            if (st.Path.K != false) stack.Add(DecodeBytes(selected, st, f, pc, unicode, count));
             return true;
         }
-        var text = Text(input, c.Key);
+        if (charArray) ReadArrayLength(st, input, f, pc);
+        var text = Range(Text(input, c.Key));
+        if (c.Key == EncodingByteSpanCount) UseSpan(st, text, f.Method, pc);
+        // Unlike strings, arrays and spans can contain more UTF-16 code
+        // units than can be counted in bytes by a signed Int32.
+        if (charArray || c.Key == EncodingByteSpanCount)
+            StringThrows(st, _s.Compare("bvule", text.Length, Smt.Const(int.MaxValue / 2, 32)),
+                operation + " byte count exceeds Int32", f, pc, "System.ArgumentOutOfRangeException");
+        if (st.Path.K == false) return true;
+        if (count)
+        {
+            stack.Add(_s.Binary("bvmul", text.Length, Smt.Const(2, 32)));
+            return true;
+        }
         Val length;
         string bytes;
-        if (LiteralText(input) is { Length: <= 256 } literal)
+        if (!slice && !charArray && LiteralText(input) is { Length: <= 256 } literal)
         {
-            var actual = Encoding.UTF8.GetBytes(literal);
+            var actual = (unicode ? Encoding.Unicode : Encoding.UTF8).GetBytes(literal);
             length = Smt.Const((ulong)actual.Length, 32);
             bytes = LiteralBytes(actual);
+        }
+        else if (unicode)
+        {
+            // Two bytes per UTF-16 code unit, even for a replacement.
+            // Twice the maximum .NET string length fits in a byte array.
+            length = _s.Binary("bvmul", text.Length, Smt.Const(2, 32));
+            string memory = MemoryVersion(st.Mem, text.Mem);
+            string read = text.Start.K == 0 ? memory : _s.MemFn($"({memory} (bvadd {text.Start.Smt} a))");
+            bytes = NormalizeUtf16(read, length);
         }
         else
         {
@@ -86,10 +244,36 @@ sealed partial class Proof
             _s.Defs.Append($"(assert (=> {st.Path.Smt} {valid.Smt}))\n");
             _utf8Results.Add(new(text, id, bytes, length, st.Path));
         }
-        var result = NewArray(st, "Byte", length, f.Method, pc, shareEmpty: true);
+        // UnicodeEncoding.GetBytes(string) allocates even for empty text
+        // on .NET 10. Encoding.GetBytes(string, index, 0) can share an array.
+        bool fresh = unicode && (!slice || charArray) && world.FrameworkCoreVersion?.Major == 10;
+        if (!fresh && length.K == 0 && world.FrameworkCoreVersion?.Major == 10)
+        {
+            stack.Add(EmptyBytes(st, f.Method, pc));
+            return true;
+        }
+        var result = NewArray(st, "Byte", length, f.Method, pc, shareEmpty: !fresh);
         st.Mem = st.Mem.SetItem(result.Span!.Mem, bytes);
         stack.Add(result);
         return true;
+    }
+
+    // The upper six bits identify a high (D800..DBFF) or low (DC00..DFFF)
+    // surrogate. Both directions preserve valid units. A lone surrogate
+    // or a final byte missing its high byte becomes U+FFFD (FD FF).
+    // Check neighbours against the source byte count, before rounding.
+    string NormalizeUtf16(string read, Val length)
+    {
+        string tag = _s.MemFn($"(bvand ({read} a) #xfc)");
+        var size = _s.Resize(length, 64, false);
+        return _s.MemFn($"""
+            (let ((hi (bvor a (_ bv1 64))))
+              (let ((prev (bvsub hi (_ bv2 64))) (next (bvadd hi (_ bv2 64))))
+                (ite (or (bvuge hi {size.Smt})
+                         (and (= ({tag} hi) #xd8) (or (bvuge next {size.Smt}) (not (= ({tag} next) #xdc))))
+                         (and (= ({tag} hi) #xdc) (or (bvult hi (_ bv2 64)) (not (= ({tag} prev) #xd8)))))
+                     (ite (= a hi) #xff #xfd) ({read} a))))
+            """.ReplaceLineEndings(" "));
     }
 
     readonly Dictionary<string, byte[]> _literalBytes = [];
@@ -175,15 +359,28 @@ sealed partial class Proof
         st.Stack.Add(array);
     }
 
-    Val ReadUtf8(Val input, State st, Frame f, int pc)
+    Val DecodeBytes(SpanV span, State st, Frame f, int pc, bool unicode, bool countOnly)
     {
-        if (input.Span is not { ElemBytes: 1, Start.K: 0 } span)
-            throw new Unsupported("Encoding.UTF8.GetString on an unknown byte array");
-        var length = ReadArrayLength(st, input, f, pc);
-        var bytes = MemoryVersion(st.Mem, span.Mem);
+        var length = span.Length;
+        // Unsigned rounding also covers an Int32.MaxValue span. An odd
+        // byte contributes one replacement. Counting creates no string.
+        Val charCount = unicode ? _s.Binary("bvlshr", _s.Binary("bvadd", length, OneIndex), OneIndex) : length;
+        if (countOnly) return charCount;
         if (length.K == 0) return LiteralString("");
+        var bytes = MemoryVersion(st.Mem, span.Mem);
+        // Rebase before normalizing, so even an odd offset is a new unit
+        // boundary and a surrogate cannot pair with bytes outside the view.
+        if (span.Start.K != 0) bytes = _s.MemFn($"({bytes} (bvadd {span.Start.Smt} a))");
         if (_literalBytes.TryGetValue(bytes, out var literal) && (ulong)literal.Length == length.K)
-            return ComputedLiteral(Encoding.UTF8.GetString(literal));
+            return ComputedLiteral((unicode ? Encoding.Unicode : Encoding.UTF8).GetString(literal));
+        if (unicode)
+        {
+            StringThrows(st, _s.Compare("bvule", charCount, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32)),
+                "makes a string longer than .NET allows", f, pc);
+            // Capture this memory version. Later writes, even through an
+            // alias, must not affect the returned string.
+            return StringFromBytes("decoded UTF-16", charCount, NormalizeUtf16(bytes, length));
+        }
         RequireExactWitness("Encoding.UTF8.GetString");
         var fits = _s.Compare("bvule", length, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32));
         RuntimeContract(f, st.Fork(pc, _s.And(st.Path, _s.Not(fits))), pc, "utf8", "UTF-8 capacity",

@@ -83,6 +83,27 @@ contain options and reference records. Test the `None` branch separately
 when a promise applies only to `Some`.
 For a record payload, pass `Contract.Result<Result<Order,string>>()` to
 a helper that matches both arms. Test the promised field at a caller.
+
+For a [string list input](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#list-element-types),
+check `List.length` directly. Without nullable annotations, allow for a null
+string when reading an element. `List.tryItem 0` returns `None` for an empty
+list and `Some null` for `[null]`. Check negative and past-end indices too.
+For `List.tryExactlyOne`, distinguish a singleton from both empty and
+longer lists. For [prefixes and suffixes](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#prefixes-and-suffixes),
+check counts below zero, at zero, at the length and beyond it.
+`List.truncate` clamps both ends. `List.skip` accepts negative counts
+and throws past the end. `List.take` throws at either extreme.
+For `List.tryFind`, check the first matching element and the no-match case.
+Use `List.contains` for text equality and `obj.ReferenceEquals` for identity.
+Length and emptiness can work even when reading the element type is
+unsupported, for example on a list of string pairs. A map still evaluates
+its callback before returning the list.
+
+For [list comparisons](https://onurgumus.github.io/DotNetProve/reference/fsharp-lists.html#comparing-two-lists),
+check the first difference and a common prefix ending in the shorter
+list. Compare the sign for ordering. A string difference can have a
+magnitude greater than one.
+
 For a contracted list return, check the list and its elements separately.
 Use `(string | null) list` if a missing message is valid.
 Use field predicates for record lists. For a mutable `Result` field,
@@ -520,6 +541,16 @@ For enum array literals, include the assembly that defines the storage type.
 Test native literals in optimized F# list predicates at each target width.
 
 ## Text, dates and IDs
+
+For [`Encoding.Unicode`](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-16-little-endian-encoding),
+check `GetBytes(s).Length` or `GetByteCount(s)` against twice the non-null
+string's length. Bytes are little-endian. Test slices that split a surrogate
+pair, since each lone surrogate becomes `FD FF`. Both methods throw
+`ArgumentNullException` on a null string.
+For decoding, `GetCharCount(bytes)` rounds half the byte count up.
+`GetString(bytes)` replaces a trailing byte with U+FFFD. Check that the
+result fits in a .NET string, and keep later array writes separate from
+the contents read at the call.
 
 For [UTF-8 and Base64Url](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-8-and-base64url),
 bound the UTF-16 length before encoding. UTF-8 uses one to three bytes per
