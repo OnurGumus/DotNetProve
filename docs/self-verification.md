@@ -23,6 +23,16 @@ references the F# library. The library has no dependency on the tool.
 | Reference functions | 5 |
 | Caller checks | 226 |
 
+Of the 538 production methods in this report, 534 are in the F# library.
+The four C# methods in [the type parser](../src/DotNetProve/TypeNames.cs)
+are `GenericArgsAt`, `ArgumentEnd`, `SplitArgs` and `OpenName`. They use
+loop invariants or call a parser that does. Body mutation currently rejects
+[loop targets](../src/DotNetProve/Mutations.cs).
+
+The count covers only methods checked by the self-proof build. For
+example, [the exporter tests](../tests/export.sh) exercise source and
+project edits in temporary Git repositories.
+
 **What counts as a pass?** The [coverage check](../tests/self-coverage.py)
 requires one proved result per signature at each width, 32 and 64 bits.
 Each caller must use its intended callees. Each dependency must prove
@@ -512,10 +522,11 @@ separately. For each F# guarantee it also checks callers in the C# assembly.
 A clause is uncovered only when neither assembly has a checked caller. An
 inconclusive result in either assembly keeps the clause unresolved.
 
-The current full scan covers 764 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 679 cases. In the
-other 85 cases the callers still prove. Every clause has a checked caller
-and every result is conclusive, so the CSV contains just its header.
+The full scan and follow-up checks of changed methods cover 774
+postconditions at each of 32 and 64 bits. Withholding a single clause
+breaks a caller proof in 688 cases. In the other 86 cases the callers
+still prove. Every clause has a checked caller and every result is
+conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
 some guarantees are [preserved](#can-three-preserved-guarantees-still-protect-a-proof).
 Two clauses can each be dispensable as long as the other remains.
@@ -1106,7 +1117,8 @@ They also use the [exact proof pattern](../src/DotNetProve.Core/OutcomePolicy.fs
 to reject bounded evidence when checking a caller.
 
 [`WitnessWord`](../tests/self/QueryProofs.cs) compares the [F# query rules](../src/DotNetProve.Core/QueryRules.fs)
-with the C# constant folder for every word width from 1 through 64.
+with [the constant folder](../src/DotNetProve.Core/ConstantBits.fs) for
+every word width from 1 through 64.
 This includes words with unused high bits set and the minimum signed
 value, whose magnitude only fits in an unsigned word of the same width.
 
