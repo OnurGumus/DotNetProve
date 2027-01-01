@@ -5,7 +5,7 @@ open System.Diagnostics.Contracts
 open DotNetProve.Core.Checks
 #endif
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Timeout parsed seconds =
     Contract.Ensures(Contract.Result<int>() >= 0)
     Contract.Ensures(if parsed && seconds >= 0 then Contract.Result<int>() = seconds
@@ -15,7 +15,7 @@ let Timeout parsed seconds =
     | _ -> 300
 
 // Zero means unlimited time. A finite retry must have time left.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Remaining budget spent =
     Contract.Requires(spent >= 0 && spent < budget)
     Contract.Ensures(Contract.Result<int>() > 0 && int64 (Contract.Result<int>()) + int64 spent = int64 budget)

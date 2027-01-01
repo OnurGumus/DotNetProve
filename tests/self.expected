@@ -90,8 +90,6 @@ ok   Short (nint 32): proved
 ok   Short (nint 64): proved
 ok   Union (nint 32): proved
 ok   Union (nint 64): proved
-ok   Milliseconds (nint 32): proved (deterministic)
-ok   Milliseconds (nint 64): proved (deterministic)
 ok   FloatFormat (nint 32): proved
 ok   FloatFormat (nint 64): proved
 ok   QuietNaNMask (nint 32): proved (with the contracts of ConstantBits::Mask)
@@ -224,32 +222,6 @@ ok   SpillTarget (nint 32): proved
 ok   SpillTarget (nint 64): proved
 ok   BuilderReady (nint 32): proved
 ok   BuilderReady (nint 64): proved
-ok   MillisecondBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, SolverTimeout::Milliseconds)
-ok   MillisecondBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, SolverTimeout::Milliseconds)
-ok   ReplaySeconds (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
-ok   ReplaySeconds (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
-ok   RetryBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
-ok   RetryBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
-ok   CoverageBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
-ok   CoverageBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
-ok   LocalSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
-ok   LocalSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
-ok   KeepLocal (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
-ok   KeepLocal (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
-ok   Recheck (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
-ok   Recheck (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
-ok   Complete (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
-ok   Complete (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
-ok   Match (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
-ok   Match (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
-ok   ModelStep (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
-ok   ModelStep (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
-ok   ReadCache (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
-ok   ReadCache (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
-ok   Reuse (nint 32): proved
-ok   Reuse (nint 64): proved
-ok   TryMemory (nint 32): proved (with the contracts of QueryPlan::Match)
-ok   TryMemory (nint 64): proved (with the contracts of QueryPlan::Match)
 ok   NumericType (nint 32): proved
 ok   NumericType (nint 64): proved
 ok   MathTarget (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
@@ -510,18 +482,18 @@ ok   BuilderAction (nint 32): proved (with the contracts of ScheduleSteps::Build
 ok   BuilderAction (nint 64): proved (with the contracts of ScheduleSteps::BuilderReady)
 ok   ScheduleEvidence (nint 32): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
 ok   ScheduleEvidence (nint 64): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
-ok   LocalBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::LocalSeconds)
-ok   LocalBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::LocalSeconds)
-ok   SearchBudget (nint 32): proved (with the contracts of QueryPlan::MillisecondBudget, QueryPlan::ReplaySeconds)
-ok   SearchBudget (nint 64): proved (with the contracts of QueryPlan::MillisecondBudget, QueryPlan::ReplaySeconds)
-ok   DecimalTrial (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::TrialBudget, QueryPlan::CoverageBudget)
-ok   DecimalTrial (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::TrialBudget, QueryPlan::CoverageBudget)
-ok   PartialEvidence (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness, QueryPlan::KeepLocal, QueryPlan::Recheck)
-ok   PartialEvidence (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness, QueryPlan::KeepLocal, QueryPlan::Recheck)
+ok   LocalBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
+ok   LocalBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
+ok   SearchBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::MillisecondBudget, DotNetProve.Core.QueryPlan::ReplaySeconds)
+ok   SearchBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::MillisecondBudget, DotNetProve.Core.QueryPlan::ReplaySeconds)
+ok   DecimalTrial (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryRules::TrialBudget)
+ok   DecimalTrial (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryRules::TrialBudget)
+ok   PartialEvidence (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::KeepLocal, DotNetProve.Core.QueryPlan::Recheck, DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness)
+ok   PartialEvidence (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::KeepLocal, DotNetProve.Core.QueryPlan::Recheck, DotNetProve.Core.QueryRules::CanRefine, DotNetProve.Core.QueryRules::TrialWitness)
 ok   LocalEligibility (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::LocalInstances)
 ok   LocalEligibility (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::LocalInstances)
-ok   CacheRecords (nint 32): proved (with the contracts of QueryPlan::ReadCache)
-ok   CacheRecords (nint 64): proved (with the contracts of QueryPlan::ReadCache)
+ok   CacheRecords (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::ReadCache)
+ok   CacheRecords (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::ReadCache)
 ok   CacheModes (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::CanPersist, DotNetProve.Core.SolverProtocol::CanRemember, DotNetProve.Core.SolverProtocol::InMemory)
 ok   CacheModes (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::CanPersist, DotNetProve.Core.SolverProtocol::CanRemember, DotNetProve.Core.SolverProtocol::InMemory)
 ok   ModelRequest (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::MissingModelAllowed, DotNetProve.Core.SolverProtocol::MissingWitness, DotNetProve.Core.SolverProtocol::ReadModel)
@@ -530,10 +502,10 @@ ok   ModelContinuation (nint 32): proved (with the contracts of DotNetProve.Core
 ok   ModelContinuation (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::ModelLine, DotNetProve.Core.SolverProtocol::ProtocolError, DotNetProve.Core.SolverRules::ParseAnswer)
 ok   WorkerMemory (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::DefaultMemoryMb)
 ok   WorkerMemory (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::DefaultMemoryMb)
-ok   ModelBoundary (nint 32): proved (with the contracts of QueryPlan::ModelStep)
-ok   ModelBoundary (nint 64): proved (with the contracts of QueryPlan::ModelStep)
-ok   SolverExit (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CleanExit, QueryPlan::Complete)
-ok   SolverExit (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CleanExit, QueryPlan::Complete)
+ok   ModelBoundary (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::ModelStep)
+ok   ModelBoundary (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::ModelStep)
+ok   SolverExit (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete, DotNetProve.Core.SolverRules::CleanExit)
+ok   SolverExit (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete, DotNetProve.Core.SolverRules::CleanExit)
 ok   SmallInterval (nint 32): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
 ok   SmallInterval (nint 64): proved (with the contracts of ConstantBits::Mask, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
 ok   WitnessWord (nint 32): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignExtend, ConstantEvaluator::Normalize, DotNetProve.Core.QueryRules::Magnitude, DotNetProve.Core.QueryRules::NegativeBound, DotNetProve.Core.QueryRules::wordMask)
@@ -808,16 +780,16 @@ ok   KnownWitnessPart (nint 32): proved (with the contracts of DotNetProve.Core.
 ok   KnownWitnessPart (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
 ok   KnownReachability (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
 ok   KnownReachability (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
-ok   BatchDisposition (nint 32): proved (with the contracts of QueryPlan::Complete)
-ok   BatchDisposition (nint 64): proved (with the contracts of QueryPlan::Complete)
-ok   CacheEvidence (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer, QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory)
-ok   CacheEvidence (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer, QueryPlan::Complete, QueryPlan::Match, QueryPlan::TryMemory)
-ok   CacheLookup (nint 32): proved (with the contracts of QueryPlan::Reuse)
-ok   CacheLookup (nint 64): proved (with the contracts of QueryPlan::Reuse)
-ok   ObligationRetry (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::RetryBudget, SolverTimeout::Milliseconds)
-ok   ObligationRetry (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::QuantifiedSeconds, QueryPlan::RetryBudget, SolverTimeout::Milliseconds)
-ok   CoverageRetry (nint 32): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
-ok   CoverageRetry (nint 64): proved (with the contracts of QueryPlan::CoverageBudget, QueryPlan::RetryBudget)
+ok   BatchDisposition (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete)
+ok   BatchDisposition (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete)
+ok   CacheEvidence (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete, DotNetProve.Core.QueryPlan::Match, DotNetProve.Core.QueryPlan::TryMemory, DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   CacheEvidence (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::Complete, DotNetProve.Core.QueryPlan::Match, DotNetProve.Core.QueryPlan::TryMemory, DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   CacheLookup (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::Reuse)
+ok   CacheLookup (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::Reuse)
+ok   ObligationRetry (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::RetryBudget, DotNetProve.Core.SolverProtocol::QuantifiedSeconds, DotNetProve.Core.SolverTimeout::Milliseconds)
+ok   ObligationRetry (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::RetryBudget, DotNetProve.Core.SolverProtocol::QuantifiedSeconds, DotNetProve.Core.SolverTimeout::Milliseconds)
+ok   CoverageRetry (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryPlan::RetryBudget)
+ok   CoverageRetry (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryPlan::RetryBudget)
 ok   StoreByteFits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
 ok   StoreByteFits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
 ok   LocalIndex (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
@@ -830,32 +802,6 @@ ok   ComparisonKind (nint 32): proved
 ok   ComparisonKind (nint 64): proved
 ok   WorkerInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   WorkerInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
-ok   Timeout (nint 32): proved
-ok   Timeout (nint 64): proved
-ok   FirstPass (nint 32): proved
-ok   FirstPass (nint 64): proved
-ok   RetryIsolated (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
-ok   Remaining (nint 32): proved
-ok   RetryIsolated (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
-ok   Remaining (nint 64): proved
-ok   AfterTrial (nint 32): proved
-ok   ProbeBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
-ok   AfterTrial (nint 64): proved
-ok   ProbeBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
-ok   Coverage (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
-ok   Coverage (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
-ok   RetryUniversal (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
-ok   RetryUniversal (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
-ok   Batch (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
-ok   Batch (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
-ok   ParseAnswer (nint 32): proved
-ok   CacheMatch (nint 32): proved
-ok   ParseAnswer (nint 64): proved
-ok   CacheMatch (nint 64): proved
-ok   ModelDepth (nint 32): proved
-ok   ModelDepth (nint 64): proved
-ok   CacheSize (nint 32): proved
-ok   CacheSize (nint 64): proved
 ok   SystemMath (nint 32): proved
 ok   SystemMath (nint 64): proved
 ok   FrameworkAssembly (nint 32): proved
@@ -996,6 +942,8 @@ ok   LoopContext (nint 32): proved
 ok   CheckMeasure (nint 32): proved
 ok   LoopContext (nint 64): proved
 ok   CheckMeasure (nint 64): proved
+ok   Coverage (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
+ok   Coverage (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::Witness)
 ok   Redundant (nint 32): proved
 ok   Redundant (nint 64): proved
 ok   ErrorDiagnostic (nint 32): proved
@@ -1042,16 +990,30 @@ ok   UnsignedFloatWidth (nint 32): proved
 ok   UnsignedFloatWidth (nint 64): proved
 ok   KeepStackAddress (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   KeepStackAddress (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   LocalSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   QuantifiedSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   LocalSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   QuantifiedSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   ReplaySeconds (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
+ok   MillisecondBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverTimeout::Milliseconds)
+ok   ReplaySeconds (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverRules::FirstPass)
+ok   MillisecondBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Timeout, DotNetProve.Core.SolverTimeout::Milliseconds)
 ok   TrialBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::TryDecimalWitness)
+ok   CoverageBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
 ok   TrialBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::TryDecimalWitness)
+ok   CoverageBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::AfterTrial, DotNetProve.Core.SolverProtocol::ProbeBudget)
 ok   TrialWitness (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   KeepLocal (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   Recheck (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
 ok   CanRefine (nint 32): proved
 ok   TrialWitness (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   KeepLocal (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
+ok   Recheck (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::RetryUniversal)
 ok   CanRefine (nint 64): proved
 ok   LocalInstances (nint 32): proved
 ok   LocalInstances (nint 64): proved
+ok   ReadCache (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
+ok   ReadCache (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheSize)
 ok   CanPersist (nint 32): proved
 ok   InMemory (nint 32): proved
 ok   CanRemember (nint 32): proved
@@ -1066,12 +1028,18 @@ ok   MissingModelAllowed (nint 64): proved (with the contracts of DotNetProve.Co
 ok   ReadModel (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ModelAllowed)
 ok   ProtocolError (nint 32): proved
 ok   ModelLine (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   ParseAnswer (nint 32): proved
 ok   ProtocolError (nint 64): proved
 ok   ModelLine (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer)
+ok   ParseAnswer (nint 64): proved
 ok   DefaultMemoryMb (nint 32): proved
 ok   DefaultMemoryMb (nint 64): proved
+ok   ModelStep (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
+ok   ModelStep (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ModelDepth)
 ok   CleanExit (nint 32): proved
+ok   Complete (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
 ok   CleanExit (nint 64): proved
+ok   Complete (nint 64): proved (with the contracts of DotNetProve.Core.SolverProtocol::Batch)
 ok   NegativeBound (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
 ok   wordMask (nint 32): proved
 ok   Magnitude (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::wordMask)
@@ -1412,6 +1380,18 @@ ok   EditorProof (nint 32): proved (with the contracts of DotNetProve.Core.Outco
 ok   EditorProof (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   ConditionalCoverage (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
 ok   ConditionalCoverage (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::|ExactProof|_|)
+ok   CacheMatch (nint 32): proved
+ok   Match (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   TryMemory (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::Match)
+ok   CacheMatch (nint 64): proved
+ok   Match (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::CacheMatch, DotNetProve.Core.SolverRules::ParseAnswer)
+ok   TryMemory (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::Match)
+ok   Reuse (nint 32): proved
+ok   Reuse (nint 64): proved
+ok   RetryBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
+ok   Milliseconds (nint 32): proved (deterministic)
+ok   RetryBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
+ok   Milliseconds (nint 64): proved (deterministic)
 ok   ByteLow (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.ByteRanges::ByteHigh)
 ok   ByteHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
 ok   ByteLow (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.ByteRanges::ByteHigh)
@@ -1420,14 +1400,6 @@ ok   |Between|_| (nint 32): proved
 ok   |Opcode|_| (nint 32): proved
 ok   |Between|_| (nint 64): proved
 ok   |Opcode|_| (nint 64): proved
-ok   RetryUnknown (nint 32): proved
-ok   RetryUnknown (nint 64): proved
-ok   Witness (nint 32): proved
-ok   Witness (nint 64): proved
-ok   RetryQuantified (nint 32): proved
-ok   RetryQuantified (nint 64): proved
-ok   FinishBatch (nint 32): proved
-ok   FinishBatch (nint 64): proved
 ok   SwitchSize (nint 32): proved
 ok   SwitchSize (nint 64): proved
 ok   BranchDelta (nint 32): proved
@@ -1448,12 +1420,30 @@ ok   ByteOffset (nint 32): proved
 ok   ByteOffset (nint 64): proved
 ok   StringLimit (nint 32): proved
 ok   StringLimit (nint 64): proved
+ok   Witness (nint 32): proved
+ok   Witness (nint 64): proved
+ok   FirstPass (nint 32): proved
+ok   FirstPass (nint 64): proved
+ok   Timeout (nint 32): proved
+ok   Timeout (nint 64): proved
 ok   TryDecimalWitness (nint 32): proved
+ok   AfterTrial (nint 32): proved
+ok   ProbeBudget (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   TryDecimalWitness (nint 64): proved
+ok   AfterTrial (nint 64): proved
+ok   ProbeBudget (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
+ok   RetryUniversal (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
+ok   RetryUniversal (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryQuantified)
+ok   CacheSize (nint 32): proved
+ok   CacheSize (nint 64): proved
 ok   MayLackModel (nint 32): proved
 ok   ModelAllowed (nint 32): proved
 ok   MayLackModel (nint 64): proved
 ok   ModelAllowed (nint 64): proved
+ok   ModelDepth (nint 32): proved
+ok   ModelDepth (nint 64): proved
+ok   Batch (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
+ok   Batch (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FinishBatch)
 ok   CallStatement (nint 32): proved
 ok   CallStatement (nint 64): proved
 ok   Predicate (nint 32): proved
@@ -1496,6 +1486,14 @@ ok   MergeBound (nint 32): proved
 ok   MergeBound (nint 64): proved
 ok   Matched (nint 32): proved
 ok   Matched (nint 64): proved
+ok   RetryIsolated (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
+ok   Remaining (nint 32): proved
+ok   RetryIsolated (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
+ok   Remaining (nint 64): proved
+ok   RetryQuantified (nint 32): proved
+ok   RetryQuantified (nint 64): proved
+ok   FinishBatch (nint 32): proved
+ok   FinishBatch (nint 64): proved
 ok   FieldStart (nint 32): proved
 ok   DomainBits (nint 32): proved
 ok   FieldStart (nint 64): proved
@@ -1512,4 +1510,6 @@ ok   BufferRoom (nint 32): proved
 ok   GrowthLimit (nint 32): proved
 ok   BufferRoom (nint 64): proved
 ok   GrowthLimit (nint 64): proved
+ok   RetryUnknown (nint 32): proved
+ok   RetryUnknown (nint 64): proved
 exit 0

@@ -861,6 +861,20 @@ if len(sys.argv) == 3:
     # Mutate the F# assembly directly for calls within the library.
     # Exact widths, capacities and split positions imply separate bounds.
     for callee, callers, expected in [
+        ('SolverRules::FirstPass', ['QueryPlan::ReplaySeconds', 'QueryPlan::LocalSeconds'], ['preserved', 'required']),
+        ('SolverRules::CacheMatch', ['QueryPlan::Match'], ['required']),
+        ('SolverRules::ModelDepth', ['QueryPlan::ModelStep'], ['required'] * 2),
+        ('SolverRules::CacheSize', ['QueryPlan::ReadCache'], ['required']),
+        ('SolverProtocol::Coverage', ['QueryPlan::KeepLocal'], ['preserved', 'required', 'preserved']),
+        ('SolverProtocol::Batch', ['QueryPlan::Complete'], ['required'] * 3),
+        ('SolverProtocol::RetryUniversal', ['QueryPlan::Recheck'], ['required']),
+        ('SolverProtocol::RetryIsolated', ['QueryPlan::RetryBudget'], ['required']),
+        ('SolverProtocol::AfterTrial', ['QueryPlan::CoverageBudget'], ['required'] * 2),
+        ('SolverProtocol::ProbeBudget', ['QueryPlan::CoverageBudget'], ['preserved', 'required']),
+        ('QueryRules::Timeout', ['QueryPlan::MillisecondBudget', 'QueryPlan::ReplaySeconds'], ['preserved', 'required']),
+        ('QueryRules::Remaining', ['QueryPlan::RetryBudget'], ['required']),
+        ('SolverTimeout::Milliseconds', ['QueryPlan::MillisecondBudget'], ['preserved', 'required']),
+        ('QueryPlan::Match', ['QueryPlan::TryMemory'], ['required']),
         ('TableRules::EntryBits', ['TableRules::Capacity'], ['preserved', 'required']),
         ('TableRules::Capacity', ['TableRules::CountLimit'], ['required', 'preserved']),
         ('TableRules::ReadsValue', ['TableRules::KeyOperation'], ['required']),
@@ -945,7 +959,7 @@ if len(sys.argv) == 3:
         print(f'ok   {target} has the expected effect on each F# caller at both widths')
 
     # For these first passes, a nonzero remainder is already nonnegative.
-    retry = report(sys.argv[2], '--only', 'QueryPlan::RetryBudget', contracts=True)
+    retry = report(sys.argv[2], '--only', 'DotNetProve.Core.QueryPlan::RetryBudget', contracts=True)
     for width in (32, 64):
         for caller in ('ObligationRetry', 'CoverageRetry'):
             effects = [c['status'] for row in retry['contracts'] if row['width'] == width
@@ -955,7 +969,7 @@ if len(sys.argv) == 3:
 
     # TryReuse tests for zero (miss) and two (promote). Other values
     # all mean a hit without inserting a key.
-    reuse = report(sys.argv[2], '--only', 'QueryPlan::Reuse', contracts=True)
+    reuse = report(sys.argv[2], '--only', 'DotNetProve.Core.QueryPlan::Reuse', contracts=True)
     for width in (32, 64):
         effects = [c['status'] for row in reuse['contracts'] if row['width'] == width
                    for c in row['callers'] if c['caller'].startswith('CallerProofs::CacheLookup(')]
@@ -1032,9 +1046,9 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.HistoryChecks::SourceCover', ['HistoryCover'], ['required', 'preserved']),
         ('DotNetProve.Core.HistoryChecks::TransitionChecks', ['HistoryWitness'], ['required', 'preserved']),
         # The exact budgets and magnitudes imply the corresponding bounds.
-        ('QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
-        ('QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
-        ('QueryPlan::ReplaySeconds', ['SearchBudget'], ['preserved', 'preserved', 'required']),
+        ('DotNetProve.Core.QueryPlan::LocalSeconds', ['LocalBudget'], ['required', 'preserved', 'required']),
+        ('DotNetProve.Core.QueryPlan::MillisecondBudget', ['SearchBudget'], ['preserved', 'required']),
+        ('DotNetProve.Core.QueryPlan::ReplaySeconds', ['SearchBudget'], ['preserved', 'preserved', 'required']),
         ('DotNetProve.Core.QueryRules::Magnitude', ['SmallInterval'], ['preserved', 'required']),
         ('DotNetProve.Core.QueryRules::TrialBudget', ['DecimalTrial'], ['required', 'preserved']),
         # The exact choices imply the redundant index and mask bounds.
@@ -1151,10 +1165,10 @@ if len(sys.argv) == 3:
         ('ScheduleSteps::BuilderReady', 'CallerProofs::BuilderAction', 1),
         ('WorkerRules::Complete', 'CallerProofs::ScheduleEvidence', 1),
         ('WorkerRules::ConcreteExecution', 'CallerProofs::ScheduleEvidence', 1),
-        ('QueryPlan::KeepLocal', 'CallerProofs::PartialEvidence', 1),
-        ('QueryPlan::ModelStep', 'CallerProofs::ModelBoundary', 2),
-        ('QueryPlan::ReadCache', 'CallerProofs::CacheRecords', 1),
-        ('QueryPlan::Recheck', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.QueryPlan::KeepLocal', 'CallerProofs::PartialEvidence', 1),
+        ('DotNetProve.Core.QueryPlan::ModelStep', 'CallerProofs::ModelBoundary', 2),
+        ('DotNetProve.Core.QueryPlan::ReadCache', 'CallerProofs::CacheRecords', 1),
+        ('DotNetProve.Core.QueryPlan::Recheck', 'CallerProofs::PartialEvidence', 1),
         ('DotNetProve.Core.QueryRules::CanRefine', 'CallerProofs::PartialEvidence', 1),
         ('DotNetProve.Core.QueryRules::NegativeBound', 'CallerProofs::SmallInterval', 2),
         ('DotNetProve.Core.QueryRules::TrialWitness', 'CallerProofs::PartialEvidence', 1),
@@ -1370,8 +1384,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ProofRules::BlocksCaller', 'CallerProofs::DependencyEvidence', 1),
         ('DotNetProve.Core.MachineRules::WitnessKind', 'CallerProofs::KnownWitnessPart', 4),
         ('DotNetProve.Core.SolverProtocol::Coverage', 'CallerProofs::KnownReachability', 3),
-        ('QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
-        ('QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
+        ('DotNetProve.Core.QueryPlan::Complete', 'CallerProofs::BatchDisposition', 3),
+        ('DotNetProve.Core.QueryPlan::TryMemory', 'CallerProofs::CacheEvidence', 1),
         ('DotNetProve.Core.SolverRules::CacheMatch', 'CallerProofs::CacheEvidence', 1),
     ]:
         result = report(sys.argv[2], '--only', target, code=0, contracts=True)

@@ -218,7 +218,12 @@ try
 {
     modules = options.Assemblies.Select(p => new Module(p)).ToList();
     shims = Shim.Bind(modules, options.Shims);
-    world = new World(modules) { Cache = SolverCache.Open(z3), ObjectLimit = options.ObjectLimit, Opaque = options.Opaque };
+    world = new World(modules)
+    {
+        Cache = SolverCache.Open(z3, typeof(World).Assembly.ManifestModule.ModuleVersionId),
+        ObjectLimit = options.ObjectLimit,
+        Opaque = options.Opaque
+    };
 }
 catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
 {

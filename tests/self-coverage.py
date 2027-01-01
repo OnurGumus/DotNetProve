@@ -291,20 +291,20 @@ callers = {
         "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::LocalBudget(Int32)Boolean": {
-        "QueryPlan::LocalSeconds(Int32)Int32",
+        "DotNetProve.Core.QueryPlan::LocalSeconds(Int32)Int32",
         "DotNetProve.Core.SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
     },
     "CallerProofs::SearchBudget(Boolean,Int32)Boolean": {
-        "QueryPlan::MillisecondBudget(Boolean,Int32)Int32",
-        "QueryPlan::ReplaySeconds(Boolean,Int32)Int32",
+        "DotNetProve.Core.QueryPlan::MillisecondBudget(Boolean,Int32)Int32",
+        "DotNetProve.Core.QueryPlan::ReplaySeconds(Boolean,Int32)Int32",
     },
     "CallerProofs::DecimalTrial(Int32,Boolean,Int32)Boolean": {
-        "QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
+        "DotNetProve.Core.QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
         "DotNetProve.Core.QueryRules::TrialBudget(Int32,Boolean,Int32)Int32",
     },
     "CallerProofs::PartialEvidence(String,Boolean,Boolean,Boolean)Boolean": {
-        "QueryPlan::KeepLocal(String)Boolean",
-        "QueryPlan::Recheck(String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.QueryPlan::KeepLocal(String)Boolean",
+        "DotNetProve.Core.QueryPlan::Recheck(String,Boolean,Boolean)Boolean",
         "DotNetProve.Core.QueryRules::CanRefine(String,Boolean)Boolean",
         "DotNetProve.Core.QueryRules::TrialWitness(String)Boolean",
     },
@@ -312,7 +312,7 @@ callers = {
         "DotNetProve.Core.SolverRules::LocalInstances(Boolean,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::CacheRecords(Int64,Int32)Boolean": {
-        "QueryPlan::ReadCache(Int64,Int32)Boolean",
+        "DotNetProve.Core.QueryPlan::ReadCache(Int64,Int32)Boolean",
     },
     "CallerProofs::CacheModes(Boolean,Boolean,Boolean,Boolean,Int32)Boolean": {
         "DotNetProve.Core.SolverProtocol::CanPersist(Boolean,Boolean,Boolean)Boolean",
@@ -330,10 +330,10 @@ callers = {
         "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
     },
     "CallerProofs::ModelBoundary(Int32,Char,Int32,Int32)Boolean": {
-        "QueryPlan::ModelStep(Int32,Char,Int32,Int32)Int32",
+        "DotNetProve.Core.QueryPlan::ModelStep(Int32,Char,Int32,Int32)Int32",
     },
     "CallerProofs::SolverExit(Int32,Boolean,Boolean,Boolean)Boolean": {
-        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+        "DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
         "DotNetProve.Core.SolverRules::CleanExit(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::SmallInterval(Int32,Int32)Boolean": {
@@ -962,26 +962,26 @@ callers = {
         {"DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
     "CallerProofs::KnownReachability(String)Boolean": {"DotNetProve.Core.SolverProtocol::Coverage(String)Reachability"},
     "CallerProofs::BatchDisposition(Int32,Int32,Int32,Boolean,Boolean)Boolean": {
-        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+        "DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
     },
     "CallerProofs::CacheEvidence(String,String,Int32,Int32,Boolean)Boolean": {
-        "QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
-        "QueryPlan::Match(String,SolverAnswer)Boolean",
-        "QueryPlan::TryMemory(String,Boolean)Boolean",
+        "DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+        "DotNetProve.Core.QueryPlan::Match(String,SolverAnswer)Boolean",
+        "DotNetProve.Core.QueryPlan::TryMemory(String,Boolean)Boolean",
         "DotNetProve.Core.SolverRules::CacheMatch(SolverAnswer,SolverAnswer)Boolean",
         "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
     },
     "CallerProofs::CacheLookup(Boolean,Boolean,Int32,Int32)Boolean": {
-        "QueryPlan::Reuse(Boolean,Boolean,Int32,Int32)Int32",
+        "DotNetProve.Core.QueryPlan::Reuse(Boolean,Boolean,Int32,Int32)Int32",
     },
     "CallerProofs::ObligationRetry(String,Int32,Int32)Boolean": {
         "DotNetProve.Core.SolverProtocol::QuantifiedSeconds(Int32,Int32)Int32",
-        "QueryPlan::RetryBudget(String,Int32,Int32)Int32",
-        "SolverTimeout::Milliseconds(Int32)Int32",
+        "DotNetProve.Core.QueryPlan::RetryBudget(String,Int32,Int32)Int32",
+        "DotNetProve.Core.SolverTimeout::Milliseconds(Int32)Int32",
     },
     "CallerProofs::CoverageRetry(String,Int32,Boolean,Boolean)Boolean": {
-        "QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
-        "QueryPlan::RetryBudget(String,Int32,Int32)Int32",
+        "DotNetProve.Core.QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32",
+        "DotNetProve.Core.QueryPlan::RetryBudget(String,Int32,Int32)Int32",
     },
     "CallerProofs::StoreByteFits(Int32,Int32,Int32)Boolean": {
         "NumericModel::StoreWidth(Int32,Int32)Int32",
@@ -1322,6 +1322,47 @@ core_dependencies["DotNetProve.Core.HistoryChecks::TransitionChecks(Int32,Int32)
 }
 core_dependencies["DotNetProve.Core.HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean"] = {
     "DotNetProve.Core.MachineRules::InitialAnswer(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult"] = {
+    "DotNetProve.Core.SolverProtocol::Batch(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::CoverageBudget(Int32,Boolean,Boolean)Int32"] = {
+    "DotNetProve.Core.SolverProtocol::AfterTrial(Int32)Int32",
+    "DotNetProve.Core.SolverProtocol::ProbeBudget(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::KeepLocal(String)Boolean"] = {
+    "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::LocalSeconds(Int32)Int32"] = {
+    "DotNetProve.Core.SolverRules::FirstPass(Int32,Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::Match(String,SolverAnswer)Boolean"] = {
+    "DotNetProve.Core.SolverRules::CacheMatch(SolverAnswer,SolverAnswer)Boolean",
+    "DotNetProve.Core.SolverRules::ParseAnswer(String)SolverAnswer",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::MillisecondBudget(Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.QueryRules::Timeout(Boolean,Int32)Int32",
+    "DotNetProve.Core.SolverTimeout::Milliseconds(Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::ModelStep(Int32,Char,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.SolverRules::ModelDepth(Int32,Char,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::ReadCache(Int64,Int32)Boolean"] = {
+    "DotNetProve.Core.SolverRules::CacheSize(Int64,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::Recheck(String,Boolean,Boolean)Boolean"] = {
+    "DotNetProve.Core.SolverProtocol::RetryUniversal(String,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::ReplaySeconds(Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.QueryRules::Timeout(Boolean,Int32)Int32",
+    "DotNetProve.Core.SolverRules::FirstPass(Int32,Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::RetryBudget(String,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.QueryRules::Remaining(Int32,Int32)Int32",
+    "DotNetProve.Core.SolverProtocol::RetryIsolated(String,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.QueryPlan::TryMemory(String,Boolean)Boolean"] = {
+    "DotNetProve.Core.QueryPlan::Match(String,SolverAnswer)Boolean",
 }
 core_dependencies["DotNetProve.Core.MachineRules::FieldHigh(Int32,Int32)Int32"] = {
     "DotNetProve.Core.MachineRules::FieldStart(Int32)Int32",

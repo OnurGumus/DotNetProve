@@ -53,19 +53,20 @@ for project, ext in [('inference', 'cs'), ('inference-fsharp', 'fs')]:
 checked = work / 'self-checked'
 subprocess.run(['dotnet', 'build', root / 'tests/self/Runtime.csproj', '-c', 'Release',
                 '--artifacts-path', work / 'checked-artifacts', '-o', checked,
-                '-p:CheckForOverflowUnderflow=true', '-v', 'quiet'], check=True)
+                '-p:CheckForOverflowUnderflow=true', '-p:OtherFlags=--checked+', '-v', 'quiet'], check=True)
 for method, clauses in {
-    'Milliseconds': ['Contract.Requires(seconds >= -2147483);'],
+    'Milliseconds': ['Contract.Requires(seconds >= -2147483)'],
     'ComparisonBits': ['Contract.Requires(source < int.MaxValue && target < int.MaxValue);',
                        'Contract.Ensures(Contract.Result<int>() >= source);',
                        'Contract.Ensures(Contract.Result<int>() >= target);']
 }.items():
-    result = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', checked / 'Runtime.dll',
+    assembly = 'DotNetProve.Core.dll' if method == 'Milliseconds' else 'Runtime.dll'
+    result = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', checked / assembly,
                              '--infer', '--only', method, '--widths', '32,64', '--report', 'text'],
                             text=True, stdout=subprocess.PIPE)
     assert result.returncode == 1, result.stdout
     for width in [32, 64]:
         assert f'FAIL {method} (nint {width}): overflows' in result.stdout, result.stdout
     for clause in clauses:
-        assert result.stdout.count(clause) == 2, result.stdout
+        assert [s.strip() for s in result.stdout.splitlines()].count(clause) == 2, result.stdout
 print('ok   inference on production helpers (both widths)')

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
-    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);SELF_PROOF;CONTRACTS_FULL</DefineConstants>
     <DefineConstants Condition="'$(CheckUsage)' == 'true'">$(DefineConstants);CHECK_USAGE</DefineConstants>
     <WarningsAsErrors>$(WarningsAsErrors);FS0025</WarningsAsErrors>
   </PropertyGroup>
@@ -11,10 +11,15 @@
     <PackageReference Include="FSharp.Core" Version="10.1.401" />
     <Compile Include="EvidenceRules.fs" />
     <Compile Include="../../tests/usage/Checks.fs" Condition="'$(CheckUsage)' == 'true'" />
+    <Compile Include="../../tests/self/Checks.fs" Condition="'$(SelfProof)' == 'true'" />
     <Compile Include="SolverRules.fs" />
     <Compile Include="SolverProtocol.fs" />
     <Compile Include="ProofRules.fs" />
     <Compile Include="QueryRules.fs" />
+    <Compile Include="SolverTimeout.fs" />
+    <Compile Include="QueryPlan.fs" />
+    <!-- Exercise disk I/O and hashing in the runtime suite. QueryPlan holds the verified cache decisions. -->
+    <Compile Include="SolverCache.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="TableRules.fs" />
     <Compile Include="MemoryRanges.fs" />
     <Compile Include="InitializerRules.fs" />

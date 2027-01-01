@@ -352,9 +352,13 @@ PYTHON
         echo "ok   Zero rejects an unresolved node projection"
     fi
     if [ "$name" = self ]; then
-        # Mutation analysis follows edits inside one assembly. Target the F#
-        # implementation directly, including its shared active patterns.
-        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate \
+        # Keep contracts for body mutations, which reject [NoOverflow] targets.
+        # The self-proof above checks those markers. Omitting SELF_PROOF here
+        # also isolates the mapping test below from additional caller proofs.
+        dotnet build "$proj" -c Release -v quiet -p:SelfProof=true -p:DefineConstants=CONTRACTS_FULL \
+            --artifacts-path "$work/map-build" -o "$work/map-base" > "$work/map-build.log" 2>&1 \
+            || { cat "$work/map-build.log"; exit 2; }
+        dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.Core.dll" --mutate \
             --widths 32,64 --report json > "$work/core-mutations.json" \
             || { cat "$work/core-mutations.json"; exit 1; }
         python3 - "$work/core-mutations.json" "$out.json" <<'PYTHON'
@@ -385,11 +389,6 @@ PYTHON
         fi
         echo "ok   ReferenceBytes needs the StorageBytes guarantee at both widths"
         dotnet run --project "$dir" -c Release -- "$work/invalid.dll"
-        # Isolate the mapping test from new caller proofs. Keep contracts
-        # but omit SELF_PROOF, so only Release has the CheckInputGrowth call.
-        dotnet build "$proj" -c Release -v quiet -p:SelfProof=true -p:DefineConstants=CONTRACTS_FULL \
-            --artifacts-path "$work/map-build" -o "$work/map-base" > "$work/map-build.log" 2>&1 \
-            || { cat "$work/map-build.log"; exit 2; }
         code=0
         dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.Core.dll" --mutate-contracts \
             --only DotNetProve.Core.StorageLayout::InputGrowthLimit --widths 32,64 --report json > "$work/growth.json" || code=$?

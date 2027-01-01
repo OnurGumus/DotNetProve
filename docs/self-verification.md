@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 299 explicit
-preconditions, including 170 in the F# library. The suite reports the
+preconditions, including 173 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -1101,9 +1101,12 @@ with the C# constant folder for every word width from 1 through 64.
 This includes words with unused high bits set and the minimum signed
 value, whose magnitude only fits in an unsigned word of the same width.
 
-The self-test also runs `--mutate` on the F# assembly itself. A changed
-branch must either violate a check or prove equivalent. For example, a
-change that accepts zero bits violates the active pattern's postcondition.
+The self-test also runs `--mutate` on a contracts-only build of the F#
+assembly. Body mutation skips methods marked `[NoOverflow]`, so the
+fully annotated build checks overflow and determinism separately. Every
+F# method in the proof report must detect a mutation at each width.
+A changed branch must either violate a check or prove equivalent. For
+example, accepting zero bits violates the active pattern's postcondition.
 
 The [CLI tests](../tests/usage/compare.py) match editor records to JSON by
 assembly, method signature and width. The [shim test](../tests/shims.py)
@@ -1158,7 +1161,7 @@ counterexample if the second question had returned `unknown`.
 | `unsat`, `unsat` on a clean run | `Cache` | Allow reuse of the whole proof batch |
 
 The [caller checks](../tests/self/CallerProofs.cs) cover two parts of this
-decision. `BatchDisposition` checks [`Complete`](../src/DotNetProve/QueryPlan.cs)
+decision. `BatchDisposition` checks [`Complete`](../src/DotNetProve.Core/QueryPlan.fs)
 for arbitrary counts, process status and parser error flags. `CacheEvidence`
 picks one answer in a nonempty batch and counts matches among the others.
 Even if every other answer matches, a single disagreement prevents reuse.
@@ -1181,28 +1184,31 @@ of `ClampInRange`, then requires the counterexample for `Wrong`. In a
 temporary build that omitted the solver script from the key, the second
 method inherited the first proof.
 
-The [disk cache](../src/DotNetProve/SolverCache.cs) looks for the key in
-the previous run and the current run. If only the previous run has it,
+The [disk cache](../src/DotNetProve.Core/SolverCache.fs) looks for the key in
+the previous run and the current run. The cache context includes both the
+CLI and F# core module versions, so rebuilding either with changed code
+invalidates old answers. If only the previous run has the key,
 the lookup can copy it into the current set while space remains. At
 100,000 entries the old key still answers the question, but it drops
 out when the prover saves the current set.
 
 [`CacheLookup`](../tests/self/CallerProofs.cs) proves that a hit requires a
 known key, copying stays within capacity and a repeated lookup cannot
-insert a second copy. With `--mutate-contracts --only QueryPlan::Reuse`,
+insert a second copy. With `--mutate-contracts --only DotNetProve.Core.QueryPlan::Reuse`,
 the miss and copy rules are `required`. The range guarantee is `preserved`
 because the caller checks only for zero (miss) and two (copy).
 
-The proof takes key membership as input. The [runtime checks](../tests/self/CacheChecks.cs)
-exercise the file and key calculations separately. They change the script,
-width, expected answer, solver contents and cache context one at a time,
-damage the checksum and reopen a full cache to check which entries survive.
+The proof takes key membership as input. The self-proof build leaves out
+`SolverCache.fs`, which handles hashing and file I/O. The [runtime checks](../tests/self/CacheChecks.cs)
+exercise that implementation by changing the script, width, expected answer,
+CLI module identifier, solver contents and cache context one at a time.
+They also damage the checksum and reopen a full cache to check which entries survive.
 
 ### Can a five-second cap lengthen a one-second timeout?
 
 The local solver pass gets at most five seconds. If the user supplies
 one second, the pass gets one. Zero keeps its special meaning of unlimited.
-The original [`LocalSeconds` contract](../src/DotNetProve/QueryPlan.cs)
+The original [`LocalSeconds` contract](../src/DotNetProve.Core/QueryPlan.fs)
 allowed a positive result up to five, required it to be either five or
 the requested timeout, and reserved zero for an unlimited request.
 With a one-second request, **both one and five satisfied those promises**.
@@ -1224,7 +1230,7 @@ try withholding each guarantee individually.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only QueryPlan::LocalSeconds --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.QueryPlan::LocalSeconds --widths 32,64
 ```
 
 The range and the choice between the two values are `required`. The
@@ -1233,7 +1239,7 @@ The command exits with 1 to flag the surviving mutation.
 
 ### Can an exhausted budget start an unlimited retry?
 
-Zero has two meanings here. [`RetryBudget`](../src/DotNetProve/QueryPlan.cs)
+Zero has two meanings here. [`RetryBudget`](../src/DotNetProve.Core/QueryPlan.fs)
 returns zero when the caller should stop. Sending that zero to Z3 as
 `:timeout` would give it unlimited time.
 
@@ -1257,7 +1263,7 @@ helpers. `ObligationRetry` checks the split in seconds and the conversion
 to milliseconds, including the cap at `Int32.MaxValue`. `CoverageRetry`
 checks the split in milliseconds and excludes unquantified queries.
 Run the [contract mutation command](#which-postconditions-support-a-caller-proof)
-with `--only QueryPlan::RetryBudget`. Both proofs require the eligibility
+with `--only DotNetProve.Core.QueryPlan::RetryBudget`. Both proofs require the eligibility
 rule and the exact remaining time. The separate nonnegative guarantee is
 `preserved` because these first passes never exceed the total budget.
 
@@ -1311,7 +1317,7 @@ Six helpers carry [`Deterministic`](topics/side-effects.md#checking-determinism)
 self-proof build. DotNetProve checks `Mask`, `SignExtend`, `CanFoldSignedDivision`,
 `ArithmeticBits`, `ComparisonBits` and `Milliseconds` at both native widths.
 
-In a temporary copy of [`Milliseconds`](../src/DotNetProve/SolverTimeout.cs),
+In a temporary copy of [`Milliseconds`](../src/DotNetProve.Core/SolverTimeout.fs),
 we replaced its exact result contract with a weaker nonnegative bound and
 let a mutable flag round zero seconds up to one millisecond. The two-call
 check caught the change at both widths. For the same input of zero seconds,
@@ -1374,7 +1380,7 @@ Nine helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
   nine pairs of answers, including unknowns.
 - [SleepCandidates](../src/DotNetProve/ScheduleReduction.cs) checks the subtraction
   used to select workers before the chosen one.
-- [SolverTimeout](../src/DotNetProve/SolverTimeout.cs) caps long Z3 timeouts
+- [SolverTimeout](../src/DotNetProve.Core/SolverTimeout.fs) caps long Z3 timeouts
   before converting seconds to milliseconds. The previous multiplication
   could wrap above 2,147,483 seconds.
 
