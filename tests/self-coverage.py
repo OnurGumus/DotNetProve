@@ -9,7 +9,7 @@ references = {
     "DotNetProve.Core.ConstantBits::ReferenceSignExtend(UInt64,Int32)Int64",
     "DotNetProve.Core.ConstantBits::ReferenceCanFold(UInt64,UInt64,Int32)Boolean",
     "DotNetProve.Core.DecodeRules::EncodedSize(Int32)Int32",
-    "IntegerConversions::EncodedBits(Int32,Int32)Int32",
+    "DotNetProve.Core.IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
 callers = {
     "CallerProofs::CoverageEvidence(String,Boolean,Boolean,Boolean)Boolean": {
@@ -709,73 +709,73 @@ callers = {
         "DotNetProve.Core.InstructionStream::ImplicitInt(Int32)Int32",
     },
     "CallerProofs::DecimalSource(String,Boolean,Boolean)Boolean": {
-        "NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean",
-        "NumericCalls::DecimalBits(String)Int32",
-        "NumericCalls::DecimalInput(String)Int32",
+        "DotNetProve.Core.NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean",
+        "DotNetProve.Core.NumericCalls::DecimalBits(String)Int32",
+        "DotNetProve.Core.NumericCalls::DecimalInput(String)Int32",
         "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
         "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::IntegerEndpoints(String)Boolean": {
         "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
-        "NumericCalls::DecimalBits(String)Int32",
-        "NumericCalls::DecimalMaximum(String)UInt64",
-        "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
+        "DotNetProve.Core.NumericCalls::DecimalBits(String)Int32",
+        "DotNetProve.Core.NumericCalls::DecimalMaximum(String)UInt64",
+        "DotNetProve.Core.NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
         "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::FloatCastRange(Int32,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
-        "IntegerConversions::Maximum(Int32,Boolean)UInt64",
-        "NumericCalls::ConversionWidth(Int32,Boolean)Int32",
-        "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
+        "DotNetProve.Core.IntegerConversions::Maximum(Int32,Boolean)UInt64",
+        "DotNetProve.Core.NumericCalls::ConversionWidth(Int32,Boolean)Int32",
+        "DotNetProve.Core.NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
     },
     "CallerProofs::RoundDigits(String,Boolean,String,UInt64)Boolean": {
-        "NumericCalls::RoundOverload(String,Boolean,String)Boolean",
-        "NumericModel::DecimalPower(UInt64)Int32",
+        "DotNetProve.Core.NumericCalls::RoundOverload(String,Boolean,String)Boolean",
+        "DotNetProve.Core.NumericModel::DecimalPower(UInt64)Int32",
     },
     "CallerProofs::WitnessScale(UInt32)Boolean": {
-        "NumericModel::DecimalPower(UInt64)Int32",
-        "NumericModel::PackedPower(UInt32)Int32",
+        "DotNetProve.Core.NumericModel::DecimalPower(UInt64)Int32",
+        "DotNetProve.Core.NumericModel::PackedPower(UInt32)Int32",
     },
     "CallerProofs::AbsoluteMagnitude(String,String,Int64)Boolean": {
         "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
-        "NumericModel::SignMask(Int32)UInt64",
+        "DotNetProve.Core.NumericModel::SignMask(Int32)UInt64",
         "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
         "DotNetProve.Core.ScalarLayout::AbsoluteInteger(String,String)Boolean",
     },
     "CallerProofs::MathOperands(String,String,Int32,Boolean,Boolean)Boolean": {
-        "NumericCalls::Arguments(Int32,Boolean,Boolean)Boolean",
-        "NumericCalls::MathTarget(String,String)String",
-        "NumericCalls::NumericType(String)Boolean",
+        "DotNetProve.Core.NumericCalls::Arguments(Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.NumericCalls::MathTarget(String,String)String",
+        "DotNetProve.Core.NumericCalls::NumericType(String)Boolean",
     },
     "CallerProofs::NumericPredicates(String,String,Boolean,Boolean,Boolean,Boolean,String)Boolean": {
-        "FloatRules::PredicateName(String)Boolean",
-        "NumericCalls::DecimalTest(Boolean,String,Boolean,Boolean,String)Boolean",
-        "NumericCalls::FloatTest(Boolean,String,Boolean,String)Boolean",
+        "DotNetProve.Core.FloatRules::PredicateName(String)Boolean",
+        "DotNetProve.Core.NumericCalls::DecimalTest(Boolean,String,Boolean,Boolean,String)Boolean",
+        "DotNetProve.Core.NumericCalls::FloatTest(Boolean,String,Boolean,String)Boolean",
         "DotNetProve.Core.ScalarLayout::DecimalOperator(String)Boolean",
     },
     "CallerProofs::FloatOperands(String,String)Boolean": {
-        "FloatRules::ValidOperands(Boolean,Int32,Boolean,Boolean,Int32)Boolean",
-        "NumericCalls::FloatWidth(String)Int32",
-        "NumericCalls::Promote(Int32)Int32",
+        "DotNetProve.Core.FloatRules::ValidOperands(Boolean,Int32,Boolean,Boolean,Int32)Boolean",
+        "DotNetProve.Core.NumericCalls::FloatWidth(String)Int32",
+        "DotNetProve.Core.NumericCalls::Promote(Int32)Int32",
     },
     "CallerProofs::HalfConversion(String,Boolean)Boolean": {
-        "FloatRules::ConversionOpcode(Boolean,Boolean)String",
-        "FloatRules::ConversionOperator(String)Boolean",
+        "DotNetProve.Core.FloatRules::ConversionOpcode(Boolean,Boolean)String",
+        "DotNetProve.Core.FloatRules::ConversionOperator(String)Boolean",
     },
     "CallerProofs::FloatSign(Int32,UInt64)Boolean": {
         "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
-        "NumericCalls::FloatMask(Int32,Boolean)UInt64",
-        "NumericModel::QuietNaNMask(Int32)UInt64",
+        "DotNetProve.Core.NumericCalls::FloatMask(Int32,Boolean)UInt64",
+        "DotNetProve.Core.NumericModel::QuietNaNMask(Int32)UInt64",
     },
     "CallerProofs::BinaryDispatch(String)Boolean": {
         "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
-        "NumericCalls::Arithmetic(String)Boolean",
-        "NumericCalls::FloatBinary(String)String",
-        "NumericModel::DecimalDivisor(String)Boolean",
+        "DotNetProve.Core.NumericCalls::Arithmetic(String)Boolean",
+        "DotNetProve.Core.NumericCalls::FloatBinary(String)String",
+        "DotNetProve.Core.NumericModel::DecimalDivisor(String)Boolean",
     },
     "CallerProofs::UnorderedPair(Boolean,Boolean)Boolean": {
-        "NumericCalls::NegateRelation(String,String)Boolean",
-        "NumericModel::FloatRelation(String)String",
+        "DotNetProve.Core.NumericCalls::NegateRelation(String,String)Boolean",
+        "DotNetProve.Core.NumericModel::FloatRelation(String)String",
     },
     "CallerProofs::IntegerSlot(String,Int32)Boolean": {
         "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
@@ -810,18 +810,18 @@ callers = {
         "DotNetProve.Core.ScalarLayout::ViewOf(Boolean)IntegerView",
     },
     "CallerProofs::CheckedCastPair(Int32,Boolean,Int32)Boolean": {
-        "IntegerConversions::CheckedUnsignedSource(Int32)Boolean",
-        "IntegerConversions::SignedTarget(Int32)Boolean",
-        "IntegerConversions::StackBits(Int32,Int32)Int32",
-        "IntegerConversions::TargetBits(Int32,Int32)Int32",
+        "DotNetProve.Core.IntegerConversions::CheckedUnsignedSource(Int32)Boolean",
+        "DotNetProve.Core.IntegerConversions::SignedTarget(Int32)Boolean",
+        "DotNetProve.Core.IntegerConversions::StackBits(Int32,Int32)Int32",
+        "DotNetProve.Core.IntegerConversions::TargetBits(Int32,Int32)Int32",
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::ComparisonWidth(Int32,Int32)Boolean": {
         "DotNetProve.Core.OverflowMath::ComparisonBits(Int32,Int32)Int32",
     },
     "CallerProofs::NarrowingCheck(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
-        "IntegerConversions::StackBits(Int32,Int32)Int32",
-        "IntegerConversions::TargetBits(Int32,Int32)Int32",
+        "DotNetProve.Core.IntegerConversions::StackBits(Int32,Int32)Int32",
+        "DotNetProve.Core.IntegerConversions::TargetBits(Int32,Int32)Int32",
         "DotNetProve.Core.SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::RecordStorage(Int32,Boolean,Int32)Boolean": {
@@ -830,7 +830,7 @@ callers = {
         "DotNetProve.Core.StorageLayout::SequenceStride(Int32,Char,Int32)Int32",
     },
     "CallerProofs::PackedRows(Boolean,Int32,Boolean,Int32,Boolean)Boolean": {
-        "NumericModel::PackedArray(Boolean,Int32,Boolean,Int32,Boolean)Boolean",
+        "DotNetProve.Core.NumericModel::PackedArray(Boolean,Int32,Boolean,Int32,Boolean)Boolean",
         "DotNetProve.Core.StorageLayout::ArrayCopyElement(Boolean,Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::ArrayCapacity(Int32,Boolean,Int32,Int32,Boolean,Int32)Boolean": {
@@ -985,7 +985,7 @@ callers = {
         "DotNetProve.Core.QueryPlan::RetryBudget(String,Int32,Int32)Int32",
     },
     "CallerProofs::StoreByteFits(Int32,Int32,Int32)Boolean": {
-        "NumericModel::StoreWidth(Int32,Int32)Int32",
+        "DotNetProve.Core.NumericModel::StoreWidth(Int32,Int32)Int32",
         "DotNetProve.Core.ByteRanges::ByteLow(Int32)Int32",
         "DotNetProve.Core.ByteRanges::ByteHigh(Int32)Int32",
     },
@@ -1176,6 +1176,116 @@ core_dependencies["DotNetProve.Core.WordOperations::DivideWords(UInt64,UInt64,In
 core_dependencies["DotNetProve.Core.WordOperations::WrapOffset(UInt64,Int32)UInt64"] = {
     "DotNetProve.Core.ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
     "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.FloatRules::Format(Int32)String"] = {
+    "DotNetProve.Core.NumericModel::FloatFormat(Int32)String",
+}
+core_dependencies["DotNetProve.Core.FloatRules::MagnitudeMask(Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.NumericModel::SignMask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.FloatRules::SaturationMinimum(Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.IntegerConversions::Minimum(Int32,Boolean)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::CheckedUnsignedSource(Int32)Boolean"] = {
+    "DotNetProve.Core.IlRules::|Between|_|(System.Reflection.Metadata.ILOpCode,System.Reflection.Metadata.ILOpCode,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::Maximum(Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::Minimum(Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::SignedTarget(Int32)Boolean"] = {
+    "DotNetProve.Core.IlRules::|Opcode|_|(System.Reflection.Metadata.ILOpCode,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::StackBits(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlRules::|Opcode|_|(System.Reflection.Metadata.ILOpCode,Int32)Boolean",
+    "DotNetProve.Core.IntegerConversions::TargetBits(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.IntegerConversions::TargetBits(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.IlRules::|Opcode|_|(System.Reflection.Metadata.ILOpCode,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::Arithmetic(String)Boolean"] = {
+    "DotNetProve.Core.NumericModel::FloatOperation(String)String",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::ConversionWidth(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.FloatRules::CanConvertToInteger(Int32,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::ConvertDecimal(Boolean,Boolean,String,String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+    "DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument(Boolean,Boolean,String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::DecimalBits(String)Int32"] = {
+    "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
+    "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+    "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::DecimalInput(String)Int32"] = {
+    "DotNetProve.Core.PrimitiveRules::DecimalInteger(String,Boolean)Boolean",
+    "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::DecimalMaximum(String)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.IntegerConversions::Maximum(Int32,Boolean)UInt64",
+    "DotNetProve.Core.NumericCalls::DecimalBits(String)Int32",
+    "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::DecimalTest(Boolean,String,Boolean,Boolean,String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+    "DotNetProve.Core.ScalarLayout::DecimalOperator(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::FloatBinary(String)String"] = {
+    "DotNetProve.Core.FloatRules::ArithmeticOperator(String)String",
+    "DotNetProve.Core.ScalarLayout::OrderOperator(String)String",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.FloatRules::SaturationMinimum(Int32,Boolean)UInt64",
+    "DotNetProve.Core.IntegerConversions::Maximum(Int32,Boolean)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::FloatMask(Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.FloatRules::MagnitudeMask(Int32)UInt64",
+    "DotNetProve.Core.NumericModel::SignMask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::FloatTest(Boolean,String,Boolean,String)Boolean"] = {
+    "DotNetProve.Core.FloatRules::PredicateName(String)Boolean",
+    "DotNetProve.Core.FloatRules::PredicateSignature(Boolean,String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::FloatWidth(String)Int32"] = {
+    "DotNetProve.Core.ByteRanges::Bits(Int32)Int32",
+    "DotNetProve.Core.PrimitiveRules::FixedBytes(String)Int32",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::MathTarget(String,String)String"] = {
+    "DotNetProve.Core.ScalarLayout::SystemMath(String,String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::NegateRelation(String,String)Boolean"] = {
+    "DotNetProve.Core.NumericModel::Unordered(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.NumericCalls::Promote(Int32)Int32"] = {
+    "DotNetProve.Core.FloatRules::ArithmeticWidth(Int32)Int32",
+    "DotNetProve.Core.FloatRules::Format(Int32)String",
+}
+core_dependencies["DotNetProve.Core.NumericModel::QuietNaNMask(Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.NumericModel::SignMask(Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
     "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
 }
 core_dependencies["DotNetProve.Core.ControlFlow::EndsClause(String)Boolean"] = {

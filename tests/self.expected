@@ -1,17 +1,3 @@
-ok   EncodedBits (nint 32): proved
-ok   EncodedBits (nint 64): proved
-ok   TargetBits (nint 32): proved
-ok   TargetBits (nint 64): proved
-ok   SignedTarget (nint 32): proved
-ok   SignedTarget (nint 64): proved
-ok   CheckedUnsignedSource (nint 32): proved
-ok   CheckedUnsignedSource (nint 64): proved
-ok   StackBits (nint 32): proved (with the contracts of IntegerConversions::TargetBits)
-ok   StackBits (nint 64): proved (with the contracts of IntegerConversions::TargetBits)
-ok   Minimum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   Minimum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   Maximum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   Maximum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
 ok   FrameworkReference (nint 32): proved
 ok   FrameworkReference (nint 64): proved
 ok   StartsName (nint 32): proved
@@ -32,86 +18,6 @@ ok   OpenName (nint 32): proved (with the contracts of World::GenericArgsAt, Wor
 ok   OpenName (nint 64): proved (with the contracts of World::GenericArgsAt, World::StartsName)
 ok   Short (nint 32): proved
 ok   Short (nint 64): proved
-ok   FloatFormat (nint 32): proved
-ok   FloatFormat (nint 64): proved
-ok   QuietNaNMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   QuietNaNMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   SignMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   SignMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
-ok   FloatOperation (nint 32): proved
-ok   FloatOperation (nint 64): proved
-ok   FloatRelation (nint 32): proved
-ok   FloatRelation (nint 64): proved
-ok   Unordered (nint 32): proved
-ok   Unordered (nint 64): proved
-ok   DecimalPower (nint 32): proved
-ok   DecimalPower (nint 64): proved
-ok   PackedPower (nint 32): proved
-ok   PackedPower (nint 64): proved
-ok   DecimalDivisor (nint 32): proved
-ok   DecimalDivisor (nint 64): proved
-ok   PackedArray (nint 32): proved
-ok   PackedArray (nint 64): proved
-ok   StoreWidth (nint 32): proved
-ok   StoreWidth (nint 64): proved
-ok   MagnitudeMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, NumericModel::SignMask)
-ok   MagnitudeMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, NumericModel::SignMask)
-ok   ArithmeticWidth (nint 32): proved
-ok   ArithmeticWidth (nint 64): proved
-ok   Format (nint 32): proved (with the contracts of NumericModel::FloatFormat)
-ok   Format (nint 64): proved (with the contracts of NumericModel::FloatFormat)
-ok   PredicateSignature (nint 32): proved
-ok   PredicateSignature (nint 64): proved
-ok   PredicateName (nint 32): proved
-ok   PredicateName (nint 64): proved
-ok   ConversionOperator (nint 32): proved
-ok   ConversionOperator (nint 64): proved
-ok   ValidOperands (nint 32): proved
-ok   ValidOperands (nint 64): proved
-ok   ArithmeticOperator (nint 32): proved
-ok   ArithmeticOperator (nint 64): proved
-ok   SaturationMinimum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, IntegerConversions::Minimum)
-ok   SaturationMinimum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, IntegerConversions::Minimum)
-ok   CanConvertToInteger (nint 32): proved
-ok   CanConvertToInteger (nint 64): proved
-ok   ConversionOpcode (nint 32): proved
-ok   ConversionOpcode (nint 64): proved
-ok   NumericType (nint 32): proved
-ok   NumericType (nint 64): proved
-ok   MathTarget (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
-ok   MathTarget (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
-ok   Arguments (nint 32): proved
-ok   Arguments (nint 64): proved
-ok   FloatTest (nint 32): proved (with the contracts of FloatRules::PredicateName, FloatRules::PredicateSignature)
-ok   FloatTest (nint 64): proved (with the contracts of FloatRules::PredicateName, FloatRules::PredicateSignature)
-ok   DecimalTest (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::DecimalOperator)
-ok   DecimalTest (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::DecimalOperator)
-ok   ConvertDecimal (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument)
-ok   ConvertDecimal (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument)
-ok   DecimalInput (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
-ok   DecimalInput (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
-ok   DecimalBits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes)
-ok   DecimalBits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes)
-ok   DecimalMaximum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right, IntegerConversions::Maximum, NumericCalls::DecimalBits)
-ok   DecimalMaximum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right, IntegerConversions::Maximum, NumericCalls::DecimalBits)
-ok   RoundOverload (nint 32): proved
-ok   RoundOverload (nint 64): proved
-ok   FloatWidth (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::FixedBytes)
-ok   FloatWidth (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::FixedBytes)
-ok   Promote (nint 32): proved (with the contracts of FloatRules::ArithmeticWidth, FloatRules::Format)
-ok   Promote (nint 64): proved (with the contracts of FloatRules::ArithmeticWidth, FloatRules::Format)
-ok   ConversionWidth (nint 32): proved (with the contracts of FloatRules::CanConvertToInteger)
-ok   ConversionWidth (nint 64): proved (with the contracts of FloatRules::CanConvertToInteger)
-ok   FloatLimit (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, FloatRules::SaturationMinimum, IntegerConversions::Maximum)
-ok   FloatLimit (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, FloatRules::SaturationMinimum, IntegerConversions::Maximum)
-ok   FloatMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, FloatRules::MagnitudeMask, NumericModel::SignMask)
-ok   FloatMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, FloatRules::MagnitudeMask, NumericModel::SignMask)
-ok   FloatBinary (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, FloatRules::ArithmeticOperator)
-ok   FloatBinary (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, FloatRules::ArithmeticOperator)
-ok   Arithmetic (nint 32): proved (with the contracts of NumericModel::FloatOperation)
-ok   Arithmetic (nint 64): proved (with the contracts of NumericModel::FloatOperation)
-ok   NegateRelation (nint 32): proved (with the contracts of NumericModel::Unordered)
-ok   NegateRelation (nint 64): proved (with the contracts of NumericModel::Unordered)
 ok   ZeroOperand (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::FoldZero, DotNetProve.Core.InstructionSemantics::BinaryOperator)
 ok   ZeroOperand (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::FoldZero, DotNetProve.Core.InstructionSemantics::BinaryOperator)
 ok   ShiftBit (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.ConstantBits::SignExtend, DotNetProve.Core.ConstantEvaluator::Shift, DotNetProve.Core.InstructionSemantics::ShiftOperator, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
@@ -420,32 +326,32 @@ ok   StackReceiver (nint 32): proved (with the contracts of DotNetProve.Core.Exe
 ok   StackReceiver (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::ReceiverIndex, DotNetProve.Core.IlRules::ReceiverDepth, DotNetProve.Core.InstructionStream::Receiver)
 ok   MutationLiteral (nint 32): proved (with the contracts of DotNetProve.Core.InstructionEffects::IntegerLiteral, DotNetProve.Core.InstructionStream::ImplicitInt)
 ok   MutationLiteral (nint 64): proved (with the contracts of DotNetProve.Core.InstructionEffects::IntegerLiteral, DotNetProve.Core.InstructionStream::ImplicitInt)
-ok   DecimalSource (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput)
-ok   DecimalSource (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed, NumericCalls::ConvertDecimal, NumericCalls::DecimalBits, NumericCalls::DecimalInput)
-ok   IntegerEndpoints (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit)
-ok   IntegerEndpoints (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right, NumericCalls::DecimalBits, NumericCalls::DecimalMaximum, NumericCalls::FloatLimit)
-ok   FloatCastRange (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, IntegerConversions::Maximum, NumericCalls::ConversionWidth, NumericCalls::FloatLimit)
-ok   FloatCastRange (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, IntegerConversions::Maximum, NumericCalls::ConversionWidth, NumericCalls::FloatLimit)
-ok   RoundDigits (nint 32): proved (with the contracts of NumericCalls::RoundOverload, NumericModel::DecimalPower)
-ok   RoundDigits (nint 64): proved (with the contracts of NumericCalls::RoundOverload, NumericModel::DecimalPower)
-ok   WitnessScale (nint 32): proved (with the contracts of NumericModel::DecimalPower, NumericModel::PackedPower)
-ok   WitnessScale (nint 64): proved (with the contracts of NumericModel::DecimalPower, NumericModel::PackedPower)
-ok   AbsoluteMagnitude (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::AbsoluteInteger, DotNetProve.Core.WordShifts::Right, NumericModel::SignMask)
-ok   AbsoluteMagnitude (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::AbsoluteInteger, DotNetProve.Core.WordShifts::Right, NumericModel::SignMask)
-ok   MathOperands (nint 32): proved (with the contracts of NumericCalls::Arguments, NumericCalls::MathTarget, NumericCalls::NumericType)
-ok   MathOperands (nint 64): proved (with the contracts of NumericCalls::Arguments, NumericCalls::MathTarget, NumericCalls::NumericType)
-ok   NumericPredicates (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::DecimalOperator, FloatRules::PredicateName, NumericCalls::DecimalTest, NumericCalls::FloatTest)
-ok   NumericPredicates (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::DecimalOperator, FloatRules::PredicateName, NumericCalls::DecimalTest, NumericCalls::FloatTest)
-ok   FloatOperands (nint 32): proved (with the contracts of FloatRules::ValidOperands, NumericCalls::FloatWidth, NumericCalls::Promote)
-ok   FloatOperands (nint 64): proved (with the contracts of FloatRules::ValidOperands, NumericCalls::FloatWidth, NumericCalls::Promote)
-ok   HalfConversion (nint 32): proved (with the contracts of FloatRules::ConversionOpcode, FloatRules::ConversionOperator)
-ok   HalfConversion (nint 64): proved (with the contracts of FloatRules::ConversionOpcode, FloatRules::ConversionOperator)
-ok   FloatSign (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, NumericCalls::FloatMask, NumericModel::QuietNaNMask)
-ok   FloatSign (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right, NumericCalls::FloatMask, NumericModel::QuietNaNMask)
-ok   BinaryDispatch (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, NumericCalls::Arithmetic, NumericCalls::FloatBinary, NumericModel::DecimalDivisor)
-ok   BinaryDispatch (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator, NumericCalls::Arithmetic, NumericCalls::FloatBinary, NumericModel::DecimalDivisor)
-ok   UnorderedPair (nint 32): proved (with the contracts of NumericCalls::NegateRelation, NumericModel::FloatRelation)
-ok   UnorderedPair (nint 64): proved (with the contracts of NumericCalls::NegateRelation, NumericModel::FloatRelation)
+ok   DecimalSource (nint 32): proved (with the contracts of DotNetProve.Core.NumericCalls::ConvertDecimal, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.NumericCalls::DecimalInput, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   DecimalSource (nint 64): proved (with the contracts of DotNetProve.Core.NumericCalls::ConvertDecimal, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.NumericCalls::DecimalInput, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   IntegerEndpoints (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.NumericCalls::DecimalMaximum, DotNetProve.Core.NumericCalls::FloatLimit, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right)
+ok   IntegerEndpoints (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.NumericCalls::DecimalMaximum, DotNetProve.Core.NumericCalls::FloatLimit, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Right)
+ok   FloatCastRange (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.NumericCalls::ConversionWidth, DotNetProve.Core.NumericCalls::FloatLimit, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   FloatCastRange (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.NumericCalls::ConversionWidth, DotNetProve.Core.NumericCalls::FloatLimit, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   RoundDigits (nint 32): proved (with the contracts of DotNetProve.Core.NumericCalls::RoundOverload, DotNetProve.Core.NumericModel::DecimalPower)
+ok   RoundDigits (nint 64): proved (with the contracts of DotNetProve.Core.NumericCalls::RoundOverload, DotNetProve.Core.NumericModel::DecimalPower)
+ok   WitnessScale (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::DecimalPower, DotNetProve.Core.NumericModel::PackedPower)
+ok   WitnessScale (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::DecimalPower, DotNetProve.Core.NumericModel::PackedPower)
+ok   AbsoluteMagnitude (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::AbsoluteInteger, DotNetProve.Core.WordShifts::Right)
+ok   AbsoluteMagnitude (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::AbsoluteInteger, DotNetProve.Core.WordShifts::Right)
+ok   MathOperands (nint 32): proved (with the contracts of DotNetProve.Core.NumericCalls::Arguments, DotNetProve.Core.NumericCalls::MathTarget, DotNetProve.Core.NumericCalls::NumericType)
+ok   MathOperands (nint 64): proved (with the contracts of DotNetProve.Core.NumericCalls::Arguments, DotNetProve.Core.NumericCalls::MathTarget, DotNetProve.Core.NumericCalls::NumericType)
+ok   NumericPredicates (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::PredicateName, DotNetProve.Core.NumericCalls::DecimalTest, DotNetProve.Core.NumericCalls::FloatTest, DotNetProve.Core.ScalarLayout::DecimalOperator)
+ok   NumericPredicates (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::PredicateName, DotNetProve.Core.NumericCalls::DecimalTest, DotNetProve.Core.NumericCalls::FloatTest, DotNetProve.Core.ScalarLayout::DecimalOperator)
+ok   FloatOperands (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::ValidOperands, DotNetProve.Core.NumericCalls::FloatWidth, DotNetProve.Core.NumericCalls::Promote)
+ok   FloatOperands (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::ValidOperands, DotNetProve.Core.NumericCalls::FloatWidth, DotNetProve.Core.NumericCalls::Promote)
+ok   HalfConversion (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::ConversionOpcode, DotNetProve.Core.FloatRules::ConversionOperator)
+ok   HalfConversion (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::ConversionOpcode, DotNetProve.Core.FloatRules::ConversionOperator)
+ok   FloatSign (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericCalls::FloatMask, DotNetProve.Core.NumericModel::QuietNaNMask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   FloatSign (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericCalls::FloatMask, DotNetProve.Core.NumericModel::QuietNaNMask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   BinaryDispatch (nint 32): proved (with the contracts of DotNetProve.Core.NumericCalls::Arithmetic, DotNetProve.Core.NumericCalls::FloatBinary, DotNetProve.Core.NumericModel::DecimalDivisor, DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   BinaryDispatch (nint 64): proved (with the contracts of DotNetProve.Core.NumericCalls::Arithmetic, DotNetProve.Core.NumericCalls::FloatBinary, DotNetProve.Core.NumericModel::DecimalDivisor, DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   UnorderedPair (nint 32): proved (with the contracts of DotNetProve.Core.NumericCalls::NegateRelation, DotNetProve.Core.NumericModel::FloatRelation)
+ok   UnorderedPair (nint 64): proved (with the contracts of DotNetProve.Core.NumericCalls::NegateRelation, DotNetProve.Core.NumericModel::FloatRelation)
 ok   IntegerSlot (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Scalar, DotNetProve.Core.ScalarLayout::IntegerBits, DotNetProve.Core.ScalarLayout::Native, DotNetProve.Core.ScalarLayout::Size, DotNetProve.Core.ScalarLayout::StackBits)
 ok   IntegerSlot (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::Scalar, DotNetProve.Core.ScalarLayout::IntegerBits, DotNetProve.Core.ScalarLayout::Native, DotNetProve.Core.ScalarLayout::Size, DotNetProve.Core.ScalarLayout::StackBits)
 ok   IntegerLoad (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::SignedLoad, DotNetProve.Core.IlRules::TypedLoad, DotNetProve.Core.OverflowMath::StackView, DotNetProve.Core.ScalarLayout::LoadBits, DotNetProve.Core.ScalarLayout::LoadWidth, DotNetProve.Core.ScalarLayout::StackBits)
@@ -456,16 +362,16 @@ ok   StoreEvidence (nint 32): proved (with the contracts of DotNetProve.Core.Ove
 ok   StoreEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OverflowMath::StoreView, DotNetProve.Core.ScalarLayout::CompatibleStore, DotNetProve.Core.ScalarLayout::StackBits, DotNetProve.Core.ScalarLayout::ViewOf)
 ok   ArithmeticChecks (nint 32): proved (with the contracts of DotNetProve.Core.OverflowMath::ArithmeticViews, DotNetProve.Core.ScalarLayout::ViewOf)
 ok   ArithmeticChecks (nint 64): proved (with the contracts of DotNetProve.Core.OverflowMath::ArithmeticViews, DotNetProve.Core.ScalarLayout::ViewOf)
-ok   CheckedCastPair (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::StackBits, IntegerConversions::CheckedUnsignedSource, IntegerConversions::SignedTarget, IntegerConversions::StackBits, IntegerConversions::TargetBits)
-ok   CheckedCastPair (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::StackBits, IntegerConversions::CheckedUnsignedSource, IntegerConversions::SignedTarget, IntegerConversions::StackBits, IntegerConversions::TargetBits)
+ok   CheckedCastPair (nint 32): proved (with the contracts of DotNetProve.Core.IntegerConversions::CheckedUnsignedSource, DotNetProve.Core.IntegerConversions::SignedTarget, DotNetProve.Core.IntegerConversions::StackBits, DotNetProve.Core.IntegerConversions::TargetBits, DotNetProve.Core.ScalarLayout::StackBits)
+ok   CheckedCastPair (nint 64): proved (with the contracts of DotNetProve.Core.IntegerConversions::CheckedUnsignedSource, DotNetProve.Core.IntegerConversions::SignedTarget, DotNetProve.Core.IntegerConversions::StackBits, DotNetProve.Core.IntegerConversions::TargetBits, DotNetProve.Core.ScalarLayout::StackBits)
 ok   ComparisonWidth (nint 32): proved (with the contracts of DotNetProve.Core.OverflowMath::ComparisonBits)
 ok   ComparisonWidth (nint 64): proved (with the contracts of DotNetProve.Core.OverflowMath::ComparisonBits)
-ok   NarrowingCheck (nint 32): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
-ok   NarrowingCheck (nint 64): proved (with the contracts of DotNetProve.Core.SymbolicRules::CheckTruncation, IntegerConversions::StackBits, IntegerConversions::TargetBits)
+ok   NarrowingCheck (nint 32): proved (with the contracts of DotNetProve.Core.IntegerConversions::StackBits, DotNetProve.Core.IntegerConversions::TargetBits, DotNetProve.Core.SymbolicRules::CheckTruncation)
+ok   NarrowingCheck (nint 64): proved (with the contracts of DotNetProve.Core.IntegerConversions::StackBits, DotNetProve.Core.IntegerConversions::TargetBits, DotNetProve.Core.SymbolicRules::CheckTruncation)
 ok   RecordStorage (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.StorageLayout::RowBytes, DotNetProve.Core.StorageLayout::SequenceStride)
 ok   RecordStorage (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.StorageLayout::RowBytes, DotNetProve.Core.StorageLayout::SequenceStride)
-ok   PackedRows (nint 32): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayCopyElement, NumericModel::PackedArray)
-ok   PackedRows (nint 64): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayCopyElement, NumericModel::PackedArray)
+ok   PackedRows (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::PackedArray, DotNetProve.Core.StorageLayout::ArrayCopyElement)
+ok   PackedRows (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::PackedArray, DotNetProve.Core.StorageLayout::ArrayCopyElement)
 ok   ArrayCapacity (nint 32): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayLimit, DotNetProve.Core.StorageLayout::SequenceStride)
 ok   ArrayCapacity (nint 64): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayLimit, DotNetProve.Core.StorageLayout::SequenceStride)
 ok   ReferenceGrowth (nint 32): proved (with the contracts of DotNetProve.Core.StorageLayout::InputGrowthLimit, DotNetProve.Core.StorageLayout::SequenceStride)
@@ -546,30 +452,8 @@ ok   ObligationRetry (nint 32): proved (with the contracts of DotNetProve.Core.Q
 ok   ObligationRetry (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::RetryBudget, DotNetProve.Core.SolverProtocol::QuantifiedSeconds, DotNetProve.Core.SolverTimeout::Milliseconds)
 ok   CoverageRetry (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryPlan::RetryBudget)
 ok   CoverageRetry (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::CoverageBudget, DotNetProve.Core.QueryPlan::RetryBudget)
-ok   StoreByteFits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
-ok   StoreByteFits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, NumericModel::StoreWidth)
-ok   Mask (nint 32): proved (equivalent to ReferenceMask) (deterministic) (with the contracts of DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
-ok   Right (nint 32): proved (deterministic)
-ok   Mask (nint 64): proved (equivalent to ReferenceMask) (deterministic) (with the contracts of DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
-ok   Right (nint 64): proved (deterministic)
-ok   SystemMath (nint 32): proved
-ok   SystemMath (nint 64): proved
-ok   FrameworkAssembly (nint 32): proved
-ok   DecimalOperator (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
-ok   FrameworkAssembly (nint 64): proved
-ok   DecimalOperator (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
-ok   AcceptsDecimalArgument (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
-ok   DecimalInteger (nint 32): proved
-ok   AcceptsDecimalArgument (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
-ok   DecimalInteger (nint 64): proved
-ok   Signed (nint 32): proved
-ok   Signed (nint 64): proved
-ok   FixedBytes (nint 32): proved
-ok   Bits (nint 32): proved
-ok   FixedBytes (nint 64): proved
-ok   Bits (nint 64): proved
-ok   OrderOperator (nint 32): proved
-ok   OrderOperator (nint 64): proved
+ok   StoreByteFits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, DotNetProve.Core.NumericModel::StoreWidth)
+ok   StoreByteFits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::ByteHigh, DotNetProve.Core.ByteRanges::ByteLow, DotNetProve.Core.NumericModel::StoreWidth)
 ok   BinaryOperator (nint 32): proved
 ok   FoldZero (nint 32): proved
 ok   BinaryOperator (nint 64): proved
@@ -577,11 +461,15 @@ ok   FoldZero (nint 64): proved
 ok   ShiftOperator (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   Shift (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::ArithmeticShiftRight, DotNetProve.Core.ConstantBits::LogicalShiftRight, DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.ConstantBits::ShiftLeft, DotNetProve.Core.ConstantBits::SignExtend, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
 ok   Left (nint 32): proved (deterministic)
+ok   Mask (nint 32): proved (equivalent to ReferenceMask) (deterministic) (with the contracts of DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   Right (nint 32): proved (deterministic)
 ok   SignExtend (nint 32): proved (equivalent to ReferenceSignExtend) (deterministic) (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
 ok   Arithmetic (nint 32): proved (deterministic)
 ok   ShiftOperator (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   Shift (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::ArithmeticShiftRight, DotNetProve.Core.ConstantBits::LogicalShiftRight, DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.ConstantBits::ShiftLeft, DotNetProve.Core.ConstantBits::SignExtend, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
 ok   Left (nint 64): proved (deterministic)
+ok   Mask (nint 64): proved (equivalent to ReferenceMask) (deterministic) (with the contracts of DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   Right (nint 64): proved (deterministic)
 ok   SignExtend (nint 64): proved (equivalent to ReferenceSignExtend) (deterministic) (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Arithmetic, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
 ok   Arithmetic (nint 64): proved (deterministic)
 ok   Bitwise (nint 32): proved
@@ -712,10 +600,12 @@ ok   InputType (nint 32): proved (with the contracts of DotNetProve.Core.Candida
 ok   ResultType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
 ok   Scalar (nint 32): proved
 ok   Integral (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   FixedBytes (nint 32): proved
 ok   InputType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
 ok   ResultType (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
 ok   Scalar (nint 64): proved
 ok   Integral (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   FixedBytes (nint 64): proved
 ok   ObserveArithmetic (nint 32): proved (with the contracts of DotNetProve.Core.SuggestionRules::ArithmeticSymbol)
 ok   TraceArithmetic (nint 32): proved (with the contracts of DotNetProve.Core.ExecutionRules::CanWrap)
 ok   ArithmeticSymbol (nint 32): proved
@@ -794,8 +684,10 @@ ok   AtomicOperation (nint 64): proved
 ok   Updated (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::AtomicOperation, DotNetProve.Core.WorkerRules::ReturnsUpdated)
 ok   SpecSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
 ok   Synchronization (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerRules::SynchronizationSignature)
+ok   FrameworkAssembly (nint 32): proved
 ok   SpecSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
 ok   Synchronization (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerRules::SynchronizationSignature)
+ok   FrameworkAssembly (nint 64): proved
 ok   WorkerCall (nint 32): proved
 ok   InlineWorker (nint 32): proved
 ok   WorkerResult (nint 32): proved
@@ -1172,8 +1064,74 @@ ok   Receiver (nint 64): proved (with the contracts of DotNetProve.Core.Executio
 ok   ReceiverIndex (nint 64): proved
 ok   IntegerLiteral (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::SmallConstant)
 ok   IntegerLiteral (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::SmallConstant)
+ok   DecimalInput (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   DecimalInteger (nint 32): proved
+ok   ConvertDecimal (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument)
+ok   DecimalBits (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes)
+ok   Signed (nint 32): proved
+ok   DecimalInput (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::Signed)
+ok   DecimalInteger (nint 64): proved
+ok   ConvertDecimal (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.ScalarLayout::AcceptsDecimalArgument)
+ok   DecimalBits (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::DecimalInteger, DotNetProve.Core.PrimitiveRules::FixedBytes)
+ok   Signed (nint 64): proved
+ok   DecimalMaximum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   FloatLimit (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.FloatRules::SaturationMinimum, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   DecimalMaximum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.NumericCalls::DecimalBits, DotNetProve.Core.PrimitiveRules::Signed, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   FloatLimit (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.FloatRules::SaturationMinimum, DotNetProve.Core.IntegerConversions::Maximum, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   ConversionWidth (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::CanConvertToInteger)
+ok   Maximum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   ConversionWidth (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::CanConvertToInteger)
+ok   Maximum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   RoundOverload (nint 32): proved
+ok   DecimalPower (nint 32): proved
+ok   RoundOverload (nint 64): proved
+ok   DecimalPower (nint 64): proved
+ok   PackedPower (nint 32): proved
+ok   PackedPower (nint 64): proved
 ok   AbsoluteInteger (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
+ok   SignMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
 ok   AbsoluteInteger (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly)
+ok   SignMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
+ok   NumericType (nint 32): proved
+ok   MathTarget (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
+ok   Arguments (nint 32): proved
+ok   NumericType (nint 64): proved
+ok   MathTarget (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
+ok   Arguments (nint 64): proved
+ok   DecimalTest (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::DecimalOperator)
+ok   DecimalOperator (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   FloatTest (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::PredicateName, DotNetProve.Core.FloatRules::PredicateSignature)
+ok   PredicateName (nint 32): proved
+ok   DecimalTest (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.ScalarLayout::DecimalOperator)
+ok   DecimalOperator (nint 64): proved (with the contracts of DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   FloatTest (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::PredicateName, DotNetProve.Core.FloatRules::PredicateSignature)
+ok   PredicateName (nint 64): proved
+ok   FloatWidth (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::FixedBytes)
+ok   ValidOperands (nint 32): proved
+ok   Promote (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticWidth, DotNetProve.Core.FloatRules::Format)
+ok   FloatWidth (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.PrimitiveRules::FixedBytes)
+ok   ValidOperands (nint 64): proved
+ok   Promote (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticWidth, DotNetProve.Core.FloatRules::Format)
+ok   ConversionOperator (nint 32): proved
+ok   ConversionOpcode (nint 32): proved
+ok   ConversionOperator (nint 64): proved
+ok   ConversionOpcode (nint 64): proved
+ok   FloatMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.FloatRules::MagnitudeMask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   QuietNaNMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
+ok   FloatMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.FloatRules::MagnitudeMask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.WordShifts::Left, DotNetProve.Core.WordShifts::Right)
+ok   QuietNaNMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
+ok   FloatBinary (nint 32): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticOperator, DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   OrderOperator (nint 32): proved
+ok   Arithmetic (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::FloatOperation)
+ok   DecimalDivisor (nint 32): proved
+ok   FloatBinary (nint 64): proved (with the contracts of DotNetProve.Core.FloatRules::ArithmeticOperator, DotNetProve.Core.ScalarLayout::OrderOperator)
+ok   OrderOperator (nint 64): proved
+ok   Arithmetic (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::FloatOperation)
+ok   DecimalDivisor (nint 64): proved
+ok   FloatRelation (nint 32): proved
+ok   NegateRelation (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::Unordered)
+ok   FloatRelation (nint 64): proved
+ok   NegateRelation (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::Unordered)
 ok   Scalar (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::Integral)
 ok   Size (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FixedBytes, DotNetProve.Core.PrimitiveRules::StorageBytes, DotNetProve.Core.ScalarLayout::Native)
 ok   Native (nint 32): proved
@@ -1202,13 +1160,25 @@ ok   StoreView (nint 64): proved
 ok   ViewOf (nint 64): proved
 ok   ArithmeticViews (nint 32): proved (with the contracts of DotNetProve.Core.OverflowMath::Views)
 ok   ArithmeticViews (nint 64): proved (with the contracts of DotNetProve.Core.OverflowMath::Views)
+ok   CheckedUnsignedSource (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|)
+ok   SignedTarget (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   TargetBits (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   StackBits (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IntegerConversions::TargetBits)
+ok   CheckedUnsignedSource (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|)
+ok   SignedTarget (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   TargetBits (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   StackBits (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IntegerConversions::TargetBits)
 ok   ComparisonBits (nint 32): proved (deterministic)
 ok   ComparisonBits (nint 64): proved (deterministic)
 ok   RowBytes (nint 32): proved (with the contracts of DotNetProve.Core.MemoryRanges::FieldEnd)
+ok   Bits (nint 32): proved
 ok   SequenceStride (nint 32): proved (with the contracts of DotNetProve.Core.StorageLayout::ReferenceBytes)
 ok   RowBytes (nint 64): proved (with the contracts of DotNetProve.Core.MemoryRanges::FieldEnd)
+ok   Bits (nint 64): proved
 ok   SequenceStride (nint 64): proved (with the contracts of DotNetProve.Core.StorageLayout::ReferenceBytes)
+ok   PackedArray (nint 32): proved
 ok   ArrayCopyElement (nint 32): proved
+ok   PackedArray (nint 64): proved
 ok   ArrayCopyElement (nint 64): proved
 ok   ArrayLimit (nint 32): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayCapacityForPayload, DotNetProve.Core.StorageLimits::MaxPayload)
 ok   ArrayLimit (nint 64): proved (with the contracts of DotNetProve.Core.StorageLayout::ArrayCapacityForPayload, DotNetProve.Core.StorageLimits::MaxPayload)
@@ -1318,8 +1288,10 @@ ok   RetryBudget (nint 32): proved (with the contracts of DotNetProve.Core.Query
 ok   Milliseconds (nint 32): proved (deterministic)
 ok   RetryBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryRules::Remaining, DotNetProve.Core.SolverProtocol::RetryIsolated)
 ok   Milliseconds (nint 64): proved (deterministic)
+ok   StoreWidth (nint 32): proved
 ok   ByteLow (nint 32): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.ByteRanges::ByteHigh)
 ok   ByteHigh (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
+ok   StoreWidth (nint 64): proved
 ok   ByteLow (nint 64): proved (with the contracts of DotNetProve.Core.ByteRanges::Bits, DotNetProve.Core.ByteRanges::ByteHigh)
 ok   ByteHigh (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::FieldHigh)
 ok   |Opcode|_| (nint 32): proved
@@ -1448,6 +1420,28 @@ ok   ArgumentSlots (nint 32): proved (with the contracts of DotNetProve.Core.IlR
 ok   ArgumentSlots (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::CallPops)
 ok   CallWindow (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::CallPops)
 ok   CallWindow (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::CallPops)
+ok   AcceptsDecimalArgument (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   AcceptsDecimalArgument (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::DecimalInteger)
+ok   SaturationMinimum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Minimum, DotNetProve.Core.WordShifts::Right)
+ok   SaturationMinimum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.IntegerConversions::Minimum, DotNetProve.Core.WordShifts::Right)
+ok   CanConvertToInteger (nint 32): proved
+ok   CanConvertToInteger (nint 64): proved
+ok   SystemMath (nint 32): proved
+ok   SystemMath (nint 64): proved
+ok   PredicateSignature (nint 32): proved
+ok   PredicateSignature (nint 64): proved
+ok   Format (nint 32): proved (with the contracts of DotNetProve.Core.NumericModel::FloatFormat)
+ok   ArithmeticWidth (nint 32): proved
+ok   Format (nint 64): proved (with the contracts of DotNetProve.Core.NumericModel::FloatFormat)
+ok   ArithmeticWidth (nint 64): proved
+ok   MagnitudeMask (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.WordShifts::Right)
+ok   MagnitudeMask (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.NumericModel::SignMask, DotNetProve.Core.WordShifts::Right)
+ok   ArithmeticOperator (nint 32): proved
+ok   FloatOperation (nint 32): proved
+ok   ArithmeticOperator (nint 64): proved
+ok   FloatOperation (nint 64): proved
+ok   Unordered (nint 32): proved
+ok   Unordered (nint 64): proved
 ok   StorageBytes (nint 32): proved
 ok   IntegerStackWidth (nint 32): proved
 ok   StorageBytes (nint 64): proved
@@ -1498,6 +1492,10 @@ ok   SwitchSize (nint 32): proved
 ok   SwitchSize (nint 64): proved
 ok   BranchDelta (nint 32): proved
 ok   BranchDelta (nint 64): proved
+ok   Minimum (nint 32): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
+ok   Minimum (nint 64): proved (with the contracts of DotNetProve.Core.ConstantBits::Mask, DotNetProve.Core.WordShifts::Right)
+ok   FloatFormat (nint 32): proved
+ok   FloatFormat (nint 64): proved
 ok   StorageBytes (nint 32): proved
 ok   StorageBytes (nint 64): proved
 ok   HeaderBytes (nint 32): proved
@@ -1520,4 +1518,6 @@ ok   ReferenceSignExtend (nint 32): proved
 ok   ReferenceSignExtend (nint 64): proved
 ok   ReferenceCanFold (nint 32): proved
 ok   ReferenceCanFold (nint 64): proved
+ok   EncodedBits (nint 32): proved
+ok   EncodedBits (nint 64): proved
 exit 0

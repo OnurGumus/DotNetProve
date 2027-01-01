@@ -130,7 +130,7 @@ for name in self conversions runtime-operations framework-values span-escape arr
         # The CLI follows contracted dependencies. Check the F# reference
         # bodies directly as well, including the ones used by EquivalentTo.
         reports=("$out.json")
-        for refname in EncodedSize ReferenceMask ReferenceSignExtend ReferenceCanFold; do
+        for refname in EncodedSize ReferenceMask ReferenceSignExtend ReferenceCanFold EncodedBits; do
             dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" \
                 --only "$refname" --require-unconditional --widths 32,64 \
                 --report json > "$work/$refname.json" || code=$?

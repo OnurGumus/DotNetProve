@@ -1,9 +1,5 @@
 <Project>
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)IntegerConversions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)NumericCalls.cs" />
   </ItemGroup>
 </Project>

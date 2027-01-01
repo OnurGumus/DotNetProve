@@ -29,11 +29,11 @@ Each caller must use its intended callees. Each dependency must prove
 at the same width. Skipped, bounded, missing and duplicate results fail
 coverage. The [runtime tests](../tests/self/Program.cs) compile the same
 helpers with contract calls erased. The suite checks the
-[encoding reference](../src/DotNetProve.Core/DecodeRules.fs) and the three
-[constant folding references](../src/DotNetProve.Core/ConstantBits.fs) directly
-in the F# assembly. The mutation build
-also compares that reference with the decoder for every fixed opcode and
-checks the switch marker separately.
+[operand sizes](../src/DotNetProve.Core/DecodeRules.fs),
+[integer conversion widths](../src/DotNetProve.Core/IntegerConversions.fs)
+and three [constant folding references](../src/DotNetProve.Core/ConstantBits.fs)
+directly in the F# assembly. The mutation build also compares both opcode
+tables with their implementations and checks the switch marker separately.
 
 **How far does this reach?** Each guarantee depends on its preconditions,
 the IL interpreter, the models and Z3. These checks cannot establish the
@@ -550,7 +550,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 253 of the 535 production
+The current snapshot names callee contracts in 256 of the 535 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
@@ -582,8 +582,8 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The self-checked helpers have 304 explicit
-preconditions, including 277 in the F# library. The suite reports the
+the remaining time budget. The self-checked helpers have 315 explicit
+preconditions, including 314 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -663,7 +663,7 @@ proof that a state was unreachable.
   narrowing, reference comparisons and pointer arithmetic. The
   [caller proofs](../tests/self/CallerProofs.cs) check that folding AND
   and OR preserves the expression for both values of an unknown operand.
-  [NumericModel](../src/DotNetProve/NumericModel.cs) covers floating-point
+  [NumericModel](../src/DotNetProve.Core/NumericModel.fs) covers floating-point
   operations, quiet NaNs, decimal scales and memory writes.
 - [InitializerRules](../src/DotNetProve.Core/InitializerRules.fs) checks metadata,
   section bounds and progress of the balanced byte lookup.
@@ -1440,7 +1440,6 @@ overload from both the helper and its contract, the helper passed,
 The self-proof build checks [`[Pure]`](topics/side-effects.md#checking-purity) on the
 production helpers and reference implementations.
 
-`IntegerConversions` promises purity for the whole class.
 The F# modules and the type parser mark individual methods. For example, `ReadLocal`
 advances its caller's reader, while `SplitArgs` writes only to fresh storage.
 
@@ -1954,7 +1953,7 @@ index `i` in a store. It requires the inclusive endpoints to be `8*i` and
 also checks that the width is exactly the larger of the input width and
 the number of bits being written. A zero-byte store needs no extraction.
 
-Run the contract mutation command above with `--only NumericModel::StoreWidth`.
+Run the contract mutation command above with `--only DotNetProve.Core.NumericModel::StoreWidth`.
 Both guarantees are required. One rules out a word too short to hold the
 source or the store. The other rules out unnecessary widening. For example,
 63 bits would make bit 63 invalid in the second row. A width of 65 would
@@ -2112,7 +2111,7 @@ the implementation to promote native loads together broke `IntegerLoad`.
 
 ### How does the prover check a conversion?
 
-[IntegerConversions](../src/DotNetProve/IntegerConversions.cs) checks the destination
+[IntegerConversions](../src/DotNetProve.Core/IntegerConversions.fs) checks the destination
 width, signedness, checked source interpretation and stack width against numeric
 IL encodings. A checked `.un` conversion reads an unsigned input even when its
 destination is signed. A short result is promoted to 32 bits on the evaluation

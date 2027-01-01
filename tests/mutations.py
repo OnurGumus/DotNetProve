@@ -920,7 +920,10 @@ if len(sys.argv) == 3:
         ('ConstantBits::Mask', [
             'WordOperations::DivideWords', 'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift',
             'ConstantBits::SignExtend', 'ConstantBits::ResizeWord', 'ConstantBits::CanFoldSignedDivision',
-            'ConstantBits::ShiftLeft', 'ConstantBits::LogicalShiftRight', 'ConstantBits::SignedOrder'], ['required']),
+            'ConstantBits::ShiftLeft', 'ConstantBits::LogicalShiftRight', 'ConstantBits::SignedOrder',
+            'IntegerConversions::Maximum', 'IntegerConversions::Minimum', 'NumericCalls::DecimalMaximum',
+            'NumericCalls::FloatLimit', 'NumericCalls::FloatMask', 'NumericModel::QuietNaNMask',
+            'NumericModel::SignMask'], ['required']),
         ('ConstantBits::ShiftLeft', ['ConstantEvaluator::Shift'], ['preserved', 'required']),
         ('ConstantBits::SignExtend', [
             'WordOperations::DivideWords', 'ConstantEvaluator::Shift', 'ConstantEvaluator::SignedComparison',
@@ -937,10 +940,32 @@ if len(sys.argv) == 3:
         ('WordShifts::Left', [
             'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift', 'ConstantBits::Mask',
             'ConstantBits::SignExtend', 'ConstantBits::ResizeWord', 'ConstantBits::CanFoldSignedDivision',
-            'ConstantBits::ArithmeticShiftRight', 'ConstantBits::LogicalShiftRight', 'ConstantBits::SignedOrder'], ['required']),
+            'ConstantBits::ArithmeticShiftRight', 'ConstantBits::LogicalShiftRight',
+            'ConstantBits::SignedOrder', 'IntegerConversions::Maximum', 'NumericCalls::FloatLimit',
+            'NumericCalls::FloatMask'], ['required']),
         ('WordShifts::Right', [
             'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift', 'ConstantBits::Mask',
             'ConstantBits::ArithmeticShiftRight', 'ConstantBits::ShiftLeft', 'ConstantBits::LogicalShiftRight'], ['required']),
+        ('FloatRules::ArithmeticOperator', ['NumericCalls::FloatBinary'], ['required'] * 6),
+        ('FloatRules::ArithmeticWidth', ['NumericCalls::Promote'], ['required'] * 2),
+        ('FloatRules::CanConvertToInteger', ['NumericCalls::ConversionWidth'], ['required']),
+        ('FloatRules::Format', ['NumericCalls::Promote'], ['required']),
+        ('FloatRules::MagnitudeMask', ['NumericCalls::FloatMask'], ['required']),
+        ('FloatRules::PredicateName', ['NumericCalls::FloatTest'], ['required']),
+        ('FloatRules::PredicateSignature', ['NumericCalls::FloatTest'], ['required']),
+        ('FloatRules::SaturationMinimum', ['NumericCalls::FloatLimit'], ['required']),
+        ('IntegerConversions::Maximum', ['NumericCalls::DecimalMaximum', 'NumericCalls::FloatLimit'], ['required']),
+        ('IntegerConversions::Minimum', ['FloatRules::SaturationMinimum'], ['required']),
+        ('IntegerConversions::TargetBits', ['IntegerConversions::StackBits'], ['required']),
+        ('NumericCalls::DecimalBits', ['NumericCalls::DecimalMaximum'], ['required']),
+        ('NumericModel::FloatFormat', ['FloatRules::Format'], ['required'] * 3),
+        ('NumericModel::FloatOperation', ['NumericCalls::Arithmetic'], ['required']),
+        ('NumericModel::SignMask', ['FloatRules::MagnitudeMask', 'NumericCalls::FloatMask'], ['required']),
+        ('NumericModel::Unordered', ['NumericCalls::NegateRelation'], ['required']),
+        ('PrimitiveRules::Signed', ['NumericCalls::DecimalInput', 'NumericCalls::DecimalMaximum'], ['required']),
+        ('ScalarLayout::AcceptsDecimalArgument', ['NumericCalls::ConvertDecimal'], ['required']),
+        ('ScalarLayout::DecimalOperator', ['NumericCalls::DecimalTest'], ['required']),
+        ('ScalarLayout::SystemMath', ['NumericCalls::MathTarget'], ['required']),
         ('ControlFlow::ForwardTarget', ['InstructionStream::FoldTarget'], ['required']),
         ('DecodeRules::FixedEnd', ['InstructionStream::Next'], ['required', 'preserved']),
         ('DecodeRules::FixedOperandSize', ['InstructionStream::Operand', 'DecodeRules::LocalOperandSize', 'DecodeRules::FixedEnd'], ['required']),
@@ -959,9 +984,14 @@ if len(sys.argv) == 3:
         ('InstructionSemantics::ShortBranch', ['InstructionStream::Jump'], ['required']),
         ('InstructionStream::IsArgument', ['InstructionStream::BadSlot'], ['required']),
         ('InstructionStream::Target', ['InstructionStream::Jump'], ['required', 'required']),
-        ('IlRules::|Opcode|_|', ['IlRules::Prefix', 'InstructionEffects::ReferencesMethod',
-            'ScheduleSteps::AwaiterAddress', 'ScheduleSteps::ForkSetup', 'ScheduleSteps::LocalInstruction', 'ScheduleSteps::SpillTarget', 'DecodeRules::FixedOperandSize'], ['required']),
-        ('IlRules::|Between|_|', ['IlRules::WorkerInstruction', 'InstructionSemantics::ShortBranch', 'DecodeRules::FixedOperandSize'], ['required']),
+        ('IlRules::|Opcode|_|', [
+            'IlRules::Prefix', 'InstructionEffects::ReferencesMethod', 'ScheduleSteps::AwaiterAddress',
+            'ScheduleSteps::ForkSetup', 'ScheduleSteps::LocalInstruction', 'ScheduleSteps::SpillTarget',
+            'DecodeRules::FixedOperandSize', 'IntegerConversions::SignedTarget',
+            'IntegerConversions::StackBits', 'IntegerConversions::TargetBits'], ['required']),
+        ('IlRules::|Between|_|', [
+            'IlRules::WorkerInstruction', 'InstructionSemantics::ShortBranch', 'DecodeRules::FixedOperandSize',
+            'IntegerConversions::CheckedUnsignedSource'], ['required']),
         ('ControlFlow::BranchTarget', ['ControlFlow::ForwardTarget', 'IlOperands::DirectTarget', 'InstructionStream::Target'], ['required']),
         ('IlRules::BranchDelta', ['IlOperands::DirectTarget'], ['required']),
         ('IlRules::CallPops', ['IlOperands::ArgumentSlots', 'ExecutionRules::CallWindow'], ['required']),
@@ -999,18 +1029,23 @@ if len(sys.argv) == 3:
         ('HistoryChecks::RecordWidth', ['HistoryChecks::FieldEnd'], ['required'] * 2),
         ('HistoryChecks::FieldEnd', ['HistoryChecks::FieldAllowed'], ['required'] * 2),
         ('ByteRanges::ByteHigh', ['ByteRanges::ByteLow'], ['required']),
-        ('ByteRanges::Bits', ['ByteRanges::ByteLow', 'ScalarLayout::IntegerBits'], ['required']),
-        ('PrimitiveRules::FixedBytes', ['ScalarLayout::Size', 'ScalarLayout::IntegerBits'], ['required']),
+        ('ByteRanges::Bits', [
+            'ByteRanges::ByteLow', 'ScalarLayout::IntegerBits', 'NumericCalls::DecimalBits',
+            'NumericCalls::FloatWidth'], ['required']),
+        ('PrimitiveRules::FixedBytes', [
+            'ScalarLayout::Size', 'ScalarLayout::IntegerBits', 'NumericCalls::DecimalBits',
+            'NumericCalls::FloatWidth'], ['required']),
         ('PrimitiveRules::StorageBytes', ['ScalarLayout::Size'], ['required']),
         ('PrimitiveRules::IntegerStackWidth', ['ScalarLayout::StackBits'], ['required']),
-        ('PrimitiveRules::FrameworkAssembly', ['ScalarLayout::AbsoluteInteger',
-            'WorkerDispatch::Synchronization'], ['required']),
-        ('PrimitiveRules::DecimalInteger', ['ScalarLayout::AcceptsDecimalArgument'], ['required']),
+        ('PrimitiveRules::FrameworkAssembly', [
+            'ScalarLayout::AbsoluteInteger', 'WorkerDispatch::Synchronization', 'NumericCalls::DecimalTest'], ['required']),
+        ('PrimitiveRules::DecimalInteger', [
+            'ScalarLayout::AcceptsDecimalArgument', 'NumericCalls::ConvertDecimal', 'NumericCalls::DecimalBits',
+            'NumericCalls::DecimalInput'], ['required']),
         ('ScalarLayout::Native', ['ScalarLayout::Size'], ['required']),
         ('ScalarLayout::LoadBits', ['ScalarLayout::LoadStackBits', 'ScalarLayout::LoadWidth'], ['required']),
         ('ScalarLayout::LoadStackBits', ['ScalarLayout::LoadWidth'], ['required']),
         ('ScalarLayout::StackBits', ['ScalarLayout::LoadWidth'], ['preserved', 'required']),
-        ('ScalarLayout::OrderOperator', ['ScalarLayout::DecimalOperator'], ['preserved'] * 4 + ['required']),
         ('ByteRanges::RightHalf', ['ByteRanges::Middle'], ['preserved', 'required']),
         ('ByteRanges::FitsOffset', ['ByteRanges::KnownBytes', 'ByteRanges::ScaledBytes', 'StorageLayout::CopyFits'], ['required']),
         ('ByteRanges::ScaledBytes', ['ByteRanges::KnownBytes', 'StorageLayout::CopyFits'], ['required', 'preserved']),
@@ -1037,17 +1072,26 @@ if len(sys.argv) == 3:
                 assert effects == expected, (target, caller, width, effects)
         print(f'ok   {target} has the expected effect on each F# caller at both widths')
 
-    # The branch test can infer the third guarantee. The word comparison
-    # needs it, so removing any clause must now break at least one caller.
-    comparison = report(core, '--only', 'DotNetProve.Core.ExecutionRules::ComparisonKind', code=0, contracts=True)
-    assert not comparison['partial'] and not comparison['errors'], comparison
-    for width in (32, 64):
-        for caller, expected in [('BlockRules::BranchTest', ['required', 'required', 'preserved']),
-                                 ('WordOperations::Compare', ['required'] * 3)]:
-            effects = [c['status'] for row in comparison['contracts'] if row['width'] == width
-                       for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.{caller}(')]
-            assert effects == expected, (caller, width, effects)
-    print('ok   comparison guarantees support branch tests and word comparisons at both widths')
+    # Each target has a caller that needs every clause. The other caller
+    # can infer some guarantees from the remaining postconditions.
+    for target, callers in [
+        ('ExecutionRules::ComparisonKind', {
+            'BlockRules::BranchTest': ['required', 'required', 'preserved'],
+            'WordOperations::Compare': ['required'] * 3,
+        }),
+        ('ScalarLayout::OrderOperator', {
+            'ScalarLayout::DecimalOperator': ['preserved'] * 4 + ['required'],
+            'NumericCalls::FloatBinary': ['required'] * 5,
+        }),
+    ]:
+        result = report(core, '--only', 'DotNetProve.Core.' + target, code=0, contracts=True)
+        assert not result['partial'] and not result['errors'], result
+        for width in (32, 64):
+            for caller, expected in callers.items():
+                effects = [c['status'] for row in result['contracts'] if row['width'] == width
+                           for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.{caller}(')]
+                assert effects == expected, (target, caller, width, effects)
+        print(f'ok   {target} has the expected effect on each F# caller at both widths')
 
     # For these first passes, a nonzero remainder is already nonnegative.
     retry = report(sys.argv[2], '--only', 'DotNetProve.Core.QueryPlan::RetryBudget', contracts=True)
@@ -1111,8 +1155,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.OverflowMath::ArithmeticViews', ['ArithmeticChecks'], ['preserved', 'required']),
         ('DotNetProve.Core.OverflowMath::ComparisonBits', ['ComparisonWidth'], ['required', 'preserved', 'required']),
         # The exact masks and powers imply the sign-bit and range guarantees.
-        ('NumericCalls::FloatMask', ['FloatSign'], ['required', 'preserved']),
-        ('NumericModel::PackedPower', ['WitnessScale'], ['preserved', 'required']),
+        ('DotNetProve.Core.NumericCalls::FloatMask', ['FloatSign'], ['required', 'preserved']),
+        ('DotNetProve.Core.NumericModel::PackedPower', ['WitnessScale'], ['preserved', 'required']),
         # The switch and fixed readers use different end calculations.
         ('DotNetProve.Core.InstructionStream::Next', ['SwitchTable'], ['preserved', 'required', 'preserved']),
         ('DotNetProve.Core.InstructionStream::Next', ['OperandSpan'], ['preserved', 'preserved', 'required']),
@@ -1377,29 +1421,29 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.IlOperands::SignatureMatches', 'CallerProofs::ParameterSlot', 1),
         ('DotNetProve.Core.InstructionEffects::CallSite', 'CallerProofs::CallInputs', 1),
         ('DotNetProve.Core.InstructionEffects::IntegerLiteral', 'CallerProofs::MutationLiteral', 1),
-        ('NumericCalls::DecimalInput', 'CallerProofs::DecimalSource', 3),
-        ('NumericCalls::ConvertDecimal', 'CallerProofs::DecimalSource', 1),
-        ('NumericCalls::DecimalMaximum', 'CallerProofs::IntegerEndpoints', 1),
-        ('NumericCalls::FloatLimit', 'CallerProofs::FloatCastRange', 1),
-        ('NumericCalls::ConversionWidth', 'CallerProofs::FloatCastRange', 1),
-        ('NumericCalls::RoundOverload', 'CallerProofs::RoundDigits', 1),
-        ('NumericModel::DecimalPower', 'CallerProofs::RoundDigits', 2),
-        ('NumericCalls::NumericType', 'CallerProofs::MathOperands', 1),
-        ('NumericCalls::MathTarget', 'CallerProofs::MathOperands', 1),
-        ('NumericCalls::Arguments', 'CallerProofs::MathOperands', 1),
-        ('NumericCalls::DecimalTest', 'CallerProofs::NumericPredicates', 1),
-        ('NumericCalls::FloatTest', 'CallerProofs::NumericPredicates', 1),
-        ('NumericCalls::FloatWidth', 'CallerProofs::FloatOperands', 1),
-        ('NumericCalls::Promote', 'CallerProofs::FloatOperands', 1),
-        ('FloatRules::ValidOperands', 'CallerProofs::FloatOperands', 1),
-        ('FloatRules::ConversionOperator', 'CallerProofs::HalfConversion', 1),
-        ('FloatRules::ConversionOpcode', 'CallerProofs::HalfConversion', 2),
-        ('NumericModel::QuietNaNMask', 'CallerProofs::FloatSign', 1),
-        ('NumericCalls::FloatBinary', 'CallerProofs::BinaryDispatch', 1),
-        ('NumericCalls::Arithmetic', 'CallerProofs::BinaryDispatch', 1),
-        ('NumericModel::DecimalDivisor', 'CallerProofs::BinaryDispatch', 1),
-        ('NumericModel::FloatRelation', 'CallerProofs::UnorderedPair', 1),
-        ('NumericCalls::NegateRelation', 'CallerProofs::UnorderedPair', 1),
+        ('DotNetProve.Core.NumericCalls::DecimalInput', 'CallerProofs::DecimalSource', 3),
+        ('DotNetProve.Core.NumericCalls::ConvertDecimal', 'CallerProofs::DecimalSource', 1),
+        ('DotNetProve.Core.NumericCalls::DecimalMaximum', 'CallerProofs::IntegerEndpoints', 1),
+        ('DotNetProve.Core.NumericCalls::FloatLimit', 'CallerProofs::FloatCastRange', 1),
+        ('DotNetProve.Core.NumericCalls::ConversionWidth', 'CallerProofs::FloatCastRange', 1),
+        ('DotNetProve.Core.NumericCalls::RoundOverload', 'CallerProofs::RoundDigits', 1),
+        ('DotNetProve.Core.NumericModel::DecimalPower', 'CallerProofs::RoundDigits', 2),
+        ('DotNetProve.Core.NumericCalls::NumericType', 'CallerProofs::MathOperands', 1),
+        ('DotNetProve.Core.NumericCalls::MathTarget', 'CallerProofs::MathOperands', 1),
+        ('DotNetProve.Core.NumericCalls::Arguments', 'CallerProofs::MathOperands', 1),
+        ('DotNetProve.Core.NumericCalls::DecimalTest', 'CallerProofs::NumericPredicates', 1),
+        ('DotNetProve.Core.NumericCalls::FloatTest', 'CallerProofs::NumericPredicates', 1),
+        ('DotNetProve.Core.NumericCalls::FloatWidth', 'CallerProofs::FloatOperands', 1),
+        ('DotNetProve.Core.NumericCalls::Promote', 'CallerProofs::FloatOperands', 1),
+        ('DotNetProve.Core.FloatRules::ValidOperands', 'CallerProofs::FloatOperands', 1),
+        ('DotNetProve.Core.FloatRules::ConversionOperator', 'CallerProofs::HalfConversion', 1),
+        ('DotNetProve.Core.FloatRules::ConversionOpcode', 'CallerProofs::HalfConversion', 2),
+        ('DotNetProve.Core.NumericModel::QuietNaNMask', 'CallerProofs::FloatSign', 1),
+        ('DotNetProve.Core.NumericCalls::FloatBinary', 'CallerProofs::BinaryDispatch', 1),
+        ('DotNetProve.Core.NumericCalls::Arithmetic', 'CallerProofs::BinaryDispatch', 1),
+        ('DotNetProve.Core.NumericModel::DecimalDivisor', 'CallerProofs::BinaryDispatch', 1),
+        ('DotNetProve.Core.NumericModel::FloatRelation', 'CallerProofs::UnorderedPair', 1),
+        ('DotNetProve.Core.NumericCalls::NegateRelation', 'CallerProofs::UnorderedPair', 1),
         ('DotNetProve.Core.PrimitiveRules::Integral', 'CallerProofs::CandidateSignature', 1),
         ('DotNetProve.Core.PrimitiveRules::FixedBytes', 'CallerProofs::CandidateSignature', 1),
         ('DotNetProve.Core.PrimitiveRules::Scalar', 'CallerProofs::IntegerSlot', 1),
@@ -1410,13 +1454,13 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ScalarLayout::CompatibleStore', 'CallerProofs::StoreEvidence', 1),
         ('DotNetProve.Core.OverflowMath::StoreView', 'CallerProofs::StoreEvidence', 3),
         ('DotNetProve.Core.ScalarLayout::ViewOf', 'CallerProofs::ArithmeticChecks', 1),
-        ('IntegerConversions::CheckedUnsignedSource', 'CallerProofs::CheckedCastPair', 1),
-        ('IntegerConversions::SignedTarget', 'CallerProofs::CheckedCastPair', 1),
-        ('IntegerConversions::StackBits', 'CallerProofs::CheckedCastPair', 1),
+        ('DotNetProve.Core.IntegerConversions::CheckedUnsignedSource', 'CallerProofs::CheckedCastPair', 1),
+        ('DotNetProve.Core.IntegerConversions::SignedTarget', 'CallerProofs::CheckedCastPair', 1),
+        ('DotNetProve.Core.IntegerConversions::StackBits', 'CallerProofs::CheckedCastPair', 1),
         ('DotNetProve.Core.SymbolicRules::CheckTruncation', 'CallerProofs::NarrowingCheck', 1),
         ('DotNetProve.Core.StorageLayout::RowBytes', 'CallerProofs::RecordStorage', 1),
         ('DotNetProve.Core.StorageLayout::SequenceStride', 'CallerProofs::RecordStorage', 1),
-        ('NumericModel::PackedArray', 'CallerProofs::PackedRows', 1),
+        ('DotNetProve.Core.NumericModel::PackedArray', 'CallerProofs::PackedRows', 1),
         ('DotNetProve.Core.StorageLayout::ArrayLimit', 'CallerProofs::ArrayCapacity', 3),
         ('DotNetProve.Core.StorageLayout::InputGrowthLimit', 'CallerProofs::ReferenceGrowth', 4),
         ('DotNetProve.Core.StorageLayout::TrackAllocation', 'CallerProofs::ArrayTracking', 1),
@@ -1434,7 +1478,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.TextMemory::Prefix', 'CallerProofs::WitnessPrefix', 2),
         ('DotNetProve.Core.TextMemory::DisplayBytes', 'CallerProofs::CharSpanPreview', 1),
         ('DotNetProve.Core.TextMemory::UserString', 'CallerProofs::LiteralHandle', 1),
-        ('NumericModel::StoreWidth', 'CallerProofs::StoreByteFits', 2),
+        ('DotNetProve.Core.NumericModel::StoreWidth', 'CallerProofs::StoreByteFits', 2),
         ('DotNetProve.Core.ByteRanges::ByteHigh', 'CallerProofs::StoreByteFits', 1),
         ('DotNetProve.Core.ByteRanges::Bits', 'CallerProofs::RecordStorage', 1),
         ('DotNetProve.Core.WorkerRules::AtomicOperation', 'CallerProofs::KnownOperation', 9),

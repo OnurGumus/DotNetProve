@@ -60,6 +60,10 @@
     <Compile Include="ConstantBits.fs" />
     <Compile Include="ConstantEvaluator.fs" />
     <Compile Include="WordOperations.fs" />
+    <Compile Include="IntegerConversions.fs" />
+    <Compile Include="NumericModel.fs" />
+    <Compile Include="FloatRules.fs" />
+    <Compile Include="NumericCalls.fs" />
     <Compile Include="../../tests/self/DecoderMutations.fs" Condition="'$(SelfProof)' == 'true'" />
   </ItemGroup>
 </Project>
