@@ -218,6 +218,10 @@ ok   spanCapacity (nint 32): proved
 ok   spanCapacity (nint 64): proved
 ok   nullChars (nint 32): proved
 ok   nullChars (nint 64): proved
+ok   selectedRoundTrip (nint 32): proved
+ok   selectedRoundTrip (nint 64): proved
+ok   oppositeDecoder (nint 32): fails, as it must: returns false at Encodings::oppositeDecoder when unicode = true
+ok   oppositeDecoder (nint 64): fails, as it must: returns false at Encodings::oppositeDecoder when unicode = true
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
 ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)
