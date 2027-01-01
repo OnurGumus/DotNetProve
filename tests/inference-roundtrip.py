@@ -51,17 +51,16 @@ for project, ext in [('inference', 'cs'), ('inference-fsharp', 'fs')]:
 # Ask the prover about its own production code. In this build the compiler
 # removes Contract calls and emits checked arithmetic for the helper bodies.
 checked = work / 'self-checked'
-subprocess.run(['dotnet', 'build', root / 'tests/self/Runtime.csproj', '-c', 'Release',
+subprocess.run(['dotnet', 'build', root / 'src/DotNetProve.Core', '-c', 'Release',
                 '--artifacts-path', work / 'checked-artifacts', '-o', checked,
-                '-p:CheckForOverflowUnderflow=true', '-p:OtherFlags=--checked+', '-v', 'quiet'], check=True)
+                '-p:OtherFlags=--checked+', '-v', 'quiet'], check=True)
 for method, clauses in {
     'Milliseconds': ['Contract.Requires(seconds >= -2147483)'],
-    'ComparisonBits': ['Contract.Requires(source < int.MaxValue && target < int.MaxValue);',
-                       'Contract.Ensures(Contract.Result<int>() >= source);',
-                       'Contract.Ensures(Contract.Result<int>() >= target);']
+    'ComparisonBits': ['Contract.Requires(source < System.Int32.MaxValue && target < System.Int32.MaxValue)',
+                       'Contract.Ensures(Contract.Result<int>() >= source)',
+                       'Contract.Ensures(Contract.Result<int>() >= target)']
 }.items():
-    assembly = 'DotNetProve.Core.dll' if method == 'Milliseconds' else 'Runtime.dll'
-    result = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', checked / assembly,
+    result = subprocess.run(['dotnet', work / 'tool/DotNetProve.dll', checked / 'DotNetProve.Core.dll',
                              '--infer', '--only', method, '--widths', '32,64', '--report', 'text'],
                             text=True, stdout=subprocess.PIPE)
     assert result.returncode == 1, result.stdout

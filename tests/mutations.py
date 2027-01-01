@@ -849,7 +849,7 @@ if len(sys.argv) == 3:
 
     # A redundancy warning only tests for possible and impossible. Combining
     # another alias case also requires a valid intermediate enum value.
-    union = report(sys.argv[2], '--only', 'InputCases::Union', code=0, contracts=True)
+    union = report(sys.argv[2], '--only', 'DotNetProve.Core.InputCases::Union', code=0, contracts=True)
     for width in (32, 64):
         for caller, expected in [('AliasCoverage', ['required'] * 3),
                                  ('AliasGuard', ['required', 'required', 'preserved'])]:
@@ -892,6 +892,8 @@ if len(sys.argv) == 3:
         ('WorkerRules::RunFinally', ['WorkerDispatch::ExitRegion'], ['required']),
         ('WorkerRules::SuccessorCandidates', ['WorkerDispatch::Candidates'], ['required', 'required', 'preserved']),
         ('WorkerRules::SynchronizationSignature', ['WorkerDispatch::Synchronization'], ['required']),
+        ('OverflowMath::ArithmeticBits', ['OverflowMath::ExactArithmeticWidth'], ['preserved', 'required']),
+        ('OverflowMath::Views', ['OverflowMath::ArithmeticViews'], ['required'] * 3),
         ('SolverRules::FirstPass', ['QueryPlan::ReplaySeconds', 'QueryPlan::LocalSeconds'], ['preserved', 'required']),
         ('SolverRules::CacheMatch', ['QueryPlan::Match'], ['required']),
         ('SolverRules::ModelDepth', ['QueryPlan::ModelStep'], ['required'] * 2),
@@ -1050,8 +1052,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ScalarLayout::LoadWidth', ['IntegerLoad', 'StoreFootprint'], ['preserved'] * 3),
         ('DotNetProve.Core.ScalarLayout::Size', ['IntegerSlot'], ['required', 'preserved']),
         ('DotNetProve.Core.ScalarLayout::IntegerBits', ['IntegerSlot'], ['required', 'preserved']),
-        ('OverflowMath::ArithmeticViews', ['ArithmeticChecks'], ['preserved', 'required']),
-        ('OverflowMath::ComparisonBits', ['ComparisonWidth'], ['required', 'preserved', 'required']),
+        ('DotNetProve.Core.OverflowMath::ArithmeticViews', ['ArithmeticChecks'], ['preserved', 'required']),
+        ('DotNetProve.Core.OverflowMath::ComparisonBits', ['ComparisonWidth'], ['required', 'preserved', 'required']),
         # The exact masks and powers imply the sign-bit and range guarantees.
         ('NumericCalls::FloatMask', ['FloatSign'], ['required', 'preserved']),
         ('NumericModel::PackedPower', ['WitnessScale'], ['preserved', 'required']),
@@ -1176,7 +1178,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ExecutionRules::TraceComparison', 'CallerProofs::ComparisonTrace', 1),
         ('DotNetProve.Core.ExecutionRules::NullReference', 'CallerProofs::ReferenceOperands', 1),
         ('DotNetProve.Core.ExecutionRules::ReferenceCollection', 'CallerProofs::ReferenceOperands', 1),
-        ('OverflowMath::ExactArithmeticWidth', 'CallerProofs::ProductPrecision', 1),
+        ('DotNetProve.Core.OverflowMath::ExactArithmeticWidth', 'CallerProofs::ProductPrecision', 1),
         ('DotNetProve.Core.ExecutionRules::UnsignedFloatWidth', 'CallerProofs::UnsignedPrecision', 1),
         ('DotNetProve.Core.ExecutionRules::KeepStackAddress', 'CallerProofs::NativeStackBase', 1),
         ('DotNetProve.Core.WaitGraph::CycleStart', 'CallerProofs::DeadlockTrace', 3),
@@ -1348,9 +1350,9 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.IlRules::SignedLoad', 'CallerProofs::IntegerLoad', 1),
         ('DotNetProve.Core.IlRules::TypedLoad', 'CallerProofs::IntegerLoad', 1),
         ('DotNetProve.Core.IlRules::StoreBytes', 'CallerProofs::StoreFootprint', 1),
-        ('OverflowMath::StackView', 'CallerProofs::IntegerLoad', 2),
+        ('DotNetProve.Core.OverflowMath::StackView', 'CallerProofs::IntegerLoad', 2),
         ('DotNetProve.Core.ScalarLayout::CompatibleStore', 'CallerProofs::StoreEvidence', 1),
-        ('OverflowMath::StoreView', 'CallerProofs::StoreEvidence', 3),
+        ('DotNetProve.Core.OverflowMath::StoreView', 'CallerProofs::StoreEvidence', 3),
         ('DotNetProve.Core.ScalarLayout::ViewOf', 'CallerProofs::ArithmeticChecks', 1),
         ('IntegerConversions::CheckedUnsignedSource', 'CallerProofs::CheckedCastPair', 1),
         ('IntegerConversions::SignedTarget', 'CallerProofs::CheckedCastPair', 1),

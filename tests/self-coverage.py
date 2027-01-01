@@ -150,11 +150,11 @@ callers = {
         "DotNetProve.Core.ProofRules::LoopContext(Int32,Int32,Int32,Int32,Boolean)Boolean",
     },
     "CallerProofs::AliasCoverage(String,String,String)Boolean": {
-        "InputCases::Union(Reachability,Reachability)Reachability",
+        "DotNetProve.Core.InputCases::Union(Reachability,Reachability)Reachability",
         "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
     "CallerProofs::AliasGuard(String,String,String,String)Boolean": {
-        "InputCases::Union(Reachability,Reachability)Reachability",
+        "DotNetProve.Core.InputCases::Union(Reachability,Reachability)Reachability",
         "DotNetProve.Core.ProofRules::Redundant(Reachability,Reachability)Boolean",
         "DotNetProve.Core.SolverProtocol::Coverage(String)Reachability",
     },
@@ -208,8 +208,8 @@ callers = {
         "DotNetProve.Core.ExecutionRules::ReferenceCollection(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::ProductPrecision(Int32)Boolean": {
-        "OverflowMath::ExactArithmeticWidth(Int32)Int32",
-        "OverflowMath::ArithmeticBits(Int32,Boolean)Int32",
+        "DotNetProve.Core.OverflowMath::ExactArithmeticWidth(Int32)Int32",
+        "DotNetProve.Core.OverflowMath::ArithmeticBits(Int32,Boolean)Int32",
     },
     "CallerProofs::UnsignedPrecision(Int32)Boolean": {
         "DotNetProve.Core.ExecutionRules::UnsignedFloatWidth(Int32)Int32",
@@ -598,7 +598,7 @@ callers = {
         "DotNetProve.Core.SymbolicRules::FoldOr(Boolean,Boolean,Boolean,Boolean)BooleanFold",
     },
     "CallerProofs::JoinedViews(IntegerView,IntegerView,IntegerView)Boolean": {
-        "OverflowMath::Views(IntegerView,IntegerView,IntegerView)IntegerView",
+        "DotNetProve.Core.OverflowMath::Views(IntegerView,IntegerView,IntegerView)IntegerView",
         "DotNetProve.Core.SymbolicRules::JoinViews(IntegerView,IntegerView)IntegerView",
     },
     "CallerProofs::StringIdentity(Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
@@ -789,7 +789,7 @@ callers = {
         "DotNetProve.Core.ScalarLayout::LoadBits(Int32,Int32)Int32",
         "DotNetProve.Core.IlRules::SignedLoad(Int32)Boolean",
         "DotNetProve.Core.IlRules::TypedLoad(Int32)Boolean",
-        "OverflowMath::StackView(Int32,Int32,Boolean)IntegerView",
+        "DotNetProve.Core.OverflowMath::StackView(Int32,Int32,Boolean)IntegerView",
         "DotNetProve.Core.ScalarLayout::LoadWidth(Int32,Int32)Int32",
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
@@ -800,13 +800,13 @@ callers = {
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::StoreEvidence(Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
-        "OverflowMath::StoreView(Boolean,Int32,Boolean)IntegerView",
+        "DotNetProve.Core.OverflowMath::StoreView(Boolean,Int32,Boolean)IntegerView",
         "DotNetProve.Core.ScalarLayout::CompatibleStore(Boolean,Boolean,Int32,Int32)Boolean",
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
         "DotNetProve.Core.ScalarLayout::ViewOf(Boolean)IntegerView",
     },
     "CallerProofs::ArithmeticChecks(Boolean,Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "OverflowMath::ArithmeticViews(Boolean,IntegerView,Boolean,IntegerView,Boolean,IntegerView)IntegerView",
+        "DotNetProve.Core.OverflowMath::ArithmeticViews(Boolean,IntegerView,Boolean,IntegerView,Boolean,IntegerView)IntegerView",
         "DotNetProve.Core.ScalarLayout::ViewOf(Boolean)IntegerView",
     },
     "CallerProofs::CheckedCastPair(Int32,Boolean,Int32)Boolean": {
@@ -817,7 +817,7 @@ callers = {
         "DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32",
     },
     "CallerProofs::ComparisonWidth(Int32,Int32)Boolean": {
-        "OverflowMath::ComparisonBits(Int32,Int32)Int32",
+        "DotNetProve.Core.OverflowMath::ComparisonBits(Int32,Int32)Int32",
     },
     "CallerProofs::NarrowingCheck(Boolean,Boolean,Int32,Int32,Int32)Boolean": {
         "IntegerConversions::StackBits(Int32,Int32)Int32",
@@ -1423,6 +1423,12 @@ core_dependencies["DotNetProve.Core.WorkerRules::SuccessorCandidates(Int32,Int32
     "DotNetProve.Core.ScheduleReduction::Eligible(Int32,Int32)Int32",
     "DotNetProve.Core.ScheduleReduction::SleepCandidates(Int32,Int32,Int32)Int32",
     "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.OverflowMath::ArithmeticViews(Boolean,IntegerView,Boolean,IntegerView,Boolean,IntegerView)IntegerView"] = {
+    "DotNetProve.Core.OverflowMath::Views(IntegerView,IntegerView,IntegerView)IntegerView",
+}
+core_dependencies["DotNetProve.Core.OverflowMath::ExactArithmeticWidth(Int32)Int32"] = {
+    "DotNetProve.Core.OverflowMath::ArithmeticBits(Int32,Boolean)Int32",
 }
 core_dependencies["DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult"] = {
     "DotNetProve.Core.SolverProtocol::Batch(Int32,Int32,Int32,Boolean,Boolean)BatchResult",

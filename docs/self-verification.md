@@ -374,7 +374,7 @@ preconditions.
 The [solver test](../tests/solver.sh) replaces one kind of coverage
 answer at a time with `unknown`. It repeats the check with the opposite
 assumption, `a != b`, so the witness comes from the other arrangement.
-In a separate temporary build we changed [`InputCases.Union`](../src/DotNetProve/Reachability.cs)
+In a separate temporary build we changed [`InputCases.Union`](../src/DotNetProve.Core/InputCases.fs)
 and its contract to require a witness in **every** arrangement. The helper
 passed its contract. The faulty tool rejected `SameArray` as contradictory.
 
@@ -388,7 +388,7 @@ is unresolved.
 
 ```sh
 dotnet run -c Release --project src/DotNetProve -- out/self/DotNetProve.dll \
-    --mutate-contracts --only InputCases::Union --widths 32,64
+    --mutate-contracts --only DotNetProve.Core.InputCases::Union --widths 32,64
 ```
 
 Using the [annotated build](#which-postconditions-support-a-caller-proof),
@@ -578,7 +578,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 304 explicit
-preconditions, including 242 in the F# library. The suite reports the
+preconditions, including 249 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -1370,14 +1370,14 @@ The self-proof build checks these calculations for overflow and purity.
 
 - [OwnershipRules](../src/DotNetProve.Core/OwnershipRules.fs) checks origin shifts,
   slice sums, range endpoints and loop boundaries.
-- [OverflowMath](../src/DotNetProve/OverflowMath.cs) checks which signed and
+- [OverflowMath](../src/DotNetProve.Core/OverflowMath.fs) checks which signed and
   unsigned interpretations to test given the available type information.
   It verifies that addition and subtraction get an extra bit, multiplication
   gets twice the operand width, and comparisons across integer conversions
   have room for both values and a sign bit.
 - [ConstantBits](../src/DotNetProve/ConstantBits.cs) checks low-bit masks,
   sign extension and the guard for signed division and remainder.
-- [InputCases.Union](../src/DotNetProve/Reachability.cs) combines results from
+- [InputCases.Union](../src/DotNetProve.Core/InputCases.fs) combines results from
   different ways inputs can share storage. Any witness establishes reachability.
   Impossibility requires every case to be impossible. The runtime test checks all
   nine pairs of answers, including unknowns.

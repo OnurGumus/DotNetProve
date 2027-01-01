@@ -48,5 +48,7 @@
     <Compile Include="WaitGraph.fs" />
     <Compile Include="WorkerDispatch.fs" />
     <Compile Include="OwnershipRules.fs" />
+    <Compile Include="InputCases.fs" />
+    <Compile Include="OverflowMath.fs" />
   </ItemGroup>
 </Project>
