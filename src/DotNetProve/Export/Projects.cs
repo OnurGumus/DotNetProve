@@ -105,7 +105,7 @@ static class Projects
         }
         changes.AddRange(deletes.Select(e => (Start(e), End(e), (string?)null)));
         foreach (var (start, end, value) in changes.OrderByDescending(e => e.Start))
-            text = value == null ? Sources.Remove(text, start, end) : text[..start] + value + text[end..];
+            text = value == null ? SourceEdits.Remove(text, start, end, semicolon: false) : text[..start] + value + text[end..];
         if (changes.Count != 0) XDocument.Parse(text);
         return text;
     }

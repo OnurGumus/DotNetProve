@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Scan.fs" />
+    <Compile Include="SourceEdits.fs" />
     <PackageReference Include="FSharp.Core" Version="10.1.401" />
     <PackageReference Include="FSharp.Compiler.Service" Version="43.12.401" />
   </ItemGroup>

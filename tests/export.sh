@@ -207,6 +207,14 @@ sed 's/return i;/Contract.Ensures(Contract.Result<int>() > 0); return i;/' Exist
 git add Existing.cs && git commit -qm "Proofs only"
 export_branch --branch empty --no-verify
 if git show-ref --verify --quiet refs/heads/empty; then exit 1; fi
+# One baseline occurrence protects only one of two identical annotations.
+git switch -qc repeated-annotations main
+sed 's/return i;/Contract.Requires(i > 0); return i + 1;/' Existing.cs > temp && mv temp Existing.cs
+git add Existing.cs && git commit -qm "Repeat a contract and change the return value"
+export_branch --branch repeated --no-verify
+git show main:Existing.cs | sed 's/return i;/return i + 1;/' > expected
+git show repeated:Existing.cs | diff -u expected -
+git switch -q just-annotations
 cat > Constructor.cs <<'CS'
 class C { [ProveFails] public C() { Initialize(); } }
 CS
