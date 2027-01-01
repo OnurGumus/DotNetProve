@@ -1565,6 +1565,15 @@ two through four. Monitor checks cover reentrant acquisition, release depth
 and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
 enumerate owners and workers, including attempts to release an unowned lock.
 
+An [async worker](../src/DotNetProve.Core/AsyncPhase.fs) starts in
+`Running`. After a yield, it must return from `MoveNext` before the
+scheduler records a resume. Ordinary async proofs resume inline. Only
+`Completed` carries a result, so a saved continuation cannot be both
+waiting to resume and finished. The self-proof checks the builder guard.
+[Runtime tests](../tests/self/CallerTests.cs) exercise every transition
+from each phase and check that schedule comparison distinguishes phases
+and completed results.
+
 [ScheduleReduction](../src/DotNetProve.Core/ScheduleReduction.fs) checks two decisions
 that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
 repeating equivalent worker orderings.

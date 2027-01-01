@@ -325,10 +325,10 @@ sealed partial class Proof
                 Save(worker with { Local = st }, st);
             }
 
-            if (worker.Machine is { Resuming: true } resume)
+            if (worker.Machine is { } resume && resume.Phase.TryResume() is { } running)
             {
                 trace = trace.Add(new(id + " resumes"));
-                Save(worker with { Machine = resume with { Resuming = false } }, st);
+                Save(worker with { Machine = resume with { Phase = running } }, st);
                 return;
             }
             if (worker.Machine != null && AsyncStorage(ref worker, st))
@@ -343,17 +343,17 @@ sealed partial class Proof
             }
             if (x.Code == ILOpCode.Ret)
             {
-                if (worker.Machine is { Pending: true } suspended)
+                if (worker.Machine is { } suspended && suspended.Phase.TryReturnFromYield(concurrent: true) is { } resuming)
                 {
                     if (locks.Values.Any(l => l.Worker == workerIndex))
                         throw new Unsupported("[ConcurrentProve] a monitor held across an await");
                     trace = trace.Add(new(id + " awaits Task.Yield"));
                     var fresh = new State { Args = [MachineThis], Locals = InitialLocals(frame), Path = st.Path, Mem = st.Mem, Stack = [] };
-                    Save(worker with { Local = fresh, Machine = suspended with { Pending = false, Resuming = true } }, st);
+                    Save(worker with { Local = fresh, Machine = suspended with { Phase = resuming } }, st);
                     return;
                 }
                 Val? value = worker.Machine != null
-                    ? worker.Machine.Completed ?? throw new Unsupported("[ConcurrentProve] incomplete task")
+                    ? worker.Machine.Phase.Result ?? throw new Unsupported("[ConcurrentProve] incomplete task")
                     : worker.Code.Result == "Void" ? null : st.Stack[^1];
                 string? taskResult = TaskResult(worker.Code.Result);
                 if (taskResult != null && value?.Awaited == null)
@@ -565,7 +565,7 @@ sealed partial class Proof
     // A ready continuation only restores private state. Like any other
     // local computation, dispatch it canonically and schedule its next
     // shared operation against every runnable worker.
-    bool SharedAccess(Activation a) => a.Machine?.Resuming != true && (SynchronizationCall(a.Next) ||
+    bool SharedAccess(Activation a) => a.Machine?.Phase.NeedsResume != true && (SynchronizationCall(a.Next) ||
         !PrivateAsyncField(a) && (a.Next.Code == ILOpCode.Stfld ||
         a.Next.Code == ILOpCode.Ldfld && !ClosureField(a) && Field(a.Code.Frame.Method.M, a.Next.Operand).Slot.Kind != 'o'));
 

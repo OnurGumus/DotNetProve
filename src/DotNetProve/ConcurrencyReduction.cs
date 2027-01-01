@@ -57,8 +57,8 @@ sealed partial class Proof
     sealed class ScheduleComparer : IEqualityComparer<Schedule>
     {
         static bool SameMachine(AsyncState? a, AsyncState? b) =>
-            ReferenceEquals(a, b) || a != null && b != null && a.Pending == b.Pending &&
-            a.Resuming == b.Resuming && a.Completed == b.Completed && SameMap(a.Fields, b.Fields);
+            ReferenceEquals(a, b) || a != null && b != null &&
+            a.Phase.Equals(b.Phase) && SameMap(a.Fields, b.Fields);
 
         static bool SameWorker(Activation? a, Activation? b)
         {

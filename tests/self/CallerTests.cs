@@ -15,6 +15,7 @@ static class CallerTests
     public static void Run()
     {
         ProofPolicy();
+        AsyncPhases();
 
         // Exercise the same comparison with both assemblies' contracts erased.
         for (int flags = 0; flags < 128; flags++)
@@ -135,7 +136,6 @@ static class CallerTests
         Check(!SuggestionRules.ValidDomain("sat", "unknown"), "unresolved obligation");
         Check(SuggestionRules.NeedsHints(false, 1, 2, false, false, false), "partial width coverage");
         Check(!SuggestionRules.NeedsHints(false, 2, 2, false, false, false), "complete width coverage");
-        Check(!ScheduleSteps.BuilderReady(true, true, false), "repeated suspension");
         Check(ScheduleSteps.AtomicIndex("CompareExchange", 3, 2) == -1, "missing comparand");
         for (int owner = -1; owner < 4; owner++)
         for (int worker = 0; worker < 4; worker++)
@@ -147,6 +147,35 @@ static class CallerTests
             Check(exit == (owner == worker ? 1 : -1), "monitor exit");
         }
         Console.WriteLine("ok   storage, UTF-16, division, discovery, witnesses and monitor callers");
+    }
+
+    static void AsyncPhases()
+    {
+        AsyncPhase<string> running = default;
+        var yielding = running.TrySuspend(true).Value;
+        var resuming = yielding.TryReturnFromYield(concurrent: true).Value;
+        var completed = running.TryComplete(true, "result").Value;
+        var phases = new[] { running, yielding, resuming, completed };
+        Check(phases.Distinct().Count() == 4, "schedule distinguishes async phases");
+        Check(!completed.Equals(running.TryComplete(true, "other").Value), "schedule distinguishes task results");
+
+        // Exercise every operation on every phase, including calls between
+        // MoveNext returning and the scheduler recording the resume.
+        foreach (var phase in phases)
+        {
+            bool active = phase.Equals(running);
+            Check(phase.CanRun == active && phase.NeedsResume == phase.Equals(resuming), "async dispatch");
+            Check(phase.Result == (phase.Equals(completed) ? "result" : null), "task result lifetime");
+            Check(phase.TrySuspend(true).HasValue == active && phase.TryComplete(true, "x").HasValue == active,
+                "builder only runs during execution");
+            Check(!phase.TrySuspend(false).HasValue && !phase.TryComplete(false, "x").HasValue &&
+                !phase.TryComplete(true, null).HasValue, "invalid builder or missing result");
+            Check(Nullable.Equals(phase.TryReturnFromYield(concurrent: true), phase.Equals(yielding) ? resuming : null),
+                "concurrent yield queues a resume");
+            Check(Nullable.Equals(phase.TryReturnFromYield(concurrent: false), phase.Equals(yielding) ? running : null),
+                "ordinary yield resumes inline");
+            Check(Nullable.Equals(phase.TryResume(), phase.Equals(resuming) ? running : null), "resume exactly once");
+        }
     }
 
     static void ProofPolicy()
