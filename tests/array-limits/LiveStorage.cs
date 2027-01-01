@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
 
 // Only the verifier reads these methods. Do not execute the allocations.
 public static class LiveStorage
@@ -82,6 +83,42 @@ public static class LiveStorage
         var b = new byte[Block];
         var c = new byte[Block];
         return a.IsEmpty ? 0 : a.Length + b[0] + c[0];
+    }
+
+    [Prove]
+    static int DecodeSpan()
+    {
+        ReadOnlySpan<byte> a = new byte[Block];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return Encoding.Unicode.GetString(a).Length + b[0] + c[0];
+    }
+
+    [Prove]
+    static int CountSpanChars()
+    {
+        ReadOnlySpan<byte> a = new byte[Block];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return Encoding.Unicode.GetCharCount(a) + b[0] + c[0];
+    }
+
+    [Prove]
+    static int CountSpanBytes()
+    {
+        ReadOnlySpan<char> a = new char[Block / 2];
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return Encoding.Unicode.GetByteCount(a) + b[0] + c[0];
+    }
+
+    [Prove]
+    static int DecodeEmptySpan()
+    {
+        ReadOnlySpan<byte> a = new byte[Block].AsSpan(0, 0);
+        var b = new byte[Block];
+        var c = new byte[Block];
+        return Encoding.Unicode.GetString(a).Length + b[0] + c[0];
     }
 
     [Prove]

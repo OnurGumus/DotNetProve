@@ -31,6 +31,13 @@ failure. JSON lists `weakContracts` or, on opt-in success, `usedBodies`.
 | Can a caller use a moved buffer or a stale view? | Check [ownership transfers](https://onurgumus.github.io/DotNetProve/topics/ownership-transfers.html) with `[Owned]`, `[Borrowed]`, `[BorrowedMut]`, `[return: Owned]` and `[return: BorrowedFrom(nameof(data))]` in a matching experimental build. |
 | Can a reference outlive a Zero temporary scope or explicit arena? | See the experimental [NoEscape check](https://onurgumus.github.io/DotNetProve/topics/arena-lifetimes.html). |
 
+For [UTF-16 ranges](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#utf-16-little-endian-encoding),
+check offsets in bytes when decoding and code units when encoding.
+Include an empty range at the end, an odd byte count and a split surrogate
+pair. A null input takes precedence over an invalid range.
+Check the preamble separately from `GetBytes`. For a character array
+or span, check that twice the selected length fits in `Int32`.
+
 ## Discover contracts
 
 For unannotated C# or F# methods, use `dotnet prove Specs.dll --suggest` with a build that supports [discovery](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#discovering-contracts). Review proposed safety conditions with the API owner and check external callers. A proved implementation property may be stronger than the intended API. Rebuild and check accepted annotations without discovery. No suggestions is an inconclusive outcome.

@@ -137,12 +137,12 @@ sealed partial class Proof
         Val length = _s.Fresh(name + "$2e$Length", 32);
         if (input) _inputs.Add((length.Smt, SlotOf("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {length.Smt} (_ bv0 32)))\n");
-        Val ElementId(Val i)
+        Val ElementId(Val i, bool nonNull)
         {
             Val id = _s.Name($"({name}_at {i.Smt})", 32);
             // Returned elements can also refer to objects allocated by
             // the caller. Exclude only zero, preserving every other ID.
-            return !input && nonNullElements ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
+            return nonNull ? _s.Ite(_s.NonZero(id), id, OneIndex) : id;
         }
         // Give each row a stable length and null flag. Only the checked
         // postconditions relate those functions to the caller's arguments.
@@ -180,17 +180,31 @@ sealed partial class Proof
             return ListValue(new(length, Row) { RowTotal = sum, ContractRows = true })
                 with { Null = required ? null : _s.FreshBool(name + "_null") };
         }
-        if (!input && Primitive(item) == "String")
+        if (Primitive(item) == "String")
         {
             CheckElementName(item);
             StringFns();
             _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
-            Val Text(Val i) => StringOf(ElementId(i));
-            return ListValue(new(length, Text)) with { Null = required ? null : _s.FreshBool(name + "_null") };
+            // Without nullable annotations an F# string input can be null.
+            Val Text(Val i) => StringOf(ElementId(i, input ? slot.NonNullElements : nonNullElements));
+            var list = new ListV(length, Text);
+            if (input) _listInputs[name] = (list, item);
+            return ListValue(list) with { Null = required ? null : input ? NullInput(name) : _s.FreshBool(name + "_null") };
         }
         if (!ReferenceListElement(item))
         {
-            var list = new ListV(length, ListElement(item, name, nonNullElements));
+            // Supported elements need their declarations before a quantified
+            // read. If the input layout is unsupported, length and emptiness
+            // are still exact. Never supply a dummy value for an element.
+            CheckElementName(item);
+            int before = _s.Defs.Length;
+            Func<Val, Val> reader;
+            try { reader = ListElement(item, name, nonNullElements); }
+            catch (Unsupported e) when (input && _s.Defs.Length == before)
+            {
+                reader = _ => throw new Unsupported(e.Message);
+            }
+            var list = new ListV(length, reader);
             if (input) _listInputs[name] = (list, item);
             return ListValue(list) with { Null = required ? null : input ? NullInput(name) : _s.NonZero(_s.Fresh(name + "_null", 1)) };
         }
@@ -200,7 +214,7 @@ sealed partial class Proof
         _s.Defs.Append($"(declare-fun {name}_at ((_ BitVec 32)) (_ BitVec 32))\n");
         Val At(Val i)
         {
-            Val raw = ElementId(i);
+            Val raw = ElementId(i, !input && nonNullElements);
             // A fresh wrapper may reference a caller allocation. The pool
             // only supplies pre-call children. Length alone is still safe.
             if (!input && !NumbersOnly(item))
@@ -252,6 +266,19 @@ sealed partial class Proof
         return ListValue(JoinListViews(c, a, b));
     }
 
+    // Inside a quantified read the selected string depends on the index.
+    // Select an existing identity (or an interned literal) under that
+    // binder. Never give a computed string a single ID for all indices.
+    Val SelectListItem(Cond left, Val x, Val y)
+    {
+        bool Known(Val item) => item.Smt == "string" && item.Span is { } text &&
+            (text.Id != null || _texts.ContainsKey(text.Mem));
+        if (left.K == null && _indices.Count != 0 && Known(x) && Known(y) &&
+            StringIdOf(x) is { } a && StringIdOf(y) is { } b)
+            return StringOf(_s.Ite(left, a, b));
+        return _s.Ite(left, x, y);
+    }
+
     ListV Prepend(Val length, Val head, ListV tail, Cond present)
     {
         Val At(Val i)
@@ -259,7 +286,7 @@ sealed partial class Proof
             var first = _s.And(present, _s.Not(_s.NonZero(i)));
             if (first.K == true || tail.Length.K == 0 && present.K == true) return head;
             var index = _s.Binary("bvsub", i, _s.FromCond(present));
-            return _s.Ite(first, head, tail.At(index));
+            return SelectListItem(first, head, tail.At(index));
         }
         Val? sum = null;
         if (head.List is { Keep: null } row && tail.Keep == null &&
@@ -286,7 +313,7 @@ sealed partial class Proof
         if (b.Block is { } rightBlock && ReferenceEquals(rightBlock.Tail, a))
             return PrependBlock(length, _s.Ite(c, ZeroIndex, rightBlock.Count), rightBlock.At, a);
         if (a.Block is { } p && b.Block is { } q && ReferenceEquals(p.Tail, q.Tail))
-            return PrependBlock(length, _s.Ite(c, p.Count, q.Count), i => _s.Ite(c, p.At(i), q.At(i)), p.Tail);
+            return PrependBlock(length, _s.Ite(c, p.Count, q.Count), i => SelectListItem(c, p.At(i), q.At(i)), p.Tail);
         RecordReads? reads = null;
         if (a.Records is { } left && b.Records is { } right && left.Type == right.Type)
         {
@@ -300,7 +327,7 @@ sealed partial class Proof
                 right.Subscribe((i, x, present) => reads.Observe(i, x, _s.And(other, present)));
             }
         }
-        return new(length, i => _s.Ite(c, a.At(i), b.At(i))) { Records = reads };
+        return new(length, i => SelectListItem(c, a.At(i), b.At(i))) { Records = reads };
     }
 
     // Tags must agree. An inactive arm can contain arbitrary storage, even
@@ -431,6 +458,49 @@ sealed partial class Proof
         };
     }
 
+    // All three operations preserve element identity. Take and truncate
+    // copy a prefix, while skip returns a suffix of the original list.
+    void ListSlice(string op, string element, State st, Frame f, int pc)
+    {
+        Val source = PopNumber(st), n = PopNumber(st);
+        Cond positive = _s.Compare("bvsgt", n, ZeroIndex);
+        if (op == "Take")
+            NumericGuard(st, _s.Compare("bvsge", n, ZeroIndex), "List.take with a negative count", f, pc,
+                "System.ArgumentException");
+        if (st.Path.K == false) return;
+        // A nonpositive count does not dereference the source, even
+        // for a null passed via Unchecked.defaultof.
+        Cond nil = Smt.NullOf(source);
+        NumericGuard(st, _s.Not(_s.And(positive, nil)), "reads a null list", f, pc, "System.NullReferenceException");
+        if (st.Path.K == false) return;
+        if (positive.K == false || nil.K == true)
+        {
+            st.Stack.Add(op == "Skip" ? source :
+                ListValue(new(ZeroIndex, _ => ListDefault(element)), ImmutableStack<Val>.Empty));
+            return;
+        }
+        var xs = Indexed(source.List);
+        Val count = _s.Ite(positive, n, ZeroIndex);
+        Cond fits = _s.Compare("bvule", count, xs.Length);
+        if (op == "Skip")
+        {
+            NumericGuard(st, fits, "List.skip past the end of a list", f, pc, "System.ArgumentOutOfRangeException");
+            Val Index(Val i) => _s.Binary("bvadd", count, i);
+            st.Stack.Add(ListValue(new(_s.Binary("bvsub", xs.Length, count), i => xs.At(Index(i)))
+                { IsNullAt = i => ListElementNull(xs, Index(i)) }) with { Null = source.Null });
+            return;
+        }
+        if (op == "Take")
+            NumericGuard(st, fits, "List.take past the end of a list", f, pc, "System.InvalidOperationException");
+        else count = _s.Ite(fits, count, xs.Length);
+        // Truncate reuses empty and singleton inputs. Take copies even
+        // a singleton when the count is one.
+        Cond free = _s.Not(positive);
+        if (op == "Truncate") free = _s.Or(free, _s.Compare("bvule", xs.Length, OneIndex));
+        Allocates(st, "calls " + ListModule + "::" + op, f, pc, free);
+        st.Stack.Add(ListValue(new(count, xs.At) { IsNullAt = i => ListElementNull(xs, i) }));
+    }
+
     bool FunctionalMember(Callee callee, string[] typeArgs, string[] methodArgs, State st, Frame f, int pc)
     {
         string key = Short(callee.Key);
@@ -441,7 +511,10 @@ sealed partial class Proof
             Val v = Pop();
             return v.Held is { } h ? h.IsArg ? st.Args[h.Index] : st.Locals[h.Index] : v;
         }
-        void Guard(Cond ok, string message) => NumericGuard(st, ok, message, f, pc);
+        void Guard(Cond ok, string message, string? exception = null)
+        {
+            if (ok.K != true) NumericGuard(st, ok, message, f, pc, exception);
+        }
         void PushBool(Cond c) => stack.Add(_s.FromCond(c));
         if (callee.HasThis && callee.Key is CellType + "::get_contents()!0" or CellType + "::set_contents(!0)Void"
             && FSharpMember(callee) && typeArgs is [var cellItem])
@@ -480,7 +553,8 @@ sealed partial class Proof
                     result.List ?? throw new Unsupported("unknown result list"), st, f));
             return true;
         }
-        if (ListTransformation(callee, methodArgs, st, f, pc) || TryCollectionQuantifier(callee, st, f, pc)) return true;
+        if (ListTransformation(callee, methodArgs, st, f, pc) || TryListComparison(callee, methodArgs, st, f, pc) ||
+            TryCollectionQuantifier(callee, st, f, pc)) return true;
         if (CompareTimeValues(callee, methodArgs, st, f, pc)) return true;
         if (CompareStrings(callee, methodArgs, st, f)) return true;
         if (methodArgs is ["Int32"] && GenericComparison(callee) is string comparison)
@@ -622,7 +696,7 @@ sealed partial class Proof
         }
         ListV? ReadList(Val value)
         {
-            Guard(_s.Not(Smt.NullOf(value)), "reads a null list");
+            Guard(_s.Not(Smt.NullOf(value)), "reads a null list", "System.NullReferenceException");
             if (st.Path.K == false) return null;
             if (op is "Reverse" or "Append" && value.List is { Keep: not null } filtered)
             {
@@ -631,7 +705,11 @@ sealed partial class Proof
             }
             return Indexed(value.List);
         }
-        if (op is "get_Empty" or "Empty")
+        if (op is "Take" or "Skip" or "Truncate" && FSharpMember(callee) && !callee.HasThis &&
+            callee.Key == ListModule + "::" + op + "(Int32," + ListType + "<!!0>)" + ListType + "<!!0>`1" &&
+            methodArgs is [var sliceElement])
+            ListSlice(op, sliceElement, st, f, pc);
+        else if (op is "get_Empty" or "Empty")
         {
             string elem = (owner == ListModule ? methodArgs : typeArgs)[0];
             stack.Add(ListValue(new(ZeroIndex, _ => ListDefault(elem)), ImmutableStack<Val>.Empty));
@@ -661,20 +739,23 @@ sealed partial class Proof
             Val RightIndex(Val i) => _s.Binary("bvsub", i, xs.Length);
             Cond Keep(Val i) => _s.Or(SelectedAt(xs, i), _s.And(_s.Not(Left(i)), SelectedAt(ys, RightIndex(i))));
             stack.Add(ListValue(new(Length(xs.Length, ys.Length), i =>
-                _s.Ite(Left(i), xs.At(i), ys.At(RightIndex(i))), filtered ? Keep : null)
+                SelectListItem(Left(i), xs.At(i), ys.At(RightIndex(i))), filtered ? Keep : null)
                 { IsNullAt = i => _s.Or(_s.And(Left(i), ListElementNull(xs, i)),
                     _s.And(_s.Not(Left(i)), ListElementNull(ys, RightIndex(i)))) }));
         }
         else
         {
             if (op is not ("get_Head" or "Head" or "TryHead" or "get_Tail" or "Tail" or "get_TailOrNull" or "get_HeadOrDefault"
-                or "Reverse" or "get_Length" or "Length" or "IsEmpty" or "get_IsEmpty" or "get_Item" or "Item"))
+                or "Reverse" or "get_Length" or "Length" or "IsEmpty" or "get_IsEmpty" or "get_Item" or "Item"
+                or "TryItem" or "Last" or "TryLast" or "ExactlyOne" or "TryExactlyOne"))
                 throw new Unsupported("list member " + op);
             Val? index = op == "get_Item" ? Pop() : null;
             var xs = ReadList(Pop());
             if (xs == null) return true;
             Cond nonempty = _s.NonZero(xs.Length);
             Val Last() => _s.Binary("bvsub", xs.Length, OneIndex);
+            const string argument = "System.ArgumentException";
+            string emptyException = owner == ListType ? "System.InvalidOperationException" : argument;
             switch (op)
             {
                 case "Length": case "get_Length": stack.Add(xs.Length); break;
@@ -688,20 +769,46 @@ sealed partial class Proof
                     break;
                 case "Item": case "get_Item":
                     index ??= Pop();
-                    Guard(_s.Compare("bvult", index, xs.Length), "indexes a list out of range");
-                    stack.Add(xs.At(index)); break;
-                case "TryHead":
-                    Allocates(st, "calls " + key, f, pc, _s.Not(nonempty));
-                    stack.Add(NewOption(xs.At(ZeroIndex), _s.Not(nonempty)));
+                    Guard(_s.Compare("bvult", index, xs.Length), "indexes a list out of range", argument);
+                    if (st.Path.K != false) stack.Add(xs.At(index));
+                    break;
+                case "Last":
+                    Guard(nonempty, "takes the last element of an empty list", argument);
+                    if (st.Path.K != false) stack.Add(xs.At(Last()));
+                    break;
+                case "ExactlyOne":
+                    Guard(_s.Compare("=", xs.Length, OneIndex), "List.exactlyOne needs a singleton list", argument);
+                    if (st.Path.K != false) stack.Add(xs.At(ZeroIndex));
+                    break;
+                case "TryHead": case "TryLast": case "TryItem": case "TryExactlyOne":
+                    index = op == "TryItem" ? Pop() : op == "TryLast" ? Last() : ZeroIndex;
+                    // The unsigned comparison also rejects negative indices.
+                    // Presence is independent of the payload, including Some null.
+                    Cond absent = _s.Not(op switch
+                    {
+                        "TryItem" => _s.Compare("bvult", index, xs.Length),
+                        "TryExactlyOne" => _s.Compare("=", xs.Length, OneIndex),
+                        _ => nonempty
+                    });
+                    Allocates(st, "calls " + key, f, pc, absent);
+                    stack.Add(absent.K == true ? NullLiteral : NewOption(xs.At(index), absent));
                     break;
                 case "get_TailOrNull": case "get_Tail": case "Tail":
-                    if (op != "get_TailOrNull") Guard(nonempty, "takes the tail of an empty list");
+                    if (op != "get_TailOrNull") Guard(nonempty, "takes the tail of an empty list", emptyException);
+                    if (xs.Prefix is { Present.K: true } prefix &&
+                        (owner == ListModule ? methodArgs : typeArgs) is [var element] && Primitive(element) == "String")
+                    {
+                        // A cons shares the tail directly. Reindexing would
+                        // join the head's string ID into every quantified read.
+                        stack.Add(ListValue(prefix.Tail));
+                        break;
+                    }
                     Val TailIndex(Val i) => _s.Binary("bvadd", i, OneIndex);
                     stack.Add(ListValue(new(Last(), i => xs.At(TailIndex(i)))
                         { IsNullAt = i => ListElementNull(xs, TailIndex(i)) }) with { Null = _s.Not(nonempty) });
                     break;
                 default:
-                    if (op != "get_HeadOrDefault") Guard(nonempty, "takes the head of an empty list");
+                    if (op != "get_HeadOrDefault") Guard(nonempty, "takes the head of an empty list", emptyException);
                     if (st.Path.K != false)
                     {
                         Val head = xs.At(ZeroIndex);
@@ -731,8 +838,10 @@ sealed partial class Proof
     {
         recordLoop = null;
         exists = false;
-        if (c.Def is not { M.IsFSharp: true } fn || c.HasThis
-            || !MethodName(c.Key).StartsWith("loop@", StringComparison.Ordinal)) return false;
+        if (c.Def is not { M.IsFSharp: true } fn || c.HasThis) return false;
+        string name = MethodName(c.Key);
+        if (!name.StartsWith("loop@", StringComparison.Ordinal) &&
+            !name.StartsWith("contains@", StringComparison.Ordinal)) return false;
         int last = c.Sig.ParameterTypes.Length - 1;
         if (last is < 0 or > 3 || !c.Sig.ParameterTypes[last].StartsWith(ListType + "<", StringComparison.Ordinal))
             return false;
@@ -741,8 +850,10 @@ sealed partial class Proof
         bool find = c.Sig.ReturnType != "Boolean";
         if (find)
         {
-            if (c.Sig.ReturnType != item || !ReferenceListElement(item)) return false;
-            recordType = item;
+            if (c.Sig.ReturnType != item) return false;
+            if (Primitive(item) == "String") CheckElementName(item);
+            else if (ReferenceListElement(item)) recordType = item;
+            else return false;
         }
         Module m = fn.M;
         var md = m.R.GetMethodDefinition(fn.H);
@@ -869,6 +980,18 @@ sealed partial class Proof
                     return false;
                 continue;
             }
+            // F# boxes a string as itself for isNull. Literal comparisons
+            // and the null test still execute in the singleton predicate.
+            if (Primitive(item) == "String" && op is ILOpCode.Ldstr or ILOpCode.Ldnull or ILOpCode.Box)
+            {
+                if (OperandSize(op) > il.RemainingBytes) return false;
+                if (op == ILOpCode.Box)
+                {
+                    if (Primitive(m.TypeName(MetadataTokens.EntityHandle(il.ReadInt32()))) != "String") return false;
+                }
+                else il.Offset += OperandSize(op);
+                continue;
+            }
             // Recognize the loop boundary even for a boxed null check or
             // setter. RecordTest validates the body before any summary.
             // F# emits a native conversion after the literal in 1un or 1n.
@@ -950,12 +1073,19 @@ sealed partial class Proof
     // The existential scan determines whether we stopped. Its arbitrary
     // witness need not be the first match. Select an index that matches
     // and has no earlier hit, reusing the same predicate and captured memory.
-    Val FirstScalarMatch(ListV list, string selector, Cond found, State st, Frame f, int pc)
+    Val FirstMatchIndex(string selector, Cond found, State st, Frame f)
     {
         var index = _s.Fresh("first_" + selector, 32);
         Cond Hit(Val i) => _s.Name($"({selector} {i.Smt})");
         var first = Quantify(ZeroIndex, index, st, f, false, false, (i, _) => _s.Not(Hit(i)));
         st.Path = _s.And(st.Path, _s.Or(_s.Not(found), _s.And(Hit(index), first)));
+        return index;
+    }
+
+    Val FirstScalarMatch(ListV list, string selector, Cond found, bool required, State st, Frame f, int pc)
+    {
+        var index = FirstMatchIndex(selector, found, st, f);
+        if (required) return list.At(index);
         Allocates(st, "calls " + ListModule + "::TryFind", f, pc, _s.Not(found));
         return NewOption(list.At(index), _s.Not(found));
     }
@@ -978,11 +1108,29 @@ sealed partial class Proof
         bool exact = c.Key == IsFilterOf && !c.HasThis;
         bool filter = exact || key == ListModule + "::Filter";
         if (exact) CheckFilterEquality(Subst(c.MethodArgs[0], f.TypeArgs), "IsFilterOf");
-        bool find = recordLoop?.Find == true || c.Key is ListFindCall or ListTryFindCall &&
-            FSharpMember(c) && !c.HasThis && c.MethodArgs is [var element] && ReferenceListElement(element);
-        bool scalarSearch = !find && c.Key == ListTryFindCall && FSharpMember(c) && !c.HasThis && c.MethodArgs.Length == 1;
-        if (scalarSearch) FunctionalScalar(Subst(c.MethodArgs[0], f.TypeArgs));
-        if (!loop && !linq && !exact && !find && !scalarSearch && !(c.ReferencedAssembly == "FSharp.Core" &&
+        const string containsCall = ListModule + "::Contains(!!0," + ListType + "<!!0>)Boolean`1";
+        bool findText = loop && Primitive(c.Sig.ReturnType) == "String";
+        bool find = !findText && recordLoop?.Find == true;
+        bool scalarSearch = findText, contains = false;
+        if (c.Key is ListFindCall or ListTryFindCall or containsCall &&
+            FSharpMember(c) && !c.HasThis && c.MethodArgs.Length == 1)
+        {
+            string item = Subst(c.MethodArgs[0], f.TypeArgs);
+            if (Primitive(item) == "String")
+            {
+                CheckElementName(item);
+                contains = c.Key == containsCall;
+                findText = c.Key == ListFindCall;
+                scalarSearch = !contains;
+            }
+            else if (c.Key != containsCall)
+            {
+                find = ReferenceListElement(item);
+                scalarSearch = !find && c.Key == ListTryFindCall;
+                if (scalarSearch) FunctionalScalar(item);
+            }
+        }
+        if (!loop && !linq && !exact && !find && !scalarSearch && !contains && !(c.ReferencedAssembly == "FSharp.Core" &&
             (filter || key is ListModule + "::ForAll" or ListModule + "::Exists"))) return false;
         if (_indices.Count != 0 && !(_indices.Count == 1 && loop && !exists
             && st.Stack[^1].List is { Amounts: not null, Keep: null }))
@@ -1024,18 +1172,21 @@ sealed partial class Proof
         // value of a reference element may not be a valid predicate input.
         if (!linq && !find && list.Length.K == 0)
         {
-            if (scalarSearch) stack.Add(NullLiteral);
+            if (findText) NumericGuard(st, Cond.False, "List.find has no matching element", f, pc,
+                "System.Collections.Generic.KeyNotFoundException");
+            else if (scalarSearch) stack.Add(NullLiteral);
             else if (exact) stack.Add(_s.FromCond(FilterEqual(list, Cond.False, args[1], st, f)));
             else if (filter) stack.Add(source);
             else
             {
-                bool any = loop ? exists : key == ListModule + "::Exists";
+                bool any = loop ? exists : contains || key == ListModule + "::Exists";
                 stack.Add(_s.FromCond(any ? Cond.False : Cond.True));
             }
             return true;
         }
         DelegateV? d = null;
-        if (!loop)
+        if (contains) exists = true;
+        else if (!loop)
         {
             exists = scalarSearch || find || filter || key.EndsWith("::Exists", StringComparison.Ordinal) || key.EndsWith("::Any", StringComparison.Ordinal);
             var fn = exact ? args[2] : args[0];
@@ -1084,6 +1235,7 @@ sealed partial class Proof
             var active = _s.And(range, selected);
             Cond Test(Val item, Cond path)
             {
+                if (contains) return _s.And(path, StringsEqual(args[0], item, st.Mem, path));
                 _listPredicateDepth++;
                 try
                 {
@@ -1092,8 +1244,13 @@ sealed partial class Proof
                     inputs[^1] = ListValue(new(OneIndex, _ => item));
                     // The singleton models just the current head. Its empty tail
                     // says nothing about exhaustion of the original list.
-                    return PredicateResult(Run(c.RequireDefinition(), inputs, [], path, st.Mem, checks: f.ChecksAt(pc),
-                        trackCalleesOnly: f.TracksAt(pc)));
+                    // The compiler can leave a generic capture on contains@.
+                    var types = c.MethodArgs.Select(t => Subst(t, f.TypeArgs)).ToArray();
+                    var returns = Run(c.RequireDefinition(), inputs, types, path, st.Mem, checks: f.ChecksAt(pc),
+                        trackCalleesOnly: f.TracksAt(pc), findHead: findText);
+                    // A returned null is also a match.
+                    return findText ? returns.Aggregate(Cond.False, (any, ret) => _s.Or(any, ret.Path))
+                        : PredicateResult(returns);
                 }
                 finally { _listPredicateDepth--; }
             }
@@ -1117,7 +1274,12 @@ sealed partial class Proof
         // with the memory at the filter call, even if the result is unused.
         // Filtering one item preserves its index if retained. This also
         // supports the TailOrNull test emitted for List.isEmpty.
-        if (scalarSearch) stack.Add(FirstScalarMatch(list, selector!, result, st, f, pc));
+        if (scalarSearch)
+        {
+            if (findText) NumericGuard(st, result, "List.find has no matching element", f, pc,
+                "System.Collections.Generic.KeyNotFoundException");
+            if (st.Path.K != false) stack.Add(FirstScalarMatch(list, selector!, result, findText, st, f, pc));
+        }
         else if (!filter) stack.Add(_s.FromCond(result));
         else
         {

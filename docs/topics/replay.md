@@ -234,6 +234,11 @@ uses the string identities the prover chose across records and arguments,
 including references to interned literals (string constants, which .NET shares).
 It skips distinct empty string identities that the runtime cannot reconstruct.
 
+For a string list containing an unpaired UTF-16 surrogate, the replay data
+includes the original code units. The editor builds that string from a
+character array because the F# compiler can replace an unpaired surrogate
+in a string literal.
+
 For list examples that compare string references, use replay. The editor doesn't
 offer an Unquote test draft for them, because writing each name as a literal can
 change the result.

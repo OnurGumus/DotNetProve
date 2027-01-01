@@ -8,7 +8,24 @@ using System.Text.Json.Serialization;
 // Never reparse pretty-printed F# as executable source.
 sealed record ListValueModel(string kind, string value, ListValueModel[]? items = null, string[]? fields = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] uint? stringId = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool intern = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool intern = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ushort[]? utf16 = null)
+{
+    // JSON string serialization replaces unpaired surrogates. Carry the
+    // original code units separately for those strings only.
+    public static ListValueModel Text(string text, uint id, bool intern)
+    {
+        for (int i = 0; i < text.Length; i++)
+        {
+            if (!char.IsSurrogate(text[i])) continue;
+            if (char.IsSurrogatePair(text, i)) { i++; continue; }
+            return new("String", text, stringId: id, intern: intern, utf16: text.Select(c => (ushort)c).ToArray());
+        }
+        return new("String", text, stringId: id, intern: intern);
+    }
+
+    public string StringValue() => utf16 == null ? value : new string(Array.ConvertAll(utf16, c => (char)c));
+}
 
 sealed partial class Proof
 {
@@ -89,6 +106,7 @@ sealed partial class Proof
                 return () => new("record", type, readers.Select(read => read()).ToArray(),
                     fields.Select(field => FieldShown(field.Name)).ToArray());
             }
+            if (Primitive(type) == "String") return StringField(item);
             return item.Number == NumberKind.Decimal ? Decimal(item) : Integer(item, FunctionalScalar(type), type);
         }
 
@@ -122,10 +140,9 @@ sealed partial class Proof
                 var chars = new char[(int)Number(length)];
                 for (int k = 0; k < chars.Length; k++)
                     chars[k] = (char)(int)(Number(bytes[2 * k]) + 256 * Number(bytes[2 * k + 1]));
-                if (chars.Any(char.IsSurrogate)) throw new Unsupported("surrogate in list string");
                 uint identity = (uint)Number(id);
                 bool intern = _literalIds.Values.Any(lit => Number(lit.Smt) == identity);
-                return new("String", new string(chars), stringId: identity, intern: intern);
+                return ListValueModel.Text(new string(chars), identity, intern);
             };
         }
 
@@ -137,7 +154,16 @@ sealed partial class Proof
             {
                 var match = Regex.Match(original, @"\(" + Regex.Escape(length) + @"\s+(#x[0-9a-f]+|#b[01]+)\)");
                 if (match.Success && Literal(match.Groups[1].Value) is BigInteger n && n <= limit)
+                {
+                    // An empty input is replayable even when the element
+                    // type has no model. Keep that length in the new query.
+                    if (n.IsZero)
+                    {
+                        Require($"(= {length} (_ bv0 32))");
+                        return () => new("list", type, []);
+                    }
                     Prefer($"(= {length} (_ bv{n} 32))");
+                }
             }
             var readers = new List<Func<ListValueModel>>();
             for (int k = 0; k < limit; k++)

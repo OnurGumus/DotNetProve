@@ -25,7 +25,7 @@ sealed partial class Proof
             var inside = _s.Compare("bvult", i, count);
             if (inside.K == true) return read(i);
             var earlier = tail.At(_s.Binary("bvsub", i, count));
-            return inside.K == false ? earlier : _s.Ite(inside, read(i), earlier);
+            return inside.K == false ? earlier : SelectListItem(inside, read(i), earlier);
         }
         return new(length, At) { Block = (count, read, tail) };
     }

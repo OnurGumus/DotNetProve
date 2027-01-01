@@ -17,11 +17,20 @@ const quoted = name => '``' + name + '``';
 function listLiteral(node, expected, depth = 0) {
     if (!node || depth > 5 || typeof node.value !== 'string') return;
     const { kind, value, items, fields } = node;
+    if (kind === 'null' && (!expected || expected === 'String' || expected === 'System.String'))
+        return value === 'null' ? 'null' : undefined;
     if (expected && !['list', 'record', 'case'].includes(kind) &&
         kind !== expected && 'System.' + kind !== expected) return;
-    if (kind === 'null') return value === 'null' ? 'null' : undefined;
     if (kind === 'String') {
         if (value.length > 16) return;
+        if (node.utf16 !== undefined) {
+            // An F# string literal cannot preserve a lone surrogate.
+            const units = node.utf16;
+            if (!Array.isArray(units) || !units.length || units.length !== value.length ||
+                !units.every(n => Number.isInteger(n) && n >= 0 && n <= 0xffff)) return;
+            const chars = units.map(n => "'\\u" + n.toString(16).padStart(4, '0') + "'");
+            return 'global.System.String([| ' + chars.join('; ') + ' |])';
+        }
         return '"' + value.replace(/["\\\x00-\x1f\x7f-\uffff]/g, ch =>
             '\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0')) + '"';
     }
