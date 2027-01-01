@@ -24,6 +24,13 @@ static void Check(bool correct, string operation, int width, ulong x = 0, ulong 
         throw new Exception($"{operation} disagrees with BigInteger at width {width}, x={x}, y={y}");
 }
 
+// Compare the raw CLR shifts before the SMT layer handles overshifts.
+foreach (int count in new[] { int.MinValue, -65, -64, -1, 0, 1, 31, 32, 63, 64, 65, int.MaxValue })
+    foreach (ulong word in new[] { 0UL, 1UL, 0x8000000000000000UL, 0xFEDCBA9876543210UL, ulong.MaxValue })
+        if (WordShifts.Left(word, count) != word << count || WordShifts.Right(word, count) != word >> count ||
+            WordShifts.Arithmetic((long)word, count) != (long)word >> count)
+            throw new Exception($"Shift mismatch for 0x{word:x} by {count}");
+
 for (int w = 0; w <= 128; w++)
 {
     BigInteger modulus = BigInteger.One << w;

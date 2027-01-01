@@ -21,8 +21,9 @@ static class ProductionCallers
             or "DotNetProve.Core.StorageLimits" or "DotNetProve.Core.ByteRanges"
             or "DotNetProve.Core.MemoryRanges" or "DotNetProve.Core.InitializerRules"
             or "DotNetProve.Core.PrimitiveRules" => "Storage",
-        "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "DotNetProve.Core.OverflowMath"
-            or "DotNetProve.Core.SymbolicRules" or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
+        "DotNetProve.Core.ConstantBits" or "DotNetProve.Core.ConstantEvaluator" or "NumericCalls" or "NumericModel" or "DotNetProve.Core.OverflowMath"
+            or "DotNetProve.Core.SymbolicRules" or "DotNetProve.Core.WordShifts"
+            or "DotNetProve.Core.WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
         "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
             or "DotNetProve.Core.OutcomePolicy" or "DotNetProve.Core.QueryPlan" => "Solver",
         "DotNetProve.Core.TableRules" => "Collections",

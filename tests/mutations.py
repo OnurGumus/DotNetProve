@@ -914,6 +914,33 @@ if len(sys.argv) == 3:
         ('MemoryRanges::FitsRegion', ['InitializerRules::FitsSection', 'ByteRanges::InBounds'], ['required']),
         ('MemoryRanges::ByteOffset', ['ByteRanges::ScaledBytes', 'TextMemory::Bytes'], ['required']),
         ('TextMemory::Bytes', ['TextMemory::Offset', 'TextMemory::StoredBytes'], ['required']),
+        ('ConstantBits::ArithmeticShiftRight', ['ConstantEvaluator::Shift'], ['required'] * 2),
+        ('ConstantBits::CanFoldSignedDivision', ['WordOperations::DivideWords'], ['required']),
+        ('ConstantBits::LogicalShiftRight', ['ConstantEvaluator::Shift'], ['required']),
+        ('ConstantBits::Mask', [
+            'WordOperations::DivideWords', 'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift',
+            'ConstantBits::SignExtend', 'ConstantBits::ResizeWord', 'ConstantBits::CanFoldSignedDivision',
+            'ConstantBits::ShiftLeft', 'ConstantBits::LogicalShiftRight', 'ConstantBits::SignedOrder'], ['required']),
+        ('ConstantBits::ShiftLeft', ['ConstantEvaluator::Shift'], ['preserved', 'required']),
+        ('ConstantBits::SignExtend', [
+            'WordOperations::DivideWords', 'ConstantEvaluator::Shift', 'ConstantEvaluator::SignedComparison',
+            'ConstantBits::ResizeWord', 'ConstantBits::CanFoldSignedDivision',
+            'ConstantBits::ArithmeticShiftRight', 'ConstantBits::SignedOrder'], ['preserved'] * 3),
+        ('ConstantBits::SignedOrder', [
+            'WordOperations::Compare', 'ConstantEvaluator::SignedComparison'], ['required'] * 2),
+        ('ConstantEvaluator::Normalize', ['WordOperations::WrapOffset'], ['required']),
+        ('ConstantEvaluator::SignedComparison', ['WordOperations::Compare'], ['required']),
+        ('ConstantEvaluator::SignedDivision', ['WordOperations::DivideWords'], ['required'] * 2),
+        ('ConstantEvaluator::UnsignedComparison', ['WordOperations::Compare'], ['required']),
+        ('WordShifts::Arithmetic', [
+            'ConstantEvaluator::Shift', 'ConstantBits::SignExtend', 'ConstantBits::ArithmeticShiftRight'], ['required']),
+        ('WordShifts::Left', [
+            'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift', 'ConstantBits::Mask',
+            'ConstantBits::SignExtend', 'ConstantBits::ResizeWord', 'ConstantBits::CanFoldSignedDivision',
+            'ConstantBits::ArithmeticShiftRight', 'ConstantBits::LogicalShiftRight', 'ConstantBits::SignedOrder'], ['required']),
+        ('WordShifts::Right', [
+            'ConstantEvaluator::Normalize', 'ConstantEvaluator::Shift', 'ConstantBits::Mask',
+            'ConstantBits::ArithmeticShiftRight', 'ConstantBits::ShiftLeft', 'ConstantBits::LogicalShiftRight'], ['required']),
         ('ControlFlow::ForwardTarget', ['InstructionStream::FoldTarget'], ['required']),
         ('DecodeRules::FixedEnd', ['InstructionStream::Next'], ['required', 'preserved']),
         ('DecodeRules::FixedOperandSize', ['InstructionStream::Operand', 'DecodeRules::LocalOperandSize', 'DecodeRules::FixedEnd'], ['required']),
@@ -953,7 +980,6 @@ if len(sys.argv) == 3:
         ('InstructionSemantics::BranchOperator', ['BlockRules::BranchTest'], ['required']),
         ('ExecutionRules::TruthBranch', ['BlockRules::BranchKind'], ['required']),
         ('ExecutionRules::CanWrap', ['ExecutionRules::TraceArithmetic'], ['required']),
-        ('ExecutionRules::ComparisonKind', ['BlockRules::BranchTest'], ['required', 'required', 'preserved']),
         ('BlockRules::BranchKind', ['BlockRules::BranchTest'], ['required']),
         ('BlockRules::Entry', ['BlockRules::Ends'], ['required']),
         ('IlRules::SmallConstant', ['InstructionEffects::IntegerLiteral', 'InstructionStream::ImplicitInt'], ['preserved', 'required']),
@@ -1011,6 +1037,18 @@ if len(sys.argv) == 3:
                 assert effects == expected, (target, caller, width, effects)
         print(f'ok   {target} has the expected effect on each F# caller at both widths')
 
+    # The branch test can infer the third guarantee. The word comparison
+    # needs it, so removing any clause must now break at least one caller.
+    comparison = report(core, '--only', 'DotNetProve.Core.ExecutionRules::ComparisonKind', code=0, contracts=True)
+    assert not comparison['partial'] and not comparison['errors'], comparison
+    for width in (32, 64):
+        for caller, expected in [('BlockRules::BranchTest', ['required', 'required', 'preserved']),
+                                 ('WordOperations::Compare', ['required'] * 3)]:
+            effects = [c['status'] for row in comparison['contracts'] if row['width'] == width
+                       for c in row['callers'] if c['caller'].startswith(f'DotNetProve.Core.{caller}(')]
+            assert effects == expected, (caller, width, effects)
+    print('ok   comparison guarantees support branch tests and word comparisons at both widths')
+
     # For these first passes, a nonzero remainder is already nonnegative.
     retry = report(sys.argv[2], '--only', 'DotNetProve.Core.QueryPlan::RetryBudget', contracts=True)
     for width in (32, 64):
@@ -1057,7 +1095,7 @@ if len(sys.argv) == 3:
     mixed = {}
     for target, callers, expected in [
         # The general quotient and remainder rule already covers division by one.
-        ('WordOperations::UnsignedDivision', ['DivideByOneOrTwo'], ['required', 'preserved']),
+        ('DotNetProve.Core.WordOperations::UnsignedDivision', ['DivideByOneOrTwo'], ['required', 'preserved']),
         # The exact argument count also bounds it, including a missing module receiver.
         ('DotNetProve.Core.TableRules::ArgumentCount', ['TableReceiver'], ['preserved', 'required']),
         # Either the midpoint formula or the right child's length fixes the split.
@@ -1066,7 +1104,7 @@ if len(sys.argv) == 3:
         # Either the byte's exact start or its distance from the high bit determines it.
         ('DotNetProve.Core.ByteRanges::ByteLow', ['StoreByteFits'], ['preserved'] * 3),
         # A low word or an identity for stride one cannot size a general region.
-        ('WordOperations::Product', ['ScaledRegion'], ['preserved', 'required', 'preserved']),
+        ('DotNetProve.Core.WordOperations::Product', ['ScaledRegion'], ['preserved', 'required', 'preserved']),
         ('DotNetProve.Core.ScalarLayout::LoadWidth', ['IntegerLoad', 'StoreFootprint'], ['preserved'] * 3),
         ('DotNetProve.Core.ScalarLayout::Size', ['IntegerSlot'], ['required', 'preserved']),
         ('DotNetProve.Core.ScalarLayout::IntegerBits', ['IntegerSlot'], ['required', 'preserved']),
@@ -1090,7 +1128,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.InstructionStream::Receiver', ['StackReceiver'], ['preserved', 'preserved', 'required']),
         ('DotNetProve.Core.InstructionStream::ImplicitInt', ['MutationLiteral'], ['required', 'preserved']),
         # The two exact parts of the result already clear bits above target.
-        ('ConstantBits::ResizeWord', ['WordResize'], ['preserved', 'required', 'required']),
+        ('DotNetProve.Core.ConstantBits::ResizeWord', ['WordResize'], ['preserved', 'required', 'required']),
         # The exact backwards stack effect already implies the bounds.
         ('DotNetProve.Core.ControlFlow::PreviousDepth', ['OperandDepth'], ['required', 'preserved']),
         # Exact member bits, coverage placement and transition count
@@ -1141,8 +1179,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.OwnershipRules::MeetTableFacts', 'CallerProofs::ReturnedTable', 4),
         ('DotNetProve.Core.OwnershipRules::RemovedElement', 'CallerProofs::RemovedOwnership', 3),
         ('DotNetProve.Core.ScalarLayout::AbsoluteInteger', 'CallerProofs::AbsoluteMagnitude', 1),
-        ('ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
-        ('ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),
+        ('DotNetProve.Core.ConstantBits::FoldZero', 'CallerProofs::ZeroOperand', 4),
+        ('DotNetProve.Core.ConstantEvaluator::Shift', 'CallerProofs::ShiftBit', 2),
         ('DotNetProve.Core.InstructionSemantics::ShiftOperator', 'CallerProofs::ShiftBit', 1),
         ('DotNetProve.Core.InstructionSemantics::BinaryOperator', 'CallerProofs::ZeroOperand', 1),
         ('DotNetProve.Core.InstructionSemantics::BinaryOperator', 'CallerProofs::BitwiseInstruction', 1),
@@ -1151,8 +1189,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.InstructionSemantics::CheckedOperator', 'CallerProofs::CheckedInstruction', 1),
         ('DotNetProve.Core.InstructionSemantics::CheckedSigned', 'CallerProofs::CheckedInstruction', 1),
         ('DotNetProve.Core.InstructionSemantics::ComparisonOperator', 'CallerProofs::ComparisonInstruction', 1),
-        ('WordOperations::Bitwise', 'CallerProofs::BitwiseInstruction', 1),
-        ('WordOperations::DivideWords', 'CallerProofs::ZeroDividend', 1),
+        ('DotNetProve.Core.WordOperations::Bitwise', 'CallerProofs::BitwiseInstruction', 1),
+        ('DotNetProve.Core.WordOperations::DivideWords', 'CallerProofs::ZeroDividend', 1),
         ('DotNetProve.Core.TableRules::CountLimit', 'CallerProofs::MissingKeyBudget', 1),
         ('DotNetProve.Core.TableRules::SupportedSlot', 'CallerProofs::TableSlots', 1),
         ('DotNetProve.Core.TableRules::ValidSignature', 'CallerProofs::TableReceiver', 1),
@@ -1167,7 +1205,7 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.ByteRanges::InBounds', 'CallerProofs::InitializerWindow', 1),
         ('DotNetProve.Core.ByteRanges::InBounds', 'CallerProofs::MemoryWindow', 1),
         ('DotNetProve.Core.ByteRanges::KnownBytes', 'CallerProofs::ScaledRegion', 2),
-        ('WordOperations::Compare', 'CallerProofs::MemoryWindow', 1),
+        ('DotNetProve.Core.WordOperations::Compare', 'CallerProofs::MemoryWindow', 1),
         ('DotNetProve.Core.MemoryRanges::DecimalOverlap', 'CallerProofs::DecimalStore', 1),
         ('DotNetProve.Core.StorageLayout::SameSpan', 'CallerProofs::TextSlice', 1),
         ('DotNetProve.Core.StorageLimits::ConcatLimit', 'CallerProofs::ConcatCapacity', 1),
@@ -1322,8 +1360,8 @@ if len(sys.argv) == 3:
         ('DotNetProve.Core.SymbolicRules::ComparableLocations', 'CallerProofs::LocationComparison', 1),
         ('DotNetProve.Core.SymbolicRules::LogicalOrdering', 'CallerProofs::LocationComparison', 1),
         ('DotNetProve.Core.SymbolicRules::PointerArithmetic', 'CallerProofs::PointerOperands', 5),
-        ('WordOperations::AddOrSubtract', 'CallerProofs::OffsetRoundTrip', 1),
-        ('WordOperations::WrapOffset', 'CallerProofs::OffsetRoundTrip', 1),
+        ('DotNetProve.Core.WordOperations::AddOrSubtract', 'CallerProofs::OffsetRoundTrip', 1),
+        ('DotNetProve.Core.WordOperations::WrapOffset', 'CallerProofs::OffsetRoundTrip', 1),
         ('DotNetProve.Core.SymbolicRules::NarrowPlan', 'CallerProofs::ConversionPlan', 3),
         ('DotNetProve.Core.SymbolicRules::CanResizeWord', 'CallerProofs::WordResize', 1),
         ('DotNetProve.Core.InstructionStream::TableEnd', 'CallerProofs::SwitchTable', 2),

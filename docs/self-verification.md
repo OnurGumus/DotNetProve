@@ -19,7 +19,7 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 532 |
+| Production methods | 535 |
 | Reference functions | 5 |
 | Caller checks | 221 |
 
@@ -29,8 +29,9 @@ Each caller must use its intended callees. Each dependency must prove
 at the same width. Skipped, bounded, missing and duplicate results fail
 coverage. The [runtime tests](../tests/self/Program.cs) compile the same
 helpers with contract calls erased. The suite checks the
-[encoding reference](../src/DotNetProve.Core/DecodeRules.fs) directly in the
-F# assembly because its body is used inside a guarantee. The mutation build
+[encoding reference](../src/DotNetProve.Core/DecodeRules.fs) and the three
+[constant folding references](../src/DotNetProve.Core/ConstantBits.fs) directly
+in the F# assembly. The mutation build
 also compares that reference with the decoder for every fixed opcode and
 checks the switch marker separately.
 
@@ -549,7 +550,7 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 252 of the 532 production
+The current snapshot names callee contracts in 253 of the 535 production
 proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve.Core/DecodeRules.fs)
@@ -582,7 +583,7 @@ and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/In
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
 the remaining time budget. The self-checked helpers have 304 explicit
-preconditions, including 253 in the F# library. The suite reports the
+preconditions, including 277 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -601,7 +602,7 @@ to another method. Neither skip contributes to the proof count.
 
 [Caller tests](../tests/self/CallerTests.cs) check storage limits against
 `BigInteger` and round-trip every UTF-16 code unit. In the self-proof build,
-[`DivideWords`](../src/DotNetProve/WordOperations.cs) asserts the exact
+[`DivideWords`](../src/DotNetProve.Core/WordOperations.fs) asserts the exact
 arithmetic on local operands. [`ArrayLimit`](../src/DotNetProve.Core/StorageLayout.fs)
 proves the payload matches the target width and array header before passing
 it to `ArrayCapacityForPayload`. That helper checks the exact element count
@@ -1320,7 +1321,9 @@ branch already caps large timeouts. The solver finds the lower bound
 The self-proof build checks [determinism](topics/side-effects.md#checking-determinism)
 at both native widths for all 16 [ownership helpers](../src/DotNetProve.Core/OwnershipRules.fs)
 and for `Mask`, `SignExtend`, `CanFoldSignedDivision`, `ArithmeticBits`, `ComparisonBits`
-and `Milliseconds`. Each ownership helper also has `NoThrow` and `NoAlloc` checks.
+and `Milliseconds`. The three [word shifts](../src/DotNetProve.Core/WordShifts.fs)
+are checked for determinism, overflow and exceptions. Each ownership helper
+also has `NoThrow` and `NoAlloc` checks.
 
 In a temporary copy of [`Milliseconds`](../src/DotNetProve.Core/SolverTimeout.fs),
 we replaced its exact result contract with a weaker nonnegative bound and
@@ -1330,7 +1333,7 @@ one call returned 1 and the other returned 0.
 
 ## Equivalence
 
-The self-proof build compares three [constant-folding helpers](../src/DotNetProve/ConstantBits.cs)
+The self-proof build compares three [constant-folding helpers](../src/DotNetProve.Core/ConstantBits.fs)
 with reference functions at both native widths. The references exist only in that build.
 
 | Helper | Reference calculation |
@@ -1348,7 +1351,8 @@ The original postconditions still held, so the failure came from the
 ## Exceptions
 
 The self-proof build checks [`NoThrow`](topics/exceptions.md#checking-for-exceptions) on
-13 production helpers at both native widths. Six cover signed and unsigned
+32 production helpers at both native widths. Sixteen cover ownership and
+three cover word shifts. Six cover signed and unsigned
 division, including masking, sign extension and the signed division guard.
 Seven cover [type and method names](../src/DotNetProve/TypeNames.cs),
 including `World.FrameworkReference`. Running [discovery](topics/discover-contracts.md#discovering-contracts)
@@ -1379,7 +1383,7 @@ The self-proof build checks these calculations for overflow and purity.
   It verifies that addition and subtraction get an extra bit, multiplication
   gets twice the operand width, and comparisons across integer conversions
   have room for both values and a sign bit.
-- [ConstantBits](../src/DotNetProve/ConstantBits.cs) checks low-bit masks,
+- [ConstantBits](../src/DotNetProve.Core/ConstantBits.fs) checks low-bit masks,
   sign extension and the guard for signed division and remainder.
 - [InputCases.Union](../src/DotNetProve.Core/InputCases.fs) combines results from
   different ways inputs can share storage. Any witness establishes reachability.
@@ -1436,7 +1440,7 @@ overload from both the helper and its contract, the helper passed,
 The self-proof build checks [`[Pure]`](topics/side-effects.md#checking-purity) on the
 production helpers and reference implementations.
 
-`ConstantBits` and `IntegerConversions` promise purity for the whole class.
+`IntegerConversions` promises purity for the whole class.
 The F# modules and the type parser mark individual methods. For example, `ReadLocal`
 advances its caller's reader, while `SplitArgs` writes only to fresh storage.
 
@@ -1446,7 +1450,7 @@ both widths.
 
 ## Constant folding
 
-[ConstantBits](../src/DotNetProve/ConstantBits.cs) specifies the low-bit mask, sign
+[ConstantBits](../src/DotNetProve.Core/ConstantBits.fs) specifies the low-bit mask, sign
 extension, the guard against division or remainder by zero and signed overflow,
 signed ordering, zero-operand identities and shifts in both directions,
 including counts at least as large as the word.
@@ -2117,7 +2121,7 @@ stack, while a native result retains the target's pointer width.
 The endpoint contracts cover signed and unsigned widths from 1 through 64.
 Floating-point and decimal conversions form the exclusive upper bound by adding
 one to the maximum in `BigInteger` arithmetic. This includes 2⁶⁴ for `ulong`.
-[ResizeWord](../src/DotNetProve/ConstantBits.cs) checks which low bits survive a
+[ResizeWord](../src/DotNetProve.Core/ConstantBits.fs) checks which low bits survive a
 constant conversion, when the sign bit is replicated and that no bits remain
 above the target width.
 

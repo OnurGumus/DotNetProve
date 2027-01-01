@@ -125,7 +125,7 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 532 production
+The [coverage check](tests/self-coverage.py) requires at least 535 production
 methods across the C# and F# assemblies with a proved result at both widths.
 Each named dependency must have its own proof at the same width. Register
 proof-only reference functions in `references` and [caller checks](tests/self/CallerProofs.cs)
@@ -160,7 +160,7 @@ through the prover in every self-check. Keep the examples independent of the
 host pointer width. A false example must be refuted for returning false.
 Keep unsupported cases separate and check the specific reason for each skip.
 
-[ConstantBits](src/DotNetProve/ConstantBits.cs) covers masking, sign extension,
+[ConstantBits](src/DotNetProve.Core/ConstantBits.fs) covers masking, sign extension,
 the signed division and remainder guard, and arithmetic right shifts. The contracts
 quantify over the inputs within each helper's preconditions. They do not establish
 that every caller satisfies those preconditions or that the full IL translation is sound.

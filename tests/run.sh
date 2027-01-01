@@ -127,12 +127,16 @@ for name in self conversions runtime-operations framework-values span-escape arr
     if [ "$name" = self ]; then
         # Show the failed contracts instead of dumping the entire JSON report.
         mv "$out.out" "$out.json"
-        # The CLI follows contracted dependencies. EncodedSize is a pure
-        # reference whose body is read directly inside a postcondition.
-        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" \
-            --only EncodedSize --require-unconditional \
-            --report json --widths 32,64 > "$work/encoding.json" || code=$?
-        python3 "$root/tests/self-coverage.py" "$out.json" "$work/encoding.json" > "$out.out"
+        # The CLI follows contracted dependencies. Check the F# reference
+        # bodies directly as well, including the ones used by EquivalentTo.
+        reports=("$out.json")
+        for refname in EncodedSize ReferenceMask ReferenceSignExtend ReferenceCanFold; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" \
+                --only "$refname" --require-unconditional --widths 32,64 \
+                --report json > "$work/$refname.json" || code=$?
+            reports+=("$work/$refname.json")
+        done
+        python3 "$root/tests/self-coverage.py" "${reports[@]}" > "$out.out"
         if [ "$code" != 0 ]; then
             echo "Self-proof process exited with status $code" >&2
             exit 1

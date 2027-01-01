@@ -5,9 +5,9 @@ import sys
 # These definitions exist only in proof builds. Count production methods
 # once by full signature, regardless of native width and contract count.
 references = {
-    "ConstantBits::ReferenceMask(Int32)UInt64",
-    "ConstantBits::ReferenceSignExtend(UInt64,Int32)Int64",
-    "ConstantBits::ReferenceCanFold(UInt64,UInt64,Int32)Boolean",
+    "DotNetProve.Core.ConstantBits::ReferenceMask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::ReferenceSignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.ConstantBits::ReferenceCanFold(UInt64,UInt64,Int32)Boolean",
     "DotNetProve.Core.DecodeRules::EncodedSize(Int32)Int32",
     "IntegerConversions::EncodedBits(Int32,Int32)Int32",
 }
@@ -22,8 +22,8 @@ callers = {
         "DotNetProve.Core.ProofRules::ExpectedFailure(Boolean,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::WitnessWord(UInt64,Int32,Int32)Boolean": {
-        "ConstantBits::SignExtend(UInt64,Int32)Int64",
-        "ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+        "DotNetProve.Core.ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
         "DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64",
         "DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64",
     },
@@ -34,30 +34,30 @@ callers = {
         "DotNetProve.Core.OutcomePolicy::Status(Boolean,Boolean,Boolean,Boolean,Boolean,Boolean,Boolean)String",
     },
     "CallerProofs::ZeroOperand(Int32,Boolean,Boolean)Boolean": {
-        "ConstantBits::FoldZero(String,Boolean,Boolean)ZeroFold",
+        "DotNetProve.Core.ConstantBits::FoldZero(String,Boolean,Boolean)ZeroFold",
         "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
     },
     "CallerProofs::ShiftBit(Int32,UInt64,UInt64,Int32,Int32)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
-        "ConstantBits::SignExtend(UInt64,Int32)Int64",
-        "ConstantEvaluator::Shift(UInt64,UInt64,Int32,String)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+        "DotNetProve.Core.ConstantEvaluator::Shift(UInt64,UInt64,Int32,String)UInt64",
         "DotNetProve.Core.InstructionSemantics::ShiftOperator(Int32)String",
     },
     "CallerProofs::BitwiseInstruction(Int32,UInt64,UInt64)Boolean": {
         "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
-        "WordOperations::Bitwise(UInt64,UInt64,String)UInt64",
+        "DotNetProve.Core.WordOperations::Bitwise(UInt64,UInt64,String)UInt64",
     },
     "CallerProofs::DivisionGuards(Int32)Boolean": {
         "DotNetProve.Core.InstructionSemantics::BinaryOperator(Int32)String",
         "DotNetProve.Core.InstructionSemantics::DivisionChecks(Int32)Int32",
     },
     "CallerProofs::ZeroDividend(UInt64,Int32,Boolean)Boolean": {
-        "ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean",
-        "ConstantBits::Mask(Int32)UInt64",
-        "WordOperations::DivideWords(UInt64,UInt64,Int32,Boolean)UInt64",
+        "DotNetProve.Core.ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.WordOperations::DivideWords(UInt64,UInt64,Int32,Boolean)UInt64",
     },
     "CallerProofs::DivideByOneOrTwo(UInt64,Boolean,Boolean)Boolean": {
-        "WordOperations::UnsignedDivision(UInt64,UInt64,Boolean)UInt64",
+        "DotNetProve.Core.WordOperations::UnsignedDivision(UInt64,UInt64,Boolean)UInt64",
     },
     "CallerProofs::CheckedInstruction(Int32)Boolean": {
         "DotNetProve.Core.InstructionSemantics::CheckedOperator(Int32)String",
@@ -114,13 +114,13 @@ callers = {
     },
     "CallerProofs::MemoryWindow(UInt64,Int32,UInt64)Boolean": {
         "DotNetProve.Core.ByteRanges::InBounds(UInt64,Int32,UInt64)Boolean",
-        "WordOperations::Compare(String,UInt64,UInt64,Int32)Boolean",
+        "DotNetProve.Core.WordOperations::Compare(String,UInt64,UInt64,Int32)Boolean",
         "DotNetProve.Core.ExecutionRules::ComparisonKind(String)Int32",
     },
     "CallerProofs::ScaledRegion(UInt64,Int32)Boolean": {
         "DotNetProve.Core.ByteRanges::KnownBytes(UInt64,Int32)Int64",
         "DotNetProve.Core.ByteRanges::FitsOffset(UInt64,Int32)Boolean",
-        "WordOperations::Product(UInt64,UInt64)UInt64",
+        "DotNetProve.Core.WordOperations::Product(UInt64,UInt64)UInt64",
     },
     "CallerProofs::DecimalStore(UInt64,UInt64,Int32)Boolean": {
         "DotNetProve.Core.MemoryRanges::DecimalOverlap(UInt64,UInt64)Boolean",
@@ -132,7 +132,7 @@ callers = {
     "CallerProofs::ConcatCapacity(Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.StorageLimits::ConcatLimit(Int32)UInt64",
         "DotNetProve.Core.TextMemory::Bytes(Int32)UInt64",
-        "WordOperations::WrapOffset(UInt64,Int32)UInt64",
+        "DotNetProve.Core.WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
     "CallerProofs::InlineChecks(Boolean,Boolean,Int32,Int32)Boolean": {
         "DotNetProve.Core.ProofRules::ChecksAt(BodyChecks,Int32,Int32)BodyChecks",
@@ -338,7 +338,7 @@ callers = {
         "DotNetProve.Core.SolverRules::CleanExit(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::SmallInterval(Int32,Int32)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "DotNetProve.Core.QueryRules::Magnitude(UInt64,Int32)UInt64",
         "DotNetProve.Core.QueryRules::NegativeBound(Int32,Int32)UInt64",
     },
@@ -443,9 +443,9 @@ callers = {
         "DotNetProve.Core.HistoryChecks::RecordWidth(Int32)Int32",
     },
     "CallerProofs::HistoryMember(UInt64,Int32)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "DotNetProve.Core.HistoryChecks::Member(UInt64,Int32)UInt64",
-        "ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
+        "DotNetProve.Core.ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
     },
     "CallerProofs::HistoryInitial(String,Boolean)Boolean": {
         "DotNetProve.Core.HistoryChecks::Successor(String)Int32",
@@ -625,17 +625,17 @@ callers = {
         "DotNetProve.Core.SymbolicRules::PointerArithmetic(String,Boolean,Boolean,Int32,Int32,Boolean)PointerOp",
     },
     "CallerProofs::OffsetRoundTrip(UInt64,UInt64,Int32)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
-        "WordOperations::AddOrSubtract(UInt64,UInt64,Boolean)UInt64",
-        "WordOperations::WrapOffset(UInt64,Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.WordOperations::AddOrSubtract(UInt64,UInt64,Boolean)UInt64",
+        "DotNetProve.Core.WordOperations::WrapOffset(UInt64,Int32)UInt64",
     },
     "CallerProofs::ConversionPlan(Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.SymbolicRules::CheckTruncation(Boolean,Boolean,Int32,Int32)Boolean",
         "DotNetProve.Core.SymbolicRules::NarrowPlan(Int32,Int32,Int32)Narrowing",
     },
     "CallerProofs::WordResize(UInt64,Int32,Int32,Boolean)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
-        "ConstantBits::ResizeWord(UInt64,Int32,Int32,Boolean)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::ResizeWord(UInt64,Int32,Int32,Boolean)UInt64",
         "DotNetProve.Core.SymbolicRules::CanResizeWord(Int32,Int32)Boolean",
     },
     "CallerProofs::SwitchTable(Int32,UInt32,Int32)Boolean": {
@@ -716,14 +716,14 @@ callers = {
         "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::IntegerEndpoints(String)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "NumericCalls::DecimalBits(String)Int32",
         "NumericCalls::DecimalMaximum(String)UInt64",
         "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
         "DotNetProve.Core.PrimitiveRules::Signed(String)Boolean",
     },
     "CallerProofs::FloatCastRange(Int32,Boolean,Boolean)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "IntegerConversions::Maximum(Int32,Boolean)UInt64",
         "NumericCalls::ConversionWidth(Int32,Boolean)Int32",
         "NumericCalls::FloatLimit(Int32,Boolean,Boolean)UInt64",
@@ -737,7 +737,7 @@ callers = {
         "NumericModel::PackedPower(UInt32)Int32",
     },
     "CallerProofs::AbsoluteMagnitude(String,String,Int64)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "NumericModel::SignMask(Int32)UInt64",
         "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
         "DotNetProve.Core.ScalarLayout::AbsoluteInteger(String,String)Boolean",
@@ -763,7 +763,7 @@ callers = {
         "FloatRules::ConversionOperator(String)Boolean",
     },
     "CallerProofs::FloatSign(Int32,UInt64)Boolean": {
-        "ConstantBits::Mask(Int32)UInt64",
+        "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
         "NumericCalls::FloatMask(Int32,Boolean)UInt64",
         "NumericModel::QuietNaNMask(Int32)UInt64",
     },
@@ -1082,6 +1082,101 @@ core_dependencies["DotNetProve.Core.ScalarLayout::Size(String,Boolean,Boolean,In
 }
 core_dependencies["DotNetProve.Core.ScalarLayout::StackBits(Int32,Boolean)Int32"] = {
     "DotNetProve.Core.PrimitiveRules::IntegerStackWidth(Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::ArithmeticShiftRight(UInt64,UInt64,Int32)Int64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::LogicalShiftRight(UInt64,UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::Mask(Int32)UInt64"] = {
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::ResizeWord(UInt64,Int32,Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::ShiftLeft(UInt64,UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantBits::SignedOrder(UInt64,UInt64,Int32)Int32"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantEvaluator::Normalize(UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantEvaluator::Shift(UInt64,UInt64,Int32,String)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::ArithmeticShiftRight(UInt64,UInt64,Int32)Int64",
+    "DotNetProve.Core.ConstantBits::LogicalShiftRight(UInt64,UInt64,Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::ShiftLeft(UInt64,UInt64,Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.ConstantEvaluator::SignedComparison(String,UInt64,UInt64,Int32)Boolean"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignedOrder(UInt64,UInt64,Int32)Int32",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.WordOperations::Compare(String,UInt64,UInt64,Int32)Boolean"] = {
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignedOrder(UInt64,UInt64,Int32)Int32",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.ConstantEvaluator::SignedComparison(String,UInt64,UInt64,Int32)Boolean",
+    "DotNetProve.Core.ConstantEvaluator::UnsignedComparison(String,UInt64,UInt64)Boolean",
+    "DotNetProve.Core.ExecutionRules::ComparisonKind(String)Int32",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.WordOperations::DivideWords(UInt64,UInt64,Int32,Boolean)UInt64"] = {
+    "DotNetProve.Core.ConstantBits::CanFoldSignedDivision(UInt64,UInt64,Int32)Boolean",
+    "DotNetProve.Core.ConstantBits::Mask(Int32)UInt64",
+    "DotNetProve.Core.ConstantBits::SignExtend(UInt64,Int32)Int64",
+    "DotNetProve.Core.ConstantEvaluator::SignedDivision(Int64,Int64,Boolean)UInt64",
+    "DotNetProve.Core.WordShifts::Arithmetic(Int64,Int32)Int64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
+}
+core_dependencies["DotNetProve.Core.WordOperations::WrapOffset(UInt64,Int32)UInt64"] = {
+    "DotNetProve.Core.ConstantEvaluator::Normalize(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Left(UInt64,Int32)UInt64",
+    "DotNetProve.Core.WordShifts::Right(UInt64,Int32)UInt64",
 }
 core_dependencies["DotNetProve.Core.ControlFlow::EndsClause(String)Boolean"] = {
     "DotNetProve.Core.ControlFlow::EntryClause(String)Boolean",
@@ -1595,7 +1690,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 532:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 532")
+if len(production) < 535:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 535")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

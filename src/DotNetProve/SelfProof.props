@@ -1,12 +1,9 @@
 <Project>
   <ItemGroup>
-    <Compile Include="$(MSBuildThisFileDirectory)ConstantBits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)IntegerConversions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)TypeNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericModel.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)ConstantEvaluator.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)FloatRules.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)WordOperations.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)NumericCalls.cs" />
   </ItemGroup>
 </Project>

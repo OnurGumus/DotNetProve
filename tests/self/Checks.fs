@@ -15,3 +15,8 @@ type NoAllocAttribute() = inherit Attribute()
 
 [<AttributeUsage(AttributeTargets.Method)>]
 type NoThrowAttribute() = inherit Attribute()
+
+[<AttributeUsage(AttributeTargets.Method)>]
+type EquivalentToAttribute(reference: string) =
+    inherit Attribute()
+    member _.Reference = reference
