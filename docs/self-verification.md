@@ -1581,6 +1581,18 @@ waiting to resume and finished. The self-proof checks the builder guard.
 from each phase and check that schedule comparison distinguishes phases
 and completed results.
 
+The [visited set](../src/DotNetProve.Core/ScheduleKey.fs) compares
+the spec continuation by identity and the shared path, memory, locks,
+sleep mask and ordered workers by their execution state. Each saved
+frame contributes its code identity, instruction position, loop budget,
+arguments, locals, stacks and async state. Resuming a frame replaces
+its stale path and memory. The trace stays with the schedule so the
+visited set can discard it while the first witness remains available.
+[Runtime checks](../tests/self/ScheduleKeys.cs) compare independently
+built keys and vary individual fields, including values omitted from
+the hash. The generic comparer is covered by these tests and the
+[schedule enumeration](../tests/concurrency-enumeration.py).
+
 [FirstCycle](../src/DotNetProve.Core/WaitGraph.fs) selects the first
 cycle found across four wait chains in delegate order. Its
 [caller proof](../tests/self/WorkerProofs.cs) checks that the chosen

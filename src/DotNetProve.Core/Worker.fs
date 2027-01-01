@@ -1,6 +1,7 @@
 namespace DotNetProve.Core
 
 open System
+open System.Collections.Generic
 open System.Collections.Immutable
 open System.Diagnostics.CodeAnalysis
 
@@ -39,6 +40,18 @@ type Worker<'Frame, 'Result when 'Frame : null and 'Result : null> =
     member worker.Done = worker.IsFinished
 
 module Workers =
+    let internal same sameFrame (a: ImmutableArray<Worker<_, 'T>>) (b: ImmutableArray<Worker<_, 'T>>) =
+        let rec loop i =
+            if i = a.Length then true
+            else
+                match a[i], b[i] with
+                | Running x, Running y -> sameFrame x y && loop (i + 1)
+                | Finished ValueNone, Finished ValueNone -> loop (i + 1)
+                | Finished (ValueSome x), Finished (ValueSome y) ->
+                    EqualityComparer<'T>.Default.Equals(x, y) && loop (i + 1)
+                | _ -> false
+        a.Length = b.Length && loop 0
+
     let AllFinished (workers: ImmutableArray<Worker<_, _>>) =
         let rec loop i =
             i = workers.Length || workers[i].Done && loop (i + 1)

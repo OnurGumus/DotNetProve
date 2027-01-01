@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Text.RegularExpressions;
+using Microsoft.FSharp.Core;
 
 sealed record ConcurrentSetup(int Workers, string Marker);
 sealed record ConcurrentSchedule(Dictionary<string, object> Inputs, string[] Steps);
@@ -42,6 +43,11 @@ sealed partial class Proof
     sealed record Activation(WorkerCode Code, State Local, Activation? Parent = null,
         ImmutableStack<int>? Finally = null, AsyncState? Machine = null, int BackEdges = 0)
     {
+        public FrameView<Activation, Val> View => new(Code,
+            Parent is null ? default : FSharpValueOption<Activation>.Some(Parent),
+            Local.Pc, BackEdges, Local.Args, Local.Locals, Local.Stack, Finally ?? ImmutableStack<int>.Empty,
+            Machine is { } m ? FrameKind<Val>.NewAsync(m.Phase, m.Fields) : FrameKind<Val>.Synchronous);
+
         public Instruction Next => Code.Instructions[Local.Pc];
 
         // Saved continuations are immutable. Only the resumed stack frame gets
@@ -55,12 +61,14 @@ sealed partial class Proof
     }
 
     sealed record Access(string Label, Val? Value = null, bool Boolean = false);
-    sealed record Ownership(int Worker, int Depth);
     sealed record Schedule(Activation Spec, State Shared, ImmutableArray<Worker<Activation, Val>> Workers = default,
         ImmutableList<Access>? History = null)
     {
+        public ScheduleKey<Activation, Val, Cond> Key =>
+            new(Spec, Sleeping, Shared.Path, Shared.Mem, Locks, Workers);
+
         public int Sleeping { get; init; }
-        public ImmutableDictionary<int, Ownership> Locks { get; init; } = ImmutableDictionary<int, Ownership>.Empty;
+        public ImmutableDictionary<int, MonitorHold> Locks { get; init; } = ImmutableDictionary<int, MonitorHold>.Empty;
     }
     Dictionary<int, ImmutableList<Access>>? _concurrent;
 
@@ -85,7 +93,8 @@ sealed partial class Proof
         var references = new Dictionary<(string Memory, int Offset), Val>();
         // Keep the original enumerator available for differential tests.
         bool reduce = Environment.GetEnvironmentVariable("DOTNETPROVE_CONCURRENT_REDUCTION") != "0";
-        var visited = new HashSet<Schedule>(new ScheduleComparer());
+        var visited = new HashSet<ScheduleKey<Activation, Val, Cond>>(
+            new ScheduleComparer<Activation, Val, Cond>(static frame => frame.View));
         if (reduce) _s.ShareDefinitions();
         int steps = 0, paths = 0;
 
@@ -203,7 +212,7 @@ sealed partial class Proof
             if (choice.IsPruned) return;
             if (!choice.IsExplore)
                 throw new Unsupported("[ConcurrentProve] no runnable worker or monitor cycle");
-            if (reduce && !visited.Add(s)) return;
+            if (reduce && !visited.Add(s.Key)) return;
             int runnable = choice.Runnable;
 
             // Push in reverse so DFS explores A, B, C, D. A successor may
@@ -300,7 +309,7 @@ sealed partial class Proof
                 var updated = s with { Shared = shared, History = trace, Locks = locks, Workers = workers };
                 if (next.Done && Workers.AllFinished(workers))
                 {
-                    if (reduce && !visited.Add(updated)) return;
+                    if (reduce && !visited.Add(updated.Key)) return;
                     var spec = updated.Spec.Resume(shared);
                     if (ScheduleSteps.CopyResults(types[0], TaskType))
                     {

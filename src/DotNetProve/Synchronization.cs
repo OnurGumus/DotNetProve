@@ -150,7 +150,7 @@ sealed partial class Proof
     // Only blocking Enter waits. A failed TryEnter remains runnable, as does
     // a recursive Enter by the owner. Invalid arguments must reach the call
     // so that they are diagnosed even when another worker owns the lock.
-    static WorkerStep? BlockedOn(Activation worker, int index, ImmutableDictionary<int, Ownership> locks)
+    static WorkerStep? BlockedOn(Activation worker, int index, ImmutableDictionary<int, MonitorHold> locks)
     {
         if (worker.Next.Call is not (EnterLock or EnterTaken)) return null;
         var local = worker.Local;
@@ -182,7 +182,7 @@ sealed partial class Proof
     }
 
     bool MonitorStep(Callee call, ref Activation worker, State st, int index, Func<int, string> lockName,
-        ref ImmutableDictionary<int, Ownership> locks, out Access access)
+        ref ImmutableDictionary<int, MonitorHold> locks, out Access access)
     {
         var frame = worker.Code.Frame;
         string id = WorkerId(index);
