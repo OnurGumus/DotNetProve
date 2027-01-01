@@ -125,7 +125,7 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 531 production
+The [coverage check](tests/self-coverage.py) requires at least 532 production
 methods across the C# and F# assemblies with a proved result at both widths.
 Each named dependency must have its own proof at the same width. Register
 proof-only reference functions in `references` and [caller checks](tests/self/CallerProofs.cs)
@@ -198,7 +198,7 @@ compare the widths with the runtime's opcode table and exercise malformed inputs
 strides, region bounds and decimal store overlap. The array-limits suite
 compares the results on 32-bit and 64-bit targets without running allocations.
 
-[ScheduleReduction](src/DotNetProve/ScheduleReduction.cs) checks when two field
+[ScheduleReduction](src/DotNetProve.Core/ScheduleReduction.fs) checks when two field
 accesses commute and which workers may be deferred. The runtime checks compare
 byte sets and enumerate eligible worker masks. The full suite also compares
 the reduced search with explicit worker orderings.

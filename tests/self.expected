@@ -40,20 +40,6 @@ ok   Minimum (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Minimum (nint 64): proved (with the contracts of ConstantBits::Mask)
 ok   Maximum (nint 32): proved (with the contracts of ConstantBits::Mask)
 ok   Maximum (nint 64): proved (with the contracts of ConstantBits::Mask)
-ok   Independent (nint 32): proved
-ok   Independent (nint 64): proved
-ok   SleepCandidates (nint 32): proved
-ok   SleepCandidates (nint 64): proved
-ok   ValidWorkers (nint 32): proved
-ok   ValidWorkers (nint 64): proved
-ok   Eligible (nint 32): proved
-ok   Eligible (nint 64): proved
-ok   CanAcquire (nint 32): proved
-ok   CanAcquire (nint 64): proved
-ok   ReleaseDepth (nint 32): proved
-ok   ReleaseDepth (nint 64): proved
-ok   ExitsRegion (nint 32): proved
-ok   ExitsRegion (nint 64): proved
 ok   Views (nint 32): proved
 ok   Views (nint 64): proved
 ok   ArithmeticBits (nint 32): proved (deterministic)
@@ -148,34 +134,6 @@ ok   CanConvertToInteger (nint 32): proved
 ok   CanConvertToInteger (nint 64): proved
 ok   ConversionOpcode (nint 32): proved
 ok   ConversionOpcode (nint 64): proved
-ok   IncludeWorker (nint 32): proved
-ok   IncludeWorker (nint 64): proved
-ok   ContainsWorker (nint 32): proved
-ok   ContainsWorker (nint 64): proved
-ok   SuccessorCandidates (nint 32): proved (with the contracts of ScheduleReduction::Eligible, ScheduleReduction::SleepCandidates, WorkerRules::ContainsWorker)
-ok   SuccessorCandidates (nint 64): proved (with the contracts of ScheduleReduction::Eligible, ScheduleReduction::SleepCandidates, WorkerRules::ContainsWorker)
-ok   AcquireDepth (nint 32): proved (with the contracts of ScheduleReduction::CanAcquire)
-ok   AcquireDepth (nint 64): proved (with the contracts of ScheduleReduction::CanAcquire)
-ok   RunFinally (nint 32): proved (with the contracts of ScheduleReduction::ExitsRegion)
-ok   RunFinally (nint 64): proved (with the contracts of ScheduleReduction::ExitsRegion)
-ok   ArgumentStart (nint 32): proved
-ok   ArgumentStart (nint 64): proved
-ok   SpecSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
-ok   SpecSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
-ok   InlineWorker (nint 32): proved
-ok   InlineWorker (nint 64): proved
-ok   Complete (nint 32): proved
-ok   Complete (nint 64): proved
-ok   ConcreteExecution (nint 32): proved
-ok   ConcreteExecution (nint 64): proved
-ok   WorkerCall (nint 32): proved
-ok   WorkerCall (nint 64): proved
-ok   SynchronizationSignature (nint 32): proved
-ok   SynchronizationSignature (nint 64): proved
-ok   AtomicOperation (nint 32): proved
-ok   AtomicOperation (nint 64): proved
-ok   ReturnsUpdated (nint 32): proved
-ok   ReturnsUpdated (nint 64): proved
 ok   AddOrSubtract (nint 32): proved
 ok   AddOrSubtract (nint 64): proved
 ok   Product (nint 32): proved
@@ -190,38 +148,6 @@ ok   Compare (nint 32): proved (with the contracts of ConstantBits::Mask, Consta
 ok   Compare (nint 64): proved (with the contracts of ConstantBits::Mask, ConstantBits::SignedOrder, ConstantBits::SignExtend, ConstantEvaluator::SignedComparison, ConstantEvaluator::UnsignedComparison, DotNetProve.Core.ExecutionRules::ComparisonKind)
 ok   WrapOffset (nint 32): proved (with the contracts of ConstantEvaluator::Normalize)
 ok   WrapOffset (nint 64): proved (with the contracts of ConstantEvaluator::Normalize)
-ok   Commute (nint 32): proved (with the contracts of ScheduleReduction::Independent)
-ok   Commute (nint 64): proved (with the contracts of ScheduleReduction::Independent)
-ok   NextSleep (nint 32): proved (with the contracts of WorkerRules::IncludeWorker)
-ok   NextSleep (nint 64): proved (with the contracts of WorkerRules::IncludeWorker)
-ok   Pruned (nint 32): proved (with the contracts of ScheduleReduction::Eligible)
-ok   Pruned (nint 64): proved (with the contracts of ScheduleReduction::Eligible)
-ok   FirstLocal (nint 32): proved
-ok   FirstLocal (nint 64): proved
-ok   FollowWait (nint 32): proved (with the contracts of WorkerRules::ContainsWorker)
-ok   FollowWait (nint 64): proved (with the contracts of WorkerRules::ContainsWorker)
-ok   WaitsForOwner (nint 32): proved (with the contracts of ScheduleReduction::CanAcquire)
-ok   WaitsForOwner (nint 64): proved (with the contracts of ScheduleReduction::CanAcquire)
-ok   MonitorDepth (nint 32): proved (with the contracts of ScheduleReduction::ReleaseDepth, WorkerRules::AcquireDepth)
-ok   MonitorDepth (nint 64): proved (with the contracts of ScheduleReduction::ReleaseDepth, WorkerRules::AcquireDepth)
-ok   AtomicArity (nint 32): proved
-ok   AtomicArity (nint 64): proved
-ok   AtomicIndex (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerRules::ArgumentStart)
-ok   AtomicIndex (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerRules::ArgumentStart)
-ok   CrossesEntry (nint 32): proved
-ok   CrossesEntry (nint 64): proved
-ok   ForkSetup (nint 32): proved
-ok   ForkSetup (nint 64): proved
-ok   CopyResults (nint 32): proved
-ok   CopyResults (nint 64): proved
-ok   LocalInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::WorkerInstruction)
-ok   LocalInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::WorkerInstruction)
-ok   AwaiterAddress (nint 32): proved
-ok   AwaiterAddress (nint 64): proved
-ok   SpillTarget (nint 32): proved
-ok   SpillTarget (nint 64): proved
-ok   BuilderReady (nint 32): proved
-ok   BuilderReady (nint 64): proved
 ok   NumericType (nint 32): proved
 ok   NumericType (nint 64): proved
 ok   MathTarget (nint 32): proved (with the contracts of DotNetProve.Core.ScalarLayout::SystemMath)
@@ -294,36 +220,6 @@ ok   ArgumentWindow (nint 32): proved (with the contracts of DotNetProve.Core.Ex
 ok   ArgumentWindow (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::CallWindow)
 ok   ImplicitInt (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::SmallConstant)
 ok   ImplicitInt (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::SmallConstant)
-ok   Owner (nint 32): proved
-ok   Owner (nint 64): proved
-ok   CycleStart (nint 32): proved (with the contracts of ScheduleSteps::FollowWait, WaitGraph::Owner, WorkerRules::IncludeWorker)
-ok   CycleStart (nint 64): proved (with the contracts of ScheduleSteps::FollowWait, WaitGraph::Owner, WorkerRules::IncludeWorker)
-ok   CanCycle (nint 32): proved (with the contracts of ScheduleReduction::ValidWorkers)
-ok   CanCycle (nint 64): proved (with the contracts of ScheduleReduction::ValidWorkers)
-ok   BlockingOwner (nint 32): proved (with the contracts of ScheduleSteps::WaitsForOwner)
-ok   BlockingOwner (nint 64): proved (with the contracts of ScheduleSteps::WaitsForOwner)
-ok   GateIndex (nint 32): proved (with the contracts of WorkerRules::ArgumentStart)
-ok   GateIndex (nint 64): proved (with the contracts of WorkerRules::ArgumentStart)
-ok   Release (nint 32): proved (with the contracts of ScheduleSteps::MonitorDepth)
-ok   Release (nint 64): proved (with the contracts of ScheduleSteps::MonitorDepth)
-ok   Enter (nint 32): proved (with the contracts of ScheduleSteps::MonitorDepth, WaitGraph::Release)
-ok   Enter (nint 64): proved (with the contracts of ScheduleSteps::MonitorDepth, WaitGraph::Release)
-ok   Synchronization (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
-ok   Synchronization (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerRules::SynchronizationSignature)
-ok   WorkerResult (nint 32): proved
-ok   WorkerResult (nint 64): proved
-ok   AtomicField (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, ScheduleSteps::AtomicIndex)
-ok   AtomicField (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, ScheduleSteps::AtomicIndex)
-ok   Updated (nint 32): proved (with the contracts of WorkerRules::AtomicOperation, WorkerRules::ReturnsUpdated)
-ok   Updated (nint 64): proved (with the contracts of WorkerRules::AtomicOperation, WorkerRules::ReturnsUpdated)
-ok   Independent (nint 32): proved (with the contracts of ScheduleSteps::Commute)
-ok   Independent (nint 64): proved (with the contracts of ScheduleSteps::Commute)
-ok   ExitRegion (nint 32): proved (with the contracts of WorkerRules::RunFinally)
-ok   ExitRegion (nint 64): proved (with the contracts of WorkerRules::RunFinally)
-ok   Candidates (nint 32): proved (with the contracts of ScheduleSteps::Pruned, WorkerRules::SuccessorCandidates)
-ok   Candidates (nint 64): proved (with the contracts of ScheduleSteps::Pruned, WorkerRules::SuccessorCandidates)
-ok   Defer (nint 32): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
-ok   Defer (nint 64): proved (with the contracts of ScheduleSteps::NextSleep, WorkerRules::ContainsWorker)
 ok   OriginBit (nint 32): proved (deterministic)
 ok   OriginBit (nint 64): proved (deterministic)
 ok   CanTakeExclusive (nint 32): proved (deterministic)
@@ -412,8 +308,8 @@ ok   InlineChecks (nint 32): proved (with the contracts of DotNetProve.Core.Proo
 ok   InlineChecks (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::ChecksAt)
 ok   PendingObligation (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::Obligation)
 ok   PendingObligation (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::Obligation)
-ok   ConcreteTrace (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
-ok   ConcreteTrace (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, WorkerRules::ConcreteExecution)
+ok   ConcreteTrace (nint 32): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, DotNetProve.Core.WorkerRules::ConcreteExecution)
+ok   ConcreteTrace (nint 64): proved (with the contracts of DotNetProve.Core.ProofRules::AbstractComparison, DotNetProve.Core.ProofRules::ConcreteMachine, DotNetProve.Core.WorkerRules::ConcreteExecution)
 ok   InductionEntry (nint 32): proved (with the contracts of DotNetProve.Core.ExecutionRules::CheckMeasure, DotNetProve.Core.ProofRules::LoopContext)
 ok   InductionEntry (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::CheckMeasure, DotNetProve.Core.ProofRules::LoopContext)
 ok   AliasCoverage (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage, InputCases::Union)
@@ -448,40 +344,40 @@ ok   UnsignedPrecision (nint 32): proved (with the contracts of DotNetProve.Core
 ok   UnsignedPrecision (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::UnsignedFloatWidth)
 ok   NativeStackBase (nint 32): proved (with the contracts of DotNetProve.Core.ExecutionRules::KeepStackAddress)
 ok   NativeStackBase (nint 64): proved (with the contracts of DotNetProve.Core.ExecutionRules::KeepStackAddress)
-ok   DeadlockTrace (nint 32): proved (with the contracts of WaitGraph::CycleStart, WaitGraph::Owner)
-ok   DeadlockTrace (nint 64): proved (with the contracts of WaitGraph::CycleStart, WaitGraph::Owner)
-ok   CycleSearch (nint 32): proved (with the contracts of ScheduleReduction::ValidWorkers, WaitGraph::CanCycle)
-ok   CycleSearch (nint 64): proved (with the contracts of ScheduleReduction::ValidWorkers, WaitGraph::CanCycle)
-ok   MonitorStack (nint 32): proved (with the contracts of WaitGraph::GateIndex, WorkerRules::ArgumentStart)
-ok   MonitorStack (nint 64): proved (with the contracts of WaitGraph::GateIndex, WorkerRules::ArgumentStart)
-ok   MonitorOwner (nint 32): proved (with the contracts of WaitGraph::BlockingOwner, WaitGraph::Enter, WaitGraph::Release)
-ok   MonitorOwner (nint 64): proved (with the contracts of WaitGraph::BlockingOwner, WaitGraph::Enter, WaitGraph::Release)
-ok   RunnableSibling (nint 32): proved (with the contracts of WorkerDispatch::Candidates, WorkerRules::ContainsWorker)
-ok   RunnableSibling (nint 64): proved (with the contracts of WorkerDispatch::Candidates, WorkerRules::ContainsWorker)
-ok   WakeConflict (nint 32): proved (with the contracts of WorkerDispatch::Defer, WorkerRules::ContainsWorker)
-ok   WakeConflict (nint 64): proved (with the contracts of WorkerDispatch::Defer, WorkerRules::ContainsWorker)
-ok   SharedBytes (nint 32): proved (with the contracts of ScheduleReduction::Independent, WorkerDispatch::Independent)
-ok   SharedBytes (nint 64): proved (with the contracts of ScheduleReduction::Independent, WorkerDispatch::Independent)
-ok   LocalPriority (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.IlRules::WorkerInstruction, ScheduleSteps::FirstLocal, ScheduleSteps::LocalInstruction)
-ok   LocalPriority (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.IlRules::WorkerInstruction, ScheduleSteps::FirstLocal, ScheduleSteps::LocalInstruction)
-ok   WorkerEntry (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, ScheduleSteps::CrossesEntry, ScheduleSteps::ForkSetup)
-ok   WorkerEntry (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, ScheduleSteps::CrossesEntry, ScheduleSteps::ForkSetup)
-ok   ReleaseOnLeave (nint 32): proved (with the contracts of WorkerDispatch::ExitRegion)
-ok   ReleaseOnLeave (nint 64): proved (with the contracts of WorkerDispatch::ExitRegion)
-ok   AtomicOperands (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::AtomicField)
-ok   AtomicOperands (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::AtomicField)
-ok   AtomicResult (nint 32): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::Updated, WorkerRules::AtomicOperation)
-ok   AtomicResult (nint 64): proved (with the contracts of ScheduleSteps::AtomicArity, WorkerDispatch::Updated, WorkerRules::AtomicOperation)
-ok   WorkerSignature (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
-ok   WorkerSignature (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, WorkerDispatch::Synchronization, WorkerRules::SpecSignature)
-ok   WorkerBody (nint 32): proved (with the contracts of WorkerDispatch::WorkerResult, WorkerRules::InlineWorker, WorkerRules::WorkerCall)
-ok   WorkerBody (nint 64): proved (with the contracts of WorkerDispatch::WorkerResult, WorkerRules::InlineWorker, WorkerRules::WorkerCall)
-ok   WorkerJoin (nint 32): proved (with the contracts of ScheduleSteps::CopyResults, WorkerDispatch::WorkerResult)
-ok   WorkerJoin (nint 64): proved (with the contracts of ScheduleSteps::CopyResults, WorkerDispatch::WorkerResult)
-ok   BuilderAction (nint 32): proved (with the contracts of ScheduleSteps::BuilderReady)
-ok   BuilderAction (nint 64): proved (with the contracts of ScheduleSteps::BuilderReady)
-ok   ScheduleEvidence (nint 32): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
-ok   ScheduleEvidence (nint 64): proved (with the contracts of WorkerRules::Complete, WorkerRules::ConcreteExecution)
+ok   DeadlockTrace (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   DeadlockTrace (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::CycleStart, DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   CycleSearch (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers, DotNetProve.Core.WaitGraph::CanCycle)
+ok   CycleSearch (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers, DotNetProve.Core.WaitGraph::CanCycle)
+ok   MonitorStack (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::GateIndex, DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   MonitorStack (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::GateIndex, DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   MonitorOwner (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
+ok   MonitorOwner (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::BlockingOwner, DotNetProve.Core.WaitGraph::Enter, DotNetProve.Core.WaitGraph::Release)
+ok   RunnableSibling (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   RunnableSibling (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Candidates, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   WakeConflict (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Defer, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   WakeConflict (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::Defer, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   SharedBytes (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Independent, DotNetProve.Core.WorkerDispatch::Independent)
+ok   SharedBytes (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Independent, DotNetProve.Core.WorkerDispatch::Independent)
+ok   LocalPriority (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.IlRules::WorkerInstruction, DotNetProve.Core.ScheduleSteps::FirstLocal, DotNetProve.Core.ScheduleSteps::LocalInstruction)
+ok   LocalPriority (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.IlRules::WorkerInstruction, DotNetProve.Core.ScheduleSteps::FirstLocal, DotNetProve.Core.ScheduleSteps::LocalInstruction)
+ok   WorkerEntry (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.ScheduleSteps::CrossesEntry, DotNetProve.Core.ScheduleSteps::ForkSetup)
+ok   WorkerEntry (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::DirectBranch, DotNetProve.Core.ScheduleSteps::CrossesEntry, DotNetProve.Core.ScheduleSteps::ForkSetup)
+ok   ReleaseOnLeave (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::ExitRegion)
+ok   ReleaseOnLeave (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::ExitRegion)
+ok   AtomicOperands (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerDispatch::AtomicField)
+ok   AtomicOperands (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerDispatch::AtomicField)
+ok   AtomicResult (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerDispatch::Updated, DotNetProve.Core.WorkerRules::AtomicOperation)
+ok   AtomicResult (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerDispatch::Updated, DotNetProve.Core.WorkerRules::AtomicOperation)
+ok   WorkerSignature (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerDispatch::Synchronization, DotNetProve.Core.WorkerRules::SpecSignature)
+ok   WorkerSignature (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerDispatch::Synchronization, DotNetProve.Core.WorkerRules::SpecSignature)
+ok   WorkerBody (nint 32): proved (with the contracts of DotNetProve.Core.WorkerDispatch::WorkerResult, DotNetProve.Core.WorkerRules::InlineWorker, DotNetProve.Core.WorkerRules::WorkerCall)
+ok   WorkerBody (nint 64): proved (with the contracts of DotNetProve.Core.WorkerDispatch::WorkerResult, DotNetProve.Core.WorkerRules::InlineWorker, DotNetProve.Core.WorkerRules::WorkerCall)
+ok   WorkerJoin (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::CopyResults, DotNetProve.Core.WorkerDispatch::WorkerResult)
+ok   WorkerJoin (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::CopyResults, DotNetProve.Core.WorkerDispatch::WorkerResult)
+ok   BuilderAction (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::BuilderReady)
+ok   BuilderAction (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::BuilderReady)
+ok   ScheduleEvidence (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::Complete, DotNetProve.Core.WorkerRules::ConcreteExecution)
+ok   ScheduleEvidence (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::Complete, DotNetProve.Core.WorkerRules::ConcreteExecution)
 ok   LocalBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
 ok   LocalBudget (nint 64): proved (with the contracts of DotNetProve.Core.QueryPlan::LocalSeconds, DotNetProve.Core.SolverProtocol::QuantifiedSeconds)
 ok   SearchBudget (nint 32): proved (with the contracts of DotNetProve.Core.QueryPlan::MillisecondBudget, DotNetProve.Core.QueryPlan::ReplaySeconds)
@@ -530,8 +426,8 @@ ok   FoldOperations (nint 32): proved (with the contracts of DotNetProve.Core.Il
 ok   FoldOperations (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::CheckedArithmetic, DotNetProve.Core.IlRules::InductionInstruction, DotNetProve.Core.InstructionEffects::ChangesArgument, DotNetProve.Core.InstructionEffects::FoldControl, DotNetProve.Core.InstructionEffects::SlotAddress)
 ok   AwaitSlots (nint 32): proved (with the contracts of DotNetProve.Core.InstructionEffects::AsyncSetup, DotNetProve.Core.InstructionEffects::AwaitSpill, InstructionStream::Argument, InstructionStream::ImplicitInt, InstructionStream::Local, InstructionStream::LocalAction)
 ok   AwaitSlots (nint 64): proved (with the contracts of DotNetProve.Core.InstructionEffects::AsyncSetup, DotNetProve.Core.InstructionEffects::AwaitSpill, InstructionStream::Argument, InstructionStream::ImplicitInt, InstructionStream::Local, InstructionStream::LocalAction)
-ok   AwaitAddresses (nint 32): proved (with the contracts of DotNetProve.Core.InstructionEffects::SlotAddress, InstructionStream::Argument, InstructionStream::Local, ScheduleSteps::AwaiterAddress, ScheduleSteps::SpillTarget)
-ok   AwaitAddresses (nint 64): proved (with the contracts of DotNetProve.Core.InstructionEffects::SlotAddress, InstructionStream::Argument, InstructionStream::Local, ScheduleSteps::AwaiterAddress, ScheduleSteps::SpillTarget)
+ok   AwaitAddresses (nint 32): proved (with the contracts of DotNetProve.Core.InstructionEffects::SlotAddress, DotNetProve.Core.ScheduleSteps::AwaiterAddress, DotNetProve.Core.ScheduleSteps::SpillTarget, InstructionStream::Argument, InstructionStream::Local)
+ok   AwaitAddresses (nint 64): proved (with the contracts of DotNetProve.Core.InstructionEffects::SlotAddress, DotNetProve.Core.ScheduleSteps::AwaiterAddress, DotNetProve.Core.ScheduleSteps::SpillTarget, InstructionStream::Argument, InstructionStream::Local)
 ok   HistorySignature (nint 32): proved (with the contracts of DotNetProve.Core.HistoryChecks::Predicate, DotNetProve.Core.MachineRules::AttributeShape, DotNetProve.Core.MachineRules::Spec)
 ok   HistorySignature (nint 64): proved (with the contracts of DotNetProve.Core.HistoryChecks::Predicate, DotNetProve.Core.MachineRules::AttributeShape, DotNetProve.Core.MachineRules::Spec)
 ok   HistoryMethods (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::CandidateTransition, DotNetProve.Core.MachineRules::Initializer, DotNetProve.Core.MachineRules::Transition)
@@ -774,8 +670,8 @@ ok   CoverageEvidence (nint 32): proved (with the contracts of DotNetProve.Core.
 ok   CoverageEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::ConditionalCoverage, DotNetProve.Core.OutcomePolicy::EditorProof, DotNetProve.Core.OutcomePolicy::Status)
 ok   DependencyEvidence (nint 32): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
 ok   DependencyEvidence (nint 64): proved (with the contracts of DotNetProve.Core.OutcomePolicy::VerifiedAt, DotNetProve.Core.ProofRules::BlocksCaller)
-ok   KnownOperation (nint 32): proved (with the contracts of WorkerRules::AtomicOperation)
-ok   KnownOperation (nint 64): proved (with the contracts of WorkerRules::AtomicOperation)
+ok   KnownOperation (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::AtomicOperation)
+ok   KnownOperation (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::AtomicOperation)
 ok   KnownWitnessPart (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
 ok   KnownWitnessPart (nint 64): proved (with the contracts of DotNetProve.Core.MachineRules::WitnessKind)
 ok   KnownReachability (nint 32): proved (with the contracts of DotNetProve.Core.SolverProtocol::Coverage)
@@ -796,12 +692,8 @@ ok   LocalIndex (nint 32): proved (with the contracts of DotNetProve.Core.IlRule
 ok   LocalIndex (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   InstructionEnd (nint 32): proved
 ok   InstructionEnd (nint 64): proved
-ok   Comparison (nint 32): proved
-ok   Comparison (nint 64): proved
 ok   ComparisonKind (nint 32): proved
 ok   ComparisonKind (nint 64): proved
-ok   WorkerInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
-ok   WorkerInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   SystemMath (nint 32): proved
 ok   SystemMath (nint 64): proved
 ok   FrameworkAssembly (nint 32): proved
@@ -935,8 +827,10 @@ ok   ChecksAt (nint 64): proved
 ok   Obligation (nint 32): proved
 ok   Obligation (nint 64): proved
 ok   ConcreteMachine (nint 32): proved
+ok   ConcreteExecution (nint 32): proved
 ok   AbstractComparison (nint 32): proved
 ok   ConcreteMachine (nint 64): proved
+ok   ConcreteExecution (nint 64): proved
 ok   AbstractComparison (nint 64): proved
 ok   LoopContext (nint 32): proved
 ok   CheckMeasure (nint 32): proved
@@ -961,7 +855,9 @@ ok   Explain (nint 32): proved
 ok   Duplicate (nint 64): proved
 ok   Explain (nint 64): proved
 ok   Target (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Comparison (nint 32): proved
 ok   Target (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Comparison (nint 64): proved
 ok   InputType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
 ok   ResultType (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Scalar)
 ok   Scalar (nint 32): proved
@@ -990,6 +886,72 @@ ok   UnsignedFloatWidth (nint 32): proved
 ok   UnsignedFloatWidth (nint 64): proved
 ok   KeepStackAddress (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   KeepStackAddress (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CycleStart (nint 32): proved (with the contracts of DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   Owner (nint 32): proved
+ok   firstRepeat (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::FollowWait, DotNetProve.Core.WorkerRules::IncludeWorker)
+ok   CycleStart (nint 64): proved (with the contracts of DotNetProve.Core.WaitGraph::firstRepeat, DotNetProve.Core.WaitGraph::Owner)
+ok   Owner (nint 64): proved
+ok   firstRepeat (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::FollowWait, DotNetProve.Core.WorkerRules::IncludeWorker)
+ok   CanCycle (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers)
+ok   ValidWorkers (nint 32): proved
+ok   CanCycle (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ValidWorkers)
+ok   ValidWorkers (nint 64): proved
+ok   GateIndex (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   ArgumentStart (nint 32): proved
+ok   GateIndex (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   ArgumentStart (nint 64): proved
+ok   BlockingOwner (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::WaitsForOwner)
+ok   Enter (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::MonitorDepth, DotNetProve.Core.WaitGraph::Release)
+ok   Release (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::MonitorDepth)
+ok   BlockingOwner (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::WaitsForOwner)
+ok   Enter (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::MonitorDepth, DotNetProve.Core.WaitGraph::Release)
+ok   Release (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::MonitorDepth)
+ok   Candidates (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::Pruned, DotNetProve.Core.WorkerRules::SuccessorCandidates)
+ok   ContainsWorker (nint 32): proved
+ok   Candidates (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::Pruned, DotNetProve.Core.WorkerRules::SuccessorCandidates)
+ok   ContainsWorker (nint 64): proved
+ok   Defer (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::NextSleep, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   Defer (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::NextSleep, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   Independent (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::Commute)
+ok   Independent (nint 32): proved
+ok   Independent (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::Commute)
+ok   Independent (nint 64): proved
+ok   LocalInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::WorkerInstruction)
+ok   WorkerInstruction (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FirstLocal (nint 32): proved
+ok   LocalInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|, DotNetProve.Core.IlRules::WorkerInstruction)
+ok   WorkerInstruction (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   FirstLocal (nint 64): proved
+ok   ForkSetup (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CrossesEntry (nint 32): proved
+ok   ForkSetup (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   CrossesEntry (nint 64): proved
+ok   ExitRegion (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::RunFinally)
+ok   ExitRegion (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::RunFinally)
+ok   AtomicField (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.ScheduleSteps::AtomicIndex)
+ok   AtomicArity (nint 32): proved
+ok   AtomicField (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.ScheduleSteps::AtomicIndex)
+ok   AtomicArity (nint 64): proved
+ok   AtomicOperation (nint 32): proved
+ok   Updated (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::AtomicOperation, DotNetProve.Core.WorkerRules::ReturnsUpdated)
+ok   AtomicOperation (nint 64): proved
+ok   Updated (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::AtomicOperation, DotNetProve.Core.WorkerRules::ReturnsUpdated)
+ok   SpecSignature (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Synchronization (nint 32): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerRules::SynchronizationSignature)
+ok   SpecSignature (nint 64): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison)
+ok   Synchronization (nint 64): proved (with the contracts of DotNetProve.Core.PrimitiveRules::FrameworkAssembly, DotNetProve.Core.WorkerRules::SynchronizationSignature)
+ok   WorkerCall (nint 32): proved
+ok   InlineWorker (nint 32): proved
+ok   WorkerResult (nint 32): proved
+ok   WorkerCall (nint 64): proved
+ok   InlineWorker (nint 64): proved
+ok   WorkerResult (nint 64): proved
+ok   CopyResults (nint 32): proved
+ok   CopyResults (nint 64): proved
+ok   BuilderReady (nint 32): proved
+ok   BuilderReady (nint 64): proved
+ok   Complete (nint 32): proved
+ok   Complete (nint 64): proved
 ok   LocalSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   QuantifiedSeconds (nint 32): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
 ok   LocalSeconds (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::FirstPass)
@@ -1098,6 +1060,10 @@ ok   AsyncSetup (nint 32): proved (with the contracts of DotNetProve.Core.IlRule
 ok   AwaitSpill (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
 ok   AsyncSetup (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   AwaitSpill (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Between|_|, DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AwaiterAddress (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   SpillTarget (nint 32): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   AwaiterAddress (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
+ok   SpillTarget (nint 64): proved (with the contracts of DotNetProve.Core.IlRules::|Opcode|_|)
 ok   Spec (nint 32): proved (with the contracts of DotNetProve.Core.CandidateRules::Comparison, DotNetProve.Core.EvidenceRules::|PositiveUpTo|_|)
 ok   AttributeShape (nint 32): proved
 ok   Predicate (nint 32): proved (with the contracts of DotNetProve.Core.MachineRules::Predicate)
@@ -1422,6 +1388,30 @@ ok   StringLimit (nint 32): proved
 ok   StringLimit (nint 64): proved
 ok   Witness (nint 32): proved
 ok   Witness (nint 64): proved
+ok   IncludeWorker (nint 32): proved
+ok   FollowWait (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   IncludeWorker (nint 64): proved
+ok   FollowWait (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   WaitsForOwner (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::CanAcquire)
+ok   MonitorDepth (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ReleaseDepth, DotNetProve.Core.WorkerRules::AcquireDepth)
+ok   WaitsForOwner (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::CanAcquire)
+ok   MonitorDepth (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ReleaseDepth, DotNetProve.Core.WorkerRules::AcquireDepth)
+ok   Pruned (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Eligible)
+ok   SuccessorCandidates (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Eligible, DotNetProve.Core.ScheduleReduction::SleepCandidates, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   Pruned (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Eligible)
+ok   SuccessorCandidates (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Eligible, DotNetProve.Core.ScheduleReduction::SleepCandidates, DotNetProve.Core.WorkerRules::ContainsWorker)
+ok   NextSleep (nint 32): proved (with the contracts of DotNetProve.Core.WorkerRules::IncludeWorker)
+ok   NextSleep (nint 64): proved (with the contracts of DotNetProve.Core.WorkerRules::IncludeWorker)
+ok   Commute (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Independent)
+ok   Commute (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::Independent)
+ok   RunFinally (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ExitsRegion)
+ok   RunFinally (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::ExitsRegion)
+ok   AtomicIndex (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   AtomicIndex (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleSteps::AtomicArity, DotNetProve.Core.WorkerRules::ArgumentStart)
+ok   ReturnsUpdated (nint 32): proved
+ok   ReturnsUpdated (nint 64): proved
+ok   SynchronizationSignature (nint 32): proved
+ok   SynchronizationSignature (nint 64): proved
 ok   FirstPass (nint 32): proved
 ok   FirstPass (nint 64): proved
 ok   Timeout (nint 32): proved
@@ -1490,6 +1480,18 @@ ok   RetryIsolated (nint 32): proved (with the contracts of DotNetProve.Core.Sol
 ok   Remaining (nint 32): proved
 ok   RetryIsolated (nint 64): proved (with the contracts of DotNetProve.Core.SolverRules::ParseAnswer, DotNetProve.Core.SolverRules::RetryUnknown)
 ok   Remaining (nint 64): proved
+ok   CanAcquire (nint 32): proved
+ok   AcquireDepth (nint 32): proved (with the contracts of DotNetProve.Core.ScheduleReduction::CanAcquire)
+ok   ReleaseDepth (nint 32): proved
+ok   CanAcquire (nint 64): proved
+ok   AcquireDepth (nint 64): proved (with the contracts of DotNetProve.Core.ScheduleReduction::CanAcquire)
+ok   ReleaseDepth (nint 64): proved
+ok   Eligible (nint 32): proved
+ok   SleepCandidates (nint 32): proved
+ok   Eligible (nint 64): proved
+ok   SleepCandidates (nint 64): proved
+ok   ExitsRegion (nint 32): proved
+ok   ExitsRegion (nint 64): proved
 ok   RetryQuantified (nint 32): proved
 ok   RetryQuantified (nint 64): proved
 ok   FinishBatch (nint 32): proved

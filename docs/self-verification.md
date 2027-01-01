@@ -19,7 +19,7 @@ references the F# library. The library has no dependency on the tool.
 
 | Checks in the [expected report](../tests/self.expected) | Count |
 | --- | ---: |
-| Production methods | 531 |
+| Production methods | 532 |
 | Reference functions | 5 |
 | Caller checks | 221 |
 
@@ -507,8 +507,8 @@ separately. For each F# guarantee it also checks callers in the C# assembly.
 A clause is uncovered only when neither assembly has a checked caller. An
 inconclusive result in either assembly keeps the clause unresolved.
 
-The current full scan covers 763 postconditions at each of 32 and 64 bits.
-Withholding a single clause breaks a caller proof in 678 cases. In the
+The current full scan covers 764 postconditions at each of 32 and 64 bits.
+Withholding a single clause breaks a caller proof in 679 cases. In the
 other 85 cases the callers still prove. Every clause has a checked caller
 and every result is conclusive, so the CSV contains just its header.
 The underlying `--mutate-contracts` command still exits with code 1 because
@@ -545,8 +545,8 @@ contracts alone to check that the map still finds the production call.
 
 ## Testing both callers and the prover
 
-The current snapshot names callee contracts in 247 of the 531 production
-proofs. For example, [`SuccessorCandidates`](../src/DotNetProve/WorkerRules.cs)
+The current snapshot names callee contracts in 251 of the 532 production
+proofs. For example, [`SuccessorCandidates`](../src/DotNetProve.Core/WorkerRules.fs)
 must show that the selected worker is runnable and awake before calling
 `SleepCandidates`. [`LocalOperandSize`](../src/DotNetProve/DecodeRules.cs)
 must exclude a switch before asking for a fixed operand size.
@@ -577,8 +577,8 @@ It records the file and line of each precondition reached once per process
 and saves a stack trace on failure. The [invoice test](../tests/usage/invoice/Invoice.cs)
 forces a retry outside the solver's small decimal sample, then reopens the
 cache. The [solver tests](../tests/solver.sh) force an isolated retry with
-the remaining time budget. The self-checked helpers have 299 explicit
-preconditions, including 173 in the F# library. The suite reports the
+the remaining time budget. The self-checked helpers have 304 explicit
+preconditions, including 240 in the F# library. The suite reports the
 number of distinct sites reached and fails on a violation. Each site identifies a file
 and line, and several callers can reach it. This checks the executed inputs
 only. It cannot establish that every call satisfies the contract.
@@ -621,7 +621,7 @@ have named arguments.
 
 ### Scheduling and fault injection
 
-[WaitGraph](../src/DotNetProve/WaitGraph.cs) follows monitor owners.
+[WaitGraph](../src/DotNetProve.Core/WaitGraph.fs) follows monitor owners.
 With at most four workers, a chain that survives four edges must repeat.
 The proof checks that a reported worker lies on a cycle. The
 [independent traversal](../tests/self/EngineChecks.cs) checks the first
@@ -1378,7 +1378,7 @@ Nine helpers carry both `[NoOverflow]` and `[Pure]` in the self-proof build.
   different ways inputs can share storage. Any witness establishes reachability.
   Impossibility requires every case to be impossible. The runtime test checks all
   nine pairs of answers, including unknowns.
-- [SleepCandidates](../src/DotNetProve/ScheduleReduction.cs) checks the subtraction
+- [SleepCandidates](../src/DotNetProve.Core/ScheduleReduction.fs) checks the subtraction
   used to select workers before the chosen one.
 - [SolverTimeout](../src/DotNetProve.Core/SolverTimeout.fs) caps long Z3 timeouts
   before converting seconds to milliseconds. The previous multiplication
@@ -1518,7 +1518,7 @@ two through four. Monitor checks cover reentrant acquisition, release depth
 and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
 enumerate owners and workers, including attempts to release an unowned lock.
 
-[ScheduleReduction](../src/DotNetProve/ScheduleReduction.cs) checks two decisions
+[ScheduleReduction](../src/DotNetProve.Core/ScheduleReduction.fs) checks two decisions
 that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
 repeating equivalent worker orderings.
 
@@ -1594,13 +1594,20 @@ B nor C needs anything from A.
 
 The [reporter](../src/DotNetProve/Synchronization.cs) follows lock owners
 until it returns to its starting worker. Starting at A would never close
-the walk. [`CycleStart`](../src/DotNetProve/WaitGraph.cs) already checked
+the walk. [`CycleStart`](../src/DotNetProve.Core/WaitGraph.fs) already checked
 cycle membership internally, but its contract only promised that a
 returned worker had an owner. That weaker guarantee also allowed A.
-Moving the check into the contract lets [`DeadlockTrace`](../tests/self/WorkerProofs.cs)
-prove that the walk closes in at most four edges. The [runtime check](../tests/self/EngineChecks.cs)
-separately checks the first repeated worker from every starting point
-across 698 wait graphs.
+Even a guarantee of cycle membership lets the reporter start at C.
+During migration, five edits at each width changed the first reported
+worker without violating that guarantee.
+
+[`CycleStart`](../src/DotNetProve.Core/WaitGraph.fs) now promises the first
+repeated worker. The walk tracks visited workers in a bit mask. Its helper
+compares positions in the chain to specify which worker repeats first.
+[`DeadlockTrace`](../tests/self/WorkerProofs.cs) checks that the reporter starts
+at the earliest worker visited twice and closes the walk in at most four
+edges. The [runtime check](../tests/self/EngineChecks.cs) compares every start
+across 698 wait graphs with a traversal using a hash set.
 
 ## Type names
 

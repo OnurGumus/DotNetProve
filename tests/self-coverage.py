@@ -143,7 +143,7 @@ callers = {
     "CallerProofs::ConcreteTrace(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.ProofRules::AbstractComparison(Boolean,Int32,Int32,Int32)Boolean",
         "DotNetProve.Core.ProofRules::ConcreteMachine(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
-        "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::InductionEntry(Int32,Int32,Int32,Int32,Boolean,Boolean)Boolean": {
         "DotNetProve.Core.ExecutionRules::CheckMeasure(Boolean,Boolean,Int32,Boolean)Boolean",
@@ -218,77 +218,78 @@ callers = {
         "DotNetProve.Core.ExecutionRules::KeepStackAddress(Int32,Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::DeadlockTrace(Int32,Int32,Int32,Int32,Int32)Boolean": {
-        "WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32",
-        "WaitGraph::Owner(Int32,Int32,Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::firstRepeat(Int32,Int32,Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::Owner(Int32,Int32,Int32,Int32,Int32)Int32",
     },
     "CallerProofs::CycleSearch(Int32,Int32)Boolean": {
-        "ScheduleReduction::ValidWorkers(Int32,Boolean)Boolean",
-        "WaitGraph::CanCycle(Int32,Int32)Boolean",
+        "DotNetProve.Core.ScheduleReduction::ValidWorkers(Int32,Boolean)Boolean",
+        "DotNetProve.Core.WaitGraph::CanCycle(Int32,Int32)Boolean",
     },
     "CallerProofs::MonitorStack(Int32,Boolean)Boolean": {
-        "WaitGraph::GateIndex(Int32,Boolean)Int32",
-        "WorkerRules::ArgumentStart(Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::GateIndex(Int32,Boolean)Int32",
+        "DotNetProve.Core.WorkerRules::ArgumentStart(Int32,Int32)Int32",
     },
     "CallerProofs::MonitorOwner(Int32,Int32,Int32)Boolean": {
-        "WaitGraph::BlockingOwner(Int32,Int32)Int32",
-        "WaitGraph::Enter(Int32,Int32,Int32)Int32",
-        "WaitGraph::Release(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::BlockingOwner(Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::Enter(Int32,Int32,Int32)Int32",
+        "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
     },
     "CallerProofs::RunnableSibling(Int32,Int32,Int32,Int32,Boolean)Boolean": {
-        "WorkerDispatch::Candidates(Int32,Int32,Int32,Boolean)Int32",
-        "WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerDispatch::Candidates(Int32,Int32,Int32,Boolean)Int32",
+        "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
     },
     "CallerProofs::WakeConflict(Int32,Int32,Int32,Boolean)Boolean": {
-        "WorkerDispatch::Defer(Int32,Int32,Boolean,Int32)Int32",
-        "WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerDispatch::Defer(Int32,Int32,Boolean,Int32)Int32",
+        "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
     },
     "CallerProofs::SharedBytes(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean": {
-        "ScheduleReduction::Independent(Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
-        "WorkerDispatch::Independent(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+        "DotNetProve.Core.ScheduleReduction::Independent(Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+        "DotNetProve.Core.WorkerDispatch::Independent(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
     },
     "CallerProofs::LocalPriority(Int32,Boolean,Int32,Int32)Boolean": {
         "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
         "DotNetProve.Core.IlRules::WorkerInstruction(Int32)Boolean",
-        "ScheduleSteps::FirstLocal(Int32,Int32)Int32",
-        "ScheduleSteps::LocalInstruction(Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ScheduleSteps::FirstLocal(Int32,Int32)Int32",
+        "DotNetProve.Core.ScheduleSteps::LocalInstruction(Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::WorkerEntry(Int32,Boolean,Int32,Int32,Int32)Boolean": {
         "DotNetProve.Core.IlRules::DirectBranch(Int32)Boolean",
-        "ScheduleSteps::CrossesEntry(Int32,Int32,Int32)Boolean",
-        "ScheduleSteps::ForkSetup(Boolean,Boolean,Int32)Boolean",
+        "DotNetProve.Core.ScheduleSteps::CrossesEntry(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ScheduleSteps::ForkSetup(Boolean,Boolean,Int32)Boolean",
     },
     "CallerProofs::ReleaseOnLeave(Boolean,Int32,Int32,Int32,Int32)Boolean": {
-        "WorkerDispatch::ExitRegion(Boolean,Int32,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerDispatch::ExitRegion(Boolean,Int32,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::AtomicOperands(String,Int32,Int32)Boolean": {
-        "ScheduleSteps::AtomicArity(String)Int32",
-        "WorkerDispatch::AtomicField(String,Int32,Int32)Int32",
+        "DotNetProve.Core.ScheduleSteps::AtomicArity(String)Int32",
+        "DotNetProve.Core.WorkerDispatch::AtomicField(String,Int32,Int32)Int32",
     },
     "CallerProofs::AtomicResult(String)Boolean": {
-        "ScheduleSteps::AtomicArity(String)Int32",
-        "WorkerDispatch::Updated(String)Boolean",
-        "WorkerRules::AtomicOperation(String)String",
+        "DotNetProve.Core.ScheduleSteps::AtomicArity(String)Int32",
+        "DotNetProve.Core.WorkerDispatch::Updated(String)Boolean",
+        "DotNetProve.Core.WorkerRules::AtomicOperation(String)String",
     },
     "CallerProofs::WorkerSignature(Boolean,Int32,Int32,Boolean,String)Boolean": {
         "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
-        "WorkerDispatch::Synchronization(Boolean,Int32,Int32,String)Boolean",
-        "WorkerRules::SpecSignature(Boolean,Int32,Int32,Boolean)Boolean",
+        "DotNetProve.Core.WorkerDispatch::Synchronization(Boolean,Int32,Int32,String)Boolean",
+        "DotNetProve.Core.WorkerRules::SpecSignature(Boolean,Int32,Int32,Boolean)Boolean",
     },
     "CallerProofs::WorkerBody(Int32,Int32,Boolean,Boolean,Boolean,String,Boolean)Boolean": {
-        "WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
-        "WorkerRules::InlineWorker(Int32,Int32,Boolean,String,Boolean)Boolean",
-        "WorkerRules::WorkerCall(Int32,Int32,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.WorkerRules::InlineWorker(Int32,Int32,Boolean,String,Boolean)Boolean",
+        "DotNetProve.Core.WorkerRules::WorkerCall(Int32,Int32,Boolean,Boolean)Boolean",
     },
     "CallerProofs::WorkerJoin(String,Boolean)Boolean": {
-        "ScheduleSteps::CopyResults(String,String)Boolean",
-        "WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ScheduleSteps::CopyResults(String,String)Boolean",
+        "DotNetProve.Core.WorkerDispatch::WorkerResult(String,Boolean,Boolean)Boolean",
     },
     "CallerProofs::BuilderAction(Boolean,Boolean,Boolean,Boolean)Boolean": {
-        "ScheduleSteps::BuilderReady(Boolean,Boolean,Boolean)Boolean",
+        "DotNetProve.Core.ScheduleSteps::BuilderReady(Boolean,Boolean,Boolean)Boolean",
     },
     "CallerProofs::ScheduleEvidence(Int32,Int32,Int32,Int32,Int32,Boolean,Int32,Int32,Int32)Boolean": {
-        "WorkerRules::Complete(Int32,Int32,Int32)Boolean",
-        "WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerRules::Complete(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.WorkerRules::ConcreteExecution(Int32,Int32,Boolean,Int32,Int32,Int32)Boolean",
     },
     "CallerProofs::LocalBudget(Int32)Boolean": {
         "DotNetProve.Core.QueryPlan::LocalSeconds(Int32)Int32",
@@ -415,8 +416,8 @@ callers = {
         "DotNetProve.Core.InstructionEffects::SlotAddress(Int32)Boolean",
         "InstructionStream::Argument(UInt16,Int32)Int32",
         "InstructionStream::Local(UInt16,Int32)Int32",
-        "ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean",
-        "ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean",
+        "DotNetProve.Core.ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean",
+        "DotNetProve.Core.ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean",
     },
     "CallerProofs::HistorySignature(Int32,Boolean,Int32,Boolean,Boolean,Boolean,Boolean,Int32,Int32,Boolean)Boolean": {
         "DotNetProve.Core.HistoryChecks::Predicate(Boolean,Int32,Boolean,Boolean,Boolean)Boolean",
@@ -957,7 +958,7 @@ callers = {
         "DotNetProve.Core.OutcomePolicy::VerifiedAt(Int32,Int32,String)Boolean",
         "DotNetProve.Core.ProofRules::BlocksCaller(Int32,Int32,String,Boolean,Boolean)Boolean",
     },
-    "CallerProofs::KnownOperation(String)Boolean": {"WorkerRules::AtomicOperation(String)String"},
+    "CallerProofs::KnownOperation(String)Boolean": {"DotNetProve.Core.WorkerRules::AtomicOperation(String)String"},
     "CallerProofs::KnownWitnessPart(Int32,Int32,Int32,Boolean)Boolean":
         {"DotNetProve.Core.MachineRules::WitnessKind(Int32,Int32,Int32,Boolean)WitnessPart"},
     "CallerProofs::KnownReachability(String)Boolean": {"DotNetProve.Core.SolverProtocol::Coverage(String)Reachability"},
@@ -1323,6 +1324,106 @@ core_dependencies["DotNetProve.Core.HistoryChecks::TransitionChecks(Int32,Int32)
 core_dependencies["DotNetProve.Core.HistoryChecks::ValidInitial(Boolean,String,Boolean)Boolean"] = {
     "DotNetProve.Core.MachineRules::InitialAnswer(String,Boolean)Boolean",
 }
+core_dependencies["DotNetProve.Core.ScheduleSteps::AtomicIndex(String,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::AtomicArity(String)Int32",
+    "DotNetProve.Core.WorkerRules::ArgumentStart(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::AwaiterAddress(Int32,Int32,Int32)Boolean"] = {
+    opcode,
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::Commute(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleReduction::Independent(Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::FollowWait(Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::ForkSetup(Boolean,Boolean,Int32)Boolean"] = {
+    opcode,
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::LocalInstruction(Int32,Boolean,Boolean)Boolean"] = {
+    "DotNetProve.Core.IlRules::WorkerInstruction(Int32)Boolean",
+    opcode,
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::MonitorDepth(Int32,Int32,Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.ScheduleReduction::ReleaseDepth(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.WorkerRules::AcquireDepth(Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::NextSleep(Int32,Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.WorkerRules::IncludeWorker(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::Pruned(Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleReduction::Eligible(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::SpillTarget(Boolean,Int32,Int32)Boolean"] = {
+    opcode,
+}
+core_dependencies["DotNetProve.Core.ScheduleSteps::WaitsForOwner(Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleReduction::CanAcquire(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::BlockingOwner(Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::WaitsForOwner(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::CanCycle(Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleReduction::ValidWorkers(Int32,Boolean)Boolean",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::CycleStart(Int32,Int32,Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.WaitGraph::Owner(Int32,Int32,Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.WaitGraph::firstRepeat(Int32,Int32,Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::Enter(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::MonitorDepth(Int32,Int32,Int32,Boolean)Int32",
+    "DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::GateIndex(Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.WorkerRules::ArgumentStart(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::Release(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::MonitorDepth(Int32,Int32,Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.WaitGraph::firstRepeat(Int32,Int32,Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::FollowWait(Int32,Int32,Int32)Boolean",
+    "DotNetProve.Core.WorkerRules::IncludeWorker(Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::AtomicField(String,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::AtomicArity(String)Int32",
+    "DotNetProve.Core.ScheduleSteps::AtomicIndex(String,Int32,Int32)Int32",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::Candidates(Int32,Int32,Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::Pruned(Int32,Int32)Boolean",
+    "DotNetProve.Core.WorkerRules::SuccessorCandidates(Int32,Int32,Int32,Boolean)Int32",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::Defer(Int32,Int32,Boolean,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleSteps::NextSleep(Int32,Int32,Boolean)Int32",
+    "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::ExitRegion(Boolean,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.WorkerRules::RunFinally(Boolean,Int32,Int32,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::Independent(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleSteps::Commute(Int32,Int32,Boolean,Boolean,UInt64,Int32,UInt64,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::Synchronization(Boolean,Int32,Int32,String)Boolean"] = {
+    "DotNetProve.Core.PrimitiveRules::FrameworkAssembly(String,Boolean)Boolean",
+    "DotNetProve.Core.WorkerRules::SynchronizationSignature(Boolean,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerDispatch::Updated(String)Boolean"] = {
+    "DotNetProve.Core.WorkerRules::AtomicOperation(String)String",
+    "DotNetProve.Core.WorkerRules::ReturnsUpdated(String)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerRules::AcquireDepth(Int32,Int32,Int32)Int32"] = {
+    "DotNetProve.Core.ScheduleReduction::CanAcquire(Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerRules::RunFinally(Boolean,Int32,Int32,Int32,Int32)Boolean"] = {
+    "DotNetProve.Core.ScheduleReduction::ExitsRegion(Int32,Int32,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerRules::SpecSignature(Boolean,Int32,Int32,Boolean)Boolean"] = {
+    "DotNetProve.Core.CandidateRules::Comparison(Boolean,Int32,Int32)Boolean",
+}
+core_dependencies["DotNetProve.Core.WorkerRules::SuccessorCandidates(Int32,Int32,Int32,Boolean)Int32"] = {
+    "DotNetProve.Core.ScheduleReduction::Eligible(Int32,Int32)Int32",
+    "DotNetProve.Core.ScheduleReduction::SleepCandidates(Int32,Int32,Int32)Int32",
+    "DotNetProve.Core.WorkerRules::ContainsWorker(Int32,Int32)Boolean",
+}
 core_dependencies["DotNetProve.Core.QueryPlan::Complete(Int32,Int32,Int32,Boolean,Boolean)BatchResult"] = {
     "DotNetProve.Core.SolverProtocol::Batch(Int32,Int32,Int32,Boolean,Boolean)BatchResult",
 }
@@ -1415,7 +1516,7 @@ missing_callers = (callers.keys() | core_dependencies.keys()) - seen[32]
 if missing_callers:
     sys.exit(f"Missing self-proof callers: {missing_callers}")
 production = seen[32] - references - callers.keys()
-if len(production) < 531:
-    sys.exit(f"Only {len(production)} production methods proved, expected at least 531")
+if len(production) < 532:
+    sys.exit(f"Only {len(production)} production methods proved, expected at least 532")
 print(f"ok   {len(production)} production methods, {len(references)} references and "
       f"{len(callers)} caller checks proved at 32 and 64 bits", file=sys.stderr)

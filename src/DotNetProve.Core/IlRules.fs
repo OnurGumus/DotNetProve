@@ -128,7 +128,7 @@ let StoreBytes op nativeWidth elementBits =
         | _ -> 0
 
 // Only explicit local operations may run as a single worker step.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let WorkerInstruction op =
     Contract.Ensures(Contract.Result<bool>() =
         (op = 0x00 || op = 0xfe14 || op = 0x14 || op = 0x7b || op = 0x25 || op = 0x26 ||

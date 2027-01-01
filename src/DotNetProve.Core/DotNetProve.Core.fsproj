@@ -42,5 +42,10 @@
     <Compile Include="ExecutionRules.fs" />
     <Compile Include="BlockRules.fs" />
     <Compile Include="TextMemory.fs" />
+    <Compile Include="ScheduleReduction.fs" />
+    <Compile Include="WorkerRules.fs" />
+    <Compile Include="ScheduleSteps.fs" />
+    <Compile Include="WaitGraph.fs" />
+    <Compile Include="WorkerDispatch.fs" />
   </ItemGroup>
 </Project>
