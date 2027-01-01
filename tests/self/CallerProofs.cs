@@ -4,6 +4,45 @@ using static System.Reflection.Metadata.ILOpCode;
 // Check properties needed by callers outside the self-proof assembly.
 static partial class CallerProofs
 {
+    // DateOnly stores days. The other three scalar time types compare
+    // ticks, including UTC ticks for DateTimeOffset.
+    [Prove]
+    public static bool TimeStorage(string name)
+    {
+        bool days = name == "System.DateOnly";
+        bool ticks = name is "System.DateTime" or "System.DateTimeOffset" or "System.TimeSpan";
+        return TimeRules.IsTimeType(name) == (days || ticks);
+    }
+
+    // Unknown names must reach the unsupported-operation path. Never
+    // interpret them as equality or a three-way comparison.
+    [Prove]
+    public static bool TimeDispatch(string op)
+    {
+        string result = TimeRules.Comparison(op);
+        if (op is "CompareTo" or "Compare") return result == "compare";
+        if (op is "op_Equality" or "op_Inequality" or "Equals") return result == "=";
+        return result == ScalarLayout.OrderOperator(op);
+    }
+
+    // A matching public key token cannot turn an arbitrary assembly into
+    // a framework facade. In particular, a threading-only name is ineligible.
+    [Prove]
+    public static bool FrameworkFacade(string source, string token) =>
+        !TypeNames.FrameworkReference(source, token) || PrimitiveRules.FrameworkAssembly(source, false);
+
+    // Diagnostics strip parameters without altering the declaring type or
+    // method. Check any character, including a candidate earlier delimiter.
+    [Prove]
+    public static bool MethodKey(string key, int candidate)
+    {
+        string name = TypeNames.Short(key);
+        if (name.Length > key.Length || name.Length < key.Length && key[name.Length] != '(')
+            return false;
+        return candidate < 0 || candidate >= name.Length ||
+            key[candidate] != '(' && name[candidate] == key[candidate];
+    }
+
     // A symbolic operand can still be true or false. Folding must preserve
     // the conjunction for both choices, including a known false on either side.
     [Prove]
@@ -200,7 +239,7 @@ static partial class CallerProofs
     {
         Prove.Assume(length >= 0);
         bool missing = InstructionStream.MissingEnd(length, IlRules.Prefix(op));
-        bool fall = DecodeRules.FallsOffEnd(length, length, op);
+        bool fall = IlOperands.FallsOffEnd(length, length, op);
         if (length == 0) return missing;
         return (missing || fall) == IlRules.FallsThrough(op) && !(missing && fall);
     }
@@ -270,8 +309,8 @@ static partial class CallerProofs
     {
         Prove.Assume(arguments >= 0 && locals >= 0);
         int bad = InstructionStream.BadSlot(op, operand, arguments, locals);
-        int arg = IlDecoder.ArgumentIndex(op, operand);
-        int local = IlDecoder.LocalIndex(op, operand);
+        int arg = IlOperands.ArgumentIndex(op, operand);
+        int local = IlOperands.LocalIndex(op, operand);
         if (arg >= arguments) return bad == arg;
         if (local >= locals) return bad == local;
         return bad == -1;
@@ -282,7 +321,7 @@ static partial class CallerProofs
     [Prove]
     public static bool ParameterSlot(bool method, bool hasThis, bool instance, int parameters, int p)
     {
-        bool matches = DecodeRules.SignatureMatches(method, hasThis, instance);
+        bool matches = IlOperands.SignatureMatches(method, hasThis, instance);
         if (!method || hasThis != instance) return !matches;
         if (!matches) return false;
         int count = InstructionStream.ArgumentCount(parameters, instance);
@@ -521,7 +560,7 @@ static partial class CallerProofs
         if (name == "op_Addition") return arithmetic && op == "bvadd";
         if (name == "op_Subtraction") return arithmetic && op == "bvsub";
         if (name == "op_Multiply") return arithmetic && op == "bvmul";
-        return !arithmetic && op == FloatRules.OrderOperator(name);
+        return !arithmetic && op == ScalarLayout.OrderOperator(name);
     }
 
     // An ordered relation is false when either operand is NaN. Its .un
@@ -565,7 +604,7 @@ static partial class CallerProofs
         Prove.Assume(column >= 0 && column <= 7);
         Prove.Assume(width == 16 || width == 32 || width == 64);
         int op = (int)(array ? Ldelem_i1 : Ldind_i1) + column;
-        int bits = IlRules.LoadBits(op, width);
+        int bits = ScalarLayout.LoadBits(op, width);
         int stack = ScalarLayout.LoadWidth(op, width);
         bool signed = IlRules.SignedLoad(op);
         bool typed = IlRules.TypedLoad(op);
@@ -585,7 +624,7 @@ static partial class CallerProofs
         int store = kind == 4 ? (int)(array ? Stelem_i : Stind_i) : (int)(array ? Stelem_i1 : Stind_i1) + kind;
         int load = (int)(array ? Ldelem_i1 : Ldind_i1) + (kind == 4 ? 7 : 2 * kind);
         int bytes = IlRules.StoreBytes(store, width, 0);
-        int bits = IlRules.LoadBits(load, width);
+        int bits = ScalarLayout.LoadBits(load, width);
         int stack = ScalarLayout.LoadWidth(load, width);
         return 8L * bytes == bits && (bits < stack) == (kind < 2);
     }

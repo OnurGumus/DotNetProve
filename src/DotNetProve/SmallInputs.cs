@@ -19,7 +19,7 @@ sealed partial class Proof
         }
         var words = _inputs;
         if (!EvidenceRules.SmallInputs(_s.Nested, _s.Quantifiers.Count, _s.MixedTheory, words.Count)
-            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null && !TimeType(i.Slot.Type), i.Slot.Number == NumberKind.Bits, i.Bits))
+            || words.Any(i => !EvidenceRules.SimpleWord(i.Slot.Type != null && !TimeRules.IsTimeType(i.Slot.Type), i.Slot.Number == NumberKind.Bits, i.Bits))
             || inputs != string.Join(" ", words.Select(i => i.Name))) return;
 
         BigInteger? Size(string model)

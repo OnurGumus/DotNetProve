@@ -91,7 +91,7 @@ sealed partial class Proof
                 && core.R.GetAssemblyDefinition().GetAssemblyName().FullName == assembly.FullName;
         }
         return string.IsNullOrEmpty(assembly.CultureName)
-            && World.FrameworkReference(assembly.Name, Convert.ToHexString(assembly.PublicKeyOrToken.AsSpan()));
+            && FrameworkReference(assembly.Name, Convert.ToHexString(assembly.PublicKeyOrToken.AsSpan()));
     }
 
     // Only model known exception constructors. In particular, a custom

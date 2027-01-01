@@ -127,7 +127,16 @@ for name in self conversions runtime-operations framework-values span-escape arr
     if [ "$name" = self ]; then
         # Show the failed contracts instead of dumping the entire JSON report.
         mv "$out.out" "$out.json"
-        python3 "$root/tests/self-coverage.py" "$out.json" > "$out.out"
+        # The CLI follows contracted dependencies. Check the F# reference
+        # bodies directly as well, including the ones used by EquivalentTo.
+        reports=("$out.json")
+        for refname in EncodedSize ReferenceMask ReferenceSignExtend ReferenceCanFold EncodedBits; do
+            dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" \
+                --only "$refname" --require-unconditional --widths 32,64 \
+                --report json > "$work/$refname.json" || code=$?
+            reports+=("$work/$refname.json")
+        done
+        python3 "$root/tests/self-coverage.py" "${reports[@]}" > "$out.out"
         if [ "$code" != 0 ]; then
             echo "Self-proof process exited with status $code" >&2
             exit 1
@@ -352,9 +361,13 @@ PYTHON
         echo "ok   Zero rejects an unresolved node projection"
     fi
     if [ "$name" = self ]; then
-        # Mutation analysis follows edits inside one assembly. Target the F#
-        # implementation directly, including its shared active patterns.
-        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate \
+        # Keep contracts for body mutations, which reject [NoOverflow] targets.
+        # The self-proof above checks those markers. Omitting SELF_PROOF here
+        # also isolates the mapping test below from additional caller proofs.
+        dotnet build "$proj" -c Release -v quiet -p:SelfProof=true -p:DefineConstants=CONTRACTS_FULL \
+            --artifacts-path "$work/map-build" -o "$work/map-base" > "$work/map-build.log" 2>&1 \
+            || { cat "$work/map-build.log"; exit 2; }
+        dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.Core.dll" --mutate \
             --widths 32,64 --report json > "$work/core-mutations.json" \
             || { cat "$work/core-mutations.json"; exit 1; }
         python3 - "$work/core-mutations.json" "$out.json" <<'PYTHON'
@@ -376,23 +389,18 @@ for width in (32, 64):
         sys.exit(f"No detected mutation at {width} bits for {missing}")
 print("ok   F# policy mutations at both widths", report["counts"])
 PYTHON
-        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.dll" --mutate-contracts \
+        dotnet "$work/tool/DotNetProve.dll" "$out/DotNetProve.Core.dll" --mutate-contracts \
             --only DotNetProve.Core.StorageLimits::StorageBytes --widths 32,64 > "$work/storage-guarantee.txt" \
             || { cat "$work/storage-guarantee.txt"; exit 1; }
-        if [ "$(grep -c 'required  StorageLayout::ReferenceBytes(' "$work/storage-guarantee.txt")" != 2 ]; then
+        if [ "$(grep -c 'required  DotNetProve.Core.StorageLayout::ReferenceBytes(' "$work/storage-guarantee.txt")" != 2 ]; then
             cat "$work/storage-guarantee.txt"
             exit 1
         fi
         echo "ok   ReferenceBytes needs the StorageBytes guarantee at both widths"
         dotnet run --project "$dir" -c Release -- "$work/invalid.dll"
-        # Isolate the mapping test from new caller proofs. Keep contracts
-        # but omit SELF_PROOF, so only Release has the CheckInputGrowth call.
-        dotnet build "$proj" -c Release -v quiet -p:SelfProof=true -p:DefineConstants=CONTRACTS_FULL \
-            --artifacts-path "$work/map-build" -o "$work/map-base" > "$work/map-build.log" 2>&1 \
-            || { cat "$work/map-build.log"; exit 2; }
         code=0
-        dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.dll" --mutate-contracts \
-            --only StorageLayout::InputGrowthLimit --widths 32,64 --report json > "$work/growth.json" || code=$?
+        dotnet "$work/tool/DotNetProve.dll" "$work/map-base/DotNetProve.Core.dll" --mutate-contracts \
+            --only DotNetProve.Core.StorageLayout::InputGrowthLimit --widths 32,64 --report json > "$work/growth.json" || code=$?
         dotnet run --project "$dir" -c Release --no-build -- --references \
             "$work/tool/DotNetProve.dll" "$work/growth.json" > "$work/growth.csv"
         if [ "$code" != 1 ] || [ "$(grep -c '"32,64",1,1,"Proof::CheckInputGrowth .* Call LiveStorage.cs:' "$work/growth.csv")" != 4 ]; then

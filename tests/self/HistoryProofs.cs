@@ -76,7 +76,8 @@ static partial class CallerProofs
         Prove.Assume(bits >= 1 && bits <= 64);
         ulong member = HistoryChecks.Member(value, bits);
         ulong mask = ulong.MaxValue >> (64 - bits);
-        return member == (value & mask) && member <= mask && HistoryChecks.Member(member, bits) == member;
+        return mask == ConstantBits.Mask(bits) && member == ConstantEvaluator.Normalize(value, bits) &&
+            member == (value & mask) && member <= mask && HistoryChecks.Member(member, bits) == member;
     }
 
     // The first model supplies a state. A second model after exclusion

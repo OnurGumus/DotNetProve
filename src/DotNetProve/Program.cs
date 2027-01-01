@@ -218,7 +218,12 @@ try
 {
     modules = options.Assemblies.Select(p => new Module(p)).ToList();
     shims = Shim.Bind(modules, options.Shims);
-    world = new World(modules) { Cache = SolverCache.Open(z3), ObjectLimit = options.ObjectLimit, Opaque = options.Opaque };
+    world = new World(modules)
+    {
+        Cache = SolverCache.Open(z3, typeof(World).Assembly.ManifestModule.ModuleVersionId),
+        ObjectLimit = options.ObjectLimit,
+        Opaque = options.Opaque
+    };
 }
 catch (Exception e) when (options.Shims.Count > 0 && e is ArgumentException or IOException or UnauthorizedAccessException)
 {
@@ -2414,7 +2419,7 @@ sealed partial class Smt
     public List<string> LiteralTests { get; } = new();
     public ProductQuery? Products { get; private set; }
 
-    string Define(string prefix, string sort, string args, string body, ProductQuery.Binary? binary = null, string? operation = null, int width = 0)
+    string Define(string prefix, string sort, string args, string body, ProductTerm? binary = null, string? operation = null, int width = 0)
     {
         var key = (sort, args, body);
         if (_definitions != null && _definitions.TryGetValue(key, out var known)) return known;
@@ -2760,7 +2765,7 @@ sealed partial class Smt
         bool variable = a.K == null && b.K == null &&
             (op is "bvmul" or "bvsrem" or "bvurem" && w is 32 or 64 || op == "bvmul" && w == 128);
         var result = new Val(Define("t", $"(_ BitVec {w})", "()", body,
-            abstractable ? new ProductQuery.Binary(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
+            abstractable ? new ProductTerm(op, w, a.Smt, b.Smt, a.K != null || b.K != null) : null,
             variable ? op : null, w), w, null);
         if (_words.Count != 0 && w is 32 or 64 && op is "bvadd" or "bvsub")
             _sums[result.Smt] = (a.Smt, b.Smt, op == "bvadd" ? 1 : -1);
@@ -2782,12 +2787,12 @@ sealed partial class Smt
         int w = a.Width;
         if (a.K is ulong x && b.K is ulong y)
         {
-            if (WordOperations.ComparisonKind(op) == 0) throw new UnreachableException();
+            if (ExecutionRules.ComparisonKind(op) == 0) throw new UnreachableException();
             return WordOperations.Compare(op, x, y, w) ? Cond.True : Cond.False;
         }
         if (RecordHead && a.K == null && b.K == null && op is "bvslt" or "bvsle" or "bvsgt" or "bvsge")
             return new(Define("c", "Bool", "()", $"({op} {a.Smt} {b.Smt})",
-                new ProductQuery.Binary(op, w, a.Smt, b.Smt, false)), null);
+                new ProductTerm(op, w, a.Smt, b.Smt, false)), null);
         var test = Name($"({op} {a.Smt} {b.Smt})");
         if (w == 32 && Singles != null) test = Singles.Compare(op, a, b, test);
         if (op == "=" && (a.K is > 0 || b.K is > 0) && LiteralTests.Count < 8)
@@ -6560,7 +6565,7 @@ sealed partial class Proof
         string name = m.R.GetString(assembly.Name);
         string token = Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []);
         return assembly.Culture.IsNil && (name == facade ? token == (facade == "System.Runtime.Intrinsics" ? "CC7B13FFCD2DDD51" : "B03F5F7F11D50A3A")
-            : World.FrameworkReference(name, token));
+            : FrameworkReference(name, token));
     }
 
     // The class C# makes for a lambda's captured variables (<>c__DisplayClass),
@@ -9884,7 +9889,7 @@ sealed partial class Proof
                     bool arg = code is ILOpCode.Ldarga_s or ILOpCode.Ldarga;
                     int index = code is ILOpCode.Ldarga_s or ILOpCode.Ldloca_s ? il.ReadByte() : il.ReadUInt16();
                     string? type = frame == null ? null : (arg ? frame.ArgSlots : frame.LocalSlots)[index].Type;
-                    found.Add((arg, index, TimeType(type) && ReadsTicks(frame!.Method.M, type, il)));
+                    found.Add((arg, index, TimeRules.IsTimeType(type) && ReadsTicks(frame!.Method.M, type, il)));
                     continue;
                 }
                 case ILOpCode.Switch:
@@ -10904,7 +10909,7 @@ sealed partial class Proof
     {
         // Exact result in twice the width, then: does it fit?
         int w = a.Width;
-        int wide = ExecutionRules.ExactArithmeticWidth(w);
+        int wide = OverflowMath.ExactArithmeticWidth(w);
         Val wa = _s.Resize(a, wide, signed), wb = _s.Resize(b, wide, signed);
         if (f.Root && signed) _inference?.Observe("bv" + kind, a, b);
         Val exact = _s.Binary("bv" + kind, wa, wb);
@@ -10984,7 +10989,7 @@ sealed partial class Proof
         // (its field, its type, the override it calls): with one that is one
         // of several, the path splits first, one per object, and each runs it.
         int virtualDepth = code == ILOpCode.Callvirt ? CallvirtThis() : -1;
-        Slot IntegerLoad() => new(ScalarLayout.LoadWidth(op, nativeWidth), IlRules.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
+        Slot IntegerLoad() => new(ScalarLayout.LoadWidth(op, nativeWidth), ScalarLayout.LoadBits(op, nativeWidth), IlRules.SignedLoad(op));
         int CallvirtThis()
         {
             var peek = r;

@@ -29,7 +29,7 @@ module MachineRules =
         | _ -> false
 
     // State, state with a seen flag, or a transition between two states.
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let Predicate count observed flag matchingEnd =
         Contract.Ensures(Contract.Result<bool>() =
             ((count = 1 && not observed) || (count = 2 && observed && flag) ||
@@ -69,7 +69,7 @@ module MachineRules =
         expected = actual && (wildcard || (hasPayload && value = payload))
 
     // A negative size denotes a non-record. Union cases use 32-bit object IDs.
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let DomainBits recordBytes union scalarBits =
         Contract.Requires(recordBytes >= -1 && recordBytes <= System.Int32.MaxValue / 8)
         Contract.Ensures(recordBytes < 0 || int64 (Contract.Result<int>()) = int64 recordBytes * 8L)
@@ -98,7 +98,7 @@ module MachineRules =
         union || boolean
 
     // Require one witness, then rule out every other possible value.
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let InitialAnswer (answer: string) excludingFirst =
         Contract.Requires(not (isNull answer))
         Contract.Ensures(Contract.Result<bool>() =
@@ -119,7 +119,7 @@ module MachineRules =
         seen || (watching && matches)
 
     // The solver lists initializer and transition checks before predicate checks.
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let WitnessKind index initial steps edge =
         Contract.Requires(initial >= 0 && initial <= steps)
         Contract.Ensures((Contract.Result<WitnessPart>() = WitnessPart.Initial) = (index < initial))
@@ -132,7 +132,7 @@ module MachineRules =
         else WitnessPart.State
 
     // Without a graph, check coverage over the whole set of reached states.
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let FinalCover identities graph =
         Contract.Ensures(Contract.Result<bool>() = not (graph || not identities))
         identities && not graph

@@ -241,7 +241,7 @@ sealed partial class Proof
         }
         void Assume(Slot part, int at)
         {
-            if (part.Kind == 's' && part.Type != "Boolean" && !TimeType(part.Type)) return;
+            if (part.Kind == 's' && part.Type != "Boolean" && !TimeRules.IsTimeType(part.Type)) return;
             Val raw = CaseBits(bits, at, part.Bits);
             if (part.Cases is { } nested)
             {

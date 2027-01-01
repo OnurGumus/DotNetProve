@@ -125,15 +125,16 @@ suite. Run the same command locally to reproduce a failure.
 
 A normal Release build proves a separate build of the same project with `CONTRACTS_FULL`
 enabled. Only the normal build runs. A failure or skip stops even `--update`.
-The [coverage check](tests/self-coverage.py) requires at least 528 production
+The [coverage check](tests/self-coverage.py) requires at least 538 production
 methods across the C# and F# assemblies with a proved result at both widths.
 Each named dependency must have its own proof at the same width. Register
 proof-only reference functions in `references` and [caller checks](tests/self/CallerProofs.cs)
 with their expected callee in `callers`. Use full signatures so overloads remain distinct.
 
 Keep pure decisions in [DotNetProve.Core](src/DotNetProve.Core) when they can
-be expressed without the interpreter's mutable state. The CLI owns IL
-traversal, solver processes and diagnostics. Dependencies flow from C# to F#.
+be expressed without the interpreter's mutable state. The [IL decoder](src/DotNetProve.Core/IlDecoder.fs)
+validates byte streams before the CLI interprets them. The CLI owns interpreter
+state, solver processes and diagnostics. Dependencies flow from C# to F#.
 
 When moving a helper, compare its old and new bodies on the original
 input domain with contracts erased. Check the compiled signature too.
@@ -159,7 +160,7 @@ through the prover in every self-check. Keep the examples independent of the
 host pointer width. A false example must be refuted for returning false.
 Keep unsupported cases separate and check the specific reason for each skip.
 
-[ConstantBits](src/DotNetProve/ConstantBits.cs) covers masking, sign extension,
+[ConstantBits](src/DotNetProve.Core/ConstantBits.fs) covers masking, sign extension,
 the signed division and remainder guard, and arithmetic right shifts. The contracts
 quantify over the inputs within each helper's preconditions. They do not establish
 that every caller satisfies those preconditions or that the full IL translation is sound.
@@ -174,18 +175,24 @@ The prover uses its own constant folder during these proofs. As a separate check
 and compare it with `BigInteger` on every pair of words through 8 bits and boundary
 values through 64 bits.
 
-[IntegerConversions](src/DotNetProve/IntegerConversions.cs) checks how casts
+[IntegerConversions](src/DotNetProve.Core/IntegerConversions.fs) checks how casts
 interpret the input and select the result type, stack width and numeric limits.
 The [runtime checks](tests/self/ConversionChecks.cs) use the .NET opcode table
 and compare constant resizing and endpoints with `BigInteger`.
 
-[TypeNames](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
+[Name rules](src/DotNetProve.Core/TypeNames.fs) check framework identities,
+name delimiters and method keys. The [parser](src/DotNetProve/TypeNames.cs) covers the first generic delimiter,
 top-level commas and the number, lengths and contents of the parts. The proof
 checks each slice and the returned array. Runtime checks also compare each part
 with the original parser.
 
-[IlDecoder](src/DotNetProve/IlDecoder.cs) covers operand widths, switch sizes,
-instruction ends, relative branch bounds, and argument and local slots.
+[DecodeRules](src/DotNetProve.Core/DecodeRules.fs) covers fixed operand widths.
+[IlOperands](src/DotNetProve.Core/IlOperands.fs) covers switch sizes, instruction
+ends, and argument and local slots.
+[ControlFlow](src/DotNetProve.Core/ControlFlow.fs) checks relative branch bounds.
+[BlockRules](src/DotNetProve.Core/BlockRules.fs) checks loop boundaries and
+branch conditions. [ExecutionRules](src/DotNetProve.Core/ExecutionRules.fs)
+checks stack slots and classifies comparison operators.
 The [decoder checks](tests/self/DecoderChecks.cs)
 compare the widths with the runtime's opcode table and exercise malformed inputs.
 
@@ -193,7 +200,7 @@ compare the widths with the runtime's opcode table and exercise malformed inputs
 strides, region bounds and decimal store overlap. The array-limits suite
 compares the results on 32-bit and 64-bit targets without running allocations.
 
-[ScheduleReduction](src/DotNetProve/ScheduleReduction.cs) checks when two field
+[ScheduleReduction](src/DotNetProve.Core/ScheduleReduction.fs) checks when two field
 accesses commute and which workers may be deferred. The runtime checks compare
 byte sets and enumerate eligible worker masks. The full suite also compares
 the reduced search with explicit worker orderings.

@@ -459,7 +459,7 @@ sealed partial class Proof
         Func<string, string> Field(Val bits, Slot slot, int depth)
         {
             string symbol = Save(bits, depth == 0);
-            if (payloadIds != null && (MachineInteger(slot) || TimeType(slot.Type)))
+            if (payloadIds != null && (MachineInteger(slot) || TimeRules.IsTimeType(slot.Type)))
             {
                 // Date and instant ticks are nonnegative. Avoid asking the
                 // history shrinker to try the negative half of each bound

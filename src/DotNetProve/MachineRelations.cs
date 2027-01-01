@@ -38,7 +38,7 @@ sealed partial class Proof
         var scope = m.R.GetTypeReference((TypeReferenceHandle)field.Parent).ResolutionScope;
         if (scope.Kind != HandleKind.AssemblyReference) return false;
         var assembly = m.R.GetAssemblyReference((AssemblyReferenceHandle)scope);
-        return assembly.Culture.IsNil && World.FrameworkReference(m.R.GetString(assembly.Name),
+        return assembly.Culture.IsNil && FrameworkReference(m.R.GetString(assembly.Name),
             Convert.ToHexString(assembly.GetAssemblyName().GetPublicKeyToken() ?? []));
     }
 

@@ -40,7 +40,7 @@ let MissingWitness requested answer modelLength =
     Contract.Ensures(Contract.Result<bool>() = not (modelLength <> 0 || not requested || answer <> SolverAnswer.Sat))
     requested && answer = SolverAnswer.Sat && modelLength = 0
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Batch asked received matching clean error =
     Contract.Requires(asked >= 0 && received >= 0)
     Contract.Requires(matching >= 0 && matching <= received)
@@ -66,20 +66,20 @@ let CanPersist configured absolute keep =
     Contract.Ensures(Contract.Result<bool>() = not (keep || not configured || not absolute))
     configured && absolute && not keep
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let RetryUniversal (answer: string) reaches =
     Contract.Requires(not (isNull answer))
     Contract.Ensures(Contract.Result<bool>() = (answer <> "unsat" && (answer <> "sat" || reaches)))
     SolverRules.RetryQuantified (SolverRules.ParseAnswer answer) reaches
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let RetryIsolated (answer: string) budget first =
     Contract.Requires(not (isNull answer))
     Contract.Requires(first >= 0 && first <= budget)
     Contract.Ensures(Contract.Result<bool>() = (answer = "unknown" && int64 budget - int64 first > 0L))
     SolverRules.RetryUnknown (SolverRules.ParseAnswer answer) budget first
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let Coverage (answer: string) =
     Contract.Requires(not (isNull answer))
     Contract.Ensures((Contract.Result<Reachability>() = Reachability.Possible) = (answer = "sat"))
@@ -87,7 +87,7 @@ let Coverage (answer: string) =
     Contract.Ensures((Contract.Result<Reachability>() = Reachability.Unknown) = (answer <> "sat" && answer <> "unsat"))
     SolverRules.Witness (SolverRules.ParseAnswer answer)
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let ProbeBudget budget quantified =
     Contract.Requires(budget >= 0)
     Contract.Ensures((Contract.Result<int>() = 0) = (budget = 0))
@@ -100,7 +100,7 @@ let TryDecimalWitness quantified loads budget =
     Contract.Ensures(Contract.Result<bool>() = not (quantified || loads <= 0 || (budget >= 1 && budget <= 250)))
     not quantified && loads > 0 && (budget = 0 || budget > 250)
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let AfterTrial budget =
     Contract.Requires(budget = 0 || budget > 250)
     Contract.Ensures((Contract.Result<int>() = 0) = (budget = 0))

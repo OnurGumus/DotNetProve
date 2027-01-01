@@ -24,6 +24,13 @@ static void Check(bool correct, string operation, int width, ulong x = 0, ulong 
         throw new Exception($"{operation} disagrees with BigInteger at width {width}, x={x}, y={y}");
 }
 
+// Compare the raw CLR shifts before the SMT layer handles overshifts.
+foreach (int count in new[] { int.MinValue, -65, -64, -1, 0, 1, 31, 32, 63, 64, 65, int.MaxValue })
+    foreach (ulong word in new[] { 0UL, 1UL, 0x8000000000000000UL, 0xFEDCBA9876543210UL, ulong.MaxValue })
+        if (WordShifts.Left(word, count) != word << count || WordShifts.Right(word, count) != word >> count ||
+            WordShifts.Arithmetic((long)word, count) != (long)word >> count)
+            throw new Exception($"Shift mismatch for 0x{word:x} by {count}");
+
 for (int w = 0; w <= 128; w++)
 {
     BigInteger modulus = BigInteger.One << w;
@@ -161,6 +168,15 @@ static void CheckNames(string prefix, int remaining)
         foreach (char c in "a/.,<>[]") CheckNames(prefix + c, remaining - 1);
 }
 
+foreach (string name in new[] { "", "Ω<😀>::M", "Closure/<>c::Run", "A\0B" })
+    if (TypeNames.Short(name) != name || TypeNames.Short(name + "(Foo(Int32))String") != name)
+        throw new Exception($"Wrong method key for '{name}'");
+
+if (!TypeNames.FrameworkReference("System.Runtime", "B03F5F7F11D50A3A") ||
+    TypeNames.FrameworkReference("System.Runtime", "7CEC85D7BEA7798E") ||
+    TypeNames.FrameworkReference("Other", "B03F5F7F11D50A3A"))
+    throw new Exception("Wrong framework name or public key token");
+
 CheckNames("", 6);
 // A maximum-length string on the 16-bit model can have one more part
 // than fits in that model's address space. Keep the final empty part.
@@ -199,6 +215,7 @@ MemoryChecks.Run();
 ConversionChecks.Run();
 RuleChecks.Run();
 CacheChecks.Run();
+SourceChecks.Run();
 SemanticsChecks.Run();
 CompositionChecks.Run();
 CallerTests.Run();

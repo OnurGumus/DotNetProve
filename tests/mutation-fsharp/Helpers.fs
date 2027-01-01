@@ -107,3 +107,11 @@ let weakForward value =
 let zeroForward n =
     Contract.Ensures(Contract.Result<int>() >= 0)
     alwaysZero n
+
+// Adjacent modes leave the result unchanged. The return edit must still run.
+[<NoCompilerInlining>]
+let selectValue mode (value: int) = if mode = 0 then 0 else value
+
+let forwardMode value =
+    Contract.Ensures(Contract.Result<int>() = value)
+    selectValue 40 value

@@ -50,7 +50,7 @@ static partial class CallerProofs
     public static bool ClauseLocal(ushort op, bool afterClosure, int slot, int read, int pc, int start, int end)
     {
         int access = BlockRules.LocalAccess(op, afterClosure);
-        if (IlDecoder.StoresLocal(op))
+        if (IlOperands.StoresLocal(op))
             return access == (afterClosure ? 0 : 1);
         if (access != -1) return false;
         bool escapes = ControlFlow.EscapesClause(slot, read, pc, start, end);
@@ -237,7 +237,7 @@ static partial class CallerProofs
         Prove.Assume(op is >= (int)Brfalse_s and <= (int)Blt_un_s or >= (int)Brfalse and <= (int)Blt_un);
         string test = BlockRules.BranchTest(op);
         if (BlockRules.BranchKind(op) != 0) return test == "";
-        if (test == "" || WordOperations.ComparisonKind(test) == 0) return false;
+        if (test == "" || ExecutionRules.ComparisonKind(test) == 0) return false;
         return (test == "=") == (op is (int)Beq or (int)Beq_s or (int)Bne_un or (int)Bne_un_s);
     }
 }

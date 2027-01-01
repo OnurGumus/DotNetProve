@@ -64,7 +64,7 @@ sealed partial class Proof
             ILOpCode.Ldarg => il.ReadUInt16(),
             _ => 0
         };
-        return IlDecoder.ArgumentLoad(op, operand) >= (instance ? 1 : 0);
+        return IlOperands.ArgumentLoad(op, operand) >= (instance ? 1 : 0);
     }
 
     static bool DirectGuard(BlobReader il, int start, int end, bool instance, bool binary)

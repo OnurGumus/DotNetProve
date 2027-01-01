@@ -14,7 +14,7 @@ let private ArrayHeader32 = 12u
 let MaxStringLength = 0x3FFFFFDFUL
 
 // A reference's physical width is independent of its symbolic ID.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let StorageBytes valueBytes reference nativeWidth =
     Contract.Requires(nativeWidth = 16 || nativeWidth = 32 || nativeWidth = 64)
     Contract.Ensures(if reference then int64 (Contract.Result<int>()) * 8L = int64 nativeWidth
@@ -34,7 +34,7 @@ let PayloadBytes (limit: uint64) (header: uint64) =
     Contract.Ensures(Contract.Result<uint64>() + header = limit)
     limit - header
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let MaxPayload width zeroCore =
     Contract.Requires(width = 16 || width = 32 || width = 64)
     Contract.Ensures(Contract.Result<uint64>() =
@@ -43,7 +43,7 @@ let MaxPayload width zeroCore =
     PayloadBytes (QueryRules.wordMask width) (HeaderBytes width zeroCore)
 
 // At 64 bits even the largest supported stride fits for every Int32 length.
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let ElementLimit width (count: uint64) (payload: uint64) stride =
     Contract.Requires(width = 16 || width = 32 || width = 64)
     Contract.Requires(stride > 0)
@@ -84,7 +84,7 @@ let GrowthLimit (room: uint64) (maximum: uint64) =
     Contract.Ensures(Contract.Result<uint64>() + 1UL + Math.Min(2UL * (Contract.Result<uint64>() + 1UL), maximum) > room)
     Math.Max(room / 3UL, if room >= maximum then room - maximum else 0UL)
 
-[<Pure>]
+[<Pure; NoCompilerInlining>]
 let GrowthCount stride (maximum: uint64) =
     Contract.Requires(stride > 0)
     Contract.Requires(maximum <= uint64 Int32.MaxValue)

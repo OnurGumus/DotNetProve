@@ -207,6 +207,14 @@ sed 's/return i;/Contract.Ensures(Contract.Result<int>() > 0); return i;/' Exist
 git add Existing.cs && git commit -qm "Proofs only"
 export_branch --branch empty --no-verify
 if git show-ref --verify --quiet refs/heads/empty; then exit 1; fi
+# One baseline occurrence protects only one of two identical annotations.
+git switch -qc repeated-annotations main
+sed 's/return i;/Contract.Requires(i > 0); return i + 1;/' Existing.cs > temp && mv temp Existing.cs
+git add Existing.cs && git commit -qm "Repeat a contract and change the return value"
+export_branch --branch repeated --no-verify
+git show main:Existing.cs | sed 's/return i;/return i + 1;/' > expected
+git show repeated:Existing.cs | diff -u expected -
+git switch -q just-annotations
 cat > Constructor.cs <<'CS'
 class C { [ProveFails] public C() { Initialize(); } }
 CS
@@ -365,6 +373,48 @@ for version in 0.1.2 0.1.7 0.1.8; do
     test "$(git rev-parse "legacy-$version":Demo.fsproj)" = "$(git rev-parse main:Demo.fsproj)"
     git show "legacy-$version":Demo.fs | grep -q 'let answer = 42'
 done
+
+# Matching by value alone could protect the new Release definition and
+# erase the Debug one. Only the literal path points to the removed helper.
+git switch -qc scoped main
+mkdir -p src
+cat > src/Flags.props <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+</Project>
+XML
+record "Scoped build constants"
+git switch -qc scoped-input
+cp "$root/annotations/Prove.fs" .
+cat > src/Flags.props <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Prove.fs" />
+    <Compile Include="$(Shared)\Prove.fs" />
+  </ItemGroup>
+</Project>
+XML
+record "Add release proof settings"
+dotnet "$tool" export --base scoped --branch scoped-result --no-verify
+cat > "$work/expected.props" <<'XML'
+<Project>
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <DefineConstants>CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Shared)\Prove.fs" />
+  </ItemGroup>
+</Project>
+XML
+git show scoped-result:src/Flags.props | diff -u "$work/expected.props" -
 
 # Regression cases for distinguishing application code from proof annotations.
 # Squash each preview to inspect just the latest fixture.

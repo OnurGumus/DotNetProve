@@ -11,14 +11,18 @@ static partial class CallerProofs
         Prove.Assume(start >= 0 && start < 4);
         Prove.Assume(a >= -1 && a < 4 && b >= -1 && b < 4 && c >= -1 && c < 4 && d >= -1 && d < 4);
         int first = WaitGraph.CycleStart(start, a, b, c, d);
-        if (first == -1)
-        {
-            int x = WaitGraph.Owner(start, a, b, c, d);
-            int y = WaitGraph.Owner(x, a, b, c, d);
-            int z = WaitGraph.Owner(y, a, b, c, d);
-            return WaitGraph.Owner(z, a, b, c, d) == -1;
-        }
-        if (first < 0 || first >= 4) return false;
+        int x = WaitGraph.Owner(start, a, b, c, d);
+        int y = WaitGraph.Owner(x, a, b, c, d);
+        int z = WaitGraph.Owner(y, a, b, c, d);
+        int last = WaitGraph.Owner(z, a, b, c, d);
+        if (first == -1) return last == -1;
+        if (first < 0 || first >= 4 || last == -1) return false;
+
+        // The first worker visited twice is the earliest point in the
+        // chain that occurs again, even when the cycle has several members.
+        int expected = start == x || start == y || start == z || start == last ? start :
+            x == y || x == z || x == last ? x : y == z || y == last ? y : z;
+        if (first != expected) return false;
         int next = WaitGraph.Owner(first, a, b, c, d);
         int second = WaitGraph.Owner(next, a, b, c, d);
         int third = WaitGraph.Owner(second, a, b, c, d);

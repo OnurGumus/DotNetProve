@@ -33,8 +33,8 @@ static class ConversionChecks
                             throw new Exception($"Wrong store size for {name}");
                     }
                     else if (!suffix.StartsWith('r') &&
-                        (IlRules.LoadBits(op, width) != size ||
-                         IlRules.LoadStackBits(op, width) != (suffix == "i" ? width : Math.Max(32, size)) ||
+                        (ScalarLayout.LoadBits(op, width) != size ||
+                         ScalarLayout.LoadStackBits(op, width) != (suffix == "i" ? width : Math.Max(32, size)) ||
                          IlRules.SignedLoad(op) != suffix.StartsWith('i') ||
                          IlRules.TypedLoad(op) != (suffix != "i" && suffix != "i8")))
                         throw new Exception($"Wrong load for {name} at native width {width}");

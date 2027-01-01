@@ -10,8 +10,62 @@ static class CompositionChecks
         if (!condition) throw new Exception($"Inconsistent {what}");
     }
 
+    static void TimeMembers()
+    {
+        Check(TimeSignatures.IsKnown("System.TimeSpan::FromDays(Int32)System.TimeSpan") &&
+            TimeSignatures.IsKnown("System.TimeSpan::FromDays(Double)System.TimeSpan") &&
+            !TimeSignatures.IsKnown("System.TimeSpan::FromDays(Int64)System.TimeSpan") &&
+            !TimeSignatures.IsKnown("System.TimeSpan::FromDays"), "time overloads");
+        Check(TimeSignatures.IsKnown("System.DateTimeOffset::.ctor(Int64,System.TimeSpan)Void") &&
+            !TimeSignatures.IsKnown("System.DateTimeOffset::.ctor(System.TimeSpan,Int64)Void"), "offset constructor");
+        foreach (var (unit, ticks) in new[] {
+            ("Day", TimeSpan.TicksPerDay), ("Hour", TimeSpan.TicksPerHour),
+            ("Minute", TimeSpan.TicksPerMinute), ("Second", TimeSpan.TicksPerSecond),
+            ("Millisecond", TimeSpan.TicksPerMillisecond) })
+        {
+            foreach (string prefix in new[] { "From", "Add", "get_", "get_Total" })
+                Check(TimeUnits.TicksPer(prefix + unit + "s") == ticks, "time unit " + unit);
+            if (unit != "Day")
+                Check(TimeUnits.TicksPer("get_" + unit) == ticks, "date component " + unit);
+        }
+    }
+
+    static void ProductQueries()
+    {
+        var query = new ProductQuery();
+        string script = "";
+        void Add(string name, string op, string left, string right, bool constant = false)
+        {
+            string sort = op == "bvsle" ? "Bool" : "(_ BitVec 32)";
+            script += $"(define-fun {name} () {sort} (";
+            query.Record(script.Length, name, new ProductTerm(op, 32, left, right, constant));
+            script += $"{op} {left} {right}))\n";
+        }
+
+        Add("p", "bvmul", "a", "b");
+        Check(query.Materialize(script) == "(declare-const p (_ BitVec 32))\n(assert (= p (bvmul a b)))\n",
+            "product materialization");
+        Add("q", "bvmul", "c", "d");
+        Add("r", "bvsle", "p", "q");
+        Check(query.TryCoarse && query.HasOrder && query.Work == 5_000_000, "paired product budget");
+        string normal = query.Abstract(script);
+        Check(normal.Contains("(product_32 a b)") && normal.Contains("(define-fun r () Bool (bvsle p q))") &&
+            normal.Contains("(bvule c (_ bv32767 32))") && normal.Contains("(bvule a (_ bv32767 32))") &&
+            normal.Contains("(and (bvsge q (_ bv0 32)) (bvsle q p))") &&
+            normal.Contains("(and (bvsge p (_ bv0 32)) (bvsle p q))"), "both product bounds");
+        string coarse = query.Abstract(script, coarse: true);
+        Check(coarse.Contains("(not (less_32 b a))") && coarse.Contains("(bvsle_of_32 p q)") &&
+            !coarse.Contains("(assert (=>"), "coarse product order");
+        Add("s", "bvmul", "p", "(_ bv3 32)", true);
+        Check(!query.TryCoarse && query.Work == 2_000_000, "constant stride");
+        string incomplete = script[..^1];
+        Check(query.Materialize(incomplete) == incomplete, "discard partial rewrites");
+    }
+
     public static void Run()
     {
+        ProductQueries();
+        TimeMembers();
         // Sign-extend two 8-bit operands by interpreting them as CLR sbytes.
         // The interpreter must keep both exceptional pairs symbolic.
         for (int x = -128; x <= 127; x++)
@@ -49,15 +103,15 @@ static class CompositionChecks
         {
             long end = 5L + 4L * count;
             long expected = end <= length ? end : -1;
-            Check(DecodeRules.SwitchEnd(5, count, length) == expected, "switch operand size");
-            Check(DecodeRules.SwitchInstructionEnd(0, count, length) == expected, "switch length");
+            Check(IlOperands.SwitchEnd(5, count, length) == expected, "switch operand size");
+            Check(IlOperands.SwitchInstructionEnd(0, count, length) == expected, "switch length");
             Check(InstructionStream.TableEnd(5, count, length) == expected, "switch table reader");
             Check(InstructionStream.Next(0, 0x45, count, length) == expected, "switch validator");
         }
         for (int operand = 0; operand <= 255; operand++)
         {
             int signed = unchecked((sbyte)operand);
-            Check(DecodeRules.DirectTarget(128, operand, true, 256) == 128 + signed, "short branch");
+            Check(IlOperands.DirectTarget(128, operand, true, 256) == 128 + signed, "short branch");
         }
 
         // Enumerate predecessors directly instead of constructing a mask

@@ -1,8 +1,8 @@
 sealed partial class Proof
 {
-    const string OffsetType = "System.DateTimeOffset";
-    const string OffsetCalendar = OffsetType + "::.ctor(Int32,Int32,Int32,Int32,Int32,Int32,System.TimeSpan)";
-    const string OffsetFromTicks = OffsetType + "::.ctor(Int64,System.TimeSpan)";
+    const string OffsetType = TimeRules.OffsetType;
+    const string OffsetCalendar = TimeSignatures.OffsetCalendar;
+    const string OffsetFromTicks = TimeSignatures.OffsetFromTicks;
 
     // UTC ticks still suffice for comparison, including F# structural
     // comparison. Carry the offset separately through scalar stores. If

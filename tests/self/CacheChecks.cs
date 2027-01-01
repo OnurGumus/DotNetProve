@@ -25,7 +25,8 @@ static class CacheChecks
             Environment.SetEnvironmentVariable("DOTNETPROVE_CACHE_CONTEXT", "first");
             Environment.SetEnvironmentVariable("PROVE_KEEP", null);
             File.WriteAllText(solver, "version 1");
-            SolverCache Open() => SolverCache.Open(solver) ?? throw new Exception("Disk cache unavailable");
+            Guid cliVersion = typeof(CacheChecks).Assembly.ManifestModule.ModuleVersionId;
+            SolverCache Open() => SolverCache.Open(solver, cliVersion) ?? throw new Exception("Disk cache unavailable");
 
             var cache = Open();
             const string script = "(assert false)\n(check-sat)";
@@ -40,6 +41,8 @@ static class CacheChecks
             cache.Record(Check(false));
             Check(true);
             cache.Save();
+            cache = SolverCache.Open(solver, Guid.NewGuid()) ?? throw new Exception("Disk cache unavailable");
+            Check(false);
             cache = Open();
             Check(false, other);
             Check(false, width: 32);

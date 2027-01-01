@@ -2,7 +2,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <DisableImplicitFSharpCoreReference>true</DisableImplicitFSharpCoreReference>
-    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+    <DefineConstants Condition="'$(SelfProof)' == 'true'">$(DefineConstants);SELF_PROOF;CONTRACTS_FULL</DefineConstants>
     <DefineConstants Condition="'$(CheckUsage)' == 'true'">$(DefineConstants);CHECK_USAGE</DefineConstants>
     <WarningsAsErrors>$(WarningsAsErrors);FS0025</WarningsAsErrors>
   </PropertyGroup>
@@ -11,10 +11,17 @@
     <PackageReference Include="FSharp.Core" Version="10.1.401" />
     <Compile Include="EvidenceRules.fs" />
     <Compile Include="../../tests/usage/Checks.fs" Condition="'$(CheckUsage)' == 'true'" />
+    <Compile Include="../../tests/self/Checks.fs" Condition="'$(SelfProof)' == 'true'" />
     <Compile Include="SolverRules.fs" />
     <Compile Include="SolverProtocol.fs" />
     <Compile Include="ProofRules.fs" />
     <Compile Include="QueryRules.fs" />
+    <Compile Include="SolverTimeout.fs" />
+    <Compile Include="QueryPlan.fs" />
+    <!-- Exercise disk I/O and hashing in the runtime suite. QueryPlan holds the verified cache decisions. -->
+    <Compile Include="SolverCache.fs" Condition="'$(SelfProof)' != 'true'" />
+    <!-- Source recovery uses PDBs and regular expressions. Exercise it with compiled F# examples. -->
+    <Compile Include="FSharpText.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="TableRules.fs" />
     <Compile Include="MemoryRanges.fs" />
     <Compile Include="InitializerRules.fs" />
@@ -23,8 +30,47 @@
     <Compile Include="CandidateRules.fs" />
     <Compile Include="PrimitiveRules.fs" />
     <Compile Include="MachineRules.fs" />
+    <Compile Include="HistoryChecks.fs" />
     <Compile Include="StorageLimits.fs" />
     <Compile Include="ByteRanges.fs" />
+    <Compile Include="StorageLayout.fs" />
     <Compile Include="SymbolicRules.fs" />
+    <Compile Include="ScalarLayout.fs" />
+    <Compile Include="TimeRules.fs" />
+    <!-- The runtime tests cover the frozen signature table and ordinal suffixes. -->
+    <Compile Include="TimeUnits.fs" Condition="'$(SelfProof)' != 'true'" />
+    <Compile Include="TimeSignatures.fs" Condition="'$(SelfProof)' != 'true'" />
+    <Compile Include="IlRules.fs" />
+    <Compile Include="ControlFlow.fs" />
+    <Compile Include="IlOperands.fs" />
+    <Compile Include="InstructionEffects.fs" />
+    <Compile Include="InstructionSemantics.fs" />
+    <Compile Include="ExecutionRules.fs" />
+    <!-- Verify the limit in QueryPlan and exercise the SMT text builder at runtime. -->
+    <Compile Include="ProductQuery.fs" Condition="'$(SelfProof)' != 'true'" />
+    <Compile Include="BlockRules.fs" />
+    <Compile Include="TextMemory.fs" />
+    <Compile Include="ScheduleReduction.fs" />
+    <Compile Include="WorkerRules.fs" />
+    <Compile Include="ScheduleSteps.fs" />
+    <Compile Include="WaitGraph.fs" />
+    <Compile Include="WorkerDispatch.fs" />
+    <Compile Include="OwnershipRules.fs" />
+    <Compile Include="InputCases.fs" />
+    <Compile Include="OverflowMath.fs" />
+    <Compile Include="DecodeRules.fs" />
+    <Compile Include="InstructionStream.fs" />
+    <!-- BlobReader byrefs need real metadata. DecoderChecks exercises them in the runtime build. -->
+    <Compile Include="IlDecoder.fs" Condition="'$(SelfProof)' != 'true'" />
+    <Compile Include="WordShifts.fs" />
+    <Compile Include="ConstantBits.fs" />
+    <Compile Include="ConstantEvaluator.fs" />
+    <Compile Include="WordOperations.fs" />
+    <Compile Include="IntegerConversions.fs" />
+    <Compile Include="NumericModel.fs" />
+    <Compile Include="FloatRules.fs" />
+    <Compile Include="NumericCalls.fs" />
+    <Compile Include="TypeNames.fs" />
+    <Compile Include="../../tests/self/DecoderMutations.fs" Condition="'$(SelfProof)' == 'true'" />
   </ItemGroup>
 </Project>

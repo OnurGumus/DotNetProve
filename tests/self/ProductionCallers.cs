@@ -17,14 +17,18 @@ static class ProductionCallers
     // methods separately from multiple IL sites in the same method.
     static string Area(string name) => name.Split("::")[0] switch
     {
-        "StorageLayout" or "ScalarLayout" or "TextMemory"
+        "DotNetProve.Core.StorageLayout" or "DotNetProve.Core.ScalarLayout" or "DotNetProve.Core.TextMemory"
             or "DotNetProve.Core.StorageLimits" or "DotNetProve.Core.ByteRanges"
             or "DotNetProve.Core.MemoryRanges" or "DotNetProve.Core.InitializerRules"
             or "DotNetProve.Core.PrimitiveRules" => "Storage",
-        "ConstantBits" or "ConstantEvaluator" or "NumericCalls" or "NumericModel" or "OverflowMath"
-            or "DotNetProve.Core.SymbolicRules" or "WordOperations" or "IntegerConversions" or "FloatRules" => "Arithmetic",
+        "DotNetProve.Core.ConstantBits" or "DotNetProve.Core.ConstantEvaluator"
+            or "DotNetProve.Core.NumericCalls" or "DotNetProve.Core.NumericModel" or "DotNetProve.Core.OverflowMath"
+            or "DotNetProve.Core.SymbolicRules" or "DotNetProve.Core.WordShifts"
+            or "DotNetProve.Core.WordOperations" or "DotNetProve.Core.IntegerConversions" or "DotNetProve.Core.FloatRules" => "Arithmetic",
         "DotNetProve.Core.SolverRules" or "DotNetProve.Core.SolverProtocol" or "DotNetProve.Core.QueryRules"
-            or "DotNetProve.Core.OutcomePolicy" or "QueryPlan" => "Solver",
+            or "DotNetProve.Core.OutcomePolicy" or "DotNetProve.Core.QueryPlan" => "Solver",
+        "DotNetProve.Core.TimeRules" => "Time",
+        "DotNetProve.Core.TypeNames" or "World" => "Type names",
         "DotNetProve.Core.TableRules" => "Collections",
         _ => "Other"
     };
@@ -151,7 +155,7 @@ static class ProductionCallers
                     if (Target(target) is { } name && sites.TryGetValue(name, out var references))
                         references.Add(new(caller, assembly, MetadataTokens.GetToken(h), pc, code, Location(h, pc)));
                 }
-                else il.Offset += IlDecoder.FixedOperandSize(op);
+                else il.Offset += DecodeRules.FixedOperandSize(op);
             }
         }
     }

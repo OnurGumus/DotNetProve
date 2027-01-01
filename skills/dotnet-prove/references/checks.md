@@ -129,7 +129,8 @@ call static helpers directly with concrete generic arguments. Use `--jobs`
 to run body edits in parallel. Compare immutable option and Result payloads,
 including pairs and lists of up to eight records even when lengths vary
 by path. For `return -> 0` on an integer wrapper, the
-call still runs and only the returned value changes. A surviving edit can
+call still runs and only the returned value changes. This can catch a weak
+promise even when all literal edits are equivalent. A surviving edit can
 mean that the contract permits zero for every input.
 For forward `switch` edits, read case numbers as zero-based IL
 table indices. Check the compiler's subtraction before mapping them to

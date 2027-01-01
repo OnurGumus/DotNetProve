@@ -65,7 +65,7 @@ module SolverRules =
         elif matching > 0 && matching = received then BatchResult.Cache
         else BatchResult.Accept
 
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let CacheMatch expected actual =
         Contract.Ensures(Contract.Result<bool>() =
             ((expected = SolverAnswer.Sat && actual = SolverAnswer.Sat) ||
@@ -102,7 +102,7 @@ module SolverRules =
         | SolverAnswer.Sat | SolverAnswer.Unknown -> requested
         | _ -> false
 
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let ModelDepth depth c last =
         Contract.Requires(depth >= 0 && depth < System.Int32.MaxValue)
         Contract.Ensures((Contract.Result<int>() = -1) =
@@ -116,7 +116,7 @@ module SolverRules =
         | ')' -> depth - 1
         | _ -> depth
 
-    [<Pure>]
+    [<Pure; NoCompilerInlining>]
     let CacheSize (length: int64) (maxEntries: int) =
         Contract.Requires(maxEntries >= 0)
         Contract.Ensures(Contract.Result<bool>() =
