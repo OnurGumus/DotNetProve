@@ -102,6 +102,24 @@ sealed partial class Proof
         return new("object", 0, null, Ref: new(region, Smt.Const(0, 64)));
     }
 
+    // A single-case union stores the payload on the root. Its generated
+    // factory, rather than a nested CLR type, identifies the action.
+    string? SingleActionCase(string root)
+    {
+        var (m, h) = world.Types[root]!.Value;
+        var cases = m.R.GetTypeDefinition(h).GetMethods().Where(method =>
+            m.FSharpMapping(m.R.GetMethodDefinition(method).GetCustomAttributes(), Module.FSharpKind.UnionCase, out _));
+        if (cases.ToArray() is not [var factory]) return null;
+        var fn = world.Resolve(m, factory);
+        if (fn.HasThis || fn.Sig.ParameterTypes.Length != 1 || !IsGenerated(fn.RequireDefinition())) return null;
+        return m.R.GetString(m.R.GetMethodDefinition(factory).Name) switch
+        {
+            "NewPersistEvent" => "PersistEvent",
+            "NewDeferEvent" => "DeferEvent",
+            _ => null
+        };
+    }
+
     IEnumerable<AggregateOutcome> AggregateStep(AggregatePair pair, Val state, Val command, Return before)
     {
         var decide = pair.Decide;
@@ -117,10 +135,12 @@ sealed partial class Proof
             {
                 var layout = _regions[region].RequireLayout();
                 string name = OpenName(layout.Type);
-                if ((name != root + "/PersistEvent" && name != root + "/DeferEvent") ||
-                    (ClosedUnionRoot(layout.Type) ?? FSharpUnion(layout.Type)) != pair.Action)
+                string? actionCase = name == root ? SingleActionCase(root)
+                    : name == root + "/PersistEvent" ? "PersistEvent"
+                    : name == root + "/DeferEvent" ? "DeferEvent" : null;
+                if (actionCase == null || (ClosedUnionRoot(layout.Type) ?? FSharpUnion(layout.Type)) != pair.Action)
                     throw new Unsupported($"[Aggregate] unsupported action {name}, expected PersistEvent or DeferEvent");
-                var fields = layout.Fields.Skip(LayoutOf(pair.Action).Fields.Count).ToArray();
+                var fields = layout.Fields.Skip(name == root ? 0 : LayoutOf(pair.Action).Fields.Count).ToArray();
                 if (fields is not [var field] || field.Slot.Kind != 'o' || field.Slot.Type != pair.Event)
                     throw new Unsupported("[Aggregate] action must carry exactly one event of the type accepted by fold");
                 var selected = _s.Compare("=", id, IdOf(region));
@@ -129,9 +149,13 @@ sealed partial class Proof
                 if (path.K == false) continue;
                 var evt = LoadObjectReference(decision.Mem, new(region, Smt.Const((ulong)field.Offset, 64)), pair.Event);
                 _obligations.Add(new(path, _s.Not(Smt.NullOf(evt)), "decision returned a null event", Short(decide.Key), decide, -1));
-                var folded = Run(pair.Fold, [WrapPayload(pair.EventEnvelope, evt), state], [], path, decision.Mem);
+                // The event may be fresh to decide, but is an input to fold.
+                _frames.Push(new WriteFrame(decision.Mem) { Pure = true });
+                List<Return> folded;
+                try { folded = Run(pair.Fold, [WrapPayload(pair.EventEnvelope, evt), state], [], path, decision.Mem); }
+                finally { _frames.Pop(); }
                 var action = new Val("object", 0, null, Ref: new(region, Smt.Const(0, 64)));
-                foreach (var ret in folded) yield return new(ret, action, name[(root.Length + 1)..]);
+                foreach (var ret in folded) yield return new(ret, action, actionCase);
             }
             _obligations.Add(new(decision.Path, handled, "invalid aggregate action", Short(decide.Key), decide, -1));
         }

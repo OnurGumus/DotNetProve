@@ -300,11 +300,14 @@ Two identical reservations now break the rule on `PersistEvent` even
 though the owner stays the same.
 
 The checker accepts pure static functions over supported workflow states
-and commands. The action must be an F# reference union. Each handled case
-carries one reference event of the type accepted by the fold. For FCQRS
-envelopes, the prover supplies `CommandDetails` and `EventDetails`. The rule
-receives the command payload. Reading other envelope fields or encountering
-an unsupported action such as a batch leaves the proof unresolved.
+and commands. It checks the two functions for purity separately. Even an
+event freshly allocated by `decide` must remain unchanged during `fold`.
+The action must be an F# reference union. A single `PersistEvent` case is
+enough. Each handled case carries one reference event of the type accepted
+by the fold. For FCQRS envelopes, the prover supplies `CommandDetails` and
+`EventDetails`. The rule receives the command payload.
+Reading other envelope fields or encountering an unsupported action such
+as a batch leaves the proof unresolved.
 
 See the [FCQRS example](https://github.com/OnurGumus/DotNetProve/tree/main/experiments/fcqrs/aggregate)
 for wrappers around an existing assembly. Check deferred neutrality explicitly

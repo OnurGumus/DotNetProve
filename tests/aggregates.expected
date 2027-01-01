@@ -10,6 +10,12 @@ FAIL mustBeReserved (nint 32): state invariant fails at Reservation::mustBeReser
 FAIL mustBeReserved (nint 64): state invariant fails at Reservation::mustBeReserved when history = [], state = State(Owner = None)
 FAIL missingFold (nint 32): skipped: [Aggregate] needs a unique static 'missing(Event, State)' without contracts in the same type
 FAIL missingFold (nint 64): skipped: [Aggregate] needs a unique static 'missing(Event, State)' without contracts in the same type
+ok   recordsOwner (nint 32): proved (all finite histories)
+ok   recordsOwner (nint 64): proved (all finite histories)
+FAIL unsupportedSingle (nint 32): skipped: [Aggregate] unsupported action Reservation/PersistOnly/Other, expected PersistEvent or DeferEvent
+FAIL unsupportedSingle (nint 64): skipped: [Aggregate] unsupported action Reservation/PersistOnly/Other, expected PersistEvent or DeferEvent
+FAIL originalPayload (nint 32): violates [Aggregate] purity: writes to pre-existing memory at Reservation/EventPurity/MutableEvent::set_Owner IL_0002 when history = [Reserve(0)], prior state = State(Owner = None)
+FAIL originalPayload (nint 64): violates [Aggregate] purity: writes to pre-existing memory at Reservation/EventPurity/MutableEvent::set_Owner IL_0002 when history = [Reserve(0)], prior state = State(Owner = None)
 ok   bounded (nint 32): proved (all finite histories)
 ok   bounded (nint 64): proved (all finite histories)
 FAIL tooSmall (nint 32): state invariant fails at Reservation/Counter::tooSmall when history = [Increment, Increment], state = State(Count = 2)

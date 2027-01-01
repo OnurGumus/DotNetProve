@@ -131,3 +131,40 @@ module Counter =
 
     [<Aggregate(nameof decide, nameof unsafeFold, nameof initial)>]
     let safe (_: State) = true
+
+module EventPurity =
+    type MutableEvent = { mutable Owner: int }
+    let initialState () = initial ()
+
+    let request (Reserve id) (_: State) =
+        PersistEvent { Owner = id }
+
+    let rewrite (event: MutableEvent) (before: State) =
+        event.Owner <- 0
+        before
+
+    // This would pass if the rule saw only the rewritten event.
+    [<Aggregate(nameof request, nameof rewrite, nameof initialState)>]
+    let originalPayload (_: State) (_: Command) (action: Action<MutableEvent>) (_: State) =
+        match action with
+        | PersistEvent event -> event.Owner = 0
+        | _ -> false
+
+module PersistOnly =
+    type Write<'event> = PersistEvent of 'event
+
+    let initialState () = initial ()
+    let request (Reserve id) (_: State) = PersistEvent (Reserved id)
+    let evolve event state = fold event state
+
+    [<Aggregate(nameof request, nameof evolve, nameof initialState)>]
+    let recordsOwner (_: State) (Reserve id) (PersistEvent event: Write<Event>) (after: State) =
+        match event, after.Owner with
+        | Reserved owner, Some stored -> id = owner && id = stored
+        | _ -> false
+
+    type Other = Publish of Event
+    let publish (Reserve id) (_: State) = Publish (Reserved id)
+
+    [<Aggregate(nameof publish, nameof evolve, nameof initialState)>]
+    let unsupportedSingle (_: State) = true
