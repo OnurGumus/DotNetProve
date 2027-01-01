@@ -2170,6 +2170,9 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public Cond? NullablePresence { get; init; }
     public PredicateSource? Sequence { get; init; }
     public StringSequence? Strings { get; init; }
+    // Only the two read-only framework singletons. The page distinguishes
+    // them even across a branch. User encodings never get this marker.
+    public Val? SharedEncodingPage { get; init; }
     public ListV? List { get; init; }
     public ListArray? Copy { get; init; }
     public CaseV? Case { get; init; }
@@ -2502,6 +2505,8 @@ sealed partial class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        if (a.SharedEncodingPage is { } leftPage && b.SharedEncodingPage is { } rightPage)
+            return Mixed with { Null = Cond.False, SharedEncodingPage = Ite(c, leftPage, rightPage) };
         if (a.Segment != null || b.Segment != null)
             throw new Unsupported("different array segments meet");
         // With a common domain the branch can select the scoring function.
@@ -3827,7 +3832,7 @@ sealed partial class Proof
     List<Return> Run(MethodRef method, Val[] args, string[] typeArgs, Cond entry, ImmutableDictionary<int, string> mem, Pass? pass = null,
         ImmutableDictionary<int, string>? lambdaEntry = null, BodyChecks checks = BodyChecks.None,
         ProofCaller? caller = null, ProofPath? trace = null, bool root = false, bool inline = false, ZeroCall? regionCall = null, int predicateDepth = 0,
-        bool trackPoints = false, bool trackCalleesOnly = false)
+        bool trackPoints = false, bool trackCalleesOnly = false, bool findHead = false)
     {
         if (_catchSite != null && !inline)
             throw new Unsupported("an indirect or summarized call inside a try block");
@@ -3909,6 +3914,10 @@ sealed partial class Proof
         {
             if (st.Path.K == false)
                 return;
+            // For a validated List.find loop the singleton's back edge
+            // means "no match here". Only a matching head reaches ret.
+            // The enclosing scan handles exhaustion of the whole list.
+            if (findHead && st.Pc == 0 && visits.Count != 0) return;
             // Prune infeasible back edges before expanding another body in
             // the short search, especially for nested loops.
             if (_shortInputs && st.Pc <= sourcePc && visits.Count != 0 && !Feasible(st.Path))
@@ -11124,6 +11133,8 @@ sealed partial class Proof
             }
             if (op == "=" && a.Choice != null && b.Choice != null)
                 return SameChoiceReference(a, b);
+            if (op == "=" && a.SharedEncodingPage is { } leftPage && b.SharedEncodingPage is { } rightPage)
+                return _s.Compare("=", leftPage, rightPage);
             if (op == "=" && a.Option is { } first && b.Option is { } second)
                 return _s.Or(_s.And(Smt.NullOf(a), Smt.NullOf(b)),
                     _s.And(_s.And(_s.NonZero(a), _s.NonZero(b)), _s.Compare("=", first.Id, second.Id)));
@@ -12633,7 +12644,7 @@ sealed partial class Proof
                     r.Offset = end;
                     Next(); return;
                 }
-                if (EncodingMember(m, target, callee, st, f, pc))
+                if (EncodingMember(m, target, callee, st, f, pc, add))
                 {
                     if (st.Path.K != false) Next();
                     return;
@@ -12919,7 +12930,7 @@ sealed partial class Proof
                     if (Allocates(st, "boxes " + type, f, pc)) return;
                     Next(); return;
                 }
-                if (BoxPreservesReference(type) || IsFSharpList(type) && stack[^1].List != null)
+                if (BoxPreservesReference(type) || IsFSharpList(type) && (stack[^1].List != null || stack[^1].IsNullLiteral))
                 {
                     Next(); return;
                 }
@@ -14044,7 +14055,8 @@ sealed partial class Proof
         {
             RequireFrameworkMember(callee);
             if (f.NoAlloc) throw new Unsupported("initialization of Array.Empty");
-            stack.Add(NewArray(st, methodArgs[0], ZeroIndex, method, pc, shareEmpty: true));
+            stack.Add(methodArgs[0] == "Byte" ? EmptyBytes(st, method, pc)
+                : NewArray(st, methodArgs[0], ZeroIndex, method, pc, shareEmpty: true));
             return true;
         }
         // F#'s Array.zeroCreate: newarr. (A negative count throws.)

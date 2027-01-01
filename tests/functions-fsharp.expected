@@ -168,6 +168,10 @@ ok   ignoresMap (nint 32): fails, as it must: returns false at Pipelines::ignore
 ok   ignoresMap (nint 64): fails, as it must: returns false at Pipelines::ignoresMap when xs = [1]
 ok   hiddenMapper (nint 32): skipped, as it must: an assumption inside a quantified predicate
 ok   hiddenMapper (nint 64): skipped, as it must: an assumption inside a quantified predicate
+ok   excludesFilteredText (nint 32): proved
+ok   excludesFilteredText (nint 64): proved
+ok   filteredContainsUnchanged (nint 32): fails, as it must: returns false at Pipelines::filteredContainsUnchanged when xs = ["abc"]
+ok   filteredContainsUnchanged (nint 64): fails, as it must: returns false at Pipelines::filteredContainsUnchanged when xs = ["abc"]
 ok   blocked (nint 32): proved (all finite histories)
 ok   blocked (nint 64): proved (all finite histories)
 ok   wrongBlock (nint 32): fails, as it must: transition rule fails at Pipelines/Battle::wrongBlock when history = [Attack(2)], state = Ready -> Hit

@@ -164,6 +164,69 @@ let emptyTryHead (xs:int list) =
     Prove.Assume(List.isEmpty xs)
     List.tryHead xs
 
+[<NoAlloc>]
+let missingItem (xs:int list) i =
+    Prove.Assume(i < 0 || i >= xs.Length)
+    List.tryItem i xs
+
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Collections.ListModule::TryLast")>]
+let allocatedLast (xs:int list) = List.tryLast xs
+
+[<NoAlloc>]
+let skipPrefix (xs:int list) n =
+    Prove.Assume(n <= xs.Length)
+    List.skip n xs
+
+[<NoAlloc>]
+let reuseShortList (xs:int list) n =
+    Prove.Assume(xs.Length <= 1 || n <= 0)
+    List.truncate n xs
+
+[<NoAlloc; ProveFails("allocates: calls Microsoft.FSharp.Collections.ListModule::Take")>]
+let copySingleton (xs:int list) =
+    Prove.Assume(xs.Length = 1)
+    List.take 1 xs
+
+[<MustThrow(typeof<System.ArgumentException>)>]
+let negativeTake (xs:int list) = List.take System.Int32.MinValue xs
+
+[<MustThrow(typeof<System.InvalidOperationException>)>]
+let longTake () = List.take 2 [1]
+
+[<MustThrow(typeof<System.ArgumentOutOfRangeException>)>]
+let longSkip () = List.skip 2 [1]
+
+[<Throws(typeof<System.ArgumentException>)>]
+let oneOrThrow (xs:int list) = List.exactlyOne xs
+
+[<ProveFails("List.exactlyOne needs a singleton list")>]
+let tooMany () = List.exactlyOne [1; 2]
+
+[<Prove>]
+let reverseLast (xs:int list) = List.tryLast xs = List.tryHead (List.rev xs)
+
+[<ProveFails("last element of an empty list")>]
+let emptyLast () = List.last ([]:int list)
+
+[<Throws(typeof<System.ArgumentException>)>]
+let itemOrThrow (xs:int list) i = List.item i xs
+
+[<Throws(typeof<System.InvalidOperationException>)>]
+let headOrThrow (xs:int list) = xs.Head
+
+[<Throws(typeof<System.InvalidOperationException>); ProveFails("throws System.ArgumentException outside")>]
+let moduleHeadOrThrow (xs:int list) = List.head xs
+
+[<Prove>]
+let intComparison (xs: int list) (ys: int list) =
+    (List.compareWith compare xs ys = 0) = (xs = ys)
+
+[<ProveFails("skipped: List.compareWith with a captured comparison")>]
+let writingComparison (xs: string list) =
+    let mutable calls = 0
+    let order = List.compareWith (fun _ _ -> calls <- calls + 1; 0) xs xs
+    calls = 0 && order = 0
+
 type Color = Red | Green
 type FieldError = { Field: string; Code: string }
 
@@ -261,6 +324,14 @@ let stringErrors (r: Result<Color voption, string list>) =
     | Ok (ValueSome c) -> c = Red || c = Green
     | Error (message::_) -> message.Length >= 0
     | Error [] -> true
+
+[<Prove>]
+let stringHead (xs: string list) =
+    xs.IsEmpty || xs.Head.Length >= 0
+
+[<ProveFails("xs = [null]")>]
+let nullableStringHead (xs: (string | null) list) =
+    xs.Length <> 1 || not (isNull xs.Head)
 
 [<ProveFails("returns false")>]
 let distinctOptions (r: Result<int option, int>) =

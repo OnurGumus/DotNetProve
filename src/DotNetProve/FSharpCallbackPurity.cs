@@ -20,6 +20,13 @@ sealed partial class Proof
 
     CallbackEffect CallbackCall(Callee call, ILOpCode code, bool int32Caller = false)
     {
+        // Optimized F# string comparisons use the static ordinal overload.
+        if (code == ILOpCode.Call && !call.HasThis && call.Key is
+            "System.String::Equals(String,String)Boolean" or "System.String::IsNullOrEmpty(String)Boolean")
+        {
+            RequireFrameworkMember(call);
+            return CallbackEffect.ReadOnly;
+        }
         // A generic comparison helper can pass its own argument to another
         // helper. Keep a single specialization per cached method body.
         bool int32 = call.MethodArgs is ["Int32"] || int32Caller && call.MethodArgs is ["!!0"];

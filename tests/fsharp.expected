@@ -201,7 +201,7 @@ ok   ratioKeyWideProduct (nint 64): fails, as it must: returns false at ScanAndR
 ok   ratioWinner (nint 64): proved
 ok   ordered (nint 64): proved
 ok   transitive (nint 64): proved
-ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (257 chars), b = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (256 chars)
+ok   alwaysOrdered (nint 64): fails, as it must: returns false at Framework::alwaysOrdered when a = "\u0003" (1 char), b = "" (0 chars)
 ok   created (nint 64): proved
 ok   longEmail (nint 64): fails, as it must: returns false at Framework::longEmail when s = "@" (1 char)
 ok   expiry (nint 64): proved
@@ -421,11 +421,13 @@ ok   salarySubsequence (nint 64): proved
 ok   freelancerFilter (nint 64): proved
 ok   wrongIncomeCase (nint 64): fails, as it must: returns false at IncomeLists::wrongIncomeCase when xs = [Freelancer 1m]
 ok   ignoresSalary (nint 64): fails, as it must: returns false at IncomeLists::ignoresSalary when incomes = [Salary 1m]
-ok   mutableRow (nint 64): skipped, as it must: mutable list element field IncomeLists/MutablePerson::Incomes@
+ok   mutableRow (nint 64): proved
+ok   mutableRowHead (nint 64): skipped, as it must: mutable list element field IncomeLists/MutablePerson::Incomes@
 ok   unrestrictedFilter (nint 64): fails, as it must: overflows (decimal arithmetic) at IncomeLists::total IL_0040 when people = [{ Name = ""; Incomes = [Salary 79228162514264337593543950335m; Freelancer 1m] }]
 ok   severalPeople (nint 64): proved
 ok   longIncomes (nint 64): skipped, as it must: nested decimal fold needs a safe amount bound or a proven length of at most 8
-ok   nullablePeople (nint 64): skipped, as it must: nullable F# record list elements
+ok   nullablePeople (nint 64): proved
+ok   nullablePersonHead (nint 64): skipped, as it must: nullable F# record list elements
 ok   nobody (nint 64): proved
 ok   repeatedPeople (nint 64): proved
 ok   reversedPeople (nint 64): fails, as it must: returns false at IncomeLists::reversedPeople
@@ -538,6 +540,23 @@ ok   makesSome (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.C
 ok   makesValueSome (nint 64): proved
 ok   allocatesReverse (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Reverse at Functional::allocatesReverse IL_0003 when xs = [0; 0]
 ok   emptyTryHead (nint 64): proved
+ok   missingItem (nint 64): proved
+ok   allocatedLast (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::TryLast at Functional::allocatedLast IL_0003 when xs = [0]
+ok   skipPrefix (nint 64): proved
+ok   reuseShortList (nint 64): proved
+ok   copySingleton (nint 64): fails, as it must: allocates: calls Microsoft.FSharp.Collections.ListModule::Take at Functional::copySingleton IL_0013 when xs = [0]
+ok   negativeTake (nint 64): proved
+ok   longTake (nint 64): proved
+ok   longSkip (nint 64): proved
+ok   oneOrThrow (nint 64): proved
+ok   tooMany (nint 64): fails, as it must: List.exactlyOne needs a singleton list at Functional::tooMany IL_0013
+ok   reverseLast (nint 64): proved
+ok   emptyLast (nint 64): fails, as it must: takes the last element of an empty list at Functional::emptyLast IL_0007
+ok   itemOrThrow (nint 64): proved
+ok   headOrThrow (nint 64): proved
+ok   moduleHeadOrThrow (nint 64): fails, as it must: throws System.ArgumentException outside the [Throws] list at Functional::moduleHeadOrThrow IL_0003 when xs = []
+ok   intComparison (nint 64): proved
+ok   writingComparison (nint 64): skipped, as it must: List.compareWith with a captured comparison
 ok   errorList (nint 64): proved
 ok   inspectErrors (nint 64): proved
 ok   okOption (nint 64): proved
@@ -549,6 +568,8 @@ ok   nestedValues (nint 64): proved
 ok   missingError (nint 64): fails, as it must: returns false at Functional::missingError when r = Error list of length 1
 ok   missingSome (nint 64): fails, as it must: returns false at Functional::missingSome when r = Ok (Some 42)
 ok   stringErrors (nint 64): proved
+ok   stringHead (nint 64): proved
+ok   nullableStringHead (nint 64): fails, as it must: returns false at Functional::nullableStringHead when xs = [null]
 ok   distinctOptions (nint 64): fails, as it must: returns false at Functional::distinctOptions when r = Ok None
 ok   nestedListNull (nint 64): fails, as it must: returns false at Functional::nestedListNull when r = Error null
 ok   arrayListNull (nint 64): fails, as it must: returns false at Functional::arrayListNull when r = Error null

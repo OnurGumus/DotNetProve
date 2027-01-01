@@ -113,6 +113,56 @@ calls. A sample can confirm a counterexample or an allowed input. Missing
 a sample cannot establish that a claim holds for every input.
 Reference identity of transformed text is unsupported.
 
+### UTF-16 little-endian encoding
+
+For a non-null string `s`, `Encoding.Unicode.GetBytes(s)` returns exactly
+`2 * s.Length` bytes. `Encoding.Unicode.GetByteCount(s)` gives the same
+count. Neither includes a byte order mark. Both throw
+`ArgumentNullException` for a null string.
+
+To get the byte order mark separately, read `Preamble` or call
+`GetPreamble()`. The shared `Encoding.Unicode` instance gives `FF FE`
+and `Encoding.UTF8` gives `EF BB BF`. The property exposes a read-only
+span. Each call to the method returns a fresh array.
+
+The prover also checks `GetByteCount` and `GetBytes` on a `char[]`, including
+an index and count. `GetByteCount` accepts a `ReadOnlySpan<char>` too.
+For UTF-16, a count above 1,073,741,823 code units would overflow the
+signed byte count and throws `ArgumentOutOfRangeException`. Creating the
+output array also requires the byte count to fit in an array.
+
+The prover checks each code unit's low byte followed by its high byte.
+A valid surrogate pair keeps all four bytes. A lone surrogate becomes
+U+FFFD (`FD FF`), including when a substring splits a pair. See the
+[F# checks for individual units, pairs and substrings](../../tests/text-results-fsharp/Encoding.fs).
+
+`Encoding.Unicode.GetCharCount(bytes)` counts UTF-16 code units. It rounds
+half the byte count up because an unmatched trailing byte becomes U+FFFD.
+`GetString(bytes)` reads the array as it was at the call. It replaces lone
+surrogates and keeps a leading byte order mark as U+FEFF. Both methods
+throw `ArgumentNullException` for a null array.
+
+All four methods also accept an index and count. These are UTF-16 code
+units for string or character input and bytes for byte arrays. A range can start at
+the end if its count is zero. Negative indices, negative counts and
+ranges beyond the end throw `ArgumentOutOfRangeException`. Null input
+takes precedence over an invalid range.
+
+The decoder starts a new code unit at the first selected byte, even at
+an odd offset. A surrogate cannot pair with a unit outside the selected
+range. `GetString` and `GetCharCount` also accept a `ReadOnlySpan<byte>`,
+including an empty span.
+
+On .NET 10, `Encoding.Unicode.GetBytes("")` creates a fresh array.
+`Encoding.Unicode.GetBytes("abc", 1, 0)` returns `Array.Empty<byte>()`.
+When an input array might be that same empty array, a reference
+comparison can remain unresolved.
+
+Counting can succeed even when the decoded string would exceed the .NET
+length limit. For example, 2,147,483,583 bytes would produce 1,073,741,792
+code units, one more than the limit. The prover reports this error at
+`GetString`.
+
 ### UTF-8 and Base64Url
 
 For non-null text of length `n`, `Encoding.UTF8.GetBytes(text)` returns

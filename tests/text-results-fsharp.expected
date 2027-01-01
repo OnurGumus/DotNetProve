@@ -1,3 +1,83 @@
+ok   stringLength (nint 32): proved
+ok   stringLength (nint 64): proved
+ok   positiveLength (nint 32): fails, as it must: breaks its Ensures (IL_0008) at StringLists::positiveLength when xs = []
+ok   positiveLength (nint 64): fails, as it must: breaks its Ensures (IL_0008) at StringLists::positiveLength when xs = []
+ok   presentHead (nint 32): fails, as it must: returns false at StringLists::presentHead when xs = [null]
+ok   presentHead (nint 64): fails, as it must: returns false at StringLists::presentHead when xs = [null]
+ok   presentAfterOne (nint 32): fails, as it must: returns false at StringLists::presentAfterOne when xs = ["one"; null]
+ok   presentAfterOne (nint 64): fails, as it must: returns false at StringLists::presentAfterOne when xs = ["one"; null]
+ok   tryItem (nint 32): proved
+ok   tryItem (nint 64): proved
+ok   tryLast (nint 32): proved
+ok   tryLast (nint 64): proved
+ok   presentLast (nint 32): fails, as it must: returns false at StringLists::presentLast when xs = [null]
+ok   presentLast (nint 64): fails, as it must: returns false at StringLists::presentLast when xs = [null]
+ok   lastOrThrow (nint 32): proved
+ok   lastOrThrow (nint 64): proved
+ok   singleton (nint 32): proved
+ok   singleton (nint 64): proved
+ok   presentSingleton (nint 32): fails, as it must: returns false at StringLists::presentSingleton when xs = [null]
+ok   presentSingleton (nint 64): fails, as it must: returns false at StringLists::presentSingleton when xs = [null]
+ok   partitionAt (nint 32): proved
+ok   partitionAt (nint 64): proved
+ok   truncate (nint 32): proved
+ok   truncate (nint 64): proved
+ok   skip (nint 32): proved
+ok   skip (nint 64): proved
+ok   zeroCount (nint 32): proved
+ok   zeroCount (nint 64): proved
+ok   optionalStrings (nint 32): proved
+ok   optionalStrings (nint 64): proved
+ok   positiveOptionalLength (nint 32): fails, as it must: returns false at StringLists::positiveOptionalLength when xs = []
+ok   positiveOptionalLength (nint 64): fails, as it must: returns false at StringLists::positiveOptionalLength when xs = []
+ok   stringPairs (nint 32): proved
+ok   stringPairs (nint 64): proved
+ok   nestedStrings (nint 32): proved
+ok   nestedStrings (nint 64): proved
+ok   containsText (nint 32): proved
+ok   containsText (nint 64): proved
+ok   containsLiteral (nint 32): proved
+ok   containsLiteral (nint 64): proved
+ok   firstLiteral (nint 32): proved
+ok   firstLiteral (nint 64): proved
+ok   excludesNull (nint 32): fails, as it must: returns false at StringLists::excludesNull when xs = [null]
+ok   excludesNull (nint 64): fails, as it must: returns false at StringLists::excludesNull when xs = [null]
+ok   firstNull (nint 32): proved
+ok   firstNull (nint 64): proved
+ok   firstPresent (nint 32): proved
+ok   firstPresent (nint 64): proved
+ok   nullOrThrow (nint 32): proved
+ok   nullOrThrow (nint 64): proved
+ok   missingText (nint 32): fails, as it must: List.find has no matching element at StringLists::missingText IL_0027 when xs = [null]
+ok   missingText (nint 64): fails, as it must: List.find has no matching element at StringLists::missingText IL_0027 when xs = [null]
+ok   measured (nint 32): proved
+ok   measured (nint 64): proved
+ok   unsafeLengths (nint 32): fails, as it must: reads the Length of null at StringLists/unsafeLengths@137::Invoke IL_0001 when xs = [null]
+ok   unsafeLengths (nint 64): fails, as it must: reads the Length of null at StringLists/unsafeLengths@137::Invoke IL_0001 when xs = [null]
+ok   tailOfCons (nint 32): proved
+ok   tailOfCons (nint 64): proved
+ok   loneListSurrogate (nint 32): fails, as it must: returns false at StringLists::loneListSurrogate when xs = ["\ud800"]
+ok   loneListSurrogate (nint 64): fails, as it must: returns false at StringLists::loneListSurrogate when xs = ["\ud800"]
+ok   listSurrogatePair (nint 32): fails, as it must: returns false at StringLists::listSurrogatePair when xs = ["\ud83d\ude00"]
+ok   listSurrogatePair (nint 64): fails, as it must: returns false at StringLists::listSurrogatePair when xs = ["\ud83d\ude00"]
+ok   compareEqual (nint 32): proved
+ok   compareEqual (nint 64): proved
+ok   compareLengths (nint 32): proved
+ok   compareLengths (nint 64): proved
+ok   compareHeads (nint 32): proved
+ok   compareHeads (nint 64): proved
+ok   compareAfterPrefix (nint 32): proved
+ok   compareAfterPrefix (nint 64): proved
+ok   compareNull (nint 32): proved
+ok   compareNull (nint 64): proved
+ok   compareReversed (nint 32): proved
+ok   compareReversed (nint 64): proved
+ok   comparisonIsSign (nint 32): fails, as it must: returns false at StringLists::comparisonIsSign
+ok   comparisonIsSign (nint 64): fails, as it must: returns false at StringLists::comparisonIsSign
+ok   compareLiteralPrefix (nint 32): proved
+ok   compareLiteralPrefix (nint 64): proved
+ok   compareLiteralReversed (nint 32): proved
+ok   compareLiteralReversed (nint 64): proved
 ok   read (nint 32): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
 WARN PROVE013: read (nint 32): never returns Error: no allowed input exercises this case in Ensures (IL_0001)
 ok   read (nint 64): proved (conditional on the Regex.Replace contract in RegexWitness::readTime IL_0010)
@@ -78,6 +158,66 @@ ok   loneSurrogate (nint 32): proved
 ok   loneSurrogate (nint 64): proved
 ok   changedBytes (nint 32): fails, as it must: returns false at Encodings::changedBytes when s = "A" (1 char)
 ok   changedBytes (nint 64): fails, as it must: returns false at Encodings::changedBytes when s = "a" (1 char)
+ok   unicodeUnit (nint 32): proved
+ok   unicodeUnit (nint 64): proved
+ok   unicodePair (nint 32): proved
+ok   unicodePair (nint 64): proved
+ok   unicodeSlice (nint 32): proved
+ok   unicodeSlice (nint 64): proved
+ok   unicodeAt (nint 32): proved
+ok   unicodeAt (nint 64): proved
+ok   unicodeNull (nint 32): proved
+ok   unicodeNull (nint 64): proved
+ok   unicodeNullCount (nint 32): proved
+ok   unicodeNullCount (nint 64): proved
+ok   unicodeDecodedLength (nint 32): proved
+ok   unicodeDecodedLength (nint 64): proved
+ok   unicodeTooLong (nint 32): fails, as it must: makes a string longer than .NET allows at Encodings::unicodeTooLong IL_0022 when data = 2147483583 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   unicodeTooLong (nint 64): fails, as it must: makes a string longer than .NET allows at Encodings::unicodeTooLong IL_0022 when data = 2147483583 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   unicodeOdd (nint 32): proved
+ok   unicodeOdd (nint 64): proved
+ok   unicodeSnapshot (nint 32): proved
+ok   unicodeSnapshot (nint 64): proved
+ok   unicodeNullBytes (nint 32): proved
+ok   unicodeNullBytes (nint 64): proved
+ok   unicodeNullCharCount (nint 32): proved
+ok   unicodeNullCharCount (nint 64): proved
+ok   unicodeRange (nint 32): proved
+ok   unicodeRange (nint 64): proved
+ok   unicodeRangeSnapshot (nint 32): proved
+ok   unicodeRangeSnapshot (nint 64): proved
+ok   unicodeRangePair (nint 32): proved
+ok   unicodeRangePair (nint 64): proved
+ok   unicodeEmptyRange (nint 32): proved
+ok   unicodeEmptyRange (nint 64): proved
+ok   unicodeFreshEmpty (nint 32): proved
+ok   unicodeFreshEmpty (nint 64): proved
+ok   unicodeSharedEmpty (nint 32): proved
+ok   unicodeSharedEmpty (nint 64): proved
+ok   unicodeSharedEmptyIsFresh (nint 32): fails, as it must: returns false at Encodings::unicodeSharedEmptyIsFresh
+ok   unicodeSharedEmptyIsFresh (nint 64): fails, as it must: returns false at Encodings::unicodeSharedEmptyIsFresh
+ok   unicodeNullRange (nint 32): proved
+ok   unicodeNullRange (nint 64): proved
+ok   unicodeOverflowRange (nint 32): proved
+ok   unicodeOverflowRange (nint 64): proved
+ok   unicodeInvalidRange (nint 32): proved
+ok   unicodeInvalidRange (nint 64): proved
+ok   unicodePastEnd (nint 32): fails, as it must: Encoding.Unicode.GetString with an invalid range at Encodings::unicodePastEnd IL_0022 when data = 0 items []
+ok   unicodePastEnd (nint 64): fails, as it must: Encoding.Unicode.GetString with an invalid range at Encodings::unicodePastEnd IL_0022 when data = 0 items []
+ok   isolatedPreamble (nint 32): proved
+ok   isolatedPreamble (nint 64): proved
+ok   utf8IsUtf16 (nint 32): fails, as it must: returns false at Encodings::utf8IsUtf16
+ok   utf8IsUtf16 (nint 64): fails, as it must: returns false at Encodings::utf8IsUtf16
+ok   spanByteCount (nint 32): proved
+ok   spanByteCount (nint 64): proved
+ok   characterRange (nint 32): proved
+ok   characterRange (nint 64): proved
+ok   characterSnapshot (nint 32): proved
+ok   characterSnapshot (nint 64): proved
+ok   spanCapacity (nint 32): proved
+ok   spanCapacity (nint 64): proved
+ok   nullChars (nint 32): proved
+ok   nullChars (nint 64): proved
 ok   shortNamesFit (nint 32): proved
 ok   shortNamesFit (nint 64): proved
 ok   elevenCanExpand (nint 32): fails, as it must: returns false at Names::elevenCanExpand when name = "\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22\u6f22a" (11 chars)

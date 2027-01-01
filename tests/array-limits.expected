@@ -138,6 +138,14 @@ FAIL SavedRefWrite (nint 32): keeps arrays live beyond the target address space 
 ok   SavedRefWrite (nint 64): proved
 ok   SpanMetadata (nint 32): proved
 ok   SpanMetadata (nint 64): proved
+FAIL DecodeSpan (nint 32): keeps arrays live beyond the target address space at LiveStorage::DecodeSpan IL_0038
+ok   DecodeSpan (nint 64): proved
+FAIL CountSpanChars (nint 32): keeps arrays live beyond the target address space at LiveStorage::CountSpanChars IL_0033
+ok   CountSpanChars (nint 64): proved
+FAIL CountSpanBytes (nint 32): keeps arrays live beyond the target address space at LiveStorage::CountSpanBytes IL_0033
+ok   CountSpanBytes (nint 64): proved
+ok   DecodeEmptySpan (nint 32): proved
+ok   DecodeEmptySpan (nint 64): proved
 FAIL LiveCopy (nint 32): keeps arrays live beyond the target address space at LiveStorage::LiveCopy IL_002d
 ok   LiveCopy (nint 64): proved
 FAIL TryLiveCopy (nint 32): keeps arrays live beyond the target address space at LiveStorage::TryLiveCopy IL_0040 when enough = true

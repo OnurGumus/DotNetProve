@@ -201,3 +201,12 @@ module Battle =
         match cmd with
         | Attack 2 -> before = after
         | _ -> true
+
+// Debug retains the direct List.contains call. Release can inline its loop.
+[<Prove>]
+let excludesFilteredText (xs: string list) =
+    not (List.contains "abc" (List.filter ((<>) "abc") xs))
+
+[<ProveFails("xs = [\"abc\"]")>]
+let filteredContainsUnchanged (xs: string list) =
+    List.contains "abc" (List.filter ((<>) "abc") xs) = List.contains "abc" xs

@@ -391,7 +391,7 @@ static class CounterexampleReplay
             var make = type.GetMethod(name, factory, [typeof(decimal)])!;
             return make.Invoke(null, [BuildValue(typeof(decimal), node.items!.Single(), text)]);
         }
-        if (type == typeof(string)) return node.kind == "null" ? null : text(node.stringId!.Value, node.value, node.intern);
+        if (type == typeof(string)) return node.kind == "null" ? null : text(node.stringId!.Value, node.StringValue(), node.intern);
         if (type == typeof(bool)) return bool.Parse(node.value);
         if (type == typeof(decimal)) return Scalar(type, node.value);
         BigInteger n = BigInteger.Parse(node.value, CultureInfo.InvariantCulture);
