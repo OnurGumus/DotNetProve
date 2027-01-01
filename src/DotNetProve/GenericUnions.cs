@@ -8,7 +8,10 @@ sealed partial class Proof
     // In particular an unsealed root cannot stand in for all its cases.
     string? GenericUnionRoot(string open)
     {
-        if (!world.Types.TryGetValue(open, out var def) || def is not var (m, h) || !m.IsFSharp) return null;
+        // Lists and other FSharp.Core values have dedicated logical models.
+        // Copying the runtime assembly beside a spec must not change those.
+        if (!world.Types.TryGetValue(open, out var def) || def is not var (m, h) ||
+            !m.IsFSharp || m.Name == "FSharp.Core") return null;
         var td = m.R.GetTypeDefinition(h);
         int arity = td.GetGenericParameters().Count;
         if (arity == 0) return null;
@@ -51,7 +54,7 @@ sealed partial class Proof
     bool OnlyUnionTags(Module m, TypeDefinitionHandle owner)
     {
         var td = m.R.GetTypeDefinition(owner);
-        if (!m.IsFSharp || !IsSumType(m, td) || td.GetGenericParameters().Count != 1 ||
+        if (!m.IsFSharp || m.Name == "FSharp.Core" || !IsSumType(m, td) || td.GetGenericParameters().Count != 1 ||
             CctorOf(m, owner) is not { } init) return false;
         string self = m.TypeName(owner) + "<!0>";
         var body = m.Pe.GetMethodBody(m.R.GetMethodDefinition(init.H).RelativeVirtualAddress);
