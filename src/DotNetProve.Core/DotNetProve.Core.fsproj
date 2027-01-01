@@ -54,7 +54,8 @@
     <Compile Include="OverflowMath.fs" />
     <Compile Include="DecodeRules.fs" />
     <Compile Include="InstructionStream.fs" />
-    <Compile Include="IlDecoder.fs" />
+    <!-- BlobReader byrefs need real metadata. DecoderChecks exercises them in the runtime build. -->
+    <Compile Include="IlDecoder.fs" Condition="'$(SelfProof)' != 'true'" />
     <Compile Include="../../tests/self/DecoderMutations.fs" Condition="'$(SelfProof)' == 'true'" />
   </ItemGroup>
 </Project>

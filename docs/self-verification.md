@@ -1807,7 +1807,10 @@ branch selects a recognized operator.
 [DecodeRules](../src/DotNetProve.Core/DecodeRules.fs) checks fixed operand widths
 against a separate numeric encoding table. The [IL reader](../src/DotNetProve.Core/IlDecoder.fs)
 uses the [stream checks](../src/DotNetProve.Core/InstructionStream.fs) before
-consuming operands and validating branch targets.
+consuming operands and validating branch targets. The symbolic tests cover
+the pure rules. The prover cannot construct a by-reference `BlobReader`
+input, so [runtime tests](../tests/self/DecoderChecks.cs) exercise the
+reader on real method bodies and malformed byte streams.
 [IlOperands](../src/DotNetProve.Core/IlOperands.fs) checks argument and
 local indices, switch sizes and instruction ends. The switch size includes
 the count and every displacement. The end of a complete instruction must advance
