@@ -1,17 +1,17 @@
 ---
 name: dotnet-prove
 description: >-
-  Verify C# and F# with DotNetProve.Annotations, counterexamples,
+  Verify C#/F#, DotNetProve.Annotations, counterexamples,
   Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
   BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
   TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
   move, stale views, business rules, decision tables, workflows,
-  concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
+  concurrency, async, Queue, Stack, PriorityQueue, races, deadlocks,
   model checking, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
-  F# records, unions, active patterns, Choice, higher-order functions,
+  F# quotations, FSI, records, unions, active patterns, Choice, higher-order functions,
   list pipelines, folds, closures, computation expressions,
   FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
   equivalence, reachability, opaque calls, proof coverage, CRAP,
@@ -19,6 +19,13 @@ description: >-
 ---
 
 # Write and verify .NET contracts
+
+For an [F# quotation in FSI](https://onurgumus.github.io/DotNetProve/reference/cli.html#check-a-quotation),
+run `dotnet prove fsi` or `dotnet prove fsi --exec Check.fsx` for a trusted script.
+Open `DotNetProve.Quotations` and use `prove <@ fun (x: int) -> x + 1 > x @>`.
+Only `Proved` establishes the property. Inspect `Counterexample` inputs and
+leave `Unsupported` and `Unresolved` open. FSI exit zero alone proves nothing.
+Use a compiled spec for calls to application code.
 
 ## Set up proof attributes
 

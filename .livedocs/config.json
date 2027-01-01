@@ -12,14 +12,14 @@
     { "label": "Reference", "href": "reference/index.html" },
     { "label": "GitHub", "href": "https://github.com/OnurGumus/DotNetProve" }
   ],
-  "projects": [".livedocs/Annotations.fsproj"],
+  "projects": [".livedocs/Annotations.fsproj", "src/DotNetProve.Quotations/DotNetProve.Quotations.fsproj"],
   "docsSets": [
     {
       "id": "dotnetprove",
       "title": "DotNetProve",
       "source": ".livedocs/content",
       "default": true,
-      "projects": [".livedocs/Annotations.fsproj"]
+      "projects": [".livedocs/Annotations.fsproj", "src/DotNetProve.Quotations/DotNetProve.Quotations.fsproj"]
     }
   ]
 }

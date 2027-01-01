@@ -90,6 +90,7 @@ static class Cli
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
         + "\n       dotnet prove skill"
+        + "\n       " + ProofFsi.Usage
         + "\n       " + LessonRunner.Usage
         + "\n       dotnet prove annotations <fsharp|csharp> [output-file]"
         + "\n       " + ProofExport.Export.Usage
