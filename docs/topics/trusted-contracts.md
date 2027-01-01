@@ -136,9 +136,10 @@ that needs it, put `Prove.UseContract` immediately after the last contract
 clause. Ordinary `Requires` and `Ensures` trigger verification. Neither
 function needs a separate Boolean spec or a `Prove` attribute.
 
-The [C# example](../../tests/trusted-contracts/Specs.cs) belongs in the
-`Prices` class. The [F# example](../../tests/trusted-contracts-fsharp/Specs.fs)
-belongs in the `Prices` submodule of `Orders`. Replace the throwing
+In [C#](../../tests/trusted-contracts/Specs.cs), add
+`using System.Diagnostics.Contracts;` at the top of the file and put the
+methods in a `Prices` class. In [F#](../../tests/trusted-contracts-fsharp/Specs.fs),
+put the example in the `Prices` submodule of `Orders`. Replace the throwing
 `Read` stub with your database adapter. The invoice calls that adapter
 at runtime. Only the prover uses the stored price model.
 
