@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Immutable;
 using System.Buffers.Binary;
 using System.Numerics;
 using System.Reflection.Metadata;
+using Slot = DotNetProve.Core.Worker<string, string>;
 
 // Exercise the production call chains with contracts erased. Derive the
 // expected answers independently of IL decoding and the solver.
@@ -16,6 +18,7 @@ static class CallerTests
     {
         ProofPolicy();
         AsyncPhases();
+        WorkerResults();
 
         // Exercise the same comparison with both assemblies' contracts erased.
         for (int flags = 0; flags < 128; flags++)
@@ -147,6 +150,35 @@ static class CallerTests
             Check(exit == (owner == worker ? 1 : -1), "monitor exit");
         }
         Console.WriteLine("ok   storage, UTF-16, division, discovery, witnesses and monitor callers");
+    }
+
+    static void WorkerResults()
+    {
+        // Finish slots in reverse order. Every slot can still be active,
+        // have returned void, or have returned a distinct tuple element.
+        for (int count = 2; count <= 4; count++)
+        for (int mask = 0; mask < (int)Math.Pow(3, count); mask++)
+        {
+            var start = Enumerable.Range(0, count).Select(i => Slot.Start($"frame{i}")).ToImmutableArray();
+            var workers = start;
+            bool finished = true, hasTuple = true;
+            int digits = mask;
+            for (int i = count - 1; i >= 0; i--, digits /= 3)
+            {
+                int state = digits % 3;
+                finished &= state != 0;
+                hasTuple &= state == 2;
+                if (state != 0) workers = workers.SetItem(i, Slot.Finish(state == 2 ? $"value{i}" : null));
+                Check(start[i].RequireActive() == $"frame{i}" && start[i].Result == null, "saved worker");
+                Check(workers[i].Active == (state == 0 ? $"frame{i}" : null), "active worker");
+                Check(workers[i].Result == (state == 2 ? $"value{i}" : null), "finished worker result");
+            }
+            Check(Workers.AllFinished(workers) == finished, "worker completion");
+            var results = Workers.TryCollectResults(workers);
+            Check(results.HasValue == hasTuple, "complete tuple");
+            if (hasTuple)
+                Check(results.Value.SequenceEqual(Enumerable.Range(0, count).Select(i => $"value{i}")), "delegate order");
+        }
     }
 
     static void AsyncPhases()

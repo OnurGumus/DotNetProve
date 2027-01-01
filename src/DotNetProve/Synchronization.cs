@@ -178,13 +178,13 @@ sealed partial class Proof
             var sites = new List<string>();
             do
             {
-                var worker = s.Workers[i].Active!;
+                var worker = s.Workers[i].RequireActive();
                 int gate = waiting[i], owner = s.Locks[gate].Worker;
                 edges.Add($"{WorkerId(i)} waits for {lockName(gate)} held by {WorkerId(owner)}");
                 sites.Add($"{Where(worker.Code.Frame.Method, worker.Next.Pc)} ({WorkerId(i)})");
                 i = owner;
             } while (i != first);
-            var origin = s.Workers[first].Active!;
+            var origin = s.Workers[first].RequireActive();
             _obligations.Add(new(s.Shared.Path, Cond.False, "deadlock: " + string.Join(", ", edges),
                 string.Join(" and ", sites), origin.Code.Frame.Method, origin.Next.Pc));
             return true;

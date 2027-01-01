@@ -56,8 +56,7 @@ sealed partial class Proof
 
     sealed record Access(string Label, Val? Value = null, bool Boolean = false);
     sealed record Ownership(int Worker, int Depth);
-    readonly record struct Worker(Activation? Active, Val? Result = null);
-    sealed record Schedule(Activation Spec, State Shared, ImmutableArray<Worker> Workers = default,
+    sealed record Schedule(Activation Spec, State Shared, ImmutableArray<Worker<Activation, Val>> Workers = default,
         ImmutableList<Access>? History = null)
     {
         public int Sleeping { get; init; }
@@ -137,14 +136,14 @@ sealed partial class Proof
                 Path = Cond.True, Stack = [] }, parent, Machine: machine);
         }
 
-        Activation Start(Val worker, string result)
+        Worker<Activation, Val> Start(Val worker, string result)
         {
             if (worker.Del is not { } d || d.Target is { } target && !KnownReceiver(target))
                 throw new Unsupported("[ConcurrentProve] needs delegates with known targets");
             var activation = Enter(d.Fn, d.Target == null ? [] : [d.Target]);
             if (activation.Code.Result != result)
                 throw new Unsupported("[ConcurrentProve] worker return type mismatch");
-            return activation;
+            return Worker<Activation, Val>.Start(activation);
         }
 
         var names = ParameterNames(_code, _code.R.GetMethodDefinition(_self.H));
@@ -227,7 +226,7 @@ sealed partial class Proof
                     for (int j = 0; j < s.Workers.Length; j++)
                         if (WorkerRules.ContainsWorker(candidates, j))
                             sleeping = WorkerDispatch.Defer(sleeping, j,
-                                Independent(s.Workers[i].Active!, s.Workers[j].Active!), candidates);
+                                Independent(s.Workers[i].RequireActive(), s.Workers[j].RequireActive()), candidates);
                 }
                 RunWorker(s with { Sleeping = sleeping }, i);
             }
@@ -262,9 +261,9 @@ sealed partial class Proof
             if (x.Pc == marker.Pc)
             {
                 int startAt = st.Stack.Count - types.Length;
-                var workers = ImmutableArray.CreateBuilder<Worker>(types.Length);
+                var workers = ImmutableArray.CreateBuilder<Worker<Activation, Val>>(types.Length);
                 for (int i = 0; i < types.Length; i++)
-                    workers.Add(new(Start(st.Stack[startAt + i], types[i])));
+                    workers.Add(Start(st.Stack[startAt + i], types[i]));
                 st.Stack.RemoveRange(startAt, types.Length);
                 st.Pc = x.End;
                 pending.Push(new(s.Spec with { Local = st }, st, workers.MoveToImmutable(), History: []));
@@ -289,7 +288,7 @@ sealed partial class Proof
 
         void RunWorker(Schedule s, int workerIndex)
         {
-            var worker = s.Workers[workerIndex].Active!;
+            var worker = s.Workers[workerIndex].RequireActive();
             var frame = worker.Code.Frame;
             var method = frame.Method;
             var m = method.M;
@@ -299,19 +298,21 @@ sealed partial class Proof
             var trace = s.History!;
             var locks = s.Locks;
 
-            void Save(Activation? next, State shared, Val? result = null)
+            void Save(Activation next, State shared) => Enqueue(Worker<Activation, Val>.Start(next), shared);
+
+            void Enqueue(Worker<Activation, Val> next, State shared)
             {
                 if (shared.Path.K == false) return;
-                var workers = s.Workers.SetItem(workerIndex, new(next, result));
+                var workers = s.Workers.SetItem(workerIndex, next);
                 var updated = s with { Shared = shared, History = trace, Locks = locks, Workers = workers };
-                if (next == null && workers.All(w => w.Active == null))
+                if (next.Done && Workers.AllFinished(workers))
                 {
                     if (reduce && !visited.Add(updated)) return;
                     var spec = updated.Spec.Resume(shared);
                     if (ScheduleSteps.CopyResults(types[0], TaskType))
                     {
-                        var results = workers.Select(w => w.Result ??
-                            throw new Unsupported("[ConcurrentProve] missing worker result")).ToImmutableArray();
+                        var results = Workers.TryCollectResults(workers) ??
+                            throw new Unsupported("[ConcurrentProve] missing worker result");
                         spec.Stack.Add(new Val("concurrent results", 0, null) { ConcurrentResults = results });
                     }
                     updated = updated with { Spec = updated.Spec with { Local = spec }, Workers = default };
@@ -375,7 +376,7 @@ sealed partial class Proof
                     if (taskResult != null) value = taskResult == "Void" ? null : value!.Awaited;
                     if (value != null && taskResult != FSharpUnit)
                         trace = trace.Add(new(id + " returns", value, (taskResult ?? worker.Code.Result) == "Boolean"));
-                    Save(null, st, value);
+                    Enqueue(Worker<Activation, Val>.Finish(value), st);
                 }
                 return;
             }

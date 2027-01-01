@@ -1565,6 +1565,13 @@ two through four. Monitor checks cover reentrant acquisition, release depth
 and the finally regions exited by a jump. [Runtime tests](../tests/self/RuleChecks.cs)
 enumerate owners and workers, including attempts to release an unowned lock.
 
+A [worker](../src/DotNetProve.Core/Worker.fs) holds either a live frame
+or an optional return value. A finished action has no value but still
+counts toward completion. A result tuple requires a value from every
+worker in delegate order. The runtime checks cover all 117 combinations
+of active, finished without a value and finished with a value for two
+through four workers, finishing slots in reverse order.
+
 An [async worker](../src/DotNetProve.Core/AsyncPhase.fs) starts in
 `Running`. After a yield, it must return from `MoveNext` before the
 scheduler records a resume. Ordinary async proofs resume inline. Only
