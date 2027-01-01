@@ -4,15 +4,16 @@
 
 Buy at 1 and sell at 5 with a fee of 2. The net gain is 2.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/StockFee/Solution.cs) · [C# proof](../../examples/algorithms/StockFee/Proof.cs) · [F# solution](../../examples/algorithms/StockFee/Solution.fs) · [F# proof](../../examples/algorithms/StockFee/Proof.fs) · [Runtime tests](../../examples/algorithms/StockFee/Program.cs)
 
-- **Inputs** — 1–50,000 daily prices in 1–49,999 and a fixed fee in 0–49,999.
-- **Checked by** `TradingHistory` — The answer equals the best final profit without a share after paying one fee per completed trade.
-- **Model** — Two reference histories track the best balance holding zero or one share. The initial purchase costs the first price.
-- **Limit** — Multiple simultaneous holdings, short selling and variable fees change the recurrence.
-- **Mutation** — Omit the selling fee. The same trade incorrectly earns 4.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`TradingHistory`): The answer equals the best final profit without a share after paying one fee per completed trade.
+- **Inputs**: 1–50,000 daily prices in 1–49,999 and a fixed fee in 0–49,999.
+- **How it checks**: Two reference histories track the best balance holding zero or one share. The initial purchase costs the first price.
+- **Keep in mind**: Multiple simultaneous holdings, short selling and variable fees change the recurrence.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ Runtime tests enumerate even-sized subsets of eight trading days over three pric
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example StockFee
+```
+
+## Try a mistake
+
+Omit the selling fee. The same trade incorrectly earns 4.
 
 The edit must refute `CashChoice` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example StockFee
 dotnet prove example StockFee --mistake
 ```
 

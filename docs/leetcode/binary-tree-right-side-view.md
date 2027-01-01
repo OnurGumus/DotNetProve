@@ -4,15 +4,16 @@
 
 A root 1 with children 2 and 3 shows `[1, 3]` from the right. The final position in each level matters.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/RightSideView/Solution.cs) · [C# proof](../../examples/algorithms/RightSideView/Proof.cs) · [F# solution](../../examples/algorithms/RightSideView/Solution.fs) · [F# proof](../../examples/algorithms/RightSideView/Proof.fs) · [Runtime tests](../../examples/algorithms/RightSideView/Program.cs)
 
-- **Inputs** — A binary tree of at most 100 nodes, possibly empty, with arbitrary signed values.
-- **Checked by** `LastAtEachDepth` — The output contains the last value on every level in top-to-bottom order.
-- **Model** — The reference groups nodes by depth and orders each level from left to right.
-- **Limit** — The output compares values only. Equal-valued nodes cannot be distinguished by the result.
-- **Mutation** — Enqueue the right child first. The left child becomes the final node on that level.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`LastAtEachDepth`): The output contains the last value on every level in top-to-bottom order.
+- **Inputs**: A binary tree of at most 100 nodes, possibly empty, with arbitrary signed values.
+- **How it checks**: The reference groups nodes by depth and orders each level from left to right.
+- **Keep in mind**: The output compares values only. Equal-valued nodes cannot be distinguished by the result.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ Freeze the width. After *i* removals the queue contains the remaining parents fo
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example RightSideView
+```
+
+## Try a mistake
+
+Enqueue the right child first. The left child becomes the final node on that level.
 
 The edit must refute `LastAtEachDepth` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example RightSideView
 dotnet prove example RightSideView --mistake
 ```
 

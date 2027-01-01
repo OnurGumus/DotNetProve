@@ -4,15 +4,16 @@
 
 Changing `"cat"` to `"cut"` costs one replacement. The matching first and last letters cost nothing.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/EditDistance/Solution.cs) · [C# proof](../../examples/algorithms/EditDistance/Proof.cs) · [F# solution](../../examples/algorithms/EditDistance/Solution.fs) · [F# proof](../../examples/algorithms/EditDistance/Proof.fs) · [Runtime tests](../../examples/algorithms/EditDistance/Program.cs)
 
-- **Inputs** — Two strings of 0–500 characters each. The proof accepts arbitrary UTF-16 code units.
-- **Checked by** `EditDistanceTable` — The result equals the minimum number of single-character insertions, deletions and substitutions.
-- **Model** — A prefix table charges one per edit and zero for matching characters.
-- **Limit** — A transposition has no special one-step operation. A user-visible character can occupy multiple code units.
-- **Mutation** — Charge two for each edit. Replacing a single character becomes too expensive.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EditDistanceTable`): The result equals the minimum number of single-character insertions, deletions and substitutions.
+- **Inputs**: Two strings of 0–500 characters each. The proof accepts arbitrary UTF-16 code units.
+- **How it checks**: A prefix table charges one per edit and zero for matching characters.
+- **Keep in mind**: A transposition has no special one-step operation. A user-visible character can occupy multiple code units.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ The verifier checks the saved diagonal against the previous row and tracks which
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example EditDistance
+```
+
+## Try a mistake
+
+Charge two for each edit. Replacing a single character becomes too expensive.
 
 The edit must refute `CheapestEdit` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example EditDistance
 dotnet prove example EditDistance --mistake
 ```
 

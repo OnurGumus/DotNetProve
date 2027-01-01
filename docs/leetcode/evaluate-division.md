@@ -4,15 +4,16 @@
 
 Given `a/b = 2` and `b/c = 3`, follow the two edges to get `a/c = 6`. Reversing the path gives `1/6`. A query about an unknown variable returns −1.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/EvaluateDivision/Solution.cs) · [C# proof](../../examples/algorithms/EvaluateDivision/Proof.cs) · [F# solution](../../examples/algorithms/EvaluateDivision/Solution.fs) · [F# proof](../../examples/algorithms/EvaluateDivision/Proof.fs) · [Runtime tests](../../examples/algorithms/EvaluateDivision/Program.cs)
 
-- **Inputs** — 1–20 equations with consistent stored binary64 weights in (0, 20] and 1–20 queries. The problem uses names of 1–5 lowercase letters or digits. Any non-null strings work.
-- **Checked by** `AllRatios` — The proof compares the full result array with `Prove.RelativeWeights`, including disconnected endpoints, missing self-queries and final rounding.
-- **Model** — Ordinary, stable lists of pairs and one weight per equation. Each stored value denotes its exact binary fraction. Products along every path between the same endpoints must agree.
-- **Limit** — Independently rounded inputs can violate consistency. The guarantee assumes the modeled .NET collection, `BigInteger` and binary64 operations and sufficient memory.
-- **Mutation** — Round all halfway values up. Exactly halfway between zero and the smallest positive binary64 number, the even choice is zero.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`AllRatios`): The proof compares the full result array with `Prove.RelativeWeights`, including disconnected endpoints, missing self-queries and final rounding.
+- **Inputs**: 1–20 equations with consistent stored binary64 weights in (0, 20] and 1–20 queries. The problem uses names of 1–5 lowercase letters or digits. Any non-null strings work.
+- **How it checks**: Ordinary, stable lists of pairs and one weight per equation. Each stored value denotes its exact binary fraction. Products along every path between the same endpoints must agree.
+- **Keep in mind**: Independently rounded inputs can violate consistency. The guarantee assumes the modeled .NET collection, `BigInteger` and binary64 operations and sufficient memory.
 
 ## Follow a path
 
@@ -58,12 +59,19 @@ representation, the tie rule and the three arithmetic mutations.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example EvaluateDivision
+```
+
+## Try a mistake
+
+Round all halfway values up. Exactly halfway between zero and the smallest positive binary64 number, the even choice is zero.
 
 The edit must refute `BinaryRounding` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example EvaluateDivision
 dotnet prove example EvaluateDivision --mistake
 ```
 

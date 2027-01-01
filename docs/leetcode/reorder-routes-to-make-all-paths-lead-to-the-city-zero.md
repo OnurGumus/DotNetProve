@@ -4,15 +4,16 @@
 
 A single road from 0 to 1 points away from the capital. Exactly one reversal is necessary.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ReorderRoutes/Solution.cs) · [C# proof](../../examples/algorithms/ReorderRoutes/Proof.cs) · [F# solution](../../examples/algorithms/ReorderRoutes/Solution.fs) · [F# proof](../../examples/algorithms/ReorderRoutes/Proof.fs) · [Runtime tests](../../examples/algorithms/ReorderRoutes/Program.cs)
 
-- **Inputs** — 1–50,000 cities with one directed road per edge of a connected undirected tree rooted at zero.
-- **Checked by** `CountOutwardEdges` — The result counts exactly the roads pointing away from zero, the minimum number to reverse.
-- **Model** — Every non-root city has one parent. Removing a road separates its entire subtree from zero.
-- **Limit** — Cycles or alternative routes can make a reversal unnecessary and fall outside the tree assumption.
-- **Mutation** — Charge again on the edge back to the parent. The same road counts twice.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CountOutwardEdges`): The result counts exactly the roads pointing away from zero, the minimum number to reverse.
+- **Inputs**: 1–50,000 cities with one directed road per edge of a connected undirected tree rooted at zero.
+- **How it checks**: Every non-root city has one parent. Removing a road separates its entire subtree from zero.
+- **Keep in mind**: Cycles or alternative routes can make a reversal unnecessary and fall outside the tree assumption.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ Both adjacency entries for a road store the same original source. Root the undir
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example ReorderRoutes
+```
+
+## Try a mistake
+
+Charge again on the edge back to the parent. The same road counts twice.
 
 The edit must refute `CountOutwardEdges` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example ReorderRoutes
 dotnet prove example ReorderRoutes --mistake
 ```
 

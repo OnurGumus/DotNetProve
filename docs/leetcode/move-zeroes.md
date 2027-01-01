@@ -6,15 +6,16 @@ For `[0, 4, 0, -2, 4]`, both copies of `4` must survive. Checking which
 values occur would also accept `[4, 4, -2, 0, 0]`. How can we express the
 order of individual occurrences?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MoveZeroes/Solution.cs) · [C# proof](../../examples/algorithms/MoveZeroes/Proof.cs) · [F# solution](../../examples/algorithms/MoveZeroes/Solution.fs) · [F# proof](../../examples/algorithms/MoveZeroes/Proof.fs) · [Runtime tests](../../examples/algorithms/MoveZeroes/Program.cs)
 
-- **Inputs** — 1–10,000 signed 32-bit integers, including repeated values.
-- **Checked by** `StableOrder` — Every nonzero occurrence reaches its stable rank and every remaining slot becomes zero.
-- **Model** — Counting original zeroes before a position determines its rank before any writes.
-- **Limit** — The final contents give no upper bound on the number of writes.
-- **Mutation** — Fill a vacated slot with 1. Moving the 3 in `[0, 3]` leaves a nonzero tail.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`StableOrder`): Every nonzero occurrence reaches its stable rank and every remaining slot becomes zero.
+- **Inputs**: 1–10,000 signed 32-bit integers, including repeated values.
+- **How it checks**: Counting original zeroes before a position determines its rank before any writes.
+- **Keep in mind**: The final contents give no upper bound on the number of writes.
 
 ## Keep a gap of zeroes
 

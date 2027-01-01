@@ -5,15 +5,16 @@
 After inserting `"carpet"`, what should `Search("car")` return? A trie stores
 a shared path for every prefix, but only some paths end at a complete word.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/Trie/Trie.cs) · [C# proof](../../examples/algorithms/Trie/Proof.cs) · [F# solution](../../examples/algorithms/Trie/Solution.fs) · [F# proof](../../examples/algorithms/Trie/Proof.fs) · [Runtime tests](../../examples/algorithms/Trie/Program.cs)
 
-- **Inputs** — Any finite sequential history on a fresh trie. Each argument contains 1–2,000 lowercase English letters. This includes histories beyond 30,000 calls.
-- **Checked by** `PrefixTree` — Insertion, exact lookup and prefix lookup agree with a set of inserted words, even after duplicate inserts.
-- **Model** — A word must end at a marked node. A prefix needs only a path in the trie.
-- **Limit** — Allocation must succeed. Concurrent calls and empty arguments are outside the model.
-- **Mutation** — Leave the final node unmarked. Even a word just inserted cannot be found by exact search.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`PrefixTree`): Insertion, exact lookup and prefix lookup agree with a set of inserted words, even after duplicate inserts.
+- **Inputs**: Any finite sequential history on a fresh trie. Each argument contains 1–2,000 lowercase English letters. This includes histories beyond 30,000 calls.
+- **How it checks**: A word must end at a marked node. A prefix needs only a path in the trie.
+- **Keep in mind**: Allocation must succeed. Concurrent calls and empty arguments are outside the model.
 
 ## Distinguish a word from a path
 
@@ -66,6 +67,10 @@ The first line describes one runtime experiment. The second covers all
 histories in the model.
 
 [Setup](index.md#run-a-proof) · [How the trie proof works](../topics/prefix-sets-and-grids.md#how-the-prover-checks-a-prefix-set)
+
+## Try a mistake
+
+Leave the final node unmarked. Even a word just inserted cannot be found by exact search.
 
 The edit must refute `PrefixTree` in both languages at 32 and 64 bits.
 

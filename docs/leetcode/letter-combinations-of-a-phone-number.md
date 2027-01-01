@@ -4,15 +4,16 @@
 
 Digit 7 contributes four letters and digit 2 contributes three. The input `"72"` must yield 12 spellings starting with `"pa"`.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LetterCombinations/Solution.cs) · [C# proof](../../examples/algorithms/LetterCombinations/Proof.cs) · [F# solution](../../examples/algorithms/LetterCombinations/Solution.fs) · [F# proof](../../examples/algorithms/LetterCombinations/Proof.fs) · [Runtime tests](../../examples/algorithms/LetterCombinations/Program.cs)
 
-- **Inputs** — 1–4 digits from 2 through 9, plus the empty string.
-- **Checked by** `EverySpelling` — The proof checks the complete ordered public result on 4,681 inputs.
-- **Model** — An independent literal keypad builds the Cartesian product, including 475,254 spellings across nonempty inputs.
-- **Limit** — The finite domain ends at four digits. A larger alphabet or longer strings require a new check.
-- **Mutation** — Apply the alphabet offset at 7 rather than after 7. The first letter for 7 shifts by one.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EverySpelling`): The proof checks the complete ordered public result on 4,681 inputs.
+- **Inputs**: 1–4 digits from 2 through 9, plus the empty string.
+- **How it checks**: An independent literal keypad builds the Cartesian product, including 475,254 spellings across nonempty inputs.
+- **Keep in mind**: The finite domain ends at four digits. A larger alphabet or longer strings require a new check.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The shared runtime harness builds the Cartesian product from an independent lite
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example LetterCombinations
+```
+
+## Try a mistake
+
+Apply the alphabet offset at 7 rather than after 7. The first letter for 7 shifts by one.
 
 The edit must refute `KeyMapping`, `EverySpelling` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example LetterCombinations
 dotnet prove example LetterCombinations --mistake
 ```
 

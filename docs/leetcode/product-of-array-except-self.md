@@ -6,15 +6,16 @@ For `[2, 0, -3]` the middle answer is `-6`. Multiplying everything first
 loses that information. Instead, ask which factors belong to the left
 of a position and which belong to the right.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ProductExceptSelf/Solution.cs) · [C# proof](../../examples/algorithms/ProductExceptSelf/Proof.cs) · [F# solution](../../examples/algorithms/ProductExceptSelf/Solution.fs) · [F# proof](../../examples/algorithms/ProductExceptSelf/Proof.fs) · [Runtime tests](../../examples/algorithms/ProductExceptSelf/Program.cs)
 
-- **Inputs** — 2–100,000 signed integers. The modular claim also covers factors outside −30…30.
-- **Checked by** `EveryProduct` and `ExactWhenRepresentable` — Each slot holds the product of all other entries modulo 2³². A separate check proves exact multiplication when representable.
-- **Model** — The proof compares independent prefix and suffix scans using unchecked 32-bit arithmetic.
-- **Limit** — Exact integer results rely on the problem’s fit guarantees. The array check alone allows wraparound.
-- **Mutation** — Add each value to the running product. After reading 2 the prefix becomes 3.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryProduct` and `ExactWhenRepresentable`): Each slot holds the product of all other entries modulo 2³². A separate check proves exact multiplication when representable.
+- **Inputs**: 2–100,000 signed integers. The modular claim also covers factors outside −30…30.
+- **How it checks**: The proof compares independent prefix and suffix scans using unchecked 32-bit arithmetic.
+- **Keep in mind**: Exact integer results rely on the problem’s fit guarantees. The array check alone allows wraparound.
 
 ## Save the product before taking the next factor
 

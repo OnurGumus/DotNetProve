@@ -6,15 +6,16 @@ Can you prove that a payout is the largest legal one? For houses worth
 `[4, 7, 4]`, taking the largest house gives 7. The two end houses together give 8.
 A proof has to rule out both a missed opportunity and an impossible payout.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/HouseRobber/Solution.cs) · [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) · [F# solution](../../examples/algorithms/HouseRobber/Solution.fs) · [F# proof](../../examples/algorithms/HouseRobber/Proof.fs) · [Runtime tests](../../examples/algorithms/HouseRobber/Program.cs)
 
-- **Inputs** — 1–100 houses, each worth 0–400.
-- **Checked by** `UpperBound` and `Attainable` — No legal selection earns more than the returned total and some legal selection earns exactly that much.
-- **Model** — A separate prefix table bounds any choice of nonadjacent houses. A backward walk reconstructs a winner.
-- **Limit** — Only neighbors on a line conflict. Making the first and last houses neighbors changes the problem.
-- **Mutation** — Add the current amount to the previous best. Two adjacent houses can then be counted together.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`UpperBound` and `Attainable`): No legal selection earns more than the returned total and some legal selection earns exactly that much.
+- **Inputs**: 1–100 houses, each worth 0–400.
+- **How it checks**: A separate prefix table bounds any choice of nonadjacent houses. A backward walk reconstructs a winner.
+- **Keep in mind**: Only neighbors on a line conflict. Making the first and last houses neighbors changes the problem.
 
 ## Keep two totals
 

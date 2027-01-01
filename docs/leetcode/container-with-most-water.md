@@ -6,15 +6,16 @@ If the two outside lines have heights 1 and 3, which one can we discard?
 In `[1, 3, 3]` the outer pair holds 2 units of water, but the last two lines
 hold 3. Discarding the taller line would lose the best answer.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MaxArea/Solution.cs) · [C# proof](../../examples/algorithms/MaxArea/Proof.cs) · [F# solution](../../examples/algorithms/MaxArea/Solution.fs) · [F# proof](../../examples/algorithms/MaxArea/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxArea/Program.cs)
 
-- **Inputs** — 2–100,000 heights, each 0–10,000.
-- **Checked by** `BestContainer` — The returned area equals the largest area over all distinct pairs of positions.
-- **Model** — The reference uses index distance times the smaller height. The maximum fits a signed integer.
-- **Limit** — The method need not report which pair attained the area.
-- **Mutation** — Start the best area at 1. Two zero-height walls expose the error.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`BestContainer`): The returned area equals the largest area over all distinct pairs of positions.
+- **Inputs**: 2–100,000 heights, each 0–10,000.
+- **How it checks**: The reference uses index distance times the smaller height. The maximum fits a signed integer.
+- **Keep in mind**: The method need not report which pair attained the area.
 
 ## Define the score of one pair
 

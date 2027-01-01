@@ -4,15 +4,16 @@
 
 One rotten orange followed by two fresh ones in a row takes two minutes. Each minute advances the frontier by one cell.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/RottingOranges/Solution.cs) · [C# proof](../../examples/algorithms/RottingOranges/Proof.cs) · [F# solution](../../examples/algorithms/RottingOranges/Solution.fs) · [F# proof](../../examples/algorithms/RottingOranges/Proof.fs) · [Runtime tests](../../examples/algorithms/RottingOranges/Program.cs)
 
-- **Inputs** — A rectangular grid with 1–10 rows and 1–10 columns. Empty, fresh and rotten cells use 0, 1 and 2. Rows must be distinct arrays.
-- **Checked by** `MaximumDistance` — The result is the last infection time, zero with no fresh fruit, or −1 for any unreachable fresh cell.
-- **Model** — The reference starts at every rotten cell simultaneously. Each minute crosses one shared side.
-- **Limit** — The in-place updates require independent rows. Two indices referring to the same row violate that assumption.
-- **Mutation** — Add two minutes per layer. A single adjacent orange then takes two minutes.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`MaximumDistance`): The result is the last infection time, zero with no fresh fruit, or −1 for any unreachable fresh cell.
+- **Inputs**: A rectangular grid with 1–10 rows and 1–10 columns. Empty, fresh and rotten cells use 0, 1 and 2. Rows must be distinct arrays.
+- **How it checks**: The reference starts at every rotten cell simultaneously. Each minute crosses one shared side.
+- **Keep in mind**: The in-place updates require independent rows. Two indices referring to the same row violate that assumption.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ The queue initially has only time zero. With head time *t*, every later entry ha
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example RottingOranges
+```
+
+## Try a mistake
+
+Add two minutes per layer. A single adjacent orange then takes two minutes.
 
 The edit must refute `MaximumDistance` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example RottingOranges
 dotnet prove example RottingOranges --mistake
 ```
 

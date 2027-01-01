@@ -6,15 +6,16 @@ For `[1, 1, 0, 0]` with one flip, the best length is 3. The final
 three entries cost two flips. How can an algorithm return the length
 of its final window and still be right?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LongestOnes/Solution.cs) · [C# proof](../../examples/algorithms/LongestOnes/Proof.cs) · [F# solution](../../examples/algorithms/LongestOnes/Solution.fs) · [F# proof](../../examples/algorithms/LongestOnes/Proof.fs) · [Runtime tests](../../examples/algorithms/LongestOnes/Program.cs)
 
-- **Inputs** — 1–100,000 binary entries and a flip budget from zero through the length.
-- **Checked by** `LongestAffordable` — The reported length is achievable and bounds every interval with at most that many zeroes.
-- **Model** — A flip changes one zero into a one. The comparison ranges over contiguous intervals.
-- **Limit** — The check allows unused flips and does not require particular flip positions.
-- **Mutation** — Slide as soon as the budget is reached. With one flip, `[1, 0, 1]` then scores 1 instead of 3.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`LongestAffordable`): The reported length is achievable and bounds every interval with at most that many zeroes.
+- **Inputs**: 1–100,000 binary entries and a flip budget from zero through the length.
+- **How it checks**: A flip changes one zero into a one. The comparison ranges over contiguous intervals.
+- **Keep in mind**: The check allows unused flips and does not require particular flip positions.
 
 ## Keep the record length
 

@@ -4,15 +4,16 @@
 
 If room 0 holds the key to 1 and room 1 holds the key to 2, all three rooms are reachable.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/KeysAndRooms/Solution.cs) · [C# proof](../../examples/algorithms/KeysAndRooms/Proof.cs) · [F# solution](../../examples/algorithms/KeysAndRooms/Solution.fs) · [F# proof](../../examples/algorithms/KeysAndRooms/Proof.fs) · [Runtime tests](../../examples/algorithms/KeysAndRooms/Program.cs)
 
-- **Inputs** — 1–1,000 rooms with stable key lists and valid zero-based destinations. Duplicate keys are allowed.
-- **Checked by** `ReachAll` — The answer is true exactly when all rooms are reachable from room zero.
-- **Model** — The reference follows directed edges. The starting room counts as reached without a key.
-- **Limit** — Lists must keep their sizes and contents during the traversal.
-- **Mutation** — Reverse the test for discovering a room. Trace what happens when you see the first new key.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ReachAll`): The answer is true exactly when all rooms are reachable from room zero.
+- **Inputs**: 1–1,000 rooms with stable key lists and valid zero-based destinations. Duplicate keys are allowed.
+- **How it checks**: The reference follows directed edges. The starting room counts as reached without a key.
+- **Keep in mind**: Lists must keep their sizes and contents during the traversal.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ Every room is pushed at most once, so the finite stack eventually empties. If a 
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example KeysAndRooms
+```
+
+## Try a mistake
+
+Reverse the test for discovering a room. Trace what happens when you see the first new key.
 
 The edit must refute `ReachAll` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example KeysAndRooms
 dotnet prove example KeysAndRooms --mistake
 ```
 

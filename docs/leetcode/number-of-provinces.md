@@ -4,15 +4,16 @@
 
 Two cities with just their own diagonal entries form two provinces. One road between them merges the groups.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/Provinces/Solution.cs) · [C# proof](../../examples/algorithms/Provinces/Proof.cs) · [F# solution](../../examples/algorithms/Provinces/Solution.fs) · [F# proof](../../examples/algorithms/Provinces/Proof.fs) · [Runtime tests](../../examples/algorithms/Provinces/Program.cs)
 
-- **Inputs** — A symmetric binary square matrix of side 1–200. The proof also allows zeroes on the diagonal.
-- **Checked by** `CountComponents` — The result equals the number of connected components, including isolated cities.
-- **Model** — The reference interprets a one as an undirected edge. Each vertex belongs to its own reachable set.
-- **Limit** — An asymmetric matrix would require a different connectivity definition.
-- **Mutation** — Follow zero entries instead of roads. Two disconnected cities appear connected.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`CountComponents`): The result equals the number of connected components, including isolated cities.
+- **Inputs**: A symmetric binary square matrix of side 1–200. The proof also allows zeroes on the diagonal.
+- **How it checks**: The reference interprets a one as an undirected edge. Each vertex belongs to its own reachable set.
+- **Keep in mind**: An asymmetric matrix would require a different connectivity definition.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ On a path from the seed, a first unmarked vertex would have a marked predecessor
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example Provinces
+```
+
+## Try a mistake
+
+Follow zero entries instead of roads. Two disconnected cities appear connected.
 
 The edit must refute `CountComponents` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example Provinces
 dotnet prove example Provinces --mistake
 ```
 

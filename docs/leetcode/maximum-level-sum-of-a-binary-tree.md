@@ -4,15 +4,16 @@
 
 A root 3 and children 1 and 2 tie on level sums. The shallower level wins, so return 1.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MaxLevelSum/Solution.cs) · [C# proof](../../examples/algorithms/MaxLevelSum/Proof.cs) · [F# solution](../../examples/algorithms/MaxLevelSum/Solution.fs) · [F# proof](../../examples/algorithms/MaxLevelSum/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxLevelSum/Program.cs)
 
-- **Inputs** — 1–10,000 nodes with values in −100,000…100,000.
-- **Checked by** `FirstHighestTotal` — The answer is the smallest one-based level number attaining the maximum level sum.
-- **Model** — The reference groups values by depth. The node and magnitude bounds keep each sum within a signed integer.
-- **Limit** — An empty tree has no winning level and is excluded.
-- **Mutation** — Replace the best level on equality. The tied second level steals the answer.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FirstHighestTotal`): The answer is the smallest one-based level number attaining the maximum level sum.
+- **Inputs**: 1–10,000 nodes with values in −100,000…100,000.
+- **How it checks**: The reference groups values by depth. The node and magnitude bounds keep each sum within a signed integer.
+- **Keep in mind**: An empty tree has no winning level and is excluded.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The queue starts with the root. Each inner loop takes exactly the width measured
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example MaxLevelSum
+```
+
+## Try a mistake
+
+Replace the best level on equality. The tied second level steals the answer.
 
 The edit must refute `FirstHighestTotal` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example MaxLevelSum
 dotnet prove example MaxLevelSum --mistake
 ```
 

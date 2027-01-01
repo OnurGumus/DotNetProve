@@ -4,15 +4,16 @@
 
 A left edge followed by a right edge makes a zigzag of length 2. Two consecutive left edges only give 1.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LongestZigZag/Solution.cs) · [C# proof](../../examples/algorithms/LongestZigZag/Proof.cs) · [F# solution](../../examples/algorithms/LongestZigZag/Solution.fs) · [F# proof](../../examples/algorithms/LongestZigZag/Proof.fs) · [Runtime tests](../../examples/algorithms/LongestZigZag/Program.cs)
 
-- **Inputs** — A binary tree of 1–50,000 nodes. Values do not affect the answer.
-- **Checked by** `LongestAlternatingPath` — The result is the maximum number of edges in a path that alternates child directions.
-- **Model** — A path may start at any node and take either direction first.
-- **Limit** — A single node contributes zero edges. The claim gives a length without selecting a path.
-- **Mutation** — Extend the same direction twice. The continuation must switch direction at the child.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`LongestAlternatingPath`): The result is the maximum number of edges in a path that alternates child directions.
+- **Inputs**: A binary tree of 1–50,000 nodes. Values do not affect the answer.
+- **How it checks**: A path may start at any node and take either direction first.
+- **Keep in mind**: A single node contributes zero edges. The claim gives a length without selecting a path.
 
 ## How the proof works
 
@@ -30,12 +31,19 @@ edges give 2 when the longest alternating path has only one edge.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example LongestZigZag
+```
+
+## Try a mistake
+
+Extend the same direction twice. The continuation must switch direction at the child.
 
 The edit must refute `LongestAlternatingPath` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example LongestZigZag
 dotnet prove example LongestZigZag --mistake
 ```
 

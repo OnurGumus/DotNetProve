@@ -6,15 +6,16 @@ Give three extra candies to one child at a time. With starting counts
 `[2, 5]`, the first child reaches five and ties the leader. The second
 child reaches eight. The answer is `[true, true]`.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/KidsWithCandies/Solution.cs) · [C# proof](../../examples/algorithms/KidsWithCandies/Proof.cs) · [F# solution](../../examples/algorithms/KidsWithCandies/Solution.fs) · [F# proof](../../examples/algorithms/KidsWithCandies/Proof.fs) · [Runtime tests](../../examples/algorithms/KidsWithCandies/Program.cs)
 
-- **Inputs** — 2–100 children with 1–100 candies each and 1–50 extra candies.
-- **Checked by** `EveryChild` — Each flag says whether that child could reach or exceed the original maximum.
-- **Model** — Each comparison gives the entire extra supply to one child independently.
-- **Limit** — Several true flags need not be achievable in one distribution.
-- **Mutation** — Require a strict lead. The first flag becomes false even though five candies are enough.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryChild`): Each flag says whether that child could reach or exceed the original maximum.
+- **Inputs**: 2–100 children with 1–100 candies each and 1–50 extra candies.
+- **How it checks**: Each comparison gives the entire extra supply to one child independently.
+- **Keep in mind**: Several true flags need not be achievable in one distribution.
 
 ## Compare the optimization with the rule
 

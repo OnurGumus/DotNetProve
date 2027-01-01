@@ -6,15 +6,16 @@ With a target of 6, the values `2` and `4` can pair only with each other.
 The value `3` is its own partner. How can we count both kinds of pairs
 without reusing an index?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/KSumPairs/Solution.cs) · [C# proof](../../examples/algorithms/KSumPairs/Proof.cs) · [F# solution](../../examples/algorithms/KSumPairs/Solution.fs) · [F# proof](../../examples/algorithms/KSumPairs/Proof.fs) · [Runtime tests](../../examples/algorithms/KSumPairs/Program.cs)
 
-- **Inputs** — 1–100,000 entries. Values and target are each 1–1,000,000,000.
-- **Checked by** `MaximumPairs` — The count equals the maximum number of disjoint pairs with the target sum.
-- **Model** — Complementary frequencies limit the number of pairs. Two equal partners consume two copies.
-- **Limit** — The count gives no pairing or removal order.
-- **Mutation** — Look up the sum instead of the complement. Two copies of 3 no longer match.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`MaximumPairs`): The count equals the maximum number of disjoint pairs with the target sum.
+- **Inputs**: 1–100,000 entries. Values and target are each 1–1,000,000,000.
+- **How it checks**: Complementary frequencies limit the number of pairs. Two equal partners consume two copies.
+- **Keep in mind**: The count gives no pairing or removal order.
 
 ## Save only unmatched occurrences
 

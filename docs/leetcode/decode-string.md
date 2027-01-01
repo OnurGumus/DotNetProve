@@ -4,15 +4,16 @@
 
 Read `2[a3[b]]` from the inside out. The inner block becomes `bbb`, the outer body becomes `abbb`, and the final text is `abbbabbb`.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/DecodeString/Solution.cs) · [C# proof](../../examples/algorithms/DecodeString/Proof.cs) · [F# solution](../../examples/algorithms/DecodeString/Solution.fs) · [F# proof](../../examples/algorithms/DecodeString/Proof.fs) · [Runtime tests](../../examples/algorithms/DecodeString/Program.cs)
 
-- **Inputs** — Valid encodings of 1–30 characters with counts 1–300 and output up to 100,000 characters.
-- **Checked by** `EveryEncoding` — The proof checks the public scan and its transition for every legal character and frame.
-- **Model** — A saved frame holds a parent and count. Closing it appends that many copies of the child.
-- **Limit** — The input grammar guarantees balanced brackets, positive counts and complete decimal prefixes. Malformed input is outside the claim.
-- **Mutation** — Leave the write offset unchanged after one block. A second copy then overwrites the first.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EveryEncoding`): The proof checks the public scan and its transition for every legal character and frame.
+- **Inputs**: Valid encodings of 1–30 characters with counts 1–300 and output up to 100,000 characters.
+- **How it checks**: A saved frame holds a parent and count. Closing it appends that many copies of the child.
+- **Keep in mind**: The input grammar guarantees balanced brackets, positive counts and complete decimal prefixes. Malformed input is outside the claim.
 
 ## Trace the stack
 
@@ -68,12 +69,19 @@ is empty and the active text is the decoded output.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example DecodeString
+```
+
+## Try a mistake
+
+Leave the write offset unchanged after one block. A second copy then overwrites the first.
 
 The edit must refute `AppendBlock`, `ExpandFrame`, `NestedBlocks`, `EveryEncoding` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example DecodeString
 dotnet prove example DecodeString --mistake
 ```
 

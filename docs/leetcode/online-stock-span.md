@@ -4,15 +4,16 @@
 
 Two consecutive prices of 10 have spans 1 and 2. Equal prices belong to the current span.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/StockSpan/Solution.cs) · [C# proof](../../examples/algorithms/StockSpan/Proof.cs) · [F# solution](../../examples/algorithms/StockSpan/Solution.fs) · [F# proof](../../examples/algorithms/StockSpan/Proof.fs) · [Runtime tests](../../examples/algorithms/StockSpan/Program.cs)
 
-- **Inputs** — Up to 10,000 sequential calls from a fresh instance. Prices can be any signed integers.
-- **Checked by** `EmptySpans` and `LongestSuffix` — The constructor initializes separate histories. Each call appends the price and the longest suffix length with prices at most today’s.
-- **Model** — Earlier spans must describe valid blocks. A strictly higher price before the block stops the search.
-- **Limit** — The two history arrays must remain distinct and have an unused slot before each call.
-- **Mutation** — Stop at an equal price. The second span falls to 1.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EmptySpans` and `LongestSuffix`): The constructor initializes separate histories. Each call appends the price and the longest suffix length with prices at most today’s.
+- **Inputs**: Up to 10,000 sequential calls from a fresh instance. Prices can be any signed integers.
+- **How it checks**: Earlier spans must describe valid blocks. A strictly higher price before the block stops the search.
+- **Keep in mind**: The two history arrays must remain distinct and have an unused slot before each call.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ After prices [100, 80, 60, 70, 60, 75], the span for 75 is four. The search jump
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example StockSpan
+```
+
+## Try a mistake
+
+Stop at an equal price. The second span falls to 1.
 
 The runtime exercise checks both languages. The original must return `2` and the edited copy must return `1`.
 
 ```sh
-dotnet prove example StockSpan
 dotnet prove example StockSpan --mistake
 ```
 

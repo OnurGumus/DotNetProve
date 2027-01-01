@@ -4,15 +4,16 @@
 
 Searching for 2 below root 4 must return the existing node holding 2, including its children.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/SearchBST/Solution.cs) · [C# proof](../../examples/algorithms/SearchBST/Proof.cs) · [F# solution](../../examples/algorithms/SearchBST/Solution.fs) · [F# proof](../../examples/algorithms/SearchBST/Proof.fs) · [Runtime tests](../../examples/algorithms/SearchBST/Program.cs)
 
-- **Inputs** — Any finite binary search tree with strictly increasing in-order keys, including null. Keys may be any signed integers.
-- **Checked by** `FindsOriginalNode` — A miss means the key was absent. A hit returns the node bearing the requested key.
-- **Model** — The key snapshot establishes membership. Read-only descent through original children and unique keys identify the node.
-- **Limit** — Duplicate keys or shared children invalidate the tree model.
-- **Mutation** — Reverse the branch test. A smaller key is sought in the right subtree.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FindsOriginalNode`): A miss means the key was absent. A hit returns the node bearing the requested key.
+- **Inputs**: Any finite binary search tree with strictly increasing in-order keys, including null. Keys may be any signed integers.
+- **How it checks**: The key snapshot establishes membership. Read-only descent through original children and unique keys identify the node.
+- **Keep in mind**: Duplicate keys or shared children invalidate the tree model.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ A search for 4 below a root of 7 can discard the entire right subtree. The prove
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example SearchBST
+```
+
+## Try a mistake
+
+Reverse the branch test. A smaller key is sought in the right subtree.
 
 The edit must refute `FindsOriginalNode` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example SearchBST
 dotnet prove example SearchBST --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 With costs `[4, 1, 5]` and one candidate at each end, hire 4 first. The middle cost 1 then becomes eligible. Two hires cost 5.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/TotalCost/Solution.cs) · [C# proof](../../examples/algorithms/TotalCost/Proof.cs) · [F# solution](../../examples/algorithms/TotalCost/Solution.fs) · [F# proof](../../examples/algorithms/TotalCost/Proof.fs) · [Runtime tests](../../examples/algorithms/TotalCost/Program.cs)
 
-- **Inputs** — 1–100,000 costs in 1–100,000. The hire count and candidate width each range from one through the length.
-- **Checked by** `HiringCost` — The total matches repeated selection of the cheapest eligible worker, breaking ties by earlier position.
-- **Model** — Priority queues order by cost then original index. Overlapping windows count each worker once.
-- **Limit** — Equal totals can hide different hiring orders. The separate queue checks examine the choice of worker.
-- **Mutation** — Stop refilling when the cursors meet. The last unseen worker is skipped.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`HiringCost`): The total matches repeated selection of the cheapest eligible worker, breaking ties by earlier position.
+- **Inputs**: 1–100,000 costs in 1–100,000. The hire count and candidate width each range from one through the length.
+- **How it checks**: Priority queues order by cost then original index. Overlapping windows count each worker once.
+- **Keep in mind**: Equal totals can hide different hiring orders. The separate queue checks examine the choice of worker.
 
 ## Track eligibility separately from cost
 
@@ -51,12 +52,19 @@ arbitrary competing index, including cases where one queue is empty.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example TotalCost
+```
+
+## Try a mistake
+
+Stop refilling when the cursors meet. The last unseen worker is skipped.
 
 The edit must refute `DisjointWindows`, `HiringCost` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example TotalCost
 dotnet prove example TotalCost --mistake
 ```
 

@@ -5,15 +5,16 @@
 For a ride with changes `[-3, 2]`, the highest altitude is **0**.
 There are two legs and three points. Counting only the arrivals would give −1.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LargestAltitude/Solution.cs) · [C# proof](../../examples/algorithms/LargestAltitude/Proof.cs) · [F# solution](../../examples/algorithms/LargestAltitude/Solution.fs) · [F# proof](../../examples/algorithms/LargestAltitude/Proof.fs) · [Runtime tests](../../examples/algorithms/LargestAltitude/Program.cs)
 
-- **Inputs** — 1–100 gains, each −100…100.
-- **Checked by** `HighestPoint` — The answer is an attained altitude at least as high as every prefix total.
-- **Model** — The initial altitude is zero and the empty prefix is a candidate.
-- **Limit** — The result measures altitude relative to the start. It gives no location.
-- **Mutation** — Initialize the peak to 1. A downhill route never reaches that height.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`HighestPoint`): The answer is an attained altitude at least as high as every prefix total.
+- **Inputs**: 1–100 gains, each −100…100.
+- **How it checks**: The initial altitude is zero and the empty prefix is a candidate.
+- **Keep in mind**: The result measures altitude relative to the start. It gives no location.
 
 ## Give the start its own slot
 

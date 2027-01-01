@@ -4,15 +4,16 @@
 
 For three distinct digits totaling 7, only `[1, 2, 4]` works. Its order inside the row is increasing.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/CombinationSum/Solution.cs) · [C# proof](../../examples/algorithms/CombinationSum/Proof.cs) · [F# solution](../../examples/algorithms/CombinationSum/Solution.fs) · [F# proof](../../examples/algorithms/CombinationSum/Proof.fs) · [Runtime tests](../../examples/algorithms/CombinationSum/Program.cs)
 
-- **Inputs** — Choose 2–9 distinct digits from 1–9 with a target sum of 1–60.
-- **Checked by** `EverySubset` — The proof checks all returned rows for each of the 480 inputs.
-- **Model** — The spec marks the mask of each strictly increasing row, rejects duplicates and checks membership against the length and sum of each of the 512 masks.
-- **Limit** — The proof leaves the order of the rows free. The digits within each row must increase.
-- **Mutation** — Save the working array itself. A later branch can change a row that was already returned.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`EverySubset`): The proof checks all returned rows for each of the 480 inputs.
+- **Inputs**: Choose 2–9 distinct digits from 1–9 with a target sum of 1–60.
+- **How it checks**: The spec marks the mask of each strictly increasing row, rejects duplicates and checks membership against the length and sum of each of the 512 masks.
+- **Keep in mind**: The proof leaves the order of the rows free. The digits within each row must increase.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ The shared runtime harness crosses lengths 2 through 9 with targets 1 through 60
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example CombinationSum
+```
+
+## Try a mistake
+
+Save the working array itself. A later branch can change a row that was already returned.
 
 The edit must refute `IndependentRow`, `EverySubset` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example CombinationSum
 dotnet prove example CombinationSum --mistake
 ```
 

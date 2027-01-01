@@ -4,15 +4,16 @@
 
 For `[5, 4, 2, 1]`, both pairs total 6. Each node pairs with its mirror position.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/PairSum/Solution.cs) · [C# proof](../../examples/algorithms/PairSum/Proof.cs) · [F# solution](../../examples/algorithms/PairSum/Solution.fs) · [F# proof](../../examples/algorithms/PairSum/Proof.fs) · [Runtime tests](../../examples/algorithms/PairSum/Program.cs)
 
-- **Inputs** — Lists of 2–100,000 values in 1–100,000. The proof also accepts odd lengths.
-- **Checked by** `TwinMaximum` — The result bounds every twin sum and at least one pair attains it.
-- **Model** — The proof builds a chain from its values and pairs positions equally far from the ends.
-- **Limit** — For an odd length the center is unpaired. The result claim does not require preserving the links.
-- **Mutation** — Subtract the mirror value. Two nodes holding 5 and 1 yield 4 instead of 6.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`TwinMaximum`): The result bounds every twin sum and at least one pair attains it.
+- **Inputs**: Lists of 2–100,000 values in 1–100,000. The proof also accepts odd lengths.
+- **How it checks**: The proof builds a chain from its values and pairs positions equally far from the ends.
+- **Keep in mind**: For an odd length the center is unpaired. The result claim does not require preserving the links.
 
 ## How the proof works
 
@@ -30,12 +31,19 @@ one of them. The proof covers lengths 2 through 100,000 and values 1 through
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example PairSum
+```
+
+## Try a mistake
+
+Subtract the mirror value. Two nodes holding 5 and 1 yield 4 instead of 6.
 
 The edit must refute `TwinMaximum` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example PairSum
 dotnet prove example PairSum --mistake
 ```
 

@@ -4,15 +4,16 @@
 
 For temperatures `[70, 70, 71]` the waits are `[2, 1, 0]`. An equal day provides no relief.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/DailyTemperatures/Solution.cs) · [C# proof](../../examples/algorithms/DailyTemperatures/Proof.cs) · [F# solution](../../examples/algorithms/DailyTemperatures/Solution.fs) · [F# proof](../../examples/algorithms/DailyTemperatures/Proof.fs) · [Runtime tests](../../examples/algorithms/DailyTemperatures/Program.cs)
 
-- **Inputs** — 1–100,000 daily temperatures. The proof allows signed integers beyond 30–100.
-- **Checked by** `FirstWarmer` — Each slot gives the wait until the first strictly warmer day or zero if no warmer day follows.
-- **Model** — A comparison with every intervening position rules out an earlier qualifying day.
-- **Limit** — Equal temperatures must be skipped even when they repeat through the final day.
-- **Mutation** — Keep an equal temperature as a valid answer. The first day then waits only one day.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FirstWarmer`): Each slot gives the wait until the first strictly warmer day or zero if no warmer day follows.
+- **Inputs**: 1–100,000 daily temperatures. The proof allows signed integers beyond 30–100.
+- **How it checks**: A comparison with every intervening position rules out an earlier qualifying day.
+- **Keep in mind**: Equal temperatures must be skipped even when they repeat through the final day.
 
 ## How the proof works
 
@@ -24,12 +25,19 @@ The solution receives only the temperature array. The spec picks an arbitrary da
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example DailyTemperatures
+```
+
+## Try a mistake
+
+Keep an equal temperature as a valid answer. The first day then waits only one day.
 
 The edit must refute `FirstWarmer` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example DailyTemperatures
 dotnet prove example DailyTemperatures --mistake
 ```
 

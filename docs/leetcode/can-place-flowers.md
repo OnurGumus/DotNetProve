@@ -6,15 +6,16 @@ Consider `[0, 0, 0]`. Planting in the middle leaves no space for another
 flower. Starting at the left end lets us use both ends. Why does planting
 at the first opportunity always work?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/CanPlaceFlowers/Solution.cs) · [C# proof](../../examples/algorithms/CanPlaceFlowers/Proof.cs) · [F# solution](../../examples/algorithms/CanPlaceFlowers/Solution.fs) · [F# proof](../../examples/algorithms/CanPlaceFlowers/Proof.fs) · [Runtime tests](../../examples/algorithms/CanPlaceFlowers/Program.cs)
 
-- **Inputs** — 1–20,000 binary plots with no adjacent flowers and a request from zero to the bed length.
-- **Checked by** `FitsExactly` and `Unbeatable` — The answer is true exactly when enough new flowers fit without adjacency.
-- **Model** — A prefix table computes capacity. Any legal competing placement must respect the original neighbors.
-- **Limit** — The answer gives feasibility only. It need not identify a planting.
-- **Mutation** — Require more free positions than requested. The exact fit for one flower fails.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`FitsExactly` and `Unbeatable`): The answer is true exactly when enough new flowers fit without adjacency.
+- **Inputs**: 1–20,000 binary plots with no adjacent flowers and a request from zero to the bed length.
+- **How it checks**: A prefix table computes capacity. Any legal competing placement must respect the original neighbors.
+- **Keep in mind**: The answer gives feasibility only. It need not identify a planting.
 
 ## Trace the greedy choice
 

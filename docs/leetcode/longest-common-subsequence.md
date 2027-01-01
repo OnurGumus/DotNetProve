@@ -4,15 +4,16 @@
 
 In `"abc"` and `"ac"` the common subsequence `"ac"` has length 2. Matching characters extend a diagonal by one.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/LongestSubsequence/Solution.cs) · [C# proof](../../examples/algorithms/LongestSubsequence/Proof.cs) · [F# solution](../../examples/algorithms/LongestSubsequence/Solution.fs) · [F# proof](../../examples/algorithms/LongestSubsequence/Proof.fs) · [Runtime tests](../../examples/algorithms/LongestSubsequence/Program.cs)
 
-- **Inputs** — Two strings of up to 1,000 characters each. Empty strings and arbitrary UTF-16 code units also work.
-- **Checked by** `LongestSubsequenceTable` — The answer equals the longest common subsequence length for the two complete strings.
-- **Model** — A table over prefix pairs matches equal final characters or takes the better single-prefix deletion.
-- **Limit** — A subsequence can have gaps. The proof gives the length without reconstructing a sequence.
-- **Mutation** — Add two for a match. A single shared letter then counts twice.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`LongestSubsequenceTable`): The answer equals the longest common subsequence length for the two complete strings.
+- **Inputs**: Two strings of up to 1,000 characters each. Empty strings and arbitrary UTF-16 code units also work.
+- **How it checks**: A table over prefix pairs matches equal final characters or takes the better single-prefix deletion.
+- **Keep in mind**: A subsequence can have gaps. The proof gives the length without reconstructing a sequence.
 
 ## How the proof works
 
@@ -26,12 +27,19 @@ Before each update the overwritten columns agree with the new row, the untouched
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example LongestSubsequence
+```
+
+## Try a mistake
+
+Add two for a match. A single shared letter then counts twice.
 
 The edit must refute `BestSubsequence` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example LongestSubsequence
 dotnet prove example LongestSubsequence --mistake
 ```
 

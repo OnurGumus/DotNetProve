@@ -6,15 +6,16 @@ In `"aB!EA"` the vowels are `a`, `E` and `A`. The result is `"AB!Ea"`.
 How can a proof tell whether the two ends traded places, even when two
 vowels happen to be the same letter?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/ReverseVowels/Solution.cs) · [C# proof](../../examples/algorithms/ReverseVowels/Proof.cs) · [F# solution](../../examples/algorithms/ReverseVowels/Solution.fs) · [F# proof](../../examples/algorithms/ReverseVowels/Proof.fs) · [Runtime tests](../../examples/algorithms/ReverseVowels/Program.cs)
 
-- **Inputs** — 1–300,000 characters. The proof allows more than printable ASCII.
-- **Checked by** `ReversesOnlyVowels` — Every non-vowel stays fixed and vowel occurrences appear in reverse order, preserving case.
-- **Model** — The reference counts vowels from opposite ends using the ten English vowel letters in both cases.
-- **Limit** — Accented letters and other Unicode vowels remain fixed.
-- **Mutation** — Write the right vowel back to its old position. In `"aB!EA"` both ends now contain `A`.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`ReversesOnlyVowels`): Every non-vowel stays fixed and vowel occurrences appear in reverse order, preserving case.
+- **Inputs**: 1–300,000 characters. The proof allows more than printable ASCII.
+- **How it checks**: The reference counts vowels from opposite ends using the ten English vowel letters in both cases.
+- **Keep in mind**: Accented letters and other Unicode vowels remain fixed.
 
 ## Narrow the search from both ends
 

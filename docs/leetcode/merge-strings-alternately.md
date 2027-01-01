@@ -5,15 +5,16 @@
 Merging `"xy"` with `"abcd"` should give `"xaybcd"`. How do we check the
 transition from alternating letters to copying the longer word's suffix?
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MergeAlternately/Solution.cs) · [C# proof](../../examples/algorithms/MergeAlternately/Proof.cs) · [F# solution](../../examples/algorithms/MergeAlternately/Solution.fs) · [F# proof](../../examples/algorithms/MergeAlternately/Proof.fs) · [Runtime tests](../../examples/algorithms/MergeAlternately/Program.cs)
 
-- **Inputs** — Two strings of 1–100 characters each. Any UTF-16 code units work, beyond lowercase letters.
-- **Checked by** `MergedString` — The returned string alternates from the first input and includes the longer suffix in order.
-- **Model** — Each output index selects one original character. String construction copies the buffer.
-- **Limit** — A surrogate pair can split across positions. The claim concerns code units.
-- **Mutation** — Read even positions from the second string. The result starts with `a` instead of `x`.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`MergedString`): The returned string alternates from the first input and includes the longer suffix in order.
+- **Inputs**: Two strings of 1–100 characters each. Any UTF-16 code units work, beyond lowercase letters.
+- **How it checks**: Each output index selects one original character. String construction copies the buffer.
+- **Keep in mind**: A surrogate pair can split across positions. The claim concerns code units.
 
 ## Work out the source of one character
 

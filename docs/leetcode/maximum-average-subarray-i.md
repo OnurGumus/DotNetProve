@@ -6,15 +6,16 @@ For `[1, 12, -5, -6, 50, 3]` and `k = 4`, the three window sums are 2,
 51 and 42. They all have the same denominator. We can pick 51 using
 integer comparisons and divide just once to get 12.75.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MaxAverage/Solution.cs) · [C# proof](../../examples/algorithms/MaxAverage/Proof.cs) · [F# solution](../../examples/algorithms/MaxAverage/Solution.fs) · [F# proof](../../examples/algorithms/MaxAverage/Proof.fs) · [Runtime tests](../../examples/algorithms/MaxAverage/Program.cs)
 
-- **Inputs** — 1–100,000 integers in −10,000…10,000 and a width from one through the length.
-- **Checked by** `BestMean` — The result equals the greatest full-window sum divided by the width as a double.
-- **Model** — The reference ranges over contiguous windows and uses binary64 division after the exact integer sum.
-- **Limit** — The result can round when the rational mean has no exact binary representation.
-- **Mutation** — Divide the best sum by one extra position. The divisor must equal the window width.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`BestMean`): The result equals the greatest full-window sum divided by the width as a double.
+- **Inputs**: 1–100,000 integers in −10,000…10,000 and a width from one through the length.
+- **How it checks**: The reference ranges over contiguous windows and uses binary64 division after the exact integer sum.
+- **Keep in mind**: The result can round when the rational mean has no exact binary representation.
 
 ## Describe the answer independently
 

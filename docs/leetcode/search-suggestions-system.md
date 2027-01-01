@@ -4,15 +4,16 @@
 
 Four products beginning with `a` compete for three slots. The alphabetically first three must appear.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/SearchSuggestions/Solution.cs) · [C# proof](../../examples/algorithms/SearchSuggestions/Proof.cs) · [F# solution](../../examples/algorithms/SearchSuggestions/Solution.fs) · [F# proof](../../examples/algorithms/SearchSuggestions/Proof.fs) · [Runtime tests](../../examples/algorithms/SearchSuggestions/Program.cs)
 
-- **Inputs** — 1–1,000 non-null products and a search word of 1–1,000 characters. Duplicate and empty products are allowed too.
-- **Checked by** `PrefixResults` — For each typed prefix the row contains up to the first three matching products in ordinal order.
-- **Model** — A reference query sorts, filters by prefix and takes three. The proof relies on ordinal string comparison and array copying.
-- **Limit** — Case folding, locale-aware sorting and ranking by popularity would give different suggestions.
-- **Mutation** — Cap the slice at two. A third matching product disappears.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`PrefixResults`): For each typed prefix the row contains up to the first three matching products in ordinal order.
+- **Inputs**: 1–1,000 non-null products and a search word of 1–1,000 characters. Duplicate and empty products are allowed too.
+- **How it checks**: A reference query sorts, filters by prefix and takes three. The proof relies on ordinal string comparison and array copying.
+- **Keep in mind**: Case folding, locale-aware sorting and ranking by popularity would give different suggestions.
 
 ## How the proof works
 
@@ -36,12 +37,19 @@ were applied to the next search range.
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example SearchSuggestions
+```
+
+## Try a mistake
+
+Cap the slice at two. A third matching product disappears.
 
 The edit must refute `FirstThree`, `PrefixResults` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example SearchSuggestions
 dotnet prove example SearchSuggestions --mistake
 ```
 

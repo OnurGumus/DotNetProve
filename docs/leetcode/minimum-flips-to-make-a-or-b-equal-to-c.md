@@ -4,15 +4,16 @@
 
 At one bit position, both inputs are 1 and the target is 0. Both inputs must flip.
 
+<!-- paired source -->
+
 [C# solution](../../examples/algorithms/MinimumFlips/Solution.cs) · [C# proof](../../examples/algorithms/MinimumFlips/Proof.cs) · [F# solution](../../examples/algorithms/MinimumFlips/Solution.fs) · [F# proof](../../examples/algorithms/MinimumFlips/Proof.fs) · [Runtime tests](../../examples/algorithms/MinimumFlips/Program.cs)
 
-- **Inputs** — Three integers from 1 through 1,000,000,000.
-- **Checked by** `AllColumns` — The method returns the minimum number of flips in the two operands needed to obtain the target OR.
-- **Model** — Each of the 30 relevant columns has an attainable minimum. Costs add because a flip changes one bit.
-- **Limit** — The target stays fixed. Higher and sign bits are zero within the stated range.
-- **Mutation** — Count just the first input when the target bit is zero. The second flip disappears.
+## What the proof covers
 
-<!-- paired source -->
+- **Claim** (`AllColumns`): The method returns the minimum number of flips in the two operands needed to obtain the target OR.
+- **Inputs**: Three integers from 1 through 1,000,000,000.
+- **How it checks**: Each of the 30 relevant columns has an attainable minimum. Costs add because a flip changes one bit.
+- **Keep in mind**: The target stays fixed. Higher and sign bits are zero within the stated range.
 
 ## How the proof works
 
@@ -22,12 +23,19 @@ For input bits 1 and 1 with target 0, both ones must clear. Counting mismatching
 
 ## Check the example
 
-[Set up DotNetProve](index.md#run-a-proof), then check both languages and try the edit in temporary copies.
+[Set up DotNetProve](index.md#run-a-proof), then check both languages.
+
+```sh
+dotnet prove example MinimumFlips
+```
+
+## Try a mistake
+
+Count just the first input when the target bit is zero. The second flip disappears.
 
 The edit must refute `CheapestRepair` in both languages at 32 and 64 bits.
 
 ```sh
-dotnet prove example MinimumFlips
 dotnet prove example MinimumFlips --mistake
 ```
 

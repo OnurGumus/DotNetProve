@@ -30,15 +30,15 @@ The solution keeps two totals. The proof builds a table so it can check
 any legal selection and reconstruct one that earns the reported payout.
 The [C# proof](../../examples/algorithms/HouseRobber/Proof.cs) checks the same two claims.
 
-Each walkthrough puts five details next to the proof files.
+Each walkthrough lists four details under **What the proof covers**, then ends with a mistake to try.
 
-| Field | What to check |
+| Look at | What to check |
 | --- | --- |
+| **Claim** | Read the named check's result comparison. Does it check the public call, a helper, or only one step? |
 | **Inputs** | Compare the bounds with the linked problem. Look for extra requirements such as [distinct grid rows](rotting-oranges.md). |
-| **Checked by** | Read the result comparison. Does it check the public call, a helper, or only one step? |
-| **Model** | Identify the reference calculation and any library behavior the proof relies on. |
-| **Limit** | Look for a change that would invalidate the argument, such as [removing the answer bound](unique-paths.md). |
-| **Mutation** | Predict which result changes before running the edited solution. |
+| **How it checks** | Identify the reference calculation and any library behavior the proof relies on. |
+| **Keep in mind** | Look for a change that would invalidate the argument, such as [removing the answer bound](unique-paths.md). |
+| **Try a mistake** | Predict which result changes before running the edited solution. |
 
 For House Robber the caller supplies 1–100 amounts between 0 and 400.
 The Boolean selection in `UpperBound` belongs to the proof. It ranges over

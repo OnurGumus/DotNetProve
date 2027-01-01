@@ -14,6 +14,18 @@
   padding: .5rem 0;
   font-weight: 600;
 }
+/* The page theme hides the browser's own disclosure arrow. */
+.lesson-source > summary::before {
+  content: '';
+  display: inline-block;
+  width: .45em;
+  height: .45em;
+  margin-inline: .15em .6em;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-.1em) rotate(-45deg);
+}
+.lesson-source[open] > summary::before { transform: translateY(-.2em) rotate(45deg); }
 .lesson-source > summary:hover { text-decoration: underline; }
 .lesson-source .lang-tabbar { margin-top: .5rem; }
 .fs-alt { display: none; }
@@ -143,8 +155,8 @@ main.prose :where(h2, h3, h4):target {
 }
 main.prose :where(p, td, li) a { text-underline-offset: .22em; text-decoration-thickness: 1px; }
 main.prose table { font-size: .93rem; line-height: 1.5; }
-/* Let the goal wrap while keeping problem numbers and verdicts together. */
-main.prose table:has(a[href^="https://leetcode.com/problems/"]) :is(th, td):is(:first-child, :last-child) {
+/* Let names and goals wrap while keeping levels and verdicts on one line. */
+main.prose table:has(a[href^="https://leetcode.com/problems/"]) :is(th, td):is(:nth-child(3), :nth-child(4)) {
   white-space: nowrap;
 }
 main.prose :where(th, td) { padding: .7rem .75rem; }
