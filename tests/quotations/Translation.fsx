@@ -64,3 +64,28 @@ for bad in [
     match read 0 bad with
     | Unresolved _ -> ()
     | other -> failwithf "Unexpected %A for report %s" other bad
+
+// A successful exit alone cannot establish that edits were actually checked.
+let mutation = """{"expectationsMet":true,"partial":false,"errors":[],"excludedSpecs":[],
+"mutations":[{"method":"Spec::Implementation(Int32)Int32","status":"killed",
+"specs":["Spec::Property(Int32)Boolean"],"unresolved":null,"trustedContracts":null,"opaqueAssumptions":null}]}"""
+let readMutations code (json: string) =
+    use doc = JsonDocument.Parse json
+    mutationVerdict signature code doc.RootElement
+match readMutations 0 mutation with
+| Analyzed report when report.GetProperty("mutations").GetArrayLength() = 1 -> ()
+| other -> failwithf "A complete mutation report should remain readable: %A" other
+for bad in [
+    mutation.Replace("\"partial\":false", "\"partial\":true")
+    mutation.Replace("killed", "inconclusive")
+    mutation.Replace("killed", "survived")
+    mutation.Replace("Spec::Property", "Other::Property")
+    mutation.Replace("Spec::Implementation", "Spec::Property")
+    mutation.Replace("\"trustedContracts\":null", "\"trustedContracts\":[\"other\"]")
+    mutation.Replace("\"opaqueAssumptions\":null", "\"opaqueAssumptions\":[\"other\"]")
+    mutation.Replace("\"unresolved\":null", "\"unresolved\":[\"timeout\"]")
+    """{"expectationsMet":true,"partial":false,"errors":[],"excludedSpecs":[],"mutations":[]}"""
+] do
+    match readMutations 0 bad with
+    | Incomplete _ -> ()
+    | other -> failwithf "Unexpected %A for mutation report %s" other bad

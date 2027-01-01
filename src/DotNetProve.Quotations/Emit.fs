@@ -56,12 +56,12 @@ let private operations =
         op <@ not true @> invert
     ]
 
-let emitSpec (path: string) (quotation: Expr) =
+let private splitFunction (quotation: Expr) =
     let rec split inputs = function
         | Lambda(v, body) when not v.IsMutable && (v.Type = typeof<int> || v.Type = typeof<bool>) ->
             split (v :: inputs) body
-        | (body: Expr) when body.Type = typeof<bool> && not inputs.IsEmpty -> List.rev inputs, body
-        | _ -> reject "Expected a curried function from int or bool inputs to bool."
+        | (body: Expr) when (body.Type = typeof<int> || body.Type = typeof<bool>) && not inputs.IsEmpty -> List.rev inputs, body
+        | _ -> reject "Expected a curried function over int or bool."
 
     let inputs, body = split [] quotation
     if inputs.Length > 65535 then reject "Too many parameters for a .NET method."
@@ -70,14 +70,10 @@ let emitSpec (path: string) (quotation: Expr) =
     if (inputs |> List.distinctBy _.Name).Length <> inputs.Length then
         reject "Give each input a distinct name for the counterexample."
 
-    let assembly = PersistedAssemblyBuilder(AssemblyName("Quotation"), typeof<obj>.Assembly)
-    let framework = typeof<System.Runtime.Versioning.TargetFrameworkAttribute>
-    assembly.SetCustomAttribute(CustomAttributeBuilder(framework.GetConstructor([|typeof<string>|]), [|".NETCoreApp,Version=v10.0"|]))
-    let owner = assembly.DefineDynamicModule("Quotation").DefineType("Spec", TypeAttributes.Public)
-    let methodInfo =
-        owner.DefineMethod("Property", MethodAttributes.Public ||| MethodAttributes.Static,
-                           typeof<bool>, inputs |> List.map _.Type |> List.toArray)
-    methodInfo.SetCustomAttribute(CustomAttributeBuilder(typeof<ProveAttribute>.GetConstructor(Type.EmptyTypes), [||]))
+    inputs, body
+
+let private emitBody (methodInfo: MethodBuilder) (inputs: Var list) (body: Expr)
+                     (target: (MethodBuilder * Var) option) =
     let il = methodInfo.GetILGenerator()
     let parameters =
         inputs |> List.mapi (fun i v ->
@@ -136,9 +132,45 @@ let emitSpec (path: string) (quotation: Expr) =
         | PropertyGet(_, p, _) -> reject $"Unsupported property {p.Name}"
         | _ -> reject "Unsupported expression. Use immutable int and bool expressions."
 
-    emit parameters body
+    let scope =
+        match target with
+        | None -> parameters
+        | Some (implementation, result) ->
+            // Compute once, even when the postcondition uses the result twice.
+            for _, load in parameters do load ()
+            il.Emit(OpCodes.Call, implementation)
+            bind parameters result
+    emit scope body
     il.Emit OpCodes.Ret
+
+let private emitAssembly (path: string) (implementation: Expr option) (property: Expr) =
+    let args, body = splitFunction property
+    if body.Type <> typeof<bool> then reject "Expected a Boolean property."
+    let assembly = PersistedAssemblyBuilder(AssemblyName("Quotation"), typeof<obj>.Assembly)
+    let framework = typeof<System.Runtime.Versioning.TargetFrameworkAttribute>
+    assembly.SetCustomAttribute(CustomAttributeBuilder(framework.GetConstructor([|typeof<string>|]), [|".NETCoreApp,Version=v10.0"|]))
+    let owner = assembly.DefineDynamicModule("Quotation").DefineType("Spec", TypeAttributes.Public)
+    let define (name: string) (parameters: Var list) (returns: Type) =
+        owner.DefineMethod(name, MethodAttributes.Public ||| MethodAttributes.Static,
+                           returns, parameters |> List.map _.Type |> List.toArray)
+    let inputs, target =
+        match implementation with
+        | None -> args, None
+        | Some expr ->
+            let inputs, code = splitFunction expr
+            if List.map (fun (v: Var) -> v.Type) args <> (List.map (fun (v: Var) -> v.Type) inputs @ [code.Type]) then
+                reject "The postcondition must take the implementation inputs followed by its result and return bool."
+            let methodInfo = define "Implementation" inputs code.Type
+            emitBody methodInfo inputs code None
+            List.take inputs.Length args, Some(methodInfo, List.last args)
+
+    let spec = define "Property" inputs typeof<bool>
+    spec.SetCustomAttribute(CustomAttributeBuilder(typeof<ProveAttribute>.GetConstructor(Type.EmptyTypes), [||]))
+    emitBody spec inputs body target
     owner.CreateType() |> ignore
     assembly.Save path
     let types = inputs |> List.map (fun v -> v.Type.Name) |> String.concat ","
     $"Spec::Property({types})Boolean"
+
+let emitSpec path quotation = emitAssembly path None quotation
+let emitMutationSpec path implementation property = emitAssembly path (Some implementation) property
