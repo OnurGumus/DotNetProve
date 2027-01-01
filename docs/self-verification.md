@@ -1581,6 +1581,15 @@ waiting to resume and finished. The self-proof checks the builder guard.
 from each phase and check that schedule comparison distinguishes phases
 and completed results.
 
+The [scheduler](../src/DotNetProve.Core/Scheduler.fs) checks for a
+monitor cycle before selecting a local or shared step. A cycle remains
+a deadlock even when another worker can advance. If no worker can move,
+the checker reports an unsupported state. If shared steps exist but all
+are asleep, it can prune the schedule. The [runtime comparison](../tests/self/EngineChecks.cs)
+checks these choices against graph traversal for all 21,800 combinations
+of worker steps, non-reentrant wait targets and sleep masks for two to
+four workers.
+
 [ScheduleReduction](../src/DotNetProve.Core/ScheduleReduction.fs) checks two decisions
 that let the [scheduler](concurrency.md#reducing-the-number-of-schedules) avoid
 repeating equivalent worker orderings.

@@ -184,34 +184,27 @@ sealed partial class Proof
 
         void ScheduleWorkers(Schedule s)
         {
-            // A wait cycle is permanent even if unrelated workers can still
-            // advance. Only actual blocking enters participate in this graph.
-            Span<int> waiting = stackalloc int[ScheduleReduction.MaxWorkers];
-            waiting.Fill(-1);
-            int runnable = 0, local = -1, blocked = 0;
-            for (int i = 0; i < s.Workers.Length; i++)
+            Span<WorkerStep> steps = stackalloc WorkerStep[s.Workers.Length];
+            for (int i = 0; i < steps.Length; i++)
+                steps[i] = s.Workers[i].Active is not { } worker ? WorkerStep.Finished :
+                    BlockedOn(worker, i, s.Locks) ?? (SharedAccess(worker) ? WorkerStep.Shared : WorkerStep.Local);
+
+            var choice = Scheduler.Choose(steps, s.Sleeping);
+            if (choice.IsDeadlock)
             {
-                if (s.Workers[i].Active is not { } worker) continue;
-                if (BlockedOn(worker, i, s.Locks) is int gate)
-                {
-                    waiting[i] = gate;
-                    blocked++;
-                }
-                else if (!SharedAccess(worker))
-                {
-                    local = ScheduleSteps.FirstLocal(local, i);
-                }
-                else runnable = WorkerRules.IncludeWorker(runnable, i);
-            }
-            if (WaitGraph.CanCycle(s.Workers.Length, blocked) && Deadlock(s, waiting, LockName)) return;
-            if (local >= 0)
-            {
-                RunWorker(s, local);
+                Deadlock(s, steps, choice.CycleStart, LockName);
                 return;
             }
-            if (runnable == 0)
+            if (choice.IsRunLocal)
+            {
+                RunWorker(s, choice.Index);
+                return;
+            }
+            if (choice.IsPruned) return;
+            if (!choice.IsExplore)
                 throw new Unsupported("[ConcurrentProve] no runnable worker or monitor cycle");
-            if (ScheduleSteps.Pruned(runnable, s.Sleeping) || reduce && !visited.Add(s)) return;
+            if (reduce && !visited.Add(s)) return;
+            int runnable = choice.Runnable;
 
             // Push in reverse so DFS explores A, B, C, D. A successor may
             // defer earlier siblings and already sleeping events only while

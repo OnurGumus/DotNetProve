@@ -150,7 +150,7 @@ sealed partial class Proof
     // Only blocking Enter waits. A failed TryEnter remains runnable, as does
     // a recursive Enter by the owner. Invalid arguments must reach the call
     // so that they are diagnosed even when another worker owns the lock.
-    static int? BlockedOn(Activation worker, int index, ImmutableDictionary<int, Ownership> locks)
+    static WorkerStep? BlockedOn(Activation worker, int index, ImmutableDictionary<int, Ownership> locks)
     {
         if (worker.Next.Call is not (EnterLock or EnterTaken)) return null;
         var local = worker.Local;
@@ -159,37 +159,26 @@ sealed partial class Proof
         if (start < 0 || taken && LockTaken(worker) != 0)
             return null;
         var gate = local.Stack[start];
-        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && WaitGraph.BlockingOwner(held.Worker, index) >= 0 ? at.Mem : null;
+        return gate.Ref is { } at && locks.TryGetValue(at.Mem, out var held) && WaitGraph.BlockingOwner(held.Worker, index) >= 0
+            ? WorkerStep.NewWaiting(at.Mem, held.Worker) : null;
     }
 
-    // Each waiter has at most one outgoing edge. Follow owners until
-    // the chain ends or repeats, omitting any prefix outside the cycle.
-    bool Deadlock(Schedule s, ReadOnlySpan<int> waiting, Func<int, string> lockName)
+    void Deadlock(Schedule s, ReadOnlySpan<WorkerStep> steps, int first, Func<int, string> lockName)
     {
-        Span<int> owners = stackalloc int[ScheduleReduction.MaxWorkers];
-        for (int i = 0; i < owners.Length; i++)
-            owners[i] = waiting[i] < 0 ? -1 : s.Locks[waiting[i]].Worker;
-        for (int start = 0; start < s.Workers.Length; start++)
+        var edges = new List<string>();
+        var sites = new List<string>();
+        int i = first;
+        do
         {
-            int i = WaitGraph.CycleStart(start, owners[0], owners[1], owners[2], owners[3]);
-            if (i < 0) continue;
-            int first = i;
-            var edges = new List<string>();
-            var sites = new List<string>();
-            do
-            {
-                var worker = s.Workers[i].RequireActive();
-                int gate = waiting[i], owner = s.Locks[gate].Worker;
-                edges.Add($"{WorkerId(i)} waits for {lockName(gate)} held by {WorkerId(owner)}");
-                sites.Add($"{Where(worker.Code.Frame.Method, worker.Next.Pc)} ({WorkerId(i)})");
-                i = owner;
-            } while (i != first);
-            var origin = s.Workers[first].RequireActive();
-            _obligations.Add(new(s.Shared.Path, Cond.False, "deadlock: " + string.Join(", ", edges),
-                string.Join(" and ", sites), origin.Code.Frame.Method, origin.Next.Pc));
-            return true;
-        }
-        return false;
+            var worker = s.Workers[i].RequireActive();
+            var wait = steps[i];
+            edges.Add($"{WorkerId(i)} waits for {lockName(wait.Gate)} held by {WorkerId(wait.Owner)}");
+            sites.Add($"{Where(worker.Code.Frame.Method, worker.Next.Pc)} ({WorkerId(i)})");
+            i = wait.Owner;
+        } while (i != first);
+        var origin = s.Workers[first].RequireActive();
+        _obligations.Add(new(s.Shared.Path, Cond.False, "deadlock: " + string.Join(", ", edges),
+            string.Join(" and ", sites), origin.Code.Frame.Method, origin.Next.Pc));
     }
 
     bool MonitorStep(Callee call, ref Activation worker, State st, int index, Func<int, string> lockName,

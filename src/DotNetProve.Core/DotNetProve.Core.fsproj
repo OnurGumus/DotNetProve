@@ -56,6 +56,7 @@
     <Compile Include="AsyncPhase.fs" />
     <Compile Include="Worker.fs" />
     <Compile Include="WaitGraph.fs" />
+    <Compile Include="Scheduler.fs" />
     <Compile Include="WorkerDispatch.fs" />
     <Compile Include="OwnershipRules.fs" />
     <Compile Include="InputCases.fs" />
