@@ -114,6 +114,15 @@ static class IntegerCasts
 
     static long NativeMax() => (long)((ulong)unchecked((nuint)(-1)) >> 1);
 
+    // The loaded CoreLib can have been built for a different architecture.
+    [Prove]
+    static bool NativePointerSizes()
+    {
+        long max = NativeMax();
+        int bytes = max == short.MaxValue ? 2 : max == int.MaxValue ? 4 : 8;
+        return IntPtr.Size == bytes && UIntPtr.Size == bytes;
+    }
+
     [Prove]
     static bool NativeEndpoints(long x)
     {

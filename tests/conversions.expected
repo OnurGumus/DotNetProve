@@ -178,6 +178,9 @@ ok   MixedCastPaths (nint 32): fails, as it must: overflows (checked conversion)
        returns false at IntegerCasts::MixedCastPaths when x = 1 (0x1)
 ok   MixedCastPaths (nint 64): fails, as it must: overflows (checked conversion) at IntegerCasts::MixedCastPaths IL_0015 when x = 256 (0x100)
        returns false at IntegerCasts::MixedCastPaths when x = 1 (0x1)
+ok   NativePointerSizes (nint 16): proved
+ok   NativePointerSizes (nint 32): proved
+ok   NativePointerSizes (nint 64): proved
 ok   NativeEndpoints (nint 16): proved
 ok   NativeEndpoints (nint 32): proved
 ok   NativeEndpoints (nint 64): proved

@@ -13767,6 +13767,15 @@ sealed partial class Proof
         string key = callee.Key;
         if (!key.StartsWith("System.", StringComparison.Ordinal)) return false;
         string type = key[..key.IndexOf("::", StringComparison.Ordinal)];
+        // CoreLib can contain a constant for the host architecture. A proof
+        // build targeting another width must agree with IL sizeof(native int).
+        if (key is "System.IntPtr::get_Size()Int32" or "System.UIntPtr::get_Size()Int32"
+            && !callee.HasThis && !UsesZeroCore())
+        {
+            RequireFrameworkMember(callee);
+            st.Stack.Add(Smt.Const((ulong)(nativeWidth / 8), 32));
+            return true;
+        }
         if (ConvertsIntegerToDecimal(callee))
         {
             RequireFrameworkMember(callee);
