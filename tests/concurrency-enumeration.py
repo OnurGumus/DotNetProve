@@ -32,7 +32,8 @@ for positions in combinations(range(6), 3):
         step[worker] += 1
     reachable.add((*result, value))
 
-source = ['''using System.Threading.Tasks;
+source = ['''using System.Threading;
+using System.Threading.Tasks;
 sealed class Pair
 {
     public int Value;
@@ -45,6 +46,10 @@ sealed class Pair
     public int X, Y;
     public int ReadX() { int old = X; Y = 1; return 2 * old + X; }
     public int ReadY() { int old = Y; System.Threading.Interlocked.Exchange(ref X, 1); return 2 * old + Y; }
+
+    public int VolatileA() { int old = Volatile.Read(ref Value); Volatile.Write(ref Value, old + 1); return Volatile.Read(ref Value); }
+    public int VolatileReadX() { int old = Volatile.Read(ref X); Volatile.Write(ref Y, 1); return 2 * old + Volatile.Read(ref X); }
+    public int VolatileReadY() { int old = Volatile.Read(ref Y); Volatile.Write(ref X, 1); return 2 * old + Volatile.Read(ref Y); }
 ''']
 # Exclude one possible observation at a time. A missing schedule could
 # otherwise leave the same first counterexample in the text snapshots.
@@ -57,6 +62,16 @@ for a, b, final in product(range(1, 4), repeat=3):
     {{
         var pair = new Pair();
         var (a, b) = Prove.Concurrent(pair.A, pair.B);
+        return a != {a} || b != {b} || pair.Value != {final};
+    }}''')
+    # A volatile access must still conflict with B's plain ones.
+    volatile = f'Volatile{a}{b}{final}'
+    expected[volatile] = expected[name]
+    source.append(f'''    [ConcurrentProve]
+    static bool {volatile}()
+    {{
+        var pair = new Pair();
+        var (a, b) = Prove.Concurrent(pair.VolatileA, pair.B);
         return a != {a} || b != {b} || pair.Value != {final};
     }}''')
     # Yield adds no shared effects. The same observations must be
@@ -91,13 +106,14 @@ for positions in combinations(range(6), 3):
     cross.add((2 * (b_write < a_read) + (b_write < a_last),
                2 * (a_write < b_read) + (a_write < b_last)))
 for a, b in product(range(4), repeat=2):
-    name = f'Cross{a}{b}'
-    expected[name] = (a, b) in cross
-    source.append(f'''    [ConcurrentProve]
+    for kind in ('', 'Volatile'):
+        name = f'{kind}Cross{a}{b}'
+        expected[name] = (a, b) in cross
+        source.append(f'''    [ConcurrentProve]
     static bool {name}()
     {{
         var pair = new Pair();
-        var (a, b) = Prove.Concurrent(pair.ReadX, pair.ReadY);
+        var (a, b) = Prove.Concurrent(pair.{kind}ReadX, pair.{kind}ReadY);
         return a != {a} || b != {b};
     }}''')
 # Each worker reads its own field and writes the next field in a ring.
@@ -106,21 +122,22 @@ for a, b in product(range(4), repeat=2):
 source.append('    public int Z, W;')
 for n in (3, 4):
     fields = 'XYZW'[:n]
-    methods = []
-    for i, field in enumerate(fields):
-        name = f'Relay{n}_{i}'
-        methods.append(f'pair.{name}')
-        source.append(f'    public int {name}() {{ int old = {field}; {fields[(i+1)%n]} = 1; return old; }}')
     outcomes = set()
     for times in permutations(range(2 * n)):
         reads, writes = times[:n], times[n:]
         if all(read < write for read, write in zip(reads, writes)):
             outcomes.add(tuple(int(writes[i-1] < read) for i, read in enumerate(reads)))
-    for bits in product(range(2), repeat=n):
-        name = f'Ring{n}' + ''.join(map(str, bits))
-        expected[name] = bits in outcomes
-        different = ' | '.join(f'(v.Item{i+1} != {bit})' for i, bit in enumerate(bits))
-        source.append(f'''    [ConcurrentProve]
+    for kind, read, write in [('', '{0}', '{0} = 1'), ('Volatile', 'Volatile.Read(ref {0})', 'Volatile.Write(ref {0}, 1)')]:
+        methods = []
+        for i, field in enumerate(fields):
+            name = f'{kind}Relay{n}_{i}'
+            methods.append(f'pair.{name}')
+            source.append(f'    public int {name}() {{ int old = {read.format(field)}; {write.format(fields[(i+1)%n])}; return old; }}')
+        for bits in product(range(2), repeat=n):
+            name = f'{kind}Ring{n}' + ''.join(map(str, bits))
+            expected[name] = bits in outcomes
+            different = ' | '.join(f'(v.Item{i+1} != {bit})' for i, bit in enumerate(bits))
+            source.append(f'''    [ConcurrentProve]
     static bool {name}()
     {{
         var pair = new Pair();
@@ -144,18 +161,18 @@ lines = report(out / 'Specs.dll', True)
 raw = report(out / 'Specs.dll', False)
 assert len(lines) == len(raw)
 for reduced, original in zip(lines, raw):
-    if original.startswith('FAIL Ring4') and 'exploration limit' in original:
+    if original.startswith(('FAIL Ring4', 'FAIL VolatileRing4')) and 'exploration limit' in original:
         continue  # 2,520 raw schedules exceed the 512-path budget
     assert reduced == original, (original, reduced)
 actual = {}
 for line in lines:
-    match = re.match(r'(ok|FAIL)\s+((?:Exclude|Await|Symbolic|Cross|Ring)\d+) ', line)
+    match = re.match(r'(ok|FAIL)\s+((?:Exclude|Await|Symbolic|Volatile|(?:Volatile)?(?:Cross|Ring))\d+) ', line)
     assert match and match[2] not in actual, line
     failed = match[1] == 'FAIL'
     if match[2].startswith('Await') and failed:
         assert line.count('awaits Task.Yield') == 2 and line.count('resumes') == 2, line
-    if match[2].startswith('Ring') and not failed:
-        assert f'{match[2][4]} workers, sequential consistency' in line, line
+    if 'Ring' in match[2] and not failed:
+        assert f'{match[2].split("Ring")[1][0]} workers, sequential consistency' in line, line
     if match[2].startswith('Symbolic'):
         if failed:
             assert re.search(r'when start = -2147483648, schedule = \[[AB] reads Value = -2147483648,', line), line
@@ -170,7 +187,7 @@ print(f'ok   concurrent schedules ({len(expected)} checks against raw orders for
 # Compare all existing failures (including lock cycles and runtime errors)
 # with reductions disabled. Only the large examples should change status.
 for project, improved in [
-    ('concurrency', {'RepeatedIncrements', 'IndependentFields', 'SharedAtomic', 'AsyncFourLost', 'FourConnections',
+    ('concurrency', {'RepeatedIncrements', 'IndependentFields', 'IndependentVolatile', 'SharedAtomic', 'AsyncFourLost', 'FourConnections',
                      'FourLocked', 'FourCycle', 'FourOrdered'}),
     ('concurrency-fsharp', {'sharedAtomic'}),
 ]:

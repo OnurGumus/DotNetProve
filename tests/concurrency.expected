@@ -90,6 +90,10 @@ ok   SharedAtomic (nint 32): proved (all allowed inputs, all interleavings, 2 wo
 ok   SharedAtomic (nint 64): proved (all allowed inputs, all interleavings, 2 workers, sequential consistency)
 FAIL LateConflict (nint 32): returns false at Reduction::LateConflict when schedule = [B reads Y = 0, B writes Y = 1, B writes X = 1, B returns 0, A reads X = 1, A returns 1]
 FAIL LateConflict (nint 64): returns false at Reduction::LateConflict when schedule = [B reads Y = 0, B writes Y = 1, B writes X = 1, B returns 0, A reads X = 1, A returns 1]
+ok   IndependentVolatile (nint 32): proved (all interleavings, 2 workers, sequential consistency)
+ok   IndependentVolatile (nint 64): proved (all interleavings, 2 workers, sequential consistency)
+FAIL LateVolatileConflict (nint 32): returns false at Reduction::LateVolatileConflict when schedule = [B Volatile.Write(Y) = 1, B Volatile.Write(X) = 1, B returns 0, A Volatile.Read(X) = 1, A returns 1]
+FAIL LateVolatileConflict (nint 64): returns false at Reduction::LateVolatileConflict when schedule = [B Volatile.Write(Y) = 1, B Volatile.Write(X) = 1, B returns 0, A Volatile.Read(X) = 1, A returns 1]
 FAIL FirstTicket (nint 32): returns false at Reduction::FirstTicket when schedule = [B Interlocked.Increment(Count) returns 1, B returns 1, A Interlocked.Increment(Count) returns 2, A returns 2]
 FAIL FirstTicket (nint 64): returns false at Reduction::FirstTicket when schedule = [B Interlocked.Increment(Count) returns 1, B returns 1, A Interlocked.Increment(Count) returns 2, A returns 2]
 FAIL BeyondBudget (nint 32): skipped: [ConcurrentProve] exploration limit (20000 steps or 512 paths)
