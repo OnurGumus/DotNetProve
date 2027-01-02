@@ -189,7 +189,7 @@ ok   scaleMismatch (nint 64): fails, as it must: returns false at ScanAndRatio::
 ok   scanAllEnabled (nint 64): proved
 ok   scanBound (nint 64): proved
 ok   scanMissingGuard (nint 64): fails, as it must: returns false at ScanAndRatio::scanMissingGuard when entries.Length = 1 (0x1), x = 1 (0x1), entries[0] = Entry#1, Entry#1 = { Window = { Low = 0, High = 2 }, Status = Status#1 }, Status#1 = { Enabled = false, Extra = None }
-ok   scanMoving (nint 64): fails, as it must: returns false at ScanAndRatio::scanMoving when entries.Length = 2 (0x2), x = 0 (0x0), entries[1] = Entry#1, entries[0] = Entry#2, Entry#1 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }, Entry#2 = { Window = { Low = 1, High = 2 }, Status = an object not modelled }
+ok   scanMoving (nint 64): fails, as it must: returns false at ScanAndRatio::scanMoving when entries.Length = 2 (0x2), x = 0 (0x0), entries[0] = { Window = { Low = 1, High = 2 }, Status = an object not modelled }, entries[1] = { Window = { Low = 1, High = 2 }, Status = an object not modelled }
 ok   ratioKeys (nint 64): proved
 ok   ratioKeyTie (nint 64): proved
 ok   ratioKeyWrong (nint 64): fails, as it must: returns false at ScanAndRatio::ratioKeyWrong when n = -2 (0xFFFFFFFFFFFFFFFE), d = 2 (0x2)
@@ -716,6 +716,7 @@ ok   selectedBits (nint 64): proved
 ok   calculatedPositions (nint 64): proved
 ok   normalizedPositions (nint 64): proved
 ok   overwrittenPosition (nint 64): fails, as it must: returns false at Numbers::overwrittenPosition when choose = false
+ok   productDivided (nint 64): proved
 ok   rename (nint 64): proved
 ok   lengthNonNeg (nint 64): proved
 ok   lengthFn (nint 64): proved
@@ -830,6 +831,8 @@ ok   implicitCounter (nint 64): proved
 ok   implicitCountdownStuck (nint 64): fails, as it must: loop measure does not decrease at Loops::implicitCountdownStuck IL_001a when n = 1 (0x1), loop IL_0027 local 0 = 1 (under invariant)
 ok   guardedComparison (nint 64): proved
 ok   guardedMismatch (nint 64): fails, as it must: returns false at Loops::guardedMismatch when a = "\u0204" (1 char), b = "\u0003" (1 char)
+ok   indexSum (nint 64): proved
+ok   indexSumTooShort (nint 64): fails, as it must: returns false at Loops::indexSumTooShort when n = 1 (0x1)
 ok   invoiceTotal (nint 64): proved
 ok   totalCents (nint 64): proved
 ok   lineCount (nint 64): proved
@@ -860,8 +863,8 @@ ok   missingLine (nint 64): fails, as it must: uses a field of null at BusinessA
 ok   badInvoice (nint 64): fails, as it must: returns false at BusinessArrays::badInvoice
 ok   paidCharges (nint 64): proved
 ok   rowReplacement (nint 64): proved
-ok   mutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
-ok   mutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   mutationThroughAlias (nint 64): fails, as it must: returns false at BusinessArrays::mutationThroughAlias
+ok   mutableElement (nint 64): fails, as it must: returns false at BusinessArrays::mutableElement
 ok   emptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::emptyBatch IL_0009
 ok   readQuantity (nint 64): proved
 ok   nullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::readQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::nullRowArgument IL_000e
@@ -1063,7 +1066,7 @@ ok   allPlacedAbove (nint 64): proved
 ok   binLimits (nint 64): proved
 ok   binLimitsAlike (nint 64): fails, as it must: returns false at StructContents::binLimitsAlike when bs = 1073741824 items [00 00 00 00 00 00 00 00 00 80 80 20 00 00 00 00 ...]
 ok   taggedArray (nint 64): skipped, as it must: an array of StructContents/Tagged needs a struct or sealed class with only scalar fields, structs of those or options of numbers
-ok   advanceInPlace (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   advanceInPlace (nint 64): fails, as it must: returns false at StructContents::advanceInPlace when ss = 1073741792 items [Slider#1 { Mark = { Pos = 0 } }, null, ...]
 ok   parcelHeight (nint 64): proved
 ok   parcelHeightWrong (nint 64): fails, as it must: returns false at StructContents::parcelHeightWrong when ps = 1073741792 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 80 ...]
 ok   parcelOwner (nint 64): skipped, as it must: reading an object reference from a record array element

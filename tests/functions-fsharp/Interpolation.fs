@@ -165,3 +165,13 @@ let genericNumber (n: uint32) =
 
 [<ProveFails "skipped: generic parameter field">]
 let openLabel field = $"{field} must be positive." <> ""
+
+// A positive remainder below ten has one exact digit.
+[<Prove>]
+let exactDigit (n: uint32) =
+    let digit = n % 10u
+    let text = $"car-{digit}"
+    text.Length = 5 && uint32 text[4] - uint32 '0' = digit
+
+[<ProveFails("returns false")>]
+let wrongDigit (n: uint32) = $"car-{n % 10u}".[4] <> '7'

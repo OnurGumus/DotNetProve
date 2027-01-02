@@ -363,6 +363,14 @@ wait until the end to print checks. If you interrupt the proof phase of
 `--coverage --report json`, the report keeps finished checks and sets
 `partial` to true. It omits the unfinished `lineCoverage` summary.
 
+### Check Microsoft RulesEngine conditions
+
+`dotnet prove rules-engine rules.json --input model.dll --type Orders.Customer`
+checks a [typed JSON decision](business-rules.md#check-microsoft-rulesengine-json).
+Use `--name` to select a workflow and `--checks overlaps,gaps,reachability`
+to choose all or a subset of the checks. The command accepts `--report text`
+or `--report json`, `--z3`, `--solver-memory`, `--timeout` and `--budget`.
+
 ### Get suggestions from existing code
 
 `--suggest` and `--infer` both propose contracts. [Discovery and inference](#discovery-and-inference)
@@ -370,6 +378,7 @@ explains the difference.
 
 | Option | Effect |
 | --- | --- |
+| `--workflow file.json` | [Diagram a workflow and check external rules](business-rules.md#diagram-a-workflow-and-check-external-rules) against the compiled transition. Produces Markdown with Mermaid, or a separate workflow report with `--report json`. Run annotation checks separately. |
 | `--suggest` | [Discover contracts](topics/discover-contracts.md#discovering-contracts) on supported C# and F# methods, including `NoThrow` and complete `Throws` lists. Existing checks retain their exit status. Incompatible with `--infer` and `--replay`. |
 | `--suggest-budget ms` | Allow this many milliseconds of speculative checking per method across all widths and caller checks. The default is 1000. Requires `--suggest`. |
 | `--suggest-null-checks` | Include standalone null preconditions for parameters that can be null or lack nullability metadata. Requires `--suggest`. |

@@ -20,6 +20,7 @@
 //   --mutate           compare implementation changes and check reachable [Prove] callers
 //   --strengthen-contracts try stronger Ensures without changing the implementation
 //   --mutate-contracts remove one Ensures at a time from direct caller proofs
+//   --workflow <file.json>     diagram a finite workflow and check its external rules
 //   --suggest          discover contracts and attributes without changing source
 //   --suggest-null-checks  include standalone null checks in discovery
 //   --suggest-initial <state>  start workflow discovery from this state name
@@ -59,6 +60,7 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
     public IReadOnlyList<string> Opaque { get; init; } = [];
     public IReadOnlySet<string> AllowedAssumptions { get; init; } = new HashSet<string>();
     public bool ZeroPromotionOom { get; init; }
+    public string? WorkflowFile { get; init; }
     public string? TrustFile { get; init; }
     public bool RequireTrusted { get; init; }
     public bool RequireUnconditional { get; init; }
@@ -85,7 +87,8 @@ sealed record Options(string Z3, List<string> Assemblies, string? Only, int[] Wi
 
 static class Cli
 {
-    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]\n"
+    const string Usage = "usage: dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll] [--no-neighbours] [-v] [--z3 path] [--only name] [--check-callers] [--use-bodies] [--workflow file.json | --mutate | --mutate-contracts | --strengthen-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]\n"
+        + "       " + RulesEngineCheck.Usage + "\n"
         + "       dotnet prove --raw <z3> <assembly.dll> ... <specs.dll>"
 #if !PROVE_ENGINE_ONLY
         + "\n       dotnet prove mcp [--root <trusted-directory>]"
@@ -130,7 +133,7 @@ static class Cli
         bool failOnRegression = false, withMutations = false;
         bool zeroPromotionOom = false;
         bool suggestNullChecks = false, suggestSpecs = false, requireUnconditional = false, mutate = false, mutateContracts = false, strengthen = false;
-        string? initial = null, trustFile = null;
+        string? initial = null, trustFile = null, workflow = null;
         bool requireTrusted = false;
         bool useBodies = false, checkCallers = false, neighbours = true, verbose = false, replay = false, fsharpPurity = false, infer = false, suggest = false;
         try
@@ -189,6 +192,10 @@ static class Cli
                     break;
                 case "--require-trusted": requireTrusted = true; break;
                 case "--require-unconditional": requireUnconditional = true; break;
+                case "--workflow":
+                    if (workflow != null || string.IsNullOrWhiteSpace(workflow = Next()) || workflow.StartsWith('-'))
+                        return Fail("--workflow needs one JSON file");
+                    break;
                 case "--suggest": suggest = true; break;
                 case "--suggest-null-checks": suggestNullChecks = true; break;
                 case "--suggest-initial":
@@ -263,6 +270,10 @@ static class Cli
         {
             return Fail(e.Message);
         }
+        if (workflow != null && (only != null || suggest || infer || mutate || mutateContracts || strengthen ||
+            coverage || checkCallers || useBodies || replay || fsharpPurity || shims.Count > 0 || opaque.Count > 0 ||
+            requireTrusted || requireUnconditional || trustFile != null || s_report == "msbuild"))
+            return Fail("--workflow selects its own transition and rules. Use a separate run for other checks and text or JSON for the report.");
         if (strengthen && (mutate || mutateContracts)) return Fail("choose one mutation mode");
         mutateContracts |= strengthen;
         if (failOnRegression && baseline == null) return Fail("--fail-on-regression requires --baseline");
@@ -349,7 +360,7 @@ static class Cli
             MinBranchCoverage = minBranchCoverage, WithMutations = withMutations, Diff = diff,
             SaveBaseline = saveBaseline, Baseline = baseline, FailOnRegression = failOnRegression,
             Coverage = coverage, CoverageAssembly = coverageAssembly, MinLineCoverage = minLineCoverage, MaxCrap = maxCrap,
-            SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
+            WorkflowFile = workflow, SuggestInitial = initial, SuggestSpecs = suggestSpecs, RequireUnconditional = requireUnconditional,
             RequireTrusted = requireTrusted, TrustFile = trustFile == "" ? null :
                 trustFile ?? TrustPolicy.Find(Path.GetDirectoryName(specs)!),
             ZeroPromotionOom = zeroPromotionOom, AllowedAssumptions = allowed, BudgetMs = runBudget, CheckCallers = checkCallers, UseBodies = useBodies, Mutate = mutate, MutateContracts = mutateContracts, StrengthenContracts = strengthen };

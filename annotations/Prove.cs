@@ -639,6 +639,40 @@ static class Prove
     /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
     public static void CalledInSequence(params string[] targets) { }
 
+    /// <summary>Match this invocation's exact arguments at its position in CalledInSequence.</summary>
+    public static string Call(string target) => target;
+    public static string Call<T1>(string target, T1 arg1) => target;
+    public static string Call<T1, T2>(string target, T1 arg1, T2 arg2) => target;
+    public static string Call<T1, T2, T3>(string target, T1 arg1, T2 arg2, T3 arg3) => target;
+    public static string Call<T1, T2, T3, T4>(string target, T1 arg1, T2 arg2, T3 arg3, T4 arg4) => target;
+
+    /// <summary>Supply a reusable proof-only response for a matching call.</summary>
+    public static void Setup(string response) => throw new NotSupportedException();
+    /// <summary>Supply ordered responses. Each step must be consumed exactly once.</summary>
+    public static void SetupSequence(params string[] responses) => throw new NotSupportedException();
+    /// <summary>Capture a result when the setup is evaluated.</summary>
+    public static string Returns<T>(this string call, T value) => call;
+    /// <summary>Allow any result satisfying this predicate on each call.</summary>
+    public static string Returns<T>(this string call, Func<T, bool> predicate) => call;
+    /// <summary>Compute each response from the actual arguments in declaration order.</summary>
+    public static string Returns<T1, TResult>(this string call, Func<T1, TResult> response) => call;
+    public static string Returns<T1, T2, TResult>(this string call, Func<T1, T2, TResult> response) => call;
+    public static string Returns<T1, T2, T3, TResult>(this string call, Func<T1, T2, T3, TResult> response) => call;
+    public static string Returns<T1, T2, T3, T4, TResult>(this string call, Func<T1, T2, T3, T4, TResult> response) => call;
+    public static string Throws<T>(this string call) where T : Exception => call;
+    /// <summary>Throw when the actual arguments satisfy the condition. Follow with Returns for other calls.</summary>
+    public static string ThrowsWhen<TException>(this string call, Func<int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1>(this string call, Func<T1, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2>(this string call, Func<T1, T2, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2, T3>(this string call, Func<T1, T2, T3, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2, T3, T4>(this string call, Func<T1, T2, T3, T4, bool> condition) where TException : Exception => call;
+    public static T Any<T>() => default!;
+    public static int Between(int low, int high) => low;
+    public static T Matching<T>(Func<T, bool> predicate) => default!;
+
     /// <summary>At least one call so far must match all the expected arguments.</summary>
     public static void CalledWith<T1>(string target, T1 arg1) { }
     public static void CalledWith<T1, T2>(string target, T1 arg1, T2 arg2) { }

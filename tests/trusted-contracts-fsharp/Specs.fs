@@ -528,3 +528,276 @@ module Delivery =
         Prove.NeverCalledWith("Orders/Delivery::send", 3)
         return true
     }
+
+    [<Prove>]
+    let awaitedSequence (first: int) = task {
+        let! _ = send first
+        let! _ = send (first + 1)
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Delivery::send", first),
+            Prove.Call("Orders/Delivery::send", first + 1))
+        return true
+    }
+
+    [<ProveFails("breaks Prove.CalledInSequence at position 2")>]
+    let repeatedChunk () = task {
+        let! _ = send 0
+        let! _ = send 0
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Delivery::send", 0),
+            Prove.Call("Orders/Delivery::send", 1))
+        return true
+    }
+
+    [<Prove>]
+    let orderedRetry (customer: int) (amount: int) =
+        Bank.charge customer amount false
+        Bank.charge customer amount true
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Bank::charge", customer, amount, false),
+            Prove.Call("Orders/Bank::charge", customer, amount, true))
+        true
+
+module Streaming =
+    open System.Threading.Tasks
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (chunk: int) : Task<int> = raise (NotImplementedException())
+
+    [<StatefulModel("Orders/Streaming::send", "retryOnTimeout")>]
+    let firstTimeout (chunk: int) =
+        let attempt = Prove.ModelRead("attempt", chunk)
+        Prove.ModelWrite("attempt", chunk, attempt + 1)
+        if attempt = 0 then raise (TimeoutException())
+        chunk
+
+    [<Prove>]
+    let retryOnTimeout (chunk: int) = task {
+        try
+            let! _ = send chunk
+            return false
+        with :? TimeoutException ->
+            let! sent = send chunk
+            Prove.CalledInSequence(Prove.Call("Orders/Streaming::send", chunk), Prove.Call("Orders/Streaming::send", chunk))
+            return sent = chunk
+    }
+
+    [<StatefulModel("Orders/Streaming::send", "cancelOrSend")>]
+    let mayCancel (chunk: int) =
+        if chunk < 0 then raise (TaskCanceledException())
+        chunk
+
+    [<Prove>]
+    let cancelOrSend (chunk: int) = task {
+        try
+            let! sent = send chunk
+            return chunk >= 0 && sent = chunk
+        with :? OperationCanceledException ->
+            Prove.CalledExactlyOnce("Orders/Streaming::send")
+            return chunk < 0
+    }
+
+    [<StatefulModel("Orders/Streaming::send", "missedCancellation")>]
+    let cancelSend (chunk: int) : int = raise (OperationCanceledException())
+
+    [<ProveFails("await throws System.OperationCanceledException")>]
+    let missedCancellation () = task {
+        try
+            let! _ = send 0
+            return true
+        with :? TimeoutException ->
+            return true
+    }
+
+    [<Prove>]
+    let configuredRetry (sessionId: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", Prove.Any<int>()).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", sessionId).Returns(sessionId + 1))
+        try
+            let! _ = send sessionId
+            return false
+        with :? TimeoutException ->
+            let! result = send sessionId
+            return result = sessionId + 1
+    }
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) = -1
+
+    [<Prove>]
+    let configuredRead (id: int) =
+        Prove.Assume(id < Int32.MaxValue)
+        Prove.Setup(Prove.Call("Orders/Streaming::read", id).Returns<int>(fun result -> result > id))
+        read id > id
+
+    [<ProveFails("wrong setup arguments at position 1")>]
+    let wrongArgument () =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Between(1, 100)).Returns(42))
+        read 0 = 42
+
+    [<Prove>]
+    let verifyRead () =
+        let result = read 100
+        Prove.AlwaysCalledWith("Orders/Streaming::read", Prove.Matching<int>(fun i -> i > 0))
+        result = -1
+
+    [<Prove>]
+    let dynamicRead (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns<int, int>(fun id -> id + 1))
+        let first = read n
+        let second = read (n + 1)
+        first = n + 1 && second = n + 2
+
+    [<ProveFails("returns false")>]
+    let differentCalls (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns<int, int>(fun id -> id + 1))
+        read n = read (n + 1)
+
+    [<Prove>]
+    let dynamicSend (chunk: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", Prove.Any<int>()).Returns<int, int>(fun n -> n * 2),
+            Prove.Call("Orders/Streaming::send", 1).Returns(42))
+        let! sent = send chunk
+        let! last = send 1
+        return sent = chunk * 2 && last = 42
+    }
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let combine (x: int) (y: int) : int = failwith "external"
+
+    [<Prove>]
+    let dynamicPair (x: int) (y: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::combine", Prove.Any<int>(), y)
+            .Returns<int, int, int>(fun a b -> a - b))
+        combine x y = x - y
+
+    [<Prove>]
+    let readOrThrow (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(fun id -> id < 0)
+            .Returns<int, int>(fun id -> id + 1))
+        try
+            let value = read n
+            n >= 0 && value = n + 1
+        with :? ArgumentException -> n < 0
+
+    [<Prove>]
+    let sendOrThrow (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", Prove.Any<int>())
+            .ThrowsWhen<TimeoutException>(fun index -> index < 0)
+            .Returns(200))
+        try
+            let! sent = send chunk
+            return chunk >= 0 && sent = 200
+        with :? TimeoutException -> return chunk < 0
+    }
+
+    [<ProveFails("await throws System.TimeoutException")>]
+    let missedTimeout (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk)
+            .ThrowsWhen<TimeoutException>(fun index -> index = 0)
+            .Returns(200))
+        let! sent = send chunk
+        return sent = 200
+    }
+
+    [<Prove>]
+    let readBySign (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Matching<int>(fun x -> x < 0)).Returns(-1))
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Between(0, System.Int32.MaxValue))
+            .Returns<int, int>(fun x -> x + 1))
+        let value = read n
+        if n < 0 then value = -1 else value = n + 1
+
+    [<Prove>]
+    let sendByChunk (chunk: int) = task {
+        Prove.Assume(chunk >= 0 && chunk <= 100)
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 1).Returns(202))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", Prove.Between(2, 100)).Throws<TimeoutException>())
+        try
+            let! status = send chunk
+            return (chunk = 0 && status = 200) || (chunk = 1 && status = 202)
+        with :? TimeoutException -> return chunk >= 2
+    }
+
+    [<ProveFails("overlapping setups")>]
+    let overlappingRules (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns(1))
+        Prove.Setup(Prove.Call("Orders/Streaming::read", 0).Returns(1))
+        read n = 1
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let retry chunk = task {
+        let mutable attempts = 0
+        let mutable sent = false
+        while attempts < 3 && not sent do
+            attempts <- attempts + 1
+            try
+                let! status = send chunk
+                sent <- status = 200
+            with :? TimeoutException -> ()
+        return sent
+    }
+
+    [<Prove>]
+    let thirdAttempt (chunk: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", chunk).Returns(200))
+        let! sent = retry chunk
+        Prove.CalledExactly("Orders/Streaming::send", 3)
+        return sent
+    }
+
+    [<Prove>]
+    let stopOnSuccess (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk).Returns(200))
+        let! sent = retry chunk
+        Prove.CalledExactlyOnce("Orders/Streaming::send")
+        return sent
+    }
+
+    [<Prove>]
+    let exhausted (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>())
+        let! sent = retry chunk
+        Prove.CalledExactly("Orders/Streaming::send", 3)
+        return not sent
+    }
+
+    [<ProveFails("unexpected call to Orders/Streaming::send")>]
+    let shortSequence (chunk: int) = task {
+        Prove.SetupSequence(Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>())
+        let! sent = retry chunk
+        return not sent
+    }
+
+    [<Prove>]
+    let retryTwoChunks () = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 1).Returns(200))
+        let mutable chunk = 0
+        while chunk < 2 do
+            let! _ = retry chunk
+            chunk <- chunk + 1
+        Prove.CalledInSequence(Prove.Call("Orders/Streaming::send", 0), Prove.Call("Orders/Streaming::send", 1))
+        return chunk = 2
+    }
+
+    type SharedSession() =
+        let mutable active = false
+
+        [<ProveFails("returns false")>]
+        member _.staleSession() = task {
+            Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+            active <- true
+            let mutable attempts = 0
+            while attempts < 2 do
+                let! _ = send 0
+                attempts <- attempts + 1
+            return active
+        }

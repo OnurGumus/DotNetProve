@@ -360,6 +360,28 @@ ok   NextChunk (nint 32): proved (checked the model from empty state, Audio::Rea
 ok   NextChunk (nint 64): proved (checked the model from empty state, Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   Disconnects (nint 32): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   Disconnects (nint 64): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SendChunks (nint 32): proved
+ok   SendChunks (nint 64): proved
+ok   StreamChunks (nint 32): proved
+ok   StreamChunks (nint 64): proved
+ok   SwappedChunks (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::SwappedChunks IL_002f
+       breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::SwappedChunks IL_003e
+ok   SwappedChunks (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::SwappedChunks IL_002f
+       breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::SwappedChunks IL_003e
+ok   DuplicateChunk (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::DuplicateChunk IL_0038 when duplicate = true
+ok   DuplicateChunk (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::DuplicateChunk IL_0038 when duplicate = true
+ok   ConditionalChunks (nint 32): proved
+ok   ConditionalChunks (nint 64): proved
+ok   InterruptedSequence (nint 32): proved
+ok   InterruptedSequence (nint 64): proved
+ok   CompletedMismatch (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::CompletedMismatch IL_002c when x = 1 (0x1)
+ok   CompletedMismatch (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::CompletedMismatch IL_002c when x = 1 (0x1)
+ok   WrongStepType (nint 32): skipped, as it must: argument checks need the exact parameter count and types of Audio::Send(Int32,Int32)Void
+ok   WrongStepType (nint 64): skipped, as it must: argument checks need the exact parameter count and types of Audio::Send(Int32,Int32)Void
+ok   DetachedStep (nint 32): skipped, as it must: put Prove.Call directly inside Prove.CalledInSequence
+ok   DetachedStep (nint 64): skipped, as it must: put Prove.Call directly inside Prove.CalledInSequence
+ok   BypassStep (nint 32): skipped, as it must: Prove.CalledInSequence needs one initializer on every path
+ok   BypassStep (nint 64): skipped, as it must: Prove.CalledInSequence needs one initializer on every path
 ok   AsyncPayment (nint 32): skipped, as it must: use a scoped model for an observed outside task
 ok   AsyncPayment (nint 64): skipped, as it must: use a scoped model for an observed outside task
 ok   UnobservedAwait (nint 32): proved
@@ -470,12 +492,264 @@ ok   ChargeModel (nint 32): proved (the contract is possible, ObservedContract::
 ok   ChargeModel (nint 64): proved (the contract is possible, ObservedContract::Charge(Int32)Int32 is not checked)
 ok   WitnessOnly (nint 32): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   WitnessOnly (nint 64): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
-ok   WitnessSequence (nint 32): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
-ok   WitnessSequence (nint 64): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0017
+       breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_001d (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0017
+       breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_001d (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   ChargeThroughHelper (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   ChargeThroughHelper (nint 64): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   OnlyTargetCounts (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   OnlyTargetCounts (nint 64): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   FirstTimeout (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   FirstTimeout (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   RetryOnTimeout (nint 32): proved (conditional on the trusted contract Streaming::FirstTimeout for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   RetryOnTimeout (nint 64): proved (conditional on the trusted contract Streaming::FirstTimeout for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   MayCancel (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   MayCancel (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   CancelOrSend (nint 32): proved (conditional on the trusted contract Streaming::MayCancel for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   CancelOrSend (nint 64): proved (conditional on the trusted contract Streaming::MayCancel for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   RetryOnce (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   RetryOnce (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   WrongRetry (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 2 (Streaming::Send) at Streaming/<WrongRetry>d__7::MoveNext IL_011f when session = 0 (0x0) (conditional on the trusted contract Streaming::RetryOnce for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   WrongRetry (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 2 (Streaming::Send) at Streaming/<WrongRetry>d__7::MoveNext IL_011f when session = 0 (0x0) (conditional on the trusted contract Streaming::RetryOnce for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   CancelSend (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   CancelSend (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   MissedCancellation (nint 32): fails, as it must: await throws System.OperationCanceledException at Streaming/<MissedCancellation>d__9::MoveNext IL_0061 (conditional on the trusted contract Streaming::CancelSend for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   MissedCancellation (nint 64): fails, as it must: await throws System.OperationCanceledException at Streaming/<MissedCancellation>d__9::MoveNext IL_0061 (conditional on the trusted contract Streaming::CancelSend for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ReadTimeout (nint 32): proved (checked the model from empty state, Streaming::Read(Int32)System.Threading.Tasks.ValueTask`1<Int32> is not checked)
+ok   ReadTimeout (nint 64): proved (checked the model from empty state, Streaming::Read(Int32)System.Threading.Tasks.ValueTask`1<Int32> is not checked)
+ok   UncaughtTimeout (nint 32): fails, as it must: await throws System.TimeoutException at Streaming/<UncaughtTimeout>d__12::MoveNext IL_0065 when channel = 7 (0x7) (conditional on the trusted contract Streaming::ReadTimeout for Streaming::Read(Int32)System.Threading.Tasks.ValueTask`1<Int32>)
+ok   UncaughtTimeout (nint 64): fails, as it must: await throws System.TimeoutException at Streaming/<UncaughtTimeout>d__12::MoveNext IL_0065 when channel = 7 (0x7) (conditional on the trusted contract Streaming::ReadTimeout for Streaming::Read(Int32)System.Threading.Tasks.ValueTask`1<Int32>)
+ok   SyncFailure (nint 32): skipped, as it must: [StatefulModel] modeled failures require a task target
+ok   SyncFailure (nint 64): skipped, as it must: [StatefulModel] modeled failures require a task target
+ok   GuardedSend (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   GuardedSend (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   InvalidAttempt (nint 32): fails, as it must: breaks the Requires of Streaming::GuardedSend at Streaming/<InvalidAttempt>d__16::MoveNext IL_000f (conditional on the trusted contract Streaming::GuardedSend for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   InvalidAttempt (nint 64): fails, as it must: breaks the Requires of Streaming::GuardedSend at Streaming/<InvalidAttempt>d__16::MoveNext IL_000f (conditional on the trusted contract Streaming::GuardedSend for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   StopStream (nint 32): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   StopStream (nint 64): proved (checked the model from empty state, Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   FinishAfterCancel (nint 32): fails, as it must: breaks Prove.NeverCalled(Streaming::Finish, expected 0) at Streaming/<FinishAfterCancel>d__18::MoveNext IL_0077 (conditional on the trusted contract Streaming::StopStream for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   FinishAfterCancel (nint 64): fails, as it must: breaks Prove.NeverCalled(Streaming::Finish, expected 0) at Streaming/<FinishAfterCancel>d__18::MoveNext IL_0077 (conditional on the trusted contract Streaming::StopStream for Streaming::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Save (nint 32): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Save (nint 64): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Load (nint 32): proved (checked the model from empty state, SpeechClient::Read(Int32)Int32 is not checked)
+ok   Load (nint 64): proved (checked the model from empty state, SpeechClient::Read(Int32)Int32 is not checked)
+ok   ResumeRead (nint 32): proved (conditional on the trusted contract SpeechClient::Load for SpeechClient::Read(Int32)Int32, SpeechClient::Save for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   ResumeRead (nint 64): proved (conditional on the trusted contract SpeechClient::Load for SpeechClient::Read(Int32)Int32, SpeechClient::Save for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Timeout (nint 32): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Timeout (nint 64): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Rethrow (nint 32): fails, as it must: await throws System.TimeoutException at SpeechClient/<Rethrow>d__8::MoveNext IL_010c (conditional on the trusted contract SpeechClient::Timeout for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Rethrow (nint 64): fails, as it must: await throws System.TimeoutException at SpeechClient/<Rethrow>d__8::MoveNext IL_010c (conditional on the trusted contract SpeechClient::Timeout for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   StreamAudio (nint 32): proved (conditional on the Prove.SetupSequence in SpeechClient/<StreamAudio>d__10::MoveNext IL_008e)
+ok   StreamAudio (nint 64): proved (conditional on the Prove.SetupSequence in SpeechClient/<StreamAudio>d__10::MoveNext IL_008e)
+ok   Captured (nint 32): proved (conditional on the Prove.Setup in SpeechClient::Captured IL_0019)
+ok   Captured (nint 64): proved (conditional on the Prove.Setup in SpeechClient::Captured IL_0019)
+ok   Larger (nint 32): proved (conditional on the Prove.Setup in SpeechClient::Larger IL_0040)
+ok   Larger (nint 64): proved (conditional on the Prove.Setup in SpeechClient::Larger IL_0040)
+ok   Impossible (nint 32): fails, as it must: no possible return for SpeechClient::Read at SpeechClient::Impossible IL_0039 when id = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in SpeechClient::Impossible IL_002e)
+ok   Impossible (nint 64): fails, as it must: no possible return for SpeechClient::Read at SpeechClient::Impossible IL_0039 when id = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in SpeechClient::Impossible IL_002e)
+ok   TooSpecific (nint 32): fails, as it must: returns false at SpeechClient::TooSpecific (conditional on the Prove.Setup in SpeechClient::TooSpecific IL_0052)
+ok   TooSpecific (nint 64): fails, as it must: returns false at SpeechClient::TooSpecific (conditional on the Prove.Setup in SpeechClient::TooSpecific IL_0052)
+ok   BadChunk (nint 32): fails, as it must: wrong setup arguments at position 2 (SpeechClient::Read) at SpeechClient::BadChunk IL_0042 when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::BadChunk IL_0035)
+ok   BadChunk (nint 64): fails, as it must: wrong setup arguments at position 2 (SpeechClient::Read) at SpeechClient::BadChunk IL_0042 when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::BadChunk IL_0035)
+ok   Missing (nint 32): fails, as it must: incomplete Prove.SetupSequence at SpeechClient::Missing IL_002e when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::Missing IL_002e)
+ok   Missing (nint 64): fails, as it must: incomplete Prove.SetupSequence at SpeechClient::Missing IL_002e when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::Missing IL_002e)
+ok   Extra (nint 32): fails, as it must: unexpected call to SpeechClient::Read at SpeechClient::Extra IL_0026 when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::Extra IL_001a)
+ok   Extra (nint 64): fails, as it must: unexpected call to SpeechClient::Read at SpeechClient::Extra IL_0026 when n = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient::Extra IL_001a)
+ok   Original (nint 32): proved
+ok   Original (nint 64): proved
+ok   BooleanSetup (nint 32): proved (conditional on the Prove.Setup in SpeechClient::BooleanSetup IL_002e)
+ok   BooleanSetup (nint 64): proved (conditional on the Prove.Setup in SpeechClient::BooleanSetup IL_002e)
+ok   IndependentResults (nint 32): fails, as it must: returns false at SpeechClient::IndependentResults (conditional on the Prove.Setup in SpeechClient::IndependentResults IL_002f)
+ok   IndependentResults (nint 64): fails, as it must: returns false at SpeechClient::IndependentResults (conditional on the Prove.Setup in SpeechClient::IndependentResults IL_002f)
+ok   ReusableSummary (nint 32): skipped, as it must: put setups in a separate spec without a reusable contract
+ok   ReusableSummary (nint 64): skipped, as it must: put setups in a separate spec without a reusable contract
+ok   Accept (nint 32): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Accept (nint 64): proved (checked the model from empty state, SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   PositiveKey (nint 32): proved (checked the model from empty state, SpeechClient::Read(Int32)Int32 is not checked)
+ok   PositiveKey (nint 64): proved (checked the model from empty state, SpeechClient::Read(Int32)Int32 is not checked)
+ok   ProtectedPrecondition (nint 32): fails, as it must: breaks the Requires of SpeechClient::PositiveKey at SpeechClient/<ProtectedPrecondition>d__25::MoveNext IL_0068 (conditional on the trusted contract SpeechClient::Accept for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>, SpeechClient::PositiveKey for SpeechClient::Read(Int32)Int32)
+ok   ProtectedPrecondition (nint 64): fails, as it must: breaks the Requires of SpeechClient::PositiveKey at SpeechClient/<ProtectedPrecondition>d__25::MoveNext IL_0068 (conditional on the trusted contract SpeechClient::Accept for SpeechClient::Send(Int32,Int32)System.Threading.Tasks.Task`1<Int32>, SpeechClient::PositiveKey for SpeechClient::Read(Int32)Int32)
+ok   FlushSession (nint 32): proved (conditional on the Prove.Setup in SpeechClient/<FlushSession>d__27::MoveNext IL_0027)
+ok   FlushSession (nint 64): proved (conditional on the Prove.Setup in SpeechClient/<FlushSession>d__27::MoveNext IL_0027)
+ok   SyncRetry (nint 32): proved (conditional on the Prove.SetupSequence in SpeechClient::SyncRetry IL_002e)
+ok   SyncRetry (nint 64): proved (conditional on the Prove.SetupSequence in SpeechClient::SyncRetry IL_002e)
+ok   Partial (nint 32): fails, as it must: incomplete Prove.SetupSequence at SpeechClient::Partial IL_0030 when more = false (conditional on the Prove.SetupSequence in SpeechClient::Partial IL_0030)
+ok   Partial (nint 64): fails, as it must: incomplete Prove.SetupSequence at SpeechClient::Partial IL_0030 when more = false (conditional on the Prove.SetupSequence in SpeechClient::Partial IL_0030)
+ok   OutOfOrder (nint 32): fails, as it must: unexpected call to SpeechClient::Finish at SpeechClient/<OutOfOrder>d__30::MoveNext IL_0054 when id = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient/<OutOfOrder>d__30::MoveNext IL_0049)
+ok   OutOfOrder (nint 64): fails, as it must: unexpected call to SpeechClient::Finish at SpeechClient/<OutOfOrder>d__30::MoveNext IL_0054 when id = 0 (0x0) (conditional on the Prove.SetupSequence in SpeechClient/<OutOfOrder>d__30::MoveNext IL_0049)
+ok   MissedMatch (nint 32): fails, as it must: breaks Prove.AlwaysCalledWith(SpeechClient::Read) at SpeechClient::MissedMatch IL_0036
+ok   MissedMatch (nint 64): fails, as it must: breaks Prove.AlwaysCalledWith(SpeechClient::Read) at SpeechClient::MissedMatch IL_0036
+ok   EscapedMatcher (nint 32): skipped, as it must: put matchers directly in a call pattern
+ok   EscapedMatcher (nint 64): skipped, as it must: put matchers directly in a call pattern
+ok   ConditionalMatcher (nint 32): skipped, as it must: put matchers directly in a call pattern
+ok   ConditionalMatcher (nint 64): skipped, as it must: put matchers directly in a call pattern
+ok   ConditionalResponse (nint 32): skipped, as it must: put responses directly in Setup or SetupSequence
+ok   ConditionalResponse (nint 64): skipped, as it must: put responses directly in Setup or SetupSequence
+ok   ConditionalPattern (nint 32): skipped, as it must: different setup responses meet
+ok   ConditionalPattern (nint 64): skipped, as it must: different setup responses meet
+ok   ConditionalValue (nint 32): fails, as it must: returns false at SetupContracts::ConditionalValue when first = false (conditional on the Prove.Setup in SetupContracts::ConditionalValue IL_0017)
+ok   ConditionalValue (nint 64): fails, as it must: returns false at SetupContracts::ConditionalValue when first = false (conditional on the Prove.Setup in SetupContracts::ConditionalValue IL_0017)
+ok   CheckedRead (nint 32): proved
+ok   CheckedRead (nint 64): proved
+ok   InvalidSetupRead (nint 32): fails, as it must: breaks the Requires of SetupContracts::CheckedRead at SetupContracts::InvalidSetupRead IL_001b (conditional on the Prove.Setup in SetupContracts::InvalidSetupRead IL_0015)
+ok   InvalidSetupRead (nint 64): fails, as it must: breaks the Requires of SetupContracts::CheckedRead at SetupContracts::InvalidSetupRead IL_001b (conditional on the Prove.Setup in SetupContracts::InvalidSetupRead IL_0015)
+ok   ValidRead (nint 32): proved (conditional on the Prove.Setup in SetupContracts::ValidRead IL_001e)
+ok   ValidRead (nint 64): proved (conditional on the Prove.Setup in SetupContracts::ValidRead IL_001e)
+ok   InvalidAttemptCaught (nint 32): fails, as it must: breaks the Requires of SetupContracts::CheckedRead at SetupContracts::InvalidAttemptCaught IL_001a (conditional on the Prove.Setup in SetupContracts::InvalidAttemptCaught IL_0014)
+ok   InvalidAttemptCaught (nint 64): fails, as it must: breaks the Requires of SetupContracts::CheckedRead at SetupContracts::InvalidAttemptCaught IL_001a (conditional on the Prove.Setup in SetupContracts::InvalidAttemptCaught IL_0014)
+ok   PredicateRetry (nint 32): proved (conditional on the Prove.SetupSequence in SetupContracts::PredicateRetry IL_0051)
+ok   PredicateRetry (nint 64): proved (conditional on the Prove.SetupSequence in SetupContracts::PredicateRetry IL_0051)
+ok   ProtectedReturn (nint 32): proved (conditional on the Prove.Setup in SetupContracts::ProtectedReturn IL_002f)
+ok   ProtectedReturn (nint 64): proved (conditional on the Prove.Setup in SetupContracts::ProtectedReturn IL_002f)
+ok   ProtectedMismatch (nint 32): fails, as it must: wrong setup arguments at position 1 (SetupContracts::Get) at SetupContracts::ProtectedMismatch IL_0039 (conditional on the Prove.Setup in SetupContracts::ProtectedMismatch IL_0033)
+ok   ProtectedMismatch (nint 64): fails, as it must: wrong setup arguments at position 1 (SetupContracts::Get) at SetupContracts::ProtectedMismatch IL_0039 (conditional on the Prove.Setup in SetupContracts::ProtectedMismatch IL_0033)
+ok   ProtectedImpossible (nint 32): fails, as it must: no possible return for SetupContracts::Get at SetupContracts::ProtectedImpossible IL_0035 (conditional on the Prove.Setup in SetupContracts::ProtectedImpossible IL_002f)
+ok   ProtectedImpossible (nint 64): fails, as it must: no possible return for SetupContracts::Get at SetupContracts::ProtectedImpossible IL_0035 (conditional on the Prove.Setup in SetupContracts::ProtectedImpossible IL_002f)
+ok   LocalException (nint 32): skipped, as it must: unsupported setup exception System.FormatException
+ok   LocalException (nint 64): skipped, as it must: unsupported setup exception System.FormatException
+ok   Choice (nint 32): proved (conditional on the Prove.Setup in AsyncSetups/<Choice>d__3::MoveNext IL_0026)
+ok   Choice (nint 64): proved (conditional on the Prove.Setup in AsyncSetups/<Choice>d__3::MoveNext IL_0026)
+ok   WrongChoice (nint 32): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
+ok   WrongChoice (nint 64): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
+ok   DuplicateSetup (nint 32): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   DuplicateSetup (nint 64): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   ModelSend (nint 32): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   ModelSend (nint 64): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   MixedClient (nint 32): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
+ok   MixedClient (nint 64): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
+ok   NestedLoop (nint 32): fails, as it must: unexpected call to AsyncSetups::Read at AsyncSetups/<RepeatedReads>d__9::MoveNext IL_001b (conditional on the Prove.SetupSequence in AsyncSetups/<NestedLoop>d__10::MoveNext IL_0025)
+ok   NestedLoop (nint 64): fails, as it must: unexpected call to AsyncSetups::Read at AsyncSetups/<RepeatedReads>d__9::MoveNext IL_001b (conditional on the Prove.SetupSequence in AsyncSetups/<NestedLoop>d__10::MoveNext IL_0025)
+ok   SequenceChoice (nint 32): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
+ok   SequenceChoice (nint 64): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
+ok   Increment (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Increment IL_0033)
+ok   Increment (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Increment IL_0033)
+ok   DifferentCalls (nint 32): fails, as it must: returns false at DynamicReturns::DifferentCalls when n = 0 (0x0) (conditional on the Prove.Setup in DynamicReturns::DifferentCalls IL_0033)
+ok   DifferentCalls (nint 64): fails, as it must: returns false at DynamicReturns::DifferentCalls when n = 0 (0x0) (conditional on the Prove.Setup in DynamicReturns::DifferentCalls IL_0033)
+ok   CapturedOffset (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::CapturedOffset IL_0030)
+ok   CapturedOffset (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::CapturedOffset IL_0030)
+ok   Positive (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Positive IL_0033)
+ok   Positive (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Positive IL_0033)
+ok   SelectValue (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::SelectValue IL_0035)
+ok   SelectValue (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::SelectValue IL_0035)
+ok   FourArguments (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::FourArguments IL_0036)
+ok   FourArguments (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::FourArguments IL_0036)
+ok   PerChunk (nint 32): proved (conditional on the Prove.SetupSequence in DynamicReturns/<PerChunk>d__12::MoveNext IL_0095)
+ok   PerChunk (nint 64): proved (conditional on the Prove.SetupSequence in DynamicReturns/<PerChunk>d__12::MoveNext IL_0095)
+ok   OutsideRange (nint 32): fails, as it must: wrong setup arguments at position 1 (DynamicReturns::Read) at DynamicReturns::OutsideRange IL_003d (conditional on the Prove.Setup in DynamicReturns::OutsideRange IL_0036)
+ok   OutsideRange (nint 64): fails, as it must: wrong setup arguments at position 1 (DynamicReturns::Read) at DynamicReturns::OutsideRange IL_003d (conditional on the Prove.Setup in DynamicReturns::OutsideRange IL_0036)
+ok   WrongFactoryArity (nint 32): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongFactoryArity (nint 64): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongParameter (nint 32): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongParameter (nint 64): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongResult (nint 32): skipped, as it must: wrong setup result type for DynamicReturns::Enabled(Int32)Boolean
+ok   WrongResult (nint 64): skipped, as it must: wrong setup result type for DynamicReturns::Enabled(Int32)Boolean
+ok   DiscardInput (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   DiscardInput (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   Guarded (nint 32): proved
+ok   Guarded (nint 64): proved
+ok   InvalidRequest (nint 32): fails, as it must: breaks the Requires of DynamicReturns::Guarded at DynamicReturns::InvalidRequest IL_0039 (conditional on the Prove.Setup in DynamicReturns::InvalidRequest IL_0033)
+ok   InvalidRequest (nint 64): fails, as it must: breaks the Requires of DynamicReturns::Guarded at DynamicReturns::InvalidRequest IL_0039 (conditional on the Prove.Setup in DynamicReturns::InvalidRequest IL_0033)
+ok   Negate (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Negate IL_0033)
+ok   Negate (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Negate IL_0033)
+ok   WriteCapture (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   WriteCapture (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   ReadOrThrow (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::ReadOrThrow IL_0057)
+ok   ReadOrThrow (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::ReadOrThrow IL_0057)
+ok   Unhandled (nint 32): fails, as it must: throws System.ArgumentException at ConditionalThrows::Unhandled IL_0040 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in ConditionalThrows::Unhandled IL_003a)
+ok   Unhandled (nint 64): fails, as it must: throws System.ArgumentException at ConditionalThrows::Unhandled IL_0040 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in ConditionalThrows::Unhandled IL_003a)
+ok   Reuse (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::Reuse IL_0034)
+ok   Reuse (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::Reuse IL_0034)
+ok   AllowedResult (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::AllowedResult IL_0052)
+ok   AllowedResult (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::AllowedResult IL_0052)
+ok   ImpossibleResult (nint 32): fails, as it must: no possible return for ConditionalThrows::Read at ConditionalThrows::ImpossibleResult IL_005d when n = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in ConditionalThrows::ImpossibleResult IL_0052)
+ok   ImpossibleResult (nint 64): fails, as it must: no possible return for ConditionalThrows::Read at ConditionalThrows::ImpossibleResult IL_005d when n = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in ConditionalThrows::ImpossibleResult IL_0052)
+ok   MixedTypes (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::MixedTypes IL_003a)
+ok   MixedTypes (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::MixedTypes IL_003a)
+ok   SendOrRetry (nint 32): proved (conditional on the Prove.SetupSequence in ConditionalThrows/<SendOrRetry>d__9::MoveNext IL_0098)
+ok   SendOrRetry (nint 64): proved (conditional on the Prove.SetupSequence in ConditionalThrows/<SendOrRetry>d__9::MoveNext IL_0098)
+ok   WrongCatch (nint 32): fails, as it must: await throws System.TimeoutException at ConditionalThrows/<WrongCatch>d__10::MoveNext IL_00a7 when n = 0 (0x0) (conditional on the Prove.Setup in ConditionalThrows/<WrongCatch>d__10::MoveNext IL_0045)
+ok   WrongCatch (nint 64): fails, as it must: await throws System.TimeoutException at ConditionalThrows/<WrongCatch>d__10::MoveNext IL_00a7 when n = 0 (0x0) (conditional on the Prove.Setup in ConditionalThrows/<WrongCatch>d__10::MoveNext IL_0045)
+ok   RequirePositive (nint 32): proved
+ok   RequirePositive (nint 64): proved
+ok   BadPrecondition (nint 32): fails, as it must: breaks the Requires of ConditionalThrows::RequirePositive at ConditionalThrows::BadPrecondition IL_003f (conditional on the Prove.Setup in ConditionalThrows::BadPrecondition IL_0039)
+ok   BadPrecondition (nint 64): fails, as it must: breaks the Requires of ConditionalThrows::RequirePositive at ConditionalThrows::BadPrecondition IL_003f (conditional on the Prove.Setup in ConditionalThrows::BadPrecondition IL_0039)
+ok   BadMatch (nint 32): fails, as it must: wrong setup arguments at position 1 (ConditionalThrows::Read) at ConditionalThrows::BadMatch IL_0042 (conditional on the Prove.Setup in ConditionalThrows::BadMatch IL_003c)
+ok   BadMatch (nint 64): fails, as it must: wrong setup arguments at position 1 (ConditionalThrows::Read) at ConditionalThrows::BadMatch IL_0042 (conditional on the Prove.Setup in ConditionalThrows::BadMatch IL_003c)
+ok   MissingReturn (nint 32): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   MissingReturn (nint 64): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   DetachedCondition (nint 32): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   DetachedCondition (nint 64): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   ShadowException (nint 32): skipped, as it must: unsupported setup exception System.FormatException
+ok   ShadowException (nint 64): skipped, as it must: unsupported setup exception System.FormatException
+ok   ChoiceOfValue (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows/<ChoiceOfValue>d__17::MoveNext IL_0050)
+ok   ChoiceOfValue (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows/<ChoiceOfValue>d__17::MoveNext IL_0050)
+ok   BadCondition (nint 32): skipped, as it must: ThrowsWhen callback must take the exact arguments of ConditionalThrows::Read(Int32)Int32
+ok   BadCondition (nint 64): skipped, as it must: ThrowsWhen callback must take the exact arguments of ConditionalThrows::Read(Int32)Int32
+ok   ConditionAssumption (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   ConditionAssumption (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   AudioRules (nint 32): proved (conditional on the Prove.Setup in Alternatives/<AudioRules>d__3::MoveNext IL_0046, Alternatives/<AudioRules>d__3::MoveNext IL_0066, Alternatives/<AudioRules>d__3::MoveNext IL_0088)
+ok   AudioRules (nint 64): proved (conditional on the Prove.Setup in Alternatives/<AudioRules>d__3::MoveNext IL_0046, Alternatives/<AudioRules>d__3::MoveNext IL_0066, Alternatives/<AudioRules>d__3::MoveNext IL_0088)
+ok   Reordered (nint 32): proved (conditional on the Prove.Setup in Alternatives::Reordered IL_0012, Alternatives::Reordered IL_0048)
+ok   Reordered (nint 64): proved (conditional on the Prove.Setup in Alternatives::Reordered IL_0012, Alternatives::Reordered IL_0048)
+ok   BySign (nint 32): proved (conditional on the Prove.Setup in Alternatives::BySign IL_0041, Alternatives::BySign IL_0090)
+ok   BySign (nint 64): proved (conditional on the Prove.Setup in Alternatives::BySign IL_0041, Alternatives::BySign IL_0090)
+ok   BothFlags (nint 32): proved (conditional on the Prove.Setup in Alternatives::BothFlags IL_0011, Alternatives::BothFlags IL_0027)
+ok   BothFlags (nint 64): proved (conditional on the Prove.Setup in Alternatives::BothFlags IL_0011, Alternatives::BothFlags IL_0027)
+ok   AsyncVariants (nint 32): proved (conditional on the Prove.Setup in Alternatives/<AsyncVariants>d__7::MoveNext IL_002b, Alternatives/<AsyncVariants>d__7::MoveNext IL_0046)
+ok   AsyncVariants (nint 64): proved (conditional on the Prove.Setup in Alternatives/<AsyncVariants>d__7::MoveNext IL_002b, Alternatives/<AsyncVariants>d__7::MoveNext IL_0046)
+ok   OverlappingBounds (nint 32): fails, as it must: overlapping setups for Alternatives::Read with IL_0017 at Alternatives::OverlappingBounds IL_0034 when overlapping arguments = (5) (conditional on the Prove.Setup in Alternatives::OverlappingBounds IL_0017, Alternatives::OverlappingBounds IL_0034)
+ok   OverlappingBounds (nint 64): fails, as it must: overlapping setups for Alternatives::Read with IL_0017 at Alternatives::OverlappingBounds IL_0034 when overlapping arguments = (5) (conditional on the Prove.Setup in Alternatives::OverlappingBounds IL_0017, Alternatives::OverlappingBounds IL_0034)
+ok   SymbolicOverlap (nint 32): fails, as it must: overlapping setups for Alternatives::Read with IL_0011 at Alternatives::SymbolicOverlap IL_004a when overlapping arguments = (-2147483648), n = -2147483648 (0x80000000)
+       overlapping setups for Alternatives::Read at Alternatives::SymbolicOverlap IL_0050 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in Alternatives::SymbolicOverlap IL_0011, Alternatives::SymbolicOverlap IL_004a)
+ok   SymbolicOverlap (nint 64): fails, as it must: overlapping setups for Alternatives::Read with IL_0011 at Alternatives::SymbolicOverlap IL_004a when overlapping arguments = (-2147483648), n = -2147483648 (0x80000000)
+       overlapping setups for Alternatives::Read at Alternatives::SymbolicOverlap IL_0050 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in Alternatives::SymbolicOverlap IL_0011, Alternatives::SymbolicOverlap IL_004a)
+ok   Uncovered (nint 32): fails, as it must: no matching setup for Alternatives::Read at Alternatives::Uncovered IL_0073 when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::Uncovered IL_0034, Alternatives::Uncovered IL_006d)
+ok   Uncovered (nint 64): fails, as it must: no matching setup for Alternatives::Read at Alternatives::Uncovered IL_0073 when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::Uncovered IL_0034, Alternatives::Uncovered IL_006d)
+ok   InfeasibleRule (nint 32): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   InfeasibleRule (nint 64): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   NoCall (nint 32): fails, as it must: unused Prove.Setup at Alternatives::NoCall IL_0011 when skip = true (conditional on the Prove.Setup in Alternatives::NoCall IL_0011, Alternatives::NoCall IL_0027)
+ok   NoCall (nint 64): fails, as it must: unused Prove.Setup at Alternatives::NoCall IL_0011 when skip = true (conditional on the Prove.Setup in Alternatives::NoCall IL_0011, Alternatives::NoCall IL_0027)
+ok   LateRule (nint 32): fails, as it must: declare all setups before the first call to Alternatives::Read at Alternatives::LateRule IL_002d (conditional on the Prove.Setup in Alternatives::LateRule IL_0011, Alternatives::LateRule IL_002d)
+ok   LateRule (nint 64): fails, as it must: declare all setups before the first call to Alternatives::Read at Alternatives::LateRule IL_002d (conditional on the Prove.Setup in Alternatives::LateRule IL_0011, Alternatives::LateRule IL_002d)
+ok   OverlappingTuple (nint 32): fails, as it must: overlapping setups for Alternatives::ReadFlag with IL_0017 at Alternatives::OverlappingTuple IL_0035 when overlapping arguments = (-5, true) (conditional on the Prove.Setup in Alternatives::OverlappingTuple IL_0017, Alternatives::OverlappingTuple IL_0035)
+ok   OverlappingTuple (nint 64): fails, as it must: overlapping setups for Alternatives::ReadFlag with IL_0017 at Alternatives::OverlappingTuple IL_0035 when overlapping arguments = (-5, true) (conditional on the Prove.Setup in Alternatives::OverlappingTuple IL_0017, Alternatives::OverlappingTuple IL_0035)
+ok   WrongStatus (nint 32): fails, as it must: returns false at Alternatives::WrongStatus when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::WrongStatus IL_0034, Alternatives::WrongStatus IL_006d)
+ok   WrongStatus (nint 64): fails, as it must: returns false at Alternatives::WrongStatus when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::WrongStatus IL_0034, Alternatives::WrongStatus IL_006d)
+ok   MixedSequence (nint 32): skipped, as it must: use one SetupSequence per target without other setups
+ok   MixedSequence (nint 64): skipped, as it must: use one SetupSequence per target without other setups
+ok   ThirdAttempt (nint 32): proved (conditional on the Prove.SetupSequence in AsyncRetries/<ThirdAttempt>d__2::MoveNext IL_006e)
+ok   ThirdAttempt (nint 64): proved (conditional on the Prove.SetupSequence in AsyncRetries/<ThirdAttempt>d__2::MoveNext IL_006e)
+ok   StopOnSuccess (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<StopOnSuccess>d__3::MoveNext IL_0021)
+ok   StopOnSuccess (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<StopOnSuccess>d__3::MoveNext IL_0021)
+ok   Exhausted (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<Exhausted>d__4::MoveNext IL_0020)
+ok   Exhausted (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<Exhausted>d__4::MoveNext IL_0020)
+ok   FourthAttempt (nint 32): fails, as it must: unexpected call to AsyncRetries::Send at AsyncRetries/<Retry>d__1::MoveNext IL_0023 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<FourthAttempt>d__5::MoveNext IL_005e)
+ok   FourthAttempt (nint 64): fails, as it must: unexpected call to AsyncRetries::Send at AsyncRetries/<Retry>d__1::MoveNext IL_0023 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<FourthAttempt>d__5::MoveNext IL_005e)
+ok   ChangedChunk (nint 32): fails, as it must: wrong setup arguments at position 2 (AsyncRetries::Send) at AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0061 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0043)
+ok   ChangedChunk (nint 64): fails, as it must: wrong setup arguments at position 2 (AsyncRetries::Send) at AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0061 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0043)
+ok   SymbolicLimit (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<SymbolicLimit>d__7::MoveNext IL_0042)
+ok   SymbolicLimit (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<SymbolicLimit>d__7::MoveNext IL_0042)
+ok   OpenLimit (nint 32): skipped, as it must: exceeded 32 backward branches in tracked async method AsyncRetries::Retry
+ok   OpenLimit (nint 64): skipped, as it must: exceeded 32 backward branches in tracked async method AsyncRetries::Retry
+ok   LastAllowed (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<LastAllowed>d__9::MoveNext IL_001b)
+ok   LastAllowed (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<LastAllowed>d__9::MoveNext IL_001b)
+ok   Induction (nint 32): skipped, as it must: call tracking and stateful models do not support async loop induction
+ok   Induction (nint 64): skipped, as it must: call tracking and stateful models do not support async loop induction
+ok   RetryModel (nint 32): proved (checked the model from empty state, AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   RetryModel (nint 64): proved (checked the model from empty state, AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   StateAcrossAttempts (nint 32): proved (conditional on the trusted contract AsyncRetries::RetryModel for AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean>)
+ok   StateAcrossAttempts (nint 64): proved (conditional on the trusted contract AsyncRetries::RetryModel for AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean>)
+ok   DuplicateAfterSuccess (nint 32): fails, as it must: breaks Prove.CalledExactlyOnce(AsyncRetries::Send, expected 1) at AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_00ac when session = 0 (0x0) (conditional on the Prove.Setup in AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_0021)
+ok   DuplicateAfterSuccess (nint 64): fails, as it must: breaks Prove.CalledExactlyOnce(AsyncRetries::Send, expected 1) at AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_00ac when session = 0 (0x0) (conditional on the Prove.Setup in AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_0021)
+ok   YieldBetweenAttempts (nint 32): proved
+ok   YieldBetweenAttempts (nint 64): proved
+ok   ZeroAttempts (nint 32): proved
+ok   ZeroAttempts (nint 64): proved
+ok   StaleAfterRetry (nint 32): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   StaleAfterRetry (nint 64): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   ReturnedStatus (nint 32): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
+ok   ReturnedStatus (nint 64): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

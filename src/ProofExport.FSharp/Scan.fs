@@ -35,12 +35,37 @@ module FSharpSource =
         | SynExpr.TypeApp(expr = fn) -> functionName fn
         | _ -> ""
 
-    // A qualified name such as cart.Price may run a getter. Keep evaluation
-    // in the exported method by asking for a local for complex arguments.
-    let rec private simpleCallArguments = function
-        | SynExpr.Paren(expr = inner) -> simpleCallArguments inner
-        | SynExpr.Tuple(exprs = args) -> List.forall simpleCallArguments args
-        | SynExpr.Ident _ | SynExpr.Const _ -> true
+    // With 'open type', even an unqualified name can invoke a getter.
+    // Accept only bindings whose scope includes this argument.
+    let private localValue path (id: Ident) =
+        let rec binds = function
+            | SynPat.Named(ident = SynIdent(bound, _)) -> bound.idText = id.idText
+            | SynPat.Typed(pat = pat) | SynPat.Paren(pat = pat) | SynPat.Attrib(pat = pat) -> binds pat
+            | SynPat.Tuple(elementPats = pats) -> List.exists binds pats
+            | SynPat.LongIdent(argPats = SynArgPats.Pats args) -> List.exists binds args
+            | _ -> false
+        path |> List.exists (function
+            | SyntaxNode.SynBinding (SynBinding(headPat = SynPat.LongIdent(argPats = SynArgPats.Pats args); expr = body))
+                when Range.rangeContainsRange body.Range id.idRange -> List.exists binds args
+            | SyntaxNode.SynExpr (SynExpr.Lambda(parsedData = Some(args, body)))
+                when Range.rangeContainsRange body.Range id.idRange -> List.exists binds args
+            | SyntaxNode.SynMatchClause (SynMatchClause(pat = pat; resultExpr = body))
+                when Range.rangeContainsRange body.Range id.idRange -> binds pat
+            | SyntaxNode.SynExpr (SynExpr.LetOrUse binding)
+                when Range.rangeContainsRange binding.Body.Range id.idRange ->
+                // A local function's parameters are scoped to its own RHS.
+                binding.Bindings |> List.exists (function
+                    | SynBinding(headPat = SynPat.LongIdent _) -> false
+                    | SynBinding(headPat = pat) -> binds pat)
+            | _ -> false)
+
+    let rec private simpleCallArguments path sequence = function
+        | SynExpr.Paren(expr = inner) -> simpleCallArguments path sequence inner
+        | SynExpr.Tuple(exprs = args) -> List.forall (simpleCallArguments path sequence) args
+        | SynExpr.App(funcExpr = fn; argExpr = arg) when sequence && functionName fn = "Prove.Call" ->
+            simpleCallArguments path false arg
+        | SynExpr.Ident id -> localValue path id
+        | SynExpr.Const _ -> true
         | _ -> false
 
     let private knownFunction (fn: string) =
@@ -157,6 +182,11 @@ module FSharpSource =
             | SyntaxNode.SynExpr (SynExpr.App(funcExpr = fn)) :: _ -> functionName fn = "Prove.UseContract"
             | _ -> false
 
+        let rec inSequence = function
+            | SyntaxNode.SynExpr (SynExpr.Paren _ | SynExpr.Tuple _) :: rest -> inSequence rest
+            | SyntaxNode.SynExpr (SynExpr.App(funcExpr = fn)) :: _ -> functionName fn = "Prove.CalledInSequence"
+            | _ -> false
+
         let visit () path node =
             let owner =
                 path |> List.choose (function
@@ -269,7 +299,7 @@ module FSharpSource =
                             "possibly executable runtime contract"
                         | _ when (short = "Prove.CalledWith" || short = "Prove.AlwaysCalledWith" ||
                                   short = "Prove.NeverCalledWith" || short = "Prove.CalledInSequence") &&
-                                 not (simpleCallArguments arg) ->
+                                 not (simpleCallArguments path (short = "Prove.CalledInSequence") arg) ->
                             "call check argument may have side effects. Store the value in a local before the check"
                         | SyntaxNode.SynExpr (SynExpr.Sequential(isTrueSeq = true; expr1 = first)) :: _
                             when first.Range = r -> ""
@@ -280,6 +310,7 @@ module FSharpSource =
                 | _ when shadowed.Contains(full) || shadowed.Contains(full.Split('.')[0]) ->
                     add r "effect" owner ""
                 | "nameof" when inModelHint path && (match arg with SynExpr.Ident _ -> true | _ -> false) -> ()
+                | "Prove.Call" when inSequence path -> ()
                 | _ when not (knownFunction short) ->
                     match fn with
                     | SynExpr.App(_, true, _, _, _) -> () // second half of an infix operator

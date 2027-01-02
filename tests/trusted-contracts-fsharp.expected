@@ -96,10 +96,70 @@ ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::
 ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
 ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   firstTimeout (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   firstTimeout (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   retryOnTimeout (nint 32): proved (conditional on the trusted contract Orders/Streaming::firstTimeout for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   retryOnTimeout (nint 64): proved (conditional on the trusted contract Orders/Streaming::firstTimeout for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   mayCancel (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   mayCancel (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   cancelOrSend (nint 32): proved (conditional on the trusted contract Orders/Streaming::mayCancel for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   cancelOrSend (nint 64): proved (conditional on the trusted contract Orders/Streaming::mayCancel for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   cancelSend (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   cancelSend (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   missedCancellation (nint 32): fails, as it must: await throws System.OperationCanceledException at Orders/Streaming/missedCancellation@604::MoveNext IL_0113 (conditional on the trusted contract Orders/Streaming::cancelSend for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   missedCancellation (nint 64): fails, as it must: await throws System.OperationCanceledException at Orders/Streaming/missedCancellation@604::MoveNext IL_0113 (conditional on the trusted contract Orders/Streaming::cancelSend for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   configuredRetry (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/configuredRetry@613::MoveNext IL_0081)
+ok   configuredRetry (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/configuredRetry@613::MoveNext IL_0081)
+ok   configuredRead (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::configuredRead IL_002f)
+ok   configuredRead (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::configuredRead IL_002f)
+ok   wrongArgument (nint 32): fails, as it must: wrong setup arguments at position 1 (Orders/Streaming::read) at Orders/Streaming::wrongArgument IL_0020 (conditional on the Prove.Setup in Orders/Streaming::wrongArgument IL_0019)
+ok   wrongArgument (nint 64): fails, as it must: wrong setup arguments at position 1 (Orders/Streaming::read) at Orders/Streaming::wrongArgument IL_0020 (conditional on the Prove.Setup in Orders/Streaming::wrongArgument IL_0019)
+ok   verifyRead (nint 32): proved
+ok   verifyRead (nint 64): proved
+ok   dynamicRead (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicRead IL_0020)
+ok   dynamicRead (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicRead IL_0020)
+ok   differentCalls (nint 32): fails, as it must: returns false at Orders/Streaming::differentCalls when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::differentCalls IL_0020)
+ok   differentCalls (nint 64): fails, as it must: returns false at Orders/Streaming::differentCalls when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::differentCalls IL_0020)
+ok   dynamicSend (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/dynamicSend@658::MoveNext IL_0085)
+ok   dynamicSend (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/dynamicSend@658::MoveNext IL_0085)
+ok   dynamicPair (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicPair IL_0021)
+ok   dynamicPair (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicPair IL_0021)
+ok   readOrThrow (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::readOrThrow IL_0031)
+ok   readOrThrow (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::readOrThrow IL_0031)
+ok   sendOrThrow (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/sendOrThrow@687::MoveNext IL_0055)
+ok   sendOrThrow (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/sendOrThrow@687::MoveNext IL_0055)
+ok   missedTimeout (nint 32): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
+ok   missedTimeout (nint 64): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
+ok   readBySign (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::readBySign IL_0021, Orders/Streaming::readBySign IL_004d)
+ok   readBySign (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::readBySign IL_0021, Orders/Streaming::readBySign IL_004d)
+ok   sendByChunk (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/sendByChunk@715::MoveNext IL_0065, Orders/Streaming/sendByChunk@715::MoveNext IL_0080, Orders/Streaming/sendByChunk@715::MoveNext IL_009d)
+ok   sendByChunk (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/sendByChunk@715::MoveNext IL_0065, Orders/Streaming/sendByChunk@715::MoveNext IL_0080, Orders/Streaming/sendByChunk@715::MoveNext IL_009d)
+ok   overlappingRules (nint 32): fails, as it must: overlapping setups for Orders/Streaming::read with IL_0015 at Orders/Streaming::overlappingRules IL_002c when overlapping arguments = (0), n = 0 (0x0)
+       overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
+ok   overlappingRules (nint 64): fails, as it must: overlapping setups for Orders/Streaming::read with IL_0015 at Orders/Streaming::overlappingRules IL_002c when overlapping arguments = (0), n = 0 (0x0)
+       overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
+ok   thirdAttempt (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/thirdAttempt@746::MoveNext IL_008d)
+ok   thirdAttempt (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/thirdAttempt@746::MoveNext IL_008d)
+ok   stopOnSuccess (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/stopOnSuccess@757::MoveNext IL_0045)
+ok   stopOnSuccess (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/stopOnSuccess@757::MoveNext IL_0045)
+ok   exhausted (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/exhausted@765::MoveNext IL_0040)
+ok   exhausted (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/exhausted@765::MoveNext IL_0040)
+ok   shortSequence (nint 32): fails, as it must: unexpected call to Orders/Streaming::send at Orders/Streaming/retry@733::MoveNext IL_0085 when chunk = 0 (0x0) (conditional on the Prove.SetupSequence in Orders/Streaming/shortSequence@773::MoveNext IL_004d)
+ok   shortSequence (nint 64): fails, as it must: unexpected call to Orders/Streaming::send at Orders/Streaming/retry@733::MoveNext IL_0085 when chunk = 0 (0x0) (conditional on the Prove.SetupSequence in Orders/Streaming/shortSequence@773::MoveNext IL_004d)
+ok   retryTwoChunks (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/retryTwoChunks@780::MoveNext IL_0043, Orders/Streaming/retryTwoChunks@780::MoveNext IL_005e)
+ok   retryTwoChunks (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/retryTwoChunks@780::MoveNext IL_0043, Orders/Streaming/retryTwoChunks@780::MoveNext IL_005e)
+ok   staleSession (nint 32): fails, as it must: returns false at Orders/Streaming/SharedSession::staleSession when this = { active = false } (conditional on the Prove.Setup in Orders/Streaming/staleSession@795::MoveNext IL_0042)
+ok   staleSession (nint 64): fails, as it must: returns false at Orders/Streaming/SharedSession::staleSession when this = { active = false } (conditional on the Prove.Setup in Orders/Streaming/staleSession@795::MoveNext IL_0042)
 ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085
 ok   missedAwait (nint 64): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085
+ok   awaitedSequence (nint 32): proved
+ok   awaitedSequence (nint 64): proved
+ok   repeatedChunk (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 2 (Orders/Delivery::send) at Orders/Delivery/repeatedChunk@543::MoveNext IL_0109
+ok   repeatedChunk (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 2 (Orders/Delivery::send) at Orders/Delivery/repeatedChunk@543::MoveNext IL_0109
+ok   orderedRetry (nint 32): proved
+ok   orderedRetry (nint 64): proved
 ok   correctPayment (nint 32): proved
 ok   correctPayment (nint 64): proved
 ok   badRetry (nint 32): fails, as it must: breaks Prove.AlwaysCalledWith(Orders/Bank::charge) at Orders/Bank::badRetry IL_0024 when retry = true

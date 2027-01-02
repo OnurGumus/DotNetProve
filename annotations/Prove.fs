@@ -240,7 +240,7 @@ type Adjacency =
 type CellSet internal () = class end
 
 /// <summary>Marks assumptions and proof obligations for DotNetProve. The concurrency markers throw at runtime.</summary>
-[<AbstractClass; Sealed>]
+[<AbstractClass; Sealed; Extension>]
 type Prove =
     /// <summary>Ordinary pairs with consistent positive binary64 weights and bounded edge and query counts.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
@@ -554,6 +554,63 @@ type Prove =
     /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member CalledInSequence([<ParamArray>] targets: string[]) = ()
+
+    /// <summary>Match this invocation's exact arguments at its position in CalledInSequence.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = target
+
+    /// <summary>Supply a reusable proof-only response for a matching call.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Setup(response: string) : unit = raise (NotSupportedException())
+    /// <summary>Supply ordered responses. Each step must be consumed exactly once.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member SetupSequence([<ParamArray>] responses: string[]) : unit = raise (NotSupportedException())
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, value: 'T) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, predicate: Func<'T, bool>) = call
+    /// <summary>Compute each response from the actual arguments in declaration order.</summary>
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'T3, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'T3, 'T4, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Throws<'T when 'T :> Exception>(call: string) = call
+    /// <summary>Throw when the actual arguments satisfy the condition. Follow with Returns for other calls.</summary>
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1 when 'TException :> Exception>(call: string, condition: Func<'T1, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2, 'T3 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, 'T3, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2, 'T3, 'T4 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, 'T3, 'T4, bool>) = call
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Any<'T>() = Unchecked.defaultof<'T>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Between(low: int, high: int) = low
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Matching<'T>(predicate: Func<'T, bool>) = Unchecked.defaultof<'T>
 
     /// <summary>At least one call so far must match all the expected arguments.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

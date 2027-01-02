@@ -1,0 +1,19 @@
+[
+  {
+    "WorkflowName": "Discounts",
+    "Rules": [
+      {
+        "RuleName": "Standard",
+        "RuleExpressionType": "LambdaExpression",
+        "Expression": "input1.Amount <= 1000",
+        "SuccessEvent": "5%"
+      },
+      {
+        "RuleName": "LargeOrder",
+        "RuleExpressionType": "LambdaExpression",
+        "Expression": "input1.Amount >= 1000",
+        "SuccessEvent": "10%"
+      }
+    ]
+  }
+]

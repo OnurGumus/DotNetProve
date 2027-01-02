@@ -27,7 +27,8 @@ A string is a value that never changes. These work:
 | Building | `char.ToString(c)`, [repeated text](#repeating-text), `ToCharArray()`, `new string(char[])` and `new string(char[], start, length)` on managed .NET, [`Remove(start, count)`](#removing-a-range), `Substring`, `Trim`, `TrimStart`, `TrimEnd`, and `Concat` with two to four strings or a fresh string array of known length up to 64 |
 
 Other members of `String` are skipped. That includes other overloads of `IndexOf`, `LastIndexOf` and
-`Split`, as well as `Replace`, `ToLower`, `ToUpper` and `Format`. For F# interpolation,
+`Split`, as well as `Replace`, `ToLower`, `ToUpper` and `Format`. For C# interpolation
+and `ToString`, see [numbers as text](#numbers-as-text). For F# interpolation,
 see [validation messages](#f-interpolated-validation-messages).
 
 For example, this spec from [Strings.cs](../../tests/csharp/Strings.cs) is proved:
@@ -250,10 +251,11 @@ With a limit of 128, `intHole` proves that an error means there are at least
   `label "count" 0` formats `field` as a string in `$"{field} must be positive."`.
   If the formatter is unknown, give the parameter a supported type annotation
   such as `(field: string)` when that matches the API.
-- Numeric characters are unknown. The prover counts decimal digits for integers
-  and includes the minus sign for invariant formatting such as `{string limit}`.
-  For floating point and decimal values it uses length bounds. A check of
-  the actual digits can give a false failure.
+- Integer digits are exact. `exactDigit` proves that the fifth character of
+  `$"car-{digit}"` is the digit itself. Invariant formatting such as
+  `{string limit}` also has an exact minus sign. For floating point and decimal
+  values the characters are unknown and the prover uses length bounds. A check
+  of those characters can give a false failure.
 - When the compiler uses the current culture, a negative sign, a decimal
   separator or a special floating-point value can have custom text. The prover
   checks the size of each formatted number before checking the whole message.
@@ -265,6 +267,60 @@ With a limit of 128, `intHole` proves that an error means there are at least
   arrays of known length up to 64 components, including the literal pieces.
 - Explicit formats, alignment and user-defined formatters are outside this
   model. A skipped check leaves the claim open.
+
+### Numbers as text
+
+On managed .NET, C# interpolation, `n.ToString()` and `"car-" + n` give the exact
+decimal digits of any integer type up to 64 bits. These specs come from
+[NumberText.cs](../../tests/csharp/NumberText.cs):
+
+```csharp
+[Prove] static bool Prefix(int n) => $"car-{n}".StartsWith("car-", StringComparison.Ordinal);
+[ProveFails("n = 731")] static bool OneNumber(int n) => $"car-{n}" != "car-731";
+[Prove] static bool CultureRoundTrip(int n) => int.Parse(n.ToString()) == n;
+```
+
+`OneNumber` fails because 731 gives exactly that text.
+
+- Holes can contain integers, strings, Booleans and characters. A format such as
+  `{n:x4}`, an alignment or another type is skipped.
+- A negative number uses the minus sign of the current culture, which some
+  cultures write differently. `$"<{n}>" == "<-12>"` therefore fails for -12. Pass
+  `CultureInfo.InvariantCulture` to `ToString` or `string.Create` to get `-`.
+- The prover assumes that the current culture's sign has 1 to 16 characters and no
+  digits. A result that depends on this is `conditional` on the
+  `Current culture number format`. Two calls in one check use the same sign.
+- `Parse` returns the original number for text the same check made with
+  `ToString` in the same culture. Parsing any other text is skipped.
+
+### Matching a pattern
+
+`Regex.IsMatch(text, pattern)` works with a literal pattern, with or without
+`RegexOptions`. This precondition from
+[TextPatterns.cs](../../tests/csharp/TextPatterns.cs) gives the length, the dash
+and the kind of each character:
+
+```csharp
+[Prove] static bool Code(string s)
+{
+    Requires(Regex.IsMatch(s, @"^[A-Z]{2}-\d{4}\z"));
+    return s.Length == 7 && s[2] == '-' && char.IsDigit(s[3]);
+}
+```
+
+Two details of .NET patterns show up as counterexamples:
+
+- `$` also matches before a final newline, so `"7\n"` matches `^[0-9]+$`. Use `\z`
+  for the real end.
+- `\d` accepts the digits of every script. Use `[0-9]` for ASCII digits.
+
+A pattern can contain characters, classes, escapes, anchors and counts such as
+`{3,8}`. At most one part can repeat without a limit, and then the pattern needs an
+anchor at both ends. Groups, alternatives and patterns such as `^[a-z]+@[a-z]+$`
+are skipped. A null input and an invalid pattern are reported as exceptions.
+
+The result is `conditional` on the `Regex.IsMatch contract`, which assumes the
+match finishes within the configured timeout.
 
 ### Searching for a character
 

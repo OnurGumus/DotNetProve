@@ -205,6 +205,15 @@ for project, names, owner in (
         assert fact["method"] == f"{owner}::{target}(Int32)Int32", row
     assert all(row["status"] == "proved" for row in rows[model]), rows
     run(project, "--only", caller, "--require-unconditional", code=1)
+for spec in ("configuredRead", "configuredRetry", "dynamicRead", "dynamicSend", "dynamicPair", "readOrThrow", "sendOrThrow",
+             "thirdAttempt", "stopOnSuccess", "exhausted"):
+    for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
+        fact, = row["assumptions"]
+        assert row["status"] == "conditional" and not row["expectationMet"] and fact["kind"] == "callSetup", row
+for spec, count in (("readBySign", 2), ("sendByChunk", 3), ("retryTwoChunks", 2)):
+    for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
+        assert row["status"] == "conditional" and not row["expectationMet"], row
+        assert [a["kind"] for a in row["assumptions"]] == ["callSetup"] * count, row
 # A caller must inherit both state transitions even when selected in isolation.
 receipt = checks("trusted-contracts", "--only", "ReceiptMatches")
 assert receipt.keys() == {"ReceiptMatches", "RoundTrip", "StorePrice", "ReadPrice"}, receipt
@@ -214,6 +223,12 @@ for row in receipt["ReceiptMatches"] + receipt["RoundTrip"]:
         "Ledger::StorePrice(Int32,Int32)Void", "Ledger::ReadPrice(Int32)Int32"}, row
 run("trusted-contracts", "--only", "ReceiptMatches", "--require-unconditional", code=1)
 run("trusted-contracts-fsharp", "--only", "disconnects", "--require-unconditional", code=1)
+for project, spec, model in (("trusted-contracts", "RetryOnTimeout", "Streaming::FirstTimeout"),
+                             ("trusted-contracts-fsharp", "retryOnTimeout", "Orders/Streaming::firstTimeout")):
+    for row in checks(project, "--only", spec, "--require-unconditional", code=1)[spec]:
+        fact, = row["assumptions"]
+        assert row["status"] == "conditional" and not row["expectationMet"], row
+        assert fact["kind"] == "trustedContract" and fact["contract"].split("(")[0] == model, row
 
 for name, witness in (("FirstDraw", "First"), ("LastDraw", "Last")):
     selected = checks("trusted-contracts", "--only", name, "--jobs", "4")
@@ -235,9 +250,10 @@ unused = subprocess.run(["dotnet", tool, work / "trusted-contracts/Specs.dll", "
 assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and json.loads(unused.stdout)["expectationsMet"]
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
-    "Charge", "Checkout", "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
-    "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
+    "RequirePositive", "Guarded", "Original", "Charge", "Checkout", "Record", "Save", "Checked", "CheckedRead", "Recheck", "Unused", ".ctor", "Every",
+    "YieldBetweenAttempts", "ZeroAttempts", "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
     "SendPair", "SendStream", "OptionalSend",
+    "StreamChunks", "SendChunks", "ConditionalChunks", "InterruptedSequence",
     "CorrectPayment", "MatchingRetries", "SeparateTuples", "BeforeCharge", "AuditSnapshot", "ChosenAmount",
     "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
 }
@@ -253,9 +269,77 @@ for name, group in trusted.items():
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
-        elif name in ("StorePrice", "ReadPrice", "Store", "PositiveOnly", "EmptyRead", "NextChunk",
-                      "AsyncStep", "NextIndex", "ClauseStep"):
+        elif check["signature"].startswith("Alternatives::"):
+            if name in ("MixedSequence", "InfeasibleRule"):
+                assert check["status"] == "skipped", check
+            else:
+                conditional = name in ("AudioRules", "Reordered", "BySign", "BothFlags", "AsyncVariants")
+                assert check["status"] == ("conditional" if conditional else "refuted"), check
+                count = 3 if name == "AudioRules" else 2
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"] * count, check
+        elif check["signature"].startswith("ConditionalThrows::") and name != "RequirePositive":
+            if name in ("MissingReturn", "DetachedCondition", "ShadowException", "BadCondition", "ConditionAssumption"):
+                assert check["status"] == "skipped", check
+            else:
+                conditional = name in ("ReadOrThrow", "Reuse", "AllowedResult", "MixedTypes", "SendOrRetry", "ChoiceOfValue")
+                assert check["status"] == ("conditional" if conditional else "refuted"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("DynamicReturns::") and name != "Guarded":
+            if name in ("WrongFactoryArity", "WrongParameter", "WrongResult", "DiscardInput", "WriteCapture"):
+                assert check["status"] == "skipped", check
+            else:
+                refuted = name in ("DifferentCalls", "OutsideRange", "InvalidRequest")
+                assert check["status"] == ("refuted" if refuted else "conditional"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("RetryStatus::"):
+            assert check["status"] == ("refuted" if name == "StaleAfterRetry" else "conditional"), check
+            assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("AsyncRetries::"):
+            if name == "RetryModel":
+                assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+            elif name in ("OpenLimit", "Induction"):
+                assert check["status"] == "skipped", check
+            elif name == "StateAcrossAttempts":
+                assert check["status"] == "conditional" and len(found) == 1, check
+            else:
+                refuted = name in ("FourthAttempt", "ChangedChunk", "DuplicateAfterSuccess")
+                assert check["status"] == ("refuted" if refuted else "conditional"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("AsyncSetups::"):
+            if name == "ModelSend":
+                assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+            elif name in ("LocalException", "DuplicateSetup"):
+                assert check["status"] == "skipped", check
+            else:
+                assert check["status"] == ("refuted" if name in ("WrongChoice", "NestedLoop") else "conditional"), check
+                kinds = sorted(a["kind"] for a in check["assumptions"])
+                assert kinds == (["callSetup", "trustedContract"] if name == "MixedClient" else ["callSetup"]), check
+        elif check["signature"].startswith("SetupContracts::") and name != "CheckedRead":
+            if name in ("ConditionalMatcher", "ConditionalResponse", "ConditionalPattern"):
+                assert check["status"] == "skipped", check
+            else:
+                conditional = name in ("ValidRead", "PredicateRetry", "ProtectedReturn")
+                assert check["status"] == ("conditional" if conditional else "refuted"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("SpeechClient::") and name in ("Save", "Load", "Timeout", "Accept", "PositiveKey"):
             assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+        elif name in ("ResumeRead", "Rethrow", "ProtectedPrecondition"):
+            assert check["status"] == ("conditional" if name == "ResumeRead" else "refuted"), check
+            assert len(found) == (1 if name == "Rethrow" else 2), check
+        elif check["signature"].startswith("SpeechClient::") and name in (
+                "Captured", "StreamAudio", "Larger", "Impossible", "TooSpecific", "Missing", "Extra", "BadChunk",
+                "SyncRetry", "FlushSession", "Partial", "OutOfOrder", "BooleanSetup", "IndependentResults"):
+            assert check["status"] == ("conditional" if name in ("Captured", "StreamAudio", "Larger", "SyncRetry", "FlushSession", "BooleanSetup") else "refuted"), check
+            assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif name in ("StorePrice", "ReadPrice", "Store", "PositiveOnly", "EmptyRead", "NextChunk",
+                      "AsyncStep", "NextIndex", "ClauseStep", "FirstTimeout", "MayCancel", "RetryOnce",
+                      "CancelSend", "ReadTimeout", "GuardedSend", "StopStream"):
+            assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+        elif check["signature"].startswith("Streaming::") and name in (
+                "RetryOnTimeout", "CancelOrSend", "WrongRetry", "MissedCancellation", "UncaughtTimeout",
+                "InvalidAttempt", "FinishAfterCancel"):
+            assert check["status"] == ("conditional" if name in ("RetryOnTimeout", "CancelOrSend") else "refuted"), check
+            assert len(found) == 1 and found[0]["contract"].startswith("Streaming::"), check
         elif name == "RepeatableCursor":
             assert check["status"] == "skipped" and check["contractStatus"] == "conditional", check
             assert [a["contract"] for a in found] == ["EffectChecks::NextIndex(Int32)Int32"], check

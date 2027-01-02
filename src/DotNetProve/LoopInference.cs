@@ -146,7 +146,7 @@ sealed partial class Proof
             }
             var loop = RepeatedCopy(f, code, b) ?? QueueFill(f, code, b) ?? QueueDrain(f, code, b) ?? QueuePartition(f, code, b) ??
                 QueueReduction(f, code, b) ?? PrioritySelection(f, code, b) ??
-                (maps ? ArrayMap(f, args, code, b) : null);
+                (maps ? ArrayMap(f, args, code, b) : null) ?? SeriesLoop(f, code, b);
             if (loop == null) counters.Add(b);
             else loops.Add(loop.Cut, loop);
         }

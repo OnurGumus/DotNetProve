@@ -12,7 +12,7 @@ sealed partial class Proof
     static bool LinqPredicate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key is Linq + "All" + WithPredicate or Linq + "Any" + WithPredicate;
 
-    bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c) || AggregateSelector(c);
+    bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqStageCall(c) || LinqSumSelector(c) || LinqAggregate(c) || AggregateSelector(c);
 
     void RequireReadOnlyPredicate(MethodRef method, string writeDiagnostic, bool rangePredicate = false)
     {
@@ -110,7 +110,7 @@ sealed partial class Proof
         var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
         if (!(ZeroRun(call) && address == (call.Key == CatchFunc) ||
             !address && (UsesLinqDelegate(call) || call.Key == extraConsumer || call.Key == RemovedMinima ||
-                CleanupCallback(call)))
+                Short(call.Key) is "Prove::Matching" or "Prove::Returns" or "Prove::ThrowsWhen" || CleanupCallback(call)))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))
             return false;

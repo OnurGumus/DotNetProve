@@ -63,6 +63,35 @@ DotNetProve checkout.
 > In tests/mutation/Mutation.csproj, use mutate_contracts on TwoGuarantees.
 > Show which guarantee Receipt and Limit each rely on. Leave the contracts intact.
 
+## Check Microsoft RulesEngine discounts
+
+Try the [discount example](../business-rules.md#check-microsoft-rulesengine-json)
+in a trusted checkout.
+
+> Use the checkout's dotnet-prove skill and build the local CLI and
+> examples/rules-engine in Release. Check discounts.json against
+> Orders.Customer. Every order should get exactly one discount and every
+> discount should be possible. Show the failing input and all matches.
+> Give the boundary to LargeOrder in a temporary copy and verify each
+> result again. Leave the original file unchanged.
+
+## Diagram an order workflow
+
+From a trusted DotNetProve checkout, try the
+[order example](../business-rules.md#diagram-a-workflow-and-check-external-rules).
+The CLI handles the JSON policy. This prompt also works without an MCP server.
+
+> Read skills/dotnet-prove/SKILL.md and its workflow reference from this
+> checkout. Build the local prover and tests/histories in Release. Use
+> --workflow with tests/histories/workflow.json at 32 and 64 bits. Repeat
+> with a temporary copy targeting Orders::Broken. Save both Mermaid reports
+> under out/, show the verdict for each rule and explain the first command
+> that lets an unpaid order reach Paid. Leave the sample files unchanged.
+
+Expect all three rules to pass on `Orders::Apply`. On `Orders::Broken`,
+`Retry` takes a cancelled order to `Paid`. Both `payment` and
+`cancellation` fail. The `validity` rule still holds.
+
 ## Investigate an approval workflow
 
 In a trusted DotNetProve checkout, try the [F# expense workflow](../business-rules.md).

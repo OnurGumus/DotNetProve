@@ -30,6 +30,8 @@ sealed partial class World
     readonly Dictionary<MethodRef, ContractSet> _models = new();
     ContractSet? _activeContracts;
     readonly Dictionary<(Module, MethodDefinitionHandle), string> _targets = new();
+    readonly HashSet<MethodRef> _taskWitnesses = [];
+    public bool TaskWitness(MethodRef witness) => _taskWitnesses.Contains(witness);
     // Keep the definition alongside the closed signature. A rule for an
     // instantiation must not grant approval to its other type arguments.
     readonly Dictionary<string, MethodRef> _closedTargets = new();
@@ -247,6 +249,7 @@ sealed partial class World
             }
             if (matches.Count > 1 || ambiguous.Contains(matches[0].Key)) problem = "ambiguous target " + name;
             _targets[(self.M, self.H)] = matches[0].Key;
+            if (matches is [(_, { TrustedTask: true })]) _taskWitnesses.Add(self);
             if (problem == null && matches is [(var signature, _)] &&
                 candidates[name].GetValueOrDefault(signature) is { MethodArgs.Length: > 0, Def: { } definition })
                 _closedTargets[signature] = definition;
@@ -359,7 +362,11 @@ sealed partial class Proof
     {
         foreach (int pc in _checkPaths.Keys)
             if (!checkedSites.Contains(pc))
+            {
+                if (_plans.Values.Any(plans => plans.Any(p => !p.Ordered && p.Pc == pc)))
+                    throw new Unsupported($"no feasible call matched Prove.Setup at IL_{pc:x4}");
                 throw new Unsupported($"no feasible path to the call check at IL_{pc:x4}");
+            }
         foreach (var witness in world.SelectedWitnesses)
             if (!reached.Contains(witness))
                 throw new Unsupported($"[AssumeContract] did not use {witness.Key} for {world.TrustedTarget(witness.M, witness.H)} on a feasible path");

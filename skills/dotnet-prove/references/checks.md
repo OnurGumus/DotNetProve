@@ -278,6 +278,76 @@ To check repeatability, compare consecutive calls in one proof. The prover
 skips `[Deterministic]` when it encounters a stateful transition. Check the
 separate contract verdict before relying on an `Ensures`.
 
+For [timeouts and cancellation](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#retry-a-timed-out-request),
+select a stateful model for a directly awaited `Task<int>` or `Task<bool>`
+(also C# `ValueTask<T>` for those results). Throw a supported parameterless
+framework exception, such as `TimeoutException()` or `TaskCanceledException()`.
+The failure surfaces at `await` or `let!`. Earlier model writes and the failed
+attempt count. Check retry arguments and test that cancellation skips the
+finish call. Try a mismatched handler and an uncaught failure. Report the
+model assumption. Live token changes, scheduling, custom filters and async
+cleanup remain outside this check.
+
+#### Mock responses
+
+[Set up responses for one proof](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#set-up-responses-for-one-proof)
+before running the client. Use `Prove.Setup(Prove.Call("Audio::Finish", id).Returns(id + 1))`
+for one or more matching calls. This captures the value at setup time.
+Use `Prove.SetupSequence` for an exact list, including failed attempts
+such as `Prove.Call("Audio::Send", id, Prove.Any<int>()).Throws<TimeoutException>()`.
+Test a wrong order, skipped step and wrong argument. Check the
+`callSetup` assumption in the report. A passing spec is conditional.
+
+Use static targets in the proof assembly with up to four int or bool
+arguments and an int or bool result, including directly awaited tasks.
+Declare all rules before the first call. Put `Prove.Any<int>()`,
+`Prove.Between(1, 100)` (inclusive) or `Prove.Matching<int>(x => x > 0)`
+directly in a pattern. For a fresh arbitrary result on each invocation,
+use `.Returns<int>(r => r > id)` or F# `.Returns<int>(fun r -> r > id)`.
+Check the boundary where no result exists. Preserve the real input domain.
+Check the target's emitted `Requires` on every call, even with wildcards or
+configured exceptions. Keep matchers and responses on a straight-line path.
+For synchronous retries, set up predicates before the `try` block and check
+that the configured exception reaches the handler. Include a failing input.
+Vary the value inside `.Returns(flag ? 1 : 2)` at a single setup site.
+
+To [choose a response by argument](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#choose-a-response-by-argument),
+use multiple `Setup` declarations for one target in a sequential proof.
+Use disjoint patterns across the full argument types. Check the boundaries
+for overlap and gaps. Each actual call must match exactly one rule, and
+each rule needs a feasible matching call somewhere. The target must run
+on every normal path. Check each `callSetup` assumption. Keep ordered
+`SetupSequence` responses separate from these rules for that target.
+
+To [compute a response from each call](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#compute-a-response-from-the-call-arguments),
+use `.Returns((int id) => id + 1)` or F# `.Returns<int, int>(fun id -> id + 1)`.
+Match every argument type in order, including arguments matched by wildcards.
+For a single argument and a Boolean result, use `.Returns<int, bool>(id => id > 0)`
+to distinguish it from a constraint on the result. Use pure scalar expressions.
+Try two different inputs and check that reusing the first result fails.
+
+To [throw on selected arguments](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#throw-on-selected-arguments),
+chain one `.ThrowsWhen<ArgumentException>(id => id < 0)` or F#
+`.ThrowsWhen<ArgumentException>(fun id -> id < 0)` directly before `.Returns(...)`.
+Use all the actual arguments in order. The short form takes one to four integers.
+For mixed types, specify each type after the exception type. Preconditions and
+matchers still apply. Both outcomes consume one sequence step. Check that
+the return constraint holds on success and the handler runs exactly when
+expected, including at `await` or `let!`. Try a mismatched handler.
+
+For a [bounded async retry loop](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-a-bounded-async-retry-loop),
+declare the setup before the loop or the directly awaited helper.
+Check early success, recovery after timeouts, exhaustion, and an extra call.
+Verify the arguments on every attempt. Tracked tasks follow each iteration,
+preserving call history and model writes. Recheck shared state after each
+await, including writes made just before an awaited helper returns.
+The limit is 32 taken backward branches per path per task invocation.
+Exceeding the limit, using `Prove.Invariant` in a tracked async loop or
+configuring a target with preconditions moved into its state machine
+(including guards before `EndContractBlock`) leaves the check unresolved.
+
+#### Check call history
+
 Put `Prove.CalledExactlyOnce("Type::Method")`, `Prove.CalledExactly(target, 2)`,
 `Prove.NeverCalled(target)` or `Prove.CalledBefore(first, second)` directly
 in the proof after the actions. Use literal target names. Both events must
@@ -300,7 +370,8 @@ check. Count the original target even when a witness supplies its result.
 Calling the witness directly does not exercise the target. Test a swapped
 argument or a retry with a different amount. Keep side effects out of
 expected arguments. For export, evaluate getters and complex expressions
-in a local before the check so they survive marker removal.
+in a local before the check so they survive marker removal. This includes
+F# properties imported with `open type` and C# arithmetic that could overflow.
 
 For an [exact sequence](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-an-exact-call-sequence),
 use `Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish")`
@@ -309,6 +380,16 @@ proof assembly. Repeat names for repeated calls. Each check sees only its
 listed targets from proof entry to that point. Forbid other actions with
 `NeverCalled`. Use separate checks on branches with different expectations.
 Try swapping two distinct calls while keeping their counts unchanged.
+
+For [arguments in call order](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#match-arguments-in-call-order),
+write `Prove.CalledInSequence(Prove.Call("Audio::Send", id, 0), Prove.Call("Audio::Send", id, 1))`.
+Each step checks all one to four integer or Boolean arguments of that
+invocation. A plain name consumes a position without checking arguments.
+Write each `Prove.Call` directly in the sequence. Try reversing two calls
+to the same method and duplicating the first chunk. Positions start at 1.
+Expected values are captured at each step. A path that throws during
+argument evaluation never reaches the enclosing sequence check.
+Across supported sequential awaits, this checks invocation order only.
 
 ## Trusted contracts
 

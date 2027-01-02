@@ -458,6 +458,7 @@ TOOLTIP_TEXT = {
     "OldValue: 'T -> 'T": 'The value of the expression when the method was called.',
     'ReferenceEquals: obj * obj -> bool': (
         'Returns true when both arguments refer to the same object or both are null.'),
+    'System.Threading.Tasks.Task`1': 'An asynchronous operation that produces a value on success.',
     'float': 'A double-precision floating-point number (System.Double).',
     'Sin: float -> float': 'Returns the sine of an angle measured in radians.',
     'Tan: float -> float': 'Returns the tangent of an angle measured in radians.',

@@ -70,6 +70,8 @@ check also considers how the steps of different callers can interleave.
 | What do you need to check? | Try it | Learn the technique |
 | --- | --- | --- |
 | A policy covers every case once | [Approving your own request](../topics/decision-tables.md#write-the-table) | [Decision tables](../topics/decision-tables.md) |
+| Can two RulesEngine discounts apply at once? | [Check Microsoft RulesEngine JSON](../business-rules.md#check-microsoft-rulesengine-json) | [Choose the checks](../business-rules.md#choose-the-discount-policy) |
+| Which path breaks an external policy? | [Draw the order workflow](../business-rules.md#diagram-a-workflow-and-check-external-rules) | [Bind JSON rules to a transition](../business-rules.md#bind-rules-to-your-code) |
 | A retry must preserve payment status | [An unpaid order ships](check-order-history.md) | [State machines](../topics/state-machines.md) and [workflow invariants](../topics/workflow-invariants.md) |
 | Two records can refer to one person | [Self-management](check-managers.md) and [expense approval](../business-rules.md#try-the-expense-workflow) | [Track identities](../topics/workflow-identities.md) |
 | Two callers compete for the last item | [A reservation race](check-reservations.md) | [Concurrent calls and deadlocks](../concurrency.md) |
@@ -128,6 +130,15 @@ keep contract calls in the proof build. Update existing entries in place.
 ```xml
 <Nullable>enable</Nullable>
 <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+```
+
+For the F# guides, add this entry to the `ItemGroup` containing `Library.fs`.
+It matches the FSharp.Core version used by the list tests. In particular,
+the [income guide](check-income.md) relies on the compiler inlining
+`List.forall` so the prover can follow the nested income checks.
+
+```xml
+<PackageReference Update="FSharp.Core" Version="11.0.101" />
 ```
 
 Use one guide at a time. Rebuild after each change. The CLI reads the

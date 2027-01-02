@@ -22,4 +22,5 @@ tests/histories-unions/Orders.fs(93,44): error PROVE001: badCommand (nint 64): s
 FAIL checkStruct (nint 64): skipped: [StateMachine] needs a reference union for UnionOrders/Toggle
 tests/histories-unions/Orders.fs(102,32): error PROVE001: checkStruct (nint 64): skipped: [StateMachine] needs a reference union for UnionOrders/Toggle
 ok   greenAfterTick (nint 64): proved (all finite histories)
+ok   validExtrema (nint 64): proved (all finite histories)
 exit 1

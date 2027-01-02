@@ -312,8 +312,8 @@ which comparison is correct.
 
 This works for simple straight-line assignments from an `int[]` argument
 to an equal-length `bool[]` or `int[]`, including loads of the current input,
-integer addition, subtraction and comparisons. It also covers filling an
-`int[]` with a constant or an integer argument. For a fresh integer array, the
+integer addition, subtraction and comparisons. It also covers filling a new or
+existing `int[]` with a constant, an integer argument or an expression of the index. For a fresh integer array, the
 loop can also use its own output length and read reflected input indices.
 When a loop starts at one and reads an earlier result, the prover tries
 to preserve slot zero and bound each completed value by its index.
@@ -362,6 +362,43 @@ remaining house the second choice reaches `-1`. The guard guarantees a
 positive counter when the body runs. Supply the lower bound needed at
 exit, in this case `Prove.Invariant(-1 <= left)`. A step of zero on any
 reachable path fails the progress check.
+
+### Adding up the index
+
+A loop that adds the index, or a multiple of it plus a constant, needs no invariant.
+The prover compares the running total with the closed formula. From
+[SeriesLoops.cs](../../tests/csharp/SeriesLoops.cs) and
+[Loops.fs](../../tests/fsharp/Loops.fs):
+
+```csharp
+[Prove] static bool UpTo(int n)
+{
+    Requires(n >= 0 && n <= 1000);
+    int sum = 0;
+    for (int i = 1; i <= n; i++) sum += i;
+    return sum == n * (n + 1) / 2;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove>]
+let indexSum (n: int) =
+    Prove.Assume(n >= 0 && n <= 1000)
+    let mutable sum = 0
+    let mutable i = 1
+    while i <= n do
+        sum <- sum + i
+        i <- i + 1
+    sum = n * (n + 1) / 2
+```
+
+With `i < n` instead, the same claim fails. For `n` equal to 1 the sum is 0 and the
+formula gives 1. The loop must start at a constant, advance by one and compare the
+index with `<` or `<=`. With `i <= n`, rule out `int.MaxValue`. The index wraps there
+and the loop never ends, so the check is skipped. In F#, use `while`. The code that
+`for i in 1 .. n do` produces isn't recognized for these sums.
 
 ## Calling a helper for each element
 

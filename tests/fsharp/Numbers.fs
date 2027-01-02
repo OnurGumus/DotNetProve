@@ -135,3 +135,8 @@ let overwrittenPosition choose =
     let p = { X = x; Y = 3.0f }
     let q = { p with X = -1.0f }
     clear q.X q.Y
+
+[<Prove>]
+let productDivided (a: int) (b: int) =
+    Prove.Assume(b <> 0)
+    int64 a * int64 b / int64 b = int64 a

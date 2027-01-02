@@ -84,11 +84,24 @@ static class CSharpSource
             throw new InvalidDataException($"cannot parse C# source: {err}");
         var parts = new List<Part>();
         SemanticModel? model = null;
-        bool SafeArgument(ArgumentSyntax arg)
+        // We scan a single file without its project settings. Assume
+        // overflow checks are enabled unless the source opts out.
+        SemanticModel Model() => model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
+                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: true))
+                .GetSemanticModel(root.SyntaxTree);
+        bool SafeArgument(ArgumentSyntax arg) => SafeCallArgument(Model().GetOperation(arg.Expression));
+        bool SafeSequenceArgument(ArgumentSyntax arg)
         {
-            model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
-                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]).GetSemanticModel(root.SyntaxTree);
-            return SafeCallArgument(model.GetOperation(arg.Expression));
+            if (arg.Expression is not InvocationExpressionSyntax step || Call(step) != "Prove.Call")
+                return SafeArgument(arg);
+            // An explicit type argument can introduce a user-defined conversion
+            // even when the expression itself is just an integer parameter.
+            if (step.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax generic } &&
+                generic.TypeArgumentList.Arguments.Any(t => Model().GetTypeInfo(t).Type?.SpecialType
+                    is not (SpecialType.System_Int32 or SpecialType.System_Boolean)))
+                return false;
+            return step.ArgumentList.Arguments.All(SafeArgument);
         }
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
@@ -191,10 +204,12 @@ static class CSharpSource
                             Expression: IdentifierNameSyntax { Identifier.Text: "nameof" },
                             ArgumentList.Arguments: [{ Expression: IdentifierNameSyntax }]
                         } }];
-                    if (!modelName && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
+                    bool sequence = name == "Prove.CalledInSequence";
+                    if (!modelName && !sequence && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
                         reason = "proof argument may have side effects";
-                    if (name is "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith" or "Prove.CalledInSequence"
-                        && !call.ArgumentList.Arguments.All(SafeArgument))
+                    if (sequence && !call.ArgumentList.Arguments.All(SafeSequenceArgument) ||
+                        name is "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith" &&
+                        !call.ArgumentList.Arguments.All(SafeArgument))
                         reason = "call check argument may have side effects. Store the value in a local before the check";
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";

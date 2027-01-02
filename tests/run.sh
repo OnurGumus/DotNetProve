@@ -75,7 +75,7 @@ status=0
 # broken, broken-fsharp and examples/expenses/failing hold what must be
 # reported: their expected reports have failures and exit 1.
 # Both examples in the README must keep proving.
-for name in self conversions runtime-operations framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp fsharp/consumer startup-fsharp validation-fsharp text-results-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp values-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records aggregates histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
+for name in self conversions runtime-operations framework-values span-escape array-limits no-escape no-escape-fsharp csharp node-traversal fsharp fsharp/consumer startup-fsharp validation-fsharp text-results-fsharp immutability immutability-fsharp map-contracts-fsharp functions-fsharp values-fsharp fstoolkit-fsharp choice-ambiguity choice-casts hierarchy hierarchy-fsharp fsharp-purity printing zero reference broken broken-fsharp private-union erased diagnostics vacuity zero-vacuity vacuity-fsharp decisions decisions-fsharp histories histories-fsharp histories-unions histories-payload histories-records aggregates histories-data-fsharp histories-data-csharp concurrency concurrency-fsharp equivalence equivalence-fsharp determinism determinism-fsharp assumptions assumptions-fsharp inlined-contracts-fsharp opaque opaque-fsharp trusted-contracts trusted-contracts-fsharp async-setup-guards inference inference-fsharp replay examples/count examples/bank examples/quicksort examples/expenses/failing examples/expenses/fixed; do
     dir="$root/tests/$name"
     build=(-c Release -v quiet -nologo)
     if [ "$name" = self ]; then
@@ -108,6 +108,8 @@ for name in self conversions runtime-operations framework-values span-escape arr
     [ "$name" = runtime-operations ] && options+=(--widths 32,64)
     [ "$name" = array-limits ] && options+=(--widths 32,64 --ref "$out/ArrayTypes.dll")
     [[ "$name" = concurrency || "$name" = framework-values || "$name" = span-escape || "$name" = startup-fsharp || "$name" = validation-fsharp || "$name" = text-results-fsharp || "$name" = zero || "$name" = immutability || "$name" = immutability-fsharp || "$name" = functions-fsharp || "$name" = values-fsharp || "$name" = fstoolkit-fsharp || "$name" = choice-ambiguity || "$name" = choice-casts || "$name" = hierarchy || "$name" = hierarchy-fsharp || "$name" = no-escape || "$name" = no-escape-fsharp ]] && options+=(--widths 32,64)
+    # Check the setup verdict independently of the generated MoveNext contract.
+    [ "$name" = async-setup-guards ] && options+=(--only HiddenGuard --widths 32,64)
     [ "$name" = erased ] && options+=(--only TrustHiddenWriter --widths 32,64)
     case "$name" in
         diagnostics|vacuity|zero-vacuity|vacuity-fsharp|decisions|decisions-fsharp|histories|histories-fsharp|histories-unions|histories-payload|histories-records|equivalence|equivalence-fsharp|determinism|determinism-fsharp) options=(--report msbuild) ;;
@@ -150,6 +152,11 @@ for name in self conversions runtime-operations framework-values span-escape arr
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
+    if [ "$name" = fsharp ]; then
+        python3 "$root/tests/fsharp/scan-witness.py" "$out.txt"
+    elif [ "$name" = functions-fsharp ]; then
+        python3 "$root/tests/functions-fsharp/digit-witness.py" "$out.txt"
+    fi
     if [ "$name" = diagnostics ]; then
         python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
     fi
@@ -783,6 +790,7 @@ PYTHON
         done
         echo "ok   unsigned exception namesake"
         python3 "$root/tests/division-facts.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
+        python3 "$root/tests/product-facts.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         python3 "$root/tests/flat-grid.py" "$work/tool/DotNetProve.dll"
         python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory
@@ -1268,6 +1276,9 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/workflow-exhaustive.py" "$work"
     python3 "$root/tests/workflow-soundness/check.py" "$work"
     python3 "$root/tests/workflow-discovery.py" "$work"
+    python3 "$root/tests/workflow-report.py" "$work"
+    dotnet build "$root/tests/rules-engine" -c Release -o "$work/replay-rules" -v quiet
+    python3 "$root/tests/rules-engine.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
     python3 "$root/examples/algorithms/Validation/test_reporting.py"
