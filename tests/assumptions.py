@@ -205,11 +205,12 @@ for project, names, owner in (
         assert fact["method"] == f"{owner}::{target}(Int32)Int32", row
     assert all(row["status"] == "proved" for row in rows[model]), rows
     run(project, "--only", caller, "--require-unconditional", code=1)
-for spec in ("configuredRead", "configuredRetry", "dynamicRead", "dynamicSend", "dynamicPair", "readOrThrow", "sendOrThrow"):
+for spec in ("configuredRead", "configuredRetry", "dynamicRead", "dynamicSend", "dynamicPair", "readOrThrow", "sendOrThrow",
+             "thirdAttempt", "stopOnSuccess", "exhausted"):
     for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
         fact, = row["assumptions"]
         assert row["status"] == "conditional" and not row["expectationMet"] and fact["kind"] == "callSetup", row
-for spec, count in (("readBySign", 2), ("sendByChunk", 3)):
+for spec, count in (("readBySign", 2), ("sendByChunk", 3), ("retryTwoChunks", 2)):
     for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
         assert row["status"] == "conditional" and not row["expectationMet"], row
         assert [a["kind"] for a in row["assumptions"]] == ["callSetup"] * count, row
@@ -250,7 +251,7 @@ assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and jso
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
     "RequirePositive", "Guarded", "Original", "Charge", "Checkout", "Record", "Save", "Checked", "CheckedRead", "Recheck", "Unused", ".ctor", "Every",
-    "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
+    "YieldBetweenAttempts", "ZeroAttempts", "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
     "SendPair", "SendStream", "OptionalSend",
     "StreamChunks", "SendChunks", "ConditionalChunks", "InterruptedSequence",
     "CorrectPayment", "MatchingRetries", "SeparateTuples", "BeforeCharge", "AuditSnapshot", "ChosenAmount",
@@ -290,13 +291,24 @@ for name, group in trusted.items():
                 refuted = name in ("DifferentCalls", "OutsideRange", "InvalidRequest")
                 assert check["status"] == ("refuted" if refuted else "conditional"), check
                 assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("AsyncRetries::"):
+            if name == "RetryModel":
+                assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+            elif name in ("OpenLimit", "Induction"):
+                assert check["status"] == "skipped", check
+            elif name == "StateAcrossAttempts":
+                assert check["status"] == "conditional" and len(found) == 1, check
+            else:
+                refuted = name in ("FourthAttempt", "ChangedChunk", "DuplicateAfterSuccess")
+                assert check["status"] == ("refuted" if refuted else "conditional"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
         elif check["signature"].startswith("AsyncSetups::"):
             if name == "ModelSend":
                 assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
-            elif name in ("LocalException", "DuplicateSetup", "NestedLoop"):
+            elif name in ("LocalException", "DuplicateSetup"):
                 assert check["status"] == "skipped", check
             else:
-                assert check["status"] == ("refuted" if name == "WrongChoice" else "conditional"), check
+                assert check["status"] == ("refuted" if name in ("WrongChoice", "NestedLoop") else "conditional"), check
                 kinds = sorted(a["kind"] for a in check["assumptions"])
                 assert kinds == (["callSetup", "trustedContract"] if name == "MixedClient" else ["callSetup"]), check
         elif check["signature"].startswith("SetupContracts::") and name != "CheckedRead":

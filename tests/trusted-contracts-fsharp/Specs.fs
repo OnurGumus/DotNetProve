@@ -728,3 +728,76 @@ module Streaming =
         Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns(1))
         Prove.Setup(Prove.Call("Orders/Streaming::read", 0).Returns(1))
         read n = 1
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let retry chunk = task {
+        let mutable attempts = 0
+        let mutable sent = false
+        while attempts < 3 && not sent do
+            attempts <- attempts + 1
+            try
+                let! status = send chunk
+                sent <- status = 200
+            with :? TimeoutException -> ()
+        return sent
+    }
+
+    [<Prove>]
+    let thirdAttempt (chunk: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", chunk).Returns(200))
+        let! sent = retry chunk
+        Prove.CalledExactly("Orders/Streaming::send", 3)
+        return sent
+    }
+
+    [<Prove>]
+    let stopOnSuccess (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk).Returns(200))
+        let! sent = retry chunk
+        Prove.CalledExactlyOnce("Orders/Streaming::send")
+        return sent
+    }
+
+    [<Prove>]
+    let exhausted (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>())
+        let! sent = retry chunk
+        Prove.CalledExactly("Orders/Streaming::send", 3)
+        return not sent
+    }
+
+    [<ProveFails("unexpected call to Orders/Streaming::send")>]
+    let shortSequence (chunk: int) = task {
+        Prove.SetupSequence(Prove.Call("Orders/Streaming::send", chunk).Throws<TimeoutException>())
+        let! sent = retry chunk
+        return not sent
+    }
+
+    [<Prove>]
+    let retryTwoChunks () = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 1).Returns(200))
+        let mutable chunk = 0
+        while chunk < 2 do
+            let! _ = retry chunk
+            chunk <- chunk + 1
+        Prove.CalledInSequence(Prove.Call("Orders/Streaming::send", 0), Prove.Call("Orders/Streaming::send", 1))
+        return chunk = 2
+    }
+
+    type SharedSession() =
+        let mutable active = false
+
+        [<ProveFails("returns false")>]
+        member _.staleSession() = task {
+            Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+            active <- true
+            let mutable attempts = 0
+            while attempts < 2 do
+                let! _ = send 0
+                attempts <- attempts + 1
+            return active
+        }

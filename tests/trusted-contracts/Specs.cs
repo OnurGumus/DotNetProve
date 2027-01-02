@@ -2449,7 +2449,7 @@ static class AsyncSetups
         return await Read(1);
     }
 
-    [ProveFails("skipped: call tracking and stateful models do not support async loop induction")]
+    [ProveFails("unexpected call to AsyncSetups::Read")]
     static async Task<bool> NestedLoop()
     {
         Prove.SetupSequence(Prove.Call("AsyncSetups::Read", 1).Returns(42));
@@ -2922,5 +2922,168 @@ static class Alternatives
         Prove.Setup(Prove.Call("Alternatives::Read", 0).Returns(1));
         Prove.SetupSequence(Prove.Call("Alternatives::Read", 1).Returns(2));
         return Read(0) + Read(1) == 3;
+    }
+}
+
+static class AsyncRetries
+{
+    static Task<bool> Send(int session, int chunk) => throw new NotImplementedException();
+
+    static async Task<bool> Retry(int session, int chunk, int attempts)
+    {
+        for (int i = 0; i < attempts; i++)
+        {
+            try { return await Send(session, chunk); }
+            catch (TimeoutException) { }
+        }
+        return false;
+    }
+
+    [Prove]
+    static async Task<bool> ThirdAttempt(int session, int chunk)
+    {
+        Prove.SetupSequence(
+            Prove.Call("AsyncRetries::Send", session, chunk).Throws<TimeoutException>(),
+            Prove.Call("AsyncRetries::Send", session, chunk).Throws<TimeoutException>(),
+            Prove.Call("AsyncRetries::Send", session, chunk).Returns(true));
+        bool sent = await Retry(session, chunk, 3);
+        Prove.CalledExactly("AsyncRetries::Send", 3);
+        return sent;
+    }
+
+    [Prove]
+    static async Task<bool> StopOnSuccess(int session)
+    {
+        Prove.Setup(Prove.Call("AsyncRetries::Send", session, 0).Returns(true));
+        bool sent = await Retry(session, 0, 3);
+        Prove.CalledExactlyOnce("AsyncRetries::Send");
+        return sent;
+    }
+
+    [Prove]
+    static async Task<bool> Exhausted(int session)
+    {
+        Prove.Setup(Prove.Call("AsyncRetries::Send", session, 0).Throws<TimeoutException>());
+        bool sent = await Retry(session, 0, 3);
+        Prove.CalledExactly("AsyncRetries::Send", 3);
+        return !sent;
+    }
+
+    [ProveFails("unexpected call to AsyncRetries::Send")]
+    static async Task<bool> FourthAttempt(int session)
+    {
+        Prove.SetupSequence(
+            Prove.Call("AsyncRetries::Send", session, 0).Throws<TimeoutException>(),
+            Prove.Call("AsyncRetries::Send", session, 0).Throws<TimeoutException>(),
+            Prove.Call("AsyncRetries::Send", session, 0).Throws<TimeoutException>());
+        return !await Retry(session, 0, 4);
+    }
+
+    [ProveFails("wrong setup arguments at position 2")]
+    static async Task<bool> ChangedChunk(int session)
+    {
+        Prove.SetupSequence(
+            Prove.Call("AsyncRetries::Send", session, 0).Throws<TimeoutException>(),
+            Prove.Call("AsyncRetries::Send", session, 0).Returns(true));
+        for (int i = 0; i < 2; i++)
+        {
+            try { return await Send(session, i); }
+            catch (TimeoutException) { }
+        }
+        return false;
+    }
+
+    [Prove]
+    static async Task<bool> SymbolicLimit(int n)
+    {
+        Prove.Assume(n >= 1 && n <= 3);
+        Prove.Setup(Prove.Call("AsyncRetries::Send", 1, Prove.Between(0, 2)).Returns(true));
+        for (int i = 0; i < n; i++)
+            if (!await Send(1, i)) return false;
+        if (n == 1) Prove.CalledExactlyOnce("AsyncRetries::Send");
+        else if (n == 2) Prove.CalledExactly("AsyncRetries::Send", 2);
+        else Prove.CalledExactly("AsyncRetries::Send", 3);
+        return true;
+    }
+
+    [ProveFails("skipped: exceeded 32 backward branches")]
+    static async Task<bool> OpenLimit(int n)
+    {
+        Prove.Assume(n > 0);
+        Prove.Setup(Prove.Call("AsyncRetries::Send", 1, 0).Throws<TimeoutException>());
+        return !await Retry(1, 0, n);
+    }
+
+    [Prove]
+    static async Task<bool> LastAllowed()
+    {
+        Prove.Setup(Prove.Call("AsyncRetries::Send", 1, 0).Throws<TimeoutException>());
+        bool sent = await Retry(1, 0, 32);
+        Prove.CalledExactly("AsyncRetries::Send", 32);
+        return !sent;
+    }
+
+    [ProveFails("skipped: call tracking and stateful models do not support async loop induction")]
+    static async Task<bool> Induction()
+    {
+        Prove.Setup(Prove.Call("AsyncRetries::Send", 1, 0).Returns(true));
+        for (int i = 0; i < 2; i++)
+        {
+            Prove.Invariant(i >= 0);
+            await Send(1, 0);
+        }
+        return true;
+    }
+
+    [StatefulModel("AsyncRetries::Send", nameof(StateAcrossAttempts))]
+    static bool RetryModel(int session, int chunk)
+    {
+        int attempts = Prove.ModelRead("attempts", session);
+        Prove.ModelWrite("attempts", session, attempts + 1);
+        if (attempts < 2) throw new TimeoutException();
+        return attempts == 2;
+    }
+
+    [Prove]
+    static async Task<bool> StateAcrossAttempts(int session) => await Retry(session, 0, 3);
+
+    [ProveFails("breaks Prove.CalledExactlyOnce")]
+    static async Task<bool> DuplicateAfterSuccess(int session)
+    {
+        Prove.Setup(Prove.Call("AsyncRetries::Send", session, 0).Returns(true));
+        for (int i = 0; i < 2; i++) await Send(session, 0);
+        Prove.CalledExactlyOnce("AsyncRetries::Send");
+        return true;
+    }
+}
+
+static class TrackedLoops
+{
+    static void Log(int index) { }
+
+    [Prove]
+    static async Task<bool> YieldBetweenAttempts()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            Log(i);
+            await Task.Yield();
+        }
+        Prove.CalledInSequence(Prove.Call("TrackedLoops::Log", 0),
+            Prove.Call("TrackedLoops::Log", 1), Prove.Call("TrackedLoops::Log", 2));
+        return true;
+    }
+
+    [Prove]
+    static async Task<bool> ZeroAttempts(int n)
+    {
+        Prove.Assume(n <= 0);
+        for (int i = 0; i < n; i++)
+        {
+            Log(i);
+            await Task.Yield();
+        }
+        Prove.NeverCalled("TrackedLoops::Log");
+        return true;
     }
 }

@@ -598,9 +598,8 @@ Keep each matcher and response on one straight-line path. To vary a return
 value, write `.Returns(flag ? 1 : 2)`. The prover skips a choice between
 different call patterns or responses. It also skips a setup when the
 compiler moved a precondition into an async state machine, including a
-throwing guard followed by `Contract.EndContractBlock()`. Async loop
-induction cannot preserve the call history or setup position across
-iterations. This restriction also applies to awaited helpers.
+throwing guard followed by `Contract.EndContractBlock()`. For a retry
+policy, [check the loop with a sequence of responses](#check-a-bounded-async-retry-loop).
 
 #### Choose a response by argument
 
@@ -807,6 +806,102 @@ a Boolean parameter, supply all the argument types after the exception type,
 as in `.ThrowsWhen<OperationCanceledException, int, bool>((id, stop) => id < 0 || stop)`.
 Use the same pure scalar expressions as for return callbacks. To throw on
 every matching call, use `.Throws<TimeoutException>()` alone.
+
+#### Check a bounded async retry loop
+
+This client sends the same chunk up to three times. A timeout triggers a
+retry. The spec makes the first two attempts time out and the third succeed.
+It checks both the result and the number of attempts. The sequence checks
+the chunk on each attempt.
+
+```csharp
+using System;
+using System.Threading.Tasks;
+
+static class Audio
+{
+    static Task<bool> Send(int chunk) => throw new NotImplementedException();
+
+    static async Task<bool> Retry(int chunk)
+    {
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            try { return await Send(chunk); }
+            catch (TimeoutException) { }
+        }
+        return false;
+    }
+
+    [Prove]
+    static async Task<bool> ThirdAttempt(int chunk)
+    {
+        Prove.SetupSequence(
+            Prove.Call("Audio::Send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Audio::Send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Audio::Send", chunk).Returns(true));
+        bool sent = await Retry(chunk);
+        Prove.CalledExactly("Audio::Send", 3);
+        return sent;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+open System.Threading.Tasks
+
+module Audio =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (chunk: int) : Task<bool> = failwith "external"
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let retry chunk = task {
+        let mutable attempts = 0
+        let mutable finished = false
+        let mutable sent = false
+        while attempts < 3 && not finished do
+            attempts <- attempts + 1
+            try
+                let! result = send chunk
+                sent <- result
+                finished <- true
+            with :? TimeoutException -> ()
+        return sent
+    }
+
+    [<Prove>]
+    let thirdAttempt (chunk: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Audio::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Audio::send", chunk).Throws<TimeoutException>(),
+            Prove.Call("Orders/Audio::send", chunk).Returns(true))
+        let! sent = retry chunk
+        Prove.CalledExactly("Orders/Audio::send", 3)
+        return sent
+    }
+```
+
+Put the F# module inside `Orders`. Change the loop limit to 2 in either
+example. The proof fails because the successful third response goes unused.
+For an early success check, use one successful response and require exactly
+one call. For exhaustion, configure three timeouts and check that the client
+returns false without a fourth call. Each proof is conditional on its setup.
+
+For managed tasks with call tracking or stateful models, the prover follows
+each iteration, including in supported directly awaited helpers. It keeps
+the call history, sequence position and model writes across attempts.
+Recheck shared mutable fields after an await. A private F# counter can
+survive a suspension when the prover can establish that its reference cell
+stays inside the task.
+
+The limit is **32 taken backward branches per path in each task invocation**.
+Several loops in the same method share the limit. A feasible path beyond it
+leaves the proof unresolved. The prover also skips `Prove.Invariant` in
+tracked async loops. Keep the real input domain and check the reported
+verdict before relying on the result.
 
 ### Check call counts and ordering
 
@@ -1147,8 +1242,9 @@ awaited result can also refer to an object passed to the call.
 Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free
 of contract blocks and mutable static inputs. For user exception handlers,
-use a [stateful task model](#retry-a-timed-out-request). A
-single while loop can change shared fields, create objects and carry a
+use a [stateful task model](#retry-a-timed-out-request) or
+[configure responses for a retry loop](#check-a-bounded-async-retry-loop).
+For tasks without call tracking or stateful models, a single while loop can change shared fields, create objects and carry a
 Boolean, `int`, `uint`, `long` or `ulong` into the next iteration. By default,
 a changing local can take any value of its type at the next test.
 The prover skips a loop if it carries
