@@ -528,3 +528,32 @@ module Delivery =
         Prove.NeverCalledWith("Orders/Delivery::send", 3)
         return true
     }
+
+    [<Prove>]
+    let awaitedSequence (first: int) = task {
+        let! _ = send first
+        let! _ = send (first + 1)
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Delivery::send", first),
+            Prove.Call("Orders/Delivery::send", first + 1))
+        return true
+    }
+
+    [<ProveFails("breaks Prove.CalledInSequence at position 2")>]
+    let repeatedChunk () = task {
+        let! _ = send 0
+        let! _ = send 0
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Delivery::send", 0),
+            Prove.Call("Orders/Delivery::send", 1))
+        return true
+    }
+
+    [<Prove>]
+    let orderedRetry (customer: int) (amount: int) =
+        Bank.charge customer amount false
+        Bank.charge customer amount true
+        Prove.CalledInSequence(
+            Prove.Call("Orders/Bank::charge", customer, amount, false),
+            Prove.Call("Orders/Bank::charge", customer, amount, true))
+        true

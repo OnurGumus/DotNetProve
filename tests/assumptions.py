@@ -238,6 +238,7 @@ unconditional = {
     "Charge", "Checkout", "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
     "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
     "SendPair", "SendStream", "OptionalSend",
+    "StreamChunks", "SendChunks", "ConditionalChunks", "InterruptedSequence",
     "CorrectPayment", "MatchingRetries", "SeparateTuples", "BeforeCharge", "AuditSnapshot", "ChosenAmount",
     "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
 }

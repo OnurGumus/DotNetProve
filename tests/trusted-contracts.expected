@@ -360,6 +360,28 @@ ok   NextChunk (nint 32): proved (checked the model from empty state, Audio::Rea
 ok   NextChunk (nint 64): proved (checked the model from empty state, Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   Disconnects (nint 32): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
 ok   Disconnects (nint 64): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   SendChunks (nint 32): proved
+ok   SendChunks (nint 64): proved
+ok   StreamChunks (nint 32): proved
+ok   StreamChunks (nint 64): proved
+ok   SwappedChunks (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::SwappedChunks IL_002f
+       breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::SwappedChunks IL_003e
+ok   SwappedChunks (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::SwappedChunks IL_002f
+       breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::SwappedChunks IL_003e
+ok   DuplicateChunk (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::DuplicateChunk IL_0038 when duplicate = true
+ok   DuplicateChunk (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 2 (Audio::Send) at Audio::DuplicateChunk IL_0038 when duplicate = true
+ok   ConditionalChunks (nint 32): proved
+ok   ConditionalChunks (nint 64): proved
+ok   InterruptedSequence (nint 32): proved
+ok   InterruptedSequence (nint 64): proved
+ok   CompletedMismatch (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::CompletedMismatch IL_002c when x = 1 (0x1)
+ok   CompletedMismatch (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (Audio::Send) at Audio::CompletedMismatch IL_002c when x = 1 (0x1)
+ok   WrongStepType (nint 32): skipped, as it must: argument checks need the exact parameter count and types of Audio::Send(Int32,Int32)Void
+ok   WrongStepType (nint 64): skipped, as it must: argument checks need the exact parameter count and types of Audio::Send(Int32,Int32)Void
+ok   DetachedStep (nint 32): skipped, as it must: put Prove.Call directly inside Prove.CalledInSequence
+ok   DetachedStep (nint 64): skipped, as it must: put Prove.Call directly inside Prove.CalledInSequence
+ok   BypassStep (nint 32): skipped, as it must: Prove.CalledInSequence needs one initializer on every path
+ok   BypassStep (nint 64): skipped, as it must: Prove.CalledInSequence needs one initializer on every path
 ok   AsyncPayment (nint 32): skipped, as it must: use a scoped model for an observed outside task
 ok   AsyncPayment (nint 64): skipped, as it must: use a scoped model for an observed outside task
 ok   UnobservedAwait (nint 32): proved
@@ -470,8 +492,10 @@ ok   ChargeModel (nint 32): proved (the contract is possible, ObservedContract::
 ok   ChargeModel (nint 64): proved (the contract is possible, ObservedContract::Charge(Int32)Int32 is not checked)
 ok   WitnessOnly (nint 32): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   WitnessOnly (nint 64): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
-ok   WitnessSequence (nint 32): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
-ok   WitnessSequence (nint 64): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 1 (ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0017
+       breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_001d (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 1 (ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0017
+       breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_001d (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   ChargeThroughHelper (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   ChargeThroughHelper (nint 64): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   OnlyTargetCounts (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)

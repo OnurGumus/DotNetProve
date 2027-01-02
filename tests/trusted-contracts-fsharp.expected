@@ -100,6 +100,12 @@ ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085
 ok   missedAwait (nint 64): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085
+ok   awaitedSequence (nint 32): proved
+ok   awaitedSequence (nint 64): proved
+ok   repeatedChunk (nint 32): fails, as it must: breaks Prove.CalledInSequence at position 2 (Orders/Delivery::send) at Orders/Delivery/repeatedChunk@543::MoveNext IL_0109
+ok   repeatedChunk (nint 64): fails, as it must: breaks Prove.CalledInSequence at position 2 (Orders/Delivery::send) at Orders/Delivery/repeatedChunk@543::MoveNext IL_0109
+ok   orderedRetry (nint 32): proved
+ok   orderedRetry (nint 64): proved
 ok   correctPayment (nint 32): proved
 ok   correctPayment (nint 64): proved
 ok   badRetry (nint 32): fails, as it must: breaks Prove.AlwaysCalledWith(Orders/Bank::charge) at Orders/Bank::badRetry IL_0024 when retry = true

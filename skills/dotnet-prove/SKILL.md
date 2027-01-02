@@ -75,7 +75,8 @@ at the relevant method and leave the source unchanged.
    For a service with a cursor or a write followed by a read, use a
    [stateful model](references/checks.md#stateful-models-and-call-checks).
    For exact order and repetitions, put `Prove.CalledInSequence` at the
-   end of each path that needs the check.
+   end of each path that needs the check. To distinguish repeated calls
+   by argument, use `Prove.Call("Audio::Send", sessionId, 0)` inside it.
    Use `Prove.CalledWith` to check the arguments passed in one invocation.
    Pair it with `CalledExactlyOnce` when duplicates would be a bug.
    Use `--check-callers` to include unannotated direct callers of emitted

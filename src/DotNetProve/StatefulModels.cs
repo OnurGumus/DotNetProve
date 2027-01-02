@@ -12,7 +12,7 @@ sealed partial class Proof
     const string SequenceMarker = "Prove::CalledInSequence(String[])Void";
 
     static bool CallCheck(string key) => key is ExactlyOnceMarker or ExactlyMarker or NeverMarker or BeforeMarker or SequenceMarker
-        || ArgumentMarker(key);
+        || ArgumentMarker(key) || SequenceStep(key);
     static bool Stateful(MethodRef method) => method.M.HasAttribute(method.H, "StatefulModelAttribute");
 
     readonly HashSet<MethodRef> _transitions = [];
@@ -20,7 +20,7 @@ sealed partial class Proof
     readonly Dictionary<MethodRef, int> _observedCalls = [];
     readonly Dictionary<string, (int Region, MethodRef Target)> _callNames = new(StringComparer.Ordinal);
     readonly Dictionary<int, Cond> _checkPaths = [];
-    sealed record CallSequence(string[] Names, int Cursor, Dictionary<int, List<int>> Positions);
+    sealed record CallSequence(string[] Names, int Cursor, Dictionary<int, List<int>> Positions, List<int> StepPcs);
     readonly Dictionary<int, CallSequence> _sequences = [];
     readonly HashSet<int> _modelRegions = [];
     int _clockRegion = -1;
@@ -111,7 +111,8 @@ sealed partial class Proof
             if (code[i].Code != ILOpCode.Call) continue;
             var call = World.ReadCall(m, MetadataTokens.EntityHandle(code[i].Operand));
             string key = call.Key;
-            if (!CallCheck(key)) continue;
+            // The enclosing sequence assigns each Prove.Call its ordinal.
+            if (!CallCheck(key) || SequenceStep(key)) continue;
             _checkPaths.Add(code[i].Pc, Cond.False);
             string Name(int index)
             {
@@ -122,16 +123,13 @@ sealed partial class Proof
             if (ArgumentMarker(key))
             {
                 operands ??= ArgumentOperands(m, code);
-                int start = OperandStart(operands, i, 0, call.Signature.ParameterTypes.Length);
-                int index = code.FindIndex(x => x.Pc == start);
-                if (index < 0 || code[index].Code != ILOpCode.Ldstr)
-                    throw new Unsupported("argument checks need a literal Type::Method followed by the expected arguments");
+                int index = ArgumentStart(code, operands, i, call);
                 PrepareArguments(call, code[i].Pc, Name(index));
                 continue;
             }
             if (key == SequenceMarker)
             {
-                _sequences.Add(code[i].Pc, ReadSequence(code, i, Name));
+                _sequences.Add(code[i].Pc, ReadSequence(m, code, i, Name, ref operands));
                 continue;
             }
             if (key == ExactlyMarker && (i < 1 || IntLiteral(code[i - 1]) is not >= 0))
@@ -141,31 +139,59 @@ sealed partial class Proof
         }
     }
 
-    CallSequence ReadSequence(List<Instruction> code, int call, Func<int, string> name)
+    CallSequence ReadSequence(Module m, List<Instruction> code, int call, Func<int, string> name,
+        ref List<ContractInstruction>? operands)
     {
-        // Both compilers emit a params array as newarr followed by
-        // (dup, index, ldstr, stelem) for each literal in order.
+        // Walk the params array backwards. A position is either a literal
+        // or a Prove.Call whose arguments may themselves contain branches.
+        var entries = new List<(int Start, int Step)>();
         int start = call;
-        while (start >= 4 && code[start - 1].Code is (ILOpCode.Stelem_ref or ILOpCode.Stelem) &&
-            code[start - 4].Code == ILOpCode.Dup)
-            start -= 4;
-        int length = (call - start) / 4;
+        while (start >= 4 && code[start - 1].Code is ILOpCode.Stelem_ref or ILOpCode.Stelem)
+        {
+            int value = start - 2, step = -1;
+            if (code[value].Code == ILOpCode.Call)
+            {
+                var marker = World.ReadCall(m, MetadataTokens.EntityHandle(code[value].Operand));
+                if (SequenceStep(marker.Key))
+                {
+                    operands ??= ArgumentOperands(m, code);
+                    step = value;
+                    value = ArgumentStart(code, operands, step, marker);
+                }
+            }
+            if (value < 2 || code[value - 2].Code != ILOpCode.Dup) break;
+            start = value - 2;
+            entries.Add((start, step));
+        }
+        int length = entries.Count;
         if (length == 0 || start < 2 || code[start - 1].Code != ILOpCode.Newarr ||
             IntLiteral(code[start - 2]) != length)
             throw new Unsupported("Prove.CalledInSequence needs a nonempty list of literal Type::Method names");
+        // Two arrays can carry identical names but different argument
+        // checks. Reject a control-flow edge that skips the initializer.
+        if (entries.Any(e => e.Step >= 0) && OperandStart(operands!, call, 0) != code[start - 2].Pc)
+            throw new Unsupported("Prove.CalledInSequence needs one initializer on every path");
         var names = new string[length];
+        List<int> stepPcs = [];
         Dictionary<int, List<int>> positions = [];
         for (int j = 0; j < length; j++)
         {
-            int entry = start + 4 * j;
+            var (entry, step) = entries[length - 1 - j];
             if (IntLiteral(code[entry + 1]) != j || code[entry + 2].Code != ILOpCode.Ldstr)
                 throw new Unsupported("Prove.CalledInSequence needs literal Type::Method names in order");
             names[j] = name(entry + 2);
             int region = Observe(names[j]).Region;
             if (!positions.TryGetValue(region, out var indices)) positions.Add(region, indices = []);
+            if (step >= 0)
+            {
+                var marker = World.ReadCall(m, MetadataTokens.EntityHandle(code[step].Operand));
+                int expected = ModelRegion("sequence arguments", 4UL * (ulong)marker.MethodArgs.Length);
+                PrepareArguments(marker, code[step].Pc, names[j], new(j, indices.Count, expected));
+                stepPcs.Add(code[step].Pc);
+            }
             indices.Add(j);
         }
-        return new(names, ModelRegion("call sequence", 4), positions);
+        return new(names, ModelRegion("call sequence", 4), positions, stepPcs);
     }
 
     (int Region, MethodRef Target) Observe(string name)
@@ -198,8 +224,8 @@ sealed partial class Proof
         if (_observedCalls.Count == 0 || call.CallTarget is not { } target || !_observedCalls.TryGetValue(target, out int region))
             return;
         RequireSequentialCall(f);
-        if (_argumentLogs.TryGetValue(region, out var log)) RecordArguments(st, log);
         var count = Counter(st, region);
+        if (_argumentLogs.TryGetValue(region, out var log)) RecordArguments(st, log, count);
         var first = Counter(st, region, 4);
         var one = Smt.Const(1, 32);
         var now = _s.Binary("bvadd", Counter(st, _clockRegion), one);
@@ -244,6 +270,13 @@ sealed partial class Proof
         }
         if (!f.Root) throw new Unsupported("place call checks directly in the proof being checked");
         RequireSequentialCall(f);
+        if (SequenceStep(key))
+        {
+            if (!_argumentChecks.ContainsKey(pc))
+                throw new Unsupported("put Prove.Call directly inside Prove.CalledInSequence");
+            CheckArguments(key, st, f, pc);
+            return;
+        }
         if (!_checkPaths.TryGetValue(pc, out var previous)) throw new Unsupported("unrecognized call check");
         _checkPaths[pc] = _s.Or(previous, st.Path);
         if (ArgumentMarker(key))
@@ -262,6 +295,7 @@ sealed partial class Proof
                 !_literalSlots.TryGetValue(st.Mem[array.Region], out var slots) ||
                 !sequence.Names.SequenceEqual(slots.OrderBy(p => p.Key).Select(p => p.Value)))
                 throw new Unsupported("Prove.CalledInSequence needs the same literal targets on every path");
+            foreach (int stepPc in sequence.StepPcs) CheckSequenceStep(st, f, stepPc);
             Oblige(st, _s.Compare("=", Counter(st, sequence.Cursor), Smt.Const(length, 32)),
                 $"breaks Prove.CalledInSequence({string.Join(", ", sequence.Names)})", f.Method, pc);
             return;

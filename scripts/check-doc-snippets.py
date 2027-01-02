@@ -18,7 +18,7 @@ def snippets(page, lang, directory=TUTORIAL):
     return re.findall(rf'^```{lang}\n(.*?)^```$', body, re.M | re.S)
 
 
-def create_project(base, language, name, settings):
+def create_project(base, language, name, settings, fsharp_items=''):
     subprocess.run(['dotnet', 'new', 'classlib', '-lang', language, '-n', name,
                     '-f', 'net10.0', '-o', '.', '--no-restore'], cwd=base, check=True)
     project, = base.glob('*.*proj')
@@ -32,7 +32,7 @@ def create_project(base, language, name, settings):
         shutil.copy(ROOT / 'annotations' / annotation, base)
         if language == 'F#':
             entry = '<Compile Include="Library.fs"'
-            xml = xml.replace(entry, '<Compile Include="Prove.fs" />\n    ' + entry)
+            xml = xml.replace(entry, fsharp_items + '<Compile Include="Prove.fs" />\n    ' + entry)
     project.write_text(xml, encoding='utf-8')
 
 
@@ -137,8 +137,8 @@ def paired_snippets(body, page, left, right):
 def check_guides(language, fence, filename, guides):
     with TemporaryDirectory() as folder:
         base = Path(folder)
-        settings, = snippets('index', 'xml', GUIDES)
-        create_project(base, language, 'Specs', settings)
+        settings, fsharp_items = snippets('index', 'xml', GUIDES)
+        create_project(base, language, 'Specs', settings, fsharp_items)
         for page, failures in guides.items():
             body = (GUIDES / f'{page}.md').read_text(encoding='utf-8')
             side = 0 if fence == 'csharp' else 1
