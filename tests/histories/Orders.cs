@@ -138,7 +138,7 @@ static class WorkflowExamples
         enum State : short { Pending = -1, Created = -1, Paid = 1, Settled = 1 }
         enum Command { Pay = 1, Payment = 1, Cancel = 2 }
 
-        static State Apply(State state, Command command) =>
+        static State Redeem(State state, Command command) =>
             command == Command.Pay ? State.Paid : state;
     }
 

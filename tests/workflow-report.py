@@ -53,7 +53,7 @@ for width in ('32', '64'):
     unresolved = run(hardware, 1, 'histories', '--widths', width)
     assert 'IsSupported = false' in unresolved['reason'] and 'views' not in unresolved, unresolved
 
-aliases = dict(target='WorkflowExamples/Aliases::Apply', initial='Created',
+aliases = dict(target='WorkflowExamples/Aliases::Redeem', initial='Created',
                rules=[dict(id='orders/payment@1', kind='requires', state='Settled', command='Payment'),
                       dict(id='sign``off', kind='terminal', state='Settled')])
 for view in run(aliases):
@@ -62,7 +62,7 @@ for view in run(aliases):
     assert [c['status'] for c in view['checks']] == ['proved', 'proved']
     assert view['checks'][0]['rule'] == aliases['rules'][0]
 text = run(aliases, markdown=True)
-assert '`WorkflowExamples/Aliases::Apply`' in text and '`orders/payment@1`' in text
+assert '`WorkflowExamples/Aliases::Redeem`' in text and '`orders/payment@1`' in text
 assert '``` sign``off ```' in text and '["Pending"]' in text and '["Created"]' not in text
 for view in run(dict(aliases, rules=[dict(aliases['rules'][0], command='Cancel')]), 1):
     assert view['checks'][0]['witness'] == view['edges']
