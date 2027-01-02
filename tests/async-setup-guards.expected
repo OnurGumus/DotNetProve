@@ -1,0 +1,3 @@
+ok   HiddenGuard (nint 32): skipped, as it must: cannot check async state machine preconditions for AsyncSetup::GuardedRead(Int32)System.Threading.Tasks.Task`1<Int32>
+ok   HiddenGuard (nint 64): skipped, as it must: cannot check async state machine preconditions for AsyncSetup::GuardedRead(Int32)System.Threading.Tasks.Task`1<Int32>
+exit 0

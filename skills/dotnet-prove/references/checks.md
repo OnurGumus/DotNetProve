@@ -309,7 +309,10 @@ Check the target's emitted `Requires` on every call, even with wildcards or
 configured exceptions. Keep matchers and responses on a straight-line path.
 For synchronous retries, set up predicates before the `try` block and check
 that the configured exception reaches the handler. Include a failing input.
-A skipped conditional setup or async state machine precondition stays unresolved.
+Vary the value inside `.Returns(flag ? 1 : 2)` at a single setup site.
+Async loop induction with call tracking, including in awaited helpers,
+and preconditions moved into the state machine (including guards before
+`EndContractBlock`) leave the check unresolved.
 
 #### Check call history
 
