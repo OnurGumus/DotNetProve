@@ -576,7 +576,7 @@ matching result. The prover also checks that a result exists for every
 allowed input. For example, no `int` is greater than `int.MaxValue`.
 Only exclude that input if the real caller guarantees the bound.
 
-Use one setup per target at the start of a sequential spec. Use static
+Declare all setups at the start of a sequential spec. Use static
 methods in the proof assembly with zero to four `int` or `bool` arguments
 and an `int` or `bool` result, synchronous or directly awaited as above.
 Use `Prove.Any<int>()`, inclusive `Prove.Between(low, high)` or a simple
@@ -601,6 +601,79 @@ compiler moved a precondition into an async state machine, including a
 throwing guard followed by `Contract.EndContractBlock()`. Async loop
 induction cannot preserve the call history or setup position across
 iterations. This restriction also applies to awaited helpers.
+
+#### Choose a response by argument
+
+Use separate `Setup` calls for different inputs to the same target.
+Each call must match exactly one rule. You can reuse rules in any order.
+Here a client sends one chunk with an index from 0 through 100. The first
+two indices get different status codes and later chunks time out.
+
+```csharp
+using System;
+using System.Threading.Tasks;
+
+static class Audio
+{
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+
+    [Prove]
+    static async Task<bool> SendByChunk(int session, int chunk)
+    {
+        Prove.Assume(chunk >= 0 && chunk <= 100);
+        Prove.Setup(Prove.Call("Audio::Send", session, 0).Returns(200));
+        Prove.Setup(Prove.Call("Audio::Send", session, 1).Returns(202));
+        Prove.Setup(Prove.Call("Audio::Send", session, Prove.Between(2, 100))
+            .Throws<TimeoutException>());
+
+        try
+        {
+            int status = await Send(session, chunk);
+            return chunk == 0 && status == 200 || chunk == 1 && status == 202;
+        }
+        catch (TimeoutException) { return chunk >= 2; }
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+open System.Threading.Tasks
+
+module Audio =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (session: int) (chunk: int) : Task<int> = failwith "external"
+
+    [<Prove>]
+    let sendByChunk (session: int) (chunk: int) = task {
+        Prove.Assume(chunk >= 0 && chunk <= 100)
+        Prove.Setup(Prove.Call("Orders/Audio::send", session, 0).Returns(200))
+        Prove.Setup(Prove.Call("Orders/Audio::send", session, 1).Returns(202))
+        Prove.Setup(Prove.Call("Orders/Audio::send", session, Prove.Between(2, 100))
+            .Throws<TimeoutException>())
+
+        try
+            let! status = send session chunk
+            return (chunk = 0 && status = 200) || (chunk = 1 && status = 202)
+        with :? TimeoutException -> return chunk >= 2
+    }
+```
+
+Put the F# module inside `Orders`. Change the lower bound from 2 to 3
+and the prover finds an uncovered call at chunk 2. Change it to 1 and
+the rules overlap. Look for `overlapping arguments` in the counterexample.
+The prover checks for overlaps across the full argument
+types when you declare the rules, even for values the client never sends.
+A wildcard also overlaps every more specific rule for that argument.
+
+The client must call the target on every normal path. Each rule must match
+on at least one feasible path. A rule that can never match leaves the
+check unresolved. Each declaration contributes a `callSetup` assumption.
+Use `SetupSequence` for a target whose responses depend on call order.
+Keep that target out of separate `Setup` declarations in the same proof.
 
 #### Compute a response from the call arguments
 

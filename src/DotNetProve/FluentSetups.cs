@@ -320,30 +320,64 @@ sealed partial class Proof
         {
             variants = [];
             foreach (var target in targets.Distinct())
-                if (!_plans.TryAdd(target, variants)) throw new Unsupported("use one straight-line setup per target");
+                if (!_plans.TryAdd(target, variants)) throw new Unsupported("use one SetupSequence per target without other setups");
         }
-        else if (variants[0].Owner != f.Method || variants[0].Pc != st.Pc ||
-            !variants[0].Steps.Select(s => s.Target).SequenceEqual(targets) || ActivePlan(variants, st.Mem) != null)
-            throw new Unsupported("use one straight-line setup per target");
+        else
+        {
+            var first = variants[0];
+            if (first.Owner != f.Method || first.Ordered != ordered ||
+                ordered && (first.Pc != st.Pc || !first.Steps.Select(s => s.Target).SequenceEqual(targets)))
+                throw new Unsupported("use one SetupSequence per target without other setups");
+            var active = ActivePlans(variants, st.Mem);
+            if (active.Any(p => p.Pc == st.Pc))
+                throw new Unsupported("declare each setup once before calling the target");
+            if (active.Count != 0) CheckAlternatives(st, f, steps[0], active);
+        }
         var plan = new Plan(steps, ordered, ModelRegion("setup cursor", 4), f.Method, st.Pc);
         variants.Add(plan);
         st.Mem = StoreMem(st.Mem, plan.Cursor, Smt.Const(0, 64), Smt.Const(1, 32), 4);
-        _checkPaths[st.Pc] = _s.Or(_checkPaths[st.Pc], st.Path);
+        if (ordered) _checkPaths[st.Pc] = _s.Or(_checkPaths[st.Pc], st.Path);
         string marker = ordered ? "Prove.SetupSequence" : "Prove.Setup";
         RuntimeContract(f, st, st.Pc, "callSetup", marker,
             marker + " supplies responses for " + string.Join(", ", steps.Select(s => Short(s.Target.Key))));
     }
 
-    static Plan? ActivePlan(List<Plan> variants, ImmutableDictionary<int, string> memory)
+    // Different Setup sites are alternatives. Visits to the same site on
+    // separate async paths are variants, only one of which may be in scope.
+    static List<Plan> ActivePlans(List<Plan> variants, ImmutableDictionary<int, string> memory)
     {
-        Plan? active = null;
+        List<Plan> active = [];
         foreach (var plan in variants)
         {
             if (!memory.ContainsKey(plan.Cursor)) continue;
-            if (active != null) throw new Unsupported("different setup responses meet");
-            active = plan;
+            if (active.Any(p => p.Pc == plan.Pc)) throw new Unsupported("different setup responses meet");
+            active.Add(plan);
         }
         return active;
+    }
+
+    void CheckAlternatives(State st, Frame f, SetupStep step, List<Plan> active)
+    {
+        // A fresh tuple checks the entire pattern intersection, including
+        // overlaps the client doesn't happen to exercise.
+        var types = World.ReadCall(step.Target.M, step.Target.H).Signature.ParameterTypes;
+        var arguments = types.Select(t => (Name: $"setupArg{_results++}", Slot: CallSlot(t))).ToArray();
+        var probe = arguments.Select(a =>
+        {
+            var value = _s.Fresh(a.Name, 32);
+            if (a.Slot.Type == "Boolean") _s.Defs.Append($"(assert (bvule {a.Name} (_ bv1 32)))\n");
+            return value;
+        }).ToArray();
+        var matches = ArgumentsMatch(st, f, probe, step.Arguments, Cond.True);
+        foreach (var previous in active)
+        {
+            Oblige(st, _s.Compare("=", Counter(st, previous.Cursor), Smt.Const(1, 32)),
+                "declare all setups before the first call to " + Short(step.Target.Key), f.Method, st.Pc);
+            var other = ArgumentsMatch(st, f, probe, previous.Steps[0].Arguments, Cond.True);
+            Oblige(st, _s.Not(_s.And(matches, other)),
+                $"overlapping setups for {Short(step.Target.Key)} with IL_{previous.Pc:x4}", f.Method, st.Pc,
+                setupArguments: arguments);
+        }
     }
 
     void Respond(Callee call, State st, Frame f, int end, Action<State> add, Action<State, string>? taskFault)
@@ -351,7 +385,7 @@ sealed partial class Proof
         var target = call.CallTarget!;
         if (f.ChecksAt(st.Pc) != BodyChecks.None)
             throw new Unsupported("use setups in an ordinary sequential proof");
-        if (!_plans.TryGetValue(target, out var variants) || ActivePlan(variants, st.Mem) is not { } plan)
+        if (!_plans.TryGetValue(target, out var variants) || ActivePlans(variants, st.Mem) is not { Count: > 0 } plans)
             throw new Unsupported("configure " + target.Key + " before its first call");
         var args = new Val[call.Sig.ParameterTypes.Length];
         for (int i = args.Length - 1; i >= 0; i--)
@@ -368,22 +402,9 @@ sealed partial class Proof
             st.Path = before.Aggregate(Cond.False, (path, ret) => _s.Or(path, ret.Path));
             st.Mem = before.Skip(1).Aggregate(before[0].Mem, (mem, ret) => MergeMem(ret.Path, ret.Mem, mem));
         }
-        var cursor = Counter(st, plan.Cursor);
-        var allowed = Cond.False;
-        for (int i = 0; i < plan.Steps.Length; i++)
+        foreach (var (step, next) in SelectResponses(plans, target, args, st, f))
         {
-            var step = plan.Steps[i];
-            if (step.Target != target) continue;
             if (step.Async != (taskFault != null)) throw new Unsupported("await configured tasks directly");
-            var active = plan.Ordered ? _s.Compare("=", cursor, Smt.Const((ulong)i + 1, 32)) : _s.NonZero(cursor);
-            if (active.K == false) continue;
-            allowed = _s.Or(allowed, active);
-            var next = st.Fork(st.Pc, _s.And(st.Path, active));
-            var matches = ArgumentsMatch(next, f, args, step.Arguments, active);
-            Oblige(next, matches, $"wrong setup arguments at position {i + 1} ({Short(target.Key)})", f.Method, st.Pc);
-            next.Path = _s.And(next.Path, matches);
-            if (next.Path.K == false) continue;
-            next.Mem = StoreMem(next.Mem, plan.Cursor, Smt.Const(0, 64), Smt.Const((ulong)i + 2, 32), 4);
             if (step.Exception is { } exception)
             {
                 // Both outcomes consume the attempt. Only the nonthrowing path
@@ -418,7 +439,57 @@ sealed partial class Proof
             next.Pc = end;
             add(next);
         }
-        Oblige(st, allowed, "unexpected call to " + Short(target.Key), f.Method, st.Pc);
+    }
+
+    IEnumerable<(SetupStep, State)> SelectResponses(List<Plan> plans, MethodRef target, Val[] args, State st, Frame f)
+    {
+        var allowed = Cond.False;
+        var ambiguous = Cond.False;
+        List<(SetupStep Step, State Next)>? alternatives = plans.Count > 1 ? [] : null;
+        foreach (var plan in plans)
+        {
+            var cursor = Counter(st, plan.Cursor);
+            for (int i = 0; i < plan.Steps.Length; i++)
+            {
+                var step = plan.Steps[i];
+                if (step.Target != target) continue;
+                var active = plan.Ordered ? _s.Compare("=", cursor, Smt.Const((ulong)i + 1, 32)) : _s.NonZero(cursor);
+                if (active.K == false) continue;
+                var next = st.Fork(st.Pc, _s.And(st.Path, active));
+                var matches = ArgumentsMatch(next, f, args, step.Arguments, active);
+                if (plans.Count == 1)
+                {
+                    allowed = _s.Or(allowed, active);
+                    Oblige(next, matches, $"wrong setup arguments at position {i + 1} ({Short(target.Key)})", f.Method, st.Pc);
+                }
+                else
+                {
+                    // A captured value in a matcher may have changed since setup.
+                    var selected = _s.And(active, matches);
+                    ambiguous = _s.Or(ambiguous, _s.And(allowed, selected));
+                    allowed = _s.Or(allowed, selected);
+                }
+                next.Path = _s.And(next.Path, matches);
+                if (!plan.Ordered) _checkPaths[plan.Pc] = _s.Or(_checkPaths[plan.Pc], next.Path);
+                if (next.Path.K == false) continue;
+                next.Mem = StoreMem(next.Mem, plan.Cursor, Smt.Const(0, 64), Smt.Const((ulong)i + 2, 32), 4);
+                if (alternatives == null) yield return (step, next);
+                else alternatives.Add((step, next));
+            }
+        }
+        if (alternatives == null)
+        {
+            Oblige(st, allowed, "unexpected call to " + Short(target.Key), f.Method, st.Pc);
+            yield break;
+        }
+        Oblige(st, allowed, "no matching setup for " + Short(target.Key), f.Method, st.Pc);
+        var unique = _s.Not(ambiguous);
+        Oblige(st, unique, "overlapping setups for " + Short(target.Key), f.Method, st.Pc);
+        foreach (var (step, next) in alternatives)
+        {
+            next.Path = _s.And(next.Path, unique);
+            if (next.Path.K != false) yield return (step, next);
+        }
     }
 
     Val ChooseResult(SetupStep step, State st, Frame f, int pc)
@@ -439,14 +510,26 @@ sealed partial class Proof
     void CheckSetupCompletion(List<Return> returns)
     {
         foreach (var variants in _plans.Values.Distinct())
+        {
+            var first = variants[0];
+            int sites = variants.DistinctBy(p => p.Pc).Count();
             foreach (var ret in returns)
             {
-                // An unvisited setup still owes completion with a zero cursor.
-                var plan = ActivePlan(variants, ret.Mem) ?? variants[0];
-                var cursor = LoadMem(ret.Mem, new(plan.Cursor, Smt.Const(0, 64)), 4);
-                var complete = _s.Compare("=", cursor, Smt.Const((ulong)plan.Steps.Length + 1, 32));
-                _obligations.Add(new(ret.Path, complete, plan.Ordered ? "incomplete Prove.SetupSequence" : "unused Prove.Setup",
-                    Where(plan.Owner, plan.Pc), plan.Owner, plan.Pc));
+                // Every declaration must be present. One matching alternative
+                // suffices per normal path, but each must be feasible somewhere.
+                var active = ActivePlans(variants, ret.Mem);
+                var present = Cond.True;
+                var used = Cond.False;
+                foreach (var plan in active)
+                {
+                    var cursor = LoadMem(ret.Mem, new(plan.Cursor, Smt.Const(0, 64)), 4);
+                    present = _s.And(present, _s.NonZero(cursor));
+                    used = _s.Or(used, _s.Compare("=", cursor, Smt.Const((ulong)plan.Steps.Length + 1, 32)));
+                }
+                var complete = active.Count == sites ? _s.And(present, used) : Cond.False;
+                _obligations.Add(new(ret.Path, complete, first.Ordered ? "incomplete Prove.SetupSequence" : "unused Prove.Setup",
+                    Where(first.Owner, first.Pc), first.Owner, first.Pc));
             }
+        }
     }
 }

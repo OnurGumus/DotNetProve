@@ -80,6 +80,8 @@ sealed partial class Proof
     string ModelTerms(string inputs, int index)
     {
         if (_concurrent != null) return ScheduleTerms(index);
+        if (_obligations[index].SetupArguments is { Length: > 0 } args)
+            inputs += " " + string.Join(" ", args.Select(a => a.Name));
         if (HasComparedValues(index)) inputs += $" actual{index} reference{index}";
         if (_readPaths.Count != 0) inputs += " " + string.Join(" ", _readPaths.Values.Select(p => p.Smt).Distinct());
         if (!CanExplain(index)) return inputs;

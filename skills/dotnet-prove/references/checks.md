@@ -300,7 +300,7 @@ Test a wrong order, skipped step and wrong argument. Check the
 
 Use static targets in the proof assembly with up to four int or bool
 arguments and an int or bool result, including directly awaited tasks.
-Use one setup per target in a sequential spec. Put `Prove.Any<int>()`,
+Declare all rules before the first call. Put `Prove.Any<int>()`,
 `Prove.Between(1, 100)` (inclusive) or `Prove.Matching<int>(x => x > 0)`
 directly in a pattern. For a fresh arbitrary result on each invocation,
 use `.Returns<int>(r => r > id)` or F# `.Returns<int>(fun r -> r > id)`.
@@ -310,6 +310,14 @@ configured exceptions. Keep matchers and responses on a straight-line path.
 For synchronous retries, set up predicates before the `try` block and check
 that the configured exception reaches the handler. Include a failing input.
 Vary the value inside `.Returns(flag ? 1 : 2)` at a single setup site.
+
+To [choose a response by argument](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#choose-a-response-by-argument),
+use multiple `Setup` declarations for one target in a sequential proof.
+Use disjoint patterns across the full argument types. Check the boundaries
+for overlap and gaps. Each actual call must match exactly one rule, and
+each rule needs a feasible matching call somewhere. The target must run
+on every normal path. Check each `callSetup` assumption. Keep ordered
+`SetupSequence` responses separate from these rules for that target.
 
 To [compute a response from each call](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#compute-a-response-from-the-call-arguments),
 use `.Returns((int id) => id + 1)` or F# `.Returns<int, int>(fun id -> id + 1)`.
