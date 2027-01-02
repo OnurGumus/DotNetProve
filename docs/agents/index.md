@@ -35,6 +35,7 @@ installing the skill. The walkthrough below uses both the skill and MCP.
 | Check whether a spec catches a wrong cutoff | [`mutate_project`](../mcp.md#check-specification-strength) tries changes in the selected implementation and reruns the unchanged specs that reach it through compiled calls. |
 | Find the next proof to write | [`suggest_proof_targets`](../mcp.md#prioritize-proof-targets) ranks methods and identifies uncovered branches. |
 | Find which guarantees a caller needs | [`mutate_contracts`](../mcp.md#which-guarantees-do-callers-use) withholds one `Ensures` clause at a time. |
+| Draw a workflow or check a JSON policy | The [workflow prompt](prompts.md#diagram-an-order-workflow) uses the CLI with `--workflow` and reads the verdict for each rule. |
 | Explore rules in an existing workflow | `discover_rules` examines the transition from a starting state. Review the candidates and verify the intended rule separately. |
 | Replay a failing input or change the solver timeout | The agent can use the [CLI](../how-to/cli-cookbook.md) in a terminal with access to the compiled DLL. |
 
