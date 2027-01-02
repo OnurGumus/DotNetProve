@@ -893,7 +893,9 @@ returns false without a fourth call. Each proof is conditional on its setup.
 For managed tasks with call tracking or stateful models, the prover follows
 each iteration, including in supported directly awaited helpers. It keeps
 the call history, sequence position and model writes across attempts.
-Recheck shared mutable fields after an await. A private F# counter can
+Recheck shared mutable fields after an await, even if the helper wrote
+them immediately before returning. Use the returned value when you need
+the result of that particular attempt. A private F# counter can
 survive a suspension when the prover can establish that its reference cell
 stays inside the task.
 

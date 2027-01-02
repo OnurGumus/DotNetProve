@@ -230,6 +230,7 @@ sealed partial class Proof
                 _entrySites.RemoveWhere(pc => pc >= frame.PreconditionsEnd);
             }
         }
+        bool modeledTasks = managed && HasTaskModels;
         // Induction would restore the initial call counters and model cursors.
         // Follow tracked loops in full, including loops in awaited helpers.
         bool unroll = managed && body != null && _tracksEffects &&
@@ -344,7 +345,10 @@ sealed partial class Proof
                     foreach (var ret in results)
                     {
                         var next = st.Fork(pc, ret.Path);
-                        next.Mem = PreserveCells(worker.Machine, st.Mem, ret.Mem);
+                        // A writer can run between the helper's last store and
+                        // its caller's continuation, even after the last retry.
+                        var resumed = modeledTasks ? AwaitHavoc(ret.Mem) : ret.Mem;
+                        next.Mem = PreserveCells(worker.Machine, st.Mem, resumed);
                         next.Stack.Add(ret.RequireValue());
                         Add(next);
                     }
@@ -467,7 +471,7 @@ sealed partial class Proof
                     bool valueTask = call.TrustedValueTask || configured && OpenName(call.Sig.ReturnType) == ValueTaskType + "`1";
                     if (managed && (call.TrustedTask || valueTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
-                        if (!configured && HasTaskModels && !call.TrustedTask && !valueTask && !call.HasThis &&
+                        if (!configured && modeledTasks && !call.TrustedTask && !valueTask && !call.HasThis &&
                             call.Def is { } local && local.M == m && call.MethodArgs.Length == 0 && call.TypeArgs.Length == 0 &&
                             !InTry() && OutsideAwait(worker, after, false) && UsesScopedContract(local))
                         {

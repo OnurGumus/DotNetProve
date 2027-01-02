@@ -340,7 +340,8 @@ declare the setup before the loop or the directly awaited helper.
 Check early success, recovery after timeouts, exhaustion, and an extra call.
 Verify the arguments on every attempt. Tracked tasks follow each iteration,
 preserving call history and model writes. Recheck shared state after each
-await. The limit is 32 taken backward branches per path per task invocation.
+await, including writes made just before an awaited helper returns.
+The limit is 32 taken backward branches per path per task invocation.
 Exceeding the limit, using `Prove.Invariant` in a tracked async loop or
 configuring a target with preconditions moved into its state machine
 (including guards before `EndContractBlock`) leaves the check unresolved.

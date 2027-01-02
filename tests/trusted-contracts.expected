@@ -746,6 +746,10 @@ ok   YieldBetweenAttempts (nint 32): proved
 ok   YieldBetweenAttempts (nint 64): proved
 ok   ZeroAttempts (nint 32): proved
 ok   ZeroAttempts (nint 64): proved
+ok   StaleAfterRetry (nint 32): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   StaleAfterRetry (nint 64): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   ReturnedStatus (nint 32): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
+ok   ReturnedStatus (nint 64): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

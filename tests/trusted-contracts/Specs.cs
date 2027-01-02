@@ -3087,3 +3087,42 @@ static class TrackedLoops
         return true;
     }
 }
+
+sealed class RetryStatus
+{
+    int status;
+    static Task<int> Send(int chunk) => throw new NotImplementedException();
+
+    static async Task<int> Update(RetryStatus state)
+    {
+        for (int i = 0; i < 2; i++)
+        {
+            int code = await Send(i);
+            if (code == 200)
+            {
+                state.status = code;
+                return code;
+            }
+        }
+        return 0;
+    }
+
+    [ProveFails("returns false")]
+    public async Task<bool> StaleAfterRetry()
+    {
+        Prove.SetupSequence(Prove.Call("RetryStatus::Send", 0).Returns(503),
+            Prove.Call("RetryStatus::Send", 1).Returns(200));
+        int result = await Update(this);
+        return status == result;
+    }
+
+    [Prove]
+    public async Task<bool> ReturnedStatus()
+    {
+        Prove.SetupSequence(Prove.Call("RetryStatus::Send", 0).Returns(503),
+            Prove.Call("RetryStatus::Send", 1).Returns(200));
+        int result = await Update(this);
+        Prove.CalledExactly("RetryStatus::Send", 2);
+        return result == 200;
+    }
+}

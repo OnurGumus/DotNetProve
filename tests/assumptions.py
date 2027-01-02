@@ -291,6 +291,9 @@ for name, group in trusted.items():
                 refuted = name in ("DifferentCalls", "OutsideRange", "InvalidRequest")
                 assert check["status"] == ("refuted" if refuted else "conditional"), check
                 assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("RetryStatus::"):
+            assert check["status"] == ("refuted" if name == "StaleAfterRetry" else "conditional"), check
+            assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
         elif check["signature"].startswith("AsyncRetries::"):
             if name == "RetryModel":
                 assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
