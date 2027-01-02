@@ -109,7 +109,7 @@ sealed partial class Proof
         if (consumer.RemainingBytes < 5 || consumer.ReadByte() != (byte)ILOpCode.Call) return false;
         var call = world.Resolve(m, MetadataTokens.EntityHandle(consumer.ReadInt32()));
         if (!(ZeroRun(call) && address == (call.Key == CatchFunc) ||
-            !address && (UsesLinqDelegate(call) || call.Key == extraConsumer || call.Key == RemovedMinima ||
+            !address && (UsesLinqDelegate(call) || ItemQuantifier(call) || call.Key == extraConsumer || call.Key == RemovedMinima ||
                 Short(call.Key) is "Prove::Matching" or "Prove::Returns" || CleanupCallback(call)))
             || BranchTargets(m.Pe.GetMethodBody(body).GetILReader()).Any(at => at > pc && at < end)
             || group && world.ReassignedStatics.Contains(name) && !SameMethodGroup(name, m, pc, end, body))

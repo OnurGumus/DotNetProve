@@ -1,5 +1,26 @@
 # Records, collections and F# patterns
 
+## Collection parameters and foreach
+
+For a method taking `IEnumerable<T>`, `ICollection<T>`, `IList<T>`, `ISet<T>`,
+`IDictionary<TKey, TValue>` or a read-only interface, see
+[collection interfaces](https://onurgumus.github.io/DotNetProve/reference/collections.html#collection-interfaces).
+A proof is `conditional` on standard .NET collection behavior. Report that assumption.
+
+- State rules about all items with `Contract.ForAll(items, x => ...)` in `Requires` and
+  `Ensures`. A `foreach` then [needs no invariant for them](https://onurgumus.github.io/DotNetProve/topics/loops.html#looping-over-a-collection).
+- Two items can be the same object. If starting every car fails on a repeated car, ask which
+  rule is intended. Take an `ISet<Car>`, skip a running car, or require different
+  cars with nested `Contract.ForAll` ranges and `ReferenceEquals`.
+- Before a write, require `!items.IsReadOnly`. An array is an `IList<T>` whose `Add` throws.
+- After `ICollection<T>.Add`, the count can stay the same, because a set can already hold the
+  item. Use `IList<T>` or require `!items.Contains(item)`.
+- Check every dictionary entry through `Keys`. Keys are unique, but two keys can have the same
+  value.
+- Two parameters can be the same collection. Test an edit of one while reading the other.
+- `Values`, key and value pairs, LINQ queries as the source of a loop, and element classes that
+  are not sealed are unsupported.
+
 ## Record arrays
 
 For arrays of records with [nullable checking](https://onurgumus.github.io/DotNetProve/reference/types-and-nullability.html#nullable-annotations)
@@ -172,8 +193,7 @@ For an F# `let` binding or a read-only view, check whether an alias can still ch
 has stable UTF-16 contents. A read-only span over a character array can
 observe writes to that array. For local or returned `IList<T>` and
 `IReadOnlyList<T>` views of whole scalar arrays or exact lists, check the
-current `Count` and elements after an alias writes. Arbitrary interface
-inputs and writes through `IList<T>` remain unsupported. For a returned
+current `Count` and elements after an alias writes. For a returned
 [`IList<IList<int>>`](https://onurgumus.github.io/DotNetProve/leetcode/find-the-difference-of-two-arrays.html)
 backed by a fresh `IList<int>[]`, use constant outer indices and check the
 row counts and contents separately. Known views can pass through helpers.

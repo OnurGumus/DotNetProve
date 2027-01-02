@@ -518,6 +518,9 @@ TOOLTIP_TEXT = {
     'Slice: int * int -> Span<int>': (
         'Returns the part of this span that starts at an index and has a given length.'),
     'Add: int -> unit': 'Adds an item to the end of the list.',
+    'Add: Car -> unit': 'Adds an item to the end of the list.',
+    'IsReadOnly: bool': 'True when items can\'t be added or removed.',
+    "ForAll: 'T seq * System.Predicate<'T> -> bool": 'True when the function returns true for every item.',
     'TryAdd: int * Item -> bool': (
         'Adds the key and value if the key is absent and returns true. '
         'Returns false and changes nothing if the key is present.'),

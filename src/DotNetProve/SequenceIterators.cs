@@ -1,4 +1,13 @@
-sealed record IteratorSource(string Item, Val First, Val Last, Val Step, ListV? Items = null);
+sealed record IteratorSource(string Item, Val First, Val Last, Val Step, ListV? Items = null)
+{
+    // For a list: its region and the memory it had at the start.
+    public int Collection { get; init; } = -1;
+    public string? Version { get; init; }
+    public int Array { get; init; } = -1;
+    public Func<State, Val, Val>? Current { get; init; }
+    // Held by one foreach. No other code can move it.
+    public bool Private { get; init; }
+}
 
 sealed partial class Proof
 {
@@ -15,9 +24,9 @@ sealed partial class Proof
     // position shared by all aliases to this particular enumerator.
     bool IteratorCall(Callee call, State st, Frame f, int pc)
     {
-        if (call.Key is not (GetIterator or IteratorMove or IteratorCurrent or DisposeObject)) return false;
+        if (!IterationCall(call.Key)) return false;
         var receiver = st.Stack[^1];
-        if (call.Key == GetIterator)
+        if (call.Key is GetIterator or GetListEnumerator)
         {
             if (call.TypeArgs is not [var argument]) return false;
             var item = Subst(argument, f.TypeArgs);
@@ -34,25 +43,38 @@ sealed partial class Proof
                     return false;
                 input = new(item, ZeroIndex, _s.Binary("bvsub", list.Length, OneIndex), OneIndex, list);
             }
-            else return false;
+            else
+            {
+                if (receiver.IsNullLiteral || receiver.Ref == null && receiver.Span == null && receiver.Items == null && receiver.Strings == null) return false;
+                RequireFrameworkMember(call);
+                NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "enumerates a null sequence", f, pc, "System.NullReferenceException");
+                if (st.Path.K == false)
+                {
+                    PopNumber(st);
+                    return true;
+                }
+                if (ItemsOf(st, receiver, item, f, pc, direct: call.Key == GetListEnumerator) is not { } known) return false;
+                input = known with { Private = f.ItemLoops.Any(l => l.Region.TryOffset > pc && l.Region.TryOffset <= pc + 12) };
+                _iterates = true;
+            }
             RequireFrameworkMember(call);
             PopNumber(st);
             NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "enumerates a null sequence", f, pc, "System.NullReferenceException");
             if (st.Path.K == false) return true;
-            if (Allocates(st, "creates a sequence enumerator", f, pc))
+            if (call.Key == GetIterator && Allocates(st, "creates a sequence enumerator", f, pc))
             {
                 st.Path = Cond.False;
                 return true;
             }
             int id = _regions.Count;
-            _regions.Add(new("sequence enumerator", Smt.Const(12, 64), IsObject: true, Logical: true, Exact: true)
+            _regions.Add(new("sequence enumerator", Smt.Const(IteratorBytes, 64), IsObject: true, Logical: true, Exact: true)
                 { Iterator = input });
             st.Mem = st.Mem.SetItem(id, ZeroMem());
             st.Stack.Add(new("object", 0, null, Ref: new(id, Smt.Const(0, 64))));
             return true;
         }
         if (KnownIterator(receiver) is not { } source ||
-            call.Key == IteratorCurrent && (call.TypeArgs is not [var element] || Subst(element, f.TypeArgs) != source.Item)) return false;
+            call.Key is IteratorCurrent or ListCurrent && (call.TypeArgs is not [var element] || Subst(element, f.TypeArgs) != source.Item)) return false;
         RequireFrameworkMember(call);
         PopNumber(st);
         NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "calls a null sequence enumerator", f, pc, "System.NullReferenceException");
@@ -68,17 +90,24 @@ sealed partial class Proof
             Store(st, disposed, OneIndex, 4, f, pc);
             return true;
         }
+        bool reads = call.Key is IteratorCurrent or ListCurrent;
+        if (!reads && source.Collection >= 0)
+        {
+            NumericGuard(st, _s.Not(_s.NonZero(LoadMem(st.Mem, IteratorField(status, IteratorStale), 4))),
+                "changes a list while a foreach is reading it", f, pc, "System.InvalidOperationException");
+            if (st.Path.K == false) return true;
+        }
         var closed = LoadMem(st.Mem, disposed, 4);
         if (closed.K != 0 && Feasible(_s.And(st.Path, _s.NonZero(closed))))
             throw new Unsupported("using a disposed sequence enumerator");
         // 0 before the first move, 1 on an element, 2 exhausted.
         var phase = LoadMem(st.Mem, status, 4);
         var current = LoadMem(st.Mem, position, 4);
-        if (call.Key == IteratorCurrent)
+        if (reads)
         {
             NumericGuard(st, _s.Compare("=", phase, OneIndex), "reads Current outside enumeration",
                 f, pc, "System.InvalidOperationException");
-            if (st.Path.K != false) st.Stack.Add(source.Items?.At(current) ?? current);
+            if (st.Path.K != false) st.Stack.Add(source.Items?.At(current) ?? source.Current?.Invoke(st, current) ?? current);
             return true;
         }
 

@@ -167,10 +167,15 @@ public static class ListSpecs
         int i = l.IndexOf(6);
         return i == -1 || i >= 1 && l[i] == 6;
     }
-    [ProveFails("returns false")] static bool FindsFirst()
+    [Prove] static bool FindsFirst()
     {
         var l = new List<int> { 5, 6, 6 };
         return l.IndexOf(6) == 1;
+    }
+    [ProveFails("returns false")] static bool FindsLast()
+    {
+        var l = new List<int> { 5, 6, 6 };
+        return l.IndexOf(6) == 2;
     }
     [Prove] static bool FoundHolds(List<int> l) { int i = l.IndexOf(9); return i == -1 || l[i] == 9; }
     [ProveFails("skipped: a possibly shared empty array")]
@@ -259,23 +264,30 @@ static class ListSearchSpecs
     static bool FloatListContains(List<float> xs) => xs.Contains(float.NaN);
 }
 
-static class UnsupportedListSpecs
+static class ListMemberSpecs
 {
-    [ProveFails("skipped: List.GetEnumerator")]
-    static int ListIteration(List<int> xs)
+    [Prove] static int ListIteration(List<int> xs)
     {
         int total = 0;
         foreach (int x in xs) total += x;
         return total;
     }
 
+    [ProveFails("divides by zero")]
+    static int ListIterationDivides(List<int> xs)
+    {
+        int total = 0;
+        foreach (int x in xs) total = 10 / x;
+        return total;
+    }
+
     [ProveFails("skipped: LINQ requires an exact List<T>")]
     static int ListLinq(List<int> xs) => System.Linq.Enumerable.Count(xs);
 
-    [ProveFails("skipped: IList")]
+    [ProveFails("indexes a list out of range")]
     static int ListInterfaceItem(List<int> xs) => ((IList<int>)xs)[0];
 
-    [ProveFails("skipped: IReadOnlyList")]
+    [ProveFails("indexes a list out of range")]
     static int ReadOnlyListInterfaceItem(List<int> xs) => ((IReadOnlyList<int>)xs)[0];
 
     [ProveFails("skipped: List.get_Capacity")]
@@ -366,8 +378,16 @@ static class ListViewSpecs
     [ProveFails("indexes an array through IList out of range")]
     static bool PastListEnd() => ((IList<int>)new int[1])[1] == 0;
 
-    [ProveFails("skipped: IList")]
-    static void WriteThroughInterface() => ((IList<int>)new int[1])[0] = 5;
+    [Prove]
+    static bool WriteThroughInterface()
+    {
+        var items = new int[1];
+        ((IList<int>)items)[0] = 5;
+        return items[0] == 5;
+    }
+
+    [ProveFails("changes the length of an array")]
+    static void AddThroughInterface() => ((IList<int>)new int[1]).Add(5);
 
     static IList<IList<int>> Rows(int[] first, List<int> second) =>
         new IList<int>[] { first, second };

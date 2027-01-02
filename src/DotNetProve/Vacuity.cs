@@ -291,7 +291,8 @@ sealed partial class Proof
             _inputArrays.Count == 0 && _decimalLoads.Count == 0;
         bool tryArrays = quantified && (budget == 0 || budget > 250) &&
             (editedText || scannedText || (_inputArrays.Count != 0 || singleString) && (scan || _loopValues.Count != 0));
-        int trialBudget = tryArrays ? SolverProtocol.TrialMilliseconds :
+        string few = quantified && !tryArrays && (budget == 0 || budget > 250) ? FewItemBounds() : "";
+        int trialBudget = few.Length != 0 ? SolverProtocol.TrialMilliseconds : tryArrays ? SolverProtocol.TrialMilliseconds :
             QueryRules.TrialBudget(budget, quantified, _decimalLoads.Count);
         // Even a short prefix table has quantified constraints on two
         // related arrays. Like a text partition, it can exhaust the quick
@@ -335,6 +336,7 @@ sealed partial class Proof
                 else if (_inputs.Count == 2 && _inputs.All(p => p.Bits == 32 && p.Slot == ScalarSlot("Int32")))
                     sample = string.Concat(_inputs.Select(p => $"(assert (= {p.Name} (_ bv2 32)))\n"));
             }
+            sample += few;
             string tactic = tryArrays && (_hasRollingPrefix || _samplePrefixTable != null)
                 ? PrefixCheck : "(check-sat)";
             string trial = Script(indices, trialBudget, tactic, sample);

@@ -842,7 +842,8 @@ ok   RemoveShifts (nint 64): proved
 ok   RemovePast (nint 64): fails, as it must: removes from a list out of range at ListSpecs::RemovePast IL_0007 when l = { Count = 1073741792 }
 ok   Cleared (nint 64): proved
 ok   Finds (nint 64): proved
-ok   FindsFirst (nint 64): fails, as it must: returns false at ListSpecs::FindsFirst
+ok   FindsFirst (nint 64): proved
+ok   FindsLast (nint 64): fails, as it must: returns false at ListSpecs::FindsLast
 ok   FoundHolds (nint 64): proved
 ok   EmptyListsDiffer (nint 64): skipped, as it must: a possibly shared empty array compared by reference
 ok   ListNaN (nint 64): fails, as it must: returns false at ListSpecs::ListNaN
@@ -859,10 +860,11 @@ ok   ListContainsMayMatch (nint 64): fails, as it must: returns false at ListSea
 ok   ListContainsWitness (nint 64): proved
 ok   NullListContains (nint 64): fails, as it must: calls List.Contains on null at ListSearchSpecs::NullListContains IL_0002 when xs = null
 ok   FloatListContains (nint 64): skipped, as it must: List.Contains
-ok   ListIteration (nint 64): skipped, as it must: List.GetEnumerator
+ok   ListIteration (nint 64): proved
+ok   ListIterationDivides (nint 64): fails, as it must: divides by zero at ListMemberSpecs::ListIterationDivides IL_0016 when loop IL_0018 local 2 = 0 (under invariant), loop IL_0018 local 0 = 0 (under invariant), foreach IL_0018 items visited = 245 (under invariant), xs = { Count = 248 }
 ok   ListLinq (nint 64): skipped, as it must: LINQ requires an exact List<T> to rule out custom enumeration
-ok   ListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::get_Item
-ok   ReadOnlyListInterfaceItem (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IReadOnlyList`1::get_Item
+ok   ListInterfaceItem (nint 64): fails, as it must: indexes a list out of range at ListMemberSpecs::ListInterfaceItem IL_0002 when xs = { Count = 0 } (conditional on the Standard collection behavior in ListMemberSpecs::ListInterfaceItem IL_0000)
+ok   ReadOnlyListInterfaceItem (nint 64): fails, as it must: indexes a list out of range at ListMemberSpecs::ReadOnlyListInterfaceItem IL_0002 when xs = { Count = 0 } (conditional on the Standard collection behavior in ListMemberSpecs::ReadOnlyListInterfaceItem IL_0000)
 ok   ListGrowthSpace (nint 64): skipped, as it must: List.get_Capacity
 ok   SortListItems (nint 64): skipped, as it must: List.Sort
 ok   ListStorageSpan (nint 64): skipped, as it must: CollectionsMarshal.AsSpan exposes list storage
@@ -877,7 +879,8 @@ ok   LiveListView (nint 64): proved
 ok   ViewIsSnapshot (nint 64): fails, as it must: returns false at ListViewSpecs::ViewIsSnapshot
 ok   InvalidListIndex (nint 64): proved
 ok   PastListEnd (nint 64): fails, as it must: indexes an array through IList out of range at ListViewSpecs::PastListEnd IL_0007
-ok   WriteThroughInterface (nint 64): skipped, as it must: a member of a generic type: System.Collections.Generic.IList`1::set_Item
+ok   WriteThroughInterface (nint 64): proved
+ok   AddThroughInterface (nint 64): fails, as it must: changes the length of an array at ListViewSpecs::AddThroughInterface IL_0007
 ok   LiveRows (nint 64): proved
 ok   ReplaceRow (nint 64): proved
 ok   ReversedRows (nint 64): fails, as it must: returns false at ListViewSpecs::ReversedRows
@@ -1876,9 +1879,10 @@ ok   SeqShort (nint 64): proved
 ok   Starts (nint 64): proved
 ok   StartsWrong (nint 64): fails, as it must: returns false at SpanMemberSpecs::StartsWrong when s = 4 items [61 00 62 00 00 00 00 00]
 ok   Found (nint 64): proved
-ok   FoundFirst (nint 64): fails, as it must: returns false at SpanMemberSpecs::FoundFirst when a = 1073741825 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
+ok   FoundFirst (nint 64): fails, as it must: returns false at SpanMemberSpecs::FoundFirst when a = 1999027292 items [07 07 07 07 07 07 07 07 00 00 00 00 00 00 00 00 ...]
 ok   FoundShort (nint 64): proved
-ok   NotFoundUnknown (nint 64): fails, as it must: returns false at SpanMemberSpecs::NotFoundUnknown when a = 1 items [07 00 00 00]
+ok   NotFoundUnknown (nint 64): proved
+ok   NotFoundOther (nint 64): fails, as it must: returns false at SpanMemberSpecs::NotFoundOther when a = 1775518281 items [08 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   Reversed (nint 64): proved
 ok   ArrayCopy (nint 64): proved
 ok   ArrayCopyPast (nint 64): fails, as it must: copies an array out of range at SpanMemberSpecs::ArrayCopyPast IL_0003 when a = 0 items [] (when b is a)
