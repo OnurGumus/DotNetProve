@@ -17,7 +17,8 @@ ok   afterClear (nint 64): fails, as it must: indexes a list out of range at Rec
 ok   changedSnapshot (nint 64): fails, as it must: returns false at RecordBuilders::changedSnapshot when a = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }, b = { Size = { X = 0, Y = 0, Z = 0 }, Take = 0, Start = 0 }
 ok   separate (nint 64): proved
 ok   incoming (nint 64): proved
-ok   mutableElement (nint 64): skipped, as it must: new System.Collections.Generic.List`1::.ctor
+ok   mutableElement (nint 64): proved
+ok   sharedElement (nint 64): fails, as it must: returns false at RecordBuilders::sharedElement when x = Writable#1 { Count = 8388608 }
 ok   snapshotDimension (nint 64): proved
 ok   nestedMember (nint 64): proved
 ok   distinctAllocations (nint 64): fails, as it must: returns false at RecordBuilders::distinctAllocations when n = 0 (0x0)

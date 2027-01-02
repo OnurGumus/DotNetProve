@@ -2177,6 +2177,132 @@ The prover matches the compiled instructions of the loop and of the predicates (
 true-or-false conditions). Equivalent code that branches in a different way can need
 explicit annotations.
 
+## Looping over a collection
+
+A `foreach` in C#, or `for ... in ... do` in F#, needs no written invariant to go
+through a list or a collection of any length. Here every car in a set gets started:
+
+```csharp
+public sealed class Car
+{
+    public bool IsRunning { get; private set; }
+
+    public void Start()
+    {
+        Contract.Requires(!IsRunning);
+        Contract.Ensures(IsRunning);
+        IsRunning = true;
+    }
+}
+
+[Prove]
+static void StartSet(ISet<Car> cars)
+{
+    Contract.Requires(Contract.ForAll(cars, c => !c.IsRunning));
+    Contract.Ensures(Contract.ForAll(cars, c => c.IsRunning));
+    foreach (var car in cars) car.Start();
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Diagnostics.Contracts
+
+[<Sealed>]
+type Car() =
+    let mutable running = false
+    member _.IsRunning = running
+    member this.Start() =
+        Contract.Requires(not this.IsRunning)
+        Contract.Ensures(this.IsRunning)
+        running <- true
+
+[<Prove>]
+let startSet (cars: ISet<Car>) =
+    Contract.Requires(Contract.ForAll(cars, fun c -> not c.IsRunning))
+    Contract.Ensures(Contract.ForAll(cars, fun c -> c.IsRunning))
+    for car in cars do car.Start()
+```
+
+The proof holds for a set of any size. Its verdict is `conditional`, because an `ISet<Car>`
+could be a class that the prover has never seen. See
+[what is assumed about a collection](../reference/collections.md#collection-interfaces).
+
+### When the same object can appear twice
+
+Change `ISet<Car>` to `ICollection<Car>`, remove the `Ensures`, and the check fails:
+
+```text
+FAIL StartCollection (nint 64): breaks the Requires of Car::Start ... cars = 3 items [Car#1 { IsRunning = false }, Car#1, ...]
+```
+
+`Car#1` is in the collection twice, so the second call to `Start` finds it running. A set can't
+hold the same car twice, and a list can. There are three ways to fix it:
+
+- Take an `ISet<Car>` or `IReadOnlySet<Car>`.
+- Skip a car that is running, with `if (!car.IsRunning) car.Start();`.
+- Require different cars. For a list, compare every pair:
+
+```csharp
+static void StartDistinct(IList<Car> cars)
+{
+    Contract.Requires(Contract.ForAll(0, cars.Count, i => !cars[i].IsRunning));
+    Contract.Requires(Contract.ForAll(0, cars.Count, i =>
+        Contract.ForAll(0, i, j => !ReferenceEquals(cars[i], cars[j]))));
+    foreach (var car in cars) car.Start();
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt from tests/collection-interfaces-fsharp/Specs.fs"
+let startDistinct (cars: IList<Car>) =
+    Contract.Requires(Contract.ForAll(0, cars.Count, fun i -> not cars[i].IsRunning))
+    Contract.Requires(Contract.ForAll(0, cars.Count, fun i ->
+        Contract.ForAll(0, i, fun j -> not (obj.ReferenceEquals(cars[i], cars[j])))))
+    for car in cars do car.Start()
+```
+
+### What the loop remembers
+
+The prover takes what it knows about the items from the method's own contract. Items still to
+come meet the `ForAll` in its `Requires`, and finished items meet the `ForAll` in its
+`Ensures`. It checks both on every iteration, and drops one that doesn't hold.
+
+For anything else that must survive an iteration, such as a running count, write
+`Prove.Invariant` as the first statement of the body. `Prove.Decreases` isn't needed, because
+the loop ends after the last item.
+
+Changing the collection inside its own loop is reported as
+`changes a list while a foreach is reading it`. Remember that two parameters can be the
+same collection. Adding to `to` while reading `from` fails for that reason.
+
+The [C#](../../tests/collection-interfaces/Loops.cs) and
+[F#](../../tests/collection-interfaces-fsharp/Specs.fs) tests have more examples.
+
+### Which collection loops are supported
+
+- `List<T>` and the interfaces listed under
+  [collection interfaces](../reference/collections.md#collection-interfaces), including the
+  `Keys` of a dictionary interface.
+- Items that are numbers, strings or sealed classes. A class with a `string`, nullable or object
+  field [is skipped](../reference/collections.md#lists-of-objects).
+- A list known to have at most eight items is followed item by item, so a sum such as
+  `1 + 2 + 3` is exact.
+
+These are skipped or can stay undecided:
+
+- Iterators (`yield return`) and LINQ queries as the source.
+- An unannotated `foreach` over an array of objects.
+- Key and value pairs of a dictionary, and its `Values`.
+- Loops over a `HashSet<T>`, `Dictionary<TKey, TValue>` or F# collection used through its own
+  type.
+
+For an array or a set of numbers, move the loop to a method that takes the interface and give
+that method a contract. The caller can then pass the array or the set.
+
 ## Counting matching elements
 
 How many readings exceed a limit? Keep the loop in the implementation and

@@ -27,7 +27,9 @@ sealed partial class Proof
     readonly Dictionary<string, Val> _tableCounts = new();
     readonly HashSet<int> _tableRegions = new();
     readonly HashSet<int> _numericDictionaries = new();
-    readonly Dictionary<string, (string Name, string Version, string KeyType)> _tableInputs = new();
+    // What to put in place of contents that a call or loop may change.
+    readonly Dictionary<int, Func<string>> _unknownTables = new();
+    readonly Dictionary<string, (string Name, string Version, string KeyType, string? ValueType)> _tableInputs = new();
     readonly Dictionary<(string Type, string Key), Val> _observedKeys = new();
 
     string TableVersion(Val count, string body)
@@ -90,7 +92,7 @@ sealed partial class Proof
     }
 
     Val MakeTable(string version, bool mutable, ref ImmutableDictionary<int, string> mem,
-        string? hashSetKey = null, bool exact = false, bool numericDictionary = false)
+        string? hashSetKey = null, bool exact = false, bool numericDictionary = false, bool plainValues = false)
     {
         int region = -1;
         if (mutable)
@@ -101,19 +103,34 @@ sealed partial class Proof
             _regions.Add(new("collection", Smt.Const(1, 64), Logical: true, Exact: exact));
             _tableRegions.Add(region);
             if (numericDictionary) _numericDictionaries.Add(region);
+            if (plainValues) _unknownTables[region] = LoopDictionary;
             mem = mem.SetItem(region, version);
         }
+        if (region >= 0 && hashSetKey != null)
+            _unknownTables[region] = () =>
+            {
+                string unknown = LoopDictionary();
+                RegisterSetInput(hashSetKey, unknown);
+                return unknown;
+            };
         return new Val("collection", 0, null) { Table = new(version, region, hashSetKey) };
     }
 
     // Empty implies no key. For other sizes the unknown entries
     // overapproximate the possible contents of an input or loop table.
-    string UnknownTable(Val count, string[]? mapTypes = null, bool required = false)
+    string UnknownTable(Val count, string[]? mapTypes = null, bool required = false, bool sharedKeys = false, SharedClass? value = null)
     {
         string entries = "entries" + _tableCounts.Count;
         _s.Defs.Append($"(declare-fun {entries} ((_ BitVec 64)) {TableSort})\n");
         string entry = $"({entries} k)";
         if (mapTypes != null) entry = InitialMapEntry(entry, mapTypes, required);
+        // An input holds only objects that were there on entry.
+        if (value != null)
+        {
+            entry = $"(bvand {entry} (_ bv{(System.Numerics.BigInteger.One << 64) + NewObjects - (ulong)value.Stride} 65))";
+            if (required) entry = $"(bvor {entry} (_ bv{value.Stride} 65))";
+        }
+        if (sharedKeys) entry = $"(ite (bvult k (_ bv{NewObjects} 64)) {entry} {Absent})";
         return TableVersion(count, $"(ite (= {count.Smt} (_ bv0 32)) {Absent} {entry})");
     }
 
@@ -144,7 +161,7 @@ sealed partial class Proof
         // TryGetValue writes its out argument. Only ordinary reads may
         // occur in invariants and quantified predicates.
         if (!callee.HasThis || callee.Key is not (DictionaryType + "::ContainsKey(!0)Boolean"
-            or DictionaryType + "::get_Item(!0)!1" or DictionaryType + "::get_Count()Int32")) return false;
+            or DictionaryType + "::get_Item(!0)!1" or DictionaryType + "::get_Count()Int32") && !DictionaryViewRead(callee.Key)) return false;
         RequireFrameworkMember(callee);
         return true;
     }
@@ -156,14 +173,17 @@ sealed partial class Proof
         Val count = _s.Fresh("table_count" + _tableInputs.Count, 32);
         _inputs.Add((count.Smt, ScalarSlot("Int32"), 32));
         _s.Defs.Append($"(assert (bvsge {count.Smt} (_ bv0 32)))\n");
-        string version = UnknownTable(count, OpenName(type) == MapType ? types : null, requiredValue);
-        _tableInputs.Add(count.Smt, (name, version, types[0]));
+        string version = UnknownTable(count, OpenName(type) == MapType ? types : null, requiredValue,
+            SharedOf(types[0]) != null, types.Length == 2 ? SharedOf(types[1]) : null);
+        _tableInputs.Add(count.Smt, (name, version, types[0], types.Length == 2 ? types[1] : null));
+        if (requiredValue && types.Length == 2 && SharedOf(types[1]) != null) _presentTables.Add(version);
         if (OpenName(type) == MapType) _mapSources[version] = new(version);
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
         if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
             RegisterSetInput(types[0], version);
         return MakeTable(version, MutableTable(type), ref mem, hashSet ? types[0] : null,
-            numericDictionary: MutableTable(type) && !hashSet && types.All(t => Primitive(t) != "String")) with { Null = nil };
+            numericDictionary: MutableTable(type) && !hashSet && types.All(t => Primitive(t) != "String"),
+            plainValues: MutableTable(type) && !hashSet && Primitive(types[1]) != "String") with { Null = nil };
     }
 
     // Each distinct observed key present on entry accounts for one item.
@@ -219,6 +239,8 @@ sealed partial class Proof
         for (int i = 0; i < types.Length; i++)
         {
             if (Primitive(types[i]) == "String") continue;
+            if (!immutableMap) NeedSharedList(types[i]);
+            if (!immutableMap && SharedOf(types[i]) != null && (i == 1 || ReferenceEquality(types[i]))) continue;
             if (immutableMap && (WrappedMapKey(types[i]) != null || i == 1 && MapRecord(types[i]))) continue;
             Slot slot = SlotOf(types[i]);
             if (!TableRules.SupportedSlot(slot.Kind == 's', IsStruct(slot), slot.Bits, types[i].EndsWith('*'),
@@ -268,7 +290,8 @@ sealed partial class Proof
             throw new Unsupported("a collection constructor with a comparer or source");
         st.Stack.Add(MakeTable(TableVersion(Smt.Const(0, 32), Absent), true, ref st.Mem,
             member == HashSetType + "::.ctor" ? types[0] : null, exact: true,
-            numericDictionary: member == DictionaryType + "::.ctor" && types.All(t => Primitive(t) != "String")));
+            numericDictionary: member == DictionaryType + "::.ctor" && types.All(t => Primitive(t) != "String"),
+            plainValues: member == DictionaryType + "::.ctor" && Primitive(types[1]) != "String"));
         return true;
     }
 
@@ -278,6 +301,7 @@ sealed partial class Proof
 
     Val TableKey(Val key, string type, State st)
     {
+        if (SharedOf(type) is { } shared) return SharedAddress(shared, key);
         if (Primitive(type) != "String")
             return _s.Resize(StoreTo(key, SlotOf(type)), 64, false);
         Val id = Smt.Const((ulong)_tableStrings.Count, 64);
@@ -292,6 +316,7 @@ sealed partial class Proof
 
     Val TableValue(Val value, Slot slot, State st) => slot.Kind switch
     {
+        'r' when SharedOf(slot.Type) is { } shared => SharedAddress(shared, value),
         't' => StringIdToStore(value, st.Path),
         'r' => ObjectId(value) ?? throw new Unsupported("a map value without record identity"),
         _ => StoreTo(value, slot)
@@ -299,6 +324,8 @@ sealed partial class Proof
 
     Val ReadTableValue(string entry, Slot slot)
     {
+        if (slot.Kind == 'r' && SharedOf(slot.Type) is { } shared)
+            return SharedElement(shared, _s.Name($"((_ extract 63 0) {entry})", 64));
         if (slot.Kind == 'r')
         {
             var id = _s.Name($"((_ extract 31 0) {entry})", 32);
@@ -357,6 +384,23 @@ sealed partial class Proof
         if (at < 0) return false;
         string owner = key[..at];
         string op = key[(at + 2)..];
+        Cond readOnly = Cond.False;
+        bool dropsResult = false, viewed = false;
+        if (TableView(owner, op, typeArgs, st, callee.Sig.ParameterTypes.Length) is { } view)
+        {
+            RequireFrameworkMember(callee);
+            dropsResult = owner == CollectionInterface && op == "Add";
+            (owner, typeArgs) = view;
+            viewed = true;
+            readOnly = CollectionReadOnly(st.Stack[^(callee.Sig.ParameterTypes.Length + 1)].Table!.Region);
+            if (op == "get_IsReadOnly")
+            {
+                Val of = PopNumber(st);
+                NumericGuard(st, _s.Not(Smt.NullOf(of)), "calls get_IsReadOnly of null", f, pc);
+                st.Stack.Add(_s.FromCond(readOnly));
+                return true;
+            }
+        }
         if (FSharpSetAlgebra(callee, owner, op, typeArgs, methodArgs, st, f, pc)) return true;
         if (owner is not (DictionaryType or HashSetType or MapType or SetType or MapModule or SetModule))
             return false;
@@ -399,10 +443,12 @@ sealed partial class Proof
         receiver ??= singleton ? MakeTable(TableVersion(zero, Absent), false, ref st.Mem) : Pop();
         Guard(_s.Not(Smt.NullOf(receiver)), $"calls {op} of null");
         if (st.Path.K == false) return true;
+        bool present = false;
         TableRef table = receiver.Table ?? throw new Unsupported("a collection call on an unknown reference");
         if (mutable != (table.Region >= 0)) throw new Unsupported("incompatible collection types");
         void WriteTable(string next, Cond writes)
         {
+            if (present && _tableCounts.ContainsKey(next)) _presentTables.Add(next);
             // A successful Dictionary or HashSet write must leave a representable
             // Count. Bound the result on this path so replacements at the limit
             // remain possible and intermediate set expressions can stay wide.
@@ -417,6 +463,13 @@ sealed partial class Proof
         }
         string version = mutable ? st.Mem[table.Region] : table.Version;
         Val count = TableCount(version);
+        if (readOnly.K != false && op is "Add" or "Clear" or "Remove" or "set_Item")
+        {
+            NumericGuard(st, _s.Not(readOnly), ReadOnlyChange, f, pc, "System.NotSupportedException");
+            if (st.Path.K == false) return true;
+        }
+        present = map && _presentTables.Contains(version) &&
+            (op is not ("Add" or "TryAdd" or "set_Item") || Smt.NullOf(args[1]).K == false);
         if (owner == MapModule && op == "ForAll" && argc == 1 && FSharpMember(callee))
         {
             stack.Add(_s.FromCond(MapForAll(version, types, args[0], st, f, pc)));
@@ -440,6 +493,11 @@ sealed partial class Proof
             stack.Add(MapExtreme(version, types, op == "MinKeyValue", st, f, pc));
             return true;
         }
+        if (op == "get_Keys" && viewed && mutable && map)
+        {
+            stack.Add(KeysOf(st, f, table, version, types[0]));
+            return true;
+        }
         if (op == "Clear" && mutable)
         {
             WriteTable(TableVersion(zero, Absent), Cond.True);
@@ -452,6 +510,7 @@ sealed partial class Proof
         Val k = owner is MapType or MapModule ? MapKey(args[0], types[0], st) : TableKey(args[0], types[0], st);
         // A key depending on a bound index is not a global observation.
         if (_indices.Count == 0) _observedKeys.TryAdd((types[0], k.Smt), k);
+        if (_indices.Count == 0 && _keyLists.TryGetValue((table.Region, version), out var listed)) FindKey(st, listed, k);
         string entry = $"({version} {k.Smt})";
         Cond found = _s.And(_s.NonZero(count), ContainsEntry(entry));
         if (!mutable && map && (op == "ContainsKey" || TableRules.ReadsValue(op, argc)))
@@ -499,7 +558,7 @@ sealed partial class Proof
             bool reportsChange = TableRules.ReportsChange(remove, op == "TryAdd", map);
             Cond writes = remove ? found : reportsChange ? _s.Not(found) : Cond.True;
             WriteTable(next, writes);
-            if (reportsChange)
+            if (reportsChange && !dropsResult)
                 stack.Add(_s.FromCond(writes));
         }
         else stack.Add(MakeTable(next, false, ref st.Mem));

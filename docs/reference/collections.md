@@ -10,6 +10,8 @@ it assumes about them. For step-by-step guides, start with
 | `List<int>` and other numeric lists, F# `ResizeArray` | [Numeric lists](#numeric-lists) |
 | `ResizeArray<Record>` | [F# record builders](#f-record-builders) |
 | `List<string>` | [Lists of strings](#lists-of-strings) |
+| `List<Car>`, where `Car` is a sealed class | [Lists of objects](#lists-of-objects) |
+| `IList<T>`, `ICollection<T>`, `ISet<T>`, `IDictionary<TKey, TValue>`, `IEnumerable<T>` and the read-only interfaces | [Collection interfaces](#collection-interfaces) |
 | `Queue<T>` and `Stack<T>` | [Queues and stacks](#queues-and-stacks) |
 | `PriorityQueue<TElement, TPriority>` | [Priority queues](#priority-queues) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
@@ -35,8 +37,9 @@ supports:
 
 - Empty and capacity constructors, and collection initializers
 - `Count` and indexing
-- `Add`, `Insert`, `RemoveAt` and `Clear`
+- `Add`, `Insert`, `Remove`, `RemoveAt` and `Clear`
 - `ToArray`
+- `foreach`, as shown in [looping over a collection](../topics/loops.md#looping-over-a-collection)
 
 A list of small structs, such as `ResizeArray<Region>`, supports the same
 operations except `ToArray`, read-only views and searches like `Contains`. Every
@@ -73,8 +76,8 @@ The prover follows `Count` and indexed reads through these views:
 
 - Local or returned `IReadOnlyCollection<T>`, `IReadOnlyList<T>`, `ICollection<T>`
   and `IList<T>` views of a whole array or an exact list of supported scalar
-  values, including `char` and `bool`. This rule covers reads only. An arbitrary
-  interface input can implement these operations differently.
+  values, including `char` and `bool`. An interface that is a parameter follows
+  [other rules](#collection-interfaces).
 - The `ReadOnlyCollection<T>` returned by `List<T>.AsReadOnly()`.
 - A fresh `IList<T>[]` returned as `IList<IList<T>>` for primitive numeric
   elements such as `int`. Use a constant outer index to select a row. A
@@ -124,8 +127,8 @@ array indexing throws `IndexOutOfRangeException`. See the
   non-null list with a runtime check such as `xs.GetType() == typeof(List<int>)`.
   Calls on list parameters without that check are skipped.
 - `Contains` and `IndexOf` support integral elements. The search is exact for a known
-  count of at most 64. Otherwise a reported index must hold the element, but the
-  prover may miss a match or report a later one.
+  count of at most 64. For a longer list the result is the first match, or -1 when no
+  element matches.
 
 #### Sharing and invariants
 
@@ -138,8 +141,7 @@ the list was constructed from it. The prover therefore skips:
 - Writes, when a span input could view list storage, even through a union.
 - List reads in object invariants, because an alias can change the list.
 
-It also skips `foreach`, other interface calls, `Capacity`, `Sort`,
-`CollectionsMarshal` and classes derived from `List<T>`.
+It also skips `Capacity`, `Sort`, `CollectionsMarshal` and classes derived from `List<T>`.
 
 To check for a span that is out of date after a list edit, use the experimental
 [list ownership check](../how-to/borrow-lists.md). It tracks
@@ -193,6 +195,186 @@ be null. Two parameters can refer to the same list, so adding to one can
 change the count of the other. For other reference elements such as
 `List<Uri>`, you can read `Count` even when item access is unsupported.
 String list fields remain unsupported.
+
+### Lists of objects
+
+A `List<Car>` holds references, where `Car` is a sealed class. Two items, or an item and
+another parameter, can be the same car. This check fails when `a` and `b` are the same car:
+
+```csharp
+public sealed class Car
+{
+    public bool IsRunning { get; private set; }
+
+    public void Start()
+    {
+        Contract.Requires(!IsRunning);
+        Contract.Ensures(IsRunning);
+        IsRunning = true;
+    }
+}
+
+static void StartBoth(Car a, Car b)
+{
+    Contract.Requires(!a.IsRunning && !b.IsRunning);
+    var cars = new List<Car>();
+    cars.Add(a);
+    cars.Add(b);
+    cars[0].Start();
+    cars[1].Start();
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<Sealed>]
+type Car() =
+    let mutable running = false
+    member _.IsRunning = running
+    member this.Start() =
+        Contract.Requires(not this.IsRunning)
+        Contract.Ensures(this.IsRunning)
+        running <- true
+
+let startBoth (a: Car) (b: Car) =
+    Contract.Requires(not a.IsRunning && not b.IsRunning)
+    let cars = ResizeArray<Car>()
+    cars.Add a
+    cars.Add b
+    cars[0].Start()
+    cars[1].Start()
+```
+
+Add `!ReferenceEquals(a, b)` to the `Requires`, and it proves.
+
+Lists of objects support the operations of numeric lists except `ToArray`. `Contains`,
+`IndexOf` and `Remove` compare references, so they are skipped for a class with its own
+`Equals`, which includes every record. A list in a field can contain null even when its type
+says otherwise. See the
+[list examples](../../tests/collection-interfaces/CarLists.cs).
+
+Checks are skipped when the element class isn't sealed, or when it has a field that is a
+`string`, a nullable value such as `int?`, or another object. Numbers, `bool`, enums,
+`decimal`, `DateTime` and `Guid` are fine. To check the rules of such a class today, keep the
+state that they use in a sealed class with only those fields.
+
+### Collection interfaces
+
+A parameter can be an interface:
+
+| Interface | Supported members |
+| --- | --- |
+| `IEnumerable<T>` | `foreach`, `Contract.ForAll` and `Contract.Exists` |
+| `IReadOnlyCollection<T>`, `IReadOnlyList<T>` | The above, `Count` and indexing |
+| `ICollection<T>` | The above without indexing, `Add`, `Remove`, `Clear`, `Contains` and `IsReadOnly` |
+| `IList<T>` | The above, indexing, `Insert`, `RemoveAt` and `IndexOf` |
+| `ISet<T>`, `IReadOnlySet<T>` | `Contains`, `Count` and `foreach`. For `ISet<T>` also `Add`, `Remove`, `Clear` and `IsReadOnly` |
+| `IDictionary<TKey, TValue>`, `IReadOnlyDictionary<TKey, TValue>` | `ContainsKey`, `TryGetValue`, indexing, `Count` and `Keys`. For `IDictionary` also `Add`, `Remove`, `Clear` and `IsReadOnly` |
+
+Elements, keys and values can be integers, strings or sealed classes, with the
+[exceptions below](#limits-of-collection-interfaces).
+
+#### What is assumed about a collection
+
+Any class can implement `IList<T>`, and could return a different item on every call. A proof
+about an interface parameter therefore assumes **standard collection behavior**: the object
+keeps its elements like the .NET collection of that kind. The verdict is `conditional` and
+names the assumption. `--require-unconditional` rejects it.
+
+| Kind | What the proof relies on |
+| --- | --- |
+| `IList<T>` | Items stay in order, and `Add` puts the new one last. |
+| `ICollection<T>` | The order is unknown. `Add` can ignore an item that the collection already holds, as a set does. |
+| `ISet<T>` | No item appears twice. The order is unknown, and can change after `Add`. |
+| `IDictionary<TKey, TValue>` | No key appears twice. Two keys can have the same value. Strings compare by their characters and objects by reference. |
+
+A class with its own `Equals` can make a set ignore an item that is a different object. The
+prover allows for that, so less can be proved about such a set. A set or a dictionary that was
+given its own comparer can do the same, and the assumption excludes it.
+
+When a method changes one collection and reads another, the proof can also assume **separate
+collections**: no parameter is a live view of another one. For example, the
+`ReadOnlyCollection<T>` from `items.AsReadOnly()` changes along with `items`. Two parameters
+that are the same object are not excluded. The prover checks that case.
+
+#### Collections that can't change
+
+An array is an `IList<int>`, and its `Add` throws. Writing through an interface parameter is
+reported as `changes a collection that may be read-only` until you rule that out:
+
+```csharp
+static void AddLast(IList<int> items, int item)
+{
+    Contract.Requires(!items.IsReadOnly && items.Count < 100);
+    Contract.Ensures(items.Count == Contract.OldValue(items.Count) + 1);
+    Contract.Ensures(items[items.Count - 1] == item);
+    items.Add(item);
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Generic
+open System.Diagnostics.Contracts
+
+let addLast (items: IList<int>) (item: int) =
+    Contract.Requires(not items.IsReadOnly && items.Count < 100)
+    Contract.Ensures(items.Count = Contract.OldValue(items.Count) + 1)
+    Contract.Ensures(items[items.Count - 1] = item)
+    items.Add item
+```
+
+The bound on `Count` leaves [room to grow](#capacity-and-growth). With `ICollection<int>`
+instead of `IList<int>`, the first `Ensures` fails, because a set that already holds `item`
+stays the same. Require `!items.Contains(item)` if the count must go up.
+
+#### Dictionary keys
+
+Go through `Keys` to check every entry. Each key comes once:
+
+```csharp
+static void StartParkedValues(IDictionary<int, Car> cars)
+{
+    foreach (int key in cars.Keys)
+        if (!cars[key].IsRunning) cars[key].Start();
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp no-check reason="Excerpt from tests/collection-interfaces-fsharp/Specs.fs"
+let startParkedValues (cars: IDictionary<int, Car>) =
+    for key in cars.Keys do
+        if not cars[key].IsRunning then cars[key].Start()
+```
+
+Without the `if`, this fails even when every car is parked at the start, because two keys can
+lead to the same car. `Contract.ForAll(map.Keys, k => map[k] > 0)` states a rule for all
+values. `Add` with a key that is already present is reported as
+`adds a duplicate dictionary key`.
+
+#### Limits of collection interfaces
+
+- A class used as an element or a value can have only the fields described in
+  [lists of objects](#lists-of-objects). One `string` field is enough to skip the check.
+- An `IEnumerable<T>` can be a LINQ query that runs again each time it is read. The assumption
+  excludes that, so call `ToList` before passing a query to a method that reads it twice.
+- `Values`, key and value pairs, `CopyTo`, and set operations such as `UnionWith` are
+  unsupported through an interface. So is `Keys` on a `Dictionary<TKey, TValue>` used
+  through its own type.
+- `Contains` on an `IList<string>` or `ICollection<string>` is unsupported. Use `ISet<string>`.
+- Reading `Keys` that were saved before a change to the dictionary is skipped, and so is
+  changing the dictionary while going through its keys.
+- The contents of a dictionary with string values are unknown after a call to a method that
+  has a contract.
+- A random selection of operations is compared with the real collections in
+  [this check](../../tests/collection-models/check.py). More examples are in the
+  [C#](../../tests/collection-interfaces/Interfaces.cs) and
+  [F#](../../tests/collection-interfaces-fsharp/Specs.fs) tests.
 
 ### Folds with a record
 

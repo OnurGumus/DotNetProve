@@ -45,6 +45,7 @@ sealed partial class Proof
         public int CounterBranch { get; init; } = -1;
         public int CountdownLocal { get; init; } = -1;
         public bool Unconditional { get; init; }
+        public ItemLoop? Items { get; init; }
         public int Cut => Unconditional ? Header : BlockRules.Cut(RangeGuard, Header, Test);
         public readonly List<Instruction> Body = new();
         public readonly Dictionary<int, Loop> Children = new();
@@ -137,7 +138,15 @@ sealed partial class Proof
         var roots = new Dictionary<int, Loop>();
         var loops = new List<Loop>();
         var enclosing = new Stack<Loop>();
-        foreach (var mark in ins.Where(x => x.Call == LoopInvariant))
+        // Every foreach over a collection is proved by induction, even
+        // without an invariant of its own.
+        var marks = ins.Where(x => x.Call == LoopInvariant).ToList();
+        ItemLoop? ItemsAt(Instruction back) => f.ItemLoops.FirstOrDefault(l => l.Body == back.Target && l.Exit == back.End);
+        var annotated = marks.Select(mark => ins.FirstOrDefault(x => ControlFlow.LoopBackEdge(x.Pc, x.Target, mark.Pc)))
+            .Where(back => back != null).Select(back => ItemsAt(back!)).ToHashSet();
+        foreach (var items in f.ItemLoops)
+            if (!annotated.Contains(items)) marks.Add(new(items.Start, items.Start, ILOpCode.Nop, 0, null, -1));
+        foreach (var mark in marks.OrderBy(x => x.Pc))
         {
             while (enclosing.Count > 0 && mark.Pc >= enclosing.Peek().Exit)
                 enclosing.Pop();
@@ -178,13 +187,21 @@ sealed partial class Proof
                         throw new Unsupported("unrecognized entry test for an annotated loop");
                     rangeGuard = ins[before - 2].Pc;
                 }
-                else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc))
+                else if (!BlockRules.SeparateTest(test, mark.Pc, back.Pc) && ItemsAt(back) == null)
                     throw new Unsupported("Prove.Invariant needs a separate loop condition");
             }
             // A nested loop's measure cannot close the parent's annotations.
             int limit = ins.Where(x => x.Pc < test && x.Target > mark.Pc && x.Target < x.Pc)
                 .Select(x => x.Target).DefaultIfEmpty(test).Min();
             var measure = ins.FirstOrDefault(x => x.Call == LoopMeasure && x.Pc > mark.Pc && x.Pc < limit);
+            var itemLoop = ItemsAt(back);
+            if (itemLoop != null)
+            {
+                if (measure != null) throw new Unsupported("Prove.Decreases in a foreach, which always ends");
+                if (itemLoop.Item >= 0 && !PlainItem(f, itemLoop) && ItemEscapes(ins, itemLoop, f.ItemLoops)) throw new Unsupported("using the item of a foreach after the loop");
+                int end = ins.LastOrDefault(x => x.Pc >= mark.Pc && x.Pc < limit && x.Call is LoopInvariant or Modifies or ReadOnlyMarker)?.End ?? itemLoop.Start;
+                measure = new(end, end, ILOpCode.Nop, 0, null, -1);
+            }
             int counterBranch = -1, countdown = -1;
             if (measure == null)
             {
@@ -196,7 +213,7 @@ sealed partial class Proof
                 counterBranch = back.Pc;
             }
             var loop = new Loop(back.Target, measure, test, back.End, rangeGuard)
-                { Unconditional = unconditional, CounterBranch = counterBranch, CountdownLocal = countdown };
+                { Unconditional = unconditional, CounterBranch = counterBranch, CountdownLocal = countdown, Items = itemLoop };
             int entry = rangeGuard >= 0 ? rangeGuard : unconditional ? back.Target : ins[before].Pc;
             if (parent is not null && ControlFlow.OverlapsParent(entry, loop.Exit, parent.Measure.End, parent.Test, parent.Exit))
                 throw new Unsupported("overlapping loop invariants");
@@ -241,8 +258,15 @@ sealed partial class Proof
                         throw new Unsupported("a branch into an annotated loop");
                     continue;
                 }
+                if (loop.Items is { } items && x.Pc < items.Start)
+                {
+                    if (x.StoresLocal && PlainItem(f, items)) loop.Modified.Add((false, x.Local));
+                    continue;
+                }
                 if (x.Pc < measure.End)
                 {
+                    if (loop.Items is { Item: >= 0 } current && x.Local == current.Item && !ItemEscapes(ins, current, f.ItemLoops))
+                        throw new Unsupported("an invariant about the current item of a foreach. It describes the loop before the next item");
                     if (x.Call is LoopInvariant or LoopMeasure or Modifies or ReadOnlyMarker)
                     {
                         if (ins.Any(y => ControlFlow.CrossesAnnotation(y.Pc, y.Target, part, x.Pc)))
@@ -275,7 +299,7 @@ sealed partial class Proof
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
-                if (x.Pc >= loop.Test && !ReadOnlyLoopExpression(m, x) && !TestTemporary(f, ins, loop, x))
+                if (x.Pc >= loop.Test && loop.Items == null && !ReadOnlyLoopExpression(m, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
                 if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit) &&
                     !(x.Pc >= loop.Test && x.Target == loop.Header && x.Code is not (ILOpCode.Br or ILOpCode.Br_s)))
@@ -303,6 +327,8 @@ sealed partial class Proof
                     throw new Unsupported("a loop modifying captured variables");
             }
         }
+        foreach (var loop in loops)
+            if (loop.Items is { } items && loop.Invariants.Count == 0 && loop.Measure.End == items.Start) loop.Body.RemoveAll(x => x.Pc < items.Start);
         return roots;
     }
 
@@ -456,13 +482,25 @@ sealed partial class Proof
             RequireFrameworkMember(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
             return true;
         }
-        if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && x.Call?.StartsWith(DictionaryType + "::", StringComparison.Ordinal) == true)
+        // ListMember checks that the receiver is a list this proof knows.
+        if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && x.Call != null &&
+            world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)) is var getter && (ListViewGetter(getter) || ConcreteListRead(getter)))
+        {
+            RequireFrameworkMember(getter);
+            return true;
+        }
+        if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && (x.Call?.StartsWith(DictionaryType + "::", StringComparison.Ordinal) == true || DictionaryViewRead(x.Call)))
             return DictionaryRead(world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)));
         return x.Code.IsBranch() || IlRules.AnnotationInstruction((int)x.Code)
             || x.Code == ILOpCode.Call && (x.Call!.StartsWith(ContractType + "ForAll(") || x.Call!.StartsWith(ContractType + "Exists("))
             || x.Code == ILOpCode.Newobj && (IsDelegateCtor(x.Call)
                 || world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)).Def is { } ctor && ClosureModelled(DeclaringType(ctor)));
     }
+
+    bool PlainItem(Frame f, ItemLoop loop) => loop.Item >= 0 && f.LocalSlots[loop.Item] is { Kind: 's' } slot &&
+        !IsStruct(slot) && slot.Bits <= 64;
+
+    bool LoopAddresses(Frame f) => AddressTaken(f.Il).Any(a => a.IsArg || !f.ItemLoops.Any(l => l.Enumerator == a.Index));
 
     void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
     {
@@ -489,6 +527,7 @@ sealed partial class Proof
             DeclareSegment(writes!, initial, f, loop.Cut);
         }
         Val[]? beforeStep = null;
+        var itemFacts = loop.Items is { } guessed ? ItemFacts(f, guessed, initial) : [];
         bool entering = true;
         Header(initial.Fork(loop.Header, initial.Path), false, null);
         entering = false;
@@ -512,19 +551,21 @@ sealed partial class Proof
             return;
         }
         var arbitrary = initial.Fork(loop.Header, initial.Path);
-        if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
+        if (WritesMemory(f.Method) || LoopAddresses(f))
         {
             arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? SharedLoopFrame(f, loop, initial) ?? Havoc(initial.Mem, loop: true);
             foreach (var frame in _frames)
                 arbitrary.Mem = RestrictWrites(frame, initial.Mem, arbitrary.Mem);
             // A loop can change only memory, including a byref local.
+            arbitrary.Mem = KeepIterators(initial.Mem, arbitrary.Mem);
             if (arbitrary.Mem != initial.Mem)
                 _loopMemory.Add((_obligations.Count, initial.Path, loop.Cut));
         }
         foreach (var (arg, index) in loop.Modified)
         {
             Slot slot = (arg ? f.ArgSlots : f.LocalSlots)[index];
-            if (slot.Kind == 'H')
+            // An inner foreach stores its own enumerator before using it.
+            if (slot.Kind == 'H' || !arg && slot.Kind == 'I' && f.ItemLoops.Any(l => l.Enumerator == index && l != loop.Items))
             {
                 arbitrary.Locals[index] = Zero(slot);
                 continue;
@@ -537,6 +578,13 @@ sealed partial class Proof
             var value = slot.Type == "Boolean" ? _s.Fresh(name, 1) : FreshScalar(name, slot);
             _loopValues.Add((_obligations.Count, initial.Path, value.Smt, slot, $"loop IL_{loop.Cut:x4} {(arg ? "arg" : "local")} {index}"));
             (arg ? arbitrary.Args : arbitrary.Locals)[index] = _s.Resize(value, slot.StackWidth, slot.Signed);
+        }
+        if (loop.Items is { } over)
+        {
+            ArbitraryItem(arbitrary, over, initial.Path);
+            // Each iteration stores its item before any use.
+            if (over.Item >= 0 && !PlainItem(f, over))
+                arbitrary.Locals[over.Item] = Zero(f.LocalSlots[over.Item]);
         }
         Header(arbitrary, true, null, 1);
         if (writes is not null) _frames.Pop();
@@ -578,6 +626,27 @@ sealed partial class Proof
         void Annotations(State head, bool assume, Val? previous, int steps)
         {
             string? check = assume ? null : previous is null ? "loop invariant fails on entry" : "loop invariant is not preserved";
+            if (loop.Items is { } items)
+            {
+                // The position is part of every invariant.
+                Val visited = VisitedItems(head, items), count = ItemCount(ItemSource(head, items));
+                Cond unchanged = UnchangedItems(head, items);
+                if (!assume)
+                {
+                    Oblige(head, unchanged, "changes a list while a foreach is reading it", f.Method, items.Test, exception: "System.InvalidOperationException");
+                    Oblige(head, _s.Compare("bvule", visited, count), "a foreach passes the end of its collection", f.Method, items.Test);
+                }
+                head.Path = _s.And(head.Path, unchanged);
+                ApplyItemFacts(f, items, itemFacts, head, assume);
+                Val left = _s.Resize(_s.Binary("bvsub", count, visited), 64, false);
+                head.Pc = items.Start;
+                ReadAnnotations(head, end =>
+                {
+                    if (end.Stack.Count != 0) throw new Unsupported("an invalid foreach invariant");
+                    Continue(end, left);
+                });
+                return;
+            }
             if (loop.Inferred is { } inferred)
             {
                 var facts = new LoopFacts(this, f, initial, head, loop.Cut, check, beforeStep);
@@ -656,8 +725,20 @@ sealed partial class Proof
         void Iteration(State next, Val measure, int steps)
         {
             Oblige(next, _s.Compare("bvsge", measure, Smt.Const(0, 64)), "negative loop measure", f.Method, loop.Measure.Pc);
+            if (loop.Items is { } items)
+            {
+                next.Pc = loop.Header;
+                Walk(next, items.Start, null, item =>
+                {
+                    item.Pc = loop.Measure.End;
+                    Body(item);
+                });
+                return;
+            }
             next.Pc = loop.Measure.End;
-            Walk(next, loop.Unconditional ? loop.Exit : loop.Test, null, tail =>
+            Body(next);
+
+            void Body(State start) => Walk(start, loop.Unconditional ? loop.Exit : loop.Test, null, tail =>
             {
                 // A changed search flag may end the scan without preserving
                 // the prefix invariant. Execute the actual read-only guard

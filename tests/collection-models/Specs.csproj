@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <OutputType>Exe</OutputType>
+    <!-- Not every program counts its removals. -->
+    <NoWarn>$(NoWarn);CS0219</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants Condition="'$(Specs)' == 'true'">$(DefineConstants);CONTRACTS_FULL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../annotations/Prove.cs" />
+    <Compile Include="Runner.cs;$(Cases)" />
+  </ItemGroup>
+</Project>

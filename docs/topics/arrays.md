@@ -108,7 +108,8 @@ These are unsupported or limited:
 - A predicate that calls LINQ `Any` or `All` with another predicate. The prover
   reports `nested collection predicates`. It can't yet check which inner calls run or
   what effects they have.
-- General enumerable sources (`IEnumerable<T>`) and LINQ pipelines.
+- LINQ `All` and `Any` on an `IEnumerable<T>` parameter, and LINQ pipelines. Use
+  `Contract.ForAll` for [collection parameters](../reference/collections.md#collection-interfaces).
 - Reading array elements in an object invariant. The
   [usual restriction](../reference/arrays-and-spans.md#array-predicates-and-invariants)
   still applies here, because another reference to the same array can change them.
@@ -314,7 +315,9 @@ Other limits on `ForAll` and `Exists`:
   Copy the facts about the span into a `Requires` over an array, or use `Prove.UpTo`.
 - **Writes.** The lambda must not write memory.
 - **Index type.** The index is an `int`.
-- **Sequences.** The overload `ForAll<T>(IEnumerable<T>, ...)` isn't read.
+- **Sequences.** `ForAll(items, x => ...)` reads arrays, lists and
+  [collection interfaces](../reference/collections.md#collection-interfaces). Other sources, such
+  as a LINQ query, are skipped.
 
 ### How the prover checks a quantifier
 

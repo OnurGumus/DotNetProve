@@ -124,6 +124,15 @@ sealed partial class Proof
         return true;
     }
 
+    // WritesMemory counts these calls as reads, because a proof about the
+    // method says that it assumes so. Other proofs don't.
+    bool CallsCollectionInterface(MethodRef method)
+    {
+        var frame = new Frame { Method = method, Il = Body(method).GetILReader() };
+        return Instructions(frame, annotated: false, scanOnly: true) is not { } code || code.Any(x => InstructionEffects.CallSite((int)x.Code) &&
+            Called(method, x) is var call && (ListViewGetter(call) || DictionaryViewRead(call.Key) || call.Key is GetIterator or IteratorMove or IteratorCurrent));
+    }
+
     // A callback can run after its creator returns. Track what it could
     // change even when its capture is too complex to model. Walk holders
     // as well as compiler-generated closures, including cyclic object graphs.
@@ -163,7 +172,7 @@ sealed partial class Proof
             bool erased = Primitive(type) == "Object" || type.StartsWith('!')
                 || !baseLayout && !type.EndsWith(']') && !IsSealed(OpenName(type))
                     && (!primitive || world.Types.ContainsKey(type) || world.GlobalReferences.Contains(type));
-            if (!inspectedBody && erased && WritesMemory(method))
+            if (!inspectedBody && erased && (WritesMemory(method) || CallsCollectionInterface(method)))
             {
                 inspectedBody = true;
                 var frame = new Frame { Method = method, Il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader() };

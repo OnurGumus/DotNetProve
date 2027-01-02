@@ -106,11 +106,19 @@ let incoming (xs: ResizeArray<Part>) = xs.Count >= 0
 
 type Writable = { mutable Count: int }
 
-[<Prove; ProveFails("skipped: new System.Collections.Generic.List")>]
+[<Prove>]
 let mutableElement (x: Writable) =
     let values = ResizeArray<Writable>()
     values.Add x
     values[0].Count = x.Count
+
+[<ProveFails("returns false")>]
+let sharedElement (x: Writable) =
+    let values = ResizeArray<Writable>()
+    values.Add x
+    let before = values[0].Count
+    x.Count <- before ^^^ 1
+    values[0].Count = before
 
 [<Prove>]
 let snapshotDimension (size: Size) =

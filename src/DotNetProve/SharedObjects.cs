@@ -34,10 +34,35 @@ sealed partial class Proof
 
     SharedClass? SharedOf(string? type) => type is null ? null : _shared.GetValueOrDefault(type);
 
+    internal const string RowList = "a list of objects that this method can change";
+
+    SharedClass? SharedListOf(string? type) =>
+        _shared.Count != 0 && type?.StartsWith(ListPrefix, StringComparison.Ordinal) == true && type.EndsWith('>')
+            ? SharedOf(type[ListPrefix.Length..^1]) : null;
+
+    // A list keeps references. Run the proof again with these objects
+    // shared as soon as one is needed.
+    void NeedSharedList(string element)
+    {
+        if (_shared.Count != 0 && SharedOf(element) != null || RecordBuilderElement(element) || UsesZeroCore() ||
+            !world.Types.TryGetValue(element, out var definition) || definition is not var (m, h) ||
+            IsValueType(m, m.R.GetTypeDefinition(h))) return;
+        // Registers the class when arrays of it are supported.
+        try { ArraySlot(element); }
+        catch (Unsupported) { return; }
+        if (ArrayLayout(element) != null) throw new Unsupported(RowList);
+    }
+
+    // Without an override, Contains and IndexOf compare references.
+    bool ReferenceEquality(string type) =>
+        world.Types.GetValueOrDefault(type) is var (m, h) && !Implements(type, "System.IEquatable`1<" + type + ">") &&
+        m.TypeName(m.R.GetTypeDefinition(h).BaseType) is "System.Object" or "System.Enum" &&
+        !m.R.GetTypeDefinition(h).GetMethods().Any(x => m.R.GetString(m.R.GetMethodDefinition(x).Name) == "Equals");
+
     public Proof? RetryWithSharedObjects(Unsupported e)
     {
         if (_shared.Count != 0 || _machine != null || e.Message is not
-            (RowFieldsOnly or RowObjectWrite or RowObjectHavoc or RowIdentity or RowJoin or RowStore)) return null;
+            (RowFieldsOnly or RowObjectWrite or RowObjectHavoc or RowIdentity or RowJoin or RowStore or RowList)) return null;
         if (_rules != null || _deterministic || _equivalentTo != null || _compareMutation || _mutation != null ||
             _self.M.RequiresPurity(_self.H) || _concurrent != null) return null;
         var retry = Restart(PruneCalls, _testedWriters);
@@ -82,17 +107,23 @@ sealed partial class Proof
     // region's size, so keep just those bits of arbitrary memory.
     Val ReadSharedElement(SharedClass c, ImmutableDictionary<int, string> memory, RefV at)
     {
+        return SharedElement(c, LoadMem(memory, at, AddressBytes));
+    }
+
+    Val SharedElement(SharedClass c, Val raw)
+    {
         int low = System.Numerics.BitOperations.Log2((uint)c.Stride);
-        Val raw = LoadMem(memory, at, AddressBytes);
         Val address = _s.Name($"(concat #b0 (concat ((_ extract 62 {low}) {raw.Smt}) (_ bv0 {low})))", 64);
         return SharedReference(c, address);
     }
 
+    static Val SharedAddress(SharedClass c, Val item) => item.IsNullLiteral || Smt.NullOf(item).K == true ? Smt.Const(0, 64)
+        : item.Ref is { } target && target.Mem == c.Region ? target.Offset
+        : throw new Unsupported("storing a different or unresolved object in an array or list of " + TypeShort(c.Type));
+
     void StoreSharedElement(SharedClass c, State st, RefV at, Val item, Frame f, int pc)
     {
-        Val address = item.IsNullLiteral || Smt.NullOf(item).K == true ? Smt.Const(0, 64)
-            : item.Ref is { } target && target.Mem == c.Region ? target.Offset
-            : throw new Unsupported("storing a different or unresolved object in an array of " + TypeShort(c.Type));
+        Val address = SharedAddress(c, item);
         bool preserves = Smt.NullOf(item).K == false && _presentRows.ContainsKey(MemoryVersion(st.Mem, at.Mem));
         Store(st, at, address, AddressBytes, f, pc);
         if (preserves) _presentRows[st.Mem[at.Mem]] = st.Mem[at.Mem];
@@ -109,6 +140,47 @@ sealed partial class Proof
         string fn = _s.MemFn(body);
         if (nonNull) _presentRows.Add(fn, raw);
         return fn;
+    }
+
+    // The same for a list. Its first bytes hold the count, and the others
+    // have to be real addresses for a search to compare them.
+    string SharedListMemory(SharedClass c, string raw, bool nonNull)
+    {
+        string low = $"(bvand ({raw} a) (_ bv{256 - c.Stride} 8))";
+        if (nonNull) low = $"(bvor {low} (_ bv{c.Stride} 8))";
+        string fn = _s.MemFn($"(ite (bvult a (_ bv{AddressBytes} 64)) ({raw} a) (ite (= (bvand a (_ bv7 64)) (_ bv7 64)) " +
+            $"(bvand ({raw} a) #x3f) (ite (= (bvand a (_ bv7 64)) (_ bv0 64)) {low} ({raw} a))))");
+        if (nonNull) _presentLists.Add(fn);
+        return fn;
+    }
+
+    // Versions of a list's memory without a null among its elements.
+    readonly HashSet<string> _presentLists = [];
+
+    int? RowRegion(Val v) => WholeArray(v) is int array ? array
+        : v.Ref is { Offset.K: 0 } at && SharedListOf(_regions[at.Mem].Fields?.Type) != null ? at.Mem : null;
+
+    static string RowsName(string type) => ListLike(type) ? "a list" : "an array";
+
+    Cond SharedItemsPresent(SharedClass c, ImmutableDictionary<int, string> mem, int region)
+    {
+        string version = MemoryVersion(mem, region);
+        if (_presentLists.Contains(version) || version == ZeroMem()) return Cond.True;
+        Val i = _s.Fresh($"rowIndex{_rowChecks++}", 32), count = LoadMem(mem, new(region, Smt.Const(0, 64)), 4);
+        _s.ArrayIndices.Add(i.Smt);
+        _s.NoteAccess(i.Smt);
+        var item = ReadSharedElement(c, mem, new(region, _s.Binary("bvadd", Smt.Const(AddressBytes, 64), ScaledBytes(i, AddressBytes))));
+        return _s.Or(_s.Not(_s.Compare("bvult", i, count)), _s.Not(Smt.NullOf(item)));
+    }
+
+    // Use what a predicate says about every element at this index, as
+    // Element does for an array.
+    void SharedListRead(Val index)
+    {
+        if (_indices.Count == 1) _predicateIndices.Add(index.Smt);
+        if (_indices.Count != 0) return;
+        _s.NoteAccess(index.Smt);
+        _s.ArrayIndices.Add(index.Smt);
     }
 
     Val SharedInput(SharedClass c, string name, bool mayBeNull)
@@ -175,6 +247,12 @@ sealed partial class Proof
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                     if (callee.Key.StartsWith("System.Diagnostics.Contracts.Contract::", StringComparison.Ordinal) ||
                         callee.Key.StartsWith("Prove::", StringComparison.Ordinal)) continue;
+                    // Execution refuses a receiver that isn't a known list.
+                    if (IterationCall(callee.Key) || ListViewGetter(callee) || ConcreteListRead(callee))
+                    {
+                        RequireFrameworkMember(callee);
+                        continue;
+                    }
                     if (callee.Def is not { } fn || Overridable(fn) || callee.Sig.ReturnType.EndsWith('&') ||
                         callee.Sig.ParameterTypes.Any(t => t.EndsWith('&') || t.EndsWith('*')) ||
                         MethodWrites(fn, depth + 1) is not { } more) return null;
@@ -182,7 +260,7 @@ sealed partial class Proof
                     continue;
                 }
                 case ILOpCode.Ldflda or ILOpCode.Ldsflda or ILOpCode.Stsfld or ILOpCode.Ldsfld or ILOpCode.Ldelema or
-                    ILOpCode.Ldloca or ILOpCode.Ldloca_s or ILOpCode.Ldarga or ILOpCode.Ldarga_s or ILOpCode.Localloc or
+                    ILOpCode.Ldarga or ILOpCode.Ldarga_s or ILOpCode.Localloc or
                     ILOpCode.Newarr or ILOpCode.Stelem or ILOpCode.Stobj or ILOpCode.Initobj or ILOpCode.Cpobj or
                     ILOpCode.Cpblk or ILOpCode.Initblk or ILOpCode.Calli or ILOpCode.Jmp:
                 case >= ILOpCode.Stelem_i and <= ILOpCode.Stelem_ref:
@@ -227,7 +305,7 @@ sealed partial class Proof
 
     ImmutableDictionary<int, string>? SharedLoopFrame(Frame f, Loop loop, State entry)
     {
-        if (_shared.Count == 0 || loop.Children.Count != 0 || AddressTaken(f.Il).Count != 0) return null;
+        if (_shared.Count == 0 || loop.Children.Count != 0 || LoopAddresses(f)) return null;
         return SharedWrites(f.Method.M, loop.Body, 0) is { } writes ? ForgetSharedFields(entry.Mem, writes) : null;
     }
 
@@ -259,12 +337,12 @@ sealed partial class Proof
 
     // ---- counterexamples
 
-    void ShowSharedElements(SharedClass c, string name, int region, string input)
+    void ShowSharedElements(SharedClass c, string name, int region, string input, int first = 0)
     {
         var memory = ImmutableDictionary<int, string>.Empty.SetItem(region, input);
         for (int i = 0; i < 16 / AddressBytes; i++)
         {
-            var at = new RefV(region, Smt.Const((ulong)(i * AddressBytes), 64));
+            var at = new RefV(region, Smt.Const((ulong)(first + i * AddressBytes), 64));
             _sharedShown.Add((name, c, ReadSharedElement(c, memory, at).Ref!.Offset, true));
         }
     }

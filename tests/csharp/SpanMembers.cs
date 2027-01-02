@@ -212,8 +212,9 @@ public static class SpanMemberSpecs
         int[] a = { x, 9, 9 };
         return a.AsSpan().IndexOf(9) == (x == 9 ? 0 : 1) && a.AsSpan().Contains(9) && (x == 4 || a.AsSpan().IndexOf(4) == -1);
     }
-    // Of a length not known: -1 doesn't say none holds it (a false failure).
-    [ProveFails("returns false")] static bool NotFoundUnknown(ReadOnlySpan<int> a) => a.IndexOf(7) != -1 || a.Length == 0 || a[0] != 7;
+    // Of a length not known: -1 says none holds it.
+    [Prove] static bool NotFoundUnknown(ReadOnlySpan<int> a) => a.IndexOf(7) != -1 || a.Length == 0 || a[0] != 7;
+    [ProveFails("returns false")] static bool NotFoundOther(ReadOnlySpan<int> a) => a.IndexOf(7) != -1 || a.Length == 0 || a[0] != 8;
 
     // Reverse.
     [Prove] static bool Reversed(int[] a)

@@ -6,6 +6,11 @@ sealed partial class Proof
     readonly List<PairPredicate> _pairPredicates = new();
     readonly HashSet<(string Row, string Column)> _pairIndices = new();
 
+    // "No two elements are the same object" relates any two elements. A
+    // loop needs it for the one it changes and the one it then looks at.
+    bool ComparesItems => _shared.Count != 0 && _pairPredicates.Count != 0;
+    const int MaxItemPoints = 8;
+
     // OverIndex lifts an inner quantifier to a Boolean function of the
     // outer index. For a first pass leave the function uninterpreted,
     // constraining only selected rows. Keep the real definitions intact
@@ -54,6 +59,13 @@ sealed partial class Proof
             string r = $"w_{x.Row}", c = $"w_{x.Column}";
             Witness($"({x.Name} {r})", x.Exists, c, $"(each_{x.Column}_{x.Row} {r} {c})");
             pairs.Add((r, c));
+        }
+        if (ComparesItems)
+        {
+            var items = points.Concat(_s.ArrayIndices.TakeLast(MaxItemPoints)).Distinct().ToList();
+            foreach (string r in items)
+                foreach (string c in items)
+                    if (r != c) pairs.Add((r, c));
         }
         // The spec may traverse the same pairs in the opposite order.
         foreach (var (r, c) in pairs.ToArray())

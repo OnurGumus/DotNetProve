@@ -1044,6 +1044,7 @@ sealed partial class Proof
             return false;
         RequireFrameworkMember(fromHandle);
         RequireFrameworkMember(compare);
+        RequireKnownCollectionType(value);
         if (_regions[id].Exact) result = Cond.True;
         else if (!_exactCollections.TryGetValue(id, out result))
             _exactCollections[id] = result = _s.FreshBool(value.Table != null ? $"exact_set{id}" : $"exact_list{id}");
@@ -1052,7 +1053,7 @@ sealed partial class Proof
         return true;
     }
 
-    bool ExactCollection(State st, int region) => _regions[region].Exact ||
+    bool ExactCollection(State st, int region) => _regions[region].Exact || _standardLists.ContainsKey(region) ||
         _exactCollections.TryGetValue(region, out var exact) && !Feasible(_s.And(st.Path, _s.Not(exact)));
 
     ListV MutableListItems(State st, Val source, string type, string member, Frame f, int pc)

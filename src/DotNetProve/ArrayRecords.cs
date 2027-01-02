@@ -72,9 +72,11 @@ sealed partial class Proof
 
     bool NonNullRows(MethodRef method, int seq, string declared, string[] typeArgs)
     {
-        if (!declared.EndsWith("[]", StringComparison.Ordinal)) return false;
-        string element = declared[..^2];
+        bool list = ListLike(declared);
+        if (!list && !declared.EndsWith("[]", StringComparison.Ordinal)) return false;
+        string element = list ? declared[(declared.IndexOf('<') + 1)..^1] : declared[..^2];
         string rows = Subst(element, typeArgs);
+        if (list && SharedOf(rows) == null) return false;
         if (ArrayLayout(rows) is not { IsValueType: false } && SharedOf(rows) == null
             || method.M.Nullness(method.H, seq, argument: 1) != 1)
             return false;
@@ -140,7 +142,7 @@ sealed partial class Proof
     Cond RowsPresent(ImmutableDictionary<int, string> mem, Val array)
     {
         if (Smt.NullOf(array).K == true) return Cond.True;
-        if (WholeArray(array) is int region)
+        if (RowRegion(array) is int region)
             return _s.Or(Smt.NullOf(array), RegionRowsPresent(mem, region));
 
         // A conditional return can still hold several possible arrays.
@@ -161,6 +163,7 @@ sealed partial class Proof
     Cond RegionRowsPresent(ImmutableDictionary<int, string> mem, int region)
     {
         var storage = _regions[region];
+        if (SharedListOf(storage.Fields?.Type) is { } listed) return SharedItemsPresent(listed, mem, region);
         var shared = SharedOf(storage.ArrayOf);
         if (ArrayLayout(storage.ArrayOf) is not { IsValueType: false } && shared == null || storage.ArrayLen is not Val length)
             throw new Unsupported("checking elements of a different array type");
@@ -190,17 +193,17 @@ sealed partial class Proof
         }
         if (NonNullRows(method, 0, sig.ReturnType, typeArgs))
             foreach (var ret in returns)
-                Check(ret, ret.RequireValue(), "returns an array with a null element");
+                Check(ret, ret.RequireValue(), $"returns {RowsName(sig.ReturnType)} with a null element");
         // Check the caller's original array even if the parameter was
         // reassigned or another argument was used to write to it.
         for (int p = 0; p < sig.ParameterTypes.Length; p++)
             if (NonNullRows(method, p + 1, sig.ParameterTypes[p], typeArgs))
             {
                 Val array = args[args.Length - sig.ParameterTypes.Length + p];
-                if (WholeArray(array) is not int region) continue;
+                if (RowRegion(array) is not int region) continue;
                 foreach (var ret in returns)
                     if (MemoryVersion(entry, region) != MemoryVersion(ret.Mem, region))
-                        Check(ret, array, $"leaves a null element in array argument {p + 1}");
+                        Check(ret, array, $"leaves a null element in {(ListLike(sig.ParameterTypes[p]) ? "list" : "array")} argument {p + 1}");
             }
     }
 
