@@ -11,7 +11,12 @@ sealed partial class Proof
 
     internal sealed record ArgumentPattern(string Type, Val? Low = null, Val? High = null, DelegateV? Predicate = null);
     internal sealed record SetupStep(MethodRef Target, Val[] Arguments, string Result, bool Async,
-        Val? Value = null, DelegateV? Predicate = null, string? Exception = null);
+        Val? Value = null, DelegateV? Predicate = null, DelegateV? Factory = null,
+        string? Exception = null, DelegateV? ThrowIf = null)
+    {
+        public bool HasResponse => Value != null || Predicate != null || Factory != null ||
+            Exception != null && ThrowIf == null;
+    }
     sealed record Plan(SetupStep[] Steps, bool Ordered, int Cursor, MethodRef Owner, int Pc);
 
     readonly HashSet<int> _matchers = [];
@@ -31,9 +36,20 @@ sealed partial class Proof
         if (setup && Contracts(_self).Has)
             throw new Unsupported("put setups in a separate spec without a reusable contract");
         operands ??= ArgumentOperands(m, code);
+        HashSet<int> conditions = [];
         for (int i = 0; i < code.Count; i++)
         {
             if (code[i].Call is not { } key) continue;
+            if (Short(key) == "Prove::ThrowsWhen") conditions.Add(i);
+            if (Short(key) == "Prove::Returns" && conditions.Count != 0)
+            {
+                // The guard must supply the receiver on every path into Returns.
+                // Its value argument may itself branch or construct a delegate.
+                int start = OperandStart(operands, i, 0);
+                int first = code.FindIndex(x => x.Pc == start);
+                if (first > 0 && !code.Any(x => x.Target == start || x.SwitchTargets?.Contains(start) == true))
+                    conditions.Remove(first - 1);
+            }
             if (Short(key) is "Prove::Returns" or "Prove::Throws" &&
                 (i + 1 >= code.Count || code[i + 1].Call != Setup &&
                     code[i + 1].Code is not (ILOpCode.Stelem_ref or ILOpCode.Stelem)))
@@ -67,6 +83,8 @@ sealed partial class Proof
             if (_setupTargets.Add(target) && signature.ReturnType is not ("Int32" or "Boolean"))
                 CheckAsyncSetupTarget(target);
         }
+        if (conditions.Count != 0)
+            throw new Unsupported("follow ThrowsWhen with Returns for the normal path");
     }
 
     // A setup bypasses MoveNext, including Requires and any if-throw
@@ -114,25 +132,39 @@ sealed partial class Proof
         return same;
     }
 
-    // SetupPredicate validates these proof-only constraints. Run them outside
-    // the application's handlers, then restore the handler before Respond
-    // dispatches any configured exception.
-    Cond EvaluateSetupPredicate(DelegateV predicate, Val value, Cond range, State st, Frame f, int pc)
+    // Run proof-only callbacks outside the application's handlers. A model
+    // error must never be mistaken for a configured exception.
+    List<Return> SetupResults(DelegateV callback, Val[] values, Cond path, State st, Frame f, int pc)
     {
         var previous = _catchSite;
         _catchSite = null;
-        try { return Predicate(predicate, value, range, st, f, pc); }
+        try
+        {
+            return Run(callback.Fn, DelegateArgs(callback, values), [], path, st.Mem,
+                lambdaEntry: f.Pass is { After: true } ? f.Pass.Entry : f.LambdaEntry,
+                checks: f.ChecksAt(st.Pc), trackPoints: f.TracksAt(pc));
+        }
         finally { _catchSite = previous; }
     }
 
-    // Only total scalar expressions are safe to interpret as constraints.
-    // In particular a predicate must never restrict its domain with Assume.
-    DelegateV SetupPredicate(Val value)
+    Cond EvaluateSetupPredicate(DelegateV predicate, Val value, Cond range, State st, Frame f, int pc) =>
+        PredicateResult(SetupResults(predicate, [value], range, st, f, pc));
+
+    List<Return> EvaluateSetupCallback(DelegateV callback, Val[] args, State st, Frame f, int pc, string marker)
     {
-        var d = value.Del ?? throw new Unsupported("use a direct predicate in Matching or Returns");
+        var results = SetupResults(callback, args, st.Path, st, f, pc);
+        Oblige(st, results.Aggregate(Cond.False, (p, r) => _s.Or(p, r.Path)),
+            marker + " callback did not produce a result", f.Method, pc);
+        return results;
+    }
+
+    // Proof callbacks must not mutate the client or discard inputs with Assume.
+    DelegateV SetupCallback(Val value)
+    {
+        var d = value.Del ?? throw new Unsupported("use a direct lambda in Matching, ThrowsWhen or Returns");
         var method = d.Fn;
         var md = method.M.R.GetMethodDefinition(method.H);
-        if (md.RelativeVirtualAddress == 0) throw new Unsupported("missing setup predicate body");
+        if (md.RelativeVirtualAddress == 0) throw new Unsupported("missing setup callback body");
         var body = method.M.Pe.GetMethodBody(md.RelativeVirtualAddress);
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, false, forwardSwitches: true);
         if (code == null || body.ExceptionRegions.Length != 0 || code.Any(x => x.Target >= 0 && x.Target <= x.Pc ||
@@ -144,21 +176,37 @@ sealed partial class Proof
                 or >= ILOpCode.Br_s and <= ILOpCode.Blt_un
                 or >= ILOpCode.Add and <= ILOpCode.Mul or >= ILOpCode.And and <= ILOpCode.Not
                 or >= ILOpCode.Ceq and <= ILOpCode.Clt_un)))
-            throw new Unsupported("use a pure scalar comparison in Matching or Returns");
+            throw new Unsupported("use a pure scalar expression in Matching, ThrowsWhen or Returns");
         return d;
     }
 
-    bool SetupException(Module m, EntityHandle token, string type)
+    DelegateV ArgumentCallback(SetupStep step, Val value, string[] inputs, string result, string marker)
+    {
+        var parameters = World.ReadCall(step.Target.M, step.Target.H).Signature.ParameterTypes;
+        var callback = SetupCallback(value);
+        var signature = World.ReadCall(callback.Fn.M, callback.Fn.H).Signature;
+        if (!parameters.SequenceEqual(inputs) || !parameters.SequenceEqual(signature.ParameterTypes) ||
+            signature.ReturnType != result)
+            throw new Unsupported(marker + " callback must take the exact arguments of " + step.Target.Key);
+        return callback;
+    }
+
+    bool SetupException(Module m, EntityHandle token, string[] types)
     {
         // The decoded name alone cannot distinguish a local namesake from
         // the runtime exception whose inheritance determines catch dispatch.
+        string type = types[0];
         if (!SupportedException(type) || token.Kind != HandleKind.MethodSpecification) return false;
         var spec = m.R.GetMethodSpecification((MethodSpecificationHandle)token);
         var signature = m.R.GetBlobReader(spec.Signature);
         if (signature.ReadSignatureHeader().Kind != SignatureKind.MethodSpecification ||
-            signature.ReadCompressedInteger() != 1 || signature.ReadByte() != (byte)SignatureTypeKind.Class)
+            signature.ReadCompressedInteger() != types.Length || signature.ReadByte() != (byte)SignatureTypeKind.Class)
             return false;
         var handle = signature.ReadTypeHandle();
+        // The typed ThrowsWhen overloads put scalar argument types after the exception.
+        for (int i = 1; i < types.Length; i++)
+            if (signature.ReadSignatureTypeCode() is not (SignatureTypeCode.Boolean or SignatureTypeCode.Int32))
+                return false;
         return signature.RemainingBytes == 0 && (FrameworkType(m, handle, type) || ZeroCancellationType(m, handle, type));
     }
 
@@ -168,7 +216,7 @@ sealed partial class Proof
         if (!key.StartsWith("Prove::", StringComparison.Ordinal)) return false;
         int pc = st.Pc;
         bool step = f.Root && SequenceStep(key) && _setupCalls.ContainsKey(pc);
-        if (!step && !SetupMarker(key) && !Matcher(key) && Short(key) is not ("Prove::Returns" or "Prove::Throws"))
+        if (!step && !SetupMarker(key) && !Matcher(key) && Short(key) is not ("Prove::Returns" or "Prove::Throws" or "Prove::ThrowsWhen"))
             return false;
         if (!f.Root || _deterministic || _equivalentTo != null || _rules != null ||
             !(_self.M.HasAttribute(_self.H, "ProveAttribute") || _self.M.HasAttribute(_self.H, "ProveFailsAttribute")))
@@ -185,7 +233,7 @@ sealed partial class Proof
                 var high = TakeAsync(st);
                 pattern = new(type, TakeAsync(st), high);
             }
-            else pattern = new(type, Predicate: Short(key) == "Prove::Matching" ? SetupPredicate(TakeAsync(st)) : null);
+            else pattern = new(type, Predicate: Short(key) == "Prove::Matching" ? SetupCallback(TakeAsync(st)) : null);
             st.Stack.Add(Smt.Const(0, 32) with { Pattern = pattern });
         }
         else if (step)
@@ -216,16 +264,30 @@ sealed partial class Proof
             bool throws = Short(key) == "Prove::Throws";
             var value = throws ? null : TakeAsync(st);
             var literal = TakeAsync(st);
-            if (literal.Response is not { Value: null, Predicate: null, Exception: null } response ||
-                call.MethodArgs is not [var type])
+            if (literal.Response is not { HasResponse: false } response || call.MethodArgs is not [.., var type])
                 throw new Unsupported("attach one response to Prove.Call");
-            if (throws)
+            if (throws || Short(key) == "Prove::ThrowsWhen")
             {
-                if (!SetupException(f.Method.M, token, type)) throw new Unsupported("unsupported setup exception " + type);
-                response = response with { Exception = type };
+                if (response.ThrowIf != null) throw new Unsupported("follow one ThrowsWhen with Returns");
+                if (!SetupException(f.Method.M, token, call.MethodArgs))
+                    throw new Unsupported("unsupported setup exception " + call.MethodArgs[0]);
+                var inputs = call.MethodArgs.Length == 1
+                    ? Enumerable.Repeat("Int32", response.Arguments.Length).ToArray()
+                    : call.MethodArgs[1..];
+                response = response with
+                {
+                    Exception = call.MethodArgs[0],
+                    ThrowIf = throws ? null : ArgumentCallback(response, value!, inputs, "Boolean", "ThrowsWhen")
+                };
             }
             else if (type != response.Result) throw new Unsupported("wrong setup result type for " + response.Target.Key);
-            else if (value!.Del != null) response = response with { Predicate = SetupPredicate(value) };
+            // The existing Returns<T>(Func<T,bool>) constrains the result.
+            // Factory overloads have one type per argument plus the result.
+            else if (call.MethodArgs.Length > 1)
+            {
+                response = response with { Factory = ArgumentCallback(response, value!, call.MethodArgs[..^1], type, "Returns") };
+            }
+            else if (value!.Del != null) response = response with { Predicate = SetupCallback(value) };
             else response = response with { Value = StoreTo(value, CallSlot(type)) };
             st.Stack.Add(literal with { Response = response });
         }
@@ -247,7 +309,9 @@ sealed partial class Proof
             length > 0 && length == (ulong)slots.Count)
             steps = slots.OrderBy(p => p.Key).Select(p => p.Value).ToArray();
         else throw new Unsupported("supply Prove.Call responses directly to Setup or SetupSequence");
-        if (steps.Any(s => s.Value == null && s.Predicate == null && s.Exception == null))
+        if (steps.Any(s => s.ThrowIf != null && !s.HasResponse))
+            throw new Unsupported("follow ThrowsWhen with Returns for the normal path");
+        if (steps.Any(s => !s.HasResponse))
             throw new Unsupported("each setup needs Returns or Throws");
         // RunTaskBody visits a site once per incoming path. Each visit
         // captures its own arguments and responses in a fresh cursor region.
@@ -322,8 +386,32 @@ sealed partial class Proof
             next.Mem = StoreMem(next.Mem, plan.Cursor, Smt.Const(0, 64), Smt.Const((ulong)i + 2, 32), 4);
             if (step.Exception is { } exception)
             {
-                if (taskFault != null) taskFault(next, exception);
-                else ExceptionCheck(next, Cond.False, exception, "throws " + exception, f, st.Pc);
+                // Both outcomes consume the attempt. Only the nonthrowing path
+                // must admit a result and evaluate the configured return.
+                var failed = next;
+                if (step.ThrowIf is { } condition)
+                {
+                    var fault = PredicateResult(EvaluateSetupCallback(condition, args, next, f, st.Pc, "ThrowsWhen"));
+                    failed = next.Fork(st.Pc, _s.And(next.Path, fault));
+                    next.Path = _s.And(next.Path, _s.Not(fault));
+                }
+                if (failed.Path.K != false)
+                {
+                    if (taskFault != null) taskFault(failed, exception);
+                    else ExceptionCheck(failed, Cond.False, exception, "throws " + exception, f, st.Pc);
+                }
+                if (step.ThrowIf == null || next.Path.K == false) continue;
+            }
+            if (step.Factory is { } factory)
+            {
+                // Preserve branch-specific values and the already advanced
+                // cursor. The callback receives the values that passed the match.
+                foreach (var result in EvaluateSetupCallback(factory, args, next, f, st.Pc, "Returns"))
+                {
+                    var resumed = next.Fork(end, result.Path);
+                    resumed.Stack.Add(StoreTo(result.RequireValue(), CallSlot(step.Result)));
+                    add(resumed);
+                }
                 continue;
             }
             next.Stack.Add(step.Value ?? ChooseResult(step, next, f, st.Pc));

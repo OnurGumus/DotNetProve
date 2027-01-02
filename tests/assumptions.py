@@ -205,7 +205,7 @@ for project, names, owner in (
         assert fact["method"] == f"{owner}::{target}(Int32)Int32", row
     assert all(row["status"] == "proved" for row in rows[model]), rows
     run(project, "--only", caller, "--require-unconditional", code=1)
-for spec in ("configuredRead", "configuredRetry"):
+for spec in ("configuredRead", "configuredRetry", "dynamicRead", "dynamicSend", "dynamicPair", "readOrThrow", "sendOrThrow"):
     for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
         fact, = row["assumptions"]
         assert row["status"] == "conditional" and not row["expectationMet"] and fact["kind"] == "callSetup", row
@@ -245,7 +245,7 @@ unused = subprocess.run(["dotnet", tool, work / "trusted-contracts/Specs.dll", "
 assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and json.loads(unused.stdout)["expectationsMet"]
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
-    "Original", "Charge", "Checkout", "Record", "Save", "Checked", "CheckedRead", "Recheck", "Unused", ".ctor", "Every",
+    "RequirePositive", "Guarded", "Original", "Charge", "Checkout", "Record", "Save", "Checked", "CheckedRead", "Recheck", "Unused", ".ctor", "Every",
     "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
     "SendPair", "SendStream", "OptionalSend",
     "StreamChunks", "SendChunks", "ConditionalChunks", "InterruptedSequence",
@@ -264,6 +264,20 @@ for name, group in trusted.items():
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif check["signature"].startswith("ConditionalThrows::") and name != "RequirePositive":
+            if name in ("MissingReturn", "DetachedCondition", "ShadowException", "BadCondition", "ConditionAssumption"):
+                assert check["status"] == "skipped", check
+            else:
+                conditional = name in ("ReadOrThrow", "Reuse", "AllowedResult", "MixedTypes", "SendOrRetry", "ChoiceOfValue")
+                assert check["status"] == ("conditional" if conditional else "refuted"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
+        elif check["signature"].startswith("DynamicReturns::") and name != "Guarded":
+            if name in ("WrongFactoryArity", "WrongParameter", "WrongResult", "DiscardInput", "WriteCapture"):
+                assert check["status"] == "skipped", check
+            else:
+                refuted = name in ("DifferentCalls", "OutsideRange", "InvalidRequest")
+                assert check["status"] == ("refuted" if refuted else "conditional"), check
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"], check
         elif check["signature"].startswith("AsyncSetups::"):
             if name == "ModelSend":
                 assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
