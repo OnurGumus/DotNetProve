@@ -400,10 +400,15 @@ helpers. Put a check before each return that needs it.
 | `Prove.CalledExactly("Ledger::Read", 2)` | Exactly two reads |
 | `Prove.NeverCalled("Ledger::Refund")` | No refunds |
 | `Prove.CalledBefore("Ledger::Pay", "Ledger::Ship")` | Both occur and every payment precedes every shipment |
+| `Prove.CalledInSequence("Ledger::Pay", "Ledger::Ship")` | Exactly one payment followed by exactly one shipment |
 
 Use literal names of static methods in the proof assembly. Include the
 namespace and use the full compiled signature for overloads. The count
-refers to compiled calls. Keep F# adapter calls visible with
+refers to compiled calls. When an `AssumeContract` witness supplies the
+result, the call still counts toward the original target. Calling the
+witness directly does not count toward that target. Directly awaited
+F# helpers returning `Task<Result<_,_>>` count when the prover follows
+their bodies. Keep F# adapter calls visible with
 `MethodImplOptions.NoInlining`. Check an absence claim by introducing
 an unwanted call and verifying that the check fails. A misspelled target
 or an unreachable check leaves the proof unresolved. Use these checks
@@ -415,6 +420,128 @@ including helpers they call. Contract evaluation can disappear from a
 runtime build. The prover skips these effects in clauses. It also skips
 a check when an awaited helper or virtual call could hide an effect that
 it cannot follow. For an outside task, model the directly awaited call.
+
+### Check call arguments
+
+A payment count can be correct even when the wrong customer gets charged.
+Combine `CalledExactlyOnce` with `CalledWith` to check both the count and
+the values sent to the bank. In F#, put the module inside `Orders`.
+
+```csharp
+static class Bank
+{
+    static void Charge(int customer, int amount) { }
+
+    static void Checkout(int customer, int amount) => Charge(customer, amount);
+
+    [Prove]
+    static bool CorrectPayment(int customer, int amount)
+    {
+        Checkout(customer, amount);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, amount);
+        return true;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Bank =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let charge (customer: int) (amount: int) = ()
+
+    let checkout customer amount = charge customer amount
+
+    [<Prove>]
+    let correctPayment (customer: int) (amount: int) =
+        checkout customer amount
+        Prove.CalledExactlyOnce("Orders/Bank::charge")
+        Prove.CalledWith("Orders/Bank::charge", customer, amount)
+        true
+```
+
+Swap the arguments inside the checkout helper. The count still passes,
+but the prover finds a customer and amount that differ.
+
+| Check | Requirement | When there were no calls |
+| --- | --- | --- |
+| `CalledWith` | At least one call matches every argument | Fails |
+| `AlwaysCalledWith` | At least one call occurred and every call matches | Fails |
+| `NeverCalledWith` | No call matches every argument | Passes |
+
+Supply all parameters in order, from one to four `int` or `bool` values.
+The types must match the target signature. You can use expressions such as
+`amount + tax`. Each check compares the values at the time of each call
+with the expected values at the check. A customer from one call and an
+amount from a different call cannot satisfy a single match. Use
+`AlwaysCalledWith` to enforce the same arguments across retries.
+
+Keep expected values free of side effects. For example, if reading
+`cart.Price` can change state, read it into a local before the check.
+The exporter removes the marker and leaves the local initializer in
+place. It refuses to erase checks with property or indexer reads that
+could run application code. For portable C# and F# exports, use literals,
+parameters or local values for the expected arguments.
+
+### Check an exact call sequence
+
+Suppose a speech client must send two chunks before it finishes. A count
+alone would miss a client that finishes between chunks. List each expected
+call in order, repeating the name for each chunk.
+
+```csharp
+static class Session
+{
+    static void Send() { }
+    static void Finish() { }
+
+    [Prove]
+    static bool Delivered()
+    {
+        Send();
+        Send();
+        Finish();
+        Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish");
+        return true;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send () = ()
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let finish () = ()
+
+    [<Prove>]
+    let delivered () =
+        send ()
+        send ()
+        finish ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+```
+
+Put the F# module inside `Orders`. Move the finish call between the two
+sends to see the failure. An extra send or a missing finish also fails.
+You can replace the example calls with a call to your own streaming helper.
+
+Each check looks back to the start of the proof and counts only the
+methods it lists. Logging between sends is fine. To forbid a separate
+operation such as cancellation, add `Prove.NeverCalled` for that method.
+Earlier checks do not reset the history. Pass one or more literal names
+directly to the check. If the expected order depends on a branch, put a
+check on each branch. Combine the sequence with [argument checks](#check-call-arguments)
+and separate assertions about the service's response.
 
 ## When the same input gives the same result
 

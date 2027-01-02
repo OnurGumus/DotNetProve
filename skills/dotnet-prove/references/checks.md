@@ -289,6 +289,27 @@ hides an effect the prover cannot follow, model the directly awaited
 adapter or expose the concrete call in the proof. Test live service
 behavior separately.
 
+For [argument checks](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-arguments),
+use `Prove.CalledWith("Bank::Charge", customer, amount)` for at least one
+matching call, `AlwaysCalledWith` for one or more calls that all match,
+and `NeverCalledWith` to forbid a matching call. Only the last passes
+with zero calls. Match all parameters of the same invocation, in order,
+with one to four `int` or `bool` expressions of the exact types. Values
+are captured at invocation. Expected expressions are evaluated at the
+check. Count the original target even when a witness supplies its result.
+Calling the witness directly does not exercise the target. Test a swapped
+argument or a retry with a different amount. Keep side effects out of
+expected arguments. For export, evaluate getters and complex expressions
+in a local before the check so they survive marker removal.
+
+For an [exact sequence](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-an-exact-call-sequence),
+use `Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish")`
+in C# or F#. Pass a nonempty list of literal static target names in the
+proof assembly. Repeat names for repeated calls. Each check sees only its
+listed targets from proof entry to that point. Forbid other actions with
+`NeverCalled`. Use separate checks on branches with different expectations.
+Try swapping two distinct calls while keeping their counts unchanged.
+
 ## Trusted contracts
 
 For a [local database or HTTP model](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-database-or-http-call-inside-a-function),

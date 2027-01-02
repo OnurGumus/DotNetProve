@@ -9,15 +9,19 @@ sealed partial class Proof
     const string ExactlyMarker = "Prove::CalledExactly(String,Int32)Void";
     const string NeverMarker = "Prove::NeverCalled(String)Void";
     const string BeforeMarker = "Prove::CalledBefore(String,String)Void";
+    const string SequenceMarker = "Prove::CalledInSequence(String[])Void";
 
-    static bool CallCheck(string key) => key is ExactlyOnceMarker or ExactlyMarker or NeverMarker or BeforeMarker;
+    static bool CallCheck(string key) => key is ExactlyOnceMarker or ExactlyMarker or NeverMarker or BeforeMarker or SequenceMarker
+        || ArgumentMarker(key);
     static bool Stateful(MethodRef method) => method.M.HasAttribute(method.H, "StatefulModelAttribute");
 
     readonly HashSet<MethodRef> _transitions = [];
     readonly Dictionary<string, int> _stores = new(StringComparer.Ordinal);
     readonly Dictionary<MethodRef, int> _observedCalls = [];
-    readonly Dictionary<string, int> _callNames = new(StringComparer.Ordinal);
+    readonly Dictionary<string, (int Region, MethodRef Target)> _callNames = new(StringComparer.Ordinal);
     readonly Dictionary<int, Cond> _checkPaths = [];
+    sealed record CallSequence(string[] Names, int Cursor, Dictionary<int, List<int>> Positions);
+    readonly Dictionary<int, CallSequence> _sequences = [];
     readonly HashSet<int> _modelRegions = [];
     int _clockRegion = -1;
     bool _tracksEffects;
@@ -101,10 +105,12 @@ sealed partial class Proof
         // The public clause scan may have queried helpers before we knew
         // which calls to count. Their summaries now need another look.
         _scopedHelpers.Clear();
+        List<ContractInstruction>? operands = null;
         for (int i = 0; i < code.Count; i++)
         {
             if (code[i].Code != ILOpCode.Call) continue;
-            string key = World.ReadCall(m, MetadataTokens.EntityHandle(code[i].Operand)).Key;
+            var call = World.ReadCall(m, MetadataTokens.EntityHandle(code[i].Operand));
+            string key = call.Key;
             if (!CallCheck(key)) continue;
             _checkPaths.Add(code[i].Pc, Cond.False);
             string Name(int index)
@@ -113,6 +119,21 @@ sealed partial class Proof
                     throw new Unsupported("call checks need literal Type::Method names and a constant count");
                 return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(code[index].Operand)));
             }
+            if (ArgumentMarker(key))
+            {
+                operands ??= ArgumentOperands(m, code);
+                int start = OperandStart(operands, i, 0, call.Signature.ParameterTypes.Length);
+                int index = code.FindIndex(x => x.Pc == start);
+                if (index < 0 || code[index].Code != ILOpCode.Ldstr)
+                    throw new Unsupported("argument checks need a literal Type::Method followed by the expected arguments");
+                PrepareArguments(call, code[i].Pc, Name(index));
+                continue;
+            }
+            if (key == SequenceMarker)
+            {
+                _sequences.Add(code[i].Pc, ReadSequence(code, i, Name));
+                continue;
+            }
             if (key == ExactlyMarker && (i < 1 || IntLiteral(code[i - 1]) is not >= 0))
                 throw new Unsupported("Prove.CalledExactly needs a nonnegative constant count");
             Observe(Name(i - (key is BeforeMarker or ExactlyMarker ? 2 : 1)));
@@ -120,19 +141,45 @@ sealed partial class Proof
         }
     }
 
-    void Observe(string name)
+    CallSequence ReadSequence(List<Instruction> code, int call, Func<int, string> name)
     {
-        if (_callNames.ContainsKey(name)) return;
+        // Both compilers emit a params array as newarr followed by
+        // (dup, index, ldstr, stelem) for each literal in order.
+        int start = call;
+        while (start >= 4 && code[start - 1].Code is (ILOpCode.Stelem_ref or ILOpCode.Stelem) &&
+            code[start - 4].Code == ILOpCode.Dup)
+            start -= 4;
+        int length = (call - start) / 4;
+        if (length == 0 || start < 2 || code[start - 1].Code != ILOpCode.Newarr ||
+            IntLiteral(code[start - 2]) != length)
+            throw new Unsupported("Prove.CalledInSequence needs a nonempty list of literal Type::Method names");
+        var names = new string[length];
+        Dictionary<int, List<int>> positions = [];
+        for (int j = 0; j < length; j++)
+        {
+            int entry = start + 4 * j;
+            if (IntLiteral(code[entry + 1]) != j || code[entry + 2].Code != ILOpCode.Ldstr)
+                throw new Unsupported("Prove.CalledInSequence needs literal Type::Method names in order");
+            names[j] = name(entry + 2);
+            int region = Observe(names[j]).Region;
+            if (!positions.TryGetValue(region, out var indices)) positions.Add(region, indices = []);
+            indices.Add(j);
+        }
+        return new(names, ModelRegion("call sequence", 4), positions);
+    }
+
+    (int Region, MethodRef Target) Observe(string name)
+    {
+        if (_callNames.TryGetValue(name, out var known)) return known;
         var target = name.Contains('(') ? world.ByKey(name) : world.Overloads(name) is [var only] ? only : null;
         if (target == null || target.M != _self.M || target == _self || TrustedContract(target) ||
             world.Resolve(target.M, target.H) is not { HasThis: false, Sig.GenericParameterCount: 0 })
             throw new Unsupported("call checks need a unique static target in the proof assembly: " + name);
-        var method = world.Resolve(target.M, (EntityHandle)target.H).RequireDefinition();
         _tracksEffects = true;
         if (_clockRegion < 0) _clockRegion = ModelRegion("call order", 4);
-        if (!_observedCalls.TryGetValue(method, out int region))
-            _observedCalls.Add(method, region = ModelRegion(name, 12));
-        _callNames.Add(name, region);
+        if (!_observedCalls.TryGetValue(target, out int region))
+            _observedCalls.Add(target, region = ModelRegion(name, 12));
+        return _callNames[name] = (region, target);
     }
 
     void RequireSequentialCall(Frame f)
@@ -144,9 +191,14 @@ sealed partial class Proof
 
     Val Counter(State st, int region, ulong offset = 0) => LoadMem(st.Mem, new(region, Smt.Const(offset, 64)), 4);
 
-    void RecordCall(State st, Frame f, int region)
+    bool Observed(Callee call) => call.CallTarget is { } target && _observedCalls.ContainsKey(target);
+
+    void RecordCall(State st, Frame f, Callee call)
     {
+        if (_observedCalls.Count == 0 || call.CallTarget is not { } target || !_observedCalls.TryGetValue(target, out int region))
+            return;
         RequireSequentialCall(f);
+        if (_argumentLogs.TryGetValue(region, out var log)) RecordArguments(st, log);
         var count = Counter(st, region);
         var first = Counter(st, region, 4);
         var one = Smt.Const(1, 32);
@@ -155,6 +207,19 @@ sealed partial class Proof
         st.Mem = StoreMem(st.Mem, region, Smt.Const(0, 64), _s.Binary("bvadd", count, one), 4);
         st.Mem = StoreMem(st.Mem, region, Smt.Const(4, 64), _s.Ite(_s.NonZero(count), first, now), 4);
         st.Mem = StoreMem(st.Mem, region, Smt.Const(8, 64), now, 4);
+
+        // Each check observes only its own targets, from method entry.
+        // Once out of order or past the end, no later call can repair it.
+        foreach (var sequence in _sequences.Values)
+        {
+            if (!sequence.Positions.TryGetValue(region, out var positions)) continue;
+            var cursor = Counter(st, sequence.Cursor);
+            var matches = Cond.False;
+            foreach (int position in positions)
+                matches = _s.Or(matches, _s.Compare("=", cursor, Smt.Const((ulong)position, 32)));
+            var next = _s.Ite(matches, _s.Binary("bvadd", cursor, one), Smt.Const(uint.MaxValue, 32));
+            st.Mem = StoreMem(st.Mem, sequence.Cursor, Smt.Const(0, 64), next, 4);
+        }
     }
 
     void ModelMarker(string key, State st, Frame f, int pc)
@@ -181,7 +246,27 @@ sealed partial class Proof
         RequireSequentialCall(f);
         if (!_checkPaths.TryGetValue(pc, out var previous)) throw new Unsupported("unrecognized call check");
         _checkPaths[pc] = _s.Or(previous, st.Path);
-        int Region(string name) => _callNames.TryGetValue(name, out int region) ? region :
+        if (ArgumentMarker(key))
+        {
+            CheckArguments(key, st, f, pc);
+            return;
+        }
+        if (key == SequenceMarker)
+        {
+            var sequence = _sequences[pc];
+            var targets = Pop();
+            // A branch could have supplied a different array than the
+            // initializer immediately preceding the call in the IL.
+            if (targets.Strings is not { Region: >= 0, Length.K: { } length } array ||
+                Smt.NullOf(targets).K != false || length != (ulong)sequence.Names.Length ||
+                !_literalSlots.TryGetValue(st.Mem[array.Region], out var slots) ||
+                !sequence.Names.SequenceEqual(slots.OrderBy(p => p.Key).Select(p => p.Value)))
+                throw new Unsupported("Prove.CalledInSequence needs the same literal targets on every path");
+            Oblige(st, _s.Compare("=", Counter(st, sequence.Cursor), Smt.Const(length, 32)),
+                $"breaks Prove.CalledInSequence({string.Join(", ", sequence.Names)})", f.Method, pc);
+            return;
+        }
+        int Region(string name) => _callNames.TryGetValue(name, out var observed) ? observed.Region :
             throw new Unsupported("unknown call target: " + name);
         if (key == BeforeMarker)
         {

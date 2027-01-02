@@ -35,6 +35,14 @@ module FSharpSource =
         | SynExpr.TypeApp(expr = fn) -> functionName fn
         | _ -> ""
 
+    // A qualified name such as cart.Price may run a getter. Keep evaluation
+    // in the exported method by asking for a local for complex arguments.
+    let rec private simpleCallArguments = function
+        | SynExpr.Paren(expr = inner) -> simpleCallArguments inner
+        | SynExpr.Tuple(exprs = args) -> List.forall simpleCallArguments args
+        | SynExpr.Ident _ | SynExpr.Const _ -> true
+        | _ -> false
+
     let private knownFunction (fn: string) =
         match fn with
         | "op_Equality" | "op_Inequality" | "op_LessThan" | "op_GreaterThan"
@@ -240,7 +248,8 @@ module FSharpSource =
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
                 | "Prove.Rule" | "Prove.Assume" | "Prove.UseContract" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
-                | "Prove.CalledExactlyOnce" | "Prove.CalledExactly" | "Prove.CalledBefore" | "Prove.NeverCalled"
+                | "Prove.CalledExactlyOnce" | "Prove.CalledExactly" | "Prove.CalledBefore" | "Prove.NeverCalled" | "Prove.CalledInSequence"
+                | "Prove.CalledWith" | "Prove.AlwaysCalledWith" | "Prove.NeverCalledWith"
                 | "Prove.Modifies" | "Prove.ReadOnly" | "Prove.EnsuresPermutation" ->
                     // A single 'do Contract.Requires(...)' owns the entire do
                     // binding. In a sequence only remove the call itself.
@@ -258,6 +267,10 @@ module FSharpSource =
                         | _ when short = "Contract.Assert" || short = "Contract.Assume" -> "possibly executable runtime contract"
                         | _ when short = "Contract.Requires" && (match fn with SynExpr.TypeApp _ -> true | _ -> false) ->
                             "possibly executable runtime contract"
+                        | _ when (short = "Prove.CalledWith" || short = "Prove.AlwaysCalledWith" ||
+                                  short = "Prove.NeverCalledWith" || short = "Prove.CalledInSequence") &&
+                                 not (simpleCallArguments arg) ->
+                            "call check argument may have side effects. Store the value in a local before the check"
                         | SyntaxNode.SynExpr (SynExpr.Sequential(isTrueSeq = true; expr1 = first)) :: _
                             when first.Range = r -> ""
                         | _ when initializer.IsSome -> ""

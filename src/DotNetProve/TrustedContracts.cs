@@ -271,7 +271,8 @@ sealed partial class World
         if ((_activeContracts == null || !_activeContracts.Contracts.TryGetValue(key, out var contract)) &&
             !_defaults.Contracts.TryGetValue(key, out contract)) return callee;
         if (contract.Contract.TrustedInstance != callee.HasThis) return callee;
-        return contract.Problem is { } problem ? throw new Unsupported("[AssumeContract] " + problem) : contract.Contract;
+        if (contract.Problem is { } problem) throw new Unsupported("[AssumeContract] " + problem);
+        return contract.Contract with { CallTarget = callee.Def };
     }
 
     public Callee Resolve(Module m, MethodDefinitionHandle method) => ResolveMethod(m, method);
@@ -386,7 +387,7 @@ sealed partial class Proof
                 if (call?.Def is not { } next) return _scopedHelpers[root] = true;
                 // An override can have effects absent from the declared method.
                 // Require the interpreter to resolve the actual receiver.
-                if (world.SelectedWitness(next) || _observedCalls.ContainsKey(next) || Overridable(next))
+                if (world.SelectedWitness(next) || Observed(call) || Overridable(next))
                     return _scopedHelpers[root] = true;
                 // Start invokes the generated body indirectly. Follow that edge
                 // before dropping runtime calls, including for F# task helpers.

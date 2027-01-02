@@ -74,7 +74,10 @@ at the relevant method and leave the source unchanged.
    Report the dependency on the method and callers that use its guarantee.
    For a service with a cursor or a write followed by a read, use a
    [stateful model](references/checks.md#stateful-models-and-call-checks).
-   Check the number and order of calls at the end of the path.
+   For exact order and repetitions, put `Prove.CalledInSequence` at the
+   end of each path that needs the check.
+   Use `Prove.CalledWith` to check the arguments passed in one invocation.
+   Pair it with `CalledExactlyOnce` when duplicates would be a bug.
    Use `--check-callers` to include unannotated direct callers of emitted
    `Contract.Requires` clauses. With `--only`, select the caller by its
    source name, including for calls after an await or inside a lambda.

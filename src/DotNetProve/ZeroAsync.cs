@@ -294,6 +294,8 @@ sealed partial class Proof
                 }
                 void RunChild(Callee call, MethodRef child)
                 {
+                    // This path bypasses Step. Snapshot arguments before popping them.
+                    RecordCall(st, frame, call);
                     var values = new Val[call.Sig.ParameterTypes.Length];
                     for (int i = values.Length - 1; i >= 0; i--)
                         values[i] = StoreTo(TakeAsync(st), SlotOf(call.Sig.ParameterTypes[i]));
@@ -420,7 +422,7 @@ sealed partial class Proof
                         }
                         else
                         {
-                            if (_tracksEffects && (call.Def is not { } task || _observedCalls.ContainsKey(task) ||
+                            if (_tracksEffects && (call.Def is not { } task || Observed(call) ||
                                 x.Code == ILOpCode.Callvirt && Overridable(task) || UsesScopedContract(task)))
                                 throw new Unsupported("use a scoped model for an observed outside task");
                             if (call.Def != null && Contracts(call.Def).Has ||

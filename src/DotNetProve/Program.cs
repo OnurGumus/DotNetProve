@@ -2152,6 +2152,9 @@ sealed partial class World
 
 sealed record Callee(MethodRef? Def, string Key, string[] TypeArgs, string[] MethodArgs, MethodSignature<string> Sig, bool HasThis, string? ReferencedAssembly = null, Module? LocalOwner = null)
 {
+    // A contract can replace the definition we execute, but call checks
+    // observe the method named by the original IL instruction.
+    public MethodRef? CallTarget { get; init; } = Def;
     public bool TrustedInstance { get; init; }
     public bool TrustedTask { get; init; }
     public bool TrustedValueTask { get; init; }
@@ -12298,7 +12301,7 @@ sealed partial class Proof
                 var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
                 if (fn.Def is null || fn.TypeArgs.Length > 0 || fn.MethodArgs.Length > 0)
                     throw new Unsupported("ldftn of " + Short(fn.Key));
-                if (_tracksEffects && (_observedCalls.ContainsKey(fn.Def) || world.SelectedWitness(fn.Def) || UsesScopedContract(fn.Def)))
+                if (_tracksEffects && (Observed(fn) || world.SelectedWitness(fn.Def) || UsesScopedContract(fn.Def)))
                     throw new Unsupported("cannot track calls through a callback: " + fn.Key);
                 Push(new Val("fn", 0, null, Del: new(null, fn.Def)));
                 Next(); return;
@@ -12689,8 +12692,7 @@ sealed partial class Proof
                     target = callee.RequireDefinition().H;
                 }
                 CheckContractName(callee, method, pc);
-                if (_observedCalls.Count != 0 && callee.Def is { } observed && _observedCalls.TryGetValue(observed, out int region))
-                    RecordCall(st, f, region);
+                RecordCall(st, f, callee);
                 // Explicit witnesses and deterministic models retain their
                 // semantics. Otherwise use only the dependency's contract.
                 if (callee.Def is { } dependency && world.Trust.Accepts(dependency, TrustFact.All)

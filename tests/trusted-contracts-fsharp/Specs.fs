@@ -454,6 +454,7 @@ module Stream =
         let first = read channel
         let second = read channel
         Prove.CalledExactly("Orders/Stream::read", 2)
+        Prove.CalledInSequence("Orders/Stream::read", "Orders/Stream::read")
         first = 4096 && second = -1
 
     [<StatefulModel("Orders/Stream::read", "wrongChunk")>]
@@ -464,3 +465,66 @@ module Stream =
 
     [<ProveFails("returns false")>]
     let wrongChunk (channel: int) = read channel = read channel
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send () = ()
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let finish () = ()
+
+    [<Prove>]
+    let delivered () =
+        send ()
+        send ()
+        finish ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+
+    [<ProveFails("breaks Prove.CalledInSequence")>]
+    let prematureFinish () =
+        send ()
+        finish ()
+        send ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+
+module Bank =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let charge (customer: int) (amount: int) (retry: bool) = ()
+
+    [<Prove>]
+    let correctPayment (customer: int) (amount: int) (tax: int) =
+        charge customer (amount + tax) false
+        Prove.CalledWith("Orders/Bank::charge", customer, tax + amount, false)
+        Prove.AlwaysCalledWith("Orders/Bank::charge", customer, amount + tax, false)
+        Prove.NeverCalledWith("Orders/Bank::charge", customer, amount + tax, true)
+        true
+
+    [<ProveFails("breaks Prove.AlwaysCalledWith")>]
+    let badRetry (retry: bool) =
+        charge 1 10 false
+        if retry then charge 1 10 true
+        Prove.AlwaysCalledWith("Orders/Bank::charge", 1, 10, false)
+        true
+
+module Delivery =
+    open System.Threading.Tasks
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (n: int) : Task<Result<int, string>> = Task.FromResult(Ok n)
+
+    [<Prove>]
+    let awaitedCall (n: int) = task {
+        let! _ = send n
+        Prove.CalledWith("Orders/Delivery::send", n)
+        Prove.CalledExactlyOnce("Orders/Delivery::send")
+        Prove.CalledInSequence("Orders/Delivery::send")
+        return true
+    }
+
+    [<ProveFails("breaks Prove.NeverCalledWith")>]
+    let missedAwait () = task {
+        let! _ = send 3
+        Prove.NeverCalledWith("Orders/Delivery::send", 3)
+        return true
+    }
