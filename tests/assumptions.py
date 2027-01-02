@@ -209,6 +209,10 @@ for spec in ("configuredRead", "configuredRetry", "dynamicRead", "dynamicSend", 
     for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
         fact, = row["assumptions"]
         assert row["status"] == "conditional" and not row["expectationMet"] and fact["kind"] == "callSetup", row
+for spec, count in (("readBySign", 2), ("sendByChunk", 3)):
+    for row in checks("trusted-contracts-fsharp", "--only", spec, "--require-unconditional", code=1)[spec]:
+        assert row["status"] == "conditional" and not row["expectationMet"], row
+        assert [a["kind"] for a in row["assumptions"]] == ["callSetup"] * count, row
 # A caller must inherit both state transitions even when selected in isolation.
 receipt = checks("trusted-contracts", "--only", "ReceiptMatches")
 assert receipt.keys() == {"ReceiptMatches", "RoundTrip", "StorePrice", "ReadPrice"}, receipt
@@ -264,6 +268,14 @@ for name, group in trusted.items():
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif check["signature"].startswith("Alternatives::"):
+            if name in ("MixedSequence", "InfeasibleRule"):
+                assert check["status"] == "skipped", check
+            else:
+                conditional = name in ("AudioRules", "Reordered", "BySign", "BothFlags", "AsyncVariants")
+                assert check["status"] == ("conditional" if conditional else "refuted"), check
+                count = 3 if name == "AudioRules" else 2
+                assert [a["kind"] for a in check["assumptions"]] == ["callSetup"] * count, check
         elif check["signature"].startswith("ConditionalThrows::") and name != "RequirePositive":
             if name in ("MissingReturn", "DetachedCondition", "ShadowException", "BadCondition", "ConditionAssumption"):
                 assert check["status"] == "skipped", check

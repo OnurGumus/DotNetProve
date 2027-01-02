@@ -362,7 +362,11 @@ sealed partial class Proof
     {
         foreach (int pc in _checkPaths.Keys)
             if (!checkedSites.Contains(pc))
+            {
+                if (_plans.Values.Any(plans => plans.Any(p => !p.Ordered && p.Pc == pc)))
+                    throw new Unsupported($"no feasible call matched Prove.Setup at IL_{pc:x4}");
                 throw new Unsupported($"no feasible path to the call check at IL_{pc:x4}");
+            }
         foreach (var witness in world.SelectedWitnesses)
             if (!reached.Contains(witness))
                 throw new Unsupported($"[AssumeContract] did not use {witness.Key} for {world.TrustedTarget(witness.M, witness.H)} on a feasible path");
