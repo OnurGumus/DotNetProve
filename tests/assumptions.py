@@ -205,6 +205,16 @@ for project, names, owner in (
         assert fact["method"] == f"{owner}::{target}(Int32)Int32", row
     assert all(row["status"] == "proved" for row in rows[model]), rows
     run(project, "--only", caller, "--require-unconditional", code=1)
+# A caller must inherit both state transitions even when selected in isolation.
+receipt = checks("trusted-contracts", "--only", "ReceiptMatches")
+assert receipt.keys() == {"ReceiptMatches", "RoundTrip", "StorePrice", "ReadPrice"}, receipt
+for row in receipt["ReceiptMatches"] + receipt["RoundTrip"]:
+    assert row["status"] == "conditional", row
+    assert {a["contract"] for a in row["assumptions"]} == {
+        "Ledger::StorePrice(Int32,Int32)Void", "Ledger::ReadPrice(Int32)Int32"}, row
+run("trusted-contracts", "--only", "ReceiptMatches", "--require-unconditional", code=1)
+run("trusted-contracts-fsharp", "--only", "disconnects", "--require-unconditional", code=1)
+
 for name, witness in (("FirstDraw", "First"), ("LastDraw", "Last")):
     selected = checks("trusted-contracts", "--only", name, "--jobs", "4")
     assert selected.keys() == {name, witness}, selected
@@ -225,8 +235,8 @@ unused = subprocess.run(["dotnet", tool, work / "trusted-contracts/Specs.dll", "
 assert "no check used --allow-assumption Trusted::Pick" in unused.stderr and json.loads(unused.stdout)["expectationsMet"]
 contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
-    "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
-    "CountsSends", "ReplacesBatch", "RequiredChild",
+    "Charge", "Checkout", "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
+    "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
     "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
 }
 assert unconditional <= trusted.keys(), unconditional - trusted.keys()
@@ -241,7 +251,15 @@ for name, group in trusted.items():
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
-        elif name in ("FirstDraw", "LastDraw", "Scoped", "Invoice", "Receipt", "ShouldRetry"):
+        elif name in ("StorePrice", "ReadPrice", "Store", "PositiveOnly", "EmptyRead", "NextChunk",
+                      "AsyncStep", "NextIndex", "ClauseStep"):
+            assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+        elif name == "RepeatableCursor":
+            assert check["status"] == "skipped" and check["contractStatus"] == "conditional", check
+            assert [a["contract"] for a in found] == ["EffectChecks::NextIndex(Int32)Int32"], check
+        elif name in ("RoundTrip", "ReceiptMatches", "SeparateKeys"):
+            assert check["status"] == "conditional" and len(found) == 2, check
+        elif name in ("Disconnects", "Empty", "FirstDraw", "LastDraw", "Scoped", "Invoice", "Receipt", "ShouldRetry"):
             assert check["status"] == "conditional" and len(found) == 1, check
         elif name == "Interrupted":
             assert check["status"] == "conditional" and len(found) == 1, check

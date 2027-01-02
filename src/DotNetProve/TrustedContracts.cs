@@ -4,7 +4,7 @@ using System.Reflection.Metadata.Ecma335;
 sealed partial class Module
 {
     public bool IsContractWitness(MethodDefinitionHandle h) =>
-        HasAttribute(h, "AssumeContractAttribute") || HasAttribute(h, "ContractModelAttribute");
+        HasAttribute(h, "AssumeContractAttribute") || HasAttribute(h, "ContractModelAttribute") || HasAttribute(h, "StatefulModelAttribute");
 }
 
 // [AssumeContract("Type::Method")] states a contract for a method the prover
@@ -96,15 +96,18 @@ sealed partial class World
     ContractSet ScopeFor(MethodRef witness)
     {
         var m = witness.M;
+        bool stateful = m.HasAttribute(witness.H, "StatefulModelAttribute");
+        if (stateful && (m.HasAttribute(witness.H, "ContractModelAttribute") || m.HasAttribute(witness.H, "AssumeContractAttribute")))
+            throw new Unsupported("choose only one contract model attribute");
         if (m.HasAttribute(witness.H, "ContractModelAttribute"))
         {
             if (m.HasAttribute(witness.H, "AssumeContractAttribute"))
                 throw new Unsupported("choose either [ContractModel] or [AssumeContract]");
             return _models[witness] = new();
         }
-        var attr = m.FindAttribute(witness.H, "AssumeContractAttribute")!.Value;
+        var attr = m.FindAttribute(witness.H, stateful ? "StatefulModelAttribute" : "AssumeContractAttribute")!.Value;
         var parameters = m.AttributeParameters(attr);
-        if (parameters is ["String"]) return _defaults;
+        if (parameters is ["String"]) return stateful ? _models[witness] = new() : _defaults;
         // Invalid scopes must never fall back to an assembly-wide assumption.
         var blob = m.R.GetBlobReader(attr.Value);
         if (parameters is not ["String", "String"] || blob.ReadUInt16() != 1 ||
@@ -117,6 +120,8 @@ sealed partial class World
         if (m.IsContractWitness(spec.H) ||
             !new[] { "Prove", "ProveFails", "StateMachine", "Reachable" }.Any(marker => m.HasAttribute(spec.H, marker + "Attribute")))
             throw new Unsupported(name + " must be a [Prove], [ProveFails], [StateMachine] or [Reachable] spec");
+        if (stateful && (m.HasAttribute(spec.H, "StateMachineAttribute") || m.HasAttribute(spec.H, "ReachableAttribute")))
+            throw new Unsupported("[StatefulModel] needs a sequential proof");
         if (!_bySpec.TryGetValue(spec, out var set)) _bySpec.Add(spec, set = new());
         _witnessScopes.Add(witness, set);
         return set;
@@ -141,10 +146,11 @@ sealed partial class World
         {
             var names = m.R.TypeReferences.Select(h => m.R.GetTypeReference(h).Name)
                 .Concat(m.R.TypeDefinitions.Select(h => m.R.GetTypeDefinition(h).Name));
-            if (!names.Any(n => m.R.StringComparer.Equals(n, "AssumeContractAttribute") || m.R.StringComparer.Equals(n, "ContractModelAttribute"))) continue;
+            if (!names.Any(n => m.R.StringComparer.Equals(n, "AssumeContractAttribute") || m.R.StringComparer.Equals(n, "ContractModelAttribute") ||
+                m.R.StringComparer.Equals(n, "StatefulModelAttribute"))) continue;
             foreach (var h in m.R.MethodDefinitions)
                 if ((m.Attribute(h, "AssumeContractAttribute", out string? name) ||
-                     m.Attribute(h, "ContractModelAttribute", out name)) && !string.IsNullOrEmpty(name))
+                     m.Attribute(h, "ContractModelAttribute", out name) || m.Attribute(h, "StatefulModelAttribute", out name)) && !string.IsNullOrEmpty(name))
                     contracts.Add((name, ResolveMethod(m, h)));
         }
         if (contracts.Count == 0) return;
@@ -338,16 +344,21 @@ sealed partial class Proof
         _witnessUses[method] = _s.Or(_witnessUses.GetValueOrDefault(method, Cond.False), path);
     }
 
-    public void CollectWitnessUses(HashSet<MethodRef> reached)
+    public void CollectWitnessUses(HashSet<MethodRef> reached, HashSet<int> checkedSites)
     {
-        if (_witnessUses.Count == 0) return;
+        if (_witnessUses.Count == 0 && _checkPaths.Count == 0) return;
         string? defs = _s.Quantifiers.Count == 0 ? null : QuantifiedDefinitions(_s.Defs.ToString());
+        foreach (var (pc, path) in _checkPaths)
+            if (!checkedSites.Contains(pc) && Answer(path with { K = null }, defs: defs) == "sat") checkedSites.Add(pc);
         foreach (var (method, path) in _witnessUses)
             if (!reached.Contains(method) && Answer(path with { K = null }, defs: defs) == "sat") reached.Add(method);
     }
 
-    public void CheckScopedContracts(HashSet<MethodRef> reached)
+    public void CheckScopedContracts(HashSet<MethodRef> reached, HashSet<int> checkedSites)
     {
+        foreach (int pc in _checkPaths.Keys)
+            if (!checkedSites.Contains(pc))
+                throw new Unsupported($"no feasible path to the call check at IL_{pc:x4}");
         foreach (var witness in world.SelectedWitnesses)
             if (!reached.Contains(witness))
                 throw new Unsupported($"[AssumeContract] did not use {witness.Key} for {world.TrustedTarget(witness.M, witness.H)} on a feasible path");
@@ -360,7 +371,7 @@ sealed partial class Proof
     {
         if (world.ScenarioSpec(root) && root != _self)
             throw new Unsupported("[AssumeContract] cannot reuse the scoped summary of " + root.Key);
-        if (!world.HasScopedContracts || TrustedContract(root)) return false;
+        if ((!world.HasScopedContracts && _observedCalls.Count == 0) || TrustedContract(root)) return false;
         if (_scopedHelpers.TryGetValue(root, out bool known)) return known;
         var pending = new Stack<MethodRef>();
         var seen = new HashSet<MethodRef> { root };
@@ -368,15 +379,31 @@ sealed partial class Proof
         while (pending.TryPop(out var method))
         {
             var md = method.M.R.GetMethodDefinition(method.H);
-            if (md.RelativeVirtualAddress == 0) continue;
+            if (md.RelativeVirtualAddress == 0) return _scopedHelpers[root] = true;
+            bool needsMachine = method.M.HasAttribute(method.H, "AsyncStateMachineAttribute");
             foreach (var (call, _) in Calls(method.M, method.M.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader(), includePointers: true))
             {
-                if (call?.Def is not { } next) continue;
-                if (world.SelectedWitness(next)) return _scopedHelpers[root] = true;
-                if (TrustedContract(next) || DefinedBy(call, "System.Private.CoreLib") || !seen.Add(next)) continue;
+                if (call?.Def is not { } next) return _scopedHelpers[root] = true;
+                // An override can have effects absent from the declared method.
+                // Require the interpreter to resolve the actual receiver.
+                if (world.SelectedWitness(next) || _observedCalls.ContainsKey(next) || Overridable(next))
+                    return _scopedHelpers[root] = true;
+                // Start invokes the generated body indirectly. Follow that edge
+                // before dropping runtime calls, including for F# task helpers.
+                if (BuilderCall(call, "Start"))
+                {
+                    if (call.MethodArgs is not [var type] ||
+                        world.ByKey(OpenName(type) + "::MoveNext()Void") is not { } move || move.M != method.M)
+                        return _scopedHelpers[root] = true;
+                    needsMachine = false;
+                    next = move;
+                }
+                else if (DefinedBy(call, "System.Private.CoreLib")) continue;
+                if (TrustedContract(next) || !seen.Add(next)) continue;
                 if (seen.Count > 256) throw new Unsupported("[AssumeContract] too many helpers under " + root.Key);
                 pending.Push(next);
             }
+            if (needsMachine) return _scopedHelpers[root] = true;
         }
         return _scopedHelpers[root] = false;
     }
@@ -403,6 +430,13 @@ sealed partial class Proof
             throw new Unsupported("[AssumeContract] " + problem);
         if (!target.Contains("::", StringComparison.Ordinal))
             throw new Unsupported("[AssumeContract] needs a method name such as Type::Method");
+        if (Stateful(self))
+        {
+            ValidateTransition(callee);
+            if (world.MissingTarget(self) is { } missingModel)
+                throw new Unsupported("[StatefulModel] " + missingModel);
+            return;
+        }
         bool Supported(string type) => OpaqueValue(type) || !OpaqueHelper(self) && !type.EndsWith('&') &&
             TrySlotOf(type) is { Kind: 'p' or 'V' } or { Kind: 'r', Type: not null and not "array" }
                 or { Kind: 's', Number: NumberKind.Bits, Type: not null };
@@ -426,7 +460,7 @@ sealed partial class Proof
     // clauses, but a callback or a concurrent worker would run the body.
     void KeepPlaceholderPrivate(MethodRef method, Pass? pass)
     {
-        if (world.HasTrustedContracts && method != _execution?.Method && pass?.CallSite == null && TrustedContract(method))
+        if (world.HasTrustedContracts && method != _execution?.Method && pass?.CallSite == null && TrustedContract(method) && pass?.ModelTransition != true)
             throw new Unsupported($"[AssumeContract] cannot use {Short(method.Key)} as a callback");
     }
 
@@ -434,6 +468,7 @@ sealed partial class Proof
     // the placeholder body.
     void RequireClauses(MethodRef contract)
     {
+        if (Stateful(contract)) return;
         if (!_clausesStated.TryGetValue(contract, out bool stated))
             _clausesStated[contract] = stated = Clauses(contract).Any(c =>
                 c.Clause is "Requires" or "Ensures" && !(contract.M.IsFSharp && Copied(contract, c.Pc)));

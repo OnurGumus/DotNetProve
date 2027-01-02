@@ -55,6 +55,8 @@ public static class Pricing
         Contract.Ensures(Contract.Result<int>() >= 0);
         return 0;
     }
+    [StatefulModel("Pricing::Reference")]
+    static int Model(int key) => Prove.ModelRead("prices", key);
     [TrustedAttribute, OpaqueDeterministic]
     static string Key(string value) => value;
     [MustThrow(typeof(System.ArgumentException))]
@@ -68,6 +70,8 @@ public static class Pricing
             n >= 0);
         Contract.Ensures(Contract.Result<int>() >= 0);
         Prove.UseContract(nameof(LocalMagnitude));
+        Prove.UseContract(nameof(Model));
+        Prove.NeverCalled("Pricing::Reference");
         return n * 2 / 10;
     }
 }
@@ -266,6 +270,9 @@ let localMagnitude (value: int) : int =
     Contract.Ensures(Contract.Result<int>() >= 0)
     0
 
+[<StatefulModel("Demo::reference")>]
+let model (key: int) = Prove.ModelRead("prices", key)
+
 [<TrustedAttribute; OpaqueDeterministic>]
 let key (value: string) = value
 
@@ -281,6 +288,8 @@ let next (n: int) =
     Contract.Requires(n >= 0)
     Contract.Ensures(Contract.Result<int>() > n)
     Prove.UseContract(nameof localMagnitude)
+    Prove.UseContract(nameof model)
+    Prove.NeverCalled("Demo::reference")
     n + 1
 
 [<Prove>]

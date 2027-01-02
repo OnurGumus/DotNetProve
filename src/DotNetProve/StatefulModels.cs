@@ -1,0 +1,191 @@
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+
+sealed partial class Proof
+{
+    const string ModelReadMarker = "Prove::ModelRead(String,Int32)Int32";
+    const string ModelWriteMarker = "Prove::ModelWrite(String,Int32,Int32)Void";
+    const string ExactlyOnceMarker = "Prove::CalledExactlyOnce(String)Void";
+    const string ExactlyMarker = "Prove::CalledExactly(String,Int32)Void";
+    const string NeverMarker = "Prove::NeverCalled(String)Void";
+    const string BeforeMarker = "Prove::CalledBefore(String,String)Void";
+
+    static bool CallCheck(string key) => key is ExactlyOnceMarker or ExactlyMarker or NeverMarker or BeforeMarker;
+    static bool Stateful(MethodRef method) => method.M.HasAttribute(method.H, "StatefulModelAttribute");
+
+    readonly HashSet<MethodRef> _transitions = [];
+    readonly Dictionary<string, int> _stores = new(StringComparer.Ordinal);
+    readonly Dictionary<MethodRef, int> _observedCalls = [];
+    readonly Dictionary<string, int> _callNames = new(StringComparer.Ordinal);
+    readonly Dictionary<int, Cond> _checkPaths = [];
+    readonly HashSet<int> _modelRegions = [];
+    int _clockRegion = -1;
+    bool _tracksEffects;
+    bool _inEffectClause;
+
+    // The transition is executed at each call. A body that could assume away
+    // a path, mutate the program or invoke a second service is not a model.
+    void ValidateTransition(Callee callee)
+    {
+        var method = callee.RequireDefinition();
+        if (!_transitions.Add(method)) return;
+        if (callee.HasThis || callee.TrustedInstance || callee.Sig.GenericParameterCount != 0 ||
+            callee.Sig.ReturnType is not ("Int32" or "Boolean" or "Void") ||
+            callee.Sig.ParameterTypes.Any(t => t is not ("Int32" or "Boolean")))
+            throw new Unsupported("[StatefulModel] needs a static integer or Boolean model, optionally returning void");
+        if (OpaqueHelper(method) || new[] { "Deterministic", "MustThrow", "Throws", "Prove" }
+            .Any(name => method.M.HasAttribute(method.H, name + "Attribute")))
+            throw new Unsupported("[StatefulModel] cannot promise determinism or carry another proof marker");
+        var m = method.M;
+        int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
+        if (rva == 0) throw new Unsupported("[StatefulModel] needs a body");
+        var body = m.Pe.GetMethodBody(rva);
+        var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, false, forwardSwitches: true);
+        if (code == null || body.ExceptionRegions.Length != 0)
+            throw new Unsupported("[StatefulModel] needs a finite sequential body");
+        foreach (var i in code)
+        {
+            if (i.Target >= 0 && i.Target <= i.Pc)
+                throw new Unsupported("[StatefulModel] loops are unsupported");
+            if (i.Code == ILOpCode.Call)
+            {
+                var key = World.ReadCall(m, MetadataTokens.EntityHandle(i.Operand)).Key;
+                if (key is ModelReadMarker or ModelWriteMarker or "System.Diagnostics.Contracts.Contract::Requires(Boolean)Void")
+                    continue;
+                throw new Unsupported("[StatefulModel] only ModelRead, ModelWrite and Contract.Requires are supported: " + key);
+            }
+            if (i.Code is ILOpCode.Nop or ILOpCode.Ret or ILOpCode.Dup or ILOpCode.Pop or ILOpCode.Ldstr
+                or >= ILOpCode.Ldarg_0 and <= ILOpCode.Ldarg_s or ILOpCode.Ldarg
+                or ILOpCode.Ldloc_s or ILOpCode.Ldloc or ILOpCode.Stloc_s or ILOpCode.Stloc
+                or >= ILOpCode.Ldc_i4_m1 and <= ILOpCode.Ldc_i4
+                or >= ILOpCode.Br_s and <= ILOpCode.Switch
+                or >= ILOpCode.Add and <= ILOpCode.Mul or >= ILOpCode.And and <= ILOpCode.Not
+                or >= ILOpCode.Ceq and <= ILOpCode.Clt_un)
+                continue;
+            throw new Unsupported("[StatefulModel] unsupported transition instruction " + i.Code);
+        }
+    }
+
+    // Regions are ordinary symbolic memory, never pointers visible to the IL.
+    // Fork, method return and conditional joins therefore preserve the state
+    // and chronology of each path, including the zero on an unwritten branch.
+    int ModelRegion(string name, ulong bytes)
+    {
+        int region = _regions.Count;
+        _regions.Add(new(name, Smt.Const(bytes, 64), Logical: true));
+        _modelRegions.Add(region);
+        return region;
+    }
+
+    void PrepareCallChecks(MethodRef self)
+    {
+        _tracksEffects = world.SelectedWitnesses.Any(Stateful);
+        var m = self.M;
+        var md = m.R.GetMethodDefinition(self.H);
+        var il = m.Pe.GetMethodBody(md.RelativeVirtualAddress).GetILReader();
+        if (!Calls(m, il).Any(site => site.Target is { } call && CallCheck(call.Key))) return;
+        PrepareCallChecks(m, Instructions(new Frame { Method = self, Il = il }, false, scanOnly: true)!);
+    }
+
+    void PrepareCallChecks(Module m, List<Instruction> code)
+    {
+        // The public clause scan may have queried helpers before we knew
+        // which calls to count. Their summaries now need another look.
+        _scopedHelpers.Clear();
+        for (int i = 0; i < code.Count; i++)
+        {
+            if (code[i].Code != ILOpCode.Call) continue;
+            string key = World.ReadCall(m, MetadataTokens.EntityHandle(code[i].Operand)).Key;
+            if (!CallCheck(key)) continue;
+            _checkPaths.Add(code[i].Pc, Cond.False);
+            string Name(int index)
+            {
+                if (index < 0 || code[index].Code != ILOpCode.Ldstr)
+                    throw new Unsupported("call checks need literal Type::Method names and a constant count");
+                return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(code[index].Operand)));
+            }
+            if (key == ExactlyMarker && (i < 1 || IntLiteral(code[i - 1]) is not >= 0))
+                throw new Unsupported("Prove.CalledExactly needs a nonnegative constant count");
+            Observe(Name(i - (key is BeforeMarker or ExactlyMarker ? 2 : 1)));
+            if (key == BeforeMarker) Observe(Name(i - 1));
+        }
+    }
+
+    void Observe(string name)
+    {
+        if (_callNames.ContainsKey(name)) return;
+        var target = name.Contains('(') ? world.ByKey(name) : world.Overloads(name) is [var only] ? only : null;
+        if (target == null || target.M != _self.M || target == _self || TrustedContract(target) ||
+            world.Resolve(target.M, target.H) is not { HasThis: false, Sig.GenericParameterCount: 0 })
+            throw new Unsupported("call checks need a unique static target in the proof assembly: " + name);
+        var method = world.Resolve(target.M, (EntityHandle)target.H).RequireDefinition();
+        _tracksEffects = true;
+        if (_clockRegion < 0) _clockRegion = ModelRegion("call order", 4);
+        if (!_observedCalls.TryGetValue(method, out int region))
+            _observedCalls.Add(method, region = ModelRegion(name, 12));
+        _callNames.Add(name, region);
+    }
+
+    void RequireSequentialCall(Frame f)
+    {
+        if (_indices.Count != 0 || _quiet != 0 || _contractDepth != 0 || _machine != null || _concurrent != null ||
+            _inEffectClause || f.PredicateDepth != 0)
+            throw new Unsupported("stateful models and call checks need a sequential method body outside contract clauses");
+    }
+
+    Val Counter(State st, int region, ulong offset = 0) => LoadMem(st.Mem, new(region, Smt.Const(offset, 64)), 4);
+
+    void RecordCall(State st, Frame f, int region)
+    {
+        RequireSequentialCall(f);
+        var count = Counter(st, region);
+        var first = Counter(st, region, 4);
+        var one = Smt.Const(1, 32);
+        var now = _s.Binary("bvadd", Counter(st, _clockRegion), one);
+        st.Mem = StoreMem(st.Mem, _clockRegion, Smt.Const(0, 64), now, 4);
+        st.Mem = StoreMem(st.Mem, region, Smt.Const(0, 64), _s.Binary("bvadd", count, one), 4);
+        st.Mem = StoreMem(st.Mem, region, Smt.Const(4, 64), _s.Ite(_s.NonZero(count), first, now), 4);
+        st.Mem = StoreMem(st.Mem, region, Smt.Const(8, 64), now, 4);
+    }
+
+    void ModelMarker(string key, State st, Frame f, int pc)
+    {
+        Val Pop() { var v = st.Stack[^1]; st.Stack.RemoveAt(st.Stack.Count - 1); return v; }
+        string Name() => LiteralText(Pop()) is { Length: > 0 } name ? name :
+            throw new Unsupported("a model or call check needs a nonempty literal name");
+        if (key is ModelReadMarker or ModelWriteMarker)
+        {
+            if (!Stateful(f.Method) || (f.Method != _self && f.Pass?.ModelTransition != true))
+                throw new Unsupported("ModelRead and ModelWrite require a [StatefulModel] body");
+            if (pc < Contracts(f.Method).BlockEnd)
+                throw new Unsupported("[StatefulModel] put state accesses after the preconditions");
+            var value = key == ModelWriteMarker ? Pop() : null;
+            var offset = ScaledBytes(Pop(), 4);
+            string store = Name();
+            if (!_stores.TryGetValue(store, out int region))
+                _stores.Add(store, region = ModelRegion(store, 1UL << 34));
+            if (value == null) st.Stack.Add(LoadMem(st.Mem, new(region, offset), 4));
+            else st.Mem = StoreMem(st.Mem, region, offset, value, 4);
+            return;
+        }
+        if (!f.Root) throw new Unsupported("place call checks directly in the proof being checked");
+        RequireSequentialCall(f);
+        if (!_checkPaths.TryGetValue(pc, out var previous)) throw new Unsupported("unrecognized call check");
+        _checkPaths[pc] = _s.Or(previous, st.Path);
+        int Region(string name) => _callNames.TryGetValue(name, out int region) ? region :
+            throw new Unsupported("unknown call target: " + name);
+        if (key == BeforeMarker)
+        {
+            string second = Name(), first = Name();
+            var lastFirst = Counter(st, Region(first), 8);
+            var firstSecond = Counter(st, Region(second), 4);
+            Oblige(st, _s.And(_s.NonZero(lastFirst), _s.Compare("bvult", lastFirst, firstSecond)),
+                $"breaks Prove.CalledBefore({first}, {second})", f.Method, pc);
+            return;
+        }
+        var expected = key == ExactlyMarker ? Pop() : Smt.Const(key == NeverMarker ? 0UL : 1UL, 32);
+        string target = Name();
+        Oblige(st, _s.Compare("=", Counter(st, Region(target)), expected),
+            $"breaks {Short(key).Replace("::", ".")}({target}, expected {expected.K})", f.Method, pc);
+    }
+}

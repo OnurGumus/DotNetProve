@@ -261,6 +261,33 @@ for reviewed external facts. Check the declared scope before adding approvals.
   is approved. Use `--require-unconditional` or `requireUnconditional: true`
   instead when the proof must stand without approvals.
 
+## Stateful models and call checks
+
+Use [stateful models](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-sequence-of-calls)
+for sequential reads, writes or stream cursors. Mark a static transition
+`[StatefulModel("Type::Read", nameof(Spec))]` in C# or
+`[<StatefulModel("Module::read", "spec")>]` in F#. Omit the second argument
+for a model selected with `Prove.UseContract` in a contracted function.
+The prover executes this body symbolically on every call. Use
+`Prove.ModelRead("store", key)` and `Prove.ModelWrite("store", key, value)`.
+Keys and values are integers. Each proof starts with every key at zero.
+Check that this initial state and the transitions are justified. Report the
+result as conditional, including for callers. Do not add `OpaqueDeterministic`.
+To check repeatability, compare consecutive calls in one proof. The prover
+skips `[Deterministic]` when it encounters a stateful transition. Check the
+separate contract verdict before relying on an `Ensures`.
+
+Put `Prove.CalledExactlyOnce("Type::Method")`, `Prove.CalledExactly(target, 2)`,
+`Prove.NeverCalled(target)` or `Prove.CalledBefore(first, second)` directly
+in the proof after the actions. Use literal target names. Both events must
+occur for an order check. Confirm the target survives compiler inlining,
+especially for an absence claim, and try a failing variant. A skipped
+check leaves the claim open. Keep observed calls and state transitions
+out of contract clauses and their helpers. If an await or virtual call
+hides an effect the prover cannot follow, model the directly awaited
+adapter or expose the concrete call in the proof. Test live service
+behavior separately.
+
 ## Trusted contracts
 
 For a [local database or HTTP model](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-database-or-http-call-inside-a-function),

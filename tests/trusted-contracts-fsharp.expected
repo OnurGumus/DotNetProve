@@ -96,6 +96,14 @@ ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::
 ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
 ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   next (nint 32): proved (checked the model from empty state, Orders/Stream::read(Int32)Int32 is not checked)
+ok   next (nint 64): proved (checked the model from empty state, Orders/Stream::read(Int32)Int32 is not checked)
+ok   disconnects (nint 32): proved (conditional on the trusted contract Orders/Stream::next for Orders/Stream::read(Int32)Int32)
+ok   disconnects (nint 64): proved (conditional on the trusted contract Orders/Stream::next for Orders/Stream::read(Int32)Int32)
+ok   chunk (nint 32): proved (checked the model from empty state, Orders/Stream::read(Int32)Int32 is not checked)
+ok   chunk (nint 64): proved (checked the model from empty state, Orders/Stream::read(Int32)Int32 is not checked)
+ok   wrongChunk (nint 32): fails, as it must: returns false at Orders/Stream::wrongChunk when channel = 0 (0x0) (conditional on the trusted contract Orders/Stream::chunk for Orders/Stream::read(Int32)Int32)
+ok   wrongChunk (nint 64): fails, as it must: returns false at Orders/Stream::wrongChunk when channel = 0 (0x0) (conditional on the trusted contract Orders/Stream::chunk for Orders/Stream::read(Int32)Int32)
 ok   storedPrice (nint 32): proved (the contract is possible, Orders/Prices::read(Int32)Int32 is not checked)
 ok   storedPrice (nint 64): proved (the contract is possible, Orders/Prices::read(Int32)Int32 is not checked)
 ok   invoice (nint 32): proved (conditional on the trusted contract Orders/Prices::storedPrice for Orders/Prices::read(Int32)Int32)

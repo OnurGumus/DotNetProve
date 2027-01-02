@@ -291,6 +291,128 @@ result. Run the whole project to catch misspelled spec names that a filtered
 Older provers may treat the first argument
 as an assembly-wide contract even when a second argument is present.
 
+## Model a sequence of calls
+
+Suppose an audio service returns one chunk, then disconnects. The receiver
+passes the same channel ID twice. Which call should see the disconnect?
+
+A `StatefulModel` body describes the transition on **each call**. The
+prover runs the body symbolically. In contrast, a regular `AssumeContract`
+witness can return any value allowed by its clauses. Give the model a
+store named `cursor` and use the channel ID as its key. The first read
+sees zero and advances the cursor. The next read sees one.
+
+In [C#](../../tests/trusted-contracts/Specs.cs) use the following class.
+In [F#](../../tests/trusted-contracts-fsharp/Specs.fs) put the module inside
+`Orders`. Replace the throwing stub with your actual adapter.
+
+```csharp
+static class Audio
+{
+    static System.Threading.Tasks.Task<int> Read(int channel) =>
+        throw new System.NotImplementedException();
+
+    [StatefulModel("Audio::Read", nameof(Disconnects))]
+    static int NextChunk(int channel)
+    {
+        int index = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, index + 1);
+        return index == 0 ? 4096 : -1;
+    }
+
+    [Prove]
+    static async System.Threading.Tasks.Task<bool> Disconnects(int channel)
+    {
+        int first = await Read(channel);
+        int second = await Read(channel);
+        Prove.CalledExactly("Audio::Read", 2);
+        return first == 4096 && second == -1;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (channel: int) : int = failwith "audio adapter"
+
+    [<StatefulModel("Orders/Stream::read", "disconnects")>]
+    let next (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        if index = 0 then 4096 else -1
+
+    [<Prove>]
+    let disconnects (channel: int) =
+        let first = read channel
+        let second = read channel
+        Prove.CalledExactly("Orders/Stream::read", 2)
+        first = 4096 && second = -1
+```
+
+Try changing the expected count to three. Both proofs fail. Changing
+the second channel can also expose an independent cursor. The real service,
+timing and network failures remain outside this **conditional** proof.
+
+### Share state between two adapters
+
+Each proof starts with every key in every named store at zero. Stores
+use signed 32-bit integer keys and values. Two models share state by using
+the same store name. The [ledger example](../../tests/trusted-contracts/Specs.cs)
+models `Save(id, price)` with `Prove.ModelWrite("prices", id, price)`
+and `Read(id)` with `Prove.ModelRead("prices", id)`. It checks that a
+write to another key changes the original value only when the keys match.
+
+For a contracted implementation, give each model just its target name and
+select both with consecutive `Prove.UseContract` calls after the clauses.
+A caller can use the verified guarantee and inherits the assumptions.
+The model state is private to the proof of that implementation. To check
+a sequence across helpers, select models for the enclosing spec instead.
+
+Keep transitions to static methods with integer or Boolean inputs and
+integer, Boolean or void results. A directly awaited task can use a model
+of its result. State preconditions with `Contract.Requires` before accessing
+the store. Use simple arithmetic and branches. Other calls, loops, hidden
+assumptions and `OpaqueDeterministic` are unsupported in a transition.
+
+The prover skips a `[Deterministic]` comparison that runs a stateful model.
+Each run starts with an empty store, so comparing the runs would miss a
+cursor advancing between calls. To check repeatability, call the adapter
+twice in one proof and compare the results. The prover can still check an
+independent `Ensures` under the model assumption.
+
+### Check call counts and ordering
+
+Place checks directly in the proof after the operations you want to count.
+They inspect the calls so far on each path, including through supported
+helpers. Put a check before each return that needs it.
+
+| Check | Required on each path that reaches it |
+| --- | --- |
+| `Prove.CalledExactlyOnce("Ledger::Pay")` | One payment |
+| `Prove.CalledExactly("Ledger::Read", 2)` | Exactly two reads |
+| `Prove.NeverCalled("Ledger::Refund")` | No refunds |
+| `Prove.CalledBefore("Ledger::Pay", "Ledger::Ship")` | Both occur and every payment precedes every shipment |
+
+Use literal names of static methods in the proof assembly. Include the
+namespace and use the full compiled signature for overloads. The count
+refers to compiled calls. Keep F# adapter calls visible with
+`MethodImplOptions.NoInlining`. Check an absence claim by introducing
+an unwanted call and verifying that the check fails. A misspelled target
+or an unreachable check leaves the proof unresolved. Use these checks
+for sequential code. Concurrent schedules, indirect callbacks and loop
+induction require separate treatment.
+
+Keep observed calls and state transitions out of `Requires` and `Ensures`,
+including helpers they call. Contract evaluation can disappear from a
+runtime build. The prover skips these effects in clauses. It also skips
+a check when an awaited helper or virtual call could hide an effect that
+it cannot follow. For an outside task, model the directly awaited call.
+
 ## When the same input gives the same result
 
 Two calls can return different results, even for equal arguments. Add

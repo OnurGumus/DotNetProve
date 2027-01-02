@@ -438,3 +438,29 @@ module Prices =
         Contract.Requires(id > 0)
         Contract.Ensures(Contract.Result<int>() > 0)
         invoice id
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (channel: int) : int = failwith "audio adapter"
+
+    [<StatefulModel("Orders/Stream::read", "disconnects")>]
+    let next (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        if index = 0 then 4096 else -1
+
+    [<Prove>]
+    let disconnects (channel: int) =
+        let first = read channel
+        let second = read channel
+        Prove.CalledExactly("Orders/Stream::read", 2)
+        first = 4096 && second = -1
+
+    [<StatefulModel("Orders/Stream::read", "wrongChunk")>]
+    let chunk (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        index
+
+    [<ProveFails("returns false")>]
+    let wrongChunk (channel: int) = read channel = read channel
