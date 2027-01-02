@@ -84,21 +84,25 @@ static class CSharpSource
             throw new InvalidDataException($"cannot parse C# source: {err}");
         var parts = new List<Part>();
         SemanticModel? model = null;
-        bool SafeArgument(ArgumentSyntax arg)
-        {
-            // We scan a single file without its project settings. Assume
-            // overflow checks are enabled unless the source opts out.
-            model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
+        // We scan a single file without its project settings. Assume
+        // overflow checks are enabled unless the source opts out.
+        SemanticModel Model() => model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
                 [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: true))
                 .GetSemanticModel(root.SyntaxTree);
-            return SafeCallArgument(model.GetOperation(arg.Expression));
+        bool SafeArgument(ArgumentSyntax arg) => SafeCallArgument(Model().GetOperation(arg.Expression));
+        bool SafeSequenceArgument(ArgumentSyntax arg)
+        {
+            if (arg.Expression is not InvocationExpressionSyntax step || Call(step) != "Prove.Call")
+                return SafeArgument(arg);
+            // An explicit type argument can introduce a user-defined conversion
+            // even when the expression itself is just an integer parameter.
+            if (step.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax generic } &&
+                generic.TypeArgumentList.Arguments.Any(t => Model().GetTypeInfo(t).Type?.SpecialType
+                    is not (SpecialType.System_Int32 or SpecialType.System_Boolean)))
+                return false;
+            return step.ArgumentList.Arguments.All(SafeArgument);
         }
-        bool SafeSequenceArgument(ArgumentSyntax arg) =>
-            arg.Expression is InvocationExpressionSyntax step && Call(step) == "Prove.Call"
-                ? step.Expression is MemberAccessExpressionSyntax { Name: IdentifierNameSyntax } &&
-                  step.ArgumentList.Arguments.All(SafeArgument)
-                : SafeArgument(arg);
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
             MethodDeclarationSyntax { Identifier.ValueText: "nameof" } => "nameof",

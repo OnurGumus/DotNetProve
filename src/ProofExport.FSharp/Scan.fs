@@ -42,13 +42,21 @@ module FSharpSource =
             | SynPat.Named(ident = SynIdent(bound, _)) -> bound.idText = id.idText
             | SynPat.Typed(pat = pat) | SynPat.Paren(pat = pat) | SynPat.Attrib(pat = pat) -> binds pat
             | SynPat.Tuple(elementPats = pats) -> List.exists binds pats
+            | SynPat.LongIdent(argPats = SynArgPats.Pats args) -> List.exists binds args
             | _ -> false
         path |> List.exists (function
             | SyntaxNode.SynBinding (SynBinding(headPat = SynPat.LongIdent(argPats = SynArgPats.Pats args); expr = body))
                 when Range.rangeContainsRange body.Range id.idRange -> List.exists binds args
+            | SyntaxNode.SynExpr (SynExpr.Lambda(parsedData = Some(args, body)))
+                when Range.rangeContainsRange body.Range id.idRange -> List.exists binds args
+            | SyntaxNode.SynMatchClause (SynMatchClause(pat = pat; resultExpr = body))
+                when Range.rangeContainsRange body.Range id.idRange -> binds pat
             | SyntaxNode.SynExpr (SynExpr.LetOrUse binding)
                 when Range.rangeContainsRange binding.Body.Range id.idRange ->
-                binding.Bindings |> List.exists (fun (SynBinding(headPat = pat)) -> binds pat)
+                // A local function's parameters are scoped to its own RHS.
+                binding.Bindings |> List.exists (function
+                    | SynBinding(headPat = SynPat.LongIdent _) -> false
+                    | SynBinding(headPat = pat) -> binds pat)
             | _ -> false)
 
     let rec private simpleCallArguments path sequence = function

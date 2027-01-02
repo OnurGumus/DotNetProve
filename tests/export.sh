@@ -73,7 +73,7 @@ public static class Pricing
         Prove.UseContract(nameof(Model));
         Prove.NeverCalled("Pricing::Reference");
         Prove.CalledInSequence("Pricing::Read", "Pricing::Read");
-        Prove.CalledInSequence(Prove.Call("Pricing::Read", n), Prove.Call("Pricing::Read", 1));
+        Prove.CalledInSequence(Prove.Call<int>("Pricing::Read", n), Prove.Call("Pricing::Read", 1));
         Prove.CalledWith("Pricing::Read", n);
         Prove.AlwaysCalledWith("Pricing::Read", n);
         Prove.NeverCalledWith("Pricing::Read", 0);
@@ -680,6 +680,15 @@ for getter in 'cart.Price' 'Price' 'cart[0]'; do
 done
 sed -e '/var price =/d' -e 's/Prove.CalledWith("Receipt::Charge", price);/Prove.CalledInSequence(Prove.Call("Receipt::Charge", cart.Price));/' "$work/safe.cs" > Receipt.cs
 expect_rejection "side effects"
+sed 's/Prove.Call(/Prove.Call<int>(/' Receipt.cs > temp && mv temp Receipt.cs
+expect_rejection "side effects"
+sed 's/Prove.CalledWith("Receipt::Charge", price);/Prove.CalledInSequence(Prove.Call<Amount>("Receipt::Charge", price));/' "$work/safe.cs" > Receipt.cs
+cat >> Receipt.cs <<'CS'
+struct Amount {
+    public static implicit operator Amount(int n) => throw new System.InvalidOperationException();
+}
+CS
+expect_rejection "side effects"
 cat > Checked.csproj <<'XML'
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
@@ -726,6 +735,28 @@ expect_rejection "side effects"
 sed '/^let checkout () =/a\
     let price = Price
 s/"Example::f", Price/"Example::f", price/' Example.fs > temp && mv temp Example.fs
+cat >> Example.fs <<'FS'
+let pay = fun (amount: int) ->
+    Prove.CalledWith("Example::f", amount)
+    Prove.CalledInSequence(Prove.Call("Example::f", amount))
+    amount
+let send (value: int option) =
+    match value with
+    | Some chunk ->
+        Prove.CalledWith("Example::f", chunk)
+        Prove.CalledInSequence(Prove.Call("Example::f", chunk))
+        chunk
+    | None -> 0
+FS
+cp Example.fs "$work/safe.fs"
+# The name bound by Some must not hide a getter in the other arm.
+sed -e '/^type Cart =/a\
+    static member chunk = Cart.Price
+' -e 's/^    | None -> 0/    | None ->\
+        Prove.CalledInSequence(Prove.Call("Example::f", chunk))\
+        0/' "$work/safe.fs" > Example.fs
+expect_rejection "side effects"
+cp "$work/safe.fs" Example.fs
 record "Preserve application references"
 export_branch --branch retained --squash --no-verify
 git show retained:Example.fs | grep -q 'let price = Price'
