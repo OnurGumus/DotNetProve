@@ -641,3 +641,64 @@ module Streaming =
         let result = read 100
         Prove.AlwaysCalledWith("Orders/Streaming::read", Prove.Matching<int>(fun i -> i > 0))
         result = -1
+
+    [<Prove>]
+    let dynamicRead (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns<int, int>(fun id -> id + 1))
+        let first = read n
+        let second = read (n + 1)
+        first = n + 1 && second = n + 2
+
+    [<ProveFails("returns false")>]
+    let differentCalls (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns<int, int>(fun id -> id + 1))
+        read n = read (n + 1)
+
+    [<Prove>]
+    let dynamicSend (chunk: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", Prove.Any<int>()).Returns<int, int>(fun n -> n * 2),
+            Prove.Call("Orders/Streaming::send", 1).Returns(42))
+        let! sent = send chunk
+        let! last = send 1
+        return sent = chunk * 2 && last = 42
+    }
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let combine (x: int) (y: int) : int = failwith "external"
+
+    [<Prove>]
+    let dynamicPair (x: int) (y: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::combine", Prove.Any<int>(), y)
+            .Returns<int, int, int>(fun a b -> a - b))
+        combine x y = x - y
+
+    [<Prove>]
+    let readOrThrow (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(fun id -> id < 0)
+            .Returns<int, int>(fun id -> id + 1))
+        try
+            let value = read n
+            n >= 0 && value = n + 1
+        with :? ArgumentException -> n < 0
+
+    [<Prove>]
+    let sendOrThrow (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", Prove.Any<int>())
+            .ThrowsWhen<TimeoutException>(fun index -> index < 0)
+            .Returns(200))
+        try
+            let! sent = send chunk
+            return chunk >= 0 && sent = 200
+        with :? TimeoutException -> return chunk < 0
+    }
+
+    [<ProveFails("await throws System.TimeoutException")>]
+    let missedTimeout (chunk: int) = task {
+        Prove.Setup(Prove.Call("Orders/Streaming::send", chunk)
+            .ThrowsWhen<TimeoutException>(fun index -> index = 0)
+            .Returns(200))
+        let! sent = send chunk
+        return sent = 200
+    }
