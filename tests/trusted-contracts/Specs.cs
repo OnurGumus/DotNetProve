@@ -2441,4 +2441,27 @@ static class AsyncSetups
         Prove.Setup(Prove.Call("AsyncSetups::Read", id).Returns(41));
         return await Client(id) == 42;
     }
+
+    static async Task<int> RepeatedReads()
+    {
+        for (int i = 0; i < 2; i++)
+            await Read(1);
+        return await Read(1);
+    }
+
+    [ProveFails("skipped: call tracking and stateful models do not support async loop induction")]
+    static async Task<bool> NestedLoop()
+    {
+        Prove.SetupSequence(Prove.Call("AsyncSetups::Read", 1).Returns(42));
+        return await RepeatedReads() == 42;
+    }
+
+    [Prove]
+    static async Task<bool> SequenceChoice(bool flag)
+    {
+        Prove.SetupSequence(Prove.Call("AsyncSetups::Read", 1).Returns(flag ? 1 : 2),
+            Prove.Call("AsyncSetups::Send", flag ? 1 : 2).Returns(42));
+        int value = await Read(1);
+        return await Send(value) == 42;
+    }
 }

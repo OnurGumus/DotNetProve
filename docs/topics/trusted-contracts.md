@@ -597,7 +597,10 @@ The setup supplies the result independently of the target's `Ensures`.
 Keep each matcher and response on one straight-line path. To vary a return
 value, write `.Returns(flag ? 1 : 2)`. The prover skips a choice between
 different call patterns or responses. It also skips a setup when the
-compiler moved a precondition into an async state machine.
+compiler moved a precondition into an async state machine, including a
+throwing guard followed by `Contract.EndContractBlock()`. Async loop
+induction cannot preserve the call history or setup position across
+iterations. This restriction also applies to awaited helpers.
 
 ### Check call counts and ordering
 
