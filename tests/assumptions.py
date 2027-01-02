@@ -237,6 +237,8 @@ contracts = {"Score", "Pick", "Rate", "Code", "Leaky", "Processors", "Valid"}
 unconditional = {
     "Charge", "Checkout", "Record", "Save", "Checked", "Recheck", "Unused", ".ctor", "Every",
     "CountsSends", "ReplacesBatch", "RequiredChild", "Dispatch", "DispatchOverride", "UnobservedAwait", "PaymentInBody",
+    "SendPair", "SendStream", "OptionalSend",
+    "CorrectPayment", "MatchingRetries", "SeparateTuples", "BeforeCharge", "AuditSnapshot", "ChosenAmount",
     "Close", "CloseEmpty", "CloseEmptyLoop", "OneLeft", "ReplaceAndEnqueue", "ReplaceInLoop",
 }
 assert unconditional <= trusted.keys(), unconditional - trusted.keys()
@@ -247,7 +249,7 @@ for name, group in trusted.items():
     for check in group:
         assert check["expectationMet"], check
         found = [a for a in check["assumptions"] if a["kind"] == "trustedContract"]
-        if name in contracts or name in ("Disconnect", "UnusedPick", "StoredPrice", "Unavailable",
+        if name in contracts or name in ("Disconnect", "UnusedPick", "StoredPrice", "Unavailable", "ChargeModel",
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
@@ -264,6 +266,9 @@ for name, group in trusted.items():
         elif name == "Interrupted":
             assert check["status"] == "conditional" and len(found) == 1, check
             assert found[0]["contract"] == "Speech::Disconnect(Int32)Int32", check
+        elif name in ("WitnessOnly", "WitnessSequence", "ChargeThroughHelper", "OnlyTargetCounts"):
+            assert [a["contract"] for a in found] == ["ObservedContract::ChargeModel(Int32)Int32"], check
+            assert check["status"] == ("refuted" if name.startswith("Witness") else "conditional"), check
         elif name in ("DefaultDraw", "CheckedDraw"):
             assert [a["contract"] for a in found] == ["Trusted::Pick(Int32)Int32"], check
             assert check["status"] == ("refuted" if name == "DefaultDraw" else "conditional"), check

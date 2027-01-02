@@ -551,6 +551,40 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member CalledBefore(first: string, second: string) = ()
 
+    /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledInSequence([<ParamArray>] targets: string[]) = ()
+
+    /// <summary>At least one call so far must match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
+
+    /// <summary>At least one call must have occurred and every call so far must match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
+
+    /// <summary>No call so far may match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
+
     /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
     /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

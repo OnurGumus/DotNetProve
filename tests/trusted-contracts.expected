@@ -402,6 +402,80 @@ ok   ReachabilityModel (nint 32): skipped, as it must: [StatefulModel] cannot al
 ok   ReachabilityModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [Reachable]
 ok   InvalidModelCaller (nint 32): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
 ok   InvalidModelCaller (nint 64): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   SendPair (nint 32): proved
+ok   SendPair (nint 64): proved
+ok   SendStream (nint 32): proved
+ok   SendStream (nint 64): proved
+ok   WrongOrder (nint 32): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Send, Session::Send, Session::Finish) at Session::WrongOrder IL_0045 when early = true
+ok   WrongOrder (nint 64): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Send, Session::Send, Session::Finish) at Session::WrongOrder IL_0045 when early = true
+ok   ExtraSend (nint 32): fails, as it must: breaks Prove.CalledInSequence(Session::Send) at Session::ExtraSend IL_001b when retry = true
+ok   ExtraSend (nint 64): fails, as it must: breaks Prove.CalledInSequence(Session::Send) at Session::ExtraSend IL_001b when retry = true
+ok   MissingFinish (nint 32): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Finish) at Session::MissingFinish IL_001b
+ok   MissingFinish (nint 64): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Finish) at Session::MissingFinish IL_001b
+ok   UnexpectedPrefix (nint 32): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Finish) at Session::UnexpectedPrefix IL_0025
+ok   UnexpectedPrefix (nint 64): fails, as it must: breaks Prove.CalledInSequence(Session::Connect, Session::Finish) at Session::UnexpectedPrefix IL_0025
+ok   EmptySequence (nint 32): skipped, as it must: Prove.CalledInSequence needs a nonempty list of literal Type::Method names
+ok   EmptySequence (nint 64): skipped, as it must: Prove.CalledInSequence needs a nonempty list of literal Type::Method names
+ok   UnknownSequenceTarget (nint 32): skipped, as it must: call checks need a unique static target in the proof assembly: Session::Typo
+ok   UnknownSequenceTarget (nint 64): skipped, as it must: call checks need a unique static target in the proof assembly: Session::Typo
+ok   UnreachableSequence (nint 32): skipped, as it must: no feasible path to the call check at IL_001b
+ok   UnreachableSequence (nint 64): skipped, as it must: no feasible path to the call check at IL_001b
+ok   DifferentSequences (nint 32): skipped, as it must: different string lists or arrays meet
+ok   DifferentSequences (nint 64): skipped, as it must: different string lists or arrays meet
+ok   OptionalSend (nint 32): proved
+ok   OptionalSend (nint 64): proved
+ok   FinishedBeforeSend (nint 32): fails, as it must: breaks Prove.CalledInSequence(Session::Send, Session::Finish) at Session/<FinishedBeforeSend>d__15::MoveNext IL_0084
+ok   FinishedBeforeSend (nint 64): fails, as it must: breaks Prove.CalledInSequence(Session::Send, Session::Finish) at Session/<FinishedBeforeSend>d__15::MoveNext IL_0084
+ok   DynamicTarget (nint 32): skipped, as it must: Prove.CalledInSequence needs literal Type::Method names in order
+ok   DynamicTarget (nint 64): skipped, as it must: Prove.CalledInSequence needs literal Type::Method names in order
+ok   Checkout (nint 32): proved
+ok   Checkout (nint 64): proved
+ok   CorrectPayment (nint 32): proved
+ok   CorrectPayment (nint 64): proved
+ok   MatchingRetries (nint 32): proved
+ok   MatchingRetries (nint 64): proved
+ok   SeparateTuples (nint 32): proved
+ok   SeparateTuples (nint 64): proved
+ok   CannotMixCalls (nint 32): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::CannotMixCalls IL_0019 when id = 0 (0x0), amount = 0 (0x0)
+ok   CannotMixCalls (nint 64): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::CannotMixCalls IL_0019 when id = 0 (0x0), amount = 0 (0x0)
+ok   WrongRetry (nint 32): fails, as it must: breaks Prove.AlwaysCalledWith(Bank::Charge) at Bank::WrongRetry IL_001b when retry = true
+ok   WrongRetry (nint 64): fails, as it must: breaks Prove.AlwaysCalledWith(Bank::Charge) at Bank::WrongRetry IL_001b when retry = true
+ok   ForbiddenCharge (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Bank::Charge) at Bank::ForbiddenCharge IL_0013 when blocked = true
+ok   ForbiddenCharge (nint 64): fails, as it must: breaks Prove.NeverCalledWith(Bank::Charge) at Bank::ForbiddenCharge IL_0013 when blocked = true
+ok   MissingCharge (nint 32): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::MissingCharge IL_0013 when enabled = false
+ok   MissingCharge (nint 64): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::MissingCharge IL_0013 when enabled = false
+ok   AlwaysNeedsCall (nint 32): fails, as it must: breaks Prove.AlwaysCalledWith(Bank::Charge) at Bank::AlwaysNeedsCall IL_0008
+ok   AlwaysNeedsCall (nint 64): fails, as it must: breaks Prove.AlwaysCalledWith(Bank::Charge) at Bank::AlwaysNeedsCall IL_0008
+ok   BeforeCharge (nint 32): proved
+ok   BeforeCharge (nint 64): proved
+ok   AuditSnapshot (nint 32): proved
+ok   AuditSnapshot (nint 64): proved
+ok   ChosenAmount (nint 32): proved
+ok   ChosenAmount (nint 64): proved
+ok   WrongArity (nint 32): skipped, as it must: argument checks need the exact parameter count and types of Bank::Charge(Int32,Int32)Void
+ok   WrongArity (nint 64): skipped, as it must: argument checks need the exact parameter count and types of Bank::Charge(Int32,Int32)Void
+ok   WrongType (nint 32): skipped, as it must: argument checks need the exact parameter count and types of Bank::Charge(Int32,Int32)Void
+ok   WrongType (nint 64): skipped, as it must: argument checks need the exact parameter count and types of Bank::Charge(Int32,Int32)Void
+ok   UnsupportedText (nint 32): skipped, as it must: argument checks need one to four int or bool values
+ok   UnsupportedText (nint 64): skipped, as it must: argument checks need one to four int or bool values
+ok   DynamicName (nint 32): skipped, as it must: argument checks need a literal Type::Method followed by the expected arguments
+ok   DynamicName (nint 64): skipped, as it must: argument checks need a literal Type::Method followed by the expected arguments
+ok   UnreachableArguments (nint 32): skipped, as it must: no feasible path to the call check at IL_0014
+ok   UnreachableArguments (nint 64): skipped, as it must: no feasible path to the call check at IL_0014
+ok   ChargeAcrossAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Bank::Charge) at Bank/<ChargeAcrossAwait>d__19::MoveNext IL_007e when amount = 0 (0x0)
+ok   ChargeAcrossAwait (nint 64): fails, as it must: breaks Prove.NeverCalledWith(Bank::Charge) at Bank/<ChargeAcrossAwait>d__19::MoveNext IL_007e when amount = 0 (0x0)
+ok   SwappedPayment (nint 32): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::SwappedPayment IL_0018 when customer = -2004877312 (0x88800000), amount = 0 (0x0)
+ok   SwappedPayment (nint 64): fails, as it must: breaks Prove.CalledWith(Bank::Charge) at Bank::SwappedPayment IL_0018 when customer = -2004877312 (0x88800000), amount = 0 (0x0)
+ok   ChargeModel (nint 32): proved (the contract is possible, ObservedContract::Charge(Int32)Int32 is not checked)
+ok   ChargeModel (nint 64): proved (the contract is possible, ObservedContract::Charge(Int32)Int32 is not checked)
+ok   WitnessOnly (nint 32): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessOnly (nint 64): fails, as it must: breaks Prove.CalledWith(ObservedContract::Charge) at ObservedContract::WitnessOnly IL_000f (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 32): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   WitnessSequence (nint 64): fails, as it must: breaks Prove.CalledInSequence(ObservedContract::Charge) at ObservedContract::WitnessSequence IL_0016 (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   ChargeThroughHelper (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   ChargeThroughHelper (nint 64): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   OnlyTargetCounts (nint 32): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
+ok   OnlyTargetCounts (nint 64): proved (conditional on the trusted contract ObservedContract::ChargeModel for ObservedContract::Charge(Int32)Int32)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

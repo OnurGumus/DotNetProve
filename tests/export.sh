@@ -72,6 +72,10 @@ public static class Pricing
         Prove.UseContract(nameof(LocalMagnitude));
         Prove.UseContract(nameof(Model));
         Prove.NeverCalled("Pricing::Reference");
+        Prove.CalledInSequence("Pricing::Read", "Pricing::Read");
+        Prove.CalledWith("Pricing::Read", n);
+        Prove.AlwaysCalledWith("Pricing::Read", n);
+        Prove.NeverCalledWith("Pricing::Read", 0);
         return n * 2 / 10;
     }
 }
@@ -290,6 +294,10 @@ let next (n: int) =
     Prove.UseContract(nameof localMagnitude)
     Prove.UseContract(nameof model)
     Prove.NeverCalled("Demo::reference")
+    Prove.CalledInSequence("Demo::read", "Demo::read")
+    Prove.CalledWith("Demo::read", n)
+    Prove.AlwaysCalledWith("Demo::read", n)
+    Prove.NeverCalledWith("Demo::read", 0)
     n + 1
 
 [<Prove>]
@@ -647,6 +655,37 @@ let f n =
     System.Diagnostics.Contracts.Prove.ReadOnly(n)
     n
 FS
+cat > Receipt.cs <<'CS'
+public class Receipt
+{
+    int total;
+    static int Charge(int amount) => amount;
+    int Price { get { total += Charge(123); return 123; } }
+    int this[int i] => Price;
+    public int Checkout()
+    {
+        var cart = this;
+        var price = cart.Price;
+        Prove.CalledWith("Receipt::Charge", price);
+        return total;
+    }
+}
+CS
+cp Receipt.cs "$work/safe.cs"
+for getter in 'cart.Price' 'Price' 'cart[0]'; do
+    sed -e '/var price =/d' -e "s/, price);/, $getter);/" "$work/safe.cs" > Receipt.cs
+    expect_rejection "side effects"
+done
+cp "$work/safe.cs" Receipt.cs
+cat >> Example.fs <<'FS'
+type Cart() =
+    member _.Price = printfn "charged"; 123
+let checkout (cart: Cart) =
+    Prove.CalledWith("Receipt::Charge", cart.Price)
+    0
+FS
+expect_rejection "side effects"
+git show main:Example.fs > Example.fs
 record "Preserve application references"
 export_branch --branch retained --squash --no-verify
 git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
@@ -657,4 +696,15 @@ for file in Qualified.cs Qualified.fs; do
     git show "retained:$file" | grep -Fq 'System.Diagnostics.Contracts.Prove.ReadOnly('
 done
 if git grep -Eq 'Requires|Invariant|NoAlloc|expectFailure' retained -- 'Retained.*' 'Qualified.*'; then exit 1; fi
+# Moving the getter to a local must preserve the charge exactly once.
+mkdir "$work/runtime"
+git show retained:Receipt.cs > "$work/runtime/Receipt.cs"
+cd "$work/runtime"
+cat > Runtime.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup>
+</Project>
+XML
+echo 'return new Receipt().Checkout() == 123 ? 0 : 1;' > Program.cs
+dotnet run --project Runtime.csproj
 echo 'ok   export'

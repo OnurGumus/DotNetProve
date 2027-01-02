@@ -6,10 +6,10 @@ sealed partial class Proof
     readonly record struct ContractInstruction(int Start, int End, int Pops, int Pushes,
         string? Contract, int[] Targets, bool Unconditional);
 
-    // Find a single entry from which every path supplies the one argument
-    // consumed by OldValue. A jump to the call itself can carry the result of
+    // Find a single entry from which every path supplies all arguments
+    // consumed by a marker. A jump to the call itself can carry the result of
     // another arm. Include its producer before accepting a zero stack depth.
-    static int OperandStart(List<ContractInstruction> code, int call, int lowerBound)
+    static int OperandStart(List<ContractInstruction> code, int call, int lowerBound, int arguments = 1)
     {
         int end = code[call].Start;
         var incoming = new Dictionary<int, int>();
@@ -18,14 +18,14 @@ sealed partial class Proof
                 if (target > lowerBound && target <= end)
                     incoming[target] = target <= x.Start ? -1 : Math.Min(x.Start, incoming.GetValueOrDefault(target, end));
 
-        var depth = new Dictionary<int, long> { [end] = 1 };
+        var depth = new Dictionary<int, long> { [end] = arguments };
         int earliest = end;
         for (int i = call - 1; i >= 0 && code[i].Start >= lowerBound; i--)
         {
             var x = code[i];
             earliest = Math.Min(earliest, incoming.GetValueOrDefault(x.End, end));
             // A join must have the same stack depth along both edges.
-            long need = x.Unconditional ? depth.GetValueOrDefault(x.Targets[0], -1) : depth[x.End];
+            long need = depth.GetValueOrDefault(x.Unconditional ? x.Targets[0] : x.End, -1);
             if (x.Pops < 0 || x.Pushes < 0 || need < x.Pushes ||
                 x.Targets.Any(t => t <= x.Start || depth.GetValueOrDefault(t, -1) != need))
                 return -1;

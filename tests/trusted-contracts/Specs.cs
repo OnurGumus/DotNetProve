@@ -1298,6 +1298,8 @@ static class Audio
         int first = await Read(channel);
         int second = await Read(channel);
         Prove.CalledExactly("Audio::Read", 2);
+        Prove.CalledInSequence("Audio::Read", "Audio::Read");
+        Prove.AlwaysCalledWith("Audio::Read", channel);
         return first == 4096 && second == -1;
     }
 }
@@ -1490,5 +1492,343 @@ static class EffectChecks
         Contract.Ensures(Contract.Result<int>() == 0);
         Prove.UseContract(nameof(NegativeModel));
         return Read(channel);
+    }
+}
+
+static class Session
+{
+    static void Connect() { }
+    static void Send() { }
+    static void Finish() { }
+    static void Log() { }
+
+    static void SendPair()
+    {
+        Contract.Ensures(true);
+        Send();
+        Log();
+        Send();
+    }
+
+    [Prove]
+    static bool SendStream()
+    {
+        Connect();
+        SendPair();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send");
+        Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send()Void", "Session::Finish");
+        Prove.CalledInSequence("Session::Send", "Session::Log", "Session::Send");
+        Prove.CalledExactlyOnce("Session::Log");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool WrongOrder(bool early)
+    {
+        Connect();
+        Send();
+        if (early) Finish();
+        Send();
+        if (!early) Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool ExtraSend(bool retry)
+    {
+        Send();
+        if (retry) Send();
+        Prove.CalledInSequence("Session::Send");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool MissingFinish()
+    {
+        Connect();
+        Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool UnexpectedPrefix()
+    {
+        Finish();
+        Connect();
+        Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("skipped: Prove.CalledInSequence needs a nonempty list")]
+    static bool EmptySequence()
+    {
+        Prove.CalledInSequence();
+        return true;
+    }
+
+    [ProveFails("skipped: call checks need a unique static target")]
+    static bool UnknownSequenceTarget()
+    {
+        Prove.CalledInSequence("Session::Typo");
+        return true;
+    }
+
+    [ProveFails("skipped: no feasible path to the call check")]
+    static bool UnreachableSequence(int n)
+    {
+        Contract.Requires(n > 0);
+        if (n < 0) Prove.CalledInSequence("Session::Connect");
+        return true;
+    }
+
+    [ProveFails("skipped: different string lists or arrays meet")]
+    static bool DifferentSequences(bool swap)
+    {
+        Connect();
+        Prove.CalledInSequence(swap ? new[] { "Session::Send" } : new[] { "Session::Connect" });
+        return true;
+    }
+
+    [Prove]
+    static bool OptionalSend(bool ready)
+    {
+        Connect();
+        if (ready) Send();
+        Finish();
+        if (ready) Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Finish");
+        else Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static async Task<bool> FinishedBeforeSend()
+    {
+        Finish();
+        await Task.Yield();
+        Send();
+        Prove.CalledInSequence("Session::Send", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("skipped: Prove.CalledInSequence needs literal Type::Method names")]
+    static bool DynamicTarget(string name)
+    {
+        Prove.CalledInSequence(name);
+        return true;
+    }
+}
+
+static class Bank
+{
+    static void Charge(int customer, int amount) { }
+    static void Audit(int customer, bool accepted, int amount, bool retry) { }
+
+    static void Checkout(int customer, int amount)
+    {
+        Contract.Ensures(true);
+        Charge(customer, amount);
+    }
+
+    [Prove]
+    static bool CorrectPayment(int customer, int amount, int tax)
+    {
+        Checkout(customer, amount + tax);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, tax + amount);
+        Prove.AlwaysCalledWith("Bank::Charge", customer, amount + tax);
+        Prove.NeverCalledWith("Bank::Charge", customer, amount + tax + 1);
+        return true;
+    }
+
+    [Prove]
+    static bool MatchingRetries(int id, int amount, bool retry)
+    {
+        Charge(id, amount);
+        if (retry) Charge(id, amount);
+        Prove.AlwaysCalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [Prove]
+    static bool SeparateTuples(int id, int amount)
+    {
+        Charge(id, amount + 1);
+        Prove.NeverCalledWith("Bank::Charge", id + 1, amount);
+        Charge(id + 1, amount);
+        Prove.CalledWith("Bank::Charge", id, amount + 1);
+        Prove.CalledWith("Bank::Charge(Int32,Int32)Void", id + 1, amount);
+        Prove.NeverCalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool CannotMixCalls(int id, int amount)
+    {
+        Charge(id, amount + 1);
+        Charge(id + 1, amount);
+        Prove.CalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.AlwaysCalledWith")]
+    static bool WrongRetry(bool retry)
+    {
+        Charge(1, 10);
+        if (retry) Charge(1, 11);
+        Prove.AlwaysCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalledWith")]
+    static bool ForbiddenCharge(bool blocked)
+    {
+        if (blocked) Charge(1, 10);
+        Prove.NeverCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool MissingCharge(bool enabled)
+    {
+        if (enabled) Charge(1, 10);
+        Prove.CalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.AlwaysCalledWith")]
+    static bool AlwaysNeedsCall()
+    {
+        Prove.AlwaysCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [Prove]
+    static bool BeforeCharge()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, 10);
+        Charge(1, 10);
+        Prove.CalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [Prove]
+    static bool AuditSnapshot(int id, int amount, bool retry)
+    {
+        Audit(id, amount > 0, amount, retry);
+        amount++;
+        Prove.CalledWith("Bank::Audit", id, amount - 1 > 0, amount - 1, retry);
+        Prove.NeverCalledWith("Bank::Audit", id, amount - 1 > 0, amount - 1, !retry);
+        return true;
+    }
+
+    [Prove]
+    static bool ChosenAmount(int id, int amount, bool waived)
+    {
+        if (waived) Charge(id, 0);
+        else Charge(id, amount);
+        Prove.AlwaysCalledWith("Bank::Charge", id, waived ? 0 : amount);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need the exact parameter count and types")]
+    static bool WrongArity()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 0);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need the exact parameter count and types")]
+    static bool WrongType()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, false);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need one to four int or bool values")]
+    static bool UnsupportedText()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, "10");
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need a literal")]
+    static bool DynamicName(string target)
+    {
+        Prove.NeverCalledWith(target, 1, 10);
+        return true;
+    }
+
+    [ProveFails("skipped: no feasible path to the call check")]
+    static bool UnreachableArguments(int amount)
+    {
+        Contract.Requires(amount > 0);
+        if (amount < 0) Prove.NeverCalledWith("Bank::Charge", 1, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalledWith")]
+    static async Task<bool> ChargeAcrossAwait(int amount)
+    {
+        Checkout(10, amount);
+        await Task.Yield();
+        Prove.NeverCalledWith("Bank::Charge", 10, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool SwappedPayment(int customer, int amount)
+    {
+        Checkout(amount, customer);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, amount);
+        return true;
+    }
+}
+
+static class ObservedContract
+{
+    static int Charge(int n) => throw new NotImplementedException();
+
+    [AssumeContract("ObservedContract::Charge")]
+    static int ChargeModel(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool WitnessOnly()
+    {
+        ChargeModel(123);
+        Prove.CalledWith("ObservedContract::Charge", 123);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool WitnessSequence()
+    {
+        ChargeModel(123);
+        Prove.CalledInSequence("ObservedContract::Charge");
+        return true;
+    }
+
+    static int ChargeThroughHelper(int amount)
+    {
+        Contract.Ensures(Contract.Result<int>() == amount);
+        return Charge(amount);
+    }
+
+    [Prove]
+    static bool OnlyTargetCounts()
+    {
+        ChargeThroughHelper(123);
+        ChargeModel(999);
+        Prove.CalledExactlyOnce("ObservedContract::Charge");
+        Prove.AlwaysCalledWith("ObservedContract::Charge", 123);
+        Prove.CalledInSequence("ObservedContract::Charge");
+        return true;
     }
 }

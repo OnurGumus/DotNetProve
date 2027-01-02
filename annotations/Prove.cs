@@ -636,6 +636,27 @@ static class Prove
     /// <summary>Both targets must have been called, and all calls to first must precede all calls to second.</summary>
     public static void CalledBefore(string first, string second) { }
 
+    /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
+    public static void CalledInSequence(params string[] targets) { }
+
+    /// <summary>At least one call so far must match all the expected arguments.</summary>
+    public static void CalledWith<T1>(string target, T1 arg1) { }
+    public static void CalledWith<T1, T2>(string target, T1 arg1, T2 arg2) { }
+    public static void CalledWith<T1, T2, T3>(string target, T1 arg1, T2 arg2, T3 arg3) { }
+    public static void CalledWith<T1, T2, T3, T4>(string target, T1 arg1, T2 arg2, T3 arg3, T4 arg4) { }
+
+    /// <summary>At least one call must have occurred and every call so far must match all the expected arguments.</summary>
+    public static void AlwaysCalledWith<T1>(string target, T1 arg1) { }
+    public static void AlwaysCalledWith<T1, T2>(string target, T1 arg1, T2 arg2) { }
+    public static void AlwaysCalledWith<T1, T2, T3>(string target, T1 arg1, T2 arg2, T3 arg3) { }
+    public static void AlwaysCalledWith<T1, T2, T3, T4>(string target, T1 arg1, T2 arg2, T3 arg3, T4 arg4) { }
+
+    /// <summary>No call so far may match all the expected arguments.</summary>
+    public static void NeverCalledWith<T1>(string target, T1 arg1) { }
+    public static void NeverCalledWith<T1, T2>(string target, T1 arg1, T2 arg2) { }
+    public static void NeverCalledWith<T1, T2, T3>(string target, T1 arg1, T2 arg2, T3 arg3) { }
+    public static void NeverCalledWith<T1, T2, T3, T4>(string target, T1 arg1, T2 arg2, T3 arg3, T4 arg4) { }
+
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
     /// <remarks>
     /// Use a nonnegative constant bound to unroll a loop. The result says nothing about longer inputs.
