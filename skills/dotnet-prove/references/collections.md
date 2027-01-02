@@ -19,7 +19,8 @@ A proof is `conditional` on standard .NET collection behavior. Report that assum
   value.
 - Two parameters can be the same collection. Test an edit of one while reading the other.
 - `Values`, key and value pairs, LINQ queries as the source of a loop, and element classes that
-  are not sealed are unsupported.
+  are not sealed are unsupported. So is an element class with a `string`, nullable or object
+  field. One such field skips the check, so report it as unchecked.
 
 ## Record arrays
 

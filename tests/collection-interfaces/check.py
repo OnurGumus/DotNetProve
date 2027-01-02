@@ -14,7 +14,7 @@ tests = Path(__file__).resolve().parent.parent
 CERTAIN = {"AddedCar", "StartBothDistinct", "TwoDistinct", "StartDistinctArray", "NewCarIsNew", "AddedItems", "AddThenLeave",
            "LocalSet", "startBothDistinct", "sumAdded"}
 
-for name, specs in (("collection-interfaces", 125), ("collection-interfaces-fsharp", 25)):
+for name, specs in (("collection-interfaces", 131), ("collection-interfaces-fsharp", 25)):
     out = work / name
     project = next((tests / name).glob("*.?sproj"))
     subprocess.run(["dotnet", "build", project, "-c", "Release", "-o", out, "-v:q", "-nologo"], check=True)

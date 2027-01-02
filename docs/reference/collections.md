@@ -256,7 +256,10 @@ Lists of objects support the operations of numeric lists except `ToArray`. `Cont
 says otherwise. See the
 [list examples](../../tests/collection-interfaces/CarLists.cs).
 
-Classes that other classes can derive from are unsupported as elements.
+Checks are skipped when the element class isn't sealed, or when it has a field that is a
+`string`, a nullable value such as `int?`, or another object. Numbers, `bool`, enums,
+`decimal`, `DateTime` and `Guid` are fine. To check the rules of such a class today, keep the
+state that they use in a sealed class with only those fields.
 
 ### Collection interfaces
 
@@ -356,6 +359,8 @@ values. `Add` with a key that is already present is reported as
 
 #### Limits of collection interfaces
 
+- A class used as an element or a value can have only the fields described in
+  [lists of objects](#lists-of-objects). One `string` field is enough to skip the check.
 - An `IEnumerable<T>` can be a LINQ query that runs again each time it is read. The assumption
   excludes that, so call `ToList` before passing a query to a method that reads it twice.
 - `Values`, key and value pairs, `CopyTo`, and set operations such as `UnionWith` are
