@@ -639,6 +639,12 @@ static class Prove
     /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
     public static void CalledInSequence(params string[] targets) { }
 
+    /// <summary>Match this invocation's exact arguments at its position in CalledInSequence.</summary>
+    public static string Call<T1>(string target, T1 arg1) => target;
+    public static string Call<T1, T2>(string target, T1 arg1, T2 arg2) => target;
+    public static string Call<T1, T2, T3>(string target, T1 arg1, T2 arg2, T3 arg3) => target;
+    public static string Call<T1, T2, T3, T4>(string target, T1 arg1, T2 arg2, T3 arg3, T4 arg4) => target;
+
     /// <summary>At least one call so far must match all the expected arguments.</summary>
     public static void CalledWith<T1>(string target, T1 arg1) { }
     public static void CalledWith<T1, T2>(string target, T1 arg1, T2 arg2) { }

@@ -28,6 +28,7 @@ sealed class ProofServer(string root)
         "For sequential calls that share state, use [StatefulModel(\"Type::Method\", nameof(Spec))] with Prove.ModelRead and Prove.ModelWrite. " +
         "Check call counts and order directly in the proof with Prove.CalledExactly, CalledExactlyOnce, CalledBefore and NeverCalled. " +
         "Use Prove.CalledInSequence with literal target names for the exact order of calls so far to those targets, including repetitions. " +
+        "Inside that sequence, replace a name with Prove.Call(\"Audio::Send\", id, 0) to match the arguments at that position. " +
         "CalledWith, AlwaysCalledWith and NeverCalledWith match one to four int or bool arguments of the same invocation. AlwaysCalledWith requires a call. " +
         "Calls must meet the Requires. Their proofs are conditional, and checks[].assumptions lists each trustedContract. The real method is never checked. ";
 

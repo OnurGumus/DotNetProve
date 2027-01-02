@@ -483,9 +483,11 @@ amount from a different call cannot satisfy a single match. Use
 Keep expected values free of side effects. For example, if reading
 `cart.Price` can change state, read it into a local before the check.
 The exporter removes the marker and leaves the local initializer in
-place. It refuses to erase checks with property or indexer reads that
-could run application code. For portable C# and F# exports, use literals,
-parameters or local values for the expected arguments.
+place. For portable C# and F# exports, use literals, parameters or local
+values for the expected arguments. In F#, even a bare name like `Price`
+can invoke a getter through `open type`. In C#, the exporter assumes
+overflow checks are enabled when scanning a file, so move arithmetic
+such as `n + 1` into a local too.
 
 ### Check an exact call sequence
 
@@ -542,6 +544,86 @@ Earlier checks do not reset the history. Pass one or more literal names
 directly to the check. If the expected order depends on a branch, put a
 check on each branch. Combine the sequence with [argument checks](#check-call-arguments)
 and separate assertions about the service's response.
+
+### Match arguments in call order
+
+Two sends can have the right count and still deliver the chunks backwards.
+Use `Prove.Call` inside `Prove.CalledInSequence` to match each invocation's
+arguments. Here the adapter must receive chunk 0 before chunk 1, both
+for the session that was just opened.
+
+```csharp
+static class Audio
+{
+    static void Connect(int sessionId) { }
+    static void Send(int sessionId, int chunk) { }
+    static void Finish(int sessionId) { }
+
+    [Prove]
+    static bool StreamChunks(int sessionId)
+    {
+        Connect(sessionId);
+        Send(sessionId, 0);
+        Send(sessionId, 1);
+        Finish(sessionId);
+
+        Prove.CalledInSequence(
+            Prove.Call("Audio::Connect", sessionId),
+            Prove.Call("Audio::Send", sessionId, 0),
+            Prove.Call("Audio::Send", sessionId, 1),
+            Prove.Call("Audio::Finish", sessionId));
+        return true;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+module Audio
+
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let connect (sessionId: int) = ()
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let send (sessionId: int) (chunk: int) = ()
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let finish (sessionId: int) = ()
+
+[<Prove>]
+let streamChunks (sessionId: int) =
+    connect sessionId
+    send sessionId 0
+    send sessionId 1
+    finish sessionId
+
+    Prove.CalledInSequence(
+        Prove.Call("Audio::connect", sessionId),
+        Prove.Call("Audio::send", sessionId, 0),
+        Prove.Call("Audio::send", sessionId, 1),
+        Prove.Call("Audio::finish", sessionId))
+    true
+```
+
+Try sending chunk 0 twice. The second send fails at position 3, counting
+the connection as position 1. Separate `CalledWith` checks would also catch
+the missing chunk, but would accept the two chunks in reverse order.
+
+Each `Prove.Call` takes a literal target and all its arguments, from one to
+four `int` or `bool` values. A plain target name in the same sequence
+checks only the method at that position. Use a plain name for a method with
+no parameters. Write each step directly inside the sequence.
+
+Each `Prove.Call` captures its expected values as they are evaluated.
+The prover checks the sequence only when execution reaches
+`CalledInSequence`. If a later argument throws and you catch the
+exception, earlier steps make no assertions on that path.
+
+The prover captures arguments when the adapter is invoked. This also works
+across supported sequential `await` and `let!` calls. The order concerns
+invocations in the proof. It makes no claim about network delivery or the
+completion order of concurrent tasks.
 
 ## When the same input gives the same result
 

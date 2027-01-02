@@ -130,6 +130,15 @@ keep contract calls in the proof build. Update existing entries in place.
 <DefineConstants>$(DefineConstants);CONTRACTS_FULL</DefineConstants>
 ```
 
+For the F# guides, add this entry to the `ItemGroup` containing `Library.fs`.
+It matches the FSharp.Core version used by the list tests. In particular,
+the [income guide](check-income.md) relies on the compiler inlining
+`List.forall` so the prover can follow the nested income checks.
+
+```xml
+<PackageReference Update="FSharp.Core" Version="11.0.101" />
+```
+
 Use one guide at a time. Rebuild after each change. The CLI reads the
 compiled DLL, so editing a source file alone leaves the previous result intact.
 

@@ -1299,8 +1299,117 @@ static class Audio
         int second = await Read(channel);
         Prove.CalledExactly("Audio::Read", 2);
         Prove.CalledInSequence("Audio::Read", "Audio::Read");
+        Prove.CalledInSequence(Prove.Call("Audio::Read", channel), Prove.Call("Audio::Read", channel));
         Prove.AlwaysCalledWith("Audio::Read", channel);
         return first == 4096 && second == -1;
+    }
+
+    static void Connect(int sessionId) { }
+    static void Send(int sessionId, int chunk) { }
+    static void Finish(int sessionId) { }
+
+    static void SendChunks(int id, int first, int second)
+    {
+        Contract.Ensures(true);
+        Send(id, first);
+        Send(id, second);
+    }
+
+    [Prove]
+    static bool StreamChunks(int sessionId)
+    {
+        Connect(sessionId);
+        SendChunks(sessionId, 0, 1);
+        Finish(sessionId);
+        Prove.CalledInSequence(
+            Prove.Call("Audio::Connect", sessionId),
+            Prove.Call("Audio::Send", sessionId, 0),
+            Prove.Call("Audio::Send", sessionId, 1),
+            Prove.Call("Audio::Finish", sessionId));
+        // A name alone matches any arguments and still consumes an occurrence.
+        Prove.CalledInSequence("Audio::Send", Prove.Call("Audio::Send(Int32,Int32)Void", sessionId, 1));
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence at position 1|breaks Prove.CalledInSequence at position 2")]
+    static bool SwappedChunks()
+    {
+        SendChunks(7, 1, 0);
+        Prove.CalledWith("Audio::Send", 7, 0);
+        Prove.CalledWith("Audio::Send", 7, 1);
+        Prove.CalledInSequence(Prove.Call("Audio::Send", 7, 0), Prove.Call("Audio::Send", 7, 1));
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence at position 2")]
+    static bool DuplicateChunk(bool duplicate)
+    {
+        Send(7, 0);
+        if (duplicate) Send(7, 0);
+        else Send(7, 1);
+        Prove.CalledInSequence(Prove.Call("Audio::Send", 7, 0), Prove.Call("Audio::Send", 7, 1));
+        return true;
+    }
+
+    [Prove]
+    static bool ConditionalChunks(bool retry, int id)
+    {
+        if (retry) Send(id, 0);
+        else Send(id, 1);
+        Send(id, 2);
+        Prove.CalledInSequence(Prove.Call("Audio::Send", id, retry ? 0 : 1), Prove.Call("Audio::Send", id, 2));
+        return true;
+    }
+
+    [Prove]
+    static bool InterruptedSequence(int x)
+    {
+        Contract.Requires(x == 0 || x == 1);
+        Send(7, x);
+        Send(7, x);
+        try
+        {
+            Prove.CalledInSequence(Prove.Call("Audio::Send", 7, 1), Prove.Call("Audio::Send", 7, 1 / x));
+        }
+        catch (DivideByZeroException) { return x == 0; }
+        return x == 1;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence at position 1")]
+    static bool CompletedMismatch(int x)
+    {
+        Contract.Requires(x == 0 || x == 1);
+        Send(7, 0);
+        Send(7, x);
+        try
+        {
+            Prove.CalledInSequence(Prove.Call("Audio::Send", 7, 1), Prove.Call("Audio::Send", 7, 1 / x));
+        }
+        catch (DivideByZeroException) { return x == 0; }
+        return x == 1;
+    }
+
+    [ProveFails("skipped: argument checks need the exact parameter count and types")]
+    static bool WrongStepType()
+    {
+        Send(7, 0);
+        Prove.CalledInSequence(Prove.Call("Audio::Send", 7, false));
+        return true;
+    }
+
+    [ProveFails("skipped: put Prove.Call directly inside Prove.CalledInSequence")]
+    static bool DetachedStep()
+    {
+        Prove.Call("Audio::Send", 7, 0);
+        return true;
+    }
+
+    [ProveFails("skipped: Prove.CalledInSequence needs one initializer on every path")]
+    static bool BypassStep(bool bypass)
+    {
+        Send(7, 0);
+        Prove.CalledInSequence(bypass ? new[] { Prove.Call("Audio::Send", 7, 0) } : new[] { "Audio::Send" });
+        return true;
     }
 }
 
@@ -1811,7 +1920,7 @@ static class ObservedContract
     static bool WitnessSequence()
     {
         ChargeModel(123);
-        Prove.CalledInSequence("ObservedContract::Charge");
+        Prove.CalledInSequence(Prove.Call("ObservedContract::Charge", 123));
         return true;
     }
 
@@ -1829,6 +1938,7 @@ static class ObservedContract
         Prove.CalledExactlyOnce("ObservedContract::Charge");
         Prove.AlwaysCalledWith("ObservedContract::Charge", 123);
         Prove.CalledInSequence("ObservedContract::Charge");
+        Prove.CalledInSequence(Prove.Call("ObservedContract::Charge", 123));
         return true;
     }
 }

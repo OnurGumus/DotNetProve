@@ -300,7 +300,8 @@ check. Count the original target even when a witness supplies its result.
 Calling the witness directly does not exercise the target. Test a swapped
 argument or a retry with a different amount. Keep side effects out of
 expected arguments. For export, evaluate getters and complex expressions
-in a local before the check so they survive marker removal.
+in a local before the check so they survive marker removal. This includes
+F# properties imported with `open type` and C# arithmetic that could overflow.
 
 For an [exact sequence](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-an-exact-call-sequence),
 use `Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish")`
@@ -309,6 +310,16 @@ proof assembly. Repeat names for repeated calls. Each check sees only its
 listed targets from proof entry to that point. Forbid other actions with
 `NeverCalled`. Use separate checks on branches with different expectations.
 Try swapping two distinct calls while keeping their counts unchanged.
+
+For [arguments in call order](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#match-arguments-in-call-order),
+write `Prove.CalledInSequence(Prove.Call("Audio::Send", id, 0), Prove.Call("Audio::Send", id, 1))`.
+Each step checks all one to four integer or Boolean arguments of that
+invocation. A plain name consumes a position without checking arguments.
+Write each `Prove.Call` directly in the sequence. Try reversing two calls
+to the same method and duplicating the first chunk. Positions start at 1.
+Expected values are captured at each step. A path that throws during
+argument evaluation never reaches the enclosing sequence check.
+Across supported sequential awaits, this checks invocation order only.
 
 ## Trusted contracts
 

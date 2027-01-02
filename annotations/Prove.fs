@@ -555,6 +555,16 @@ type Prove =
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member CalledInSequence([<ParamArray>] targets: string[]) = ()
 
+    /// <summary>Match this invocation's exact arguments at its position in CalledInSequence.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = target
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Call(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = target
+
     /// <summary>At least one call so far must match all the expected arguments.</summary>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member CalledWith(target: string, arg1: 'T1) = ()

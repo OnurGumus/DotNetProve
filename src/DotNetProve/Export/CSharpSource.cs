@@ -86,10 +86,19 @@ static class CSharpSource
         SemanticModel? model = null;
         bool SafeArgument(ArgumentSyntax arg)
         {
+            // We scan a single file without its project settings. Assume
+            // overflow checks are enabled unless the source opts out.
             model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
-                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]).GetSemanticModel(root.SyntaxTree);
+                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)],
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, checkOverflow: true))
+                .GetSemanticModel(root.SyntaxTree);
             return SafeCallArgument(model.GetOperation(arg.Expression));
         }
+        bool SafeSequenceArgument(ArgumentSyntax arg) =>
+            arg.Expression is InvocationExpressionSyntax step && Call(step) == "Prove.Call"
+                ? step.Expression is MemberAccessExpressionSyntax { Name: IdentifierNameSyntax } &&
+                  step.ArgumentList.Arguments.All(SafeArgument)
+                : SafeArgument(arg);
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
             MethodDeclarationSyntax { Identifier.ValueText: "nameof" } => "nameof",
@@ -191,10 +200,12 @@ static class CSharpSource
                             Expression: IdentifierNameSyntax { Identifier.Text: "nameof" },
                             ArgumentList.Arguments: [{ Expression: IdentifierNameSyntax }]
                         } }];
-                    if (!modelName && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
+                    bool sequence = name == "Prove.CalledInSequence";
+                    if (!modelName && !sequence && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
                         reason = "proof argument may have side effects";
-                    if (name is "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith" or "Prove.CalledInSequence"
-                        && !call.ArgumentList.Arguments.All(SafeArgument))
+                    if (sequence && !call.ArgumentList.Arguments.All(SafeSequenceArgument) ||
+                        name is "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith" &&
+                        !call.ArgumentList.Arguments.All(SafeArgument))
                         reason = "call check argument may have side effects. Store the value in a local before the check";
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";

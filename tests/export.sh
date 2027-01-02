@@ -73,6 +73,7 @@ public static class Pricing
         Prove.UseContract(nameof(Model));
         Prove.NeverCalled("Pricing::Reference");
         Prove.CalledInSequence("Pricing::Read", "Pricing::Read");
+        Prove.CalledInSequence(Prove.Call("Pricing::Read", n), Prove.Call("Pricing::Read", 1));
         Prove.CalledWith("Pricing::Read", n);
         Prove.AlwaysCalledWith("Pricing::Read", n);
         Prove.NeverCalledWith("Pricing::Read", 0);
@@ -295,6 +296,7 @@ let next (n: int) =
     Prove.UseContract(nameof model)
     Prove.NeverCalled("Demo::reference")
     Prove.CalledInSequence("Demo::read", "Demo::read")
+    Prove.CalledInSequence(Prove.Call("Demo::read", n), Prove.Call("Demo::read", 1))
     Prove.CalledWith("Demo::read", n)
     Prove.AlwaysCalledWith("Demo::read", n)
     Prove.NeverCalledWith("Demo::read", 0)
@@ -676,6 +678,29 @@ for getter in 'cart.Price' 'Price' 'cart[0]'; do
     sed -e '/var price =/d' -e "s/, price);/, $getter);/" "$work/safe.cs" > Receipt.cs
     expect_rejection "side effects"
 done
+sed -e '/var price =/d' -e 's/Prove.CalledWith("Receipt::Charge", price);/Prove.CalledInSequence(Prove.Call("Receipt::Charge", cart.Price));/' "$work/safe.cs" > Receipt.cs
+expect_rejection "side effects"
+cat > Checked.csproj <<'XML'
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
+  </PropertyGroup>
+</Project>
+XML
+cat > Receipt.cs <<'CS'
+class Receipt {
+    static void Charge(int n) { }
+    static bool Checkout(int n) {
+        try {
+            Prove.CalledInSequence(Prove.Call("Receipt::Charge", n + 1));
+            return true;
+        }
+        catch (System.OverflowException) { return false; }
+    }
+}
+CS
+expect_rejection "side effects"
 cp "$work/safe.cs" Receipt.cs
 cat >> Example.fs <<'FS'
 type Cart() =
@@ -685,9 +710,26 @@ let checkout (cart: Cart) =
     0
 FS
 expect_rejection "side effects"
+sed 's/Prove.CalledWith("Receipt::Charge", cart.Price)/Prove.CalledInSequence(Prove.Call("Receipt::Charge", cart.Price))/' Example.fs > temp && mv temp Example.fs
+expect_rejection "side effects"
 git show main:Example.fs > Example.fs
+cat >> Example.fs <<'FS'
+type Cart =
+    static member val Total = 0 with get, set
+    static member Price = Cart.Total <- Cart.Total + 1; 123
+open type Cart
+let checkout () =
+    Prove.CalledInSequence(Prove.Call("Example::f", Price))
+    Cart.Total
+FS
+expect_rejection "side effects"
+sed '/^let checkout () =/a\
+    let price = Price
+s/"Example::f", Price/"Example::f", price/' Example.fs > temp && mv temp Example.fs
 record "Preserve application references"
 export_branch --branch retained --squash --no-verify
+git show retained:Example.fs | grep -q 'let price = Price'
+if git show retained:Example.fs | grep -q 'Prove.Call'; then exit 1; fi
 git show retained:Retained.cs | grep -q '^using System.Diagnostics.Contracts;'
 git show retained:Retained.fs | grep -q '^open System.Diagnostics.Contracts'
 git show retained:Retained.fs | grep -q 'printfn "Keep this"'

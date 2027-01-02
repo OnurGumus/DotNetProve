@@ -145,6 +145,9 @@ for name in self conversions runtime-operations framework-values span-escape arr
     # The checkout's path as literal text, whatever characters it has.
     ROOT="$root/" perl -pe 's/ \[[0-9]+ ms\]$//; s/\Q$ENV{ROOT}\E//g' "$out.out" > "$out.txt"
     echo "exit $code" >> "$out.txt"
+    if [ "$name" = fsharp ]; then
+        python3 "$root/tests/fsharp/scan-witness.py" "$out.txt"
+    fi
     if [ "$name" = diagnostics ]; then
         python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
     fi
