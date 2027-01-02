@@ -103,6 +103,34 @@ The default prover budget is 10 seconds. Use `proveWithBudget 30000 quotation`
 for 30 seconds. To check methods in a compiled project, use a
 [Boolean spec](specs.md) that calls the actual implementation.
 
+**Mutation testing.** Use two quotations to find mistakes a postcondition misses.
+The first describes the implementation. The second takes the same inputs in
+order, followed by the result, and returns a Boolean. Both use the subset above.
+The implementation can return an `int` or a `bool`.
+
+```fsharp
+open DotNetProve.Quotations;;
+let eligible = <@ fun (income: int) -> income <= 10 @>;;
+let rejectHigh = <@ fun income accepted -> income <= 10 || not accepted @>;;
+let exact = <@ fun income accepted -> accepted = (income <= 10) @>;;
+
+mutate eligible rejectHigh;;
+mutate eligible exact;;
+```
+
+`mutate` checks the original unconditionally, then applies [body mutations](topics/spec-strength.md#checking-spec-strength-with-mutations)
+only to `eligible`. Changing 10 to 9 survives `rejectHigh` at income 10.
+The exact postcondition catches that edit. The two stages share a 10 second
+budget. Use `mutateWithBudget 30000 eligible exact` for 30 seconds.
+
+- `Analyzed report` contains the JSON mutation report. Check each row of
+  `report.GetProperty("mutations")`, especially `survived` rows and their
+  counterexamples. Even a complete run only covers the edits generated.
+- `Incomplete (reason, report)` leaves the analysis open. Inspect the partial
+  results and errors, including when there were no supported edits.
+- `NotAnalyzed verdict` means the original was refuted, translation failed
+  or the check could not finish.
+
 **Existing session.** Run `dotnet prove fsi --path` in a terminal. In FSI,
 use `#r @"<printed path>";;` followed by `open DotNetProve.Quotations;;`.
 

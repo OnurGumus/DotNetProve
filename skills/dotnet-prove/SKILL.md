@@ -26,7 +26,10 @@ run `dotnet prove fsi` or `dotnet prove fsi --exec Check.fsx` for a trusted scri
 Open `DotNetProve.Quotations` and use `prove <@ fun (x: int) -> x + 1 > x @>`.
 Only `Proved` establishes the property. Inspect `Counterexample` inputs and
 leave `Unsupported` and `Unresolved` open. FSI exit zero alone proves nothing.
-Use a compiled spec for calls to application code.
+To test a quoted postcondition, use `mutate implementation postcondition`.
+The postcondition takes the inputs followed by the result. Inspect `Analyzed`
+for surviving edits. Leave `Incomplete` and `NotAnalyzed` open and report
+any counterexample to the original. Use a compiled spec for calls to application code.
 
 ## Set up proof attributes
 

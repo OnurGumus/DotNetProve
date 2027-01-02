@@ -84,3 +84,34 @@ try
     |> check "missing solver" (function Unresolved _ -> true | _ -> false)
 finally
     Environment.SetEnvironmentVariable("Z3", solver)
+
+let eligible = <@ fun (income: int) -> income <= 10 @>
+let rejectHigh = <@ fun income accepted -> income <= 10 || not accepted @>
+let exact = <@ fun income accepted -> accepted = (income <= 10) @>
+
+let rows = function
+    | Analyzed report -> report.GetProperty("mutations").EnumerateArray() |> Seq.toList
+    | other -> failwithf "Expected completed analysis, got %A" other
+
+let weak = mutate eligible rejectHigh |> rows
+if not (weak |> List.exists (fun row ->
+    row.GetProperty("status").GetString() = "survived" &&
+    row.GetProperty("counterexample").[0].GetString().StartsWith("income = 10 "))) then
+    failwith "The weak postcondition should miss an off-by-one edit at income = 10."
+let strong = mutate eligible exact |> rows
+if strong.IsEmpty || strong |> List.exists (fun row -> row.GetProperty("status").GetString() <> "killed") then
+    failwith "The exact postcondition should catch every edit to eligible."
+printfn "mutation checks: %d edits, exact postcondition caught all" strong.Length
+
+mutate <@ fun (x:int) -> x + 1 @> <@ fun (x:int) result -> result > x @>
+|> check "refuted original" (function NotAnalyzed(Counterexample _) -> true | _ -> false)
+mutate eligible <@ fun (income:int) (result:int) -> result = income @>
+|> check "mismatched postcondition" (function NotAnalyzed(Unsupported _) -> true | _ -> false)
+mutate <@ fun (x:int) -> x @> <@ fun (x:int) result -> result = x @>
+|> check "no edits" (function Incomplete _ -> true | _ -> false)
+
+// Match by argument position even when the property uses different names.
+let difference = <@ fun (left:int) right -> left - right @>
+let inverse = <@ fun (x:int) y result -> result + y = x && result = x - y @>
+if mutate difference inverse |> rows |> List.exists (fun r -> r.GetProperty("status").GetString() <> "killed") then
+    failwith "The two-input postcondition missed an arithmetic edit."

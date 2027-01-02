@@ -49,15 +49,15 @@ let internal verdict signature exitCode (report: JsonElement) =
             | _ when message.StartsWith(status, StringComparison.Ordinal) -> Unresolved message
             | _ -> Unresolved $"{status}: {message}"
 
-let private run path signature (budgetMs: int) =
+let private run path (budgetMs: int) options read =
     let directory = Path.GetDirectoryName(typeof<Verdict>.Assembly.Location)
     let cli = Path.Combine(directory, "DotNetProve.dll")
-    if not (File.Exists cli) then Unresolved $"Cannot find {cli}. Use dotnet prove fsi from the installed tool."
+    if not (File.Exists cli) then failwith $"Cannot find {cli}. Use dotnet prove fsi from the installed tool."
     else
         let start = ProcessStartInfo("dotnet", UseShellExecute = false, RedirectStandardOutput = true,
                                      RedirectStandardError = true)
-        for arg in [cli; path; "--no-neighbours"; "--trust-file"; "none"; "--require-unconditional"
-                    "--report"; "json"; "--budget"; string budgetMs] do
+        for arg in [cli; path; "--no-neighbours"; "--trust-file"; "none"
+                    "--report"; "json"; "--budget"; string budgetMs] @ options do
             start.ArgumentList.Add arg
         // A filter or a multi-width run inherited from a build must not
         // change which checks are returned for this single property.
@@ -70,25 +70,23 @@ let private run path signature (budgetMs: int) =
         if not (child.WaitForExit(budgetMs + 5000)) then
             child.Kill(true)
             child.WaitForExit()
-            Unresolved $"The prover did not exit within the {budgetMs} ms budget plus startup grace."
+            failwith $"The prover did not exit within the {budgetMs} ms budget plus startup grace."
         else
             try
                 use report = JsonDocument.Parse output.Result
-                verdict signature child.ExitCode report.RootElement
+                read child.ExitCode report.RootElement
             with :? JsonException ->
                 let error = errors.Result.Trim()
-                Unresolved (if error = "" then $"Invalid report (exit {child.ExitCode})." else error)
+                failwith (if error = "" then $"Invalid report (exit {child.ExitCode})." else error)
 
-/// Check a curried int/bool property with an explicit prover budget in milliseconds.
-let proveWithBudget (budgetMs: int) (quotation: Expr<'T>) =
+let private withSpec budgetMs failure check =
     if budgetMs <= 0 || budgetMs > Int32.MaxValue - 5000 then
         invalidArg (nameof budgetMs) "Use a positive millisecond budget with room for 5 seconds of startup grace."
     try
         let temp = Directory.CreateTempSubdirectory("dnp-quotation-")
         try
             let path = Path.Combine(temp.FullName, "Quotation.dll")
-            let signature = emitSpec path quotation
-            run path signature budgetMs
+            check path
         finally
             // A file lock after the prover exits must not replace its verdict.
             try temp.Delete(true)
@@ -97,9 +95,63 @@ let proveWithBudget (budgetMs: int) (quotation: Expr<'T>) =
             | :? UnauthorizedAccessException ->
                 eprintfn "DotNetProve could not remove temporary directory %s" temp.FullName
     with
-    | UnsupportedExpression reason -> Unsupported reason
-    | ex -> Unresolved ex.Message
+    | UnsupportedExpression reason -> failure (Unsupported reason)
+    | ex -> failure (Unresolved ex.Message)
+
+let private baseline path signature budgetMs =
+    run path budgetMs ["--require-unconditional"] (verdict signature)
+
+/// Check a curried int/bool property with an explicit prover budget in milliseconds.
+let proveWithBudget (budgetMs: int) (quotation: Expr<'T>) =
+    withSpec budgetMs id (fun path -> baseline path (emitSpec path quotation) budgetMs)
 
 /// Check all inputs of a curried int/bool property without executing the quoted code.
 /// The prover has a ten second budget. Only Proved establishes the claim.
 let prove (quotation: Expr<'T>) = proveWithBudget 10000 quotation
+
+/// A completed mutation run can still contain survivors. Inspect the CLI report's mutations.
+type MutationVerdict =
+    | Analyzed of report: JsonElement
+    | Incomplete of reason: string * report: JsonElement
+    | NotAnalyzed of reason: Verdict
+
+let internal mutationVerdict signature exitCode (report: JsonElement) =
+    let incomplete reason = Incomplete(reason, report.Clone())
+    let errors = report.GetProperty("errors")
+    let rows = report.GetProperty("mutations")
+    let populated (row: JsonElement) (key: string) =
+        let field = row.GetProperty key
+        field.ValueKind <> JsonValueKind.Null && field.GetArrayLength() > 0
+    let valid (row: JsonElement) =
+        let specs = row.GetProperty("specs")
+        row.GetProperty("method").GetString().StartsWith("Spec::Implementation(", StringComparison.Ordinal)
+        && specs.GetArrayLength() = 1 && specs[0].GetString() = signature
+        && not (List.exists (populated row) ["unresolved"; "trustedContracts"; "opaqueAssumptions"])
+        && (match row.GetProperty("status").GetString() with
+            | "killed" | "equivalent" | "survived" -> true
+            | _ -> false)
+    if errors.GetArrayLength() > 0 then incomplete (errors[0].GetString())
+    elif report.GetProperty("partial").GetBoolean() then incomplete "Mutation budget expired."
+    elif populated report "excludedSpecs" || rows.GetArrayLength() = 0 || not (Seq.forall valid (rows.EnumerateArray())) then
+        incomplete "Missing, conditional or inconclusive mutation results."
+    else
+        let survived = rows.EnumerateArray() |> Seq.exists (fun r -> r.GetProperty("status").GetString() = "survived")
+        if exitCode <> (if survived then 1 else 0) || report.GetProperty("expectationsMet").GetBoolean() = survived then
+            incomplete "Inconsistent mutation report."
+        else Analyzed(report.Clone())
+
+/// First prove the postcondition on the original, then mutate only the implementation.
+/// The curried postcondition takes the original inputs in order followed by the result.
+let mutateWithBudget budgetMs (implementation: Expr<'T>) (postcondition: Expr<'U>) =
+    withSpec budgetMs NotAnalyzed (fun path ->
+        let signature = emitMutationSpec path implementation postcondition
+        let timer = Stopwatch.StartNew()
+        match baseline path signature budgetMs with
+        | Proved ->
+            let remaining = int64 budgetMs - timer.ElapsedMilliseconds
+            if remaining <= 0L then NotAnalyzed(Unresolved "Budget expired before mutation analysis.")
+            else run path (int remaining) ["--mutate"; "--only"; "Implementation"] (mutationVerdict signature)
+        | other -> NotAnalyzed other)
+
+/// Check the strength of a postcondition with a shared ten second budget.
+let mutate implementation postcondition = mutateWithBudget 10000 implementation postcondition
