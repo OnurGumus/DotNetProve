@@ -386,6 +386,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
     var proof = new Proof(world, width) { RecursivePeers = peers, Intrinsics = intrinsics };
     var relies = new HashSet<MethodRef>();
     var reachedWitnesses = new HashSet<MethodRef>();
+    var reachedCallChecks = new HashSet<int>();
     var determinate = new HashSet<MethodRef>();
     var opaque = new OpaqueUses();
     var assumed = new TrustedAssumes();
@@ -509,7 +510,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                         (analyzed ??= []).UnionWith(points);
                 }
                 proof.CollectAssumes(assumed);
-                proof.CollectWitnessUses(reachedWitnesses);
+                proof.CollectWitnessUses(reachedWitnesses, reachedCallChecks);
                 if (thrown != null) proof.CollectThrows(thrown);
                 unvisited.ExceptWith(proof.Interpreted);
             }
@@ -531,7 +532,7 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         if (result == "proved" && !mustFail && unvisited.Count != 0)
             result = "skipped: did not run " + string.Join(", ", unvisited.Select(g => g.Key[..g.Key.IndexOf('(')]).Order(StringComparer.Ordinal))
                 + ", which calls a method with a Requires";
-        if (result == "proved") proof.CheckScopedContracts(reachedWitnesses);
+        if (result == "proved") proof.CheckScopedContracts(reachedWitnesses, reachedCallChecks);
         if (result == "proved" && bounded is int bound)
             result = $"proved for spans up to {bound} items";
     }
@@ -963,7 +964,9 @@ static string ShortName(MethodRef method) => method.Key[..method.Key.IndexOf('('
         result += " (does not check that every pooled array or disposable object is released)";
     // The proof covers the contract's placeholder, never the method it is for.
     if (result.StartsWith("proved") && world.TrustedTarget(d.Ref.M, d.Ref.H) is { } trustedFor)
-        result += $" (the contract is possible, {trustedFor} is not checked)";
+        result += d.Ref.M.HasAttribute(d.Ref.H, "StatefulModelAttribute")
+            ? $" (checked the model from empty state, {trustedFor} is not checked)"
+            : $" (the contract is possible, {trustedFor} is not checked)";
     var verified = d.Relies.Except(d.Trusted).ToList();
     if (result.StartsWith("proved") && verified.Count > 0)
         result += " (with the contracts of " + string.Join(", ", verified.Select(r => r.Key[..r.Key.IndexOf('(')]).Order()) + ")";
@@ -2909,6 +2912,7 @@ sealed class Pass
     public WriteFrame? Writes;
     public readonly Dictionary<int, Val> Old = new();
     public bool CheckInlineRequires;
+    public bool ModelTransition;
     public string? Interface;
     public bool BlockOnly => Interface != null || CallSite is not null || After;
 }
@@ -3040,7 +3044,7 @@ sealed partial class Proof
             // here on which to check any independent method promises.
             if (trial != Trial.None || TypedThrows || m.RequiresPurity(h) ||
                 new[] { "Prove", "ProveFails", "NoThrow", "NoEscape", "NoOverflow", "Deterministic",
-                    "NoAlloc", "EquivalentTo", "DecisionTable", "AssumeContract", "ContractModel", "CheckOwnership" }
+                    "NoAlloc", "EquivalentTo", "DecisionTable", "AssumeContract", "ContractModel", "StatefulModel", "CheckOwnership" }
                     .Any(name => m.HasAttribute(h, name + "Attribute")))
                 throw new Unsupported("additional proof obligations on an abstract [BorrowedReceiver] method");
             OwnershipOf(self);
@@ -3078,6 +3082,7 @@ sealed partial class Proof
         bool inheritedWriter = derived != null && InvariantOf(derived) != null && MayChangeReceiver(self);
         bool contracted = Contracts(self).Has || KeepsPrivately(self) || inheritedWriter;
         ReadContractModels(self);
+        PrepareCallChecks(self);
         var captures = CapturedWriters(self, out bool indirect);
         if (captures.Count > 0 && StateMachine(self))
             throw new Unsupported($"a state machine that may change captured {string.Join(", ", captures)} with an invariant");
@@ -3128,7 +3133,7 @@ sealed partial class Proof
         bool taskSpec = managedTask || marked && TaskResult(sig.ReturnType) == "Boolean";
         bool returnsBool = (sig.ReturnType == "Boolean" || taskSpec && TaskResult(sig.ReturnType) == "Boolean") && marked && (implementations == null || m.HasAttribute(h, "ProveAttribute"));
         _statesDomain = returnsBool;
-        if (returnsBool && !instance && sig.ReturnType == "Boolean" &&
+        if (!_tracksEffects && returnsBool && !instance && sig.ReturnType == "Boolean" &&
             trial == Trial.None && !infer && !contracted && !makes && !lifetime && !ownership &&
             captures.Count == 0 && implementations == null && !TypedThrows && _rules == null &&
             !_deterministic && _equivalentTo == null && _mutation == null && !_compareMutation &&
@@ -3832,7 +3837,7 @@ sealed partial class Proof
             f.OldSites = LambdaOldSites(m, f.Il);
             if (f.OldSites.Count > 0) _predicateSnapshots[method] = f.OldSites;
         }
-        if (pass is { BlockOnly: true } || trace != null && pass is not null)
+        if (_tracksEffects || pass is { BlockOnly: true } || trace != null && pass is not null)
             f.BlockEnd = Contracts(method).BlockEnd;
         if (root && (_entrySites.Count > 0 || checks != BodyChecks.None))
         {
@@ -3934,6 +3939,8 @@ sealed partial class Proof
             using var measurement = _solver.Profile?.Measure(CheckProfile.Phase.LoopInference);
             loops = InferLoops(f, args);
         }
+        if (_tracksEffects && (loops != null || predicateDepth != 0))
+            throw new Unsupported("call tracking and stateful models require sequential calls without loop induction or predicates");
         var code = !editedPredicate && handlers.Length == 0 && m.IsFSharp && loops is null ? Instructions(f, annotated: false, forwardSwitches: true) : null;
         var scans = code is null || code.Any(x => x.SwitchTargets != null) ? null : PredicateScans(f, code);
         var aggregates = code is null ? null : AggregateLoops(f, code);
@@ -8878,7 +8885,9 @@ sealed partial class Proof
         {
             // A call cannot overwrite an unexposed stack slot. Still forget
             // the value at loop heads, where the caller may assign it.
-            if (_constantMem.ContainsKey(region) || call && _privateTickSlots.Contains(region)) continue;
+            // Neither an external await nor an ordinary heap write can
+            // reach the proof's private model stores and call counters.
+            if (_modelRegions.Contains(region) || _constantMem.ContainsKey(region) || call && _privateTickSlots.Contains(region)) continue;
             // Losing the callee's write paths does not give it a setter on
             // an immutable F# record. Do not extend this to constructors,
             // loop heads, mutable children or address-exposed fields.
@@ -10979,6 +10988,20 @@ sealed partial class Proof
 
     void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets, bool awaitingContract = false)
     {
+        // A helper called while evaluating a clause inherits its context,
+        // even when the helper has no contract block of its own.
+        if (!_tracksEffects || _inEffectClause || st.Pc >= f.BlockEnd)
+        {
+            StepCore(m, f, st, add, rets, awaitingContract);
+            return;
+        }
+        _inEffectClause = true;
+        try { StepCore(m, f, st, add, rets, awaitingContract); }
+        finally { _inEffectClause = false; }
+    }
+
+    void StepCore(Module m, Frame f, State st, Action<State> add, List<Return> rets, bool awaitingContract)
+    {
         MethodRef method = f.Method;
         Slot[] argSlots = f.ArgSlots, locals = f.LocalSlots;
         int pc = st.Pc;
@@ -11430,7 +11453,21 @@ sealed partial class Proof
                             $"breaks the invariant of {TypeShort(DeclaringType(ctor))}", init.Where, method, pc);
                 return initialized;
             }
-            if (baseConstructor)
+            if (world.HasScopedContracts && Stateful(callee.Def))
+            {
+                if (_deterministic)
+                    throw new Unsupported("[Deterministic] cannot compare stateful models");
+                ValidateTransition(callee);
+                if (!world.SelectedWitness(callee.Def) || _catchSite != null || f.ChecksAt(pc) != BodyChecks.None)
+                    throw new Unsupported("[StatefulModel] needs a selected model in an ordinary sequential proof");
+                RequireSequentialCall(f);
+                Relies.Add(callee.Def);
+                RecordWitnessUse(callee.Def, st.Path);
+                var transition = new Pass { ModelTransition = true, CheckInlineRequires = true,
+                    Where = Where(method, pc), CallSiteMethod = method, CallSitePc = pc };
+                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, transition);
+            }
+            else if (baseConstructor)
                 crets = Initialize(callee.Def);
             else if (callee.Def == _inlineMutationTarget
                 || _compareMutation && MutationHelper(callee, _self) && !Recursive(callee.Def)
@@ -12261,6 +12298,8 @@ sealed partial class Proof
                 var fn = world.Resolve(m, MetadataTokens.EntityHandle(r.ReadInt32()));
                 if (fn.Def is null || fn.TypeArgs.Length > 0 || fn.MethodArgs.Length > 0)
                     throw new Unsupported("ldftn of " + Short(fn.Key));
+                if (_tracksEffects && (_observedCalls.ContainsKey(fn.Def) || world.SelectedWitness(fn.Def) || UsesScopedContract(fn.Def)))
+                    throw new Unsupported("cannot track calls through a callback: " + fn.Key);
                 Push(new Val("fn", 0, null, Del: new(null, fn.Def)));
                 Next(); return;
             }
@@ -12650,12 +12689,16 @@ sealed partial class Proof
                     target = callee.RequireDefinition().H;
                 }
                 CheckContractName(callee, method, pc);
+                if (_observedCalls.Count != 0 && callee.Def is { } observed && _observedCalls.TryGetValue(observed, out int region))
+                    RecordCall(st, f, region);
                 // Explicit witnesses and deterministic models retain their
                 // semantics. Otherwise use only the dependency's contract.
                 if (callee.Def is { } dependency && world.Trust.Accepts(dependency, TrustFact.All)
                     && !TrustedContract(dependency) && !OpaqueHelper(dependency) && !_opaqueTargets.Contains(dependency)
                     && !PolicyOpaque(callee, dependency))
                 {
+                    if (_tracksEffects && UsesScopedContract(dependency))
+                        throw new Unsupported("cannot track calls through a trust boundary: " + dependency.Key);
                     if (callee.TypeArgs.Length != 0 || callee.MethodArgs.Length != 0 || IsCtor(dependency)
                         || world.InterfaceSlots.ContainsKey(dependency) || callee.Sig.ParameterTypes.Any(t => t.EndsWith('&'))
                         || callee.Sig.ReturnType.EndsWith('&'))
@@ -12915,6 +12958,8 @@ sealed partial class Proof
                 if (TrustedContract(callee.Def)) RequireClauses(callee.Def);
                 else if (_opaqueTargets.Contains(def) || OpaqueHelper(def) || PolicyOpaque(callee, def))
                 {
+                    if (_tracksEffects && UsesScopedContract(def))
+                        throw new Unsupported("cannot track calls through an opaque helper: " + def.Key);
                     // Only the first call can decide whether the proof takes
                     // on the assumption. Later ones would ask about a longer
                     // path each time and change nothing in the report.
@@ -14041,6 +14086,11 @@ sealed partial class Proof
             or MinScores or MaxScores or MaxWindowCount)
         {
             ScoreMarker(key, st, f, pc);
+            return true;
+        }
+        if (key is ModelReadMarker or ModelWriteMarker || CallCheck(key))
+        {
+            ModelMarker(key, st, f, pc);
             return true;
         }
         if (key == UseContractMarker)

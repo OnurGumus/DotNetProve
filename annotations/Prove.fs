@@ -121,6 +121,12 @@ type AssumeContractAttribute(target: string, forSpec: string | null) =
 [<AttributeUsage(AttributeTargets.Method)>]
 type ContractModelAttribute(target: string) = inherit Attribute()
 
+/// <summary>Execute this model symbolically in one named proof, or select it locally with Prove.UseContract.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type StatefulModelAttribute(target: string, forSpec: string | null) =
+    inherit Attribute()
+    new(target: string) = StatefulModelAttribute(target, null)
+
 /// <summary>Compare two pure integer functions in the same module or type.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
 type EquivalentToAttribute(reference: string) =
@@ -524,6 +530,26 @@ type Prove =
     /// <summary>After Requires and Ensures, select a ContractModel witness by name for this implementation.</summary>
     [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
     static member UseContract(witness: string) = ()
+
+    /// <summary>Read an integer from a proof-local store. Unwritten keys have value zero.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ModelRead(store: string, key: int) : int = raise (NotSupportedException("Only in a StatefulModel"))
+
+    /// <summary>Update a proof-local store from a StatefulModel.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ModelWrite(store: string, key: int, value: int) : unit = raise (NotSupportedException("Only in a StatefulModel"))
+
+    /// <summary>Check the number of calls to Type::Method so far on this path.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledExactly(target: string, count: int) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledExactlyOnce(target: string) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalled(target: string) = ()
+
+    /// <summary>Both targets must have been called, and all calls to first must precede all calls to second.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledBefore(first: string, second: string) = ()
 
     /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
     /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>

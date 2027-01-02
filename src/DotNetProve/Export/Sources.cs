@@ -14,7 +14,7 @@ static class Sources
     public static bool ContractType(string identifier) => contractTypes.Contains(identifier);
 
     public static bool MightContainProof(string text) =>
-        text.Contains("Contract") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
+        text.Contains("Contract") || text.Contains("StatefulModel") || text.Contains("Prove") || text.Contains("NoAlloc") || text.Contains("NoEscape")
         || text.Contains("NoOverflow") || text.Contains("NoThrow") || text.Contains("MustThrow") || text.Contains("Throws") || text.Contains("EquivalentTo") || text.Contains("Deterministic")
         || text.Contains("DecisionTable") || text.Contains("Aggregate") || text.Contains("StateMachine") || text.Contains("Reachable")
         || text.Contains("Impure") || text.Contains("SeparateInputs") || text.Contains("DefaultComparer")
@@ -41,7 +41,9 @@ static class Sources
             {
                 var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(normalized)));
                 if (fsharp
-                    ? hash is "006E4C10CC89D9CA58B55B598E1DC5DD2117AF604B15BA591386A21214CF477A"
+                    ? hash is "23915F448E3B7CD5D559B0D21BCB2FCB622024BF004646B50CDED63411CB8012"
+                           or "F6AAD57AE13ADF17C0304D9B0E4652131E744EEE1365F0CD8FF61F00D518BC4F"
+                           or "006E4C10CC89D9CA58B55B598E1DC5DD2117AF604B15BA591386A21214CF477A"
                            or "8503888F0F5C3387DE49FA823E2F8EBB9CE6F3274B41EBC230AE3F71039714E8"
                            or "EE4E9BFBCF6B7245D4CD9757D52F14C3FE85F2B6F22EA211AFB359D52FA32D70"
                            or "800A24D5BC8F2BE00F1235F61EA1B08358683F52C3BBF704301E4A45B006FA88"
@@ -54,7 +56,9 @@ static class Sources
                            or "A785C1F31CEDE228C7E18754538419103BB0E0786415B658B8FDC7BE1323833F"
                            or "BE998E95766F825BDEAD3035B72EB42C977921756E36FE21AEF35EBEC437C9D7"
                            or "D0DF7F11770E402EC0DE869FBAF795B929A85BFAD8173840A6EFE62AACC93C69"
-                    : hash is "5E3A14D8E9F8B7A33EE7AD952D97A024F38A6DD8C13D8946AD7BBBAA84E3ED15"
+                    : hash is "7ED5459C8734143A6C5D35BC583A7A3E609C621B4C11B5665EA656C4B8D77A69"
+                           or "7AF1A57CFB5A1B9A2DF1CF5216957B043DE757AB11BE724CA4204A8F2835807C"
+                           or "5E3A14D8E9F8B7A33EE7AD952D97A024F38A6DD8C13D8946AD7BBBAA84E3ED15"
                            or "E136C6C1846340D4E5AF7381200DCC65DA7C7E42EB9FD47D030000895E6B293F"
                            or "5271AAC1CC61EF2D6C222CB6F43552134859A8D83B0D3D943D7342F2667610B1"
                            or "D5E9A7D86751D8EFECB12AC8CF15154BF830593CD795C0B288111E3770BE02D5"

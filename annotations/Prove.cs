@@ -127,6 +127,15 @@ sealed class ContractModelAttribute(string target) : Attribute
     public string Target { get; } = target;
 }
 
+/// <summary>Execute this model symbolically in one named proof, or select it locally with Prove.UseContract.</summary>
+[AttributeUsage(AttributeTargets.Method)]
+sealed class StatefulModelAttribute(string target) : Attribute
+{
+    public string Target { get; } = target;
+    public StatefulModelAttribute(string target, string forSpec) : this(target) { ForSpec = forSpec; }
+    public string ForSpec { get; }
+}
+
 /// <summary>Compare two pure static integer functions in the same type.</summary>
 [AttributeUsage(AttributeTargets.Method)]
 sealed class EquivalentToAttribute(string reference) : Attribute
@@ -612,6 +621,20 @@ static class Prove
     /// <summary>After Requires and Ensures, select a ContractModel witness by name for this implementation.</summary>
     [System.Diagnostics.Conditional("CONTRACTS_FULL")]
     public static void UseContract(string witness) { }
+
+    /// <summary>Read an integer from a proof-local store. Unwritten keys have value zero.</summary>
+    public static int ModelRead(string store, int key) => throw new NotSupportedException("Only in a StatefulModel");
+
+    /// <summary>Update a proof-local store from a StatefulModel.</summary>
+    public static void ModelWrite(string store, int key, int value) => throw new NotSupportedException("Only in a StatefulModel");
+
+    /// <summary>Check the number of calls to Type::Method so far on this path.</summary>
+    public static void CalledExactly(string target, int count) { }
+    public static void CalledExactlyOnce(string target) { }
+    public static void NeverCalled(string target) { }
+
+    /// <summary>Both targets must have been called, and all calls to first must precede all calls to second.</summary>
+    public static void CalledBefore(string first, string second) { }
 
     /// <summary>Limits the proof to inputs where <paramref name="length"/> is at most <paramref name="bound"/>.</summary>
     /// <remarks>

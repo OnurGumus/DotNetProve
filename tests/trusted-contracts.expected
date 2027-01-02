@@ -306,6 +306,102 @@ ok   BrokenInvoice (nint 32): fails, as it must: relies on the contract of Price
 ok   BrokenInvoice (nint 64): fails, as it must: relies on the contract of Prices::ImpossiblePrice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
 ok   BrokenReceipt (nint 32): fails, as it must: relies on the contract of Prices::BrokenInvoice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
 ok   BrokenReceipt (nint 64): fails, as it must: relies on the contract of Prices::BrokenInvoice, which is not proved (conditional on the trusted contract Prices::ImpossiblePrice for Prices::Read(Int32)Int32)
+ok   StorePrice (nint 32): proved (checked the model from empty state, Ledger::Save(Int32,Int32)Void is not checked)
+ok   StorePrice (nint 64): proved (checked the model from empty state, Ledger::Save(Int32,Int32)Void is not checked)
+ok   ReadPrice (nint 32): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   ReadPrice (nint 64): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   RoundTrip (nint 32): proved (conditional on the trusted contract Ledger::ReadPrice for Ledger::Read(Int32)Int32, Ledger::StorePrice for Ledger::Save(Int32,Int32)Void)
+ok   RoundTrip (nint 64): proved (conditional on the trusted contract Ledger::ReadPrice for Ledger::Read(Int32)Int32, Ledger::StorePrice for Ledger::Save(Int32,Int32)Void)
+ok   ReceiptMatches (nint 32): proved (with the contracts of Ledger::RoundTrip) (conditional on the trusted contract Ledger::ReadPrice for Ledger::Read(Int32)Int32, Ledger::StorePrice for Ledger::Save(Int32,Int32)Void)
+ok   ReceiptMatches (nint 64): proved (with the contracts of Ledger::RoundTrip) (conditional on the trusted contract Ledger::ReadPrice for Ledger::Read(Int32)Int32, Ledger::StorePrice for Ledger::Save(Int32,Int32)Void)
+ok   Store (nint 32): proved (checked the model from empty state, Ledger::Save(Int32,Int32)Void is not checked)
+ok   Store (nint 64): proved (checked the model from empty state, Ledger::Save(Int32,Int32)Void is not checked)
+ok   Load (nint 32): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   Load (nint 64): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   SeparateKeys (nint 32): proved (conditional on the trusted contract Ledger::Load for Ledger::Read(Int32)Int32, Ledger::Store for Ledger::Save(Int32,Int32)Void)
+ok   SeparateKeys (nint 64): proved (conditional on the trusted contract Ledger::Load for Ledger::Read(Int32)Int32, Ledger::Store for Ledger::Save(Int32,Int32)Void)
+ok   Charge (nint 32): proved
+ok   Charge (nint 64): proved
+ok   Checkout (nint 32): proved
+ok   Checkout (nint 64): proved
+ok   DuplicateCharge (nint 32): fails, as it must: breaks Prove.CalledExactlyOnce(Ledger::Pay, expected 1) at Ledger::DuplicateCharge IL_0012 when repeat = true
+ok   DuplicateCharge (nint 64): fails, as it must: breaks Prove.CalledExactlyOnce(Ledger::Pay, expected 1) at Ledger::DuplicateCharge IL_0012 when repeat = true
+ok   ShippedEarly (nint 32): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::ShippedEarly IL_0014
+ok   ShippedEarly (nint 64): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::ShippedEarly IL_0014
+ok   UnexpectedRefund (nint 32): fails, as it must: breaks Prove.NeverCalled(Ledger::Refund, expected 0) at Ledger::UnexpectedRefund IL_000d when cancel = true
+ok   UnexpectedRefund (nint 64): fails, as it must: breaks Prove.NeverCalled(Ledger::Refund, expected 0) at Ledger::UnexpectedRefund IL_000d when cancel = true
+ok   Typo (nint 32): skipped, as it must: call checks need a unique static target in the proof assembly: Ledger::TypoInName
+ok   Typo (nint 64): skipped, as it must: call checks need a unique static target in the proof assembly: Ledger::TypoInName
+ok   MissingShipment (nint 32): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::MissingShipment IL_000f
+ok   MissingShipment (nint 64): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::MissingShipment IL_000f
+ok   RepeatedAfterShipment (nint 32): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::RepeatedAfterShipment IL_0019
+ok   RepeatedAfterShipment (nint 64): fails, as it must: breaks Prove.CalledBefore(Ledger::Pay, Ledger::Ship) at Ledger::RepeatedAfterShipment IL_0019
+ok   HiddenCall (nint 32): skipped, as it must: cannot track calls through an opaque helper: Ledger::HiddenPayment(Int32)Int32
+ok   HiddenCall (nint 64): skipped, as it must: cannot track calls through an opaque helper: Ledger::HiddenPayment(Int32)Int32
+ok   IndirectCall (nint 32): skipped, as it must: cannot track calls through a callback: Ledger::Pay()Void
+ok   IndirectCall (nint 64): skipped, as it must: cannot track calls through a callback: Ledger::Pay()Void
+ok   UnreachableCheck (nint 32): skipped, as it must: no feasible path to the call check at IL_0012
+ok   UnreachableCheck (nint 64): skipped, as it must: no feasible path to the call check at IL_0012
+ok   PositiveOnly (nint 32): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   PositiveOnly (nint 64): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   InvalidRead (nint 32): fails, as it must: breaks the Requires of Ledger::PositiveOnly at Ledger::InvalidRead IL_0001 (conditional on the trusted contract Ledger::PositiveOnly for Ledger::Read(Int32)Int32)
+ok   InvalidRead (nint 64): fails, as it must: breaks the Requires of Ledger::PositiveOnly at Ledger::InvalidRead IL_0001 (conditional on the trusted contract Ledger::PositiveOnly for Ledger::Read(Int32)Int32)
+ok   Conflicting (nint 32): skipped, as it must: [StatefulModel] cannot promise determinism
+ok   Conflicting (nint 64): skipped, as it must: [StatefulModel] cannot promise determinism
+ok   HiddenAssumption (nint 32): skipped, as it must: [StatefulModel] only ModelRead, ModelWrite and Contract.Requires are supported: Prove::Assume(Boolean)Void
+ok   HiddenAssumption (nint 64): skipped, as it must: [StatefulModel] only ModelRead, ModelWrite and Contract.Requires are supported: Prove::Assume(Boolean)Void
+ok   OutsideModel (nint 32): skipped, as it must: ModelRead and ModelWrite require a [StatefulModel] body
+ok   OutsideModel (nint 64): skipped, as it must: ModelRead and ModelWrite require a [StatefulModel] body
+ok   EmptyRead (nint 32): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   EmptyRead (nint 64): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
+ok   Empty (nint 32): proved (conditional on the trusted contract Ledger::EmptyRead for Ledger::Read(Int32)Int32)
+ok   Empty (nint 64): proved (conditional on the trusted contract Ledger::EmptyRead for Ledger::Read(Int32)Int32)
+ok   NextChunk (nint 32): proved (checked the model from empty state, Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   NextChunk (nint 64): proved (checked the model from empty state, Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   Disconnects (nint 32): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   Disconnects (nint 64): proved (conditional on the trusted contract Audio::NextChunk for Audio::Read(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   AsyncPayment (nint 32): skipped, as it must: use a scoped model for an observed outside task
+ok   AsyncPayment (nint 64): skipped, as it must: use a scoped model for an observed outside task
+ok   UnobservedAwait (nint 32): proved
+ok   UnobservedAwait (nint 64): proved
+ok   AsyncStep (nint 32): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   AsyncStep (nint 64): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   AsyncCursor (nint 32): skipped, as it must: use a scoped model for an observed outside task
+ok   AsyncCursor (nint 64): skipped, as it must: use a scoped model for an observed outside task
+ok   Dispatch (nint 32): proved
+ok   Dispatch (nint 64): proved
+ok   VirtualPayment (nint 32): skipped, as it must: [AssumeContract] cannot follow a scoped call through EffectChecks::Dispatch()Int32
+ok   VirtualPayment (nint 64): skipped, as it must: [AssumeContract] cannot follow a scoped call through EffectChecks::Dispatch()Int32
+ok   DirectPayment (nint 32): fails, as it must: breaks Prove.NeverCalled(EffectChecks::Pay, expected 0) at EffectChecks::DirectPayment IL_0010
+ok   DirectPayment (nint 64): fails, as it must: breaks Prove.NeverCalled(EffectChecks::Pay, expected 0) at EffectChecks::DirectPayment IL_0010
+ok   DispatchOverride (nint 32): proved
+ok   DispatchOverride (nint 64): proved
+ok   OverriddenPayment (nint 32): fails, as it must: breaks Prove.NeverCalled(EffectChecks::Pay, expected 0) at EffectChecks::OverriddenPayment IL_000b
+ok   OverriddenPayment (nint 64): fails, as it must: breaks Prove.NeverCalled(EffectChecks::Pay, expected 0) at EffectChecks::OverriddenPayment IL_000b
+ok   NextIndex (nint 32): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   NextIndex (nint 64): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   RepeatableCursor (nint 32): skipped, as it must: [Deterministic] cannot compare stateful models (contract proved) (conditional on the trusted contract EffectChecks::NextIndex for EffectChecks::Read(Int32)Int32)
+ok   RepeatableCursor (nint 64): skipped, as it must: [Deterministic] cannot compare stateful models (contract proved) (conditional on the trusted contract EffectChecks::NextIndex for EffectChecks::Read(Int32)Int32)
+ok   CursorDelta (nint 32): fails, as it must: breaks its Ensures (IL_0008) at EffectChecks::CursorDelta when channel = 0 (0x0) (conditional on the trusted contract EffectChecks::NextIndex for EffectChecks::Read(Int32)Int32)
+ok   CursorDelta (nint 64): fails, as it must: breaks its Ensures (IL_0008) at EffectChecks::CursorDelta when channel = 0 (0x0) (conditional on the trusted contract EffectChecks::NextIndex for EffectChecks::Read(Int32)Int32)
+ok   PaymentInClause (nint 32): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   PaymentInClause (nint 64): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   PaymentInPostcondition (nint 32): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   PaymentInPostcondition (nint 64): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   PaymentInBody (nint 32): proved
+ok   PaymentInBody (nint 64): proved
+ok   ClauseStep (nint 32): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   ClauseStep (nint 64): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
+ok   CursorInClause (nint 32): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   CursorInClause (nint 64): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   NegativeModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   NegativeModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   MachineModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [StateMachine]
+ok   MachineModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [StateMachine]
+ok   ReachabilityModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [Reachable]
+ok   ReachabilityModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [Reachable]
+ok   InvalidModelCaller (nint 32): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   InvalidModelCaller (nint 64): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved
