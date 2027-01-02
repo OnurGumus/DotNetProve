@@ -278,6 +278,41 @@ To check repeatability, compare consecutive calls in one proof. The prover
 skips `[Deterministic]` when it encounters a stateful transition. Check the
 separate contract verdict before relying on an `Ensures`.
 
+For [timeouts and cancellation](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#retry-a-timed-out-request),
+select a stateful model for a directly awaited `Task<int>` or `Task<bool>`
+(also C# `ValueTask<T>` for those results). Throw a supported parameterless
+framework exception, such as `TimeoutException()` or `TaskCanceledException()`.
+The failure surfaces at `await` or `let!`. Earlier model writes and the failed
+attempt count. Check retry arguments and test that cancellation skips the
+finish call. Try a mismatched handler and an uncaught failure. Report the
+model assumption. Live token changes, scheduling, custom filters and async
+cleanup remain outside this check.
+
+#### Mock responses
+
+[Set up responses for one proof](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#set-up-responses-for-one-proof)
+before running the client. Use `Prove.Setup(Prove.Call("Audio::Finish", id).Returns(id + 1))`
+for one or more matching calls. This captures the value at setup time.
+Use `Prove.SetupSequence` for an exact list, including failed attempts
+such as `Prove.Call("Audio::Send", id, Prove.Any<int>()).Throws<TimeoutException>()`.
+Test a wrong order, skipped step and wrong argument. Check the
+`callSetup` assumption in the report. A passing spec is conditional.
+
+Use static targets in the proof assembly with up to four int or bool
+arguments and an int or bool result, including directly awaited tasks.
+Use one setup per target in a sequential spec. Put `Prove.Any<int>()`,
+`Prove.Between(1, 100)` (inclusive) or `Prove.Matching<int>(x => x > 0)`
+directly in a pattern. For a fresh arbitrary result on each invocation,
+use `.Returns<int>(r => r > id)` or F# `.Returns<int>(fun r -> r > id)`.
+Check the boundary where no result exists. Preserve the real input domain.
+Check the target's emitted `Requires` on every call, even with wildcards or
+configured exceptions. Keep matchers and responses on a straight-line path.
+For synchronous retries, set up predicates before the `try` block and check
+that the configured exception reaches the handler. Include a failing input.
+A skipped conditional setup or async state machine precondition stays unresolved.
+
+#### Check call history
+
 Put `Prove.CalledExactlyOnce("Type::Method")`, `Prove.CalledExactly(target, 2)`,
 `Prove.NeverCalled(target)` or `Prove.CalledBefore(first, second)` directly
 in the proof after the actions. Use literal target names. Both events must

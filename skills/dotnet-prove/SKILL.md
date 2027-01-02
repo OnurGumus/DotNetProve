@@ -9,7 +9,7 @@ description: >-
   scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
   move, stale views, business rules, decision tables, workflows, event-sourced aggregates, decide and fold,
   concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
-  model checking, loop inference, sliding windows,
+  model checking, mock responses, call sequences, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
   F# records, unions, active patterns, Choice, higher-order functions,
   list pipelines, folds, closures, computation expressions,
@@ -74,6 +74,11 @@ at the relevant method and leave the source unchanged.
    Report the dependency on the method and callers that use its guarantee.
    For a service with a cursor or a write followed by a read, use a
    [stateful model](references/checks.md#stateful-models-and-call-checks).
+   To verify retry or cancellation handling, throw the expected exception
+   in the model and directly await the target in a sequential spec.
+   For proof-local mock responses, use `Prove.Setup` or `Prove.SetupSequence`
+   with [Returns or Throws](references/checks.md#mock-responses). Report
+   the `callSetup` assumption and check an incorrect argument or missed call.
    For exact order and repetitions, put `Prove.CalledInSequence` at the
    end of each path that needs the check. To distinguish repeated calls
    by argument, use `Prove.Call("Audio::Send", sessionId, 0)` inside it.

@@ -96,6 +96,26 @@ ok   ReplacedAgain (nint 32): fails, as it must: breaks the Requires of Orders::
 ok   ReplacedAgain (nint 64): fails, as it must: breaks the Requires of Orders::save at Orders/ReplacedAgain@366::MoveNext IL_00d7 when this = { state = an object not modelled }
 ok   ReplaceAndEnqueueNull (nint 32): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
 ok   ReplaceAndEnqueueNull (nint 64): fails, as it must: enqueues null at Orders/ReplaceAndEnqueueNull@377::MoveNext IL_0025 when this = { pending = null }
+ok   firstTimeout (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   firstTimeout (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   retryOnTimeout (nint 32): proved (conditional on the trusted contract Orders/Streaming::firstTimeout for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   retryOnTimeout (nint 64): proved (conditional on the trusted contract Orders/Streaming::firstTimeout for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   mayCancel (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   mayCancel (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   cancelOrSend (nint 32): proved (conditional on the trusted contract Orders/Streaming::mayCancel for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   cancelOrSend (nint 64): proved (conditional on the trusted contract Orders/Streaming::mayCancel for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   cancelSend (nint 32): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   cancelSend (nint 64): proved (checked the model from empty state, Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   missedCancellation (nint 32): fails, as it must: await throws System.OperationCanceledException at Orders/Streaming/missedCancellation@604::MoveNext IL_0113 (conditional on the trusted contract Orders/Streaming::cancelSend for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   missedCancellation (nint 64): fails, as it must: await throws System.OperationCanceledException at Orders/Streaming/missedCancellation@604::MoveNext IL_0113 (conditional on the trusted contract Orders/Streaming::cancelSend for Orders/Streaming::send(Int32)System.Threading.Tasks.Task`1<Int32>)
+ok   configuredRetry (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/configuredRetry@613::MoveNext IL_0081)
+ok   configuredRetry (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/configuredRetry@613::MoveNext IL_0081)
+ok   configuredRead (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::configuredRead IL_002f)
+ok   configuredRead (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::configuredRead IL_002f)
+ok   wrongArgument (nint 32): fails, as it must: wrong setup arguments at position 1 (Orders/Streaming::read) at Orders/Streaming::wrongArgument IL_0020 (conditional on the Prove.Setup in Orders/Streaming::wrongArgument IL_0019)
+ok   wrongArgument (nint 64): fails, as it must: wrong setup arguments at position 1 (Orders/Streaming::read) at Orders/Streaming::wrongArgument IL_0020 (conditional on the Prove.Setup in Orders/Streaming::wrongArgument IL_0019)
+ok   verifyRead (nint 32): proved
+ok   verifyRead (nint 64): proved
 ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085

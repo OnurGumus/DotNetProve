@@ -95,7 +95,7 @@ sealed partial class Proof
 
     // Only replace the compiler's boilerplate kickoff. A method that merely
     // forwards a task still executes its own IL in the ordinary worker.
-    AsyncBody? AsyncEntry(ref Frame frame, ref List<Instruction> instructions)
+    AsyncBody? AsyncEntry(ref Frame frame, ref List<Instruction> instructions, bool modelHandlers = false)
     {
         var method = frame.Method;
         var m = method.M;
@@ -147,20 +147,18 @@ sealed partial class Proof
         if (!created || !returned || !initialized) throw Invalid();
 
         var layout = new AsyncBody(type, frame.ArgSlots.Length, captures);
-        MoveNextBody(m, td, out frame, out instructions);
+        MoveNextBody(m, td, out frame, out instructions, modelHandlers);
         return layout;
     }
 
-    void MoveNextBody(Module m, TypeDefinition td, out Frame frame, out List<Instruction> instructions)
+    void MoveNextBody(Module m, TypeDefinition td, out Frame frame, out List<Instruction> instructions, bool modelHandlers = false)
     {
         Unsupported Invalid() => new("unsupported async MoveNext in " + m.R.GetString(td.Name));
         var moves = td.GetMethods().Where(h => m.R.StringComparer.Equals(m.R.GetMethodDefinition(h).Name, "MoveNext")).ToArray();
         if (moves.Length != 1) throw Invalid();
         var move = world.Resolve(m, moves[0]).RequireDefinition();
         var regions = m.Pe.GetMethodBody(m.R.GetMethodDefinition(move.H).RelativeVirtualAddress).ExceptionRegions;
-        // The outer compiler catch delivers errors through SetException.
-        // Runtime errors are proof failures. User handlers require a separate model.
-        if (regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1 ||
+        if ((!modelHandlers && regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1) ||
             regions.Any(r => r.Kind is not (ExceptionRegionKind.Catch or ExceptionRegionKind.Finally)))
             throw new Unsupported("[ConcurrentProve] unsupported async exception handlers");
         frame = CreateFrame(move, [], ImmutableDictionary<int, string>.Empty, concurrentWorker: true, asyncMoveNext: true);

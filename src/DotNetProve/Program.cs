@@ -2173,6 +2173,8 @@ enum NumberKind { Bits, Float, Decimal }
 // member) has Width 0 and its parts in Span, Ref or Held.
 sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Span = null, RefV? Ref = null, HeldV? Held = null, Cond? Null = null, ObjV? Obj = null, DelegateV? Del = null, Closure? Clo = null, NumberKind Number = NumberKind.Bits)
 {
+    public Proof.SetupStep? Response { get; init; }
+    public Proof.ArgumentPattern? Pattern { get; init; }
     public SegmentV? Segment { get; init; }
     public Proof.ScoreExpression? Scores { get; init; }
     public Val? GridRow { get; init; }
@@ -2182,6 +2184,7 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     // An opaque handler value. The empty string denotes a failed type test.
     public string? CaughtType { get; init; }
     public Val? Awaited { get; init; }
+    public string? TaskFailure { get; init; }
     public AsyncWorkflow? Workflow { get; init; }
     public bool IsAsyncMarker { get; init; }
     public Cond? Cancellation { get; init; }
@@ -2528,6 +2531,12 @@ sealed partial class Smt
         // By reference: two Substrings alike are two strings.
         if (ReferenceEquals(a, b))
             return a;
+        // Matchers and setup steps use ordinary scalar and string placeholders.
+        // Equal placeholders say nothing about which pattern or response applies.
+        if (!ReferenceEquals(a.Pattern, b.Pattern))
+            throw new Unsupported("different call matchers meet");
+        if (!ReferenceEquals(a.Response, b.Response))
+            throw new Unsupported("different setup responses meet");
         if (a.SharedEncodingPage is { } leftPage && b.SharedEncodingPage is { } rightPage)
             return Mixed with { Null = Cond.False, SharedEncodingPage = Ite(c, leftPage, rightPage) };
         if (a.Segment != null || b.Segment != null)
@@ -2916,6 +2925,7 @@ sealed class Pass
     public readonly Dictionary<int, Val> Old = new();
     public bool CheckInlineRequires;
     public bool ModelTransition;
+    public Action<State, string>? ModelFault;
     public string? Interface;
     public bool BlockOnly => Interface != null || CallSite is not null || After;
 }
@@ -3686,6 +3696,7 @@ sealed partial class Proof
         var rets = taskSpec ? RunZeroTask(self, args, entry, mem, checks, root: true, managed: managedTask)
             : Run(self, args, [], entry, mem, pass, checks: checks, root: true,
             trace: Explain ? ProofPath.Start : null);
+        CheckSetupCompletion(rets);
         CheckPreconditions();
         if (pass != null && !TrustedContract(self) && OpenName(sig.ReturnType) is ResultType or OptionType or ValueOptionType)
             (_normalReturns, _caseReturnType) = (rets, sig.ReturnType);
@@ -8111,6 +8122,18 @@ sealed partial class Proof
         return isNull.K == false ? held : _s.Or(_s.And(path, isNull), held);
     }
 
+    // A caller owes the preconditions even inside a try block. Only the
+    // application call, including a configured exception, can reach its handler.
+    List<Return> RunCallContract(MethodRef target, Val[] args, string[] methodArgs, Cond path,
+        ImmutableDictionary<int, string> memory, Pass pass)
+    {
+        var previous = _catchSite;
+        _catchSite = null;
+        _contractDepth++;
+        try { return Run(target, args, methodArgs, path, memory, pass); }
+        finally { _contractDepth--; _catchSite = previous; }
+    }
+
     // The parts of a contract block a pass skips. The block runs once
     // before the body and once after it, and each part of it speaks of one
     // side: a Requires of the memory before (after the body it isn't asked
@@ -10989,21 +11012,21 @@ sealed partial class Proof
         return f.NoOverflow ? res with { View = ScalarLayout.ViewOf(signed) } : res;
     }
 
-    void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets, bool awaitingContract = false)
+    void Step(Module m, Frame f, State st, Action<State> add, List<Return> rets, Action<State, string>? taskFault = null)
     {
         // A helper called while evaluating a clause inherits its context,
         // even when the helper has no contract block of its own.
         if (!_tracksEffects || _inEffectClause || st.Pc >= f.BlockEnd)
         {
-            StepCore(m, f, st, add, rets, awaitingContract);
+            StepCore(m, f, st, add, rets, taskFault);
             return;
         }
         _inEffectClause = true;
-        try { StepCore(m, f, st, add, rets, awaitingContract); }
+        try { StepCore(m, f, st, add, rets, taskFault); }
         finally { _inEffectClause = false; }
     }
 
-    void StepCore(Module m, Frame f, State st, Action<State> add, List<Return> rets, bool awaitingContract)
+    void StepCore(Module m, Frame f, State st, Action<State> add, List<Return> rets, Action<State, string>? taskFault)
     {
         MethodRef method = f.Method;
         Slot[] argSlots = f.ArgSlots, locals = f.LocalSlots;
@@ -11461,14 +11484,22 @@ sealed partial class Proof
                 if (_deterministic)
                     throw new Unsupported("[Deterministic] cannot compare stateful models");
                 ValidateTransition(callee);
-                if (!world.SelectedWitness(callee.Def) || _catchSite != null || f.ChecksAt(pc) != BodyChecks.None)
+                if (!world.SelectedWitness(callee.Def) || f.ChecksAt(pc) != BodyChecks.None)
                     throw new Unsupported("[StatefulModel] needs a selected model in an ordinary sequential proof");
                 RequireSequentialCall(f);
                 Relies.Add(callee.Def);
                 RecordWitnessUse(callee.Def, st.Path);
                 var transition = new Pass { ModelTransition = true, CheckInlineRequires = true,
+                    ModelFault = callee.TrustedTask ? taskFault : null,
                     Where = Where(method, pc), CallSiteMethod = method, CallSitePc = pc };
-                crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, transition);
+                // A validated synchronous transition cannot throw. Its Requires
+                // are proof obligations, even in a protected block.
+                var enclosing = _catchSite;
+                if (enclosing != null && (callee.TrustedTask || enclosing.Recover != null))
+                    throw new Unsupported("unsupported protected stateful transition");
+                _catchSite = null;
+                try { crets = Run(callee.Def, cargs, methodArgs, st.Path, st.Mem, transition); }
+                finally { _catchSite = enclosing; }
             }
             else if (baseConstructor)
                 crets = Initialize(callee.Def);
@@ -11694,20 +11725,13 @@ sealed partial class Proof
                     entry = RunInvariant(invariant, cargs[0], st.Path, st.Mem,
                         $"breaks the invariant of {TypeShort(DeclaringType(callee.Def))} before calling {Short(callee.Def.Key)}", pass.CallSite,
                         pass.CallSiteMethod, pass.CallSitePc);
-                // The caller owes any precondition failure even when it has
-                // a catch block. Once the preconditions hold, the checked
-                // NoThrow dependency excludes any exceptional continuation.
                 List<Return> ContractBlock(Cond on, ImmutableDictionary<int, string> memory)
                 {
                     // A boundary without clauses never executes the body. Each
                     // invocation has its own unconstrained result.
                     if (trustedBoundary && clauses.BlockEnd == 0)
                         return [new(on, pass.Result, memory, st.Trace)];
-                    var previous = _catchSite;
-                    _catchSite = null;
-                    _contractDepth++;
-                    try { return Run(callee.Def, cargs, methodArgs, on, memory, pass); }
-                    finally { _contractDepth--; _catchSite = previous; }
+                    return RunCallContract(callee.Def, cargs, methodArgs, on, memory, pass);
                 }
                 var before = ContractBlock(entry, st.Mem);
                 if (before.Count == 0)
@@ -12565,6 +12589,18 @@ sealed partial class Proof
                 var peek = r;
                 if (key.Contains("Exception::.ctor") && peek.RemainingBytes > 0 && peek.ReadByte() == (byte)ILOpCode.Throw)
                 {
+                    if (_transitions.Contains(method))
+                    {
+                        // The standalone check validates the transition itself.
+                        // At a call, keep its writes even on the exceptional exit.
+                        if (f.Pass?.ModelTransition == true)
+                        {
+                            var fault = f.Pass.ModelFault ?? throw new Unsupported("await the failing model directly");
+                            fault(st, key[..key.IndexOf("::", StringComparison.Ordinal)]);
+                        }
+                        else if (!f.Root) throw new Unsupported("unexpected stateful model invocation");
+                        return;
+                    }
                     if (TracksExceptions(f, pc))
                     {
                         string thrownType = key[..key.IndexOf("::", StringComparison.Ordinal)];
@@ -12693,6 +12729,16 @@ sealed partial class Proof
                 }
                 CheckContractName(callee, method, pc);
                 RecordCall(st, f, callee);
+                if (Configured(callee))
+                {
+                    Respond(callee, st, f, r.Offset, add, taskFault);
+                    return;
+                }
+                if (FluentMarker(callee, st, f))
+                {
+                    Next();
+                    return;
+                }
                 // Explicit witnesses and deterministic models retain their
                 // semantics. Otherwise use only the dependency's contract.
                 if (callee.Def is { } dependency && world.Trust.Accepts(dependency, TrustFact.All)
@@ -12752,7 +12798,7 @@ sealed partial class Proof
                     if (st.Path.K == false) return;
                     Next(); return;
                 }
-                if (callee.TrustedTask && !awaitingContract)
+                if (callee.TrustedTask && taskFault == null)
                     r.Offset = ReadTaskResult(f, r.Offset, callee.Sig.ReturnType, callee.TrustedValueTask);
                 if (callee.Key == Utf8Getter && InlineFingerprint(f, pc, out var helper, out var input, out int end))
                 {

@@ -26,6 +26,9 @@ sealed class ProofServer(string root)
         "A second argument names the spec where the witness overrides the default, including through helpers. " +
         "For a method with Ensures, put Prove.UseContract(nameof(Model)) after the clauses and [ContractModel(\"Type::Method\")] on the static witness. " +
         "For sequential calls that share state, use [StatefulModel(\"Type::Method\", nameof(Spec))] with Prove.ModelRead and Prove.ModelWrite. " +
+        "For a directly awaited task, throw a supported parameterless exception in the model to check retry or cancellation handling. " +
+        "In a sequential spec, use Prove.Setup(Prove.Call(\"Audio::Finish\", id).Returns(id + 1)) for a repeated response or Prove.SetupSequence for exact ordered responses, including .Throws<TimeoutException>(). " +
+        "Use Prove.Any<int>(), Prove.Between(low, high) or Prove.Matching<int>(x => x > 0) in call patterns. Report the callSetup assumption. " +
         "Check call counts and order directly in the proof with Prove.CalledExactly, CalledExactlyOnce, CalledBefore and NeverCalled. " +
         "Use Prove.CalledInSequence with literal target names for the exact order of calls so far to those targets, including repetitions. " +
         "Inside that sequence, replace a name with Prove.Call(\"Audio::Send\", id, 0) to match the arguments at that position. " +

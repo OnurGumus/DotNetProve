@@ -388,6 +388,217 @@ cursor advancing between calls. To check repeatability, call the adapter
 twice in one proof and compare the results. The prover can still check an
 independent `Ensures` under the model assumption.
 
+### Retry a timed-out request
+
+Suppose the first send times out and the retry succeeds. The client must
+resend the **same chunk**. In a `StatefulModel` for a directly awaited
+task, throw the exception you expect the caller to observe. Writes before
+the throw survive, so the retry sees the previous attempt. Both attempts
+count toward the call history.
+
+This [C# spec](../../tests/trusted-contracts/Specs.cs) checks the session,
+chunk and final call for every pair of integers. The [F# spec](../../tests/trusted-contracts-fsharp/Specs.fs)
+checks the two sends for every chunk. Put the F# module inside `Orders`.
+
+```csharp
+using System;
+using System.Threading.Tasks;
+
+static class Streaming
+{
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static void Finish(int session) { }
+
+    [StatefulModel("Streaming::Send", nameof(RetryOnTimeout))]
+    static int FirstTimeout(int session, int chunk)
+    {
+        int attempt = Prove.ModelRead("attempt", session);
+        Prove.ModelWrite("attempt", session, attempt + 1);
+        if (attempt == 0) throw new TimeoutException();
+        return chunk;
+    }
+
+    [Prove]
+    static async Task<bool> RetryOnTimeout(int session, int chunk)
+    {
+        int sent;
+        try { sent = await Send(session, chunk); }
+        catch (TimeoutException) { sent = await Send(session, chunk); }
+        Finish(session);
+        Prove.CalledInSequence(Prove.Call("Streaming::Send", session, chunk),
+            Prove.Call("Streaming::Send", session, chunk), Prove.Call("Streaming::Finish", session));
+        return sent == chunk;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+module Streaming =
+    open System.Threading.Tasks
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (chunk: int) : Task<int> = raise (NotImplementedException())
+
+    [<StatefulModel("Orders/Streaming::send", "retryOnTimeout")>]
+    let firstTimeout (chunk: int) =
+        let attempt = Prove.ModelRead("attempt", chunk)
+        Prove.ModelWrite("attempt", chunk, attempt + 1)
+        if attempt = 0 then raise (TimeoutException())
+        chunk
+
+    [<Prove>]
+    let retryOnTimeout (chunk: int) = task {
+        try
+            let! _ = send chunk
+            return false
+        with :? TimeoutException ->
+            let! sent = send chunk
+            Prove.CalledInSequence(Prove.Call("Orders/Streaming::send", chunk), Prove.Call("Orders/Streaming::send", chunk))
+            return sent = chunk
+    }
+```
+
+Try sending `chunk + 1` on the retry. The C# model counts attempts per
+session, so the retry succeeds and the argument check fails at position
+two. The F# model counts attempts per chunk, so the new chunk times out
+again and the exception escapes.
+
+### Handle cancellation
+
+Use a separate model that throws `TaskCanceledException()` and catch
+`OperationCanceledException`. In that handler, check `CalledExactlyOnce`
+for the send and `NeverCalled` for the finish. See `CancelOrSend` and
+`cancelOrSend` in the fixtures above. A narrower handler that catches
+only `TaskCanceledException` misses an ordinary `OperationCanceledException`.
+An uncaught modeled failure refutes the spec.
+
+These proofs are **conditional** on the selected model. Use a supported
+parameterless framework exception and throw it immediately. The failure
+is observed at `await` or `let!`. Check a directly awaited `Task<int>` or
+`Task<bool>` in a sequential spec. C# also supports `ValueTask<int>` and
+`ValueTask<bool>`. Keep handlers free of custom filters and `finally` blocks.
+Actual network timing, live cancellation tokens and concurrent scheduling
+remain outside the model.
+
+### Set up responses for one proof
+
+Use `Prove.SetupSequence` before starting the client. Each matching call
+consumes one response, including a failed attempt. In this example the
+first send times out, the retry must send a chunk between 1 and 100, and
+the finish call returns a value computed from the session ID.
+
+```csharp
+using System;
+using System.Threading.Tasks;
+
+static class Audio
+{
+    static Task<bool> Connect(int session) => throw new NotImplementedException();
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static Task<int> Finish(int session) => throw new NotImplementedException();
+
+    static async Task<bool> Stream(int id)
+    {
+        if (!await Connect(id)) return false;
+        try { await Send(id, 0); }
+        catch (TimeoutException)
+        {
+            if (await Send(id, 1) != 200) return false;
+        }
+        return await Finish(id) == id + 1;
+    }
+
+    [Prove]
+    static async Task<bool> StreamAudio(int sessionId)
+    {
+        Prove.SetupSequence(
+            Prove.Call("Audio::Connect", sessionId).Returns(true),
+            Prove.Call("Audio::Send", sessionId, Prove.Any<int>()).Throws<TimeoutException>(),
+            Prove.Call("Audio::Send", sessionId, Prove.Between(1, 100)).Returns(200),
+            Prove.Call("Audio::Finish", sessionId).Returns(sessionId + 1));
+        return await Stream(sessionId);
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+open System.Threading.Tasks
+
+module Audio =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (session: int) (chunk: int) : Task<int> = raise (NotImplementedException())
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let finish (session: int) : Task<int> = raise (NotImplementedException())
+
+    [<Prove>]
+    let streamAudio (sessionId: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Audio::send", sessionId, Prove.Any<int>()).Throws<TimeoutException>(),
+            Prove.Call("Orders/Audio::send", sessionId, Prove.Between(1, 100)).Returns(200),
+            Prove.Call("Orders/Audio::finish", sessionId).Returns(sessionId + 1))
+        try
+            let! _ = send sessionId 0
+            return false
+        with :? TimeoutException ->
+            let! status = send sessionId 1
+            let! result = finish sessionId
+            return status = 200 && result = sessionId + 1
+    }
+```
+
+Put the F# module inside `Orders`. Change the retry chunk to 101 in either
+example to see the argument mismatch. The prover also rejects an extra or
+out-of-order call to a listed target, or a normal return with steps left.
+Unlisted calls follow their usual behavior. Use `CalledInSequence` after
+execution when you only want to check the history.
+
+For repeated calls with one response, use
+`Prove.Setup(Prove.Call("Database::Read", id).Returns(id + 1))`.
+The argument and result expressions are evaluated once at setup time.
+The target must be called at least once on every normal path.
+Use the language's usual overflow rules for the expression.
+
+To allow a range of results, write
+`Prove.Setup(Prove.Call("Database::Read", id).Returns<int>(result => result > id))`
+in C# or use `.Returns<int>(fun result -> result > id)` in F#.
+Each invocation gets a fresh result. The proof must work for **every**
+matching result. The prover also checks that a result exists for every
+allowed input. For example, no `int` is greater than `int.MaxValue`.
+Only exclude that input if the real caller guarantees the bound.
+
+Use one setup per target at the start of a sequential spec. Use static
+methods in the proof assembly with zero to four `int` or `bool` arguments
+and an `int` or `bool` result, synchronous or directly awaited as above.
+Use `Prove.Any<int>()`, inclusive `Prove.Between(low, high)` or a simple
+comparison such as `Prove.Matching<int>(x => x > 0)` directly in argument
+positions. These matchers also work in call history checks. Setups are
+proof-only assumptions reported as `callSetup`. The real service is
+never contacted. Use a stateful model for responses that depend on
+earlier writes.
+
+For a synchronous retry, put the setup before the `try` block. You can
+use `Matching` and `Returns` predicates on the protected call. A configured
+timeout reaches the matching `catch`. A wrong argument or an impossible
+return predicate still fails the proof, even with `catch (Exception)`.
+
+The caller must still satisfy the target's `Contract.Requires` on every
+call, including calls matched by `Any` and calls configured to throw.
+The setup supplies the result independently of the target's `Ensures`.
+Keep each matcher and response on one straight-line path. To vary a return
+value, write `.Returns(flag ? 1 : 2)`. The prover skips a choice between
+different call patterns or responses. It also skips a setup when the
+compiler moved a precondition into an async state machine.
+
 ### Check call counts and ordering
 
 Place checks directly in the proof after the operations you want to count.
@@ -726,7 +937,8 @@ awaited result can also refer to an object passed to the call.
 
 Use a Release build. The method returns `Task` or `Task<T>`. Only the result
 of a `Task<bool>` is checked. Use direct awaits and keep the caller free
-of contract blocks, user exception handlers and mutable static inputs. A
+of contract blocks and mutable static inputs. For user exception handlers,
+use a [stateful task model](#retry-a-timed-out-request). A
 single while loop can change shared fields, create objects and carry a
 Boolean, `int`, `uint`, `long` or `ulong` into the next iteration. By default,
 a changing local can take any value of its type at the next test.
@@ -734,7 +946,7 @@ The prover skips a loop if it carries
 a changing object or an F# reference cell holding a
 record, creates arrays or F# choices, or has more complex control flow.
 Custom awaiters can be skipped too. The check makes no claim about
-termination, cancellation or task faults.
+termination or unmodeled task failures.
 
 ### Remember a local across iterations
 

@@ -119,6 +119,7 @@ static class Specs
     static bool DiscountPositive(int n)
     {
         Prove.Assume(n >= 0);
+        Prove.Setup(Prove.Call("Pricing::Discount", Prove.Any<int>()).Returns(n + 1));
         return Pricing.Discount(n) >= 0;
     }
     [DecisionTable]
@@ -305,6 +306,7 @@ let next (n: int) =
 [<Prove>]
 let check (n: int) =
     Prove.Assume(n < 100)
+    Prove.SetupSequence(Prove.Call("Demo::read", n).Returns(n + 1))
     next n > n
 
 [<DecisionTable>]

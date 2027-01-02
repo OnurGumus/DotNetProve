@@ -12,7 +12,7 @@ sealed partial class Proof
     const string SequenceMarker = "Prove::CalledInSequence(String[])Void";
 
     static bool CallCheck(string key) => key is ExactlyOnceMarker or ExactlyMarker or NeverMarker or BeforeMarker or SequenceMarker
-        || ArgumentMarker(key) || SequenceStep(key);
+        || ArgumentMarker(key) || SequenceStep(key) || SetupMarker(key);
     static bool Stateful(MethodRef method) => method.M.HasAttribute(method.H, "StatefulModelAttribute");
 
     readonly HashSet<MethodRef> _transitions = [];
@@ -48,10 +48,25 @@ sealed partial class Proof
         var code = Instructions(new Frame { Method = method, Il = body.GetILReader() }, false, forwardSwitches: true);
         if (code == null || body.ExceptionRegions.Length != 0)
             throw new Unsupported("[StatefulModel] needs a finite sequential body");
-        foreach (var i in code)
+        for (int index = 0; index < code.Count; index++)
         {
+            var i = code[index];
             if (i.Target >= 0 && i.Target <= i.Pc)
                 throw new Unsupported("[StatefulModel] loops are unsupported");
+            // Only an explicit, immediately thrown framework exception models
+            // a failed await. Arithmetic and precondition failures stay errors.
+            if (i.Code == ILOpCode.Newobj && index + 1 < code.Count && code[index + 1].Code == ILOpCode.Throw)
+            {
+                if (!world.TaskWitness(method))
+                    throw new Unsupported("[StatefulModel] modeled failures require a task target");
+                var ctor = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
+                RequireFrameworkMember(ctor);
+                if (!ctor.Key.EndsWith("::.ctor()Void", StringComparison.Ordinal) ||
+                    !SupportedException(ctor.Key.Split("::")[0]))
+                    throw new Unsupported("[StatefulModel] use a supported parameterless exception constructor");
+                index++;
+                continue;
+            }
             if (i.Code == ILOpCode.Call)
             {
                 var key = World.ReadCall(m, MetadataTokens.EntityHandle(i.Operand)).Key;
@@ -111,6 +126,9 @@ sealed partial class Proof
             if (code[i].Code != ILOpCode.Call) continue;
             var call = World.ReadCall(m, MetadataTokens.EntityHandle(code[i].Operand));
             string key = call.Key;
+            // The synchronous scan decodes calls here, whereas a task body
+            // already carries resolved names for its async interpreter.
+            code[i] = code[i] with { Call = key };
             // The enclosing sequence assigns each Prove.Call its ordinal.
             if (!CallCheck(key) || SequenceStep(key)) continue;
             _checkPaths.Add(code[i].Pc, Cond.False);
@@ -120,6 +138,7 @@ sealed partial class Proof
                     throw new Unsupported("call checks need literal Type::Method names and a constant count");
                 return m.R.GetUserString(MetadataTokens.UserStringHandle(TextMemory.UserString(code[index].Operand)));
             }
+            if (SetupMarker(key)) continue;
             if (ArgumentMarker(key))
             {
                 operands ??= ArgumentOperands(m, code);
@@ -137,6 +156,7 @@ sealed partial class Proof
             Observe(Name(i - (key is BeforeMarker or ExactlyMarker ? 2 : 1)));
             if (key == BeforeMarker) Observe(Name(i - 1));
         }
+        PrepareSetups(m, code, operands);
     }
 
     CallSequence ReadSequence(Module m, List<Instruction> code, int call, Func<int, string> name,
@@ -185,7 +205,7 @@ sealed partial class Proof
             if (step >= 0)
             {
                 var marker = World.ReadCall(m, MetadataTokens.EntityHandle(code[step].Operand));
-                int expected = ModelRegion("sequence arguments", 4UL * (ulong)marker.MethodArgs.Length);
+                int expected = ModelRegion("sequence arguments", 4);
                 PrepareArguments(marker, code[step].Pc, names[j], new(j, indices.Count, expected));
                 stepPcs.Add(code[step].Pc);
             }

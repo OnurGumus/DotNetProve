@@ -81,7 +81,7 @@ sealed partial class Proof
     // copies of the captured arguments ahead of the first source statement.
     int TaskEntryStart(Frame frame, List<Instruction> code, AsyncBody body)
     {
-        int start = frame.Regions.Single().TryOffset;
+        int start = frame.Regions.Length == 1 ? frame.Regions[0].TryOffset : OuterTaskHandler(ReadHandlers(frame)).Region.TryOffset;
         int i = code.FindIndex(x => x.Pc == start);
         if (i < 0) throw new Unsupported("missing async entry");
         if (i + 1 < code.Count && code[i].LoadsLocal && code[i + 1].Code == ILOpCode.Switch)
@@ -146,9 +146,28 @@ sealed partial class Proof
             && code[test.End].Code is ILOpCode.Brfalse or ILOpCode.Brfalse_s;
     }
 
+    // Keep the compiler catch in the IL regions for leave instructions, but
+    // never dispatch to it. It forwards failures to SetException, outside the spec.
+    static Handler OuterTaskHandler(Handler[] all)
+    {
+        var outer = all.Where(h => h.Region.Kind == ExceptionRegionKind.Catch &&
+            (h.Type == typeof(Exception) || h.Type == typeof(object)) &&
+            all.All(inner => inner == h || h.Protects(inner.Region.TryOffset) &&
+                h.Protects(inner.Region.HandlerOffset + inner.Region.HandlerLength - 1))).ToArray();
+        if (outer.Length != 1) throw new Unsupported("unrecognized async exception handlers");
+        return outer[0];
+    }
+
+    Handler[] TaskHandlers(Frame frame)
+    {
+        var all = ReadHandlers(frame);
+        var outer = OuterTaskHandler(all);
+        return all.Where(h => h != outer).ToArray();
+    }
+
     // Only a single chain of immediately awaited or forwarded tasks runs
     // here. A throw anywhere along that chain reaches the same recovery site.
-    // Sibling tasks, user handlers and unrecognized awaiters stay unresolved.
+    // Managed specs with task models can also recover in a local catch.
     List<Return> RunZeroTask(MethodRef method, Val[] args, Cond path, ImmutableDictionary<int, string> mem, BodyChecks checks,
         bool continuation = false, bool root = false, bool managed = false, bool trackPoints = false)
     {
@@ -165,18 +184,23 @@ sealed partial class Proof
         var frame = CreateFrame(method, [], mem, closureParameter: continuation);
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
-        var body = AsyncEntry(ref frame, ref instructions);
+        bool modelHandlers = managed && root && world.SelectedWitnesses.Any(w => Stateful(w) && world.TaskWitness(w));
+        var body = AsyncEntry(ref frame, ref instructions, managed);
+        modelHandlers |= managed && (_setupTargets.Count != 0 || root && instructions.Any(i => i.Call != null && SetupMarker(i.Call)));
+        if (body != null && !modelHandlers && frame.Regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1)
+            throw new Unsupported("[ConcurrentProve] unsupported async exception handlers");
         // AsyncEntry has verified the straight-line kickoff. F# can give
         // the task expression its own source point before MoveNext.
         trackPoints |= root;
         if (trackPoints && body != null && EditorPoints?.For(method) is { } kickoff)
             foreach (int id in kickoff.Values) VisitEvidence(id, path);
-        return RunTaskBody(method, signature.ReturnType, args, path, mem, checks, root, managed, frame, instructions, body, trackPoints);
+        return RunTaskBody(method, signature.ReturnType, args, path, mem, checks, root, managed, frame, instructions, body, trackPoints,
+            modelHandlers && body != null ? TaskHandlers(frame) : []);
     }
 
     List<Return> RunTaskBody(MethodRef method, string resultType, Val[] args, Cond path,
         ImmutableDictionary<int, string> mem, BodyChecks checks, bool root, bool managed, Frame frame,
-        List<Instruction> instructions, AsyncBody? body, bool trackPoints)
+        List<Instruction> instructions, AsyncBody? body, bool trackPoints, Handler[]? handlers = null)
     {
         var m = method.M;
         bool nested = managed && !root;
@@ -276,6 +300,17 @@ sealed partial class Proof
                     st.Pc = x.End;
                     Add(st);
                 }
+                bool InTry() => handlers != null && handlers.Any(h => h.Protects(x.Pc));
+                void ProtectedStep(Action step)
+                {
+                    if (!InTry()) { step(); return; }
+                    var previous = _catchSite;
+                    _catchSite = new(handlers!, st, Add, previous);
+                    try { step(); }
+                    finally { _catchSite = previous; }
+                }
+                void Raise(string type) => ProtectedStep(() =>
+                    ExceptionCheck(st, Cond.False, type, "await throws " + type, frame, x.Pc, createsException: false));
                 bool CannotSuspend()
                 {
                     if (!ZeroWasm()) return false;
@@ -336,6 +371,18 @@ sealed partial class Proof
                 {
                     var call = world.Resolve(m, MetadataTokens.EntityHandle(x.Operand));
                     CheckContractName(call, frame.Method, x.Pc);
+                    // F# unmatched cases and Roslyn's throw after an awaited
+                    // catch use this pair to preserve the original exception.
+                    if (managed && st.Stack.LastOrDefault()?.CaughtType is { Length: > 0 } original &&
+                        call.Key == "System.Runtime.ExceptionServices.ExceptionDispatchInfo::Capture(System.Exception)System.Runtime.ExceptionServices.ExceptionDispatchInfo" &&
+                        code.Instructions[x.End] is { Code: ILOpCode.Callvirt } rethrow &&
+                        world.Resolve(m, MetadataTokens.EntityHandle(rethrow.Operand)) is { Key: "System.Runtime.ExceptionServices.ExceptionDispatchInfo::Throw()Void" } dispatch)
+                    {
+                        RequireFrameworkMember(call);
+                        RequireFrameworkMember(dispatch);
+                        Raise(original);
+                        continue;
+                    }
                     if (worker.Machine is { } active && ReadsToken(call) && CancellationMember(call))
                         st.Stack[^1] = ReadAsyncValue(st.Stack[^1], st, active);
                     // Pattern matching a captured Result takes the address of
@@ -355,11 +402,19 @@ sealed partial class Proof
                         continue;
                     }
                     if (worker.Machine is { } machine && TaskRuntime(call)
-                        && Short(call.Key) is TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult"
-                        && ReferenceEquals(ReadAsyncValue(st.Stack[^1], st, machine), CanceledTask))
+                        && Short(call.Key) is TaskAwaiter + "::GetResult" or TaskAwaiter + "`1::GetResult" or ValueTaskAwaiter + "`1::GetResult")
                     {
-                        ExceptionCheck(st, Cond.False, TaskCanceled, "awaits a canceled task", frame, x.Pc);
-                        continue;
+                        var awaiter = ReadAsyncValue(st.Stack[^1], st, machine);
+                        if (awaiter.TaskFailure is { } failure)
+                        {
+                            Raise(failure);
+                            continue;
+                        }
+                        if (ReferenceEquals(awaiter, CanceledTask))
+                        {
+                            ExceptionCheck(st, Cond.False, TaskCanceled, "awaits a canceled task", frame, x.Pc);
+                            continue;
+                        }
                     }
                     var after = code.Instructions[x.End];
                     if (nested && worker.Machine is { } builderMachine && BuilderCall(call, "get_Task") && after.Code == ILOpCode.Callvirt &&
@@ -386,17 +441,26 @@ sealed partial class Proof
                         Next();
                         continue;
                     }
-                    if (managed && (call.TrustedTask || AnyTaskResult(call.Sig.ReturnType) != null))
+                    bool configured = Configured(call);
+                    bool valueTask = call.TrustedValueTask || configured && OpenName(call.Sig.ReturnType) == ValueTaskType + "`1";
+                    if (managed && (call.TrustedTask || valueTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
-                        if (!call.TrustedTask && m.IsFSharp && call.Def is { } helper && helper.M == m &&
+                        if (!configured && _setupTargets.Count > 0 && !call.TrustedTask && !call.HasThis &&
+                            call.Def is { } local && local.M == m && call.MethodArgs.Length == 0 && call.TypeArgs.Length == 0 &&
+                            !InTry() && OutsideAwait(worker, after, false) && UsesScopedContract(local))
+                        {
+                            RunChild(call, local);
+                            continue;
+                        }
+                        if (!configured && !call.TrustedTask && m.IsFSharp && call.Def is { } helper && helper.M == m &&
                             !call.HasThis && IsResultTask(call.Sig.ReturnType) && call.MethodArgs.Length == 0 &&
                             call.TypeArgs.Length == 0 && (FSharpTaskAwait(worker, after) || resultFactory && after.Code == ILOpCode.Ret))
                         {
                             RunChild(call, helper);
                             continue;
                         }
-                        if (nested) throw new Unsupported("outside await in a nested F# result task");
-                        if (!OutsideAwait(worker, after, call.TrustedValueTask))
+                        if (nested && !configured) throw new Unsupported("outside await in a nested F# result task");
+                        if (!OutsideAwait(worker, after, valueTask))
                             throw new Unsupported("await the outside call directly");
                         var beforeAwait = st.Mem;
                         ImmutableDictionary<int, string> AfterAwait(ImmutableDictionary<int, string> memory)
@@ -408,20 +472,29 @@ sealed partial class Proof
                                         after = after.SetItem(at.Mem, beforeAwait[at.Mem]);
                             return after;
                         }
-                        if (call.TrustedTask)
+                        if (call.TrustedTask || configured)
                         {
-                            // Execute the normal summary, including Requires and
-                            // dependency tracking, before crossing the await.
+                            // Fork before the normal results join. Failed attempts
+                            // retain their call history and model writes, but only
+                            // throw when the awaiter consumes this particular task.
                             Step(m, frame, st, resumed =>
                             {
                                 var value = TakeAsync(resumed);
                                 resumed.Mem = AfterAwait(resumed.Mem);
                                 resumed.Stack.Add(CompletedTask(value));
                                 Add(resumed);
-                            }, returns, awaitingContract: true);
+                            }, returns, taskFault: (failed, type) =>
+                            {
+                                var next = st.Fork(x.End, failed.Path);
+                                next.Mem = AfterAwait(failed.Mem);
+                                next.Stack.Add(CompletedTask(NullLiteral) with { TaskFailure = type });
+                                Add(next);
+                            });
                         }
                         else
                         {
+                            if (InTry())
+                                throw new Unsupported("model the outside task before checking its exception handlers");
                             if (_tracksEffects && (call.Def is not { } task || Observed(call) ||
                                 x.Code == ILOpCode.Callvirt && Overridable(task) || UsesScopedContract(task)))
                                 throw new Unsupported("use a scoped model for an observed outside task");
@@ -515,7 +588,7 @@ sealed partial class Proof
                         continue;
                     }
                 }
-                Step(m, frame, st, Add, returns);
+                ProtectedStep(() => Step(m, frame, st, Add, returns));
             }
             if (managed && _staticInputs.Count != 0)
                 throw new Unsupported("mutable static inputs in an async call-site check");
