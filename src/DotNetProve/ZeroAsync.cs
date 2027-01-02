@@ -459,7 +459,7 @@ sealed partial class Proof
                             RunChild(call, helper);
                             continue;
                         }
-                        if (nested && !configured) throw new Unsupported("outside await in a nested F# result task");
+                        if (nested && !configured && !call.TrustedTask) throw new Unsupported("outside await in a nested F# result task");
                         if (!OutsideAwait(worker, after, valueTask))
                             throw new Unsupported("await the outside call directly");
                         var beforeAwait = st.Mem;

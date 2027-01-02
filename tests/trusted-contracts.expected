@@ -606,6 +606,18 @@ ok   ProtectedMismatch (nint 32): fails, as it must: wrong setup arguments at po
 ok   ProtectedMismatch (nint 64): fails, as it must: wrong setup arguments at position 1 (SetupContracts::Get) at SetupContracts::ProtectedMismatch IL_0039 (conditional on the Prove.Setup in SetupContracts::ProtectedMismatch IL_0033)
 ok   ProtectedImpossible (nint 32): fails, as it must: no possible return for SetupContracts::Get at SetupContracts::ProtectedImpossible IL_0035 (conditional on the Prove.Setup in SetupContracts::ProtectedImpossible IL_002f)
 ok   ProtectedImpossible (nint 64): fails, as it must: no possible return for SetupContracts::Get at SetupContracts::ProtectedImpossible IL_0035 (conditional on the Prove.Setup in SetupContracts::ProtectedImpossible IL_002f)
+ok   LocalException (nint 32): skipped, as it must: unsupported setup exception System.FormatException
+ok   LocalException (nint 64): skipped, as it must: unsupported setup exception System.FormatException
+ok   Choice (nint 32): proved (conditional on the Prove.Setup in AsyncSetups/<Choice>d__3::MoveNext IL_0026)
+ok   Choice (nint 64): proved (conditional on the Prove.Setup in AsyncSetups/<Choice>d__3::MoveNext IL_0026)
+ok   WrongChoice (nint 32): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
+ok   WrongChoice (nint 64): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
+ok   DuplicateSetup (nint 32): skipped, as it must: use one straight-line setup per target
+ok   DuplicateSetup (nint 64): skipped, as it must: use one straight-line setup per target
+ok   ModelSend (nint 32): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   ModelSend (nint 64): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
+ok   MixedClient (nint 32): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
+ok   MixedClient (nint 64): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

@@ -17,7 +17,7 @@ sealed partial class Proof
     readonly HashSet<int> _matchers = [];
     readonly Dictionary<int, (MethodRef Target, string Name)> _setupCalls = [];
     readonly HashSet<MethodRef> _setupTargets = [];
-    readonly Dictionary<MethodRef, Plan> _plans = [];
+    readonly Dictionary<MethodRef, List<Plan>> _plans = [];
     readonly Dictionary<string, ImmutableDictionary<ulong, SetupStep>> _responses = [];
 
     bool Configured(Callee call) => call.CallTarget is { } target && _setupTargets.Contains(target);
@@ -148,7 +148,21 @@ sealed partial class Proof
         return d;
     }
 
-    bool FluentMarker(Callee call, State st, Frame f)
+    bool SetupException(Module m, EntityHandle token, string type)
+    {
+        // The decoded name alone cannot distinguish a local namesake from
+        // the runtime exception whose inheritance determines catch dispatch.
+        if (!SupportedException(type) || token.Kind != HandleKind.MethodSpecification) return false;
+        var spec = m.R.GetMethodSpecification((MethodSpecificationHandle)token);
+        var signature = m.R.GetBlobReader(spec.Signature);
+        if (signature.ReadSignatureHeader().Kind != SignatureKind.MethodSpecification ||
+            signature.ReadCompressedInteger() != 1 || signature.ReadByte() != (byte)SignatureTypeKind.Class)
+            return false;
+        var handle = signature.ReadTypeHandle();
+        return signature.RemainingBytes == 0 && (FrameworkType(m, handle, type) || ZeroCancellationType(m, handle, type));
+    }
+
+    bool FluentMarker(Callee call, EntityHandle token, State st, Frame f)
     {
         string key = call.Key;
         if (!key.StartsWith("Prove::", StringComparison.Ordinal)) return false;
@@ -207,7 +221,7 @@ sealed partial class Proof
                 throw new Unsupported("attach one response to Prove.Call");
             if (throws)
             {
-                if (!SupportedException(type)) throw new Unsupported("unsupported setup exception " + type);
+                if (!SetupException(f.Method.M, token, type)) throw new Unsupported("unsupported setup exception " + type);
                 response = response with { Exception = type };
             }
             else if (type != response.Result) throw new Unsupported("wrong setup result type for " + response.Target.Key);
@@ -235,14 +249,37 @@ sealed partial class Proof
         else throw new Unsupported("supply Prove.Call responses directly to Setup or SetupSequence");
         if (steps.Any(s => s.Value == null && s.Predicate == null && s.Exception == null))
             throw new Unsupported("each setup needs Returns or Throws");
+        // RunTaskBody visits a site once per incoming path. Each visit
+        // captures its own arguments and responses in a fresh cursor region.
+        var targets = steps.Select(s => s.Target).ToArray();
+        if (!_plans.TryGetValue(targets[0], out var variants))
+        {
+            variants = [];
+            foreach (var target in targets.Distinct())
+                if (!_plans.TryAdd(target, variants)) throw new Unsupported("use one straight-line setup per target");
+        }
+        else if (variants[0].Owner != f.Method || variants[0].Pc != st.Pc ||
+            !variants[0].Steps.Select(s => s.Target).SequenceEqual(targets) || ActivePlan(variants, st.Mem) != null)
+            throw new Unsupported("use one straight-line setup per target");
         var plan = new Plan(steps, ordered, ModelRegion("setup cursor", 4), f.Method, st.Pc);
-        foreach (var target in steps.Select(s => s.Target).Distinct())
-            if (!_plans.TryAdd(target, plan)) throw new Unsupported("use one straight-line setup per target");
+        variants.Add(plan);
         st.Mem = StoreMem(st.Mem, plan.Cursor, Smt.Const(0, 64), Smt.Const(1, 32), 4);
-        _checkPaths[st.Pc] = st.Path;
+        _checkPaths[st.Pc] = _s.Or(_checkPaths[st.Pc], st.Path);
         string marker = ordered ? "Prove.SetupSequence" : "Prove.Setup";
         RuntimeContract(f, st, st.Pc, "callSetup", marker,
             marker + " supplies responses for " + string.Join(", ", steps.Select(s => Short(s.Target.Key))));
+    }
+
+    static Plan? ActivePlan(List<Plan> variants, ImmutableDictionary<int, string> memory)
+    {
+        Plan? active = null;
+        foreach (var plan in variants)
+        {
+            if (!memory.ContainsKey(plan.Cursor)) continue;
+            if (active != null) throw new Unsupported("different setup responses meet");
+            active = plan;
+        }
+        return active;
     }
 
     void Respond(Callee call, State st, Frame f, int end, Action<State> add, Action<State, string>? taskFault)
@@ -250,7 +287,7 @@ sealed partial class Proof
         var target = call.CallTarget!;
         if (f.ChecksAt(st.Pc) != BodyChecks.None)
             throw new Unsupported("use setups in an ordinary sequential proof");
-        if (!_plans.TryGetValue(target, out var plan))
+        if (!_plans.TryGetValue(target, out var variants) || ActivePlan(variants, st.Mem) is not { } plan)
             throw new Unsupported("configure " + target.Key + " before its first call");
         var args = new Val[call.Sig.ParameterTypes.Length];
         for (int i = args.Length - 1; i >= 0; i--)
@@ -313,9 +350,11 @@ sealed partial class Proof
 
     void CheckSetupCompletion(List<Return> returns)
     {
-        foreach (var plan in _plans.Values.Distinct())
+        foreach (var variants in _plans.Values.Distinct())
             foreach (var ret in returns)
             {
+                // An unvisited setup still owes completion with a zero cursor.
+                var plan = ActivePlan(variants, ret.Mem) ?? variants[0];
                 var cursor = LoadMem(ret.Mem, new(plan.Cursor, Smt.Const(0, 64)), 4);
                 var complete = _s.Compare("=", cursor, Smt.Const((ulong)plan.Steps.Length + 1, 32));
                 _obligations.Add(new(ret.Path, complete, plan.Ordered ? "incomplete Prove.SetupSequence" : "unused Prove.Setup",

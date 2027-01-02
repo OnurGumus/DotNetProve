@@ -264,6 +264,15 @@ for name, group in trusted.items():
                                          "One", "Different", "Nonzero", "ZeroWhenAllowed", "UnreachablePick") or check["signature"] in (
                 "Scenarios::First(Int32)Int32", "Scenarios::Last(Int32)Int32"):
             assert check["status"] == "proved" and not found and "is not checked" in check["message"], check
+        elif check["signature"].startswith("AsyncSetups::"):
+            if name == "ModelSend":
+                assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
+            elif name in ("LocalException", "DuplicateSetup"):
+                assert check["status"] == "skipped", check
+            else:
+                assert check["status"] == ("refuted" if name == "WrongChoice" else "conditional"), check
+                kinds = sorted(a["kind"] for a in check["assumptions"])
+                assert kinds == (["callSetup", "trustedContract"] if name == "MixedClient" else ["callSetup"]), check
         elif check["signature"].startswith("SetupContracts::") and name != "CheckedRead":
             if name in ("ConditionalMatcher", "ConditionalResponse", "ConditionalPattern"):
                 assert check["status"] == "skipped", check

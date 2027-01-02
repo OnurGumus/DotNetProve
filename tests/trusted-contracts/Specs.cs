@@ -2381,3 +2381,64 @@ static class SetupContracts
         catch (Exception) { return true; }
     }
 }
+
+// A proof-local namesake must not acquire the framework type's catch hierarchy.
+namespace System
+{
+    sealed class FormatException : ArgumentException { }
+}
+
+static class AsyncSetups
+{
+    static Task<int> Read(int id) => throw new NotImplementedException();
+    static Task<int> Send(int id) => throw new NotImplementedException();
+
+    [ProveFails("skipped: unsupported setup exception System.FormatException")]
+    static async Task<bool> LocalException()
+    {
+#pragma warning disable CS0436 // Deliberately select the proof-local type.
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Throws<System.FormatException>());
+#pragma warning restore CS0436
+        try { await Read(1); return false; }
+        catch (ArgumentException) { return false; }
+        catch (Exception) { return true; }
+    }
+
+    [Prove]
+    static async Task<bool> Choice(bool flag)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(flag ? 1 : 2));
+        return await Read(1) == (flag ? 1 : 2);
+    }
+
+    [ProveFails("returns false")]
+    static async Task<bool> WrongChoice(bool flag)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(flag ? 1 : 2));
+        return await Read(1) == 1;
+    }
+
+    [ProveFails("skipped: use one straight-line setup per target")]
+    static async Task<bool> DuplicateSetup()
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(1));
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 2).Returns(2));
+        return await Read(2) == 2;
+    }
+
+    [StatefulModel("AsyncSetups::Send", nameof(MixedClient))]
+    static int ModelSend(int id) => id + 1;
+
+    static async Task<int> Client(int id)
+    {
+        int value = await Read(id);
+        return await Send(value);
+    }
+
+    [Prove]
+    static async Task<bool> MixedClient(int id)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", id).Returns(41));
+        return await Client(id) == 42;
+    }
+}

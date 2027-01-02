@@ -12734,7 +12734,7 @@ sealed partial class Proof
                     Respond(callee, st, f, r.Offset, add, taskFault);
                     return;
                 }
-                if (FluentMarker(callee, st, f))
+                if (FluentMarker(callee, target, st, f))
                 {
                     Next();
                     return;
