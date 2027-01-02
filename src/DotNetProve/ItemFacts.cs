@@ -30,6 +30,9 @@ sealed partial class Proof
                     Short(x.Call)[ContractType.Length..] is "Requires" or "Ensures")?.Call is not string clause) continue;
             if (CallbackArgument(f, code, i, st, out int first) is not { } predicate || NestsQuantifier(predicate.Fn)) continue;
             int load = first - 1;
+            // An ImmutableArray<T> is a struct. F# also casts the box.
+            if (load >= 2 && code[load].Code == ILOpCode.Unbox_any && code[load - 1].Code == ILOpCode.Box) load--;
+            if (load >= 1 && code[load].Code == ILOpCode.Box) load--;
             if (indexed)
             {
                 // ForAll(0, items.Count, i => p(items[i]))
@@ -59,7 +62,8 @@ sealed partial class Proof
             ? values[index].Clo?.Fields.GetValueOrDefault(FieldName(f.Method.M, code[at + 1].Operand)) : values[index];
     }
 
-    bool SameItems(Val v, IteratorSource source) => source.Collection >= 0 && v.Ref is { Offset.K: 0 } at && at.Mem == source.Collection ||
+    bool SameItems(Val v, IteratorSource source) => source.Items != null && ReferenceEquals(v.List, source.Items) ||
+        source.Collection >= 0 && v.Ref is { Offset.K: 0 } at && at.Mem == source.Collection ||
         source.Array >= 0 && WholeArray(v) == source.Array ||
         v.Table is { } table && _keyViews.TryGetValue(source.Collection, out var keys) && keys.Table == table.Region;
 

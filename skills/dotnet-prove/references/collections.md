@@ -22,6 +22,20 @@ A proof is `conditional` on standard .NET collection behavior. Report that assum
   are not sealed are unsupported. So is an element class with a `string`, nullable or object
   field. One such field skips the check, so report it as unchecked.
 
+## Immutable collections
+
+`ImmutableList`, `ImmutableArray`, `ImmutableDictionary` and `ImmutableHashSet` are modelled without
+assumptions. See [supported members and limits](https://onurgumus.github.io/DotNetProve/reference/collections.html#immutable-collections).
+
+- Every change returns a new collection. State the new count and item with `Contract.Result<T>()`, so
+  that a dropped result fails.
+- For an `ImmutableArray<T>` parameter or field, require `!items.IsDefault`.
+- Put `[DefaultComparer]` on dictionary and set parameters when callers use the default comparer.
+  Report that as a condition on callers. Without it the check is skipped.
+- Bound the count before `Add`, for example `items.Count < 100`.
+- Dictionaries and sets in fields, loops over them, builders, sorted types and members taking a lambda
+  are unsupported.
+
 ## Record arrays
 
 For arrays of records with [nullable checking](https://onurgumus.github.io/DotNetProve/reference/types-and-nullability.html#nullable-annotations)

@@ -12,6 +12,7 @@ it assumes about them. For step-by-step guides, start with
 | `List<string>` | [Lists of strings](#lists-of-strings) |
 | `List<Car>`, where `Car` is a sealed class | [Lists of objects](#lists-of-objects) |
 | `IList<T>`, `ICollection<T>`, `ISet<T>`, `IDictionary<TKey, TValue>`, `IEnumerable<T>` and the read-only interfaces | [Collection interfaces](#collection-interfaces) |
+| `ImmutableList`, `ImmutableArray`, `ImmutableDictionary`, `ImmutableHashSet` | [Immutable collections](#immutable-collections) |
 | `Queue<T>` and `Stack<T>` | [Queues and stacks](#queues-and-stacks) |
 | `PriorityQueue<TElement, TPriority>` | [Priority queues](#priority-queues) |
 | `Dictionary`, `HashSet`, F# `Map` and `Set` | [Dictionaries, maps and sets](#dictionaries-maps-and-sets) |
@@ -375,6 +376,84 @@ values. `Add` with a key that is already present is reported as
   [this check](../../tests/collection-models/check.py). More examples are in the
   [C#](../../tests/collection-interfaces/Interfaces.cs) and
   [F#](../../tests/collection-interfaces-fsharp/Specs.fs) tests.
+
+### Immutable collections
+
+These types from `System.Collections.Immutable` are supported as parameters, results and locals.
+Lists and arrays can also be fields.
+
+| Type | Supported members |
+| --- | --- |
+| `ImmutableList<T>`, `ImmutableArray<T>` | `Count` or `Length`, `IsEmpty`, indexing, `Add`, `AddRange`, `Insert`, `SetItem`, `Remove`, `RemoveAt`, `RemoveRange`, `Clear`, `Contains`, `IndexOf`, and `GetRange` for lists |
+| `ImmutableDictionary<TKey, TValue>` | `Count`, `IsEmpty`, indexing, `ContainsKey`, `TryGetValue`, `GetValueOrDefault`, `Add`, `SetItem`, `Remove` and `Clear` |
+| `ImmutableHashSet<T>` | `Count`, `IsEmpty`, `Contains`, `Add`, `Remove`, `Clear`, `Union`, `Intersect`, `Except`, `SymmetricExcept` and the comparisons such as `SetEquals` and `IsSubsetOf` |
+
+You can create them with `Create`, `CreateRange`, `Empty`, `ToImmutableList`, `ToImmutableArray` or a
+C# collection expression such as `[.. items, item]`. Items can be numbers, strings or sealed classes,
+with the [limits for lists of objects](#lists-of-objects).
+
+Every change returns a new collection and leaves the old one as it was. Forgetting to keep the
+result is an easy mistake, and a contract catches it:
+
+```csharp
+using System.Collections.Immutable;
+
+public sealed record Order(ImmutableList<int> Prices, int Total)
+{
+    public Order Add(int price)
+    {
+        Contract.Requires(Prices.Count < 100);
+        Contract.Ensures(Contract.Result<Order>().Prices.Count == Prices.Count + 1);
+        Contract.Ensures(Contract.Result<Order>().Prices[Prices.Count] == price);
+        return this with { Prices = Prices.Add(price), Total = Total + price };
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Collections.Immutable
+open System.Diagnostics.Contracts
+
+type Order = { Prices: ImmutableList<int>; Total: int }
+
+let add (order: Order) (price: int) =
+    Contract.Requires(order.Prices.Count < 100)
+    Contract.Ensures(Contract.Result<Order>().Prices.Count = order.Prices.Count + 1)
+    Contract.Ensures(Contract.Result<Order>().Prices[order.Prices.Count] = price)
+    { order with Prices = order.Prices.Add price; Total = order.Total + price }
+```
+
+Write `Prices.Add(price);` on its own line and return `this with { Total = Total + price }`, and the
+first `Ensures` fails.
+
+These classes are sealed, so nothing is assumed about them. A proof is `proved` where the same
+method over an `IList<T>` is [conditional](#what-is-assumed-about-a-collection). Two things still
+need a contract:
+
+- **A default array.** `default(ImmutableArray<T>)` holds no array, and reading its `Length` throws.
+  Require `!items.IsDefault`. This applies to a field too, since no annotation rules it out.
+- **The comparer.** Put `[DefaultComparer]` on a dictionary or set parameter when callers never pass
+  one with its own comparer. Without it the check is skipped.
+
+A `foreach` over a list or an array of any length works as described in
+[looping over a collection](../topics/loops.md#looping-over-a-collection).
+
+#### Limits of immutable collections
+
+- A dictionary or set in a field can't be read. Methods that don't read it can still be checked.
+- A `foreach` over a dictionary or a set is skipped, and so are `Keys` and `Values`.
+- Builders, `Sort`, and members that take a comparer or a lambda, such as `Find` and `RemoveAll`, are
+  unsupported. So are `ImmutableQueue`, `ImmutableStack`, the sorted types and interfaces such as
+  `IImmutableList<T>`.
+- An immutable collection of collections or of `decimal` is skipped.
+- From LINQ, only `All`, `ToArray` and `Any` without a lambda are supported.
+- A counterexample shows the length of a list in a field, without its items.
+- Random programs are compared with the real collections in
+  [this check](../../tests/immutable-models/check.py). More examples are in the
+  [C#](../../tests/immutable-collections/Lists.cs) and
+  [F#](../../tests/immutable-collections-fsharp/Specs.fs) tests.
 
 ### Folds with a record
 

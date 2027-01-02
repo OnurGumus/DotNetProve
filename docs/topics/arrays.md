@@ -315,9 +315,10 @@ Other limits on `ForAll` and `Exists`:
   Copy the facts about the span into a `Requires` over an array, or use `Prove.UpTo`.
 - **Writes.** The lambda must not write memory.
 - **Index type.** The index is an `int`.
-- **Sequences.** `ForAll(items, x => ...)` reads arrays, lists and
-  [collection interfaces](../reference/collections.md#collection-interfaces). Other sources, such
-  as a LINQ query, are skipped.
+- **Sequences.** `ForAll(items, x => ...)` reads arrays, lists,
+  [collection interfaces](../reference/collections.md#collection-interfaces), and
+  [immutable](../reference/collections.md#immutable-collections) lists and arrays. Other sources,
+  such as a LINQ query, are skipped.
 
 ### How the prover checks a quantifier
 

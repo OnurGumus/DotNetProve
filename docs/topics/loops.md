@@ -2287,6 +2287,8 @@ The [C#](../../tests/collection-interfaces/Loops.cs) and
 - `List<T>` and the interfaces listed under
   [collection interfaces](../reference/collections.md#collection-interfaces), including the
   `Keys` of a dictionary interface.
+- `ImmutableList<T>` and `ImmutableArray<T>`. See
+  [immutable collections](../reference/collections.md#immutable-collections).
 - Items that are numbers, strings or sealed classes. A class with a `string`, nullable or object
   field [is skipped](../reference/collections.md#lists-of-objects).
 - A list known to have at most eight items is followed item by item, so a sum such as

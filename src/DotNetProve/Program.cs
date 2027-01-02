@@ -2299,7 +2299,14 @@ sealed record ObjV(int[] Regions, string? Beyond = null, string? Type = null, bo
     bool IdentityOnly = false, bool DefaultComparer = false);
 
 // The address of an argument or local that holds a span.
-sealed record HeldV(bool IsArg, int Index);
+sealed record HeldV(bool IsArg, int Index)
+{
+    // An immutable array in a field, read when a member uses the address.
+    // It is no local, so its Index is -1.
+    public (RefV At, Slot Slot, string Name)? Field { get; init; }
+    // That field in one of two objects, as an unresolved condition says.
+    public (Cond If, HeldV Then, HeldV Else)? Either { get; init; }
+}
 
 // Memory: a region's bytes are a function from a 64-bit offset to a byte,
 // one function per version (Smt.MemFn); Size is how many bytes it holds.
@@ -2758,7 +2765,9 @@ sealed partial class Smt
             return new("ref", 0, null, Ref: new(a.Ref.Mem, Ite(c, a.Ref.Offset, b.Ref.Offset)), Null: nul);
         }
         if (a.Held is not null || b.Held is not null)
-            return a.Held == b.Held ? a : throw new Unsupported("addresses of different spans meet");
+            return a.Held == b.Held ? a
+                : a.Held is { Index: < 0 } then && b.Held is { Index: < 0 } other ? a with { Held = new(false, -1) { Either = (c, then, other) } }
+                : throw new Unsupported("addresses of different spans meet");
         if (a.Width != b.Width)
             throw new Unsupported("values of different widths meet");
         string expr = $"(ite {c.Smt} {a.Smt} {b.Smt})";
@@ -3369,6 +3378,13 @@ sealed partial class Proof
             if (slot.Kind is 'l' or 'p' or 'V')
             {
                 int seq = i + (instance ? 0 : 1);
+                if (IsImmutableSequence(slot.Type))
+                {
+                    bool present = DeclaredNonNull(self, seq, slot.RequireType());
+                    args[i] = AnySequence(slot.RequireType(), name, present ? null : NullInput(name),
+                        m.Nullness(h, seq, argument: 1) == 1, input: true);
+                    continue;
+                }
                 if (slot.Kind == 'l')
                     slot = ListSlot(slot, m, m.Nullness(self.H, seq, argument: 1));
                 args[i] = FunctionalInput(slot, name, DeclaredNonNull(self, seq, slot.RequireType()),
@@ -3385,9 +3401,9 @@ sealed partial class Proof
                 if (QueueModel.ForType(tableType) is { } queueModel)
                     throw new Unsupported($"a {queueModel.Name} input with unknown contents");
                 string declared = sig.ParameterTypes[i - (instance ? 1 : 0)];
-                if (MutableTable(tableType) && StandardTableOf(declared) == null && !md.GetParameters().Select(m.R.GetParameter)
+                if ((MutableTable(tableType) || IsImmutableTable(tableType)) && StandardTableOf(declared) == null && !md.GetParameters().Select(m.R.GetParameter)
                     .Any(p => p.SequenceNumber == seq && m.Has(p.GetCustomAttributes(), "DefaultComparerAttribute")))
-                    throw new Unsupported("a mutable collection input needs [DefaultComparer]");
+                    throw new Unsupported($"a{(MutableTable(tableType) ? " mutable" : "n immutable")} collection input needs [DefaultComparer]");
                 if (Shared(i) && First(i) != i)
                 {
                     args[i] = args[First(i)];
@@ -3819,7 +3835,7 @@ sealed partial class Proof
         // observe the offset on this particular return path.
         bool useReturnedValue = pass?.Result is { } model && (model.OffsetTicks != null ||
             model.Option != null || model.Case != null || model.Items != null ||
-            model.Strings != null || model.Obj != null || model.Span?.Id != null || model.List != null);
+            model.Strings != null || model.Obj != null || model.Span?.Id != null || model.List != null || model.Table != null);
         void CheckReceiver(Return exit, bool exceptional)
         {
             if (captured != null && receiver != null)
@@ -4014,6 +4030,11 @@ sealed partial class Proof
         {
             if (isArg && ReferenceEquals(args[index], ScratchToken)) continue;
             Slot slot = isArg ? f.ArgSlots[index] : f.LocalSlots[index];
+            if (slot.Kind == 'B' && !isArg && f.LocalRegion[index] < 0)
+            {
+                mem = mem.SetItem(f.LocalRegion[index] = InlineBuffer(slot, $"{Short(method.Key)} local {index}"), ZeroMem());
+                continue;
+            }
             if (slot.Kind != 's' || (isArg ? f.ArgRegion : f.LocalRegion)[index] >= 0)
                 continue; // a span's address is only the receiver of its own members
             _regions.Add(new($"{Short(method.Key)} {(isArg ? "argument" : "local")} {index}", Smt.Const((ulong)slot.Bits / 8, 64), Logical: StructOf(slot) != null, Fields: IsStruct(slot) ? LayoutOf(slot.RequireType()) : null));
@@ -4205,6 +4226,7 @@ sealed partial class Proof
                 RunListFold(fold, f, st, Add);
                 return;
             }
+            if (f.ItemLoops.Count != 0 && CopiesItems(f, st, pc, Add)) return;
             if (loops is not null && loops.TryGetValue(pc, out var loop)
                 && loop.Inferred?.Applicable?.Invoke(st) != false
                 && (loop.Items == null || loop.Invariants.Count != 0 || InductItems(st, loop.Items)))
@@ -4242,11 +4264,12 @@ sealed partial class Proof
         : OpenName(type) == SegmentType && !UsesZeroCore() ?
             ArraySlot(FunctionalTypes(type)[0]) with { Type = "segment" }
         : type == StringRowsInterface ? new Slot(0, 0, false, 'D') { Type = type }
+        : InlineBufferType(type) != null ? new Slot(0, 0, false, 'B') { Type = type }
         : CollectionView(type) || DictionaryView(type)
         ? new Slot(0, 0, false, 'R') { Type = type }
         : type is "Prove/Subset" or "ProveSubset" or "Prove/Scores" or "Prove/TextWindows" or "Prove/IntWindows" or "ProveScores" or "ProveTextWindows" or "ProveIntWindows" ? new Slot(0, 0, false, 'Z') { Type = type }
         : (type == RuneEnumerator || OpenName(type) == EnumerableType) && !UsesZeroCore() ? new Slot(0, 0, false, 'E') { Type = type }
-        : TrySlotOf(type) ?? (OpenName(type) is IteratorType or ListEnumerator or "System.IDisposable"
+        : TrySlotOf(type) ?? (OpenName(type) is IteratorType or ListEnumerator or "System.IDisposable" || ImmutableEnumerator(type)
             ? new Slot(0, 0, false, 'I') { Type = type }
             : new Slot(-1, -1, false, 'x') { Why = type });
 
@@ -5754,7 +5777,7 @@ sealed partial class Proof
                 _s.Defs.Append($"(assert (bvult ((_ extract 63 32) {bits.Smt}) (_ bv{NewIds} 32)))\n");
                 if (RequiredField(slot, _code, layout.Type))
                     _s.Defs.Append($"(assert (not (= {bits.Smt} (_ bv0 64))))\n");
-                InitialListField(region, fn, (ulong)offset, name, slot, bits);
+                if (!UnsharedItems(slot)) InitialListField(region, fn, (ulong)offset, name, slot, bits);
             }
             else if (slot.Kind == 'z' && RequiredField(slot, _code, layout.Type) && !layout.IsValueType)
             {
@@ -8776,6 +8799,7 @@ sealed partial class Proof
             // The body's reads that some path from the end of the block
             // reaches without storing the local first. Only those could see
             // what the block left in it.
+            var guards = m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions;
             var exposed = new Dictionary<(int, int), HashSet<int>>();
             HashSet<int> Exposed(int local, int from, int until)
             {
@@ -8793,6 +8817,13 @@ sealed partial class Proof
                     if (uses.Contains(pc)) found.Add(pc);
                     if (next.TryGetValue(pc, out int following)) pending.Push(following);
                     foreach (int target in targets[pc]) pending.Push(target);
+                    // A handler can start anywhere in its region.
+                    foreach (var guard in guards)
+                        if (pc >= guard.TryOffset && pc < guard.TryOffset + guard.TryLength)
+                        {
+                            pending.Push(guard.HandlerOffset);
+                            if (guard.Kind == ExceptionRegionKind.Filter) pending.Push(guard.FilterOffset);
+                        }
                 }
                 return found;
             }
@@ -8802,11 +8833,9 @@ sealed partial class Proof
             {
                 // A compiler can reuse a Result temporary for a second match
                 // in the body, with branches before and after the new store.
-                // A handler can start anywhere in its region, so follow the
-                // paths only in a body without one.
                 if (at >= blockEnd)
                     return stores.Any(st => st.Local == local && st.At >= blockEnd && st.At < at && Straight(st.At, at)) ||
-                        m.Pe.GetMethodBody(md.RelativeVirtualAddress).ExceptionRegions.IsEmpty && !Exposed(local, blockEnd, int.MaxValue).Contains(at);
+                        !Exposed(local, blockEnd, int.MaxValue).Contains(at);
                 var own = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 return own.Contract != null && !Exposed(local, own.From, own.To).Contains(at);
             }
@@ -8882,6 +8911,11 @@ sealed partial class Proof
             foreach (var (at, l) in stores.Where(st => st.At < blockEnd))
             {
                 if (Temporary(l)) continue;
+                // `row.Cells.Length` keeps the ImmutableArray in a local to
+                // call it, and the body can use that local for a value of
+                // its own. Nothing reads this one after its statement.
+                if (bounds.FirstOrDefault(b => at >= b.From && at < b.To).Contract == "Requires" &&
+                    reads.All(rd => rd.Local != l || Follows(l, rd.At))) continue;
                 var part = bounds.FirstOrDefault(b => at >= b.From && at < b.To);
                 if (reads.Any(rd => ControlFlow.EscapesClause(l, rd.Local, rd.At, part.From, part.To)))
                     problem ??= $"a contract block that sets local {l} for code outside its statement (IL_{at:x4})";
@@ -9101,10 +9135,13 @@ sealed partial class Proof
                     case ILOpCode.Ldsfld:
                     {
                         string field = FieldName(m, il.ReadInt32());
-                        writes = field != "System.String::Empty" && !LocalInitialization(FieldOwner(field), depth);
+                        writes = field != "System.String::Empty" && !ImmutableEmpty(field) && !LocalInitialization(FieldOwner(field), depth);
                         continue;
                     }
-                    case ILOpCode.Stsfld or ILOpCode.Ldsflda or ILOpCode.Calli or ILOpCode.Jmp:
+                    case ILOpCode.Ldsflda:
+                        writes = !ImmutableEmpty(FieldName(m, il.ReadInt32()));
+                        continue;
+                    case ILOpCode.Stsfld or ILOpCode.Calli or ILOpCode.Jmp:
                         writes = true;
                         continue;
                     case ILOpCode.Stobj or ILOpCode.Cpblk or ILOpCode.Initblk
@@ -9140,6 +9177,7 @@ sealed partial class Proof
                             RequireFrameworkMember(callee);
                             continue;
                         }
+                        if (ImmutableEffectFree(callee)) continue;
                         // Execution refuses a collection with unknown code.
                         if (IterationCall(callee.Key))
                         {
@@ -9159,6 +9197,7 @@ sealed partial class Proof
                         var callee = world.Resolve(m, MetadataTokens.EntityHandle(il.ReadInt32()));
                         if (code == ILOpCode.Call && (ZeroSpanQuery(callee) || ZeroArraySpan(callee)))
                             continue;
+                        if (ImmutableEffectFree(callee)) continue;
                         if (code == ILOpCode.Call && (ReadOnlyProjection(callee, predicate) || IterationCall(callee.Key)))
                         {
                             RequireFrameworkMember(callee);
@@ -9226,7 +9265,7 @@ sealed partial class Proof
             if (keepRecords && _regions[region] is { IsObject: true, Fields: { } layout }
                 && RecordState(layout.Type) && ImmutableGraph(layout.Type)) continue;
             mem = mem.SetItem(region, _unknownTables.TryGetValue(region, out var table)
-                ? table() : _s.FreshMem($"havoc{_havocs++}"));
+                ? table() : UnknownObject(region));
         }
         return KeepIterators(before, mem);
     }
@@ -9257,7 +9296,7 @@ sealed partial class Proof
         if (needsPaths) return UnknownWrites();
         foreach (int k in reached)
             if (!_constantMem.ContainsKey(k))
-                mem = mem.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
+                mem = mem.SetItem(k, UnknownObject(k));
         return mem;
     }
 
@@ -9429,7 +9468,7 @@ sealed partial class Proof
                         // (F#'s module initializer sets a startup class's
                         // init@, which nothing reads: no write.)
                         only = Own(field) && code != ILOpCode.Ldsflda
-                            || code == ILOpCode.Ldsfld && field == "System.String::Empty"
+                            || code == ILOpCode.Ldsfld && field == "System.String::Empty" || code != ILOpCode.Stsfld && ImmutableEmpty(field)
                             || code != ILOpCode.Ldsflda && field.StartsWith("<StartupCode$", StringComparison.Ordinal) && field.EndsWith("::init@", StringComparison.Ordinal)
                                && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)])
                             || code == ILOpCode.Ldsfld && t is not null && ImmutableGraph(t) && Touches(field[..field.LastIndexOf("::", StringComparison.Ordinal)]);
@@ -9606,6 +9645,10 @@ sealed partial class Proof
         }
         if (type != "Void" && TrySlotOf(type) is { Kind: 'p' or 'V' } functional)
             return FunctionalInput(declaredResult ?? functional, $"out{_results++}", false, false, report: false, passed: passed);
+        // The callee is checked with default comparers only.
+        if (type != "Void" && IsImmutableTable(type) && LoopImmutable(SlotOf(type), $"out{_results++}") is { } made0) return Declared(made0);
+        if (type != "Void" && IsImmutableSequence(type)) return Declared(AnySequence(type, $"listResult{_results}", _s.FreshBool($"listResult{_results++}_null"), false, input: false));
+        Val Declared(Val value) => declaredResult?.Nullness == 1 ? value with { Null = null } : value;
         if (type != "Void" && TrySlotOf(type) is { Kind: 'l' } list)
             return SymbolicList(list, $"listResult{_results++}", input: false, required: false);
         // A string: any (a new one too: its id is any but null's, unless null).
@@ -10767,7 +10810,8 @@ sealed partial class Proof
                     throw new Unsupported("a non-numeric list field");
                 // A C# union's field holding its case: an object of one of the
                 // case types, typed as the union.
-                slot = isValue && Primitive(ft) == "Object" && UnionCases(type) is not null
+                slot = !isValue && IsImmutableSequence(ft) ? SequenceField(m, fh, ft)
+                    : isValue && Primitive(ft) == "Object" && UnionCases(type) is not null
                     ? new Slot(0, 32, false, 'o') { Type = type }
                     : SlotOf(ft);
                 // A class's field holding an object: its id, 32 bits.
@@ -10795,10 +10839,10 @@ sealed partial class Proof
                     slot = slot with { Bits = 32, Nullness = FieldAnnotation(),
                         NonNullElements = m.IsFSharp && RequiredMapValue(declared, structs, index => m.FieldNullness(fh, index)) };
                 }
-                else if (!isValue && slot.Kind == 'l' && RecordState(type) &&
+                else if (!isValue && slot.Kind == 'l' && !IsImmutableSequence(ft) && RecordState(type) &&
                     (ImmutableGraph(ft) || ReferenceListElement(FunctionalTypes(ft)[0])))
                     slot = ListSlot(slot, m, m.FieldNullness(fh, 1)) with { Bits = 64, Nullness = m.FieldNullness(fh) };
-                else if (slot.Kind is not ('s' or 'o' or 'z' or 'a'))
+                else if (slot.Kind is not ('s' or 'o' or 'z' or 'a') && !(slot.Kind == 'l' && slot.Bits == 64))
                     throw new Unsupported($"field {m.R.GetString(fd.Name)} of {type}, of type {ft}");
             }
             catch (Unsupported) when (!isValue && OpaqueField(m, fh, type) is { } opaque)
@@ -11063,7 +11107,8 @@ sealed partial class Proof
     {
         if (type is null || type.StartsWith('!') || type.EndsWith('&') || type.EndsWith('*'))
             return false;
-        if (IsTable(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || IsChoiceType(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
+        if (IsImmutableArray(type)) return false;
+        if (IsTable(type) || IsImmutableSequence(type) || type.StartsWith(ListType + "<", StringComparison.Ordinal) || IsChoiceType(type) || type == "array" || type.EndsWith("[]", StringComparison.Ordinal))
             return true;
         string name = type.Split('<')[0];
         if (name is "Unit" or "Microsoft.FSharp.Core.Unit" or "System.Span`1" or "System.ReadOnlySpan`1" or "Span`1" or "ReadOnlySpan`1"
@@ -11151,6 +11196,11 @@ sealed partial class Proof
             return new(0, 0, false, 'D') { Type = type };
         if (type == StringRows || IsTable(type) || QueueModel.ForType(type) != null)
             return new(0, 0, false, 'D') { Type = type };
+        if (IsImmutableSequence(type))
+        {
+            CodeOf(FunctionalTypes(type)[0]);
+            return new(0, 0, false, 'l') { Type = type };
+        }
         if (IsFSharpList(type))
             return new(0, 0, false, 'l') { Type = type };
         if (IsChoiceType(type))
@@ -11179,7 +11229,7 @@ sealed partial class Proof
         if (type.StartsWith("System.Span`1<", StringComparison.Ordinal) || type.StartsWith("System.ReadOnlySpan`1<", StringComparison.Ordinal))
         {
             string elem = type[(type.IndexOf('<') + 1)..^1];
-            return new(0, 0, false, 'S', SizeOf(elem)) { Elem = Primitive(elem) };
+            return new(0, 0, false, 'S', SpanItemBytes(elem)) { Elem = Primitive(elem) };
         }
         string p = Primitive(type);
         // An ambiguous scalar width could exclude a real input before
@@ -11442,7 +11492,7 @@ sealed partial class Proof
         // An array that is one of several passed to a call (a callee's
         // contract, a member handled by name: each takes a span): split.
         // (A span's member takes its span by address: the local's.)
-        Val Held(Val v) => v.Held is { } hv ? (hv.IsArg ? st.Args[hv.Index] : st.Locals[hv.Index]) : v;
+        Val Held(Val v) => v.Held is { Index: >= 0 } hv ? (hv.IsArg ? st.Args[hv.Index] : st.Locals[hv.Index]) : v;
         if (InstructionEffects.CallSite((int)code) && stack.Any(v => v.StackPointer || IsArrayRef(Held(v))))
         {
             var peek = r;
@@ -11739,7 +11789,8 @@ sealed partial class Proof
             if (!isArg && RegionLocal(f, st, i, slot)) return FrameAddress;
             // Its members are the only ones this can be passed to.
             if (slot.Kind == 'I' && !isArg) return st.Locals[i];
-            if (slot.Kind is 'S' or 'V' or 'k' or 'Y' or 'H')
+            if (slot.Kind is 'S' or 'V' or 'k' or 'Y' or 'H' || slot.Kind == 'l' && IsImmutableArray(slot.Type) ||
+                slot.Kind is 't' or 'r' or 'l' && OneItemLiteral(f, r.Offset))
                 return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
@@ -12324,6 +12375,9 @@ sealed partial class Proof
                 r.ReadInt32();
                 Push(LiteralString(""));
                 Next(); return;
+            case ILOpCode.Ldsfld when PeekToken(r) is int immutable && FieldName(m, immutable) is var known && ImmutableEmpty(known):
+                r.Offset += 4;
+                Push(ImmutableEmptyValue(Subst(known[..^"::Empty".Length], f.TypeArgs), st)); Next(); return;
             case ILOpCode.Ldsfld:
             {
                 int token = r.ReadInt32();
@@ -12401,6 +12455,12 @@ sealed partial class Proof
             case ILOpCode.Ldsflda:
             {
                 int token = r.ReadInt32();
+                // Only a member of the empty array can use its address.
+                if (code == ILOpCode.Ldsflda && FieldName(m, token) is var constant && ImmutableEmpty(constant))
+                {
+                    Push(ImmutableEmptyValue(Subst(constant[..^"::Empty".Length], f.TypeArgs), st));
+                    Next(); return;
+                }
                 if (LiteralSpan(m, f, pc, token, code == ILOpCode.Ldsflda, ref r) is { } data)
                 {
                     Push(data);
@@ -12455,7 +12515,7 @@ sealed partial class Proof
                     Push(text);
                     r.Offset = end;
                 }
-                else Push(AddressOf(false, local));
+                else Push(NoItems(f, local, ref r) ?? AddressOf(false, local));
                 Next(); return;
             }
             case ILOpCode.Ldind_r4: Push(Load(st, PopRef(), ScalarSlot("Single"), f, pc)); Next(); return;
@@ -12463,6 +12523,7 @@ sealed partial class Proof
             case >= ILOpCode.Ldind_i1 and <= ILOpCode.Ldind_i:
                 Push(Load(st, PopRef(), IntegerLoad(), f, pc, typed: IlRules.TypedLoad(op)));
                 Next(); return;
+            case ILOpCode.Stind_ref when StoreBufferItem(st, f, pc): Next(); return;
             case ILOpCode.Stind_r4: case ILOpCode.Stind_r8:
             case ILOpCode.Stind_i1: case ILOpCode.Stind_i2: case ILOpCode.Stind_i4: case ILOpCode.Stind_i8: case ILOpCode.Stind_i:
             {
@@ -12627,7 +12688,12 @@ sealed partial class Proof
             }
             case ILOpCode.Stobj:
             {
-                Slot t = TypeSlot(r.ReadInt32());
+                int stored = r.ReadInt32();
+                if (StoreBufferItem(st, f, pc))
+                {
+                    Next(); return;
+                }
+                Slot t = TypeSlot(stored);
                 Val v = Pop();
                 Store(st, PopRef(), v, t.Bits / 8, f, pc, t);
                 Next(); return;
@@ -12635,10 +12701,23 @@ sealed partial class Proof
             case ILOpCode.Initobj:
             {
                 int token = r.ReadInt32();
+                if (stack[^1].Ref is { Offset.K: 0 } buffer && _inlineBuffers.ContainsKey(buffer.Mem))
+                {
+                    Pop();
+                    st.Mem = st.Mem.SetItem(buffer.Mem, ZeroMem());
+                    Next(); return;
+                }
                 if (stack[^1].Held is HeldV held)
                 {
                     // default(Span<T>) into a span local or argument.
                     Pop();
+                    if (held.Either != null) throw new Unsupported("clearing an immutable array in one of several objects");
+                    if (held.Field is var (place, sequence, _))
+                    {
+                        Store(st, place, Smt.Const(0, 64), 8, f, pc);
+                        StoredListField(place, st.Mem[place.Mem], sequence, EmptySequence(FunctionalTypes(sequence.RequireType())[0]).List!);
+                        Next(); return;
+                    }
                     Slot spanSlot = held.IsArg ? argSlots[held.Index] : locals[held.Index];
                     StoreSlot(held.IsArg, held.Index, Zero(spanSlot));
                     Next(); return;
@@ -13009,6 +13088,11 @@ sealed partial class Proof
                     Push(NewMonitorObject(callee, st));
                     Next(); return;
                 }
+                if (key == OneItemSpan && callee.TypeArgs is [var single])
+                {
+                    Push(OneItem(callee, Subst(single, f.TypeArgs), st, f, pc));
+                    Next(); return;
+                }
                 // An empty list of numbers, strings, records or objects.
                 if (key.StartsWith("System.Collections.Generic.List`1::.ctor(", StringComparison.Ordinal) && callee.TypeArgs is [var held])
                     NeedSharedList(Subst(held, f.TypeArgs));
@@ -13028,7 +13112,7 @@ sealed partial class Proof
                     RequireFrameworkMember(callee);
                     var sa = new Val[callee.Sig.ParameterTypes.Length];
                     for (int i = sa.Length - 1; i >= 0; i--) sa[i] = Pop();
-                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SizeOf(Subst(callee.TypeArgs[0], f.TypeArgs)), f, pc));
+                    Push(SpanOfArray(st, sa[0], sa.Length == 3 ? sa[1] : null, sa.Length == 3 ? sa[2] : null, SpanItemBytes(Subst(callee.TypeArgs[0], f.TypeArgs)), f, pc));
                     Next(); return;
                 }
                 if (NewStructTuple(callee, callee.TypeArgs.Select(t => Subst(t, f.TypeArgs)).ToArray(), () => Pop(), st, f, pc, out var tuple))
@@ -13304,7 +13388,7 @@ sealed partial class Proof
                     RunCatch(callee, methodArgs, f, st, pc, r.Offset, add);
                     return;
                 }
-                if (ListCopyCall(callee, methodArgs, st, f, pc))
+                if (InlineBufferCall(callee, methodArgs, st, f, pc) || ImmutableToArray(callee, methodArgs, st, f, pc) || ListCopyCall(callee, methodArgs, st, f, pc))
                 {
                     if (st.Path.K != false) Next();
                     return;
@@ -13518,8 +13602,18 @@ sealed partial class Proof
                     if (Allocates(st, "boxes " + type, f, pc)) return;
                     Next(); return;
                 }
-                if (BoxPreservesReference(type) || IsFSharpList(type) && (stack[^1].List != null || stack[^1].IsNullLiteral))
+                if (BoxPreservesReference(type) || (IsFSharpList(type) || IsImmutableSequence(type) && !IsImmutableArray(type)) && (stack[^1].List != null || stack[^1].IsNullLiteral))
                 {
+                    Next(); return;
+                }
+                if (IsImmutableArray(type))
+                {
+                    // A boxed default array isn't null, but it can't be read.
+                    Val unboxed = Pop();
+                    if (Smt.NullOf(unboxed) is { K: not false } unset && Feasible(_s.And(st.Path, unset)))
+                        throw new Unsupported("an ImmutableArray used as an interface or object before !IsDefault is known");
+                    if (Allocates(st, "boxes " + type, f, pc)) return;
+                    Push(unboxed with { Null = null });
                     Next(); return;
                 }
                 Slot slot = SlotOf(type);
@@ -13549,6 +13643,12 @@ sealed partial class Proof
                     Next(); return;
                 }
                 if (target == RuneSequence && stack[^1].Sequence?.Text != null)
+                {
+                    Next(); return;
+                }
+                // F# passes an ImmutableArray to ForAll as an IEnumerable.
+                if (code == ILOpCode.Unbox_any && stack[^1].List?.Raw is var (_, element) &&
+                    (target == $"System.Collections.Generic.IEnumerable`1<{element}>" || target == $"System.Collections.Generic.IReadOnlyList`1<{element}>"))
                 {
                     Next(); return;
                 }
@@ -13786,6 +13886,13 @@ sealed partial class Proof
                 if (slot.Kind is 'z' or 'l' or 'D')
                 {
                     // A string ID or an F# collection descriptor, never an address.
+                    if (code == ILOpCode.Ldflda && IsImmutableArray(slot.Type))
+                    {
+                        OneField(field, 8, null);
+                        Oblige(st, InBounds(field, 8), "reads outside its memory", method, pc);
+                        Push(new("held value", 0, null, Held: new(false, -1) { Field = (field, slot, fieldName) }));
+                        Next(); return;
+                    }
                     if (code == ILOpCode.Ldflda)
                         throw new Unsupported(slot.Kind switch
                         {
@@ -13822,7 +13929,7 @@ sealed partial class Proof
                             _ => StringIdToStore(v, st.Path)
                         };
                         Store(st, field, bits, size, f, pc);
-                        if (slot.Kind == 'l' && v.List is { } list)
+                        if (slot.Kind == 'l' && (v.List ?? (IsImmutableSequence(slot.Type) ? EmptySequence(FunctionalTypes(slot.Type!)[0]).List : null)) is { } list)
                             StoredListField(field, st.Mem[field.Mem], slot, list);
                     }
                     Next(); return;
@@ -14127,7 +14234,8 @@ sealed partial class Proof
         }
         if (slot.Kind == 'I')
             return v.IsNullLiteral || KnownIterator(v) is { } iterator &&
-                (slot.Type == "System.IDisposable" || slot.Type == ListEnumerator + "<" + iterator.Item + ">" || slot.Type == IteratorType + "<" + iterator.Item + ">")
+                (slot.Type == "System.IDisposable" || slot.Type == ListEnumerator + "<" + iterator.Item + ">" ||
+                    ImmutableEnumerator(slot.Type!) && slot.Type!.EndsWith("<" + iterator.Item + ">", StringComparison.Ordinal) || slot.Type == IteratorType + "<" + iterator.Item + ">")
                 ? v : throw new Unsupported("a local of type " + slot.Type);
         // F# can spill a null IEnumerable across the finally that disposes
         // a comprehension's enumerator, then discard it after the leave.
@@ -14159,7 +14267,7 @@ sealed partial class Proof
             return v.IsNullLiteral || v.Ref is { Offset.K: 0 } cell && _regions[cell.Mem].Fields?.Type == slot.Type
                 ? v : throw new Unsupported("an unknown F# reference cell");
         if (slot.Kind == 'R')
-            return v.IsNullLiteral || v.Ref != null || WholeArray(v) != null || v.Table is { Region: >= 0 } || v.Smt == "read-only list"
+            return v.IsNullLiteral || v.Ref != null || WholeArray(v) != null || v.Table is { Region: >= 0 } || v.Smt == "read-only list" || v.List?.Raw != null
                 ? v : throw new Unsupported("an unknown collection view");
         if (slot.Kind == 'u')
             return v.IsNullLiteral ? v : throw new Unsupported("a non-null F# unit argument");
@@ -14173,7 +14281,8 @@ sealed partial class Proof
         if (slot.Kind == 'D')
             return v.Table != null || v.IsNullLiteral ? v : throw new Unsupported("a collection from another type");
         if (slot.Kind == 'l')
-            return v.List != null || v.IsNullLiteral ? v : throw new Unsupported("an unknown F# list");
+            return v.IsNullLiteral || v.List != null && v.List.Raw?.Item == (IsImmutableSequence(slot.Type) ? FunctionalTypes(slot.Type!)[0] : null)
+                ? v : throw new Unsupported(IsImmutableSequence(slot.Type) ? "an unknown immutable collection" : "an unknown F# list");
         if (slot.Kind == 'J')
             return v.IsNullLiteral || v.Choice?.Type == ChoiceType(slot.RequireType()).Type
                 ? v : throw new Unsupported("an incompatible F# choice");
@@ -14400,7 +14509,8 @@ sealed partial class Proof
             }
             return true;
         }
-        if (QueueMember(callee, typeArgs, st, f, pc) || TableMember(callee, typeArgs, methodArgs, st, f, pc))
+        if (ImmutableCall(callee, typeArgs, methodArgs, st, f, pc) || ImmutableView(callee, typeArgs, st, f, pc) ||
+            QueueMember(callee, typeArgs, st, f, pc) || TableMember(callee, typeArgs, methodArgs, st, f, pc))
             return true;
         if (NumericCall(callee, st, f, pc))
             return true;
@@ -15182,7 +15292,10 @@ sealed partial class Proof
             stack.Add(SpanOfArray(st, Pop(), null, null, ArraySlot(NullableInt).ElemBytes, f, pc));
             return true;
         }
-        int elem = SizeOf(typeArgs[0]);
+        int elem = SpanItemBytes(typeArgs[0]);
+        // References can be copied. Nothing else reads or writes them here.
+        if (ReferenceItem(typeArgs[0]) && name is not (".ctor" or "get_Empty" or "get_Length" or "get_IsEmpty" or "Slice" or "CopyTo" or "op_Implicit"))
+            throw new Unsupported($"{name} on a span of {TypeShort(typeArgs[0])}");
         var args = new Val[callee.Sig.ParameterTypes.Length];
         for (int i = args.Length - 1; i >= 0; i--) args[i] = Pop();
         // Made of an array (all of it, or a range of it): stored where its
@@ -16406,6 +16519,11 @@ sealed partial class Proof
                     else if (_nestedDecimalScan == null) tactic = InstanceCheck;
                 }
             }
+            // A check inside one predicate can need what the others say
+            // about the item at its own index.
+            else if (_s.ItemFunctions && !_s.Nested && o.PredicateIndex is string own)
+                foreach (var x in _s.Quantifiers)
+                    sb.Append(x.Exists ? $"(assert (=> (not {x.Name}) (not (each_{x.Q} {own}))))\n" : $"(assert (=> {x.Name} (each_{x.Q} {own})))\n");
             // Comparing two queue schedules gives both sets of reads to
             // every obligation. Keep them as functions instead of expanding
             // the equality constraints for every pair of symbolic indices.

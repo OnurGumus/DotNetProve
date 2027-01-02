@@ -13,7 +13,7 @@ look for the type or method named in the report.
 | What a call can change | [Ownership](how-to/check-ownership.md), [immutable data](reference/objects.md#preserving-immutable-data-across-calls), [field writes](reference/objects.md#inferring-field-writes-across-calls) |
 | Which objects can be shared | [Objects](reference/objects.md), [borrowed results](reference/objects.md#fresh-and-borrowed-results), [object limits](reference/objects.md#following-object-references) |
 | Arrays and spans | [Supported operations](reference/arrays-and-spans.md), [array loans](topics/ownership-transfers.md#borrow-array-elements-and-slices), [returned spans](topics/ownership-transfers.md#return-a-span-tied-to-an-array), [span arguments](how-to/borrow-spans.md) |
-| Other collections | [Lists](reference/collections.md#lists), [dictionaries, maps and sets](reference/collections.md#dictionaries-maps-and-sets) |
+| Other collections | [Lists](reference/collections.md#lists), [dictionaries, maps and sets](reference/collections.md#dictionaries-maps-and-sets), [immutable collections](reference/collections.md#immutable-collections) |
 | Linked lists and trees | [Supported shapes and operations](reference/linked-structures.md) |
 | F# data and functions | [Functions](reference/fsharp.md#f-functions-and-computation-expressions), [lists, options and results](reference/fsharp-lists.md), [active patterns and Choice](reference/fsharp.md#f-active-patterns-and-choice) |
 | Text and numbers | [Strings](reference/text-and-numbers.md#strings), [floating point and decimal](reference/text-and-numbers.md#floating-point-and-decimal) |
