@@ -85,6 +85,8 @@ at the relevant method and leave the source unchanged.
    `.Returns((int id) => id + 1)` with all the target's arguments in order.
    To throw on selected arguments, chain `.ThrowsWhen<ArgumentException>(id => id < 0)`
    before `.Returns(...)`. Check both the handler and the successful result.
+   For bounded async retries, check early success, exhaustion and one extra
+   attempt. A path exceeding 32 backward branches leaves the check unresolved.
    For exact order and repetitions, put `Prove.CalledInSequence` at the
    end of each path that needs the check. To distinguish repeated calls
    by argument, use `Prove.Call("Audio::Send", sessionId, 0)` inside it.

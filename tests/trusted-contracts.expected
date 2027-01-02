@@ -618,8 +618,8 @@ ok   ModelSend (nint 32): proved (checked the model from empty state, AsyncSetup
 ok   ModelSend (nint 64): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   MixedClient (nint 32): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
 ok   MixedClient (nint 64): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
-ok   NestedLoop (nint 32): skipped, as it must: call tracking and stateful models do not support async loop induction
-ok   NestedLoop (nint 64): skipped, as it must: call tracking and stateful models do not support async loop induction
+ok   NestedLoop (nint 32): fails, as it must: unexpected call to AsyncSetups::Read at AsyncSetups/<RepeatedReads>d__9::MoveNext IL_001b (conditional on the Prove.SetupSequence in AsyncSetups/<NestedLoop>d__10::MoveNext IL_0025)
+ok   NestedLoop (nint 64): fails, as it must: unexpected call to AsyncSetups::Read at AsyncSetups/<RepeatedReads>d__9::MoveNext IL_001b (conditional on the Prove.SetupSequence in AsyncSetups/<NestedLoop>d__10::MoveNext IL_0025)
 ok   SequenceChoice (nint 32): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
 ok   SequenceChoice (nint 64): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
 ok   Increment (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Increment IL_0033)
@@ -718,6 +718,38 @@ ok   WrongStatus (nint 32): fails, as it must: returns false at Alternatives::Wr
 ok   WrongStatus (nint 64): fails, as it must: returns false at Alternatives::WrongStatus when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::WrongStatus IL_0034, Alternatives::WrongStatus IL_006d)
 ok   MixedSequence (nint 32): skipped, as it must: use one SetupSequence per target without other setups
 ok   MixedSequence (nint 64): skipped, as it must: use one SetupSequence per target without other setups
+ok   ThirdAttempt (nint 32): proved (conditional on the Prove.SetupSequence in AsyncRetries/<ThirdAttempt>d__2::MoveNext IL_006e)
+ok   ThirdAttempt (nint 64): proved (conditional on the Prove.SetupSequence in AsyncRetries/<ThirdAttempt>d__2::MoveNext IL_006e)
+ok   StopOnSuccess (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<StopOnSuccess>d__3::MoveNext IL_0021)
+ok   StopOnSuccess (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<StopOnSuccess>d__3::MoveNext IL_0021)
+ok   Exhausted (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<Exhausted>d__4::MoveNext IL_0020)
+ok   Exhausted (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<Exhausted>d__4::MoveNext IL_0020)
+ok   FourthAttempt (nint 32): fails, as it must: unexpected call to AsyncRetries::Send at AsyncRetries/<Retry>d__1::MoveNext IL_0023 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<FourthAttempt>d__5::MoveNext IL_005e)
+ok   FourthAttempt (nint 64): fails, as it must: unexpected call to AsyncRetries::Send at AsyncRetries/<Retry>d__1::MoveNext IL_0023 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<FourthAttempt>d__5::MoveNext IL_005e)
+ok   ChangedChunk (nint 32): fails, as it must: wrong setup arguments at position 2 (AsyncRetries::Send) at AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0061 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0043)
+ok   ChangedChunk (nint 64): fails, as it must: wrong setup arguments at position 2 (AsyncRetries::Send) at AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0061 when session = 0 (0x0) (conditional on the Prove.SetupSequence in AsyncRetries/<ChangedChunk>d__6::MoveNext IL_0043)
+ok   SymbolicLimit (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<SymbolicLimit>d__7::MoveNext IL_0042)
+ok   SymbolicLimit (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<SymbolicLimit>d__7::MoveNext IL_0042)
+ok   OpenLimit (nint 32): skipped, as it must: exceeded 32 backward branches in tracked async method AsyncRetries::Retry
+ok   OpenLimit (nint 64): skipped, as it must: exceeded 32 backward branches in tracked async method AsyncRetries::Retry
+ok   LastAllowed (nint 32): proved (conditional on the Prove.Setup in AsyncRetries/<LastAllowed>d__9::MoveNext IL_001b)
+ok   LastAllowed (nint 64): proved (conditional on the Prove.Setup in AsyncRetries/<LastAllowed>d__9::MoveNext IL_001b)
+ok   Induction (nint 32): skipped, as it must: call tracking and stateful models do not support async loop induction
+ok   Induction (nint 64): skipped, as it must: call tracking and stateful models do not support async loop induction
+ok   RetryModel (nint 32): proved (checked the model from empty state, AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   RetryModel (nint 64): proved (checked the model from empty state, AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean> is not checked)
+ok   StateAcrossAttempts (nint 32): proved (conditional on the trusted contract AsyncRetries::RetryModel for AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean>)
+ok   StateAcrossAttempts (nint 64): proved (conditional on the trusted contract AsyncRetries::RetryModel for AsyncRetries::Send(Int32,Int32)System.Threading.Tasks.Task`1<Boolean>)
+ok   DuplicateAfterSuccess (nint 32): fails, as it must: breaks Prove.CalledExactlyOnce(AsyncRetries::Send, expected 1) at AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_00ac when session = 0 (0x0) (conditional on the Prove.Setup in AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_0021)
+ok   DuplicateAfterSuccess (nint 64): fails, as it must: breaks Prove.CalledExactlyOnce(AsyncRetries::Send, expected 1) at AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_00ac when session = 0 (0x0) (conditional on the Prove.Setup in AsyncRetries/<DuplicateAfterSuccess>d__13::MoveNext IL_0021)
+ok   YieldBetweenAttempts (nint 32): proved
+ok   YieldBetweenAttempts (nint 64): proved
+ok   ZeroAttempts (nint 32): proved
+ok   ZeroAttempts (nint 64): proved
+ok   StaleAfterRetry (nint 32): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   StaleAfterRetry (nint 64): fails, as it must: returns false at RetryStatus::StaleAfterRetry when this = { status = 0 } (conditional on the Prove.SetupSequence in RetryStatus/<StaleAfterRetry>d__3::MoveNext IL_0047)
+ok   ReturnedStatus (nint 32): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
+ok   ReturnedStatus (nint 64): proved (conditional on the Prove.SetupSequence in RetryStatus/<ReturnedStatus>d__4::MoveNext IL_0047)
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved
