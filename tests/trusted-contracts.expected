@@ -346,8 +346,8 @@ ok   PositiveOnly (nint 32): proved (checked the model from empty state, Ledger:
 ok   PositiveOnly (nint 64): proved (checked the model from empty state, Ledger::Read(Int32)Int32 is not checked)
 ok   InvalidRead (nint 32): fails, as it must: breaks the Requires of Ledger::PositiveOnly at Ledger::InvalidRead IL_0001 (conditional on the trusted contract Ledger::PositiveOnly for Ledger::Read(Int32)Int32)
 ok   InvalidRead (nint 64): fails, as it must: breaks the Requires of Ledger::PositiveOnly at Ledger::InvalidRead IL_0001 (conditional on the trusted contract Ledger::PositiveOnly for Ledger::Read(Int32)Int32)
-ok   Conflicting (nint 32): skipped, as it must: [StatefulModel] cannot promise determinism or carry another proof marker
-ok   Conflicting (nint 64): skipped, as it must: [StatefulModel] cannot promise determinism or carry another proof marker
+ok   Conflicting (nint 32): skipped, as it must: [StatefulModel] cannot promise determinism
+ok   Conflicting (nint 64): skipped, as it must: [StatefulModel] cannot promise determinism
 ok   HiddenAssumption (nint 32): skipped, as it must: [StatefulModel] only ModelRead, ModelWrite and Contract.Requires are supported: Prove::Assume(Boolean)Void
 ok   HiddenAssumption (nint 64): skipped, as it must: [StatefulModel] only ModelRead, ModelWrite and Contract.Requires are supported: Prove::Assume(Boolean)Void
 ok   OutsideModel (nint 32): skipped, as it must: ModelRead and ModelWrite require a [StatefulModel] body
@@ -394,6 +394,14 @@ ok   ClauseStep (nint 32): proved (checked the model from empty state, EffectChe
 ok   ClauseStep (nint 64): proved (checked the model from empty state, EffectChecks::Read(Int32)Int32 is not checked)
 ok   CursorInClause (nint 32): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
 ok   CursorInClause (nint 64): skipped, as it must: stateful models and call checks need a sequential method body outside contract clauses
+ok   NegativeModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   NegativeModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   MachineModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [StateMachine]
+ok   MachineModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [StateMachine]
+ok   ReachabilityModel (nint 32): skipped, as it must: [StatefulModel] cannot also carry [Reachable]
+ok   ReachabilityModel (nint 64): skipped, as it must: [StatefulModel] cannot also carry [Reachable]
+ok   InvalidModelCaller (nint 32): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
+ok   InvalidModelCaller (nint 64): skipped, as it must: [StatefulModel] cannot also carry [ProveFails]
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

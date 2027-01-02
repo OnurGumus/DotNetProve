@@ -272,7 +272,8 @@ The prover executes this body symbolically on every call. Use
 `Prove.ModelRead("store", key)` and `Prove.ModelWrite("store", key, value)`.
 Keys and values are integers. Each proof starts with every key at zero.
 Check that this initial state and the transitions are justified. Report the
-result as conditional, including for callers. Do not add `OpaqueDeterministic`.
+result as conditional, including for callers. Keep `StatefulModel` on its own.
+Put proof markers such as `ProveFails` on a separate sequential spec.
 To check repeatability, compare consecutive calls in one proof. The prover
 skips `[Deterministic]` when it encounters a stateful transition. Check the
 separate contract verdict before relying on an `Ensures`.

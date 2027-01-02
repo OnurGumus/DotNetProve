@@ -1472,4 +1472,23 @@ static class EffectChecks
         Contract.Requires(StartsAtZero(channel));
         return Read(channel) == 1;
     }
+
+    [StatefulModel("EffectChecks::Read"), ProveFails("skipped: [StatefulModel] cannot also carry [ProveFails]")]
+    static int NegativeModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [StatefulModel("EffectChecks::Read"), StateMachine("Apply", "Initial"),
+     ProveFails("skipped: [StatefulModel] cannot also carry [StateMachine]")]
+    static int MachineModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [StatefulModel("EffectChecks::Read"), Reachable("Apply", "Initial"),
+     ProveFails("skipped: [StatefulModel] cannot also carry [Reachable]")]
+    static int ReachabilityModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [ProveFails("skipped: [StatefulModel] cannot also carry [ProveFails]")]
+    static int InvalidModelCaller(int channel)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        Prove.UseContract(nameof(NegativeModel));
+        return Read(channel);
+    }
 }

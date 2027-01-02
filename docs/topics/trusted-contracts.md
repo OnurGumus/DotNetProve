@@ -378,6 +378,9 @@ integer, Boolean or void results. A directly awaited task can use a model
 of its result. State preconditions with `Contract.Requires` before accessing
 the store. Use simple arithmetic and branches. Other calls, loops, hidden
 assumptions and `OpaqueDeterministic` are unsupported in a transition.
+Keep proof markers on a separate spec. For example, put `ProveFails` on
+the spec that tests a bad sequence of reads, leaving the transition
+marked only with `StatefulModel`.
 
 The prover skips a `[Deterministic]` comparison that runs a stateful model.
 Each run starts with an empty store, so comparing the runs would miss a

@@ -28,15 +28,16 @@ sealed partial class Proof
     void ValidateTransition(Callee callee)
     {
         var method = callee.RequireDefinition();
-        if (!_transitions.Add(method)) return;
+        if (_transitions.Contains(method)) return;
         if (callee.HasThis || callee.TrustedInstance || callee.Sig.GenericParameterCount != 0 ||
             callee.Sig.ReturnType is not ("Int32" or "Boolean" or "Void") ||
             callee.Sig.ParameterTypes.Any(t => t is not ("Int32" or "Boolean")))
             throw new Unsupported("[StatefulModel] needs a static integer or Boolean model, optionally returning void");
-        if (OpaqueHelper(method) || new[] { "Deterministic", "MustThrow", "Throws", "Prove" }
-            .Any(name => method.M.HasAttribute(method.H, name + "Attribute")))
-            throw new Unsupported("[StatefulModel] cannot promise determinism or carry another proof marker");
         var m = method.M;
+        if (OpaqueHelper(method) || m.HasAttribute(method.H, "DeterministicAttribute"))
+            throw new Unsupported("[StatefulModel] cannot promise determinism");
+        if (m.HasOwnership(method.H))
+            throw new Unsupported("[StatefulModel] check ownership separately");
         int rva = m.R.GetMethodDefinition(method.H).RelativeVirtualAddress;
         if (rva == 0) throw new Unsupported("[StatefulModel] needs a body");
         var body = m.Pe.GetMethodBody(rva);
@@ -64,6 +65,14 @@ sealed partial class Proof
                 continue;
             throw new Unsupported("[StatefulModel] unsupported transition instruction " + i.Code);
         }
+        // Diagnose invalid bodies and other markers before ProveFails so
+        // negative fixtures can still assert the specific rejection.
+        foreach (var marker in new[] { "Prove", "StateMachine", "Reachable", "Aggregate", "Invariant", "DecisionTable",
+            "ConcurrentProve", "EquivalentTo", "Throws", "MustThrow", "NoThrow", "NoAlloc", "NoOverflow",
+            "NoEscape", "Pure", "ProveFails" })
+            if (m.HasAttribute(method.H, marker + "Attribute"))
+                throw new Unsupported($"[StatefulModel] cannot also carry [{marker}]");
+        _transitions.Add(method);
     }
 
     // Regions are ordinary symbolic memory, never pointers visible to the IL.
