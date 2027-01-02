@@ -35,6 +35,14 @@ module FSharpSource =
         | SynExpr.TypeApp(expr = fn) -> functionName fn
         | _ -> ""
 
+    // A qualified name such as cart.Price may run a getter. Keep evaluation
+    // in the exported method by asking for a local for complex arguments.
+    let rec private simpleCallArguments = function
+        | SynExpr.Paren(expr = inner) -> simpleCallArguments inner
+        | SynExpr.Tuple(exprs = args) -> List.forall simpleCallArguments args
+        | SynExpr.Ident _ | SynExpr.Const _ -> true
+        | _ -> false
+
     let private knownFunction (fn: string) =
         match fn with
         | "op_Equality" | "op_Inequality" | "op_LessThan" | "op_GreaterThan"
@@ -79,7 +87,8 @@ module FSharpSource =
                                 | "Aggregate" | "AggregateAttribute"
                                 | "StateMachine" | "StateMachineAttribute"
                                 | "Reachable" | "ReachableAttribute"
-                                | "AssumeContract" | "AssumeContractAttribute" -> true | a -> isTable a
+                                | "AssumeContract" | "AssumeContractAttribute" | "ContractModel" | "ContractModelAttribute"
+                                | "StatefulModel" | "StatefulModelAttribute" -> true | a -> isTable a
     let rec private endsInRule = function
         | SynExpr.Sequential(expr2 = last) | SynExpr.Typed(expr = last) -> endsInRule last
         | SynExpr.Paren(expr = inner) -> endsInRule inner
@@ -113,7 +122,7 @@ module FSharpSource =
         let shadowed = HashSet<string>(StringComparer.Ordinal)
         let mutable imported = false
         let declare (id: Ident) =
-            if id.idText = "Contract" || id.idText = "Prove" || knownFunction id.idText then
+            if id.idText = "Contract" || id.idText = "Prove" || id.idText = "nameof" || knownFunction id.idText then
                 shadowed.Add(id.idText) |> ignore
         ParsedInput.fold (fun () _ node ->
             match node with
@@ -142,6 +151,11 @@ module FSharpSource =
                 if not marks.IsEmpty then
                     let risk = if marks.Length = list.Attributes.Length then "" else "mixed F# attributes"
                     add list.Range "mark" owner risk
+
+        let rec inModelHint = function
+            | SyntaxNode.SynExpr (SynExpr.Paren _) :: rest -> inModelHint rest
+            | SyntaxNode.SynExpr (SynExpr.App(funcExpr = fn)) :: _ -> functionName fn = "Prove.UseContract"
+            | _ -> false
 
         let visit () path node =
             let owner =
@@ -179,7 +193,7 @@ module FSharpSource =
                 let invariant = List.exists isInvariant names
                 if invariant || List.exists isSpec names then
                     let table = List.exists isTable names && endsInRule body
-                    let contract = names |> List.exists (fun a -> a = "AssumeContract" || a = "AssumeContractAttribute")
+                    let contract = names |> List.exists (fun a -> a = "AssumeContract" || a = "AssumeContractAttribute" || a = "ContractModel" || a = "ContractModelAttribute" || a = "StatefulModel" || a = "StatefulModelAttribute")
                     let boolean =
                         match ret with
                         | Some (SynBindingReturnInfo(typeName = ty)) -> booleanType ty
@@ -224,7 +238,7 @@ module FSharpSource =
                         members |> List.choose (function SynMemberDefn.ValField(fieldInfo = field) -> Some field | _ -> None)
                     | _ -> []
                 for SynField(attributes = attrs) in fields do attributes attrs owner
-            | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, _, r)) ->
+            | SyntaxNode.SynExpr (SynExpr.App(_, _, fn, arg, r)) ->
                 let full = functionName fn
                 let prefix = "System.Diagnostics.Contracts."
                 let short =
@@ -233,7 +247,9 @@ module FSharpSource =
                 match short with
                 | "Contract.Requires" | "Contract.Ensures" | "Contract.Invariant"
                 | "Contract.EndContractBlock" | "Contract.Assert" | "Contract.Assume"
-                | "Prove.Rule" | "Prove.Assume" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
+                | "Prove.Rule" | "Prove.Assume" | "Prove.UseContract" | "Prove.Decreases" | "Prove.Invariant" | "Prove.UpTo"
+                | "Prove.CalledExactlyOnce" | "Prove.CalledExactly" | "Prove.CalledBefore" | "Prove.NeverCalled" | "Prove.CalledInSequence"
+                | "Prove.CalledWith" | "Prove.AlwaysCalledWith" | "Prove.NeverCalledWith"
                 | "Prove.Modifies" | "Prove.ReadOnly" | "Prove.EnsuresPermutation" ->
                     // A single 'do Contract.Requires(...)' owns the entire do
                     // binding. In a sequence only remove the call itself.
@@ -251,6 +267,10 @@ module FSharpSource =
                         | _ when short = "Contract.Assert" || short = "Contract.Assume" -> "possibly executable runtime contract"
                         | _ when short = "Contract.Requires" && (match fn with SynExpr.TypeApp _ -> true | _ -> false) ->
                             "possibly executable runtime contract"
+                        | _ when (short = "Prove.CalledWith" || short = "Prove.AlwaysCalledWith" ||
+                                  short = "Prove.NeverCalledWith" || short = "Prove.CalledInSequence") &&
+                                 not (simpleCallArguments arg) ->
+                            "call check argument may have side effects. Store the value in a local before the check"
                         | SyntaxNode.SynExpr (SynExpr.Sequential(isTrueSeq = true; expr1 = first)) :: _
                             when first.Range = r -> ""
                         | _ when initializer.IsSome -> ""
@@ -259,6 +279,7 @@ module FSharpSource =
                     add (defaultArg initializer r) kind owner risk
                 | _ when shadowed.Contains(full) || shadowed.Contains(full.Split('.')[0]) ->
                     add r "effect" owner ""
+                | "nameof" when inModelHint path && (match arg with SynExpr.Ident _ -> true | _ -> false) -> ()
                 | _ when not (knownFunction short) ->
                     match fn with
                     | SynExpr.App(_, true, _, _, _) -> () // second half of an infix operator

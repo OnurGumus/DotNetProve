@@ -112,8 +112,20 @@ type OpaqueDeterministicAttribute(helper: string | null) =
 
 /// <summary>Trust this function's Requires and Ensures for "Module::function" (include the namespace if present), with the receiver first for instance calls and the awaited result for tasks. The body only shows that the contract is possible. Proofs that use it are conditional.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
-type AssumeContractAttribute(target: string) =
+type AssumeContractAttribute(target: string, forSpec: string | null) =
     inherit Attribute()
+    /// Use the contract as the default. Supply a second argument to override it in one named spec, including calls through helpers.
+    new(target: string) = AssumeContractAttribute(target, null)
+
+/// <summary>A trusted witness enabled only by Prove.UseContract in the function being checked.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type ContractModelAttribute(target: string) = inherit Attribute()
+
+/// <summary>Execute this model symbolically in one named proof, or select it locally with Prove.UseContract.</summary>
+[<AttributeUsage(AttributeTargets.Method)>]
+type StatefulModelAttribute(target: string, forSpec: string | null) =
+    inherit Attribute()
+    new(target: string) = StatefulModelAttribute(target, null)
 
 /// <summary>Compare two pure integer functions in the same module or type.</summary>
 [<AttributeUsage(AttributeTargets.Method)>]
@@ -514,6 +526,64 @@ type Prove =
     /// In a helper it is taken on trust and proofs that need it are conditional.</remarks>
     [<MethodImpl(MethodImplOptions.NoInlining)>]
     static member Assume(c: bool) = ()
+
+    /// <summary>After Requires and Ensures, select a ContractModel witness by name for this implementation.</summary>
+    [<System.Diagnostics.Conditional("CONTRACTS_FULL"); MethodImpl(MethodImplOptions.NoInlining)>]
+    static member UseContract(witness: string) = ()
+
+    /// <summary>Read an integer from a proof-local store. Unwritten keys have value zero.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ModelRead(store: string, key: int) : int = raise (NotSupportedException("Only in a StatefulModel"))
+
+    /// <summary>Update a proof-local store from a StatefulModel.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ModelWrite(store: string, key: int, value: int) : unit = raise (NotSupportedException("Only in a StatefulModel"))
+
+    /// <summary>Check the number of calls to Type::Method so far on this path.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledExactly(target: string, count: int) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledExactlyOnce(target: string) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalled(target: string) = ()
+
+    /// <summary>Both targets must have been called, and all calls to first must precede all calls to second.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledBefore(first: string, second: string) = ()
+
+    /// <summary>Calls so far to the listed methods must match this nonempty sequence exactly, including repetitions.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledInSequence([<ParamArray>] targets: string[]) = ()
+
+    /// <summary>At least one call so far must match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member CalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
+
+    /// <summary>At least one call must have occurred and every call so far must match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member AlwaysCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
+
+    /// <summary>No call so far may match all the expected arguments.</summary>
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3) = ()
+    [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member NeverCalledWith(target: string, arg1: 'T1, arg2: 'T2, arg3: 'T3, arg4: 'T4) = ()
 
     /// <summary>Checks that result contains exactly the matching elements of source, in order, including repetitions.</summary>
     /// <remarks>Use a pure predicate. The check also runs as ordinary F# outside the prover.</remarks>

@@ -1,6 +1,7 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace ProofExport;
 
@@ -60,14 +61,39 @@ static class CSharpSource
             or SyntaxKind.PreIncrementExpression or SyntaxKind.PreDecrementExpression
     };
 
+    // Even a bare identifier can invoke a getter. Bind call-check arguments
+    // in this file and refuse to erase unknown or user-defined operations.
+    static bool SafeCallArgument(IOperation? value) => value switch
+    {
+        { ConstantValue.HasValue: true } => true,
+        IParameterReferenceOperation or ILocalReferenceOperation =>
+            value.Type?.SpecialType is SpecialType.System_Int32 or SpecialType.System_Boolean,
+        IUnaryOperation { OperatorMethod: null, IsChecked: false } unary => SafeCallArgument(unary.Operand),
+        IBinaryOperation { OperatorMethod: null, IsChecked: false } binary
+            when binary.OperatorKind is not (BinaryOperatorKind.Divide or BinaryOperatorKind.Remainder) =>
+            SafeCallArgument(binary.LeftOperand) && SafeCallArgument(binary.RightOperand),
+        IConditionalOperation choice => SafeCallArgument(choice.Condition) &&
+            SafeCallArgument(choice.WhenTrue) && SafeCallArgument(choice.WhenFalse),
+        _ => false
+    };
+
     public static Part[] Scan(string text)
     {
         var root = CSharpSyntaxTree.ParseText(text, new CSharpParseOptions(LanguageVersion.Preview)).GetCompilationUnitRoot();
         if (root.GetDiagnostics().FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error) is { } err)
             throw new InvalidDataException($"cannot parse C# source: {err}");
         var parts = new List<Part>();
+        SemanticModel? model = null;
+        bool SafeArgument(ArgumentSyntax arg)
+        {
+            model ??= CSharpCompilation.Create("Export", [root.SyntaxTree],
+                [MetadataReference.CreateFromFile(typeof(object).Assembly.Location)]).GetSemanticModel(root.SyntaxTree);
+            return SafeCallArgument(model.GetOperation(arg.Expression));
+        }
         var shadowed = root.DescendantNodes().Select(n => n switch
         {
+            MethodDeclarationSyntax { Identifier.ValueText: "nameof" } => "nameof",
+            LocalFunctionStatementSyntax { Identifier.ValueText: "nameof" } => "nameof",
             BaseTypeDeclarationSyntax t => t.Identifier.ValueText,
             TypeParameterSyntax t => t.Identifier.ValueText,
             UsingDirectiveSyntax u => u.Alias?.Name.Identifier.ValueText,
@@ -78,7 +104,7 @@ static class CSharpSource
             CatchDeclarationSyntax c => c.Identifier.ValueText,
             VariableDeclaratorSyntax v => v.Identifier.ValueText,
             _ => null
-        }).Where(s => s is "Contract" or "Prove").ToHashSet();
+        }).Where(s => s is "Contract" or "Prove" or "nameof").ToHashSet();
         bool shadowedProve = shadowed.Contains("Prove");
         bool MayHaveEffect(SyntaxNode node) => PossibleEffect(node, shadowedProve);
         bool imported = root.DescendantNodes().OfType<UsingDirectiveSyntax>()
@@ -107,12 +133,12 @@ static class CSharpSource
                 case MethodDeclarationSyntax method:
                     Add(method, "member");
                     var attrs = method.AttributeLists.SelectMany(l => l.Attributes).Select(AttributeName).ToList();
-                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"))
+                    if (attrs.Any(a => a is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "StatefulModel" or "ContractInvariantMethod"))
                     {
                         string risk = "";
                         if (method.ContainsDirectives)
                             risk = "directives in a proof method";
-                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"
+                        else if (attrs.Any(a => a is not ("Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "StatefulModel" or "ContractInvariantMethod"
                             or "Trusted" or "Invariant" or "NoAlloc" or "NoEscape" or "NoOverflow" or "NoThrow" or "MustThrow" or "Throws" or "EquivalentTo" or "Deterministic" or "OpaqueDeterministic" or "SeparateInputs")))
                             risk = "proof method also has non-proof attributes";
                         else if (attrs.Contains("ContractInvariantMethod"))
@@ -127,7 +153,7 @@ static class CSharpSource
                                 .Any(invocation => invocation.ArgumentList.DescendantNodes().Any(MayHaveEffect)))
                                 risk = "invariant method may have side effects";
                         }
-                        else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) || !attrs.Contains("AssumeContract") &&
+                        else if (!method.Modifiers.Any(SyntaxKind.StaticKeyword) || !attrs.Contains("AssumeContract") && !attrs.Contains("ContractModel") && !attrs.Contains("StatefulModel") &&
                                  method.ReturnType.ToString() is not ("bool" or "Boolean" or "System.Boolean") &&
                                  !(attrs.Contains("DecisionTable") && method.ReturnType.ToString() == "void" &&
                                    method.DescendantNodes().OfType<InvocationExpressionSyntax>().Any(c => Call(c) == "Prove.Rule")))
@@ -136,7 +162,7 @@ static class CSharpSource
                     }
                     break;
                 case AttributeListSyntax list when list.Parent is not MethodDeclarationSyntax &&
-                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractInvariantMethod"):
+                    list.Attributes.Any(a => AttributeName(a) is "Prove" or "ProveFails" or "DecisionTable" or "Aggregate" or "StateMachine" or "Reachable" or "ConcurrentProve" or "AssumeContract" or "ContractModel" or "StatefulModel" or "ContractInvariantMethod"):
                     Add(list, "unsupported", "proof attribute outside a method");
                     break;
                 case AttributeListSyntax list when list.Attributes.Any(IsMark):
@@ -149,7 +175,9 @@ static class CSharpSource
                         ? full[prefix.Length..] : full;
                     if (name is not ("Contract.Requires" or "Contract.Ensures" or "Contract.Invariant"
                         or "Contract.EndContractBlock" or "Contract.Assert" or "Contract.Assume"
-                        or "Prove.Rule" or "Prove.Assume" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
+                        or "Prove.Rule" or "Prove.Assume" or "Prove.UseContract" or "Prove.Invariant" or "Prove.Decreases" or "Prove.UpTo"
+                        or "Prove.CalledExactlyOnce" or "Prove.CalledExactly" or "Prove.CalledBefore" or "Prove.NeverCalled" or "Prove.CalledInSequence"
+                        or "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith"
                         or "Prove.Modifies" or "Prove.ReadOnly" or "Prove.EnsuresPermutation")) break;
                     var statement = call.Parent as ExpressionStatementSyntax;
                     string reason = statement?.Parent is BlockSyntax or SwitchSectionSyntax or GlobalStatementSyntax
@@ -157,8 +185,17 @@ static class CSharpSource
                     if (name is "Contract.Assert" or "Contract.Assume" ||
                         name == "Contract.Requires" && call.Expression is MemberAccessExpressionSyntax { Name: GenericNameSyntax })
                         reason = "possibly executable runtime contract";
-                    if (call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
+                    bool modelName = name == "Prove.UseContract" && !shadowed.Contains("nameof") &&
+                        call.ArgumentList.Arguments is [{ Expression: InvocationExpressionSyntax
+                        {
+                            Expression: IdentifierNameSyntax { Identifier.Text: "nameof" },
+                            ArgumentList.Arguments: [{ Expression: IdentifierNameSyntax }]
+                        } }];
+                    if (!modelName && call.ArgumentList.DescendantNodes().Any(MayHaveEffect))
                         reason = "proof argument may have side effects";
+                    if (name is "Prove.CalledWith" or "Prove.AlwaysCalledWith" or "Prove.NeverCalledWith" or "Prove.CalledInSequence"
+                        && !call.ArgumentList.Arguments.All(SafeArgument))
+                        reason = "call check argument may have side effects. Store the value in a local before the check";
                     if (!imported && full.StartsWith("Contract.", StringComparison.Ordinal))
                         reason = "cannot identify Contract without a System.Diagnostics.Contracts import";
                     if (shadowed.Contains(full.Split('.')[0])) reason = "the proof name is also declared in this file";

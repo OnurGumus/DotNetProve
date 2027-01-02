@@ -1063,7 +1063,10 @@ if len(sys.argv) == 3:
         ('StorageLimits::GrowthLimit', ['StorageLimits::GrowthCount'], ['required'] * 3),
     ]:
         target = 'DotNetProve.Core.' + callee
-        result = report(core, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True)
+        # Each clause rechecks every caller at both widths. Without the low
+        # bits of SignExtend, two callers each need a slow proof about nested
+        # variable shifts. This limit only stops a hung run.
+        result = report(core, '--only', target, code=1 if 'preserved' in expected else 0, contracts=True, timeout=300)
         assert not result['partial'] and not result['errors'], result
         for width in (32, 64):
             for caller in callers:

@@ -261,7 +261,66 @@ for reviewed external facts. Check the declared scope before adding approvals.
   is approved. Use `--require-unconditional` or `requireUnconditional: true`
   instead when the proof must stand without approvals.
 
+## Stateful models and call checks
+
+Use [stateful models](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-sequence-of-calls)
+for sequential reads, writes or stream cursors. Mark a static transition
+`[StatefulModel("Type::Read", nameof(Spec))]` in C# or
+`[<StatefulModel("Module::read", "spec")>]` in F#. Omit the second argument
+for a model selected with `Prove.UseContract` in a contracted function.
+The prover executes this body symbolically on every call. Use
+`Prove.ModelRead("store", key)` and `Prove.ModelWrite("store", key, value)`.
+Keys and values are integers. Each proof starts with every key at zero.
+Check that this initial state and the transitions are justified. Report the
+result as conditional, including for callers. Keep `StatefulModel` on its own.
+Put proof markers such as `ProveFails` on a separate sequential spec.
+To check repeatability, compare consecutive calls in one proof. The prover
+skips `[Deterministic]` when it encounters a stateful transition. Check the
+separate contract verdict before relying on an `Ensures`.
+
+Put `Prove.CalledExactlyOnce("Type::Method")`, `Prove.CalledExactly(target, 2)`,
+`Prove.NeverCalled(target)` or `Prove.CalledBefore(first, second)` directly
+in the proof after the actions. Use literal target names. Both events must
+occur for an order check. Confirm the target survives compiler inlining,
+especially for an absence claim, and try a failing variant. A skipped
+check leaves the claim open. Keep observed calls and state transitions
+out of contract clauses and their helpers. If an await or virtual call
+hides an effect the prover cannot follow, model the directly awaited
+adapter or expose the concrete call in the proof. Test live service
+behavior separately.
+
+For [argument checks](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-call-arguments),
+use `Prove.CalledWith("Bank::Charge", customer, amount)` for at least one
+matching call, `AlwaysCalledWith` for one or more calls that all match,
+and `NeverCalledWith` to forbid a matching call. Only the last passes
+with zero calls. Match all parameters of the same invocation, in order,
+with one to four `int` or `bool` expressions of the exact types. Values
+are captured at invocation. Expected expressions are evaluated at the
+check. Count the original target even when a witness supplies its result.
+Calling the witness directly does not exercise the target. Test a swapped
+argument or a retry with a different amount. Keep side effects out of
+expected arguments. For export, evaluate getters and complex expressions
+in a local before the check so they survive marker removal.
+
+For an [exact sequence](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#check-an-exact-call-sequence),
+use `Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish")`
+in C# or F#. Pass a nonempty list of literal static target names in the
+proof assembly. Repeat names for repeated calls. Each check sees only its
+listed targets from proof entry to that point. Forbid other actions with
+`NeverCalled`. Use separate checks on branches with different expectations.
+Try swapping two distinct calls while keeping their counts unchanged.
+
 ## Trusted contracts
+
+For a [local database or HTTP model](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#model-a-database-or-http-call-inside-a-function),
+mark a static witness with `[ContractModel("Client::Read")]` or
+`[<ContractModel("Client::read")>]`. Place `Prove.UseContract(nameof(Model))`
+in C# or `Prove.UseContract(nameof model)` in F# immediately after the
+function's `Ensures`. Keep the real adapter call in the body. Verify the
+witness, the function and a caller. Check that the caller establishes
+the preconditions and its report carries the same conditional assumption.
+Use `CONTRACTS_FULL` and matching annotations. An unused or unreachable
+selection leaves the scenario unresolved.
 
 With `--require-unconditional`, use `--allow-assumption Type::Method` only
 for an explicitly accepted witness. Copy its case-sensitive name from the
@@ -286,6 +345,15 @@ Use the compiled name, including any namespace. For a client in
 `Shop.Orders`, use `[AssumeContract("Shop.Orders.Client::Send")]`. If a
 caller reports `PROVE012`, check the suggested name against the intended
 overload. Rerun the witness and caller and inspect `checks[].assumptions`.
+
+To [model different responses per proof](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#give-one-proof-its-own-contract),
+use `[AssumeContract("Client::Read", nameof(Interrupted))]` or
+`[<AssumeContract("Client::read", "interrupted")>]` on the witness. The
+second argument names a spec in the same type or module, or a qualified
+`Type::Method` in the same assembly. It overrides the default for that proof,
+including calls through helpers. Use a matching prover that supports the
+two-argument form. Verify the selected witness in each result and check an
+unrelated spec for leakage. Keep scenario assumptions out of the default.
 
 Use a static witness. Include the receiver first for instance targets and
 name closed generic calls like `Client::Echo<Int32>`. Supported records,

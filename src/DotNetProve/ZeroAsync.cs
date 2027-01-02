@@ -195,6 +195,10 @@ sealed partial class Proof
             // Only the effective spec body contributes coverage. Helpers
             // and recovery callbacks have their own unrelated IL offsets.
             frame.Root = true;
+            if (body != null && instructions.Any(i => i.Call != null && CallCheck(i.Call)))
+                PrepareCallChecks(m, instructions);
+            if (_tracksEffects && loop != null)
+                throw new Unsupported("call tracking and stateful models do not support async loop induction");
             CoverageMethod = frame.Method;
             foreach (var instruction in instructions)
                 RegisterSite(instruction.Call, instruction.Pc);
@@ -290,6 +294,8 @@ sealed partial class Proof
                 }
                 void RunChild(Callee call, MethodRef child)
                 {
+                    // This path bypasses Step. Snapshot arguments before popping them.
+                    RecordCall(st, frame, call);
                     var values = new Val[call.Sig.ParameterTypes.Length];
                     for (int i = values.Length - 1; i >= 0; i--)
                         values[i] = StoreTo(TakeAsync(st), SlotOf(call.Sig.ParameterTypes[i]));
@@ -416,6 +422,9 @@ sealed partial class Proof
                         }
                         else
                         {
+                            if (_tracksEffects && (call.Def is not { } task || Observed(call) ||
+                                x.Code == ILOpCode.Callvirt && Overridable(task) || UsesScopedContract(task)))
+                                throw new Unsupported("use a scoped model for an observed outside task");
                             if (call.Def != null && Contracts(call.Def).Has ||
                                 call.Sig.ParameterTypes.Any(t => t.EndsWith('&') || t.EndsWith('*')))
                                 throw new Unsupported("use a trusted contract for this task call");

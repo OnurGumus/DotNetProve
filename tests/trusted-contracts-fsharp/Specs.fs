@@ -378,3 +378,153 @@ type PendingOrders() =
         pending <- System.Collections.Generic.Queue<Stock>()
         pending.Enqueue Unchecked.defaultof<Stock>
     }
+
+// The adapter reports a byte count, 0 for completion, or -1 for disconnect.
+// Model delivery by event index, independently of network timing.
+module Speech =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (index: int) : int = failwith "stream adapter"
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let receive () =
+        let first = read 0
+        if first <= 0 then None
+        else
+            let second = read 1
+            if second <= 0 || read 2 <> 0 then None
+            else Some (first + second)
+
+    [<AssumeContract("Orders/Speech::read", "complete")>]
+    let twoChunks (index: int) =
+        Contract.Requires(index >= 0 && index <= 2)
+        Contract.Ensures(if index < 2 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                         else Contract.Result<int>() = 0)
+        if index < 2 then 1 else 0
+
+    [<AssumeContract("Orders/Speech::read", "interrupted")>]
+    let disconnect (index: int) =
+        Contract.Requires(index >= 0 && index <= 1)
+        Contract.Ensures(if index = 0 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                         else Contract.Result<int>() = -1)
+        if index = 0 then 1 else -1
+
+    [<Prove>]
+    let complete () =
+        match receive () with
+        | Some bytes -> bytes >= 2 && bytes <= 8192
+        | None -> false
+
+    [<Prove>]
+    let interrupted () = (receive ()).IsNone
+
+module Prices =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) : int = failwith "database"
+
+    [<ContractModel("Orders/Prices::read")>]
+    let storedPrice (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100)
+        0
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let invoice (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101)
+        Prove.UseContract(nameof storedPrice)
+        read id + 1
+
+    let receipt (id: int) =
+        Contract.Requires(id > 0)
+        Contract.Ensures(Contract.Result<int>() > 0)
+        invoice id
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (channel: int) : int = failwith "audio adapter"
+
+    [<StatefulModel("Orders/Stream::read", "disconnects")>]
+    let next (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        if index = 0 then 4096 else -1
+
+    [<Prove>]
+    let disconnects (channel: int) =
+        let first = read channel
+        let second = read channel
+        Prove.CalledExactly("Orders/Stream::read", 2)
+        Prove.CalledInSequence("Orders/Stream::read", "Orders/Stream::read")
+        first = 4096 && second = -1
+
+    [<StatefulModel("Orders/Stream::read", "wrongChunk")>]
+    let chunk (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        index
+
+    [<ProveFails("returns false")>]
+    let wrongChunk (channel: int) = read channel = read channel
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send () = ()
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let finish () = ()
+
+    [<Prove>]
+    let delivered () =
+        send ()
+        send ()
+        finish ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+
+    [<ProveFails("breaks Prove.CalledInSequence")>]
+    let prematureFinish () =
+        send ()
+        finish ()
+        send ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+
+module Bank =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let charge (customer: int) (amount: int) (retry: bool) = ()
+
+    [<Prove>]
+    let correctPayment (customer: int) (amount: int) (tax: int) =
+        charge customer (amount + tax) false
+        Prove.CalledWith("Orders/Bank::charge", customer, tax + amount, false)
+        Prove.AlwaysCalledWith("Orders/Bank::charge", customer, amount + tax, false)
+        Prove.NeverCalledWith("Orders/Bank::charge", customer, amount + tax, true)
+        true
+
+    [<ProveFails("breaks Prove.AlwaysCalledWith")>]
+    let badRetry (retry: bool) =
+        charge 1 10 false
+        if retry then charge 1 10 true
+        Prove.AlwaysCalledWith("Orders/Bank::charge", 1, 10, false)
+        true
+
+module Delivery =
+    open System.Threading.Tasks
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (n: int) : Task<Result<int, string>> = Task.FromResult(Ok n)
+
+    [<Prove>]
+    let awaitedCall (n: int) = task {
+        let! _ = send n
+        Prove.CalledWith("Orders/Delivery::send", n)
+        Prove.CalledExactlyOnce("Orders/Delivery::send")
+        Prove.CalledInSequence("Orders/Delivery::send")
+        return true
+    }
+
+    [<ProveFails("breaks Prove.NeverCalledWith")>]
+    let missedAwait () = task {
+        let! _ = send 3
+        Prove.NeverCalledWith("Orders/Delivery::send", 3)
+        return true
+    }

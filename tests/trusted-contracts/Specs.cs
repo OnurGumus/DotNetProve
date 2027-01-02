@@ -875,3 +875,960 @@ static class UnmatchedCalls
     [Prove]
     static async Task<bool> AwaitCompleted() => await Task.FromResult(true);
 }
+
+static class Scenarios
+{
+    static int Draw(int count) => Scoring.Pick(count);
+
+    [AssumeContract("Scoring::Pick", nameof(FirstDraw))]
+    static int First(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [AssumeContract("Scoring::Pick", "Scenarios::LastDraw(Int32)Boolean")]
+    static int Last(int count)
+    {
+        Contract.Requires(count > 0);
+        Contract.Ensures(Contract.Result<int>() == count - 1);
+        return count - 1;
+    }
+
+    static int CheckedDraw(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() < n);
+        return Draw(n);
+    }
+
+    [Prove] static bool FirstDraw(int n) => n <= 1 || Draw(n) == 0;
+    [Prove] static bool LastDraw(int n) => n <= 1 || CheckedDraw(n) == n - 1;
+    [ProveFails("returns false")] static bool DefaultDraw() => Draw(2) == 0;
+
+    [AssumeContract("Scoring::Pick", "Typo"), ProveFails("skipped: [AssumeContract] cannot resolve a unique spec")]
+    static int NoSuchSpec(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", nameof(Draw)), ProveFails("skipped: [AssumeContract] Scenarios::Draw must be a [Prove]")]
+    static int NotASpec(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", nameof(Conflict)), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int Duplicate(int n) => 0;
+
+    [AssumeContract("Scoring::Pick", "Scenarios::Conflict"), ProveFails("skipped: [AssumeContract] found more than one contract")]
+    static int AlsoDuplicate(int n) => 0;
+
+    [ProveFails("skipped: [AssumeContract] found more than one contract")] static bool Conflict() => Draw(2) == 0;
+
+    [AssumeContract("Scoring::Pick", nameof(NoRead))]
+    static int UnusedPick(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [ProveFails("skipped: [AssumeContract] did not use Scenarios::UnusedPick")]
+    static bool NoRead() => true;
+}
+
+static class Speech
+{
+    static Task<int> Read(int index) => throw new NotImplementedException();
+
+    [AssumeContract("Speech::Read", nameof(Interrupted))]
+    static int Disconnect(int index)
+    {
+        Contract.Requires(index >= 0 && index <= 1);
+        Contract.Ensures(index == 0
+            ? Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+            : Contract.Result<int>() == -1);
+        return index == 0 ? 1 : -1;
+    }
+
+    [Prove]
+    static async Task<bool> Interrupted()
+    {
+        int first = await Read(0);
+        if (first <= 0) return false;
+        int second = await Read(1);
+        return second == -1;
+    }
+}
+
+static class ScopeIsolation
+{
+    static int Pick() => 0;
+    static int A(int n) => 0;
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(Scoped))]
+    static int One()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [Prove]
+    static bool Scoped()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return Pick() == 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] cannot reuse the scoped summary")]
+    static bool Unrelated() => Pick() == 0 && Scoped();
+
+    [AssumeContract("ScopeIsolation::A", nameof(MixedClauses))]
+    static int ZeroWhenAllowed(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0 && (n != 0 || Pick() == 0));
+        return 0;
+    }
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(MixedClauses))]
+    static int Different()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] scoped call inside another contract")]
+    static bool MixedClauses(int n) => A(n) == 0 && n != 0;
+
+    static bool Every()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        return new[] { 0 }.All(x => Pick() == x);
+    }
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(ThroughLambda))]
+    static int Nonzero()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        return 1;
+    }
+
+    [ProveFails("skipped: [AssumeContract] cannot follow a scoped call through ScopeIsolation::Every")]
+    static bool ThroughLambda() => Pick() == 1 && Every();
+
+    [AssumeContract("ScopeIsolation::Pick", nameof(NeverCalled))]
+    static int UnreachablePick()
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 0;
+    }
+
+    [ProveFails("skipped: [AssumeContract] did not use ScopeIsolation::UnreachablePick")]
+    static bool NeverCalled(int n)
+    {
+        Contract.Requires(n > 10);
+        return n > 5 || Pick() == 0;
+    }
+}
+
+static class Prices
+{
+    static int Read(int id) => throw new NotImplementedException();
+
+    [ContractModel("Prices::Read")]
+    static int StoredPrice(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+        return 0;
+    }
+
+    static int Invoice(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101);
+        Prove.UseContract(nameof(StoredPrice));
+        return Read(id) + 1;
+    }
+
+    static int Receipt(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() > 0);
+        return Invoice(id);
+    }
+
+    [ProveFails("breaks the Requires of Prices::Invoice")]
+    static bool InvalidId() => Invoice(0) > 0;
+
+    [ProveFails("breaks its Ensures")]
+    static int Overpromised(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<int>() == 1);
+        Prove.UseContract(nameof(StoredPrice));
+        return Read(id) + 1;
+    }
+
+    [ProveFails("skipped: Prove.UseContract needs a unique [ContractModel]")]
+    static int MissingModel(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() > 0);
+        Prove.UseContract("Missing");
+        return 1;
+    }
+
+    [ContractModel("Client::Send")]
+    static int Unavailable(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 503);
+        return 503;
+    }
+
+    static bool ShouldRetry(int id)
+    {
+        Contract.Requires(id > 0);
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.UseContract(nameof(Unavailable));
+        return Client.Send(id).Result == 503;
+    }
+
+    [ContractModel("Prices::Read"), ProveFails("breaks its Ensures")]
+    static int ImpossiblePrice(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        return 1;
+    }
+
+    [ProveFails("relies on the contract of Prices::ImpossiblePrice, which is not proved")]
+    static int BrokenInvoice(int id)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        Prove.UseContract(nameof(ImpossiblePrice));
+        return Read(id);
+    }
+
+    [ProveFails("relies on the contract of Prices::BrokenInvoice, which is not proved")]
+    static bool BrokenReceipt(int id) => BrokenInvoice(id) == 0;
+}
+
+static class Ledger
+{
+    static void Save(int id, int price) => throw new NotImplementedException();
+    static int Read(int id) => throw new NotImplementedException();
+
+    [StatefulModel("Ledger::Save")]
+    static void StorePrice(int id, int price) => Prove.ModelWrite("prices", id, price);
+
+    [StatefulModel("Ledger::Read")]
+    static int ReadPrice(int id) => Prove.ModelRead("prices", id);
+
+    static int RoundTrip(int id, int price)
+    {
+        Contract.Ensures(Contract.Result<int>() == price);
+        Prove.UseContract(nameof(StorePrice));
+        Prove.UseContract(nameof(ReadPrice));
+        Save(id, price);
+        int result = Read(id);
+        Prove.CalledExactlyOnce("Ledger::Save");
+        Prove.CalledBefore("Ledger::Save", "Ledger::Read");
+        return result;
+    }
+
+    [Prove] static bool ReceiptMatches(int id, int price) => RoundTrip(id, price) == price;
+
+    [StatefulModel("Ledger::Save", nameof(SeparateKeys))]
+    static void Store(int id, int price) => Prove.ModelWrite("prices", id, price);
+
+    [StatefulModel("Ledger::Read", nameof(SeparateKeys))]
+    static int Load(int id) => Prove.ModelRead("prices", id);
+
+    static void WriteIf(bool enabled, int id, int price)
+    {
+        if (enabled) Save(id, price);
+    }
+
+    [Prove]
+    static bool SeparateKeys(int id, int other, int price, bool enabled)
+    {
+        Save(id, price);
+        WriteIf(enabled, other, 42);
+        int result = Read(id);
+        if (enabled) Prove.CalledExactly("Ledger::Save", 2);
+        else Prove.CalledExactlyOnce("Ledger::Save");
+        Prove.CalledBefore("Ledger::Save", "Ledger::Read");
+        return result == (enabled && id == other ? 42 : price)
+            && Read(other) == (enabled ? 42 : id == other ? price : 0);
+    }
+
+    static void Pay() { }
+    static void Ship() { }
+    static void Refund() { }
+    static void Charge() { Contract.Ensures(true); Pay(); }
+
+    [Prove]
+    static bool Checkout()
+    {
+        Charge();
+        Ship();
+        Prove.CalledExactlyOnce("Ledger::Pay");
+        Prove.CalledBefore("Ledger::Pay", "Ledger::Ship");
+        Prove.NeverCalled("Ledger::Refund");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledExactlyOnce")]
+    static bool DuplicateCharge(bool repeat)
+    {
+        Pay();
+        if (repeat) Pay();
+        Prove.CalledExactlyOnce("Ledger::Pay");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledBefore")]
+    static bool ShippedEarly()
+    {
+        Ship();
+        Pay();
+        Prove.CalledBefore("Ledger::Pay", "Ledger::Ship");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalled")]
+    static bool UnexpectedRefund(bool cancel)
+    {
+        if (cancel) Refund();
+        Prove.NeverCalled("Ledger::Refund");
+        return true;
+    }
+
+    [ProveFails("skipped: call checks need a unique static target")]
+    static bool Typo()
+    {
+        Prove.NeverCalled("Ledger::TypoInName");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledBefore")]
+    static bool MissingShipment()
+    {
+        Pay();
+        Prove.CalledBefore("Ledger::Pay", "Ledger::Ship");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledBefore")]
+    static bool RepeatedAfterShipment()
+    {
+        Pay();
+        Ship();
+        Pay();
+        Prove.CalledBefore("Ledger::Pay", "Ledger::Ship");
+        return true;
+    }
+
+    [OpaqueDeterministic]
+    static int HiddenPayment(int n) { Pay(); return n; }
+
+    [ProveFails("skipped: cannot track calls through an opaque helper")]
+    static bool HiddenCall()
+    {
+        HiddenPayment(1);
+        Prove.NeverCalled("Ledger::Pay");
+        return true;
+    }
+
+    [ProveFails("skipped: cannot track calls through a callback")]
+    static bool IndirectCall()
+    {
+        Action pay = new Action(Pay);
+        pay();
+        Prove.NeverCalled("Ledger::Pay");
+        return true;
+    }
+
+    [ProveFails("skipped: no feasible path to the call check")]
+    static bool UnreachableCheck(int n)
+    {
+        Contract.Requires(n > 0);
+        if (n < 0) Prove.NeverCalled("Ledger::Pay");
+        return true;
+    }
+
+    [StatefulModel("Ledger::Read", nameof(InvalidRead))]
+    static int PositiveOnly(int id)
+    {
+        Contract.Requires(id > 0);
+        return Prove.ModelRead("prices", id);
+    }
+
+    [ProveFails("breaks the Requires of Ledger::PositiveOnly")]
+    static bool InvalidRead() => Read(0) == 0;
+
+    [StatefulModel("Ledger::Read"), OpaqueDeterministic, ProveFails("skipped: [StatefulModel] cannot promise determinism")]
+    static int Conflicting(int id) => Prove.ModelRead("prices", id);
+
+    [StatefulModel("Ledger::Read"), ProveFails("skipped: [StatefulModel] only ModelRead")]
+    static int HiddenAssumption(int id)
+    {
+        Prove.Assume(id > 0);
+        return id;
+    }
+
+    [ProveFails("skipped: ModelRead and ModelWrite require")]
+    static bool OutsideModel() => Prove.ModelRead("prices", 0) == 0;
+
+    [StatefulModel("Ledger::Read", nameof(Empty))]
+    static int EmptyRead(int id) => Prove.ModelRead("prices", id);
+
+    [Prove] static bool Empty(int id) => Read(id) == 0;
+}
+
+static class Audio
+{
+    static Task<int> Read(int channel) => throw new NotImplementedException();
+
+    [StatefulModel("Audio::Read", nameof(Disconnects))]
+    static int NextChunk(int channel)
+    {
+        int index = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, index + 1);
+        return index == 0 ? 4096 : -1;
+    }
+
+    [Prove]
+    static async Task<bool> Disconnects(int channel)
+    {
+        int first = await Read(channel);
+        int second = await Read(channel);
+        Prove.CalledExactly("Audio::Read", 2);
+        Prove.CalledInSequence("Audio::Read", "Audio::Read");
+        Prove.AlwaysCalledWith("Audio::Read", channel);
+        return first == 4096 && second == -1;
+    }
+}
+
+static class EffectChecks
+{
+    static void Pay() { }
+    static int Read(int channel) => throw new NotImplementedException();
+
+    static async Task<int> PayLater()
+    {
+        await Task.Yield();
+        Pay();
+        return 0;
+    }
+
+    [ProveFails("skipped: use a scoped model for an observed outside task")]
+    static async Task<bool> AsyncPayment()
+    {
+        await PayLater();
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    static async Task<int> WaitOnly()
+    {
+        await Task.Yield();
+        return 0;
+    }
+
+    [Prove]
+    static async Task<bool> UnobservedAwait()
+    {
+        await WaitOnly();
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    static async Task<int> Advance(int channel)
+    {
+        await Task.Yield();
+        return Read(channel);
+    }
+
+    [StatefulModel("EffectChecks::Read", nameof(AsyncCursor))]
+    static int AsyncStep(int channel)
+    {
+        int old = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, old + 1);
+        return old;
+    }
+
+    [ProveFails("skipped: use a scoped model for an observed outside task")]
+    static async Task<bool> AsyncCursor(int channel)
+    {
+        await Advance(channel);
+        return Read(channel) == 0;
+    }
+
+    interface IPayment { int Send(); }
+    class PaymentBase { public virtual int Send() => 1; }
+    sealed class Payment : PaymentBase, IPayment
+    {
+        public override int Send() { Pay(); return 1; }
+    }
+
+    static int Dispatch()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        IPayment payment = new Payment();
+        return payment.Send();
+    }
+
+    [ProveFails("skipped: [AssumeContract] cannot follow a scoped call through EffectChecks::Dispatch")]
+    static bool VirtualPayment()
+    {
+        Dispatch();
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalled")]
+    static bool DirectPayment()
+    {
+        IPayment payment = new Payment();
+        payment.Send();
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    static int DispatchOverride()
+    {
+        Contract.Ensures(Contract.Result<int>() == 1);
+        PaymentBase payment = new Payment();
+        return payment.Send();
+    }
+
+    [ProveFails("breaks Prove.NeverCalled")]
+    static bool OverriddenPayment()
+    {
+        DispatchOverride();
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    [StatefulModel("EffectChecks::Read")]
+    static int NextIndex(int channel)
+    {
+        int old = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, old + 1);
+        return old;
+    }
+
+    [Deterministic, ProveFails("skipped: [Deterministic] cannot compare stateful models")]
+    static int RepeatableCursor(int channel)
+    {
+        Contract.Ensures(Contract.Result<int>() >= 0);
+        Prove.UseContract(nameof(NextIndex));
+        return Read(channel);
+    }
+
+    [ProveFails("breaks its Ensures")]
+    static int CursorDelta(int channel)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        Prove.UseContract(nameof(NextIndex));
+        int first = Read(channel);
+        return Read(channel) - first;
+    }
+
+    static bool PayAndReturn() { Pay(); return true; }
+    static bool CheckPayment() => PayAndReturn();
+
+    [ProveFails("skipped: stateful models and call checks need a sequential method body")]
+    static bool PaymentInClause()
+    {
+        Contract.Requires(CheckPayment());
+        Prove.CalledExactlyOnce("EffectChecks::Pay");
+        return true;
+    }
+
+    [ProveFails("skipped: stateful models and call checks need a sequential method body")]
+    static bool PaymentInPostcondition()
+    {
+        Contract.Ensures(CheckPayment());
+        Prove.NeverCalled("EffectChecks::Pay");
+        return true;
+    }
+
+    [Prove]
+    static bool PaymentInBody(int amount)
+    {
+        Contract.Requires(amount > 0);
+        CheckPayment();
+        Prove.CalledExactlyOnce("EffectChecks::Pay");
+        return true;
+    }
+
+    static bool StartsAtZero(int channel) => Read(channel) == 0;
+
+    [StatefulModel("EffectChecks::Read", nameof(CursorInClause))]
+    static int ClauseStep(int channel)
+    {
+        int old = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, old + 1);
+        return old;
+    }
+
+    [ProveFails("skipped: stateful models and call checks need a sequential method body")]
+    static bool CursorInClause(int channel)
+    {
+        Contract.Requires(StartsAtZero(channel));
+        return Read(channel) == 1;
+    }
+
+    [StatefulModel("EffectChecks::Read"), ProveFails("skipped: [StatefulModel] cannot also carry [ProveFails]")]
+    static int NegativeModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [StatefulModel("EffectChecks::Read"), StateMachine("Apply", "Initial"),
+     ProveFails("skipped: [StatefulModel] cannot also carry [StateMachine]")]
+    static int MachineModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [StatefulModel("EffectChecks::Read"), Reachable("Apply", "Initial"),
+     ProveFails("skipped: [StatefulModel] cannot also carry [Reachable]")]
+    static int ReachabilityModel(int channel) => Prove.ModelRead("cursor", channel);
+
+    [ProveFails("skipped: [StatefulModel] cannot also carry [ProveFails]")]
+    static int InvalidModelCaller(int channel)
+    {
+        Contract.Ensures(Contract.Result<int>() == 0);
+        Prove.UseContract(nameof(NegativeModel));
+        return Read(channel);
+    }
+}
+
+static class Session
+{
+    static void Connect() { }
+    static void Send() { }
+    static void Finish() { }
+    static void Log() { }
+
+    static void SendPair()
+    {
+        Contract.Ensures(true);
+        Send();
+        Log();
+        Send();
+    }
+
+    [Prove]
+    static bool SendStream()
+    {
+        Connect();
+        SendPair();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send");
+        Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send()Void", "Session::Finish");
+        Prove.CalledInSequence("Session::Send", "Session::Log", "Session::Send");
+        Prove.CalledExactlyOnce("Session::Log");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool WrongOrder(bool early)
+    {
+        Connect();
+        Send();
+        if (early) Finish();
+        Send();
+        if (!early) Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Send", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool ExtraSend(bool retry)
+    {
+        Send();
+        if (retry) Send();
+        Prove.CalledInSequence("Session::Send");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool MissingFinish()
+    {
+        Connect();
+        Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool UnexpectedPrefix()
+    {
+        Finish();
+        Connect();
+        Finish();
+        Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("skipped: Prove.CalledInSequence needs a nonempty list")]
+    static bool EmptySequence()
+    {
+        Prove.CalledInSequence();
+        return true;
+    }
+
+    [ProveFails("skipped: call checks need a unique static target")]
+    static bool UnknownSequenceTarget()
+    {
+        Prove.CalledInSequence("Session::Typo");
+        return true;
+    }
+
+    [ProveFails("skipped: no feasible path to the call check")]
+    static bool UnreachableSequence(int n)
+    {
+        Contract.Requires(n > 0);
+        if (n < 0) Prove.CalledInSequence("Session::Connect");
+        return true;
+    }
+
+    [ProveFails("skipped: different string lists or arrays meet")]
+    static bool DifferentSequences(bool swap)
+    {
+        Connect();
+        Prove.CalledInSequence(swap ? new[] { "Session::Send" } : new[] { "Session::Connect" });
+        return true;
+    }
+
+    [Prove]
+    static bool OptionalSend(bool ready)
+    {
+        Connect();
+        if (ready) Send();
+        Finish();
+        if (ready) Prove.CalledInSequence("Session::Connect", "Session::Send", "Session::Finish");
+        else Prove.CalledInSequence("Session::Connect", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static async Task<bool> FinishedBeforeSend()
+    {
+        Finish();
+        await Task.Yield();
+        Send();
+        Prove.CalledInSequence("Session::Send", "Session::Finish");
+        return true;
+    }
+
+    [ProveFails("skipped: Prove.CalledInSequence needs literal Type::Method names")]
+    static bool DynamicTarget(string name)
+    {
+        Prove.CalledInSequence(name);
+        return true;
+    }
+}
+
+static class Bank
+{
+    static void Charge(int customer, int amount) { }
+    static void Audit(int customer, bool accepted, int amount, bool retry) { }
+
+    static void Checkout(int customer, int amount)
+    {
+        Contract.Ensures(true);
+        Charge(customer, amount);
+    }
+
+    [Prove]
+    static bool CorrectPayment(int customer, int amount, int tax)
+    {
+        Checkout(customer, amount + tax);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, tax + amount);
+        Prove.AlwaysCalledWith("Bank::Charge", customer, amount + tax);
+        Prove.NeverCalledWith("Bank::Charge", customer, amount + tax + 1);
+        return true;
+    }
+
+    [Prove]
+    static bool MatchingRetries(int id, int amount, bool retry)
+    {
+        Charge(id, amount);
+        if (retry) Charge(id, amount);
+        Prove.AlwaysCalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [Prove]
+    static bool SeparateTuples(int id, int amount)
+    {
+        Charge(id, amount + 1);
+        Prove.NeverCalledWith("Bank::Charge", id + 1, amount);
+        Charge(id + 1, amount);
+        Prove.CalledWith("Bank::Charge", id, amount + 1);
+        Prove.CalledWith("Bank::Charge(Int32,Int32)Void", id + 1, amount);
+        Prove.NeverCalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool CannotMixCalls(int id, int amount)
+    {
+        Charge(id, amount + 1);
+        Charge(id + 1, amount);
+        Prove.CalledWith("Bank::Charge", id, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.AlwaysCalledWith")]
+    static bool WrongRetry(bool retry)
+    {
+        Charge(1, 10);
+        if (retry) Charge(1, 11);
+        Prove.AlwaysCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalledWith")]
+    static bool ForbiddenCharge(bool blocked)
+    {
+        if (blocked) Charge(1, 10);
+        Prove.NeverCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool MissingCharge(bool enabled)
+    {
+        if (enabled) Charge(1, 10);
+        Prove.CalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.AlwaysCalledWith")]
+    static bool AlwaysNeedsCall()
+    {
+        Prove.AlwaysCalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [Prove]
+    static bool BeforeCharge()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, 10);
+        Charge(1, 10);
+        Prove.CalledWith("Bank::Charge", 1, 10);
+        return true;
+    }
+
+    [Prove]
+    static bool AuditSnapshot(int id, int amount, bool retry)
+    {
+        Audit(id, amount > 0, amount, retry);
+        amount++;
+        Prove.CalledWith("Bank::Audit", id, amount - 1 > 0, amount - 1, retry);
+        Prove.NeverCalledWith("Bank::Audit", id, amount - 1 > 0, amount - 1, !retry);
+        return true;
+    }
+
+    [Prove]
+    static bool ChosenAmount(int id, int amount, bool waived)
+    {
+        if (waived) Charge(id, 0);
+        else Charge(id, amount);
+        Prove.AlwaysCalledWith("Bank::Charge", id, waived ? 0 : amount);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need the exact parameter count and types")]
+    static bool WrongArity()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 0);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need the exact parameter count and types")]
+    static bool WrongType()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, false);
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need one to four int or bool values")]
+    static bool UnsupportedText()
+    {
+        Prove.NeverCalledWith("Bank::Charge", 1, "10");
+        return true;
+    }
+
+    [ProveFails("skipped: argument checks need a literal")]
+    static bool DynamicName(string target)
+    {
+        Prove.NeverCalledWith(target, 1, 10);
+        return true;
+    }
+
+    [ProveFails("skipped: no feasible path to the call check")]
+    static bool UnreachableArguments(int amount)
+    {
+        Contract.Requires(amount > 0);
+        if (amount < 0) Prove.NeverCalledWith("Bank::Charge", 1, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.NeverCalledWith")]
+    static async Task<bool> ChargeAcrossAwait(int amount)
+    {
+        Checkout(10, amount);
+        await Task.Yield();
+        Prove.NeverCalledWith("Bank::Charge", 10, amount);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool SwappedPayment(int customer, int amount)
+    {
+        Checkout(amount, customer);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, amount);
+        return true;
+    }
+}
+
+static class ObservedContract
+{
+    static int Charge(int n) => throw new NotImplementedException();
+
+    [AssumeContract("ObservedContract::Charge")]
+    static int ChargeModel(int n)
+    {
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
+
+    [ProveFails("breaks Prove.CalledWith")]
+    static bool WitnessOnly()
+    {
+        ChargeModel(123);
+        Prove.CalledWith("ObservedContract::Charge", 123);
+        return true;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence")]
+    static bool WitnessSequence()
+    {
+        ChargeModel(123);
+        Prove.CalledInSequence("ObservedContract::Charge");
+        return true;
+    }
+
+    static int ChargeThroughHelper(int amount)
+    {
+        Contract.Ensures(Contract.Result<int>() == amount);
+        return Charge(amount);
+    }
+
+    [Prove]
+    static bool OnlyTargetCounts()
+    {
+        ChargeThroughHelper(123);
+        ChargeModel(999);
+        Prove.CalledExactlyOnce("ObservedContract::Charge");
+        Prove.AlwaysCalledWith("ObservedContract::Charge", 123);
+        Prove.CalledInSequence("ObservedContract::Charge");
+        return true;
+    }
+}

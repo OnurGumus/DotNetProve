@@ -126,6 +126,423 @@ uses it.
 
 Callers never see the value the body returns. They know only the `Ensures`.
 
+## Model a database or HTTP call inside a function
+
+An invoice reads a price from a database and adds one. The price can be
+any integer from 0 to 100. Can a receipt rely on the invoice being positive?
+
+Give the database adapter a model with `ContractModel`. In the function
+that needs it, put `Prove.UseContract` immediately after the last contract
+clause. Ordinary `Requires` and `Ensures` trigger verification. Neither
+function needs a separate Boolean spec or a `Prove` attribute.
+
+In [C#](../../tests/trusted-contracts/Specs.cs), add
+`using System.Diagnostics.Contracts;` at the top of the file and put the
+methods in a `Prices` class. In [F#](../../tests/trusted-contracts-fsharp/Specs.fs),
+put the example in the `Prices` submodule of `Orders`. Replace the throwing
+`Read` stub with your database adapter. The invoice calls that adapter
+at runtime. Only the prover uses the stored price model.
+
+```csharp
+static int Read(int id) => throw new System.NotImplementedException();
+
+[ContractModel("Prices::Read")]
+static int StoredPrice(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100);
+    return 0;
+}
+
+static int Invoice(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101);
+    Prove.UseContract(nameof(StoredPrice));
+    return Read(id) + 1;
+}
+
+static int Receipt(int id)
+{
+    Contract.Requires(id > 0);
+    Contract.Ensures(Contract.Result<int>() > 0);
+    return Invoice(id);
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+open System.Runtime.CompilerServices
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let read (id: int) : int = failwith "database"
+
+[<ContractModel("Orders/Prices::read")>]
+let storedPrice (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() >= 0 && Contract.Result<int>() <= 100)
+    0
+
+[<MethodImpl(MethodImplOptions.NoInlining)>]
+let invoice (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() >= 1 && Contract.Result<int>() <= 101)
+    Prove.UseContract(nameof storedPrice)
+    read id + 1
+
+let receipt (id: int) =
+    Contract.Requires(id > 0)
+    Contract.Ensures(Contract.Result<int>() > 0)
+    invoice id
+```
+
+The zero in the model shows its clauses are satisfiable. Change the
+invoice's promise to exactly one and the proof fails because a positive
+price is also allowed. The receipt must establish a positive ID. It can
+then use the verified invoice bounds. Both results are **conditional**
+on the stored price contract, which appears in both reports. If the model
+fails its own proof, neither guarantee is established.
+
+- Use a literal name or `nameof`. A model in another type or module can
+  be selected by its compiled name, such as `"Models::storedPrice"`.
+  Consecutive hints can select models for different targets.
+- The hint applies to the implementation being checked, including supported
+  helpers. Keep calls to the modeled dependency out of the public clauses.
+  The hint leaves other functions' calls to the same API unchanged.
+- Define `CONTRACTS_FULL` only in the proof build and pass that assembly
+  to the prover. Run the ordinary build without that symbol. Executing
+  `Contract.Requires` directly in an unrewritten proof build can terminate
+  the process. The hint never replaces the runtime call. Keep the adapter
+  and contracted function visible in F# with `MethodImplOptions.NoInlining`.
+- For a task-returning adapter, model its result. The
+  [HTTP status example](../../tests/trusted-contracts/Specs.cs) checks
+  `ShouldRetry` under an assumed 503 response. Test the real adapter,
+  failures and timeouts separately.
+
+## Give one proof its own contract
+
+Suppose a speech service streams audio. You want to check the same receiver
+twice, once with a complete response and once with a dropped connection.
+Give `AssumeContract` a second argument naming the spec. The selected
+contract replaces the default for that target throughout the proof, including
+calls through helpers. Other specs keep the default. If there is no default,
+other specs use the ordinary implementation or model.
+
+In the [F# streaming example](../../tests/trusted-contracts-fsharp/Specs.fs),
+`read index` returns the byte count for one event, zero for completion or
+−1 for a disconnect. Both specs call the same `receive` helper. The index
+is explicit because a trusted contract has no hidden cursor. Repeated
+reads at one index can return different sizes within the allowed range.
+
+| Spec | Witness for `Orders/Speech::read` | What the proof checks |
+| --- | --- | --- |
+| `complete` | `twoChunks` | Two chunks of 1–4,096 bytes each followed by completion yield a total of 2–8,192 bytes. |
+| `interrupted` | `disconnect` | A disconnect after the first chunk yields no completed response. The receiver never asks for a third event. |
+
+Here is the disconnect witness. Its precondition rules out reading index 2
+after the disconnect. The caller must establish that precondition on every
+read. The [C# version](../../tests/trusted-contracts/Specs.cs) uses a
+directly awaited `Task<int>`, so its witness describes the awaited integer.
+
+```csharp
+[AssumeContract("Speech::Read", nameof(Interrupted))]
+static int Disconnect(int index)
+{
+    Contract.Requires(index >= 0 && index <= 1);
+    Contract.Ensures(index == 0
+        ? Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+        : Contract.Result<int>() == -1);
+    return index == 0 ? 1 : -1;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Diagnostics.Contracts
+
+[<AssumeContract("Orders/Speech::read", "interrupted")>]
+let disconnect (index: int) =
+    Contract.Requires(index >= 0 && index <= 1)
+    Contract.Ensures(if index = 0 then Contract.Result<int>() >= 1 && Contract.Result<int>() <= 4096
+                     else Contract.Result<int>() = -1)
+    if index = 0 then 1 else -1
+```
+
+In the F# example, try returning `Some first` when the second read reports a disconnect.
+`interrupted` then returns false. Both proofs are conditional on the
+adapter's behavior. Test the real transport, timing and audio separately.
+For streams of arbitrary length, model the events as commands in a
+[state machine](../business-rules.md).
+
+A short spec name selects a method in the witness's own type or F# module.
+Elsewhere in the same assembly use `Type::Method` with its namespace.
+For overloads, use the
+full signature from the report, such as `Scenarios::LastDraw(Int32)Boolean`.
+The spec needs `Prove`, `ProveFails`, `StateMachine` or `Reachable`.
+The prover must find a feasible path to each selected witness. It skips
+incompatible spec summaries, calls to scoped targets inside another
+witness's clauses and helper callbacks it cannot safely follow.
+Check for compiler inlining and confirm each witness name in the
+result. Run the whole project to catch misspelled spec names that a filtered
+`--only` run can miss. Use matching annotations and prover versions.
+Older provers may treat the first argument
+as an assembly-wide contract even when a second argument is present.
+
+## Model a sequence of calls
+
+Suppose an audio service returns one chunk, then disconnects. The receiver
+passes the same channel ID twice. Which call should see the disconnect?
+
+A `StatefulModel` body describes the transition on **each call**. The
+prover runs the body symbolically. In contrast, a regular `AssumeContract`
+witness can return any value allowed by its clauses. Give the model a
+store named `cursor` and use the channel ID as its key. The first read
+sees zero and advances the cursor. The next read sees one.
+
+In [C#](../../tests/trusted-contracts/Specs.cs) use the following class.
+In [F#](../../tests/trusted-contracts-fsharp/Specs.fs) put the module inside
+`Orders`. Replace the throwing stub with your actual adapter.
+
+```csharp
+static class Audio
+{
+    static System.Threading.Tasks.Task<int> Read(int channel) =>
+        throw new System.NotImplementedException();
+
+    [StatefulModel("Audio::Read", nameof(Disconnects))]
+    static int NextChunk(int channel)
+    {
+        int index = Prove.ModelRead("cursor", channel);
+        Prove.ModelWrite("cursor", channel, index + 1);
+        return index == 0 ? 4096 : -1;
+    }
+
+    [Prove]
+    static async System.Threading.Tasks.Task<bool> Disconnects(int channel)
+    {
+        int first = await Read(channel);
+        int second = await Read(channel);
+        Prove.CalledExactly("Audio::Read", 2);
+        return first == 4096 && second == -1;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (channel: int) : int = failwith "audio adapter"
+
+    [<StatefulModel("Orders/Stream::read", "disconnects")>]
+    let next (channel: int) =
+        let index = Prove.ModelRead("cursor", channel)
+        Prove.ModelWrite("cursor", channel, index + 1)
+        if index = 0 then 4096 else -1
+
+    [<Prove>]
+    let disconnects (channel: int) =
+        let first = read channel
+        let second = read channel
+        Prove.CalledExactly("Orders/Stream::read", 2)
+        first = 4096 && second = -1
+```
+
+Try changing the expected count to three. Both proofs fail. Changing
+the second channel can also expose an independent cursor. The real service,
+timing and network failures remain outside this **conditional** proof.
+
+### Share state between two adapters
+
+Each proof starts with every key in every named store at zero. Stores
+use signed 32-bit integer keys and values. Two models share state by using
+the same store name. The [ledger example](../../tests/trusted-contracts/Specs.cs)
+models `Save(id, price)` with `Prove.ModelWrite("prices", id, price)`
+and `Read(id)` with `Prove.ModelRead("prices", id)`. It checks that a
+write to another key changes the original value only when the keys match.
+
+For a contracted implementation, give each model just its target name and
+select both with consecutive `Prove.UseContract` calls after the clauses.
+A caller can use the verified guarantee and inherits the assumptions.
+The model state is private to the proof of that implementation. To check
+a sequence across helpers, select models for the enclosing spec instead.
+
+Keep transitions to static methods with integer or Boolean inputs and
+integer, Boolean or void results. A directly awaited task can use a model
+of its result. State preconditions with `Contract.Requires` before accessing
+the store. Use simple arithmetic and branches. Other calls, loops, hidden
+assumptions and `OpaqueDeterministic` are unsupported in a transition.
+Keep proof markers on a separate spec. For example, put `ProveFails` on
+the spec that tests a bad sequence of reads, leaving the transition
+marked only with `StatefulModel`.
+
+The prover skips a `[Deterministic]` comparison that runs a stateful model.
+Each run starts with an empty store, so comparing the runs would miss a
+cursor advancing between calls. To check repeatability, call the adapter
+twice in one proof and compare the results. The prover can still check an
+independent `Ensures` under the model assumption.
+
+### Check call counts and ordering
+
+Place checks directly in the proof after the operations you want to count.
+They inspect the calls so far on each path, including through supported
+helpers. Put a check before each return that needs it.
+
+| Check | Required on each path that reaches it |
+| --- | --- |
+| `Prove.CalledExactlyOnce("Ledger::Pay")` | One payment |
+| `Prove.CalledExactly("Ledger::Read", 2)` | Exactly two reads |
+| `Prove.NeverCalled("Ledger::Refund")` | No refunds |
+| `Prove.CalledBefore("Ledger::Pay", "Ledger::Ship")` | Both occur and every payment precedes every shipment |
+| `Prove.CalledInSequence("Ledger::Pay", "Ledger::Ship")` | Exactly one payment followed by exactly one shipment |
+
+Use literal names of static methods in the proof assembly. Include the
+namespace and use the full compiled signature for overloads. The count
+refers to compiled calls. When an `AssumeContract` witness supplies the
+result, the call still counts toward the original target. Calling the
+witness directly does not count toward that target. Directly awaited
+F# helpers returning `Task<Result<_,_>>` count when the prover follows
+their bodies. Keep F# adapter calls visible with
+`MethodImplOptions.NoInlining`. Check an absence claim by introducing
+an unwanted call and verifying that the check fails. A misspelled target
+or an unreachable check leaves the proof unresolved. Use these checks
+for sequential code. Concurrent schedules, indirect callbacks and loop
+induction require separate treatment.
+
+Keep observed calls and state transitions out of `Requires` and `Ensures`,
+including helpers they call. Contract evaluation can disappear from a
+runtime build. The prover skips these effects in clauses. It also skips
+a check when an awaited helper or virtual call could hide an effect that
+it cannot follow. For an outside task, model the directly awaited call.
+
+### Check call arguments
+
+A payment count can be correct even when the wrong customer gets charged.
+Combine `CalledExactlyOnce` with `CalledWith` to check both the count and
+the values sent to the bank. In F#, put the module inside `Orders`.
+
+```csharp
+static class Bank
+{
+    static void Charge(int customer, int amount) { }
+
+    static void Checkout(int customer, int amount) => Charge(customer, amount);
+
+    [Prove]
+    static bool CorrectPayment(int customer, int amount)
+    {
+        Checkout(customer, amount);
+        Prove.CalledExactlyOnce("Bank::Charge");
+        Prove.CalledWith("Bank::Charge", customer, amount);
+        return true;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Bank =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let charge (customer: int) (amount: int) = ()
+
+    let checkout customer amount = charge customer amount
+
+    [<Prove>]
+    let correctPayment (customer: int) (amount: int) =
+        checkout customer amount
+        Prove.CalledExactlyOnce("Orders/Bank::charge")
+        Prove.CalledWith("Orders/Bank::charge", customer, amount)
+        true
+```
+
+Swap the arguments inside the checkout helper. The count still passes,
+but the prover finds a customer and amount that differ.
+
+| Check | Requirement | When there were no calls |
+| --- | --- | --- |
+| `CalledWith` | At least one call matches every argument | Fails |
+| `AlwaysCalledWith` | At least one call occurred and every call matches | Fails |
+| `NeverCalledWith` | No call matches every argument | Passes |
+
+Supply all parameters in order, from one to four `int` or `bool` values.
+The types must match the target signature. You can use expressions such as
+`amount + tax`. Each check compares the values at the time of each call
+with the expected values at the check. A customer from one call and an
+amount from a different call cannot satisfy a single match. Use
+`AlwaysCalledWith` to enforce the same arguments across retries.
+
+Keep expected values free of side effects. For example, if reading
+`cart.Price` can change state, read it into a local before the check.
+The exporter removes the marker and leaves the local initializer in
+place. It refuses to erase checks with property or indexer reads that
+could run application code. For portable C# and F# exports, use literals,
+parameters or local values for the expected arguments.
+
+### Check an exact call sequence
+
+Suppose a speech client must send two chunks before it finishes. A count
+alone would miss a client that finishes between chunks. List each expected
+call in order, repeating the name for each chunk.
+
+```csharp
+static class Session
+{
+    static void Send() { }
+    static void Finish() { }
+
+    [Prove]
+    static bool Delivered()
+    {
+        Send();
+        Send();
+        Finish();
+        Prove.CalledInSequence("Session::Send", "Session::Send", "Session::Finish");
+        return true;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Stream =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send () = ()
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let finish () = ()
+
+    [<Prove>]
+    let delivered () =
+        send ()
+        send ()
+        finish ()
+        Prove.CalledInSequence("Orders/Stream::send", "Orders/Stream::send", "Orders/Stream::finish")
+        true
+```
+
+Put the F# module inside `Orders`. Move the finish call between the two
+sends to see the failure. An extra send or a missing finish also fails.
+You can replace the example calls with a call to your own streaming helper.
+
+Each check looks back to the start of the proof and counts only the
+methods it lists. Logging between sends is fine. To forbid a separate
+operation such as cancellation, add `Prove.NeverCalled` for that method.
+Earlier checks do not reset the history. Pass one or more literal names
+directly to the check. If the expected order depends on a branch, put a
+check on each branch. Combine the sequence with [argument checks](#check-call-arguments)
+and separate assertions about the service's response.
+
 ## When the same input gives the same result
 
 Two calls can return different results, even for equal arguments. Add
@@ -357,7 +774,8 @@ fully qualified contract and fails its precondition at `n = 0`.
   nothing the spec can see. In a [`NoThrow`](exceptions.md#checking-for-exceptions),
   `NoAlloc` or `NoOverflow` method, the contract needs the same attribute.
   `Throws` and `MustThrow` aren't accepted.
-- **One contract per method.** With two, every spec that calls it is skipped.
+- **One default per target signature and one override per spec.** Duplicate
+  contracts within a scope leave that selection unresolved.
 - **Assumptions.** The body can't rely on an `Assume`, even one in a helper. It
   would leave out the inputs where the contract is impossible. State the
   restriction as a `Requires` instead.
