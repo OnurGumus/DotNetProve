@@ -53,6 +53,11 @@ if [ -z "${Z3:-}" ]; then
     done
 fi
 
+if [ "$mode" != "--self" ]; then
+    dotnet fsi --exec "$root/tests/quotations/Translation.fsx"
+    dotnet "$work/tool/DotNetProve.dll" fsi --exec "$root/tests/quotations/Checks.fsx"
+fi
+
 check_movement() {
     local spec width
     for spec in "$@"; do

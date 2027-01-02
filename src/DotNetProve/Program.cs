@@ -160,6 +160,9 @@ if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
 #if !PROVE_ENGINE_ONLY
+if (args is ["fsi", ..])
+    return ProofFsi.Run(args[1..]);
+
 if (args is ["example", ..])
     return LessonRunner.Run(args[1..]);
 

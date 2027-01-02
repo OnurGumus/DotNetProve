@@ -10,8 +10,8 @@ description: >-
   JSON policies, RulesEngine, event-sourced aggregates,
   concurrency, async loops, Queue, Stack, PriorityQueue, races, deadlocks,
   mocks, call sequences, loop inference, sliding windows,
-  linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
-  F# records and unions, active patterns, Choice, higher-order functions,
+  linked lists, trees, tries, graphs, grids, sorting, interval packing, C#/F# unions,
+  F# records, FSI quotations, active patterns, Choice, higher-order functions,
   lists, folds, closures, computation expressions,
   FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
   equivalence, reachability, opaque calls, proof coverage, CRAP,
@@ -19,6 +19,16 @@ description: >-
 ---
 
 # Write and verify .NET contracts
+
+For an [F# quotation in FSI](https://onurgumus.github.io/DotNetProve/reference/cli.html#check-a-quotation),
+run `dotnet prove fsi` or `dotnet prove fsi --exec Check.fsx` for a trusted script.
+Open `DotNetProve.Quotations` and use `prove <@ fun (x: int) -> x + 1 > x @>`.
+Only `Proved` establishes the property. Inspect `Counterexample` inputs and
+leave `Unsupported` and `Unresolved` open. FSI exit zero alone proves nothing.
+To test a quoted postcondition, use `mutate implementation postcondition`.
+The postcondition takes the inputs followed by the result. Inspect `Analyzed`
+for surviving edits. Leave `Incomplete` and `NotAnalyzed` open and report
+any counterexample to the original. Use a compiled spec for calls to application code.
 
 ## Set up proof attributes
 

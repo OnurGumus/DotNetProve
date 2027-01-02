@@ -73,6 +73,22 @@ have a local `Prove.cs` or `Prove.fs`, keep it or replace it with the package.
 - **[Measure proof coverage](https://onurgumus.github.io/DotNetProve/reference/cli.html#proof-coverage-and-crap)** — Run `dotnet prove Specs.dll --coverage` for per-module line counts and CRAP scores. Add `--min-line-coverage 80 --max-crap 30` to enforce thresholds in CI.
 - **[Suggest contracts](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#inferring-contracts)** — Run `dotnet prove Specs.dll --infer` to see verified C# or F# preconditions and postconditions, even on unannotated methods.
 
+## F# Interactive
+
+Run `dotnet prove fsi` with the .NET 10 SDK or newer to try a property without a project.
+
+```fsharp
+open DotNetProve.Quotations;;
+prove <@ fun (x: int) -> x + 1 > x @>;;
+// Counterexample ["x = 2147483647 (0x7FFFFFFF)"]
+
+prove <@ fun (x: int) -> x = System.Int32.MaxValue || x + 1 > x @>;;
+// Proved
+```
+
+[Check a quotation](docs/cli.md#check-a-quotation) covers supported expressions,
+splicing predicates, running scripts and handling unresolved checks.
+
 ## Claude Code and Codex
 
 The .NET tool includes an MCP server and an agent skill, so Claude Code or Codex

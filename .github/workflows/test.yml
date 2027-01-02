@@ -120,6 +120,8 @@ jobs:
           if (Get-Command z3 -ErrorAction SilentlyContinue) { "z3 is on PATH: this job must not use it"; exit 1 }
           Get-ChildItem tool | Select-Object -ExpandProperty Name
           $env:PATH = (Join-Path $PWD tool) + [IO.Path]::PathSeparator + $env:PATH
+          dotnet-prove fsi --exec tests/quotations/Checks.fsx
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $skill = dotnet-prove skill
           if ($LASTEXITCODE -ne 0) { exit 1 }
           foreach ($file in 'SKILL.md', 'references/csharp.md', 'references/fsharp.md') {
@@ -132,3 +134,15 @@ jobs:
           $replay = dotnet-prove specs/Specs.dll --only FloatRounding --replay
           $replay
           if ($LASTEXITCODE -ne 0 -or -not ($replay -match 'replay #1 confirmed')) { exit 1 }
+      # Exercise the same packaged library with FSI's original FSharp.Core 10.0.
+      - uses: actions/setup-dotnet@v4
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          dotnet-version: 10.0.100
+      - name: Check quotations with the first .NET 10 SDK
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          cd "$(mktemp -d)"
+          echo '{"sdk":{"version":"10.0.100","rollForward":"disable"}}' > global.json
+          test "$(dotnet --version)" = 10.0.100
+          "$GITHUB_WORKSPACE/tool/dotnet-prove" fsi --exec "$GITHUB_WORKSPACE/tests/quotations/Checks.fsx"

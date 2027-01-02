@@ -57,6 +57,99 @@ require a solver refutation at both widths. Exit code zero for
 If your installed version lacks `example`, [run from source](#run-from-source)
 with `dotnet run -c Release --project src/DotNetProve -- example MergeAlternately`.
 
+### Check a quotation
+
+Run `dotnet prove fsi` to open F# Interactive with the quotation library
+already referenced. Try these lines at the prompt.
+
+```fsharp
+open DotNetProve.Quotations;;
+prove <@ fun (x: int) -> x + 1 > x @>;;
+// Counterexample ["x = 2147483647 (0x7FFFFFFF)"]
+
+prove <@ fun (x: int) -> x = System.Int32.MaxValue || x + 1 > x @>;;
+// Proved
+```
+
+Both properties cover all signed 32-bit integers. At the largest one,
+`x + 1` wraps to the smallest. The second property allows that case.
+
+You can splice quoted lambdas into a larger property. This example asks
+whether adding two positive integers always gives a positive result.
+The prover finds a pair whose sum wraps.
+
+```fsharp
+open DotNetProve.Quotations;;
+let positive = <@ fun (x: int) -> x > 0 @>;;
+prove <@ fun x y -> not ((%positive) x && (%positive) y) || x + y > 0 @>;;
+```
+
+Each call translates the quotation into a temporary IL method marked
+`[<Prove>]`, runs the same installation's prover and deletes the temporary
+directory. No project build is needed. The input must be a curried function
+with one or more distinct named `int` or `bool` parameters and a `bool`
+result. Use literals, immutable `let`, `if`, `&&`, `||`, `not`, equality,
+signed comparisons, unchecked integer `+`, `-`, `*` and direct applications
+of quoted lambdas.
+
+| Result | Meaning |
+| --- | --- |
+| `Proved` | The property holds for every input without assumptions. |
+| `Counterexample inputs` | The prover found inputs that make the property false. |
+| `Unsupported reason` | Translation stopped. Examples include division, checked arithmetic, mutable bindings, property reads and ordinary helper calls. |
+| `Unresolved reason` | The prover could not establish a verdict, for example when Z3 is missing or a check times out. |
+
+The default prover budget is 10 seconds. Use `proveWithBudget 30000 quotation`
+for 30 seconds. To check methods in a compiled project, use a
+[Boolean spec](specs.md) that calls the actual implementation.
+
+**Mutation testing.** Use two quotations to find mistakes a postcondition misses.
+The first describes the implementation. The second takes the same inputs in
+order, followed by the result, and returns a Boolean. Both use the subset above.
+The implementation can return an `int` or a `bool`.
+
+```fsharp
+open DotNetProve.Quotations;;
+let eligible = <@ fun (income: int) -> income <= 10 @>;;
+let rejectHigh = <@ fun income accepted -> income <= 10 || not accepted @>;;
+let exact = <@ fun income accepted -> accepted = (income <= 10) @>;;
+
+mutate eligible rejectHigh;;
+mutate eligible exact;;
+```
+
+`mutate` checks the original unconditionally, then applies [body mutations](topics/spec-strength.md#checking-spec-strength-with-mutations)
+only to `eligible`. Changing 10 to 9 survives `rejectHigh` at income 10.
+The exact postcondition catches that edit. The two stages share a 10 second
+budget. Use `mutateWithBudget 30000 eligible exact` for 30 seconds.
+
+- `Analyzed report` contains the JSON mutation report. Check each row of
+  `report.GetProperty("mutations")`, especially `survived` rows and their
+  counterexamples. Even a complete run only covers the edits generated.
+- `Incomplete (reason, report)` leaves the analysis open. Inspect the partial
+  results and errors, including when there were no supported edits.
+- `NotAnalyzed verdict` means the original was refuted, translation failed
+  or the check could not finish.
+
+**Existing session.** Run `dotnet prove fsi --path` in a terminal. In FSI,
+use `#r @"<printed path>";;` followed by `open DotNetProve.Quotations;;`.
+
+**Scripts.** Run `dotnet prove fsi --exec Check.fsx` on a trusted script.
+FSI executes the script normally. The prover reads the quoted property
+without calling it. The command forwards the FSI exit code, so make the
+script fail explicitly when you require a proof.
+
+```fsharp
+open DotNetProve.Quotations
+
+match prove <@ fun x -> x = System.Int32.MaxValue || x + 1 > x @> with
+| Proved -> printfn "Increment checked"
+| result -> failwithf "Increment check failed: %A" result
+```
+
+From a checkout, run `dotnet run -c Release --project src/DotNetProve -- fsi`
+if the installed version lacks this command.
+
 ### Add the annotations to your project
 
 Attributes such as `[Prove]` and helpers such as `Prove.Assume` come from a
@@ -170,6 +263,7 @@ dotnet prove <specs.dll> [--ref a.dll] [--shim Name=model.dll] [--corelib p.dll]
                          [--only name] [--check-callers] [--use-bodies] [--mutate | --mutate-contracts | --infer | --suggest [--suggest-budget ms] [--suggest-null-checks] [--suggest-initial state] [--suggest-specs]] [--fsharp-purity] [--widths 32,64] [--zero-promotion-oom] [--object-limit n] [--opaque Type::Method] [--trust-file path] [--require-trusted | --require-unconditional [--allow-assumption Type::Method]] [--solver-memory MB] [--timeout s] [--budget ms] [--jobs n] [--replay] [--coverage] [--coverage-assembly name] [--min-line-coverage percent] [--max-crap score] [--min-branch-coverage percent] [--diff ref] [--save-baseline file] [--baseline file [--fail-on-regression]] [--with-mutations] [--report text|msbuild|json]
 dotnet prove mcp [--root <trusted-directory>]
 dotnet prove skill
+dotnet prove fsi [--path | <FSI arguments>]
 dotnet prove annotations <fsharp|csharp> [output-file]
 dotnet prove export --base <ref> --branch <new-branch> [--dry-run] [--squash [--message <text>]] [--project <path> | --no-verify]
 ```
