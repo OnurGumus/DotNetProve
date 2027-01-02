@@ -14,6 +14,23 @@ sealed partial class Proof
     sealed record TaskLoopShape(int Test, int Header, int Body, HashSet<string> PrivateCells, int[] Live, HashSet<string> LiveFields,
         Dictionary<int, string> CarriedLocals, Dictionary<string, string> CarriedFields);
 
+    string? TaskField(Module m, AsyncBody machine, Instruction x) => x.Code is Ldfld or Ldflda or Stfld
+        && FieldName(m, x.Operand) is var name && FieldOwner(name) == machine.Type ? name : null;
+
+    // A tracked loop has no invariant prefix from which to discover private
+    // F# counters. Check the uses of each cell allocated by this task instead.
+    HashSet<string> PrivateLoopCells(Module m, AsyncBody machine, List<Instruction> body)
+    {
+        string? Hoisted(Instruction x) => TaskField(m, machine, x);
+        HashSet<string> cells = [];
+        for (int i = 1; i < body.Count; i++)
+            if (body[i].Code == Stfld && body[i - 1].Code == Newobj &&
+                body[i - 1].Call == CellType + "::.ctor(!0)Void" && Hoisted(body[i]) is { } field &&
+                !machine.Captures.ContainsKey(field) && PrivateTaskCell(m, body, Hoisted, field))
+                cells.Add(field);
+        return cells;
+    }
+
     // A single while loop with an initial jump to the test. The body
     // may change arbitrary shared memory. A number or Boolean it carries to
     // the next iteration can take any value allowed by the invariants.
@@ -27,8 +44,7 @@ sealed partial class Proof
 
         var code = body.ToDictionary(x => x.Pc);
         var m = method.M;
-        string? Hoisted(Instruction x) => x.Code is Ldfld or Ldflda or Stfld
-            && FieldName(m, x.Operand) is var name && FieldOwner(name) == machine.Type ? name : null;
+        string? Hoisted(Instruction x) => TaskField(m, machine, x);
 
         var cells = new HashSet<string>();
         int start = TaskLoopHeader(m, body, jump, enter, Hoisted, cells);

@@ -130,3 +130,21 @@ static class LongCycle
     [StateMachine(nameof(Many), nameof(State.Start))]
     static bool TooMany(State state) => true;
 }
+
+static class WorkflowExamples
+{
+    public static class Aliases
+    {
+        enum State : short { Pending = -1, Created = -1, Paid = 1, Settled = 1 }
+        enum Command { Pay = 1, Payment = 1, Cancel = 2 }
+
+        static State Redeem(State state, Command command) =>
+            command == Command.Pay ? State.Paid : state;
+    }
+
+    enum Status { Ready, Bad }
+    enum Input { Go }
+
+    static Status Hardware(Status state, Input command) =>
+        System.Runtime.Intrinsics.Arm.AdvSimd.IsSupported && command == Input.Go ? Status.Bad : state;
+}

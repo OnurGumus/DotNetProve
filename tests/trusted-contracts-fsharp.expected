@@ -138,6 +138,18 @@ ok   overlappingRules (nint 32): fails, as it must: overlapping setups for Order
        overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
 ok   overlappingRules (nint 64): fails, as it must: overlapping setups for Orders/Streaming::read with IL_0015 at Orders/Streaming::overlappingRules IL_002c when overlapping arguments = (0), n = 0 (0x0)
        overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
+ok   thirdAttempt (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/thirdAttempt@746::MoveNext IL_008d)
+ok   thirdAttempt (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/thirdAttempt@746::MoveNext IL_008d)
+ok   stopOnSuccess (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/stopOnSuccess@757::MoveNext IL_0045)
+ok   stopOnSuccess (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/stopOnSuccess@757::MoveNext IL_0045)
+ok   exhausted (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/exhausted@765::MoveNext IL_0040)
+ok   exhausted (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/exhausted@765::MoveNext IL_0040)
+ok   shortSequence (nint 32): fails, as it must: unexpected call to Orders/Streaming::send at Orders/Streaming/retry@733::MoveNext IL_0085 when chunk = 0 (0x0) (conditional on the Prove.SetupSequence in Orders/Streaming/shortSequence@773::MoveNext IL_004d)
+ok   shortSequence (nint 64): fails, as it must: unexpected call to Orders/Streaming::send at Orders/Streaming/retry@733::MoveNext IL_0085 when chunk = 0 (0x0) (conditional on the Prove.SetupSequence in Orders/Streaming/shortSequence@773::MoveNext IL_004d)
+ok   retryTwoChunks (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/retryTwoChunks@780::MoveNext IL_0043, Orders/Streaming/retryTwoChunks@780::MoveNext IL_005e)
+ok   retryTwoChunks (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/retryTwoChunks@780::MoveNext IL_0043, Orders/Streaming/retryTwoChunks@780::MoveNext IL_005e)
+ok   staleSession (nint 32): fails, as it must: returns false at Orders/Streaming/SharedSession::staleSession when this = { active = false } (conditional on the Prove.Setup in Orders/Streaming/staleSession@795::MoveNext IL_0042)
+ok   staleSession (nint 64): fails, as it must: returns false at Orders/Streaming/SharedSession::staleSession when this = { active = false } (conditional on the Prove.Setup in Orders/Streaming/staleSession@795::MoveNext IL_0042)
 ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085

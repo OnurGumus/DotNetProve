@@ -28,6 +28,7 @@ sealed class ProofServer(string root)
         "For sequential calls that share state, use [StatefulModel(\"Type::Method\", nameof(Spec))] with Prove.ModelRead and Prove.ModelWrite. " +
         "For a directly awaited task, throw a supported parameterless exception in the model to check retry or cancellation handling. " +
         "In a sequential spec, use Prove.Setup(Prove.Call(\"Audio::Finish\", id).Returns(id + 1)) for a repeated response or Prove.SetupSequence for exact ordered responses, including .Throws<TimeoutException>(). " +
+        "For bounded async retries, configure responses before the loop. A tracked task path exceeding 32 backward branches remains unresolved. " +
         "Use disjoint Setup rules for different arguments to the same target. Each call must match exactly one rule and each rule must be reachable. " +
         "Compute each result from the actual arguments with .Returns((int id) => id + 1) or F# .Returns<int, int>(fun id -> id + 1). A single type in .Returns<int>(r => r > 0) constrains the result. " +
         "Use Prove.Any<int>(), Prove.Between(low, high) or Prove.Matching<int>(x => x > 0) in call patterns. Report the callSetup assumption. " +

@@ -148,5 +148,9 @@ DotNetProve skips specs that reach any of these:
 .NET has faster versions of some methods that use AVX or NEON instructions when
 the processor has them. The report marks the software path when the prover
 takes `IsSupported` as false. This leaves the AVX or NEON implementation unchecked.
+When a workflow depends on that assumption, `--workflow` returns `unresolved`
+and discovery reports `Incomplete`. A processor that supports the instruction
+could reach additional states.
+
 The separate `Vector128` integer lane model checks `Create(int, int, int, int)`
 and `GetElement<int>`, including the index bounds, independently of the processor.

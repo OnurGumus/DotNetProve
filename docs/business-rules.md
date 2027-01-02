@@ -4,7 +4,9 @@ Can a reviewer approve their own expense after a colleague reopens it?
 Checking the current user's role answers only part of the question. The
 workflow must also remember who submitted the expense.
 
-This page works through two examples. The [expense workflow](#try-the-expense-workflow)
+For [Microsoft RulesEngine JSON](#check-microsoft-rulesengine-json), try the discount example.
+To [draw a workflow and check JSON rules](#diagram-a-workflow-and-check-external-rules), start with the order example.
+For rules written in code, try these two examples. The [expense workflow](#try-the-expense-workflow)
 shows how to state a rule and read a failure. The
 [radio playlist](#radio-playlists-and-a-bounded-queue) adds lists, limits and
 questions such as "can this state ever happen?" Choose C# or F# above any
@@ -249,6 +251,234 @@ what it **should** do. If the code has a bug, the bug can show up as a
 suggested rule. Compare each line with your policy before you keep it. The
 [discovery guide](topics/discover-contracts.md#discovering-business-invariants) explains the rest
 of the report.
+
+## Check Microsoft RulesEngine JSON
+
+Which discount applies to an order worth exactly 1,000? In
+[discounts.json](../examples/rules-engine/discounts.json), `Standard` uses
+`input1.Amount <= 1000` and `LargeOrder` uses `input1.Amount >= 1000`.
+Both match. If the shop promises exactly one discount per order, that
+boundary is a bug.
+
+The `rules-engine` command reads [Microsoft RulesEngine](https://github.com/microsoft/RulesEngine)
+conditions and the compiled [Customer](../examples/rules-engine/Customer.cs)
+model. `--type Orders.Customer` binds `input1` to the type in `--input`.
+The checker reads field types and getter IL without running the assembly.
+You can change the JSON and check it again without rebuilding the model.
+
+From a checkout with [Z3 configured](cli.md#run-from-source), build both
+projects once. This also works if the installed tool lacks `rules-engine`.
+
+```sh
+dotnet build src/DotNetProve -c Release -o out/tool
+dotnet build examples/rules-engine -c Release -o out/customers
+tool=out/tool/DotNetProve.dll
+model=out/customers/Customers.dll
+rules=examples/rules-engine/discounts.json
+dotnet "$tool" rules-engine "$rules" --input "$model" --type Orders.Customer
+```
+
+The first run exits with code 1. The report shows one input where both
+rules match. Every amount still gets at least one discount.
+
+```text
+Discounts on Orders.Customer (independent input members) | enabled: Standard, LargeOrder
+refuted  no overlaps
+  input1 = {"Amount":1000}  matches = ["Standard","LargeOrder"]
+proved  no gaps
+proved  reachable 'Standard'
+proved  reachable 'LargeOrder'
+```
+
+Give the boundary to `LargeOrder` in a temporary copy and check it again.
+
+```sh
+sed 's/<= 1000/< 1000/' "$rules" > out/fixed.json
+dotnet "$tool" rules-engine out/fixed.json --input "$model" --type Orders.Customer --report json
+```
+
+All four results should now say `proved`. Change `>= 1000` to `> 1000`
+in the copy and the same amount becomes a gap with `matches: []`.
+
+### Choose the discount policy
+
+RulesEngine can return several matches. Choose the checks that reflect your
+policy with `--checks`. The default runs all three.
+
+| Check | What `proved` means |
+| --- | --- |
+| `overlaps` | At most one enabled rule matches each input. |
+| `gaps` | At least one enabled rule matches each input. |
+| `reachability` | The named rule matches at least one input. Each enabled rule gets its own result. |
+
+For stackable discounts that must cover every order, use
+`--checks gaps,reachability`. If the file contains several workflows, select
+one by exact `WorkflowName` with `--name Discounts`. The command accepts a
+single workflow object or an array. It checks one decision on one input.
+For a sequence of commands, see [workflow diagrams](#diagram-a-workflow-and-check-external-rules).
+
+In CI, use `--report json`. Verify `workflow`, `inputType`, `members`,
+`rules` and `disabled`. Check every requested entry in `results`, including
+each named reachability result. A refuted overlap or gap includes one
+`witness` and all its `matches`. An unreachable rule has no matching input.
+Exit 0 means every requested check proved. Exit 1 means a failed or
+unresolved check. Exit 2 indicates an input, configuration or launch error.
+A missing report or an `unresolved` result leaves the claim open.
+
+### Supported RulesEngine expressions
+
+- Use flat `Rules` with unique `RuleName` values and a Boolean `Expression`.
+  `RuleExpressionType` defaults to `LambdaExpression`. `Enabled: false`
+  excludes a rule. At least one rule must be enabled. `SuccessEvent`,
+  `ErrorMessage` and `ErrorType` are metadata. The proof covers conditions,
+  leaving actions and application behavior outside its scope.
+- Supply one non-null, concrete, flat model. Use exact public field or
+  simple field-backed property names, including F# record fields. Use
+  `/` for nested types. Each referenced member varies independently over
+  all its values. Constructor constraints, validation and correlations
+  between members are outside the model. Confirm that a reported input
+  can reach your application.
+- Use signed `Int32` comparisons (`==`, `!=`, `<`, `<=`, `>`, `>=`), Boolean
+  members, `true`, `false`, `!`, parentheses, `&&` and `||`. `AND`, `OR`,
+  `and` and `or` also work. Compare a string field with `null` or a plain
+  double-quoted literal using `==` or `!=`, for example
+  `input1.Country == "india" AND input1.Amount >= 5000`. Equality is
+  case-sensitive. String inputs include null, empty and unlisted values.
+- Use at most 512 tokens per expression. The checker rejects unsupported
+  features such as escaped characters inside string literals, arithmetic,
+  decimal prices, method calls, nested rules, scoped parameters, actions
+  and additional inputs. A proof assumes the supported expression semantics.
+  The [compatibility tests](../tests/rules-engine.py) replay concrete
+  witnesses with RulesEngine 6.1.0.
+
+## Diagram a workflow and check external rules
+
+Can a retry ship an order without payment? The `--workflow` command reads a
+JSON file, explores the compiled transition from the chosen initial state
+and produces a Markdown report with a Mermaid diagram. You can change the
+policy and check the same DLL again. The JSON describes requirements.
+It does not change the application's runtime decisions.
+
+### Run the order example
+
+Use the [.NET 10 SDK or newer](get-started/index.md#install) and a checkout
+with [Z3 set up for source builds](cli.md#run-from-source). Run these commands
+from the repository root in Bash or Zsh. They build the local CLI so you can
+try the feature even if your installed `dotnet prove --help` lacks `--workflow`.
+
+```sh
+dotnet build src/DotNetProve -c Release -o out/workflow-tool
+dotnet build tests/histories -c Release
+tool=out/workflow-tool/DotNetProve.dll
+orders=tests/histories/bin/Release/net10.0/Specs.dll
+dotnet "$tool" "$orders" --workflow tests/histories/workflow.json > out/orders.md
+```
+
+Open `out/orders.md` in a Markdown preview with Mermaid support. Look for
+`proved` next to all three rules. Only commands that change state appear
+as arrows. The grey `Invalid` state is unreachable from `Pending`.
+
+The [policy file](../tests/histories/workflow.json) selects the
+[`Apply` method on `Orders`](../tests/histories/Orders.cs). Each rule names
+a state and the property you expect to hold.
+
+```json
+{
+  "target": "Orders::Apply",
+  "initial": "Pending",
+  "rules": [
+    { "id": "payment", "kind": "requires", "state": "Shipped", "command": "Pay" },
+    { "id": "cancellation", "kind": "terminal", "state": "Cancelled" },
+    { "id": "validity", "kind": "unreachable", "state": "Invalid" }
+  ]
+}
+```
+
+### See how a retry bypasses payment
+
+The same DLL contains a second transition, `Orders::Broken`. Change only
+the target in a copy of the policy and rerun the check in the same shell.
+
+```sh
+sed 's/Orders::Apply/Orders::Broken/' tests/histories/workflow.json > out/broken.json
+dotnet "$tool" "$orders" --workflow out/broken.json > out/broken.md
+```
+
+Expect exit code 1. Open `out/broken.md` and follow the red arrows.
+`Retry` moves the order from `Cancelled` to `Paid` without a `Pay` command.
+The shipping step still sees the status it expects.
+
+![The red path goes from Pending through Cancelled and Paid to Shipped using Cancel, Retry and Ship.](images/workflow-retry.png)
+
+| Rule | What the broken transition does |
+| --- | --- |
+| `payment` | `Cancel, Retry, Ship` reaches `Shipped` without `Pay`. |
+| `cancellation` | `Cancel, Retry` leaves `Cancelled`. |
+| `validity` | No command history reaches `Invalid`. This rule still holds. |
+
+To try the example with an agent, use the [workflow prompt](agents/prompts.md#diagram-an-order-workflow).
+Run `dotnet "$tool" skill` to locate the skill bundled with this build.
+
+### Bind rules to your code
+
+Use the full type or F# module name and the case-sensitive, unambiguous
+method name in `target`. The transition must be a pure, non-generic static
+method taking a state and a command and returning a state. It needs no
+annotations. Use a named enum value or a fieldless F# union case for
+`initial` and each rule's `state`. Each `id` must be unique. Set `rules`
+to `[]` for a diagram alone.
+
+If an enum declares `Pending = 0` and `Created = 0`, either name selects
+the same state. You can also use aliases for a command or its enum payload.
+The diagram and witness steps use the first declared name for each value.
+In JSON, `initial` keeps the policy spelling and `views[].initial` names
+the matching node in the graph.
+
+For example, the [F# version](../tests/histories-unions/Orders.fs) uses
+`UnionOrders::apply` and `UnionOrders::broken`. The function name starts with
+a lowercase letter. Its state union has no `Invalid` case, so use only the
+`payment` and `cancellation` rules from the example.
+
+| Kind | What the checker asks |
+| --- | --- |
+| `requires` | Does every history reaching `state` include `command`? The command may have been ignored. To require successful payment, model that outcome in the state. |
+| `terminal` | Once the workflow reaches `state`, does every command leave it there? |
+| `unreachable` | Is there no history reaching `state`, including the empty history? |
+
+Commands can be enums or F# reference unions with the finite payloads
+supported by [workflow discovery](topics/discover-contracts.md#what-discovery-needs).
+For example, `Approve` matches every payload and `Approve(Manager)` matches
+only that role. For unnamed enum commands the diagram shows a representative
+value per destination. For record states or transitions needing induction,
+use a [state machine spec](topics/state-machines.md).
+
+### Read a workflow report in CI
+
+To get a separate graph and verdicts for each native width, run the same
+check with JSON output.
+
+```sh
+dotnet "$tool" "$orders" --workflow tests/histories/workflow.json \
+  --widths 32,64 --report json > out/orders.json
+```
+
+In `out/orders.json`, check `views[].width` for both 32 and 64. Within
+each view, match `checks[].rule.id` to the policy and read `checks[].status`.
+Each `refuted` rule has a `witness` containing steps with `from`,
+`command` and `to`. An empty witness means the initial state broke the rule.
+
+- Exit 0 means every requested rule was `proved` or you requested only a diagram.
+- Exit 1 includes `refuted` rules and `vacuous` rules where a prerequisite or
+  terminal check names an unreachable state. If exploration is incomplete at
+  any width, the JSON contains `status: "unresolved"` and a reason, with no
+  graph. This includes timeouts, exceeding 256 reachable states and paths
+  that depend on a [software-only hardware assumption](support.md#hardware-intrinsics).
+- Exit 2 means the CLI could not set up the check. Read the diagnostic on
+  stderr. If the solver fails to launch, the JSON report includes an `error`
+  and no graph.
+
+The workflow run checks only the external policy. Run the usual proof
+command separately for annotations in the assembly.
 
 ## Wire an aggregate decision to its fold
 

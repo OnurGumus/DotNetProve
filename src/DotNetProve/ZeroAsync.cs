@@ -165,6 +165,8 @@ sealed partial class Proof
         return all.Where(h => h != outer).ToArray();
     }
 
+    bool HasTaskModels => _setupTargets.Count != 0 || world.SelectedWitnesses.Any(w => Stateful(w) && world.TaskWitness(w));
+
     // Only a single chain of immediately awaited or forwarded tasks runs
     // here. A throw anywhere along that chain reaches the same recovery site.
     // Managed specs with task models can also recover in a local catch.
@@ -184,9 +186,8 @@ sealed partial class Proof
         var frame = CreateFrame(method, [], mem, closureParameter: continuation);
         var instructions = Instructions(frame, annotated: true, forwardSwitches: true)
             ?? throw new Unsupported("unsupported task body");
-        bool modelHandlers = managed && root && world.SelectedWitnesses.Any(w => Stateful(w) && world.TaskWitness(w));
         var body = AsyncEntry(ref frame, ref instructions, managed);
-        modelHandlers |= managed && (_setupTargets.Count != 0 || root && instructions.Any(i => i.Call != null && SetupMarker(i.Call)));
+        bool modelHandlers = managed && (HasTaskModels || root && instructions.Any(i => i.Call != null && SetupMarker(i.Call)));
         if (body != null && !modelHandlers && frame.Regions.Count(r => r.Kind == ExceptionRegionKind.Catch) != 1)
             throw new Unsupported("[ConcurrentProve] unsupported async exception handlers");
         // AsyncEntry has verified the straight-line kickoff. F# can give
@@ -209,7 +210,6 @@ sealed partial class Proof
         bool resultFactory = nested && body == null && m.IsFSharp && IsResultTask(resultType);
         if (managed && body == null && !(resultFactory && frame.Regions.Length == 0))
             throw new Unsupported("expected a compiler-generated async method or task expression");
-        var loop = managed && body != null ? TaskLoop(frame.Method, body, instructions) : null;
         if (frame.Regions.Any(r => r.Kind != ExceptionRegionKind.Catch)
             || (!managed || resultFactory) && instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc))
             throw new Unsupported(managed ? "loops or cleanup in an async call-site check" : "loops or cleanup in Catch.RunAsync");
@@ -230,10 +230,24 @@ sealed partial class Proof
                 _entrySites.RemoveWhere(pc => pc >= frame.PreconditionsEnd);
             }
         }
-        // Induction restores the loop-entry memory, including any cursors
-        // inherited from a caller. Apply the same restriction to task helpers.
-        if (_tracksEffects && loop != null)
+        bool modeledTasks = managed && HasTaskModels;
+        // Induction would restore the initial call counters and model cursors.
+        // Follow tracked loops in full, including loops in awaited helpers.
+        bool unroll = managed && body != null && _tracksEffects &&
+            instructions.Any(x => x.Code.IsBranch() && x.Target <= x.Pc);
+        if (unroll && instructions.Any(x => x.Call == LoopInvariant))
             throw new Unsupported("call tracking and stateful models do not support async loop induction");
+        var loop = managed && body != null && !unroll ? TaskLoop(frame.Method, body, instructions) : null;
+        var privateCells = unroll && m.IsFSharp && body != null ? PrivateLoopCells(m, body, instructions) : loop?.PrivateCells;
+        ImmutableDictionary<int, string> PreserveCells(AsyncState? machine, ImmutableDictionary<int, string> before,
+            ImmutableDictionary<int, string> after)
+        {
+            if (privateCells != null && machine != null)
+                foreach (var field in privateCells)
+                    if (machine.Fields.GetValueOrDefault(field) is { Smt: "cell", Ref: { } at })
+                        after = after.SetItem(at.Mem, before[at.Mem]);
+            return after;
+        }
         _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;
@@ -293,9 +307,16 @@ sealed partial class Proof
                 void Add(State next)
                 {
                     if (next.Path.K == false) return;
+                    int edges = worker.BackEdges;
+                    if (unroll && next.Pc <= x.Pc)
+                    {
+                        if (next.Path.K == null && !Feasible(next.Path)) return;
+                        if (++edges > MaxWorkerBackEdges)
+                            throw new Unsupported($"exceeded {MaxWorkerBackEdges} backward branches in tracked async method {Short(method.Key)}");
+                    }
                     if (ScheduleSteps.CrossesEntry(x.Pc, next.Pc, frame.PreconditionsEnd))
                         Admit(frame, next.Path);
-                    pending.Push(worker with { Local = next });
+                    pending.Push(worker with { Local = next, BackEdges = edges });
                 }
                 void Next()
                 {
@@ -324,7 +345,10 @@ sealed partial class Proof
                     foreach (var ret in results)
                     {
                         var next = st.Fork(pc, ret.Path);
-                        next.Mem = ret.Mem;
+                        // A writer can run between the helper's last store and
+                        // its caller's continuation, even after the last retry.
+                        var resumed = modeledTasks ? AwaitHavoc(ret.Mem) : ret.Mem;
+                        next.Mem = PreserveCells(worker.Machine, st.Mem, resumed);
                         next.Stack.Add(ret.RequireValue());
                         Add(next);
                     }
@@ -357,7 +381,7 @@ sealed partial class Proof
                         if (nested) throw new Unsupported("suspension in a nested F# result task");
                         if (loop != null) throw new Unsupported("explicit suspension in an async loop");
                         if (CannotSuspend()) continue;
-                        if (managed) st.Mem = AwaitHavoc(st.Mem);
+                        if (managed) st.Mem = PreserveCells(suspended, st.Mem, AwaitHavoc(st.Mem));
                         pending.Push(worker with { Local = Start(st.Path, st.Mem), Machine = suspended with { Phase = running } });
                         continue;
                     }
@@ -447,7 +471,7 @@ sealed partial class Proof
                     bool valueTask = call.TrustedValueTask || configured && OpenName(call.Sig.ReturnType) == ValueTaskType + "`1";
                     if (managed && (call.TrustedTask || valueTask || AnyTaskResult(call.Sig.ReturnType) != null))
                     {
-                        if (!configured && _setupTargets.Count > 0 && !call.TrustedTask && !call.HasThis &&
+                        if (!configured && modeledTasks && !call.TrustedTask && !valueTask && !call.HasThis &&
                             call.Def is { } local && local.M == m && call.MethodArgs.Length == 0 && call.TypeArgs.Length == 0 &&
                             !InTry() && OutsideAwait(worker, after, false) && UsesScopedContract(local))
                         {
@@ -465,15 +489,8 @@ sealed partial class Proof
                         if (!OutsideAwait(worker, after, valueTask))
                             throw new Unsupported("await the outside call directly");
                         var beforeAwait = st.Mem;
-                        ImmutableDictionary<int, string> AfterAwait(ImmutableDictionary<int, string> memory)
-                        {
-                            var after = AwaitHavoc(memory);
-                            if (loop != null && worker.Machine is { } state)
-                                foreach (var field in loop.PrivateCells)
-                                    if (state.Fields.GetValueOrDefault(field) is { Smt: "cell", Ref: { } at })
-                                        after = after.SetItem(at.Mem, beforeAwait[at.Mem]);
-                            return after;
-                        }
+                        ImmutableDictionary<int, string> AfterAwait(ImmutableDictionary<int, string> memory) =>
+                            PreserveCells(worker.Machine, beforeAwait, AwaitHavoc(memory));
                         if (call.TrustedTask || configured)
                         {
                             // Fork before the normal results join. Failed attempts

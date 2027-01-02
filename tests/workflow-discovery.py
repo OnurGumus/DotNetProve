@@ -43,7 +43,8 @@ for project, ext, name in [('histories', 'cs', 'Apply'), ('histories-fsharp', 'f
     static Status Twice(Status s, Command c) =>
         s == Status.Paid && c == Command.Pay ? Status.Shipped : Apply(s, c);
     static Status Wide(Status s, Command c) =>
-        System.IntPtr.Size == 8 && s == Status.Pending && c == Command.Retry ? Status.Shipped : Apply(s, c);
+        (System.IntPtr.Size == 8 || System.UIntPtr.Size == 8) && s == Status.Pending && c == Command.Retry
+            ? Status.Shipped : Apply(s, c);
     enum Lamp { @default, @new }
     enum Switch { @switch, Down }
     static Lamp @event(Lamp s, Switch c) => c == Switch.@switch ? Lamp.@new : s;
@@ -165,7 +166,13 @@ for method in ['invalid', 'toggle']:
     facts, output = discover(work / 'histories-unions/Specs.dll', method)
     assert not facts and 'Incomplete' in output, output
 
+facts, output = discover(work / 'histories-unions/Specs.dll', 'mapStep')
+assert 'Shipped is unreachable.' in facts and 'Cancelled is unreachable.' in facts, output
+assert 'Paid is unreachable.' not in facts, output
+
 dll = work / 'histories/Specs.dll'
+facts, output = discover(dll, 'Hardware')
+assert not facts and 'Incomplete' in output and 'IsSupported = false' in output, output
 for method in ['Writes', 'Throws', 'Restricted', 'Next']:
     facts, output = discover(dll, method)
     assert not facts and 'Incomplete' in output, output
