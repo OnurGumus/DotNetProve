@@ -272,6 +272,8 @@ sealed partial class Proof
                 var slots = _literalSlots.GetValueOrDefault(before) ??
                     System.Collections.Immutable.ImmutableDictionary<ulong, string>.Empty;
                 _literalSlots[st.Mem[seq.Region]] = slots.SetItem(position, text);
+                if (value.Response != null)
+                    SaveResponse(before, st.Mem[seq.Region], position, value.Response);
             }
         }
     }

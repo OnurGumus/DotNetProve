@@ -47,14 +47,17 @@ sealed partial class Proof
         public readonly List<(int Presence, Val Ordinal, Val[] Values)> Calls = [];
     }
 
-    sealed record SequencePosition(int Index, int Ordinal, int ExpectedRegion);
+    sealed record SequencePosition(int Index, int Ordinal, int ExpectedRegion)
+    {
+        public readonly List<Val[]> Snapshots = [];
+    }
     readonly Dictionary<int, ArgumentLog> _argumentLogs = [];
     readonly Dictionary<int, (string Target, ArgumentLog Log, SequencePosition? Step)> _argumentChecks = [];
 
     void PrepareArguments(World.CallReference call, int pc, string name, SequencePosition? step = null)
     {
         var types = call.MethodArgs;
-        if (types.Length is < 1 or > 4 || types.Any(t => t is not ("Int32" or "Boolean")) ||
+        if (types.Length > 4 || types.Length == 0 && step == null || types.Any(t => t is not ("Int32" or "Boolean")) ||
             call.Signature.Header.IsInstance || call.Signature.ReturnType != (step == null ? "Void" : "String") ||
             !call.Signature.ParameterTypes.SequenceEqual(types.Select((_, i) => "!!" + i).Prepend("String")))
             throw new Unsupported("argument checks need one to four int or bool values");
@@ -66,12 +69,12 @@ sealed partial class Proof
         _argumentChecks.Add(pc, (name, log, step));
     }
 
-    Val[] ArgumentValues(State st, ArgumentLog log)
+    Val[] ArgumentValues(State st, ArgumentLog log, bool patterns = false)
     {
         int first = st.Stack.Count - log.Types.Length;
         var values = new Val[log.Types.Length];
         for (int i = 0; i < values.Length; i++)
-            values[i] = StoreTo(st.Stack[first + i], CallSlot(log.Types[i]));
+            values[i] = CallArgument(st.Stack[first + i], log.Types[i], patterns);
         return values;
     }
 
@@ -87,7 +90,7 @@ sealed partial class Proof
     void CheckArguments(string key, State st, Frame f, int pc)
     {
         var (target, log, step) = _argumentChecks[pc];
-        var expected = ArgumentValues(st, log);
+        var expected = ArgumentValues(st, log, patterns: true);
         int start = st.Stack.Count - expected.Length - 1;
         if (LiteralText(st.Stack[start]) != target)
             throw new Unsupported("argument checks need the same literal target on every path");
@@ -96,13 +99,13 @@ sealed partial class Proof
         if (step != null)
         {
             // A later argument may throw before CalledInSequence is reached.
-            // Snapshot each int/bool stack word in path-local model memory.
-            for (int i = 0; i < expected.Length; i++)
-                st.Mem = StoreMem(st.Mem, step.ExpectedRegion, Smt.Const(4UL * (ulong)i, 64), expected[i], 4);
+            // Keep values and matchers together across path joins.
+            step.Snapshots.Add(expected);
+            st.Mem = StoreMem(st.Mem, step.ExpectedRegion, Smt.Const(0, 64), Smt.Const((ulong)step.Snapshots.Count, 32), 4);
             return;
         }
         st.Stack.RemoveAt(start);
-        var (matched, missed) = MatchArguments(st, log, expected);
+        var (matched, missed) = MatchArguments(st, f, log, expected, Cond.True);
         string marker = Short(key);
         var valid = marker switch
         {
@@ -118,14 +121,18 @@ sealed partial class Proof
     {
         var (target, log, position) = _argumentChecks[pc];
         var step = position ?? throw new Unsupported("missing sequence position");
-        var expected = new Val[log.Types.Length];
-        for (int i = 0; i < expected.Length; i++)
-            expected[i] = Counter(st, step.ExpectedRegion, 4UL * (ulong)i);
-        var (matched, _) = MatchArguments(st, log, expected, step);
+        var snapshot = Counter(st, step.ExpectedRegion);
+        Cond matched = Cond.False;
+        for (int i = 0; i < step.Snapshots.Count; i++)
+        {
+            var active = _s.Compare("=", snapshot, Smt.Const((ulong)i + 1, 32));
+            if (active.K != false)
+                matched = _s.Or(matched, MatchArguments(st, f, log, step.Snapshots[i], active, step).Matched);
+        }
         Oblige(st, matched, $"breaks Prove.CalledInSequence at position {step.Index + 1} ({target})", f.Method, pc);
     }
 
-    (Cond Matched, Cond Missed) MatchArguments(State st, ArgumentLog log, Val[] expected, SequencePosition? step = null)
+    (Cond Matched, Cond Missed) MatchArguments(State st, Frame f, ArgumentLog log, Val[] expected, Cond selected, SequencePosition? step = null)
     {
         Cond matched = Cond.False, missed = Cond.False;
         foreach (var (presence, ordinal, values) in log.Calls)
@@ -136,9 +143,8 @@ sealed partial class Proof
             // contains calls on other branches and in other helper frames.
             if (step != null)
                 active = _s.And(active, _s.Compare("=", ordinal, Smt.Const((ulong)step.Ordinal, 32)));
-            Cond same = Cond.True;
-            for (int i = 0; i < values.Length; i++)
-                same = _s.And(same, _s.Compare("=", values[i], expected[i]));
+            active = _s.And(active, selected);
+            var same = ArgumentsMatch(st, f, values, expected, active);
             matched = _s.Or(matched, _s.And(active, same));
             missed = _s.Or(missed, _s.And(active, _s.Not(same)));
         }

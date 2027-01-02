@@ -557,3 +557,87 @@ module Delivery =
             Prove.Call("Orders/Bank::charge", customer, amount, false),
             Prove.Call("Orders/Bank::charge", customer, amount, true))
         true
+
+module Streaming =
+    open System.Threading.Tasks
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let send (chunk: int) : Task<int> = raise (NotImplementedException())
+
+    [<StatefulModel("Orders/Streaming::send", "retryOnTimeout")>]
+    let firstTimeout (chunk: int) =
+        let attempt = Prove.ModelRead("attempt", chunk)
+        Prove.ModelWrite("attempt", chunk, attempt + 1)
+        if attempt = 0 then raise (TimeoutException())
+        chunk
+
+    [<Prove>]
+    let retryOnTimeout (chunk: int) = task {
+        try
+            let! _ = send chunk
+            return false
+        with :? TimeoutException ->
+            let! sent = send chunk
+            Prove.CalledInSequence(Prove.Call("Orders/Streaming::send", chunk), Prove.Call("Orders/Streaming::send", chunk))
+            return sent = chunk
+    }
+
+    [<StatefulModel("Orders/Streaming::send", "cancelOrSend")>]
+    let mayCancel (chunk: int) =
+        if chunk < 0 then raise (TaskCanceledException())
+        chunk
+
+    [<Prove>]
+    let cancelOrSend (chunk: int) = task {
+        try
+            let! sent = send chunk
+            return chunk >= 0 && sent = chunk
+        with :? OperationCanceledException ->
+            Prove.CalledExactlyOnce("Orders/Streaming::send")
+            return chunk < 0
+    }
+
+    [<StatefulModel("Orders/Streaming::send", "missedCancellation")>]
+    let cancelSend (chunk: int) : int = raise (OperationCanceledException())
+
+    [<ProveFails("await throws System.OperationCanceledException")>]
+    let missedCancellation () = task {
+        try
+            let! _ = send 0
+            return true
+        with :? TimeoutException ->
+            return true
+    }
+
+    [<Prove>]
+    let configuredRetry (sessionId: int) = task {
+        Prove.SetupSequence(
+            Prove.Call("Orders/Streaming::send", Prove.Any<int>()).Throws<TimeoutException>(),
+            Prove.Call("Orders/Streaming::send", sessionId).Returns(sessionId + 1))
+        try
+            let! _ = send sessionId
+            return false
+        with :? TimeoutException ->
+            let! result = send sessionId
+            return result = sessionId + 1
+    }
+
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) = -1
+
+    [<Prove>]
+    let configuredRead (id: int) =
+        Prove.Assume(id < Int32.MaxValue)
+        Prove.Setup(Prove.Call("Orders/Streaming::read", id).Returns<int>(fun result -> result > id))
+        read id > id
+
+    [<ProveFails("wrong setup arguments at position 1")>]
+    let wrongArgument () =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Between(1, 100)).Returns(42))
+        read 0 = 42
+
+    [<Prove>]
+    let verifyRead () =
+        let result = read 100
+        Prove.AlwaysCalledWith("Orders/Streaming::read", Prove.Matching<int>(fun i -> i > 0))
+        result = -1

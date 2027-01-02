@@ -1942,3 +1942,503 @@ static class ObservedContract
         return true;
     }
 }
+
+static class Streaming
+{
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static void Finish(int session) { }
+
+    [StatefulModel("Streaming::Send", nameof(RetryOnTimeout))]
+    static int FirstTimeout(int session, int chunk)
+    {
+        int attempt = Prove.ModelRead("attempt", session);
+        Prove.ModelWrite("attempt", session, attempt + 1);
+        if (attempt == 0) throw new TimeoutException();
+        return chunk;
+    }
+
+    [Prove]
+    static async Task<bool> RetryOnTimeout(int session, int chunk)
+    {
+        int sent;
+        try { sent = await Send(session, chunk); }
+        catch (TimeoutException) { sent = await Send(session, chunk); }
+        Finish(session);
+        Prove.CalledInSequence(Prove.Call("Streaming::Send", session, chunk),
+            Prove.Call("Streaming::Send", session, chunk), Prove.Call("Streaming::Finish", session));
+        return sent == chunk;
+    }
+
+    [StatefulModel("Streaming::Send", nameof(CancelOrSend))]
+    static int MayCancel(int session, int chunk)
+    {
+        if (chunk < 0) throw new TaskCanceledException();
+        return chunk;
+    }
+
+    [Prove]
+    static async Task<bool> CancelOrSend(int session, int chunk)
+    {
+        try
+        {
+            int sent = await Send(session, chunk);
+            Finish(session);
+            return chunk >= 0 && sent == chunk;
+        }
+        catch (OperationCanceledException)
+        {
+            Prove.CalledExactlyOnce("Streaming::Send");
+            Prove.NeverCalled("Streaming::Finish");
+            return chunk < 0;
+        }
+    }
+
+    [StatefulModel("Streaming::Send", nameof(WrongRetry))]
+    static int RetryOnce(int session, int chunk)
+    {
+        int attempt = Prove.ModelRead("attempt", session);
+        Prove.ModelWrite("attempt", session, attempt + 1);
+        if (attempt == 0) throw new TimeoutException();
+        return chunk;
+    }
+
+    [ProveFails("breaks Prove.CalledInSequence at position 2")]
+    static async Task<bool> WrongRetry(int session)
+    {
+        try { await Send(session, 0); }
+        catch (TimeoutException) { await Send(session, 1); }
+        Prove.CalledInSequence(Prove.Call("Streaming::Send", session, 0), Prove.Call("Streaming::Send", session, 0));
+        return true;
+    }
+
+    [StatefulModel("Streaming::Send", nameof(MissedCancellation))]
+    static int CancelSend(int session, int chunk) => throw new OperationCanceledException();
+
+    [ProveFails("await throws System.OperationCanceledException")]
+    static async Task<bool> MissedCancellation()
+    {
+        try { await Send(1, 0); }
+        catch (TaskCanceledException) { return true; }
+        return true;
+    }
+
+    static ValueTask<int> Read(int channel) => throw new NotImplementedException();
+
+    [StatefulModel("Streaming::Read", nameof(UncaughtTimeout))]
+    static int ReadTimeout(int channel)
+    {
+        if (channel == 7) throw new TimeoutException();
+        return 1;
+    }
+
+    [ProveFails("await throws System.TimeoutException")]
+    static async Task<bool> UncaughtTimeout(int channel) => await Read(channel) == 1;
+
+    static int Sync(int n) => n;
+
+    [StatefulModel("Streaming::Sync"), ProveFails("skipped: [StatefulModel] modeled failures require a task target")]
+    static int SyncFailure(int n) => throw new TimeoutException();
+
+    [StatefulModel("Streaming::Send", nameof(InvalidAttempt))]
+    static int GuardedSend(int session, int chunk)
+    {
+        Contract.Requires(chunk >= 0);
+        throw new TimeoutException();
+    }
+
+    [ProveFails("breaks the Requires of Streaming::GuardedSend")]
+    static async Task<bool> InvalidAttempt()
+    {
+        try { await Send(0, -1); }
+        catch (Exception) { return true; }
+        return false;
+    }
+
+    [StatefulModel("Streaming::Send", nameof(FinishAfterCancel))]
+    static int StopStream(int session, int chunk) => throw new TaskCanceledException();
+
+    [ProveFails("breaks Prove.NeverCalled")]
+    static async Task<bool> FinishAfterCancel()
+    {
+        try { await Send(0, 0); }
+        catch (OperationCanceledException) { Finish(0); }
+        Prove.NeverCalled("Streaming::Finish");
+        return true;
+    }
+}
+
+static class SpeechClient
+{
+    static Task<bool> Connect(int session) => throw new NotImplementedException();
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static Task<int> Finish(int session) => throw new NotImplementedException();
+    static int Read(int id) => -1;
+
+    [StatefulModel("SpeechClient::Send", nameof(ResumeRead))]
+    static int Save(int session, int chunk)
+    {
+        Prove.ModelWrite("saved", session, chunk);
+        if (chunk < 0) throw new TimeoutException();
+        return chunk;
+    }
+
+    [StatefulModel("SpeechClient::Read", nameof(ResumeRead))]
+    static int Load(int id)
+    {
+        Contract.Requires(id > 0);
+        return Prove.ModelRead("saved", id);
+    }
+
+    [Prove]
+    static async Task<bool> ResumeRead(int n)
+    {
+        Prove.Assume(n > 0);
+        try { await Send(n, 42); return Read(n) == 42; }
+        catch (TimeoutException) { return false; }
+    }
+
+    [StatefulModel("SpeechClient::Send", nameof(Rethrow))]
+    static int Timeout(int session, int chunk) => throw new TimeoutException();
+
+    [ProveFails("await throws System.TimeoutException")]
+    static async Task<bool> Rethrow()
+    {
+        try { await Send(1, 1); }
+        catch (TimeoutException) { await Task.Yield(); throw; }
+        return true;
+    }
+
+    static async Task<bool> Stream(int session)
+    {
+        if (!await Connect(session)) return false;
+        try { await Send(session, 0); return false; }
+        catch (TimeoutException)
+        {
+            if (await Send(session, 1) != 200) return false;
+        }
+        return await Finish(session) == session + 1;
+    }
+
+    [Prove]
+    static async Task<bool> StreamAudio(int sessionId)
+    {
+        Prove.SetupSequence(
+            Prove.Call("SpeechClient::Connect", sessionId).Returns(true),
+            Prove.Call("SpeechClient::Send", sessionId, Prove.Any<int>()).Throws<TimeoutException>(),
+            Prove.Call("SpeechClient::Send", sessionId, Prove.Between(1, 100)).Returns(200),
+            Prove.Call("SpeechClient::Finish", sessionId).Returns(sessionId + 1));
+        return await Stream(sessionId);
+    }
+
+    [Prove]
+    static bool Captured(int sessionId)
+    {
+        int key = sessionId;
+        Prove.Setup(Prove.Call("SpeechClient::Read", Prove.Any<int>()).Returns(sessionId + 1));
+        sessionId = 0;
+        int first = Read(sessionId);
+        int second = Read(key);
+        Prove.CalledInSequence(Prove.Call("SpeechClient::Read", Prove.Any<int>()), Prove.Call("SpeechClient::Read", key));
+        return first == key + 1 && second == first;
+    }
+
+    [Prove]
+    static bool Larger(int id)
+    {
+        Prove.Assume(id < int.MaxValue);
+        Prove.Setup(Prove.Call("SpeechClient::Read", id).Returns<int>(result => result > id));
+        return Read(id) > id;
+    }
+
+    [ProveFails("no possible return")]
+    static bool Impossible(int id)
+    {
+        Prove.Setup(Prove.Call("SpeechClient::Read", id).Returns<int>(result => result > id));
+        return Read(id) > id;
+    }
+
+    [ProveFails("returns false")]
+    static bool TooSpecific()
+    {
+        Prove.Setup(Prove.Call("SpeechClient::Read", Prove.Matching<int>(i => i > 0)).Returns<int>(result => result > 0));
+        return Read(1) == 1;
+    }
+
+    [ProveFails("arguments at position 2")]
+    static bool BadChunk(int n)
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Read", n).Returns(1),
+            Prove.Call("SpeechClient::Read", Prove.Between(1, 100)).Returns(2));
+        return Read(n) + Read(101) == 3;
+    }
+
+    [ProveFails("incomplete Prove.SetupSequence")]
+    static bool Missing(int n)
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Read", n).Returns(1), Prove.Call("SpeechClient::Read", n).Returns(2));
+        return Read(n) == 1;
+    }
+
+    [ProveFails("unexpected call")]
+    static bool Extra(int n)
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Read", n).Returns(1));
+        return Read(n) == Read(n);
+    }
+
+    [Prove]
+    static bool Original(int n) => Read(n) == -1;
+
+    static bool Ready() => false;
+
+    [Prove]
+    static bool BooleanSetup()
+    {
+        Prove.Setup(Prove.Call("SpeechClient::Ready").Returns<bool>(result => result));
+        return Ready();
+    }
+
+    [ProveFails("returns false")]
+    static bool IndependentResults()
+    {
+        Prove.Setup(Prove.Call("SpeechClient::Read", 1).Returns<int>(result => result > 0));
+        return Read(1) == Read(1);
+    }
+
+    [ProveFails("skipped: put setups in a separate spec")]
+    static bool ReusableSummary()
+    {
+        Contract.Ensures(Contract.Result<bool>());
+        Prove.Setup(Prove.Call("SpeechClient::Read", 1).Returns(42));
+        return Read(1) == 42;
+    }
+
+    [StatefulModel("SpeechClient::Send", nameof(ProtectedPrecondition))]
+    static int Accept(int session, int chunk) => chunk;
+
+    [StatefulModel("SpeechClient::Read", nameof(ProtectedPrecondition))]
+    static int PositiveKey(int key)
+    {
+        Contract.Requires(key > 0);
+        return Prove.ModelRead("saved", key);
+    }
+
+    [ProveFails("breaks the Requires of SpeechClient::PositiveKey")]
+    static async Task<bool> ProtectedPrecondition()
+    {
+        try { await Send(0, 1); return Read(0) == 0; }
+        catch (Exception) { return true; }
+    }
+
+    static ValueTask<int> Flush(int id) => throw new NotImplementedException();
+
+    [Prove]
+    static async Task<bool> FlushSession(int id)
+    {
+        Prove.Setup(Prove.Call("SpeechClient::Flush", id).Returns(id + 1));
+        return await Flush(id) == id + 1;
+    }
+
+    [Prove]
+    static bool SyncRetry()
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Read", 0).Throws<TimeoutException>(),
+            Prove.Call("SpeechClient::Read", 1).Returns(42));
+        try { return Read(0) == 42; }
+        catch (TimeoutException) { return Read(1) == 42; }
+    }
+
+    [ProveFails("incomplete Prove.SetupSequence")]
+    static bool Partial(bool more)
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Read", 1).Returns(42),
+            Prove.Call("SpeechClient::Read", 2).Returns(43));
+        int first = Read(1);
+        return !more || Read(2) == first + 1;
+    }
+
+    [ProveFails("unexpected call")]
+    static async Task<bool> OutOfOrder(int id)
+    {
+        Prove.SetupSequence(Prove.Call("SpeechClient::Connect", id).Returns(true),
+            Prove.Call("SpeechClient::Finish", id).Returns(id + 1));
+        return await Finish(id) == id + 1;
+    }
+
+    [ProveFails("breaks Prove.AlwaysCalledWith")]
+    static bool MissedMatch()
+    {
+        int first = Read(0);
+        int second = Read(1);
+        Prove.AlwaysCalledWith("SpeechClient::Read", Prove.Matching<int>(n => n > 0));
+        return first == second;
+    }
+
+    [ProveFails("skipped: put matchers directly")]
+    static bool EscapedMatcher()
+    {
+        int fake = Prove.Any<int>();
+        return fake == 0;
+    }
+}
+
+static class SetupContracts
+{
+    static int Get(int n) => n;
+
+    [ProveFails("skipped: put matchers directly")]
+    static bool ConditionalMatcher(bool any)
+    {
+        Get(1);
+        Prove.CalledWith("SetupContracts::Get", any ? Prove.Any<int>() : 0);
+        return true;
+    }
+
+    [ProveFails("skipped: put responses directly")]
+    static bool ConditionalResponse(bool ok)
+    {
+        Prove.Setup(ok ? Prove.Call("SetupContracts::Get", 1).Returns(1)
+            : Prove.Call("SetupContracts::Get", 1).Throws<TimeoutException>());
+        return Get(1) == 1;
+    }
+
+    [ProveFails("skipped: different setup responses meet")]
+    static bool ConditionalPattern(bool first)
+    {
+        Prove.Setup((first ? Prove.Call("SetupContracts::Get", 1)
+            : Prove.Call("SetupContracts::Get", 2)).Returns(1));
+        return Get(1) == 1;
+    }
+
+    [ProveFails("returns false")]
+    static bool ConditionalValue(bool first)
+    {
+        Prove.Setup(Prove.Call("SetupContracts::Get", 1).Returns(first ? 1 : 2));
+        return Get(1) == 1;
+    }
+
+    static int CheckedRead(int n)
+    {
+        Contract.Requires(n > 0);
+        Contract.Ensures(Contract.Result<int>() == n);
+        return n;
+    }
+
+    [ProveFails("breaks the Requires of SetupContracts::CheckedRead")]
+    static bool InvalidSetupRead()
+    {
+        Prove.Setup(Prove.Call("SetupContracts::CheckedRead", Prove.Any<int>()).Returns(1));
+        return CheckedRead(0) == 1;
+    }
+
+    [Prove]
+    static bool ValidRead(int n)
+    {
+        Prove.Assume(n > 0);
+        Prove.Setup(Prove.Call("SetupContracts::CheckedRead", Prove.Any<int>()).Returns(0));
+        return CheckedRead(n) == 0;
+    }
+
+    [ProveFails("breaks the Requires of SetupContracts::CheckedRead")]
+    static bool InvalidAttemptCaught()
+    {
+        Prove.Setup(Prove.Call("SetupContracts::CheckedRead", Prove.Any<int>()).Throws<TimeoutException>());
+        try { return CheckedRead(0) == 1; }
+        catch (TimeoutException) { return true; }
+    }
+
+    [Prove]
+    static bool PredicateRetry()
+    {
+        Prove.SetupSequence(
+            Prove.Call("SetupContracts::Get", Prove.Matching<int>(i => i > 0)).Throws<TimeoutException>(),
+            Prove.Call("SetupContracts::Get", 2).Returns(42));
+        try { Get(1); return false; }
+        catch (TimeoutException) { return Get(2) == 42; }
+    }
+
+    [Prove]
+    static bool ProtectedReturn()
+    {
+        Prove.Setup(Prove.Call("SetupContracts::Get", 1).Returns<int>(result => result > 0));
+        try { return Get(1) > 0; }
+        catch (TimeoutException) { return false; }
+    }
+
+    [ProveFails("wrong setup arguments at position 1")]
+    static bool ProtectedMismatch()
+    {
+        Prove.Setup(Prove.Call("SetupContracts::Get", Prove.Matching<int>(i => i > 0)).Throws<TimeoutException>());
+        try { Get(0); return false; }
+        catch (TimeoutException) { return true; }
+    }
+
+    [ProveFails("no possible return")]
+    static bool ProtectedImpossible()
+    {
+        Prove.Setup(Prove.Call("SetupContracts::Get", 1).Returns<int>(result => result > int.MaxValue));
+        try { return Get(1) > 0; }
+        catch (Exception) { return true; }
+    }
+}
+
+// A proof-local namesake must not acquire the framework type's catch hierarchy.
+namespace System
+{
+    sealed class FormatException : ArgumentException { }
+}
+
+static class AsyncSetups
+{
+    static Task<int> Read(int id) => throw new NotImplementedException();
+    static Task<int> Send(int id) => throw new NotImplementedException();
+
+    [ProveFails("skipped: unsupported setup exception System.FormatException")]
+    static async Task<bool> LocalException()
+    {
+#pragma warning disable CS0436 // Deliberately select the proof-local type.
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Throws<System.FormatException>());
+#pragma warning restore CS0436
+        try { await Read(1); return false; }
+        catch (ArgumentException) { return false; }
+        catch (Exception) { return true; }
+    }
+
+    [Prove]
+    static async Task<bool> Choice(bool flag)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(flag ? 1 : 2));
+        return await Read(1) == (flag ? 1 : 2);
+    }
+
+    [ProveFails("returns false")]
+    static async Task<bool> WrongChoice(bool flag)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(flag ? 1 : 2));
+        return await Read(1) == 1;
+    }
+
+    [ProveFails("skipped: use one straight-line setup per target")]
+    static async Task<bool> DuplicateSetup()
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(1));
+        Prove.Setup(Prove.Call("AsyncSetups::Read", 2).Returns(2));
+        return await Read(2) == 2;
+    }
+
+    [StatefulModel("AsyncSetups::Send", nameof(MixedClient))]
+    static int ModelSend(int id) => id + 1;
+
+    static async Task<int> Client(int id)
+    {
+        int value = await Read(id);
+        return await Send(value);
+    }
+
+    [Prove]
+    static async Task<bool> MixedClient(int id)
+    {
+        Prove.Setup(Prove.Call("AsyncSetups::Read", id).Returns(41));
+        return await Client(id) == 42;
+    }
+}
