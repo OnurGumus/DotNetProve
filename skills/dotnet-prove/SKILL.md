@@ -80,6 +80,10 @@ at the relevant method and leave the source unchanged.
    For proof-local mock responses, use `Prove.Setup` or `Prove.SetupSequence`
    with [Returns or Throws](references/checks.md#mock-responses). Report
    the `callSetup` assumption and check an incorrect argument or missed call.
+   To compute a result from each invocation, use a typed callback such as
+   `.Returns((int id) => id + 1)` with all the target's arguments in order.
+   To throw on selected arguments, chain `.ThrowsWhen<ArgumentException>(id => id < 0)`
+   before `.Returns(...)`. Check both the handler and the successful result.
    For exact order and repetitions, put `Prove.CalledInSequence` at the
    end of each path that needs the check. To distinguish repeated calls
    by argument, use `Prove.Call("Audio::Send", sessionId, 0)` inside it.

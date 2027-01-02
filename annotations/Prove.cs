@@ -654,7 +654,21 @@ static class Prove
     public static string Returns<T>(this string call, T value) => call;
     /// <summary>Allow any result satisfying this predicate on each call.</summary>
     public static string Returns<T>(this string call, Func<T, bool> predicate) => call;
+    /// <summary>Compute each response from the actual arguments in declaration order.</summary>
+    public static string Returns<T1, TResult>(this string call, Func<T1, TResult> response) => call;
+    public static string Returns<T1, T2, TResult>(this string call, Func<T1, T2, TResult> response) => call;
+    public static string Returns<T1, T2, T3, TResult>(this string call, Func<T1, T2, T3, TResult> response) => call;
+    public static string Returns<T1, T2, T3, T4, TResult>(this string call, Func<T1, T2, T3, T4, TResult> response) => call;
     public static string Throws<T>(this string call) where T : Exception => call;
+    /// <summary>Throw when the actual arguments satisfy the condition. Follow with Returns for other calls.</summary>
+    public static string ThrowsWhen<TException>(this string call, Func<int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException>(this string call, Func<int, int, int, int, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1>(this string call, Func<T1, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2>(this string call, Func<T1, T2, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2, T3>(this string call, Func<T1, T2, T3, bool> condition) where TException : Exception => call;
+    public static string ThrowsWhen<TException, T1, T2, T3, T4>(this string call, Func<T1, T2, T3, T4, bool> condition) where TException : Exception => call;
     public static T Any<T>() => default!;
     public static int Between(int low, int high) => low;
     public static T Matching<T>(Func<T, bool> predicate) => default!;

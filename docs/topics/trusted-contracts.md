@@ -602,6 +602,139 @@ throwing guard followed by `Contract.EndContractBlock()`. Async loop
 induction cannot preserve the call history or setup position across
 iterations. This restriction also applies to awaited helpers.
 
+#### Compute a response from the call arguments
+
+Pass a function to `Returns` to compute a fresh value from the arguments
+of **each matching call**. Here the same setup handles two different IDs.
+
+```csharp
+using System;
+
+static class Database
+{
+    static int Read(int id) => throw new NotImplementedException();
+
+    [Prove]
+    static bool NextId(int n)
+    {
+        Prove.Setup(Prove.Call("Database::Read", Prove.Any<int>())
+            .Returns((int id) => id + 1));
+
+        int first = Read(n);
+        int second = Read(n + 1);
+        return first == n + 1 && second == n + 2;
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System.Runtime.CompilerServices
+
+module Database =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) : int = failwith "external"
+
+    [<Prove>]
+    let nextId (n: int) =
+        Prove.Setup(Prove.Call("Orders/Database::read", Prove.Any<int>())
+            .Returns<int, int>(fun id -> id + 1))
+
+        let first = read n
+        let second = read (n + 1)
+        first = n + 1 && second = n + 2
+```
+
+Put the F# module inside `Orders`. Try claiming that the two reads are
+equal. At `n = 0`, the first read returns 1 and the second returns 2.
+With unchecked arithmetic, `id + 1` wraps at `int.MaxValue`, so a claim
+that the result always exceeds the input fails at that boundary.
+
+The callback accepts one to four arguments. Include every parameter in
+declaration order, even those matched by literals or ranges. For example,
+`.Returns((int session, int chunk) => chunk * 2)` computes a response
+from the actual chunk. This works in `SetupSequence` too.
+For a directly awaited task, return the scalar value inside the task.
+Use simple scalar expressions such as arithmetic, comparisons and
+conditional expressions. The prover skips callbacks with calls, writes
+to captured state or unsupported operations.
+
+For a single input with a Boolean result, specify both types explicitly.
+For example, `.Returns<int, bool>(id => id > 0)` computes a Boolean from
+the supplied ID. The existing `.Returns<int>(result => result > 0)`
+allows any positive integer result. In F#, the corresponding forms are
+`.Returns<int, bool>(fun id -> id > 0)` and `.Returns<int>(fun result -> result > 0)`.
+
+#### Throw on selected arguments
+
+Use `ThrowsWhen` when a service rejects some inputs. This setup throws
+`ArgumentException` for negative IDs and returns the next ID otherwise.
+The proof checks which inputs reach the handler as well as the value
+returned on success.
+
+```csharp
+using System;
+
+static class Database
+{
+    static int Read(int id) => throw new NotImplementedException();
+
+    [Prove]
+    static bool ReadOrThrow(int n)
+    {
+        Prove.Setup(Prove.Call("Database::Read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(id => id < 0)
+            .Returns((int id) => id + 1));
+
+        try
+        {
+            int value = Read(n);
+            return n >= 0 && value == n + 1;
+        }
+        catch (ArgumentException) { return n < 0; }
+    }
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+open System
+open System.Runtime.CompilerServices
+
+module Database =
+    [<MethodImpl(MethodImplOptions.NoInlining)>]
+    let read (id: int) : int = failwith "external"
+
+    [<Prove>]
+    let readOrThrow (n: int) =
+        Prove.Setup(Prove.Call("Orders/Database::read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(fun id -> id < 0)
+            .Returns<int, int>(fun id -> id + 1))
+        try
+            let value = read n
+            n >= 0 && value = n + 1
+        with :? ArgumentException -> n < 0
+```
+
+Put the F# module inside `Orders`. Change just the handler to catch
+`TimeoutException`. A negative ID now lets `ArgumentException` escape,
+so the proof fails.
+
+Chain one `ThrowsWhen` directly before `Returns`. After checking the target's
+preconditions and matching its arguments, the prover evaluates the condition
+on the actual arguments of each call. Only the successful path uses the
+return value, callback or result constraint. Both outcomes consume one
+`SetupSequence` step. For a directly awaited call the exception reaches
+the handler at `await` or `let!`. The proof remains conditional on `callSetup`.
+
+The short form accepts one to four integer arguments. For a target with
+a Boolean parameter, supply all the argument types after the exception type,
+as in `.ThrowsWhen<OperationCanceledException, int, bool>((id, stop) => id < 0 || stop)`.
+Use the same pure scalar expressions as for return callbacks. To throw on
+every matching call, use `.Throws<TimeoutException>()` alone.
+
 ### Check call counts and ordering
 
 Place checks directly in the proof after the operations you want to count.

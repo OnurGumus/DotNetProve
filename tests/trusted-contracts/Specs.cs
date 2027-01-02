@@ -2465,3 +2465,320 @@ static class AsyncSetups
         return await Send(value) == 42;
     }
 }
+
+static class DynamicReturns
+{
+    static int Read(int id) => throw new NotImplementedException();
+    static bool Enabled(int id) => throw new NotImplementedException();
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static int Select(bool first, int a, int b) => throw new NotImplementedException();
+    static bool Verify(int x, bool ok, int y, bool retry) => throw new NotImplementedException();
+
+    [Prove]
+    static bool Increment(int n)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", Prove.Any<int>()).Returns((int id) => id + 1));
+        int a = Read(n);
+        int b = Read(n + 1);
+        return a == n + 1 && b == n + 2;
+    }
+
+    [ProveFails("returns false")]
+    static bool DifferentCalls(int n)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", Prove.Any<int>()).Returns((int id) => id + 1));
+        return Read(n) == Read(n + 1);
+    }
+
+    [Prove]
+    static bool CapturedOffset(int offset)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", Prove.Between(1, 100)).Returns((int id) => id + offset));
+        try { return Read(1) == offset + 1 && Read(100) == offset + 100; }
+        catch (Exception) { return false; }
+    }
+
+    [Prove]
+    static bool Positive(int n)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Enabled", Prove.Any<int>()).Returns<int, bool>(id => id > 0));
+        return Enabled(n) == (n > 0);
+    }
+
+    [Prove]
+    static bool SelectValue(bool choose, int x, int y)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Select", Prove.Any<bool>(), x, y)
+            .Returns((bool first, int a, int b) => first ? a : b));
+        return Select(choose, x, y) == (choose ? x : y);
+    }
+
+    [Prove]
+    static bool FourArguments(int x, int y, bool retry)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Verify", x, true, y, Prove.Any<bool>())
+            .Returns((int a, bool ok, int b, bool again) => ok && (a == b || again)));
+        return Verify(x, true, y, retry) == (x == y || retry);
+    }
+
+    static async Task<int> Client(int session, int chunk) => await Send(session, chunk);
+
+    [Prove]
+    static async Task<bool> PerChunk(int session, int chunk)
+    {
+        Prove.SetupSequence(
+            Prove.Call("DynamicReturns::Send", session, Prove.Any<int>())
+                .Returns((int id, int index) => id - index),
+            Prove.Call("DynamicReturns::Send", session, Prove.Between(1, 100))
+                .Returns((int id, int index) => index * 2));
+        int first = await Client(session, chunk);
+        int second = await Client(session, 7);
+        return first == session - chunk && second == 14;
+    }
+
+    [ProveFails("wrong setup arguments")]
+    static bool OutsideRange()
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", Prove.Between(1, 100)).Returns((int id) => id + 1));
+        return Read(101) == 102;
+    }
+
+    [ProveFails("skipped: Returns callback must take the exact arguments")]
+    static bool WrongFactoryArity()
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", 1).Returns((int x, int y) => x + y));
+        return Read(1) == 1;
+    }
+
+    [ProveFails("skipped: Returns callback must take the exact arguments")]
+    static bool WrongParameter()
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", 1).Returns((bool flag) => flag ? 1 : 0));
+        return Read(1) == 1;
+    }
+
+    [ProveFails("skipped: wrong setup result type")]
+    static bool WrongResult()
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Enabled", 1).Returns((int x) => x + 1));
+        return Enabled(1);
+    }
+
+    [ProveFails("skipped: use a pure scalar expression")]
+    static bool DiscardInput(int n)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Read", Prove.Any<int>())
+            .Returns((int id) => { Prove.Assume(id > 0); return id; }));
+        return Read(n) > 0;
+    }
+
+    static int Guarded(int id)
+    {
+        Contract.Requires(id > 0);
+        return id;
+    }
+
+    [ProveFails("breaks the Requires of DynamicReturns::Guarded")]
+    static bool InvalidRequest()
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Guarded", Prove.Any<int>()).Returns((int id) => id + 1));
+        return Guarded(0) == 1;
+    }
+
+    static bool Flip(bool input) => throw new NotImplementedException();
+
+    [Prove]
+    static bool Negate(bool input)
+    {
+        Prove.Setup(Prove.Call("DynamicReturns::Flip", Prove.Any<bool>()).Returns<bool, bool>(flag => !flag));
+        return Flip(input) != input;
+    }
+
+    [ProveFails("skipped: use a pure scalar expression")]
+    static bool WriteCapture()
+    {
+        int count = 0;
+        Prove.Setup(Prove.Call("DynamicReturns::Read", 1).Returns((int id) => id + ++count));
+        return Read(1) == 2;
+    }
+}
+
+static class ConditionalThrows
+{
+    static int Read(int id) => throw new NotImplementedException();
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static bool Check(int id, bool canceled) => throw new NotImplementedException();
+
+    [Prove]
+    static bool ReadOrThrow(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(id => id < 0)
+            .Returns((int id) => id + 1));
+        try
+        {
+            int value = Read(n);
+            return n >= 0 && value == n + 1;
+        }
+        catch (ArgumentException) { return n < 0; }
+    }
+
+    [ProveFails("throws System.ArgumentException")]
+    static bool Unhandled(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(id => id < 0).Returns(42));
+        return Read(n) == 42;
+    }
+
+    [Prove]
+    static bool Reuse(int threshold)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", Prove.Any<int>())
+            .ThrowsWhen<TimeoutException>(id => id == threshold).Returns(42));
+        try { Read(threshold); return false; }
+        catch (TimeoutException)
+        {
+            int next = Read(threshold + 1);
+            Prove.CalledExactly("ConditionalThrows::Read", 2);
+            return next == 42;
+        }
+    }
+
+    [Prove]
+    static bool AllowedResult(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", n)
+            .ThrowsWhen<OverflowException>(id => id == int.MaxValue)
+            .Returns<int>(result => result > n));
+        try { return Read(n) > n; }
+        catch (OverflowException) { return n == int.MaxValue; }
+    }
+
+    [ProveFails("no possible return")]
+    static bool ImpossibleResult(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", n)
+            .ThrowsWhen<OverflowException>(id => id < 0)
+            .Returns<int>(result => result > n));
+        try { return Read(n) > n; }
+        catch (Exception) { return true; }
+    }
+
+    [Prove]
+    static bool MixedTypes(int n, bool canceled)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Check", n, Prove.Any<bool>())
+            .ThrowsWhen<OperationCanceledException, int, bool>((id, stop) => id < 0 || stop)
+            .Returns(true));
+        try { return Check(n, canceled) && n >= 0 && !canceled; }
+        catch (OperationCanceledException) { return n < 0 || canceled; }
+    }
+
+    [Prove]
+    static async Task<bool> SendOrRetry(int session, int chunk)
+    {
+        Prove.SetupSequence(
+            Prove.Call("ConditionalThrows::Send", session, Prove.Any<int>())
+                .ThrowsWhen<TimeoutException>((id, index) => index < id)
+                .Returns((int id, int index) => index - id),
+            Prove.Call("ConditionalThrows::Send", session, 1).Returns(200));
+        bool failed;
+        try
+        {
+            int sent = await Send(session, chunk);
+            if (sent != chunk - session) return false;
+            failed = false;
+        }
+        catch (TimeoutException) { failed = true; }
+        int last = await Send(session, 1);
+        Prove.CalledExactly("ConditionalThrows::Send", 2);
+        return last == 200 && failed == (chunk < session);
+    }
+
+    [ProveFails("await throws System.TimeoutException")]
+    static async Task<bool> WrongCatch(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Send", 0, n)
+            .ThrowsWhen<TimeoutException>((session, chunk) => chunk == 0).Returns(1));
+        try { return await Send(0, n) == 1; }
+        catch (ArgumentException) { return true; }
+    }
+
+    static int RequirePositive(int id)
+    {
+        Contract.Requires(id > 0);
+        return id;
+    }
+
+    [ProveFails("breaks the Requires of ConditionalThrows::RequirePositive")]
+    static bool BadPrecondition()
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::RequirePositive", Prove.Any<int>())
+            .ThrowsWhen<ArgumentException>(id => id <= 0).Returns(1));
+        try { return RequirePositive(0) == 1; }
+        catch (Exception) { return true; }
+    }
+
+    [ProveFails("wrong setup arguments")]
+    static bool BadMatch()
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", Prove.Between(1, 10))
+            .ThrowsWhen<ArgumentException>(id => id < 0).Returns(1));
+        try { return Read(-1) == 1; }
+        catch (Exception) { return true; }
+    }
+
+    [ProveFails("skipped: follow ThrowsWhen with Returns")]
+    static bool MissingReturn()
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", 1).ThrowsWhen<TimeoutException>(id => id < 0));
+        return Read(1) == 0;
+    }
+
+    [ProveFails("skipped: follow ThrowsWhen with Returns")]
+    static bool DetachedCondition()
+    {
+        var step = Prove.Call("ConditionalThrows::Read", -1);
+        step.ThrowsWhen<ArgumentException>(id => id < 0);
+        Prove.Setup(step.Returns(42));
+        return Read(-1) == 42;
+    }
+
+    [ProveFails("skipped: unsupported setup exception System.FormatException")]
+    static bool ShadowException()
+    {
+#pragma warning disable CS0436 // Same name, different exception hierarchy.
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", -1)
+            .ThrowsWhen<System.FormatException>(id => id < 0).Returns(42));
+#pragma warning restore CS0436
+        try { return Read(-1) == 42; }
+        catch (ArgumentException) { return false; }
+        catch (Exception) { return true; }
+    }
+
+    [Prove]
+    static async Task<bool> ChoiceOfValue(int n, bool flag)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Send", 0, n)
+            .ThrowsWhen<TimeoutException>((session, chunk) => chunk < 0).Returns(flag ? 1 : 2));
+        try { return await Send(0, n) == (flag ? 1 : 2) && n >= 0; }
+        catch (TimeoutException) { return n < 0; }
+    }
+
+    [ProveFails("skipped: ThrowsWhen callback must take the exact arguments")]
+    static bool BadCondition()
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", 1)
+            .ThrowsWhen<ArgumentException, bool>(bad => bad).Returns(1));
+        return Read(1) == 1;
+    }
+
+    [ProveFails("skipped: use a pure scalar expression")]
+    static bool ConditionAssumption(int n)
+    {
+        Prove.Setup(Prove.Call("ConditionalThrows::Read", n)
+            .ThrowsWhen<TimeoutException>(id => { Prove.Assume(id > 0); return false; }).Returns(1));
+        return Read(n) == 1 && n > 0;
+    }
+}

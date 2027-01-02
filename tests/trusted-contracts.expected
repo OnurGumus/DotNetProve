@@ -622,6 +622,72 @@ ok   NestedLoop (nint 32): skipped, as it must: call tracking and stateful model
 ok   NestedLoop (nint 64): skipped, as it must: call tracking and stateful models do not support async loop induction
 ok   SequenceChoice (nint 32): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
 ok   SequenceChoice (nint 64): proved (conditional on the Prove.SetupSequence in AsyncSetups/<SequenceChoice>d__11::MoveNext IL_0059)
+ok   Increment (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Increment IL_0033)
+ok   Increment (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Increment IL_0033)
+ok   DifferentCalls (nint 32): fails, as it must: returns false at DynamicReturns::DifferentCalls when n = 0 (0x0) (conditional on the Prove.Setup in DynamicReturns::DifferentCalls IL_0033)
+ok   DifferentCalls (nint 64): fails, as it must: returns false at DynamicReturns::DifferentCalls when n = 0 (0x0) (conditional on the Prove.Setup in DynamicReturns::DifferentCalls IL_0033)
+ok   CapturedOffset (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::CapturedOffset IL_0030)
+ok   CapturedOffset (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::CapturedOffset IL_0030)
+ok   Positive (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Positive IL_0033)
+ok   Positive (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Positive IL_0033)
+ok   SelectValue (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::SelectValue IL_0035)
+ok   SelectValue (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::SelectValue IL_0035)
+ok   FourArguments (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::FourArguments IL_0036)
+ok   FourArguments (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::FourArguments IL_0036)
+ok   PerChunk (nint 32): proved (conditional on the Prove.SetupSequence in DynamicReturns/<PerChunk>d__12::MoveNext IL_0095)
+ok   PerChunk (nint 64): proved (conditional on the Prove.SetupSequence in DynamicReturns/<PerChunk>d__12::MoveNext IL_0095)
+ok   OutsideRange (nint 32): fails, as it must: wrong setup arguments at position 1 (DynamicReturns::Read) at DynamicReturns::OutsideRange IL_003d (conditional on the Prove.Setup in DynamicReturns::OutsideRange IL_0036)
+ok   OutsideRange (nint 64): fails, as it must: wrong setup arguments at position 1 (DynamicReturns::Read) at DynamicReturns::OutsideRange IL_003d (conditional on the Prove.Setup in DynamicReturns::OutsideRange IL_0036)
+ok   WrongFactoryArity (nint 32): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongFactoryArity (nint 64): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongParameter (nint 32): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongParameter (nint 64): skipped, as it must: Returns callback must take the exact arguments of DynamicReturns::Read(Int32)Int32
+ok   WrongResult (nint 32): skipped, as it must: wrong setup result type for DynamicReturns::Enabled(Int32)Boolean
+ok   WrongResult (nint 64): skipped, as it must: wrong setup result type for DynamicReturns::Enabled(Int32)Boolean
+ok   DiscardInput (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   DiscardInput (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   Guarded (nint 32): proved
+ok   Guarded (nint 64): proved
+ok   InvalidRequest (nint 32): fails, as it must: breaks the Requires of DynamicReturns::Guarded at DynamicReturns::InvalidRequest IL_0039 (conditional on the Prove.Setup in DynamicReturns::InvalidRequest IL_0033)
+ok   InvalidRequest (nint 64): fails, as it must: breaks the Requires of DynamicReturns::Guarded at DynamicReturns::InvalidRequest IL_0039 (conditional on the Prove.Setup in DynamicReturns::InvalidRequest IL_0033)
+ok   Negate (nint 32): proved (conditional on the Prove.Setup in DynamicReturns::Negate IL_0033)
+ok   Negate (nint 64): proved (conditional on the Prove.Setup in DynamicReturns::Negate IL_0033)
+ok   WriteCapture (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   WriteCapture (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   ReadOrThrow (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::ReadOrThrow IL_0057)
+ok   ReadOrThrow (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::ReadOrThrow IL_0057)
+ok   Unhandled (nint 32): fails, as it must: throws System.ArgumentException at ConditionalThrows::Unhandled IL_0040 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in ConditionalThrows::Unhandled IL_003a)
+ok   Unhandled (nint 64): fails, as it must: throws System.ArgumentException at ConditionalThrows::Unhandled IL_0040 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in ConditionalThrows::Unhandled IL_003a)
+ok   Reuse (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::Reuse IL_0034)
+ok   Reuse (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::Reuse IL_0034)
+ok   AllowedResult (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::AllowedResult IL_0052)
+ok   AllowedResult (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::AllowedResult IL_0052)
+ok   ImpossibleResult (nint 32): fails, as it must: no possible return for ConditionalThrows::Read at ConditionalThrows::ImpossibleResult IL_005d when n = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in ConditionalThrows::ImpossibleResult IL_0052)
+ok   ImpossibleResult (nint 64): fails, as it must: no possible return for ConditionalThrows::Read at ConditionalThrows::ImpossibleResult IL_005d when n = 2147483647 (0x7FFFFFFF) (conditional on the Prove.Setup in ConditionalThrows::ImpossibleResult IL_0052)
+ok   MixedTypes (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows::MixedTypes IL_003a)
+ok   MixedTypes (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows::MixedTypes IL_003a)
+ok   SendOrRetry (nint 32): proved (conditional on the Prove.SetupSequence in ConditionalThrows/<SendOrRetry>d__9::MoveNext IL_0098)
+ok   SendOrRetry (nint 64): proved (conditional on the Prove.SetupSequence in ConditionalThrows/<SendOrRetry>d__9::MoveNext IL_0098)
+ok   WrongCatch (nint 32): fails, as it must: await throws System.TimeoutException at ConditionalThrows/<WrongCatch>d__10::MoveNext IL_00a7 when n = 0 (0x0) (conditional on the Prove.Setup in ConditionalThrows/<WrongCatch>d__10::MoveNext IL_0045)
+ok   WrongCatch (nint 64): fails, as it must: await throws System.TimeoutException at ConditionalThrows/<WrongCatch>d__10::MoveNext IL_00a7 when n = 0 (0x0) (conditional on the Prove.Setup in ConditionalThrows/<WrongCatch>d__10::MoveNext IL_0045)
+ok   RequirePositive (nint 32): proved
+ok   RequirePositive (nint 64): proved
+ok   BadPrecondition (nint 32): fails, as it must: breaks the Requires of ConditionalThrows::RequirePositive at ConditionalThrows::BadPrecondition IL_003f (conditional on the Prove.Setup in ConditionalThrows::BadPrecondition IL_0039)
+ok   BadPrecondition (nint 64): fails, as it must: breaks the Requires of ConditionalThrows::RequirePositive at ConditionalThrows::BadPrecondition IL_003f (conditional on the Prove.Setup in ConditionalThrows::BadPrecondition IL_0039)
+ok   BadMatch (nint 32): fails, as it must: wrong setup arguments at position 1 (ConditionalThrows::Read) at ConditionalThrows::BadMatch IL_0042 (conditional on the Prove.Setup in ConditionalThrows::BadMatch IL_003c)
+ok   BadMatch (nint 64): fails, as it must: wrong setup arguments at position 1 (ConditionalThrows::Read) at ConditionalThrows::BadMatch IL_0042 (conditional on the Prove.Setup in ConditionalThrows::BadMatch IL_003c)
+ok   MissingReturn (nint 32): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   MissingReturn (nint 64): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   DetachedCondition (nint 32): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   DetachedCondition (nint 64): skipped, as it must: follow ThrowsWhen with Returns for the normal path
+ok   ShadowException (nint 32): skipped, as it must: unsupported setup exception System.FormatException
+ok   ShadowException (nint 64): skipped, as it must: unsupported setup exception System.FormatException
+ok   ChoiceOfValue (nint 32): proved (conditional on the Prove.Setup in ConditionalThrows/<ChoiceOfValue>d__17::MoveNext IL_0050)
+ok   ChoiceOfValue (nint 64): proved (conditional on the Prove.Setup in ConditionalThrows/<ChoiceOfValue>d__17::MoveNext IL_0050)
+ok   BadCondition (nint 32): skipped, as it must: ThrowsWhen callback must take the exact arguments of ConditionalThrows::Read(Int32)Int32
+ok   BadCondition (nint 64): skipped, as it must: ThrowsWhen callback must take the exact arguments of ConditionalThrows::Read(Int32)Int32
+ok   ConditionAssumption (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   ConditionAssumption (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

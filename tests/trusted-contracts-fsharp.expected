@@ -116,6 +116,20 @@ ok   wrongArgument (nint 32): fails, as it must: wrong setup arguments at positi
 ok   wrongArgument (nint 64): fails, as it must: wrong setup arguments at position 1 (Orders/Streaming::read) at Orders/Streaming::wrongArgument IL_0020 (conditional on the Prove.Setup in Orders/Streaming::wrongArgument IL_0019)
 ok   verifyRead (nint 32): proved
 ok   verifyRead (nint 64): proved
+ok   dynamicRead (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicRead IL_0020)
+ok   dynamicRead (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicRead IL_0020)
+ok   differentCalls (nint 32): fails, as it must: returns false at Orders/Streaming::differentCalls when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::differentCalls IL_0020)
+ok   differentCalls (nint 64): fails, as it must: returns false at Orders/Streaming::differentCalls when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::differentCalls IL_0020)
+ok   dynamicSend (nint 32): proved (conditional on the Prove.SetupSequence in Orders/Streaming/dynamicSend@658::MoveNext IL_0085)
+ok   dynamicSend (nint 64): proved (conditional on the Prove.SetupSequence in Orders/Streaming/dynamicSend@658::MoveNext IL_0085)
+ok   dynamicPair (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicPair IL_0021)
+ok   dynamicPair (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::dynamicPair IL_0021)
+ok   readOrThrow (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::readOrThrow IL_0031)
+ok   readOrThrow (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::readOrThrow IL_0031)
+ok   sendOrThrow (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/sendOrThrow@687::MoveNext IL_0055)
+ok   sendOrThrow (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/sendOrThrow@687::MoveNext IL_0055)
+ok   missedTimeout (nint 32): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
+ok   missedTimeout (nint 64): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
 ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085
