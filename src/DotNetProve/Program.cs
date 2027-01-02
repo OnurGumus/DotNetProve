@@ -153,6 +153,9 @@ using System.Reflection.PortableExecutable;
 using System.Text;
 using System.Text.Json;
 
+if (args is ["rules-engine", ..])
+    return RulesEngineCheck.Run(args[1..]);
+
 if (args is ["--replay-worker"])
     return CounterexampleReplay.Worker();
 
@@ -267,6 +270,8 @@ catch (Exception e) when (e is Unsupported or BadImageFormatException)
     Cli.Error("Cannot bind interface contracts: " + e.Message);
     return 2;
 }
+if (options.WorkflowFile is { } workflowFile)
+    return probe.ReportWorkflow(workflowFile, options, deadline.Token);
 if (options.Mutate || options.MutateContracts)
     return probe.AnalyzeMutations(options, deadline.Token);
 // Select these methods even without a contract. A proof relying on their
@@ -1790,6 +1795,8 @@ sealed partial class World
     // names of their values (for counterexamples).
     public readonly Dictionary<string, string> Enums = new();
     public readonly Dictionary<string, Dictionary<ulong, string>> EnumNames = new();
+    // Keep one display name per value, but allow policies to use any declared name.
+    public readonly Dictionary<(string Type, string Canonical), List<string>> EnumAliases = new();
 
     // A type reference may name a user type in the global namespace
     // even when its defining assembly wasn't supplied.
@@ -1851,7 +1858,13 @@ sealed partial class World
                             ConstantTypeCode.Int32 => (ulong)blob.ReadInt32(), ConstantTypeCode.UInt32 => blob.ReadUInt32(),
                             ConstantTypeCode.Int64 => (ulong)blob.ReadInt64(), _ => blob.ReadUInt64(),
                         };
-                        names.TryAdd(v, m.R.GetString(fd.Name));
+                        string label = m.R.GetString(fd.Name);
+                        if (!names.TryAdd(v, label))
+                        {
+                            var key = (name, names[v]);
+                            if (!EnumAliases.TryGetValue(key, out var aliases)) EnumAliases[key] = aliases = [];
+                            aliases.Add(label);
+                        }
                     }
                 }
                 EnumNames.TryAdd(name, names);
@@ -13160,6 +13173,15 @@ sealed partial class Proof
                     r.Offset = end;
                     Next(); return;
                 }
+                // CoreLib can compile Size to a literal for its own architecture.
+                // It must agree with sizeof(nint) at the width being checked.
+                if (code == ILOpCode.Call && !callee.HasThis && world.FrameworkCoreVersion != null &&
+                    callee.Key is "System.IntPtr::get_Size()Int32" or "System.UIntPtr::get_Size()Int32")
+                {
+                    RequireFrameworkMember(callee);
+                    Push(Smt.Const((ulong)(nativeWidth / 8), 32));
+                    Next(); return;
+                }
                 if (callee.Key == "System.Environment::get_NewLine()String" && !callee.HasThis &&
                     world.FrameworkCoreVersion != null && callee.Def is { } newline &&
                     newline.M == world.Types.GetValueOrDefault("System.Object")?.M &&
@@ -14388,7 +14410,7 @@ sealed partial class Proof
             if (key.EndsWith("::get_IsSupported()Boolean", StringComparison.Ordinal) && !callee.HasThis &&
                 callee.Def?.M == world.Types["System.Object"]?.M && callee.Def != null)
             {
-                Intrinsics.Add("software path, IsSupported = false");
+                Intrinsics.Add(SoftwareIntrinsicPath);
                 stack.Add(Smt.Const(0, 32));
                 return true;
             }
@@ -15358,6 +15380,19 @@ sealed partial class Proof
     // Each problem Check found, with where it is (for --report msbuild).
     public readonly List<Finding> Found = new();
 
+    const string SoftwareIntrinsicPath = "software path, IsSupported = false";
+
+    // Both ordinary proofs and graph exploration need the constraints collected
+    // during symbolic execution before asking the solver about any path.
+    void ConstrainSymbolicInputs()
+    {
+        if (_shared.Count != 0) CheckSharedObjects();
+        ConstrainMapExtrema();
+        ConstrainTableCounts();
+        ConstrainInputAnnotations();
+        ConstrainSplitLiterals();
+    }
+
     public string Check(Options options)
     {
         if (_shortInputs && (_groupSymbols.Count != 0 || Relies.Count != 0 || _assumes.Count != 0 || OpaqueAssumptions.Count != 0 ||
@@ -15367,12 +15402,8 @@ sealed partial class Proof
         // even when the abstract exit satisfies the spec. Try a concrete
         // false return before solving the window induction obligations.
         if (_windowWitnesses.Count != 0) SearchShortInputs();
-        if (_shared.Count != 0) CheckSharedObjects();
         CheckStandardInputs(_self);
-        ConstrainMapExtrema();
-        ConstrainTableCounts();
-        ConstrainInputAnnotations();
-        ConstrainSplitLiterals();
+        ConstrainSymbolicInputs();
         if (_machine == null) return CheckObligations(options);
         // Force a single interpretation across the whole trace, even
         // when the ordinary finite graph could solve the edges separately.

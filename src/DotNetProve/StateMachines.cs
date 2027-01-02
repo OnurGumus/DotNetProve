@@ -21,6 +21,7 @@ sealed partial class Proof
             State.Record?.Fields.Any(f => f.Domain.Slot.Type == type) == true ||
             Command.Payloads.Values.Any(p => p.Domain.Slot.Type == type);
         public bool Reach { get; init; }
+        public bool ExactGraph { get; init; }
         public MethodRef? Transition { get; init; }
         public MethodRef? InductiveStep;
         public AggregatePair? Aggregate { get; init; }
@@ -43,6 +44,8 @@ sealed partial class Proof
 
     void RequireExactWitness(string operation)
     {
+        if (_machine is { ExactGraph: true })
+            throw new Unsupported($"--workflow cannot establish concrete transitions with approximate {operation}");
         if (_machine is { Reach: true })
             throw new Unsupported($"[Reachable] cannot establish a concrete history with approximate {operation}");
     }

@@ -149,6 +149,8 @@ for name in self conversions runtime-operations framework-values span-escape arr
     echo "exit $code" >> "$out.txt"
     if [ "$name" = fsharp ]; then
         python3 "$root/tests/fsharp/scan-witness.py" "$out.txt"
+    elif [ "$name" = functions-fsharp ]; then
+        python3 "$root/tests/functions-fsharp/digit-witness.py" "$out.txt"
     fi
     if [ "$name" = diagnostics ]; then
         python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
@@ -1269,6 +1271,9 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/workflow-exhaustive.py" "$work"
     python3 "$root/tests/workflow-soundness/check.py" "$work"
     python3 "$root/tests/workflow-discovery.py" "$work"
+    python3 "$root/tests/workflow-report.py" "$work"
+    dotnet build "$root/tests/rules-engine" -c Release -o "$work/replay-rules" -v quiet
+    python3 "$root/tests/rules-engine.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
     python3 "$root/examples/algorithms/Validation/test_reporting.py"

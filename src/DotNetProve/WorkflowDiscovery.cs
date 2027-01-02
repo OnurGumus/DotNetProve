@@ -105,7 +105,7 @@ sealed partial class Proof
         return common ?? [];
     }
 
-    List<Advice> WorkflowFacts(string stateType, string commandType, Options options)
+    (Machine Machine, TransitionGraph Graph) ExploreWorkflow(string stateType, string commandType, Options options, string? start)
     {
         if (NeedsInduction(stateType, false) || NeedsInduction(commandType, true))
             throw new Unsupported("Data-carrying workflows require an explicit [StateMachine] spec for induction.");
@@ -115,22 +115,37 @@ sealed partial class Proof
         var commands = commandDomain.Members;
         bool union = stateDomain.IsUnion;
         var record = stateDomain.Record;
-        string initial = options.SuggestInitial ?? (record != null ? "initial" : union ? states.Values.First() : states.GetValueOrDefault(0UL)) ??
+        string initial = start ?? (record != null ? "initial" : union ? states.Values.First() : states.GetValueOrDefault(0UL)) ??
             throw new Unsupported("No named zero state. Use --suggest-initial with a state name.");
-        var seed = states.FirstOrDefault(pair => pair.Value == initial);
-        if (record == null && seed.Value == null) throw new Unsupported($"Unknown initial state '{initial}' for {stateType}.");
-        _machine = new(stateDomain, commandDomain, initial, null, false);
+        if (options.WorkflowFile != null)
+            initial = states[WorkflowState(stateDomain, initial, "initial")];
+        else if (record == null && !states.ContainsValue(initial))
+            throw new Unsupported($"Unknown initial state '{initial}' for {stateType}.");
+        _machine = new(stateDomain, commandDomain, initial, null, false) { ExactGraph = options.WorkflowFile != null };
         BuildTransition(_self, _machine, checkSpec: false);
-        ConstrainTableCounts();
+        if (Intrinsics.Contains(SoftwareIntrinsicPath))
+            throw new Unsupported($"Cannot establish a complete workflow graph with hardware intrinsics ({SoftwareIntrinsicPath}).");
+        ConstrainSymbolicInputs();
         var graph = new TransitionGraph(_machine, commands);
         string status = CheckMachine(_machine, options, graph);
         if (status != "proved") throw new Unsupported(status);
 
+        return (_machine, graph);
+    }
+
+    List<Advice> WorkflowFacts(string stateType, string commandType, Options options)
+    {
+        var (machine, graph) = ExploreWorkflow(stateType, commandType, options, options.SuggestInitial);
+        var (stateDomain, commandDomain, initial, _, _) = machine;
+        var states = stateDomain.Members;
+        var commands = commandDomain.Members;
+        bool union = stateDomain.IsUnion;
+        var record = stateDomain.Record;
         bool fs = _code.IsFSharp;
         string method = _code.R.GetString(_code.R.GetMethodDefinition(_self.H).Name);
         string state = TypeShort(stateType), command = TypeShort(commandType);
         string eq = fs ? "=" : "==", ne = fs ? "<>" : "!=";
-        string start = record != null ? StateName(stateDomain, _machine.Initial) :
+        string start = record != null ? StateName(stateDomain, machine.Initial) :
             options.SuggestInitial != null ? "selected start" :
             union ? "first union case, confirm the start" : "named zero value, confirm the start";
         var facts = new List<Advice> { new("Workflow", $"From {initial} ({start}). Review against the intended policy.") };
@@ -209,7 +224,7 @@ sealed partial class Proof
             if (graph.Changes[target].Count == 0)
                 facts.Add(new("Invariant", $"{name} is terminal.",
                     Spec($"{name}IsTerminal", $"{before} {ne} {stateId}.{Id(name)} || {after} {eq} {before}", edge: true)));
-            if (target == seed.Key) continue;
+            if (target == machine.Initial) continue;
             var parents = graph.Changes.Where(p => p.Value.Any(e => e.Target == target)).Select(p => p.Key).ToArray();
             if (parents.Length == 1 && states.TryGetValue((ulong)parents[0], out string? parent))
                 facts.Add(new("Invariant", $"{name} can only be entered from {parent}.",
@@ -229,7 +244,7 @@ sealed partial class Proof
                 // A necessary command must occur on the shortest path too.
                 // Show bypasses for alternative payloads entering this state
                 // even when a different payload won the shortest-path tie.
-                if (target == seed.Key || !paths.TryGetValue(target, out var path)) continue;
+                if (target == machine.Initial || !paths.TryGetValue(target, out var path)) continue;
                 if (!MachineRules.RelevantPath(path.Any(input.Matches), input.Value != null,
                     input.Value != null && changes.Any(e => e.Target == target))) continue;
                 if (!without.TryGetValue(target, out var bypass))

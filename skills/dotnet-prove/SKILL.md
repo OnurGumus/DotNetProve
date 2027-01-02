@@ -1,22 +1,21 @@
 ---
 name: dotnet-prove
 description: >-
-  Verify C# and F# with DotNetProve.Annotations, counterexamples,
-  Code Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
+  C#/F# proofs, counterexamples,
+  Contracts, Requires, Ensures, invariants, NoThrow, Throws, MustThrow,
   NoOverflow, purity, determinism, allocation, ownership, Owned, Borrowed,
   BorrowedMut, BorrowedReceiver, AssumeBorrowedReceiver, TrustBorrowedGetters,
   TrustBorrowedReceiver, Trusted, trust policies, dotnet-prove.json, CheckOwnership,
-  scoped spans, ScopedRef, NoEscape, Zero scopes, arena lifetimes, use after
-  move, stale views, business rules, decision tables, workflows, event-sourced aggregates, decide and fold,
-  concurrency, async loops, Queue, Stack, PriorityQueue, IList, ISet,
-  IDictionary, foreach, races, deadlocks,
-  model checking, mock responses, call sequences, loop inference, sliding windows,
+  scoped spans, ScopedRef, NoEscape, Zero scopes, arenas, use after move, business rules, decision tables, workflow diagrams,
+  JSON policies, RulesEngine, event-sourced aggregates,
+  concurrency, async loops, Queue, Stack, PriorityQueue, IList, ISet, races, deadlocks,
+  mocks, call sequences, loop inference, sliding windows,
   linked lists, trees, tries, graphs, grids, sorting, interval packing, C# unions,
   F# records, unions, active patterns, Choice, higher-order functions,
-  list pipelines, folds, closures, computation expressions,
+  lists, folds, closures, computation expressions,
   FsToolkit.ErrorHandling, taskResult, asyncResult, contract inference,
   equivalence, reachability, opaque calls, proof coverage, CRAP,
-  mutation testing, MCP, failed or skipped proofs.
+  mutation testing, MCP, skipped proofs.
 ---
 
 # Write and verify .NET contracts
@@ -86,6 +85,8 @@ at the relevant method and leave the source unchanged.
    `.Returns((int id) => id + 1)` with all the target's arguments in order.
    To throw on selected arguments, chain `.ThrowsWhen<ArgumentException>(id => id < 0)`
    before `.Returns(...)`. Check both the handler and the successful result.
+   For bounded async retries, check early success, exhaustion and one extra
+   attempt. A path exceeding 32 backward branches leaves the check unresolved.
    For exact order and repetitions, put `Prove.CalledInSequence` at the
    end of each path that needs the check. To distinguish repeated calls
    by argument, use `Prove.Call("Audio::Send", sessionId, 0)` inside it.
@@ -167,7 +168,7 @@ Read the reference for the task before selecting a specialized check.
 | Task | Reference |
 | --- | --- |
 | Pick an attribute, check an interface, infer contracts, compare implementations or test spec strength | [Checks, discovery, EquivalentTo, mutation testing and proof shims](references/checks.md) |
-| Verify a policy, decision table, aggregate decision and fold, or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
+| Diagram a workflow, check RulesEngine or external JSON rules, or verify a policy, decision table, aggregate decision and fold, or command history, including C# 15 unions | [Business rules, StateMachine and discovery](references/workflows.md) |
 | Check a move, returned view, collection loan, Zero temporary or explicit arena scope or directly awaited request helper | [Ownership, borrowing and NoEscape](references/ownership.md) |
 | Check invalid inputs, handlers, cancellation, ZeroExceptionHandling, native cleanup, exception promotion failure or Zero Catch.Run | [Throws, MustThrow and NoThrow](references/exceptions.md) |
 | Prove a C# or F# algorithm, infer loop invariants or check window scores, recursion, linked structures, tree traversals, tries, balanced stack folds, weighted graphs, grids, sorting or interval scans | [Algorithm proofs and data structures](references/algorithms.md) |
@@ -304,6 +305,8 @@ dotnet prove bin/proof/Specs.dll
   static analysis can include infeasible flows. Check runtime reachability
   separately and use mutation analysis to assess spec strength.
 
+- **Microsoft RulesEngine** — Check [JSON conditions](references/workflows.md#check-microsoft-rulesengine) with `rules-engine`. Confirm the input model, enabled rules and whether the policy allows multiple or zero matches.
+- **Workflow diagrams and external policies** — Use [`--workflow policy.json`](references/workflows.md#diagram-a-workflow) for Mermaid or JSON. Check the target, initial state, rule IDs and widths. A diagram alone proves no policy.
 - **Workflow checks** — For a state that should be possible, use
   `[Reachable]` and inspect the history in `witness`. For a list-backed
   queue, check capacity with `[Invariant]`. Tie model results to the actual
