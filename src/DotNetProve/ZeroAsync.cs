@@ -221,8 +221,6 @@ sealed partial class Proof
             frame.Root = true;
             if (body != null && instructions.Any(i => i.Call != null && CallCheck(i.Call)))
                 PrepareCallChecks(m, instructions);
-            if (_tracksEffects && loop != null)
-                throw new Unsupported("call tracking and stateful models do not support async loop induction");
             CoverageMethod = frame.Method;
             foreach (var instruction in instructions)
                 RegisterSite(instruction.Call, instruction.Pc);
@@ -232,6 +230,10 @@ sealed partial class Proof
                 _entrySites.RemoveWhere(pc => pc >= frame.PreconditionsEnd);
             }
         }
+        // Induction restores the loop-entry memory, including any cursors
+        // inherited from a caller. Apply the same restriction to task helpers.
+        if (_tracksEffects && loop != null)
+            throw new Unsupported("call tracking and stateful models do not support async loop induction");
         _awaits |= managed;
         frame.Checks = checks;
         frame.CatchResults = true;

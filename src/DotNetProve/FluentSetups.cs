@@ -69,8 +69,8 @@ sealed partial class Proof
         }
     }
 
-    // An async method can emit Requires in MoveNext instead of on the
-    // callable method. A setup cannot run that body to check its arguments.
+    // A setup bypasses MoveNext, including Requires and any if-throw
+    // preconditions preceding EndContractBlock in the generated body.
     void CheckAsyncSetupTarget(MethodRef target)
     {
         var m = target.M;
@@ -82,7 +82,7 @@ sealed partial class Proof
             if (call == null || !(BuilderCall(call, "Start") ||
                 Short(call.Key) == CompilerServices + "AsyncValueTaskMethodBuilder`1::Start")) continue;
             if (call.MethodArgs is not [var type] || world.ByKey(OpenName(type) + "::MoveNext()Void") is not { } move ||
-                move.M != m || Clauses(move).Any(c => c.Clause == "Requires"))
+                move.M != m || Clauses(move).Any(c => c.Clause is "Requires" or "EndContractBlock"))
                 throw new Unsupported("cannot check async state machine preconditions for " + target.Key);
             kickoff = false;
         }

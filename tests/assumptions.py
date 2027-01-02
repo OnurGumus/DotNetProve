@@ -267,7 +267,7 @@ for name, group in trusted.items():
         elif check["signature"].startswith("AsyncSetups::"):
             if name == "ModelSend":
                 assert check["status"] == "proved" and not found and "model from empty state" in check["message"], check
-            elif name in ("LocalException", "DuplicateSetup"):
+            elif name in ("LocalException", "DuplicateSetup", "NestedLoop"):
                 assert check["status"] == "skipped", check
             else:
                 assert check["status"] == ("refuted" if name == "WrongChoice" else "conditional"), check
