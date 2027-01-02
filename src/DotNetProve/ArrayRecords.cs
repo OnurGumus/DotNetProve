@@ -18,7 +18,7 @@ sealed partial class Proof
     readonly Dictionary<string, Layout> _rows = new();
     readonly HashSet<int> _storedObjects = new();
 
-    bool LogicalArray(string? elem) => IsFSharpList(elem) || ArrayLayout(elem) != null;
+    bool LogicalArray(string? elem) => IsFSharpList(elem) || ArrayLayout(elem) != null || SharedOf(elem) != null;
 
     Slot ArraySlot(string type)
     {
@@ -30,6 +30,8 @@ sealed partial class Proof
                 throw new Unsupported("an array of lists of " + item);
             return new Slot(0, 0, false, 'S', 8) { Type = "array", Elem = type };
         }
+        if (SharedOf(type) != null)
+            return new Slot(0, 0, false, 'S', AddressBytes) { Type = "array", Elem = type };
         string elem = Primitive(type);
         if (type == NullableInt)
         {
@@ -72,7 +74,8 @@ sealed partial class Proof
     {
         if (!declared.EndsWith("[]", StringComparison.Ordinal)) return false;
         string element = declared[..^2];
-        if (ArrayLayout(Subst(element, typeArgs)) is not { IsValueType: false }
+        string rows = Subst(element, typeArgs);
+        if (ArrayLayout(rows) is not { IsValueType: false } && SharedOf(rows) == null
             || method.M.Nullness(method.H, seq, argument: 1) != 1)
             return false;
         return !element.StartsWith("!!", StringComparison.Ordinal)
@@ -85,6 +88,7 @@ sealed partial class Proof
     // Do this before stores and copies so a fresh Some keeps its actual ID.
     string InputRowMemory(string raw, Slot array)
     {
+        if (SharedOf(array.Elem) is { } shared) return SharedInputMemory(shared, raw, nonNull: false);
         // Initial list descriptors cannot name a list created by a later
         // store. Keep zero for null and the presence bit for a real [].
         if (IsFSharpList(array.Elem))
@@ -121,8 +125,10 @@ sealed partial class Proof
     // so stores, copies and joins through any alias still see real bytes.
     // Fresh arrays start in ZeroMem just as they do without annotations.
     readonly Dictionary<string, string> _presentRows = new();
-    string NonNullRowMemory(string raw, int stride)
+    string NonNullRowMemory(string raw, Slot array)
     {
+        if (SharedOf(array.Elem) is { } shared) return SharedInputMemory(shared, raw, nonNull: true);
+        int stride = array.ElemBytes;
         string fn = _s.MemFn($"(ite (= (bvurem a (_ bv{stride} 64)) (_ bv{stride - 1} 64)) #x01 ({raw} a))");
         _presentRows.Add(fn, raw);
         return fn;
@@ -155,7 +161,8 @@ sealed partial class Proof
     Cond RegionRowsPresent(ImmutableDictionary<int, string> mem, int region)
     {
         var storage = _regions[region];
-        if (ArrayLayout(storage.ArrayOf) is not { IsValueType: false } || storage.ArrayLen is not Val length)
+        var shared = SharedOf(storage.ArrayOf);
+        if (ArrayLayout(storage.ArrayOf) is not { IsValueType: false } && shared == null || storage.ArrayLen is not Val length)
             throw new Unsupported("checking elements of a different array type");
         if (_presentRows.ContainsKey(MemoryVersion(mem, region))) return Cond.True;
         if (length.K == 0) return Cond.True;
@@ -164,7 +171,9 @@ sealed partial class Proof
         _s.NoteAccess(i.Smt);
         Val offset = ScaledBytes(i, storage.ElemBytes);
         Val marker = _s.Binary("bvadd", offset, Smt.Const((ulong)storage.ElemBytes - 1, 64));
-        Cond present = _s.NonZero(LoadMem(mem, new(region, marker), 1));
+        Cond present = shared != null
+            ? _s.Not(Smt.NullOf(ReadSharedElement(shared, mem, new(region, offset))))
+            : _s.NonZero(LoadMem(mem, new(region, marker), 1));
         return _s.Or(_s.Not(_s.Compare("bvult", i, length)), present);
     }
 
@@ -201,7 +210,7 @@ sealed partial class Proof
     // Unknown strides leave inputs with the count bound alone.
     int? ArrayStorageBytes(Slot array)
     {
-        if (IsFSharpList(array.Elem)) return nativeWidth / 8;
+        if (IsFSharpList(array.Elem) || SharedOf(array.Elem) != null) return nativeWidth / 8;
         if (ArrayLayout(array.Elem) is not { } layout) return array.ElemBytes;
         if (!layout.IsValueType) return StorageLayout.SequenceStride(nativeWidth, 'r', array.ElemBytes);
         if (layout.Type == NullableInt) return 8; // CLR aligns the Int32 payload after the presence flag.
@@ -248,7 +257,7 @@ sealed partial class Proof
             _storedObjects.Add(obj.Mem);
         }
         else
-            throw new Unsupported("storing a different or unresolved object in a record array");
+            throw new Unsupported(RowStore);
         int bytes = StorageLayout.RowBytes(layout.Size, false);
         Val present = _s.Ite(Smt.NullOf(item), Smt.Const(0, 8), Smt.Const(1, 8));
         // StoreMem writes the low byte first. The high byte of this
@@ -279,7 +288,7 @@ sealed partial class Proof
         if (holdsReceiver)
             throw new Unsupported("the struct receiver may be an element of an array field");
         if (_writtenInputTypes.Contains(row.Type))
-            throw new Unsupported("a write to an object that may appear in an array");
+            throw new Unsupported(RowObjectWrite);
         _fieldRows.Add(row.Type);
     }
 
@@ -290,11 +299,11 @@ sealed partial class Proof
         if (_foldObjects.Contains(region))
             throw new Unsupported("a write to an object used as a fold accumulator");
         if (_storedObjects.Contains(region))
-            throw new Unsupported("a write to an object that may appear in an array");
+            throw new Unsupported(RowObjectWrite);
         if (_regions[region] is { IsObject: true, PreExisting: true, Fields: { } layout })
         {
             if (_fieldRows.Contains(layout.Type) || _inputArrays.Any(k => _regions[k].ArrayOf == layout.Type))
-                throw new Unsupported("a write to an object that may appear in an array");
+                throw new Unsupported(RowObjectWrite);
             _writtenInputTypes.Add(layout.Type);
         }
     }

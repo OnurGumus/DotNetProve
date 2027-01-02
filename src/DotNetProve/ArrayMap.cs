@@ -81,12 +81,15 @@ sealed partial class Proof
             return null;
         }
 
+        // Without array reads, each cell depends only on its own index. Then
+        // it doesn't matter which other references share the output.
+        bool readsArray = code.Skip(start).Take(store - start).Any(x => x.Code == Ldelem_i4) || search != null;
         bool Ready(State st) =>
             ProofRules.LoopContext(st.Stack.Count, _quiet, _constructing, _indices.Count, !_cctorOf.IsNil) &&
             st.Locals[i].K == (ulong)first && WholeArray(dest.Read(st)) is int dst &&
             (outputBound || search != null ?
                 (outputBound || WholeArray(source.Read(st)) != null) &&
-                !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst) :
+                (outputBound && !readsArray || !_regions[dst].PreExisting && !st.Args.Any(a => a.Span?.Mem == dst)) :
                 WholeArray(source.Read(st)) is int src &&
                 (src != dst || !code.Skip(start).Take(store - start).Any(x => x.Code == Ldelem_i4)));
 

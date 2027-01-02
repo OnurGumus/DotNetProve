@@ -661,9 +661,22 @@ For [F# interpolated messages](https://onurgumus.github.io/DotNetProve/reference
 use a supported concrete type at the call to a generic helper. If a hole
 is skipped, check the named parameter and consider an explicit type annotation.
 Check the validation decision even when an error includes a number. Boolean
-text is exact. Numeric characters are unknown and current-culture formatting
-can give conservative length failures. Replay failures that depend on the
-message text before changing the rule.
+text and integer digits are exact. Floating-point and decimal characters are
+unknown, and current-culture formatting can give conservative length failures.
+Replay failures that depend on those characters before changing the rule.
+
+For [C# numbers as text](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#numbers-as-text),
+use `CultureInfo.InvariantCulture` when a negative number must start with `-`.
+Report the `culture` assumption on current-culture proofs. Parse only text that
+the same check formatted. To state a text format, use
+[`Regex.IsMatch`](https://onurgumus.github.io/DotNetProve/reference/text-and-numbers.html#matching-a-pattern)
+with a literal pattern and `\z` at the end, since `$` also accepts a final
+newline. Report the `regex` assumption.
+
+For [objects in an array](https://onurgumus.github.io/DotNetProve/reference/arrays-and-spans.html#writing-to-an-object-in-an-array),
+ask whether one object can fill two slots. If not, require
+`!ReferenceEquals(items[0], items[1])`. Otherwise keep the sharing
+counterexample and fix the code.
 
 A `StateMachine` skips `IsNullOrWhiteSpace` on a command's text. Put the test in an
 opaque helper with `NoInlining` when the rule doesn't depend on what is blank, and

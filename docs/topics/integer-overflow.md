@@ -130,6 +130,36 @@ Converting an already wrapped product to `long` cannot recover lost bits.
 For example, multiplying 65,536 by itself gives 4,294,967,296, but the
 unchecked 32-bit product is zero.
 
+### Dividing a product
+
+If a product fits in its type, dividing it by one factor gives the other. The prover
+knows this rule when the operands are widened first, as in
+[Division.cs](../../tests/csharp/Division.cs) and
+[Numbers.fs](../../tests/fsharp/Numbers.fs):
+
+```csharp
+[Prove] static bool ProductDivided(int a, int b)
+{
+    Prove.Assume(b != 0);
+    return (long)a * b / b == a;
+}
+```
+
+<div class="fs-alt"></div>
+
+```fsharp
+[<Prove>]
+let productDivided (a: int) (b: int) =
+    Prove.Assume(b <> 0)
+    int64 a * int64 b / int64 b = int64 a
+```
+
+With `unchecked(a * b) / b == a` the claim fails, because the 32-bit product can wrap
+before the division. The prover also knows that `(a % m) * b` and `a * b` leave the
+same remainder after division by `m`, again when neither product can wrap. Other
+claims that multiply or divide two unknown numbers can still end as
+`could not decide`. Limiting the inputs often helps.
+
 ### Comparing products in a loop
 
 For nonnegative factors, increasing either one cannot decrease the

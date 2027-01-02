@@ -293,6 +293,9 @@ sealed partial class Proof
                 // Add and Close update a collector local without stloc.
                 if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && f.LocalSlots[x.Operand].Kind == 'Y')
                     throw new Unsupported("an annotated loop changing an F# list collector");
+                // Each interpolated string is built within one iteration.
+                if (x.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && f.LocalSlots[x.Operand].Kind == 'H')
+                    loop.Modified.Add((false, x.Operand));
                 if (x.Pc < loop.Test) loop.Body.Add(x);
                 if (x.StoresLocal && !temporaryRefs.Contains(x.Local)) loop.Modified.Add((false, x.Local));
                 if (x.Code is ILOpCode.Starg or ILOpCode.Starg_s) loop.Modified.Add((true, x.Operand));
@@ -511,7 +514,7 @@ sealed partial class Proof
         var arbitrary = initial.Fork(loop.Header, initial.Path);
         if (WritesMemory(f.Method) || AddressTaken(f.Il).Count != 0)
         {
-            arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? Havoc(initial.Mem, loop: true);
+            arbitrary.Mem = LoopFieldFrame(f, loop, initial) ?? SharedLoopFrame(f, loop, initial) ?? Havoc(initial.Mem, loop: true);
             foreach (var frame in _frames)
                 arbitrary.Mem = RestrictWrites(frame, initial.Mem, arbitrary.Mem);
             // A loop can change only memory, including a byref local.
@@ -521,6 +524,11 @@ sealed partial class Proof
         foreach (var (arg, index) in loop.Modified)
         {
             Slot slot = (arg ? f.ArgSlots : f.LocalSlots)[index];
+            if (slot.Kind == 'H')
+            {
+                arbitrary.Locals[index] = Zero(slot);
+                continue;
+            }
             if (slot.Kind != 's' || IsStruct(slot) || slot.Bits > 64)
                 throw new Unsupported("an annotated loop changing a non-numeric local or argument");
             if ((arg ? f.ArgRegion : f.LocalRegion)[index] >= 0)

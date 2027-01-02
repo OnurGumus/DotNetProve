@@ -98,7 +98,7 @@ public static class BusinessArrays
         return second[0].UnitPrice == 8;
     }
 
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool MutationThroughAlias()
     {
         var payment = new Payment { Amount = 3 };
@@ -107,7 +107,7 @@ public static class BusinessArrays
         return batch[0].Amount == 3;
     }
 
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool InputAlias(Payment[] batch, Payment payment)
     {
         Prove.Assume(batch != null && batch.Length > 0 && batch[0] != null && payment != null);
@@ -117,7 +117,7 @@ public static class BusinessArrays
     }
 
 #nullable enable
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool SharedInputAlias(Payment[] first, Payment[] second, Payment payment)
     {
         if (first != second || first.Length == 0 || first[0] == null) return true;
@@ -127,14 +127,14 @@ public static class BusinessArrays
     }
 #nullable restore
 
-    [ProveFails("skipped: comparing array elements by object identity")]
+    [ProveFails("returns false")]
     static bool EqualFieldsAreNotIdentity(Payment[] batch)
     {
         Prove.Assume(batch != null && batch.Length == 2);
         return batch[0] != batch[1];
     }
 
-    [ProveFails("skipped: only direct field reads")]
+    [ProveFails("returns false")]
     static bool MutableElement()
     {
         var batch = new[] { new Payment { Amount = 1 } };

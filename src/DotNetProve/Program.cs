@@ -409,9 +409,11 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
         result = "proved";
         inherited.TryGetValue(id, out var receivers);
         for (int r = -1; r < (receivers?.Count ?? 0) && result == "proved"; r++)
-        for (int c = 0; c < proof.AliasCases && result == "proved"; c++)
+        for ((int c, Proof? sharedModel) = (0, null); c < proof.AliasCases && result == "proved"; c++)
         {
-            if (r >= 0 || c > 0)
+            if (sharedModel != null)
+                proof = sharedModel.SharedObjectCase(c);
+            else if (r >= 0 || c > 0)
                 proof = new Proof(world, width) { AliasCase = c, RecursivePeers = peers, Intrinsics = intrinsics };
             // Inductive workflows also interpret instructions during Check.
             Proof? interpreted = null;
@@ -471,6 +473,26 @@ ProofResult ProveMethod(Module m, MethodDefinitionHandle h, int width, Solver so
                 {
                     proof = counts;
                     result = RunWithPruning();
+                }
+                catch (Unsupported e) when (trial == Trial.None && !infer && proof.RetryWithSharedObjects(e) is { } shared)
+                {
+                    // Keep the first reason if this model can't express the code either.
+                    var original = proof;
+                    try
+                    {
+                        // This model numbers its aliasing cases differently.
+                        // Check all of them in it, starting from the first.
+                        sharedModel = shared;
+                        c = 0;
+                        proof = shared.SharedObjectCase(c);
+                        proof.ShortInputRun = proof.QueueReplay = Run;
+                        result = RunWithPruning();
+                    }
+                    catch (Unsupported)
+                    {
+                        proof = original;
+                        throw e;
+                    }
                 }
                 if (result != "proved" && proof.RetryInferredResult(Run) is { } confirmed)
                     (proof, result) = confirmed;
@@ -2188,6 +2210,10 @@ sealed record Val(string Smt, int Width, ulong? K, Cond? Bool = null, SpanV? Spa
     public ImmutableArray<Val> ConcurrentResults { get; init; }
     public RowV? Row { get; init; }
     public Interpolation? Format { get; init; }
+    public LinqQuery? Query { get; init; }
+    public FormattedNumber? Formatted { get; init; }
+    public InterpolatedText? Handler { get; init; }
+    public ImmutableArray<Val> Pieces { get; init; }
     public Val? OffsetTicks { get; init; }
     public CalendarParts? Calendar { get; init; }
     public Cond? NullablePresence { get; init; }
@@ -2585,13 +2611,17 @@ sealed partial class Smt
             // A zero-initialized reference local is also definitely null.
             if (a.Row == null && NullOf(a).K == true || b.Row == null && NullOf(b).K == true)
                 return (a.Row != null ? a : b) with { Null = Or(And(c, NullOf(a)), And(Not(c), NullOf(b))) };
-            throw new Unsupported("an array element meets another object");
+            throw new Unsupported(Proof.RowJoin);
         }
         if (a.List != null || b.List != null || a.Case != null || b.Case != null || a.Choice != null || b.Choice != null
             || a.Table != null || b.Table != null || a.Some != null || b.Some != null || a.Smt == "pair" || b.Smt == "pair")
             return JoinCollections(c, a, b);
         if (a.Items != null || b.Items != null)
             throw new Unsupported("different collection literals meet");
+        if (a.Handler != null || b.Handler != null)
+            return ReferenceEquals(a.Handler, b.Handler) ? a : throw new Unsupported("different interpolated strings meet");
+        if (a.Query != null || b.Query != null)
+            return ReferenceEquals(a.Query, b.Query) ? a : throw new Unsupported("two different LINQ queries meet where paths join");
         // Lambdas and closures are values of the prover's, not of the
         // solver's: one lambda met again is itself, two different ones
         // can't be one (their Smt texts alike would hide that).
@@ -2725,6 +2755,7 @@ sealed partial class Smt
             return Name($"((_ extract {w - 1} 0) {v.Smt})", w);
         var result = Name($"((_ {(signed ? "sign" : "zero")}_extend {w - v.Width}) {v.Smt})", w);
         if (BoundWideProducts && signed && v.Width == 32 && w == 64) _signedWords.Add(result.Smt);
+        TrackExtension(v, result, signed);
         return result;
     }
 
@@ -2797,6 +2828,7 @@ sealed partial class Smt
             _indexOffsets.TryAdd(result.Smt, body);
         if (w == 32 && op is "bvand" or "bvsub") Singles?.TrackMask(op, a, b, result);
         RelateDivision(op, a, b, result);
+        RelateProduct(op, a, b, result);
         return result;
     }
 
@@ -3226,6 +3258,7 @@ sealed partial class Proof
                 if (x < y && (block[x] < 0 || block[x] != block[y])
                     && (Holds(LayoutOf(slots[x].RequireType()), slots[y].RequireType()) || Holds(LayoutOf(slots[y].RequireType()), slots[x].RequireType())))
                     throw new Unsupported($"input {InputName(inNames[x])} or {InputName(inNames[y])} may be a struct inside the other");
+        foreach (var shared in _shared.Values) SharedRegion(shared);
         for (int i = 0; i < args.Length; i++)
         {
             Slot slot = slots[i];
@@ -3369,13 +3402,15 @@ sealed partial class Proof
                     string input = _s.FreshMem(first + "_mem");
                     if (rows) input = InputRowMemory(input, slots[ownerIndex]);
                     if (rows && Enumerable.Range(0, args.Length).Any(k => block[k] == b && RequiresRows(k)))
-                        input = NonNullRowMemory(input, slots[ownerIndex].ElemBytes);
+                        input = NonNullRowMemory(input, slots[ownerIndex]);
                     mem = mem.SetItem(_regions.Count - 1, input);
                     blockRegion[b] = shared = (_regions.Count - 1, size, ownerLen, ownerNull);
                     if (ownerIndex >= 0)
                     {
                         _inputArrays.Add(shared.Region);
                         _spanInputs.Add(new(inNames[ownerIndex], slots[ownerIndex].ElemBytes, input, null, slots[ownerIndex].Elem));
+                        if (SharedOf(slots[ownerIndex].Elem) is { } sharedRows)
+                            ShowSharedElements(sharedRows, inNames[ownerIndex], shared.Region, input);
                     }
                 }
                 if (slot.Type == "array")
@@ -3416,9 +3451,11 @@ sealed partial class Proof
                 string input = _s.FreshMem(name + "_mem");
                 if (slot.Type == "array") input = InputRowMemory(input, slot);
                 if (slot.Type == "array" && RequiresRows(i))
-                    input = NonNullRowMemory(input, slot.ElemBytes);
+                    input = NonNullRowMemory(input, slot);
                 mem = mem.SetItem(_regions.Count - 1, input);
                 _spanInputs.Add(new(name, slot.ElemBytes, input, null, slot.Elem));
+                if (slot.Type == "array" && SharedOf(slot.Elem) is { } sharedRows)
+                    ShowSharedElements(sharedRows, name, _regions.Count - 1, input);
                 args[i] = new(slot.Type == "array" ? "array" : "span", 0, null, Span: new(_regions.Count - 1, Smt.Const(0, 64), len, slot.ElemBytes),
                     Null: slot.Type == "array" && !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, "array") ? NullInput(name) : null);  // F# passes null arrays too
                 continue;
@@ -3441,6 +3478,11 @@ sealed partial class Proof
                 // `this` and F# code's own types.
                 bool mayBeNull = instance && i == 0 ? captured != null && CaptureMayBeNull(self, captured)
                     : !DeclaredNonNull(self, i - (instance ? 1 : 0) + 1, slot.Type);
+                if (SharedOf(slot.Type) is { } sharedClass)
+                {
+                    args[i] = SharedInput(sharedClass, name, mayBeNull);
+                    continue;
+                }
                 // Of a closed hierarchy with more than one type: one object
                 // of each it can be, the input is one of them (or null).
                 var concrete = instance && i == 0 && FSharpUnion(slot.Type) != slot.Type ? null : ConcreteTypes(slot.Type);
@@ -3786,7 +3828,7 @@ sealed partial class Proof
         if (_havocs != 0 && _foldObjects.Count != 0)
             throw new Unsupported("a reference fold accumulator and a call or loop that may change its fields");
         if (_havocs != 0 && _regions.Any(r => ArrayLayout(r.ArrayOf) is { IsValueType: false }))
-            throw new Unsupported("a reference array and a call or loop that may change its objects");
+            throw new Unsupported(RowObjectHavoc);
         // An argument belongs to the caller even when the result is void
         // or the parameter was reassigned. Check the original reference.
         for (int i = instance ? 1 : 0; i < args.Length; i++)
@@ -4137,6 +4179,7 @@ sealed partial class Proof
 
     Slot LocalSlot(string type, bool initializedFSharp = false) =>
         initializedFSharp && OpenName(type) == CollectorType ? new Slot(0, 0, false, 'Y') { Type = type }
+        : type == InterpolationHandler && !UsesZeroCore() ? new Slot(0, 0, false, 'H') { Type = type }
         : OpenName(type) == SegmentType && !UsesZeroCore() ?
             ArraySlot(FunctionalTypes(type)[0]) with { Type = "segment" }
         : type == StringRowsInterface ? new Slot(0, 0, false, 'D') { Type = type }
@@ -4153,6 +4196,7 @@ sealed partial class Proof
         's' => ZeroScalar(l),
         'Y' => EmptyCollector(FunctionalTypes(l.RequireType())[0]),
         'k' => FixedToken(Cond.False),
+        'H' => UnusedHandler,
         'Z' => new("uninitialized scores", 0, null),
         'V' => DefaultCase(l.RequireType()),
         // Reference locals and F# unit start as null.
@@ -4349,6 +4393,7 @@ sealed partial class Proof
         string fn = InputRowMemory(_s.FreshMem(name + "_mem"), slot);
         _poolMem[region] = fn;
         _spanInputs.Add(new(name, elemBytes, fn, null, elem));
+        if (SharedOf(slot.Elem) is { } sharedRows) ShowSharedElements(sharedRows, name, region, fn);
         if (FrameworkRune(slot.Elem)) _runeInputs.Add(name);
         _arrayNames[name] = shown;
         return region;
@@ -8908,6 +8953,7 @@ sealed partial class Proof
     ImmutableDictionary<int, string> HavocReached(ImmutableDictionary<int, string> mem, Val[] args, MethodRef callee)
     {
         ImmutableDictionary<int, string> UnknownWrites() => Havoc(mem, keepRecords: !IsCtor(callee), call: true);
+        if (SharedCallFrame(mem, args, callee) is { } sharedFrame) return sharedFrame;
         HashSet<int>? reached;
         // What can't be decided (a call Resolve refuses, a type not laid
         // out) is the old answer: every object.
@@ -9311,13 +9357,18 @@ sealed partial class Proof
     int _queueChecksLeft = 16;
     public bool PruneCalls { get; private init; }
     public Proof RetryWithPruning() => Restart(true, _testedWriters);
-    Proof Restart(bool prune, string[] writers) => new Proof(world, nativeWidth)
+    Proof Restart(bool prune, string[] writers)
     {
-        AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = prune, _skipQueueOrder = _skipQueueOrder,
-        Intrinsics = Intrinsics, _testedWriters = writers, ShortInputRun = ShortInputRun, QueueReplay = QueueReplay,
-        _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
-        ReachWitness = _safetyOnly ? ReachWitness : null
-    };
+        var next = new Proof(world, nativeWidth)
+        {
+            AliasCase = AliasCase, RecursivePeers = RecursivePeers, PruneCalls = prune, _skipQueueOrder = _skipQueueOrder,
+            Intrinsics = Intrinsics, _testedWriters = writers, ShortInputRun = ShortInputRun, QueueReplay = QueueReplay,
+            _replayOpaqueHistory = _replayOpaqueHistory, _safetyOnly = _safetyOnly,
+            ReachWitness = _safetyOnly ? ReachWitness : null
+        };
+        foreach (var c in _shared.Values) next._shared[c.Type] = new(c.Type, c.Layout, c.Stride);
+        return next;
+    }
     public bool DeferredOpaquePath { get; private set; }
 
     // An Assume: taken as true. In a callee's contract block run at a call
@@ -10095,6 +10146,8 @@ sealed partial class Proof
     // Is [offset, offset + bytes) inside the region?
     Cond InBounds(RefV at, int bytes)
     {
+        // A reference to a shared object and its field's offset stay inside.
+        if (InSharedRegion(at.Mem)) return Cond.True;
         Val size = _regions[at.Mem].Size;
         if (at.Offset.K is ulong start && size.K is ulong length)
             return ByteRanges.InBounds(start, bytes, length) ? Cond.True : Cond.False;
@@ -10508,7 +10561,8 @@ sealed partial class Proof
         var md = m.R.GetMethodDefinition(h);
         bool newThis = !md.Attributes.HasFlag(MethodAttributes.Static) && m.R.GetString(md.Name) == ".ctor";
         var candidates = Enumerable.Range(0, n).Where(i => !(newThis && i == 0) && (
-            slots[i].Kind == 'r' && slots[i].Type is string type && !LayoutOf(type).IsValueType
+            // Addresses of shared objects can already be equal.
+            slots[i].Kind == 'r' && slots[i].Type is string type && !LayoutOf(type).IsValueType && SharedOf(type) == null
             || slots[i] is { Kind: 'Q', Type: StringList }
             || slots[i].Kind == 'D' && MutableTable(slots[i].RequireType())
             || slots[i].Kind == 'S' && (spans || slots[i].Type == "array" && arrays))).ToList();
@@ -11227,7 +11281,7 @@ sealed partial class Proof
                 return _s.Or(_s.And(Smt.NullOf(a), Smt.NullOf(b)),
                     _s.And(_s.And(_s.NonZero(a), _s.NonZero(b)), _s.Compare("=", first.Id, second.Id)));
             if (a.Row != null || b.Row != null)
-                throw new Unsupported("comparing array elements by object identity");
+                throw new Unsupported(Proof.RowIdentity);
             if (a.Clo != null || b.Clo != null)
                 throw new Unsupported("comparing closures by object identity");
             if (a.IsAsyncMarker || b.IsAsyncMarker)
@@ -11360,6 +11414,13 @@ sealed partial class Proof
                 st.Locals[i] = v;
                 return;
             }
+            // String.Create passes one provider to the handler and itself.
+            if (!isArg && ReferenceEquals(v, InvariantProvider) && f.LocalRegion[i] < 0 &&
+                slot.Type is "System.IFormatProvider" or "System.Globalization.CultureInfo")
+            {
+                st.Locals[i] = v;
+                return;
+            }
             v = StoreTo(v, slot);
             if (st.Trace != null && slot is { Kind: 's', Type: null })
                 Record(st, new(pc, isArg ? "Argument" : "Local", v, Index: i, Type: slot));
@@ -11376,7 +11437,7 @@ sealed partial class Proof
         {
             Slot slot = isArg ? argSlots[i] : locals[i];
             if (!isArg && RegionLocal(f, st, i, slot)) return FrameAddress;
-            if (slot.Kind is 'S' or 'V' or 'k' or 'Y')
+            if (slot.Kind is 'S' or 'V' or 'k' or 'Y' or 'H')
                 return new("held value", 0, null, Held: new(isArg, i));
             int region = (isArg ? f.ArgRegion : f.LocalRegion)[i];
             if (region < 0)
@@ -11898,7 +11959,7 @@ sealed partial class Proof
             Val i = _s.Resize(index, 64, true);
             Cond valid = _s.Compare("bvult", i, _s.Resize(a.Length, 64, false));
             ExceptionCheck(st, valid, "System.IndexOutOfRangeException", $"{does} an array out of range", f, pc);
-            if (ArrayLayout(_regions[a.Mem].ArrayOf) != null)
+            if (ArrayLayout(_regions[a.Mem].ArrayOf) != null || SharedOf(_regions[a.Mem].ArrayOf) != null)
             {
                 // Instantiate a predicate about rows at the index whose
                 // fields are being read, also when it is not a loop index.
@@ -12198,6 +12259,13 @@ sealed partial class Proof
                     var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry ?? throw new Unsupported("missing entry memory") : st.Mem;
                     Push(ReadListField(LoadMem(memory, at, 8), SlotOf(listType), MemoryVersion(memory, at.Mem), at, "::item"));
                 }
+                else if (SharedOf(_regions[at.Mem].ArrayOf) is { } shared)
+                {
+                    if (code == ILOpCode.Ldelema || e != null && e.Type != shared.Type)
+                        throw new Unsupported("a reference array accessed by address or as another type");
+                    var memory = f.OldSites?.Contains(pc) == true ? f.LambdaEntry : st.Mem;
+                    Push(ReadSharedElement(shared, memory ?? throw new Unsupported("missing entry memory"), at));
+                }
                 else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } row)
                 {
                     if (code == ILOpCode.Ldelema || e != null && e.Type != row.Type)
@@ -12240,6 +12308,8 @@ sealed partial class Proof
                         throw new Unsupported("a list array written as another type");
                     Store(st, at, PackListField(v, SlotOf(listType)), 8, f, pc);
                 }
+                else if (SharedOf(_regions[at.Mem].ArrayOf) is { } shared)
+                    StoreSharedElement(shared, st, at, v, f, pc);
                 else if (ArrayLayout(_regions[at.Mem].ArrayOf) is { IsValueType: false } layout)
                     StoreRow(st, at, layout, v, f, pc);
                 else
@@ -12669,6 +12739,14 @@ sealed partial class Proof
                 }
                 Layout l = LayoutOf(type);
                 var cargs = PopArgs(callee, [], 1);
+                if (SharedOf(type) is { } shared)
+                {
+                    Val made = NewSharedObject(shared, st);
+                    cargs[0] = made;
+                    if (!Invoke(callee, cargs, recordArgs, out _)) return;
+                    Push(made);
+                    Next(); return;
+                }
                 _regions.Add(new($"new {type} at {Where(method, pc)}", Smt.Const((ulong)l.Size, 64), IsObject: !l.IsValueType, Logical: true, Fields: l, Exact: true));
                 int region = _regions.Count - 1;
                 st.Mem = st.Mem.SetItem(region, ZeroMem());
@@ -12839,7 +12917,7 @@ sealed partial class Proof
                     Push(OneIndex);
                     Next(); return;
                 }
-                if (IntegerMember(callee, st, f, pc) || ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
+                if (FormatsText(callee, methodArgs, st, f, pc) || IntegerMember(callee, st, f, pc) || ParseTime(callee, st, f, pc) || NullableCall(callee, typeArgs, st, f, pc) || TimeCall(callee, st, f, pc))
                 {
                     Next(); return;
                 }
@@ -13035,7 +13113,7 @@ sealed partial class Proof
                         return;
                     // call (not callvirt) doesn't check: `this` may stay null.
                     if (self.Row != null && !FieldGetter(callee))
-                        throw new Unsupported("only direct field reads on reference array elements");
+                        throw new Unsupported(RowFieldsOnly);
                     cargs[0] = self.Clo is { } closure && callee.Def is { } body && body.M.IsFSharp
                         && closure.Type == DeclaringType(body) ? self
                         : self.Row != null ? self
@@ -13297,7 +13375,7 @@ sealed partial class Proof
                     if (o.Row is { } row)
                     {
                         if (!reads || row.Layout != l)
-                            throw new Unsupported("only direct field reads on reference array elements");
+                            throw new Unsupported(RowFieldsOnly);
                         if (slot.Kind == 'o')
                         {
                             if (PruneCalls && HasSymbolicAssumption && !CallFeasible(st.Path)) return;
@@ -13713,6 +13791,9 @@ sealed partial class Proof
         if (slot.Kind == 'E' && OpenName(slot.RequireType()) == EnumerableType &&
             (v.IsNullLiteral || v.List is { Keep: null }))
             return v;
+        if (v.Query != null)
+            return slot.Kind == 'E' && slot.Type == EnumerableType + "<" + v.Query.Output + ">"
+                ? v : throw new Unsupported("storing a LINQ query outside an IEnumerable<T> local");
         if (slot.Kind == 'E' || v.Sequence != null)
             return v.Sequence != null && (v.Sequence.Text == null ? slot.Type == IntSequence : slot.Type is RuneEnumerator or RuneSequence)
                 ? v : throw new Unsupported("unsupported sequence storage");
@@ -14227,7 +14308,9 @@ sealed partial class Proof
             stack.Add(_s.FromCond(_s.Not(_s.NonZero(ReadArrayLength(st, source, f, pc)))));
             return true;
         }
-        if (ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
+        if (LinqDeferred(callee, methodArgs, st, f, pc, out dies)
+            || LinqConsumer(callee, methodArgs, st, f, pc, out dies)
+            || ArrayPredicate(callee, methodArgs, st, f, pc, out dies)
             || NumericAggregate(callee, methodArgs, st, f, pc, out dies)
             || ArraySum(callee, methodArgs, st, f, pc, out dies))
             return true;
@@ -14490,6 +14573,8 @@ sealed partial class Proof
         if (_indices.Count > 0 && !indexed)
             path = _forAllOuterPath;
         Cond live = _s.And(_s.Not(na), _s.Not(nb));
+        if (SamePieces(a, b)) return Cond.True;
+        if (SameNumberText(a, b) is { } same) return _s.Or(_s.And(na, nb), _s.And(live, same));
         return _s.Or(_s.And(na, nb), _s.And(live, SameText(x, y, mem, _s.And(path, live), indexed)));
     }
 
@@ -14961,6 +15046,7 @@ sealed partial class Proof
         // even when the abstract exit satisfies the spec. Try a concrete
         // false return before solving the window induction obligations.
         if (_windowWitnesses.Count != 0) SearchShortInputs();
+        if (_shared.Count != 0) CheckSharedObjects();
         ConstrainMapExtrema();
         ConstrainTableCounts();
         ConstrainInputAnnotations();
@@ -15017,6 +15103,7 @@ sealed partial class Proof
                 .Select(id => $"(str_len {id})"))
             .Concat(_literalIds.Values.Select(v => v.Smt))
             .Concat(_shownObjects.SelectMany(r => Enumerable.Range(0, _regions[r].RequireLayout().Size).Select(k => $"(obj{r}_mem (_ bv{k} 64))")))
+            .Concat(SharedModelTerms())
             .Concat(_nullInputs.Select(n => n + "_null")));
         // Quantifiers (Contract.ForAll) are first each a Boolean of their
         // own, held only by their instances and witness (QuantifierHints):
@@ -15091,6 +15178,20 @@ sealed partial class Proof
                     seconds, inputs, out error, work: ProductQuery.CoarseWork);
                 if (error != null) return error;
                 foreach (var (i, result) in coarse)
+                    if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
+            }
+        }
+        // Normalizing polynomials and reasoning about the size of a
+        // remainder can settle what bit-blasting its circuit cannot.
+        // Limit the work, and leave every other answer to the usual tactic.
+        if (_machine == null && !_s.MixedTheory && !_s.Nested && !_shortInputs && _s.HasVariableOperations)
+        {
+            var open = all.Where(i => answers[i].Answer is not ("unsat" or "sat")).ToList();
+            if (open.Count > 0)
+            {
+                var exact = Ask(_s.WithProductFacts(defs), open, ExactArithmetic, seconds, inputs, out var error, work: ExactWork);
+                if (error != null) return error;
+                foreach (var (i, result) in exact)
                     if (QueryPlan.KeepLocal(result.Answer)) answers[i] = result;
             }
         }
@@ -15819,6 +15920,9 @@ sealed partial class Proof
     // Z3's own work count for one question to its default solver, a few
     // seconds on a fast machine. Past that, the usual tactic takes over.
     const int QuickWork = 25_000_000;
+    // Bounding a 64-bit remainder takes about 750,000 steps.
+    const int ExactWork = 2_000_000;
+    const string ExactArithmetic = "(check-sat-using smt)";
     // Z3 keeps the limit after (reset), where it would stop later questions.
     const string NoWorkLimit = "(set-option :rlimit 0)\n";
 
@@ -16043,7 +16147,7 @@ sealed partial class Proof
         var parts = new List<string>();
         if (_writerSample is { } writerSample)
             parts.Add($"{InputName(writerSample.Name)} = " + (writerSample.Ctor == null ? "TextWriter.Null" : $"new {TypeShort(DeclaringType(writerSample.Ctor))}()"));
-        bool inputs = _inputs.Count + _spanInputs.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
+        bool inputs = _inputs.Count + _spanInputs.Count + _sharedShown.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
         var nulls = _nullInputs.Where(n => model.Contains($"({n}_null true)", StringComparison.Ordinal)).ToHashSet();
         var hidden = HiddenChoiceParts(Value, nulls, parts);
         foreach (string n in nulls)
@@ -16196,6 +16300,9 @@ sealed partial class Proof
             Layout l = _regions[obj].RequireLayout();
             parts.Add($"{_regions[obj].Name} = {Shown(MemValue(model, $"obj{obj}_mem", l.Size), new Slot(0, ByteRanges.Bits(l.Size), false) { Type = l.Type })}");
         }
+        var sharedNames = new Dictionary<(string, BigInteger), int>();
+        foreach (var (name, type, address, element) in _sharedShown)
+            if (!element) parts.Add($"{InputName(name)} = {SharedText(type, address, Value, sharedNames)}");
         foreach (var span in _spanInputs)
         {
             var (name, elem, spanMem, spanStart, element) = span;
@@ -16210,6 +16317,14 @@ sealed partial class Proof
                 // the memory layout used in the proof is internal.
                 string first = ShowPackedDecimal(MemValue(model, spanMem, 16));
                 parts.Add($"{InputName(name)} = {n} items [{first}{(n > 1 ? " ..." : "")}]");
+                continue;
+            }
+            if (SharedOf(element) != null)
+            {
+                var items = _sharedShown.Where(x => x.Element && x.Name == name).Take(n)
+                    .Select(x => SharedText(x.Class, x.Address, Value, sharedNames)).ToList();
+                if (items.Count < n) items.Add("...");
+                parts.Add($"{_arrayNames.GetValueOrDefault(name) ?? InputName(name)} = {n} items [{string.Join(", ", items)}]");
                 continue;
             }
             var bytes = new List<string>();

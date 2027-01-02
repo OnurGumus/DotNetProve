@@ -204,11 +204,11 @@ ok   BadInvoice (nint 64): fails, as it must: returns false at BusinessArrays::B
 ok   PaidCharges (nint 64): proved
 ok   RowReplacement (nint 64): proved
 ok   SharedOrder (nint 64): proved
-ok   MutationThroughAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
-ok   InputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array
-ok   SharedInputAlias (nint 64): skipped, as it must: a write to an object that may appear in an array (when second is first)
-ok   EqualFieldsAreNotIdentity (nint 64): skipped, as it must: comparing array elements by object identity
-ok   MutableElement (nint 64): skipped, as it must: only direct field reads on reference array elements
+ok   MutationThroughAlias (nint 64): fails, as it must: returns false at BusinessArrays::MutationThroughAlias
+ok   InputAlias (nint 64): fails, as it must: returns false at BusinessArrays::InputAlias when payment = Payment#1 { Amount = -1207959553, Approved = false }, batch = 1073741824 items [Payment#1, null, ...]
+ok   SharedInputAlias (nint 64): fails, as it must: returns false at BusinessArrays::SharedInputAlias when payment = Payment#1 { Amount = -1, Approved = false }, first = 1073741840 items [Payment#1, Payment#1, ...] (when second is first)
+ok   EqualFieldsAreNotIdentity (nint 64): fails, as it must: returns false at BusinessArrays::EqualFieldsAreNotIdentity when batch = 2 items [Payment#1 { Amount = 0, Approved = false }, Payment#1]
+ok   MutableElement (nint 64): fails, as it must: returns false at BusinessArrays::MutableElement
 ok   EmptyBatch (nint 64): fails, as it must: reads an array out of range at BusinessArrays::EmptyBatch IL_0007
 ok   ReadQuantity (nint 64): proved
 ok   NullRowArgument (nint 64): fails, as it must: passes null to BusinessArrays::ReadQuantity, whose proof takes BusinessArrays/Line as never null at BusinessArrays::NullRowArgument IL_0008
@@ -450,6 +450,20 @@ ok   NegativeDividendOrder (nint 64): fails, as it must: returns false at Divisi
 ok   NegativeDivisorOrder (nint 64): fails, as it must: returns false at Division::NegativeDivisorOrder when low = -3 (0xFFFFFFFD), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
 ok   DifferentDividendOrder (nint 64): fails, as it must: returns false at Division::DifferentDividendOrder when low = 3 (0x3), high = 4 (0x4), loop IL_0038 local 0 = 0 (under invariant), values = 1 items [0C 00 00 00]
 ok   RemaindersOnly (nint 64): proved
+ok   RemainderBelow (nint 64): proved
+ok   RemainderBelowLong (nint 64): proved
+ok   ProductDivided (nint 64): proved
+ok   RemainderOfProduct (nint 64): proved
+ok   Cube (nint 64): proved
+ok   RemainderTooSmall (nint 64): fails, as it must: returns false at Division::RemainderTooSmall when a = 1312567873 (0x4E3C3241), b = 1312567874 (0x4E3C3242)
+ok   WrappedProductDivided (nint 64): fails, as it must: returns false at Division::WrappedProductDivided when a = -2147483648 (0x80000000), b = 536870912 (0x20000000)
+ok   WrongSquare (nint 64): fails, as it must: returns false at Division::WrongSquare when a = -2147483648 (0x80000000), b = -964689913 (0xC6800007)
+ok   SignedProductRules (nint 64): proved
+ok   UnsignedProductRules (nint 64): proved
+ok   NarrowProductRules (nint 64): proved
+ok   TwoDivisors (nint 64): proved
+ok   UnsignedFactorsSignedDivision (nint 64): proved
+ok   SignedProductOfUnsigned (nint 64): fails, as it must: returns false at Division::SignedProductOfUnsigned when a = 4294963127 (0xFFFFEFB7), b = 2147489855 (0x8000183F)
 ok   Minimum (nint 64): fails, as it must: calls System.Linq.Enumerable::Min on an empty collection at EmptyInputs::Minimum IL_000a when values = 0 items []
 ok   Maximum (nint 64): fails, as it must: calls System.Linq.Enumerable::Max on an empty collection at EmptyInputs::Maximum IL_000a when values = 0 items []
 ok   Mean (nint 64): fails, as it must: calls System.Linq.Enumerable::Average on an empty collection at EmptyInputs::Mean IL_000a when scores = 0 items []
@@ -757,6 +771,28 @@ ok   FirstPerRow (nint 64): proved
 ok   ReversedFieldOrder (nint 64): fails, as it must: preorder [1,0,_,_,2,_,_]: wrong level values, expected [1,0], returned [1,2] at LevelQueries::LeadingKeys IL_006f
 ok   FirstMinimumRowCost (nint 64): proved
 ok   UnboundedCosts (nint 64): skipped, as it must: tree level total can exceed Int32
+ok   Filtered (nint 64): proved
+ok   FilteredTooStrong (nint 64): fails, as it must: returns false at LinqQueries::FilteredTooStrong when a = 3 items [01 00 00 00 00 00 00 00 00 00 00 00]
+ok   Mapped (nint 64): proved
+ok   MappedTooStrong (nint 64): fails, as it must: returns false at LinqQueries::MappedTooStrong when a = 512 items [03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 03 ...]
+ok   Chained (nint 64): proved
+ok   Widened (nint 64): proved
+ok   SameCount (nint 64): proved
+ok   DifferentCount (nint 64): fails, as it must: returns false at LinqQueries::DifferentCount when a = 1 items [01 00 00 00]
+ok   CountFits (nint 64): proved
+ok   Present (nint 64): proved
+ok   MaybeAbsent (nint 64): fails, as it must: returns false at LinqQueries::MaybeAbsent when a = 0 items []
+ok   InLocal (nint 64): proved
+ok   ReadsLate (nint 64): proved
+ok   ReadsEarly (nint 64): fails, as it must: returns false at LinqQueries::ReadsEarly when a = 2 items [05 00 00 00 00 00 00 01]
+ok   GuardedDivision (nint 64): proved
+ok   UnguardedDivision (nint 64): fails, as it must: divides by zero at LinqQueries/<>c::<UnguardedDivision>b__15_0 IL_0003 when a = 3 items [00 00 00 00 00 00 00 00 FA FF FF FF]
+ok   StopsEarly (nint 64): proved
+ok   VisitsAll (nint 64): fails, as it must: divides by zero at LinqQueries/<>c::<VisitsAll>b__17_0 IL_0003 when a = 2 items [01 00 00 00 00 00 00 00]
+ok   SmallSum (nint 64): proved
+ok   WrongSum (nint 64): fails, as it must: returns false at LinqQueries::WrongSum when a = 3 items [01 00 00 00 FC FF FF FF 06 00 00 00]
+ok   NullSource (nint 64): fails, as it must: calls System.Linq.Enumerable::Where on null at LinqQueries::NullSource IL_0020 when a = null
+ok   Collected (nint 64): skipped, as it must: LINQ ToArray after Where
 ok   ListPayments (nint 64): proved
 ok   ListCredits (nint 64): proved
 ok   ListLimit (nint 64): proved
@@ -1250,6 +1286,27 @@ ok   AddZero (nint 64): proved
 ok   ReplaceBoth (nint 64): proved
 ok   IndependentNaNs (nint 64): fails, as it must: breaks its Ensures (IL_0047) at Numbers::IndependentNaNs when x = 0
 ok   NestedIndices (nint 64): proved
+ok   Prefix (nint 64): proved (conditional on the Current culture number format in NumberText::Prefix IL_0018)
+ok   AddedPrefix (nint 64): proved (conditional on the Current culture number format in NumberText::AddedPrefix IL_0007)
+ok   OneNumber (nint 64): fails, as it must: returns false at NumberText::OneNumber when n = 731 (0x2DB) (conditional on the Current culture number format in NumberText::OneNumber IL_0018)
+ok   Digits (nint 64): proved
+ok   Length (nint 64): proved
+ok   TooShort (nint 64): fails, as it must: returns false at NumberText::TooShort when n = 1782598300 (0x6A404A9C)
+ok   SmallestLong (nint 64): proved
+ok   LargestUlong (nint 64): proved
+ok   InvariantSign (nint 64): proved
+ok   CultureSign (nint 64): fails, as it must: returns false at NumberText::CultureSign when n = -12 (0xFFFFFFF4) (conditional on the Current culture number format in NumberText::CultureSign IL_0022)
+ok   Mixed (nint 64): proved
+ok   SameTemplate (nint 64): proved (conditional on the Current culture number format in NumberText::SameTemplate IL_0018, NumberText::SameTemplate IL_003c)
+ok   DifferentNumbers (nint 64): proved
+ok   Ambiguous (nint 64): fails, as it must: returns false at NumberText::Ambiguous when a = 191 (0xBF), b = 82 (0x52), c = 19 (0x13), d = 182 (0xB6)
+ok   RoundTrip (nint 64): proved
+ok   CultureRoundTrip (nint 64): proved (conditional on the Current culture number format in NumberText::CultureRoundTrip IL_0002)
+ok   WrongRoundTrip (nint 64): fails, as it must: returns false at NumberText::WrongRoundTrip when n = -990000001 (0xC4FDCC7F) (conditional on the Current culture number format in NumberText::WrongRoundTrip IL_0013)
+ok   MixedCultures (nint 64): skipped, as it must: System.Int32::Parse with a different culture from the one that formatted the number
+ok   ParsesInput (nint 64): skipped, as it must: System.Int32::Parse on text that was not formatted from the same type here
+ok   Hex (nint 64): skipped, as it must: string interpolation with a format or alignment (System.Runtime.CompilerServices.DefaultInterpolatedStringHandler::AppendFormatted)
+ok   InLoop (nint 64): proved
 ok   BasketDiscount (nint 64): proved
 ok   BasketDiscountAtMostTotal (nint 64): proved (with the contracts of Objects::BasketDiscount)
 ok   OddNeIsNullTest (nint 64): fails, as it must: returns false at Objects::OddNeIsNullTest when o = { X = 0 }
@@ -1725,6 +1782,17 @@ ok   SkipsAlternate (nint 64): skipped, as it must: inferred loop invariant is n
 ok   AliasedPair (nint 64): fails, as it must: returns false at ScanPredicateChecks::AliasedPair when a = 2 items [07 00 00 00 08 00 00 00] (when b is a)
 ok   BeyondShortSearch (nint 64): fails, as it must: returns false at ScanPredicateChecks::BeyondShortSearch when a = 16 items [00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 ...]
 ok   NoShortInput (nint 64): proved
+ok   UpTo (nint 64): proved
+ok   Below (nint 64): proved
+ok   OffByOne (nint 64): fails, as it must: returns false at SeriesLoops::OffByOne when n = 1 (0x1)
+ok   Wide (nint 64): proved
+ok   OddNumbers (nint 64): proved
+ok   NoRounds (nint 64): proved
+ok   Endless (nint 64): skipped, as it must: inferred loop invariant is not preserved at SeriesLoops::Endless IL_000e
+ok   Filled (nint 64): proved
+ok   FilledWithIndex (nint 64): proved
+ok   MissesFirst (nint 64): fails, as it must: returns false at SeriesLoops::MissesFirst when a = 1 items [02 02 02 02]
+ok   FillsAlias (nint 64): fails, as it must: returns false at SeriesLoops::FillsAlias when a = 2 items [00 00 00 00 00 00 00 00] (when b is a)
 ok   FirstCommonIdentity (nint 64): proved
 ok   ReorderedCursors (nint 64): proved
 ok   FinalNode (nint 64): proved
@@ -1736,6 +1804,27 @@ ok   FourSharedNodes (nint 64): fails, as it must: wrong node identity at PairQu
 ok   SharedIsNotExclusive (nint 64): fails, as it must: private lengths 0, 0, shared length 1: wrong node identity at PairQueries::OtherOrder IL_0027
 ok   CutsInput (nint 64): skipped, as it must: two-chain queries require read-only pointer operations
 ok   UsesValueEquality (nint 64): skipped, as it must: expected a LINQ query over Nodes with reference equality and FirstOrDefault or LastOrDefault
+ok   Start (nint 64): proved
+ok   StartAndMove (nint 64): proved
+ok   StartFirst (nint 64): proved
+ok   StartOne (nint 64): proved
+ok   StartThroughLocal (nint 64): proved
+ok   StartAll (nint 64): proved
+ok   SamePlaceTwice (nint 64): fails, as it must: returns false at SharedObjects::SamePlaceTwice when cars = 2 items [Car#1 { On = false, Km = 0 }, Car#1]
+ok   ParameterInArray (nint 64): fails, as it must: returns false at SharedObjects::ParameterInArray when car = Car#1 { On = false, Km = 0 }, cars = 1 items [Car#1]
+ok   OtherFieldKept (nint 64): proved
+ok   DifferentCars (nint 64): proved (with the contracts of SharedObjects::Start)
+ok   StartTwice (nint 64): fails, as it must: breaks the Requires of SharedObjects::Start at SharedObjects::StartTwice IL_002e when cars = 2 items [Car#1 { On = false, Km = 0 }, Car#1]
+ok   UnreportedChange (nint 64): fails, as it must: returns false at SharedObjects::UnreportedChange when cars = 1 items [Car#1 { On = false, Km = 0 }]
+ok   ChangeInsideArray (nint 64): fails, as it must: returns false at SharedObjects::ChangeInsideArray when car = Car#1 { On = false, Km = 0 }, cars = 1073741792 items [Car#1, Car#1, ...]
+ok   NewObject (nint 64): proved
+ok   LoopReachesParameter (nint 64): fails, as it must: returns false at SharedObjects::LoopReachesParameter when loop IL_0040 local 0 = 715390976 (under invariant), loop IL_0040 memory (under invariant), car = Car#1 { On = false, Km = 0 }, cars = 715390976 items [Car#2 { On = false, Km = 0 }, Car#2, ...]
+ok   LoopKeepsDistance (nint 64): proved
+ok   StartStopped (nint 64): proved (with the contracts of SharedObjects::Start)
+ok   NullElement (nint 64): fails, as it must: uses a field of null at SharedObjects::NullElement IL_000f when cars = 1 items [null]
+ok   TooShort (nint 64): fails, as it must: reads an array out of range at SharedObjects::TooShort IL_0002 when cars = 0 items []
+ok   CarsAndDrivers (nint 64): fails, as it must: returns false at SharedObjects::CarsAndDrivers when x = { Age = 0 }, a = Car#1 { On = false, Km = 0 }, b = Car#1, cars = 1 items [Car#2 { On = false, Km = 0 }] (when y is x)
+ok   SeparateDrivers (nint 64): proved
 ok   PrioritySlots (nint 64): proved
 ok   OrderedThroughAlias (nint 64): proved
 ok   EqualPriorities (nint 64): proved
@@ -2028,6 +2117,20 @@ ok   EqualStoredPieces (nint 64): proved
 ok   UnequalStoredPieces (nint 64): fails, as it must: returns false at QuantifiedStrings::UnequalStoredPieces
 ok   MatchListSnapshot (nint 64): proved
 ok   WrongStoredSuffix (nint 64): fails, as it must: returns false at QuantifiedStrings::WrongStoredSuffix when start = 1 (0x1)
+ok   AllDigits (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::AllDigits IL_0006)
+ok   NotOnlyZeros (nint 64): fails, as it must: returns false at TextPatterns::NotOnlyZeros when s = "02" (2 chars) (conditional on the Regex.IsMatch contract in TextPatterns::NotOnlyZeros IL_000f)
+ok   DollarAllowsNewline (nint 64): fails, as it must: returns false at TextPatterns::DollarAllowsNewline when s = "0\u000a" (2 chars) (conditional on the Regex.IsMatch contract in TextPatterns::DollarAllowsNewline IL_000f)
+ok   Code (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::Code IL_0006)
+ok   AsciiCode (nint 64): fails, as it must: returns false at TextPatterns::AsciiCode when s = "KK-\u1c40000" (7 chars) (conditional on the Regex.IsMatch contract in TextPatterns::AsciiCode IL_0006)
+ok   Contains (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::Contains IL_0022)
+ok   ContainsLetter (nint 64): fails, as it must: returns false at TextPatterns::ContainsLetter when s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (8192 chars) (conditional on the Regex.IsMatch contract in TextPatterns::ContainsLetter IL_0014)
+ok   Letters (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::Letters IL_003a)
+ok   Word (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::Word IL_0006)
+ok   IgnoresCase (nint 64): proved (conditional on the Regex.IsMatch contract in TextPatterns::IgnoresCase IL_001b)
+ok   NullInput (nint 64): fails, as it must: Regex.IsMatch with null input at TextPatterns::NullInput IL_0006 when s = null (conditional on the Regex.IsMatch contract in TextPatterns::NullInput IL_0006)
+ok   BadPattern (nint 64): fails, as it must: invalid pattern in Regex.IsMatch at TextPatterns::BadPattern IL_0006 when s = "\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000..." (536870880 chars)
+ok   Group (nint 64): skipped, as it must: a group or alternative in a Regex.IsMatch pattern
+ok   TwoRuns (nint 64): skipped, as it must: Regex.IsMatch with more than one repetition of unknown length, or one in the middle of an unanchored pattern
 ok   MatchesPadding (nint 64): proved
 ok   RejectsPadding (nint 64): fails, as it must: returns false at TextSearchChecks::RejectsPadding when text = "a " (2 chars)
 ok   LastMarker (nint 64): proved

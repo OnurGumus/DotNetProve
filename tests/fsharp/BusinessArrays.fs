@@ -74,14 +74,14 @@ let rowReplacement (lines: (Line | null)[]) (i: int) =
 
 type MutablePayment = { mutable Amount: int }
 
-[<ProveFails("skipped: a write to an object that may appear in an array")>]
+[<ProveFails("returns false")>]
 let mutationThroughAlias () =
     let payment = { Amount = 3 }
     let batch = [| payment |]
     payment.Amount <- 9
     batch.[0].Amount = 3
 
-[<ProveFails("skipped: only direct field reads")>]
+[<ProveFails("returns false")>]
 let mutableElement () =
     let batch = [| { Amount = 1 } |]
     batch.[0].Amount <- 2
