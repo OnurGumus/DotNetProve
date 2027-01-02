@@ -11,6 +11,7 @@ For a complete list of switches and defaults, see the [CLI reference](../cli.md#
 | --- | --- |
 | [Check one rule](#check-one-rule) | `--only` and the spec name |
 | [Reproduce a failure](#reproduce-a-failure) | `--replay` on trusted code |
+| [Draw a workflow and check JSON rules](../business-rules.md#diagram-a-workflow-and-check-external-rules) | `--workflow policy.json` for Markdown with Mermaid, plus `--report json` for structured results |
 | [Explore existing code](#explore-existing-code) | `--suggest` for discovery or `--infer` for contract inference |
 | [Cover both native integer sizes](#check-both-native-widths) | `--widths 32,64` |
 | [Measure proof coverage](../cli.md#proof-coverage-and-crap) | `--coverage` for the assembly or `--diff main --min-line-coverage 90` to check edited lines |

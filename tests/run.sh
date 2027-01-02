@@ -1269,6 +1269,9 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/workflow-exhaustive.py" "$work"
     python3 "$root/tests/workflow-soundness/check.py" "$work"
     python3 "$root/tests/workflow-discovery.py" "$work"
+    python3 "$root/tests/workflow-report.py" "$work"
+    dotnet build "$root/tests/rules-engine" -c Release -o "$work/replay-rules" -v quiet
+    python3 "$root/tests/rules-engine.py" "$work"
     python3 "$root/tests/identity-histories.py" "$work"
     python3 "$root/tests/run-control/check.py" "$work"
     python3 "$root/examples/algorithms/Validation/test_reporting.py"

@@ -103,6 +103,8 @@ Things to ask:
 | Can a discount exceed the order total? | [C# and F# contracts](https://onurgumus.github.io/DotNetProve/how-to/specs.html) |
 | Can an income filter miss the person exactly at the cutoff? | [F# lists of incomes](https://onurgumus.github.io/DotNetProve/how-to/check-income.html) and [salary updates](https://onurgumus.github.io/DotNetProve/how-to/check-raise.html) |
 | Can an order ever ship without payment? | [C# and F# order state machines](https://onurgumus.github.io/DotNetProve/topics/state-machines.html) |
+| Can two Microsoft RulesEngine discounts match one order? | [Check RulesEngine JSON against a compiled model](docs/business-rules.md#check-microsoft-rulesengine-json) |
+| Which paths violate my workflow rules? | [Mermaid diagrams and external JSON rules](docs/business-rules.md#diagram-a-workflow-and-check-external-rules) |
 | Which contracts could I add to existing code? | [Discover contracts](https://onurgumus.github.io/DotNetProve/topics/discover-contracts.html#discovering-contracts) |
 | Does an optimization give the same result for every input? | [`EquivalentTo` in C# and F#](https://onurgumus.github.io/DotNetProve/topics/compare-implementations.html) |
 | Would my specs catch a wrong cutoff? | [Find surviving mutations](https://onurgumus.github.io/DotNetProve/topics/spec-strength.html#checking-spec-strength-with-mutations) with `--mutate` |

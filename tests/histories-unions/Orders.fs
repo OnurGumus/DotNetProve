@@ -114,3 +114,23 @@ let advance (light: Light) (tick: Tick) =
 [<StateMachine(nameof advance, nameof Light.Red, nameof Tick.Tick)>]
 let greenAfterTick (light: Light) seen =
     match light with Light.Red -> not seen | Light.Green -> seen
+
+let mapStep state command =
+    let entries = Map.empty |> Map.add 1 10 |> Map.add 2 20
+    match state, command with
+    | Status.Pending, Command.Ship when fst (Map.minKeyValue entries) = 2 -> Status.Shipped
+    | Status.Pending, Command.Cancel when fst (Map.maxKeyValue entries) = 1 -> Status.Cancelled
+    | Status.Pending, Command.Pay when fst (Map.minKeyValue entries) = 1 -> Status.Paid
+    | _ -> state
+
+[<StateMachine(nameof mapStep, nameof Status.Pending)>]
+let validExtrema (state: Status) = state <> Status.Shipped && state <> Status.Cancelled
+
+type Grade = Clerk = 0 | Manager = 1 | Lead = 1
+type Authorize = Approve of Grade | ``Manual!Review``
+
+let authorize state command =
+    match state, command with
+    | Status.Pending, Approve Grade.Manager -> Status.Paid
+    | Status.Paid, ``Manual!Review`` -> Status.Shipped
+    | _ -> state

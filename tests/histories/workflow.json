@@ -1,0 +1,9 @@
+{
+  "target": "Orders::Apply",
+  "initial": "Pending",
+  "rules": [
+    { "id": "payment", "kind": "requires", "state": "Shipped", "command": "Pay" },
+    { "id": "cancellation", "kind": "terminal", "state": "Cancelled" },
+    { "id": "validity", "kind": "unreachable", "state": "Invalid" }
+  ]
+}
