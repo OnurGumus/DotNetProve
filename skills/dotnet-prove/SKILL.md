@@ -79,6 +79,8 @@ at the relevant method and leave the source unchanged.
    For proof-local mock responses, use `Prove.Setup` or `Prove.SetupSequence`
    with [Returns or Throws](references/checks.md#mock-responses). Report
    the `callSetup` assumption and check an incorrect argument or missed call.
+   For different responses by argument, use disjoint `Setup` rules for the
+   same target. Check that every call matches and every rule is reachable.
    To compute a result from each invocation, use a typed callback such as
    `.Returns((int id) => id + 1)` with all the target's arguments in order.
    To throw on selected arguments, chain `.ThrowsWhen<ArgumentException>(id => id < 0)`

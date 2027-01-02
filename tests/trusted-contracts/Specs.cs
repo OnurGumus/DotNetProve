@@ -2418,7 +2418,7 @@ static class AsyncSetups
         return await Read(1) == 1;
     }
 
-    [ProveFails("skipped: use one straight-line setup per target")]
+    [ProveFails("skipped: no feasible call matched Prove.Setup")]
     static async Task<bool> DuplicateSetup()
     {
         Prove.Setup(Prove.Call("AsyncSetups::Read", 1).Returns(1));
@@ -2780,5 +2780,147 @@ static class ConditionalThrows
         Prove.Setup(Prove.Call("ConditionalThrows::Read", n)
             .ThrowsWhen<TimeoutException>(id => { Prove.Assume(id > 0); return false; }).Returns(1));
         return Read(n) == 1 && n > 0;
+    }
+}
+
+static class Alternatives
+{
+    static int Read(int id) => throw new NotImplementedException();
+    static Task<int> Send(int session, int chunk) => throw new NotImplementedException();
+    static bool Switch(bool enabled) => throw new NotImplementedException();
+
+    [Prove]
+    static async Task<bool> AudioRules(int session, int chunk)
+    {
+        Prove.Assume(chunk >= 0 && chunk <= 100);
+        Prove.Setup(Prove.Call("Alternatives::Send", session, 0).Returns(200));
+        Prove.Setup(Prove.Call("Alternatives::Send", session, 1).Returns(202));
+        Prove.Setup(Prove.Call("Alternatives::Send", session, Prove.Between(2, 100)).Throws<TimeoutException>());
+        try
+        {
+            int status = await Send(session, chunk);
+            return chunk == 0 && status == 200 || chunk == 1 && status == 202;
+        }
+        catch (TimeoutException) { return chunk >= 2; }
+    }
+
+    [Prove]
+    static bool Reordered(int n)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", n).Returns(42));
+        Prove.Setup(Prove.Call("Alternatives::Read", n + 1).Returns((int id) => id - 1));
+        int first = Read(n + 1);
+        int second = Read(n);
+        int last = Read(n + 1);
+        Prove.CalledExactly("Alternatives::Read", 3);
+        return first == n && second == 42 && last == n;
+    }
+
+    [Prove]
+    static bool BySign(int n)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x < 0)).Returns(-1));
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Between(0, int.MaxValue))
+            .ThrowsWhen<OverflowException>(x => x == int.MaxValue).Returns<int>(r => r > n));
+        try
+        {
+            int value = Read(n);
+            return n < 0 ? value == -1 : value > n;
+        }
+        catch (OverflowException) { return n == int.MaxValue; }
+    }
+
+    [Prove]
+    static bool BothFlags(bool flag)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Switch", true).Returns(false));
+        Prove.Setup(Prove.Call("Alternatives::Switch", false).Returns(true));
+        return Switch(flag) == !flag;
+    }
+
+    [Prove]
+    static async Task<bool> AsyncVariants(bool flag, bool first)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Send", 0, Prove.Any<int>()).Returns(flag ? 1 : 2));
+        Prove.Setup(Prove.Call("Alternatives::Send", 1, Prove.Any<int>()).Returns(3));
+        int result = await Send(first ? 0 : 1, 4);
+        return result == (first ? (flag ? 1 : 2) : 3);
+    }
+
+    [ProveFails("overlapping setups for Alternatives::Read")]
+    static bool OverlappingBounds()
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Between(0, 5)).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Between(5, 10)).Returns(2));
+        return Read(1) == 1 && Read(9) == 2;
+    }
+
+    [ProveFails("overlapping setups for Alternatives::Read")]
+    static bool SymbolicOverlap(int n)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", n).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x < 0)).Returns(1));
+        return Read(n) == 1;
+    }
+
+    [ProveFails("no matching setup for Alternatives::Read")]
+    static bool Uncovered(int n)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x < 0)).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x > 0)).Returns(2));
+        try { return Read(n) > 0; }
+        catch (Exception) { return true; }
+    }
+
+    [ProveFails("skipped: no feasible call matched Prove.Setup")]
+    static bool InfeasibleRule(int n)
+    {
+        Prove.Assume(n > 10);
+        Prove.Setup(Prove.Call("Alternatives::Read", 0).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", 1).Returns(2));
+        return Read(n > 5 ? 1 : 0) == 2;
+    }
+
+    [ProveFails("unused Prove.Setup")]
+    static bool NoCall(bool skip)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", 0).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", 1).Returns(2));
+        return skip || Read(0) + Read(1) == 3;
+    }
+
+    [ProveFails("declare all setups before the first call")]
+    static bool LateRule()
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", 0).Returns(1));
+        int first = Read(0);
+        Prove.Setup(Prove.Call("Alternatives::Read", 1).Returns(2));
+        return first + Read(1) == 3;
+    }
+
+    static int ReadFlag(int n, bool flag) => throw new NotImplementedException();
+
+    [ProveFails("overlapping arguments = (-5, true)")]
+    static bool OverlappingTuple()
+    {
+        Prove.Setup(Prove.Call("Alternatives::ReadFlag", -5, Prove.Any<bool>()).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::ReadFlag", Prove.Between(-10, -1), true).Returns(2));
+        return ReadFlag(-5, false) == 1 && ReadFlag(-6, true) == 2;
+    }
+
+    [ProveFails("returns false")]
+    static bool WrongStatus(int n)
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x < 0)).Returns(1));
+        Prove.Setup(Prove.Call("Alternatives::Read", Prove.Matching<int>(x => x >= 0)).Returns(2));
+        return Read(n) == 1;
+    }
+
+    [ProveFails("skipped: use one SetupSequence per target")]
+    static bool MixedSequence()
+    {
+        Prove.Setup(Prove.Call("Alternatives::Read", 0).Returns(1));
+        Prove.SetupSequence(Prove.Call("Alternatives::Read", 1).Returns(2));
+        return Read(0) + Read(1) == 3;
     }
 }

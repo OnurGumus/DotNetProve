@@ -130,6 +130,14 @@ ok   sendOrThrow (nint 32): proved (conditional on the Prove.Setup in Orders/Str
 ok   sendOrThrow (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/sendOrThrow@687::MoveNext IL_0055)
 ok   missedTimeout (nint 32): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
 ok   missedTimeout (nint 64): fails, as it must: await throws System.TimeoutException at Orders/Streaming/missedTimeout@698::MoveNext IL_00aa when chunk = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming/missedTimeout@698::MoveNext IL_0056)
+ok   readBySign (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming::readBySign IL_0021, Orders/Streaming::readBySign IL_004d)
+ok   readBySign (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming::readBySign IL_0021, Orders/Streaming::readBySign IL_004d)
+ok   sendByChunk (nint 32): proved (conditional on the Prove.Setup in Orders/Streaming/sendByChunk@715::MoveNext IL_0065, Orders/Streaming/sendByChunk@715::MoveNext IL_0080, Orders/Streaming/sendByChunk@715::MoveNext IL_009d)
+ok   sendByChunk (nint 64): proved (conditional on the Prove.Setup in Orders/Streaming/sendByChunk@715::MoveNext IL_0065, Orders/Streaming/sendByChunk@715::MoveNext IL_0080, Orders/Streaming/sendByChunk@715::MoveNext IL_009d)
+ok   overlappingRules (nint 32): fails, as it must: overlapping setups for Orders/Streaming::read with IL_0015 at Orders/Streaming::overlappingRules IL_002c when overlapping arguments = (0), n = 0 (0x0)
+       overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
+ok   overlappingRules (nint 64): fails, as it must: overlapping setups for Orders/Streaming::read with IL_0015 at Orders/Streaming::overlappingRules IL_002c when overlapping arguments = (0), n = 0 (0x0)
+       overlapping setups for Orders/Streaming::read at Orders/Streaming::overlappingRules IL_0033 when n = 0 (0x0) (conditional on the Prove.Setup in Orders/Streaming::overlappingRules IL_0015, Orders/Streaming::overlappingRules IL_002c)
 ok   awaitedCall (nint 32): proved
 ok   awaitedCall (nint 64): proved
 ok   missedAwait (nint 32): fails, as it must: breaks Prove.NeverCalledWith(Orders/Delivery::send) at Orders/Delivery/missedAwait@526::MoveNext IL_0085

@@ -2971,7 +2971,7 @@ sealed record Return(Cond Path, Val? Value, ImmutableDictionary<int, string> Mem
 
 // At: the method and IL offset the problem is at (-1: the method as a
 // whole), for its source line.
-sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null, bool NullThrow = false, string? RuntimeException = null);
+sealed record Obligation(Cond Path, Cond Prop, string What, string Where, MethodRef AtMethod, int AtPc, string? StopsScan = null, ProofCaller? Caller = null, ProofPath? Trace = null, Requirement? Requirement = null, bool BlocksComparison = true, string? PredicateIndex = null, bool NullThrow = false, string? RuntimeException = null, (string Name, Slot Slot)[]? SetupArguments = null);
 
 sealed partial class Proof
 {
@@ -11024,7 +11024,7 @@ sealed partial class Proof
     int _replayNarrowed;
 
     void Oblige(State st, Cond prop, string what, MethodRef m, int pc, string? stopsScan = null, ProofCaller? caller = null,
-        bool blocksComparison = true, string? exception = null)
+        bool blocksComparison = true, string? exception = null, (string Name, Slot Slot)[]? setupArguments = null)
     {
         var action = ProofRules.Obligation(prop.K == true, st.Path.K == false, _quiet);
         if (action == ObligationAction.Discard) return;
@@ -11034,7 +11034,7 @@ sealed partial class Proof
             return;
         }
         _obligations.Add(new(st.Path, prop, what, Where(m, pc), m, pc, stopsScan, caller, st.Trace, BlocksComparison: blocksComparison,
-            PredicateIndex: _indices.TryPeek(out var index) ? index : null, RuntimeException: exception,
+            PredicateIndex: _indices.TryPeek(out var index) ? index : null, RuntimeException: exception, SetupArguments: setupArguments,
             NullThrow: exception == "System.NullReferenceException" && _indices.Count == 0 &&
                 _compareMutation && _mutation?.Slot is { Index: -1, Type: "String" }));
     }
@@ -16191,6 +16191,12 @@ sealed partial class Proof
         }
         // ((v #x80000000) (w #x0000000000000001))
         var parts = new List<string>();
+        if (_obligations[obligation].SetupArguments is { Length: > 0 } args)
+        {
+            var tuple = args.Select(a => Value(a.Name) is string bits && Literal(bits) is BigInteger value
+                ? Shown(value, a.Slot) : null).ToArray();
+            if (tuple.All(v => v != null)) parts.Add("overlapping arguments = (" + string.Join(", ", tuple) + ")");
+        }
         if (_writerSample is { } writerSample)
             parts.Add($"{InputName(writerSample.Name)} = " + (writerSample.Ctor == null ? "TextWriter.Null" : $"new {TypeShort(DeclaringType(writerSample.Ctor))}()"));
         bool inputs = _inputs.Count + _spanInputs.Count + _sharedShown.Count + _objectInputs.Count + _choiceInputs.Count + _nullInputs.Count + _stringInputs.Count > 0;
