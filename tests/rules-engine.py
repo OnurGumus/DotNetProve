@@ -139,6 +139,23 @@ invalid = subprocess.run([*tool, 'rules-engine', policy, '--input', fixture / 'C
 assert invalid.returncode == 2 and 'error' in invalid.stderr
 # Unknown, truncated and malformed solver responses must never close a check.
 solver = work / 'test-rules-solver'
+# Z3 exits 1 for get-value after unsat. Only the expected missing-model
+# diagnostic is benign, and only for queries that requested a witness.
+for diagnostic, code in [('model is not available', 0), ('invalid command', 1)]:
+    solver.write_text(f"""#!/bin/sh
+echo '#0'
+echo unsat
+echo '(error "line 12 column 20: {diagnostic}")'
+exit 1
+""")
+    solver.chmod(0o755)
+    result = run(fixed, code, '--checks', 'overlaps', '--z3', str(solver))
+    if code == 0:
+        assert result['results'][0]['status'] == 'proved'
+        assert isinstance(run(workflow('false'), 1, '--checks', 'reachability', '--z3', str(solver)), str)
+    else:
+        assert isinstance(result, str)
+
 for response in ['#0\\nunknown', '#0\\n', '#0\\nsat\\n((v0 1000)(r0 true)(r1 true)unexpected)']:
     solver.write_text("#!/bin/sh\nprintf '" + response + "\\n'\n")
     solver.chmod(0o755)

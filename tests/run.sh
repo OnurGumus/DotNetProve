@@ -149,6 +149,8 @@ for name in self conversions runtime-operations framework-values span-escape arr
     echo "exit $code" >> "$out.txt"
     if [ "$name" = fsharp ]; then
         python3 "$root/tests/fsharp/scan-witness.py" "$out.txt"
+    elif [ "$name" = functions-fsharp ]; then
+        python3 "$root/tests/functions-fsharp/digit-witness.py" "$out.txt"
     fi
     if [ "$name" = diagnostics ]; then
         python3 "$root/tests/diagnostics/check.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll" "$work"
