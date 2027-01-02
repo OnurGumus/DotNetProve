@@ -612,8 +612,8 @@ ok   Choice (nint 32): proved (conditional on the Prove.Setup in AsyncSetups/<Ch
 ok   Choice (nint 64): proved (conditional on the Prove.Setup in AsyncSetups/<Choice>d__3::MoveNext IL_0026)
 ok   WrongChoice (nint 32): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
 ok   WrongChoice (nint 64): fails, as it must: returns false at AsyncSetups::WrongChoice when flag = false (conditional on the Prove.Setup in AsyncSetups/<WrongChoice>d__4::MoveNext IL_0026)
-ok   DuplicateSetup (nint 32): skipped, as it must: use one straight-line setup per target
-ok   DuplicateSetup (nint 64): skipped, as it must: use one straight-line setup per target
+ok   DuplicateSetup (nint 32): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   DuplicateSetup (nint 64): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
 ok   ModelSend (nint 32): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   ModelSend (nint 64): proved (checked the model from empty state, AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32> is not checked)
 ok   MixedClient (nint 32): proved (conditional on the trusted contract AsyncSetups::ModelSend for AsyncSetups::Send(Int32)System.Threading.Tasks.Task`1<Int32>) (conditional on the Prove.Setup in AsyncSetups/<MixedClient>d__8::MoveNext IL_0021)
@@ -688,6 +688,36 @@ ok   BadCondition (nint 32): skipped, as it must: ThrowsWhen callback must take 
 ok   BadCondition (nint 64): skipped, as it must: ThrowsWhen callback must take the exact arguments of ConditionalThrows::Read(Int32)Int32
 ok   ConditionAssumption (nint 32): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
 ok   ConditionAssumption (nint 64): skipped, as it must: use a pure scalar expression in Matching, ThrowsWhen or Returns
+ok   AudioRules (nint 32): proved (conditional on the Prove.Setup in Alternatives/<AudioRules>d__3::MoveNext IL_0046, Alternatives/<AudioRules>d__3::MoveNext IL_0066, Alternatives/<AudioRules>d__3::MoveNext IL_0088)
+ok   AudioRules (nint 64): proved (conditional on the Prove.Setup in Alternatives/<AudioRules>d__3::MoveNext IL_0046, Alternatives/<AudioRules>d__3::MoveNext IL_0066, Alternatives/<AudioRules>d__3::MoveNext IL_0088)
+ok   Reordered (nint 32): proved (conditional on the Prove.Setup in Alternatives::Reordered IL_0012, Alternatives::Reordered IL_0048)
+ok   Reordered (nint 64): proved (conditional on the Prove.Setup in Alternatives::Reordered IL_0012, Alternatives::Reordered IL_0048)
+ok   BySign (nint 32): proved (conditional on the Prove.Setup in Alternatives::BySign IL_0041, Alternatives::BySign IL_0090)
+ok   BySign (nint 64): proved (conditional on the Prove.Setup in Alternatives::BySign IL_0041, Alternatives::BySign IL_0090)
+ok   BothFlags (nint 32): proved (conditional on the Prove.Setup in Alternatives::BothFlags IL_0011, Alternatives::BothFlags IL_0027)
+ok   BothFlags (nint 64): proved (conditional on the Prove.Setup in Alternatives::BothFlags IL_0011, Alternatives::BothFlags IL_0027)
+ok   AsyncVariants (nint 32): proved (conditional on the Prove.Setup in Alternatives/<AsyncVariants>d__7::MoveNext IL_002b, Alternatives/<AsyncVariants>d__7::MoveNext IL_0046)
+ok   AsyncVariants (nint 64): proved (conditional on the Prove.Setup in Alternatives/<AsyncVariants>d__7::MoveNext IL_002b, Alternatives/<AsyncVariants>d__7::MoveNext IL_0046)
+ok   OverlappingBounds (nint 32): fails, as it must: overlapping setups for Alternatives::Read with IL_0017 at Alternatives::OverlappingBounds IL_0034 when overlapping arguments = (5) (conditional on the Prove.Setup in Alternatives::OverlappingBounds IL_0017, Alternatives::OverlappingBounds IL_0034)
+ok   OverlappingBounds (nint 64): fails, as it must: overlapping setups for Alternatives::Read with IL_0017 at Alternatives::OverlappingBounds IL_0034 when overlapping arguments = (5) (conditional on the Prove.Setup in Alternatives::OverlappingBounds IL_0017, Alternatives::OverlappingBounds IL_0034)
+ok   SymbolicOverlap (nint 32): fails, as it must: overlapping setups for Alternatives::Read with IL_0011 at Alternatives::SymbolicOverlap IL_004a when overlapping arguments = (-2147483648), n = -2147483648 (0x80000000)
+       overlapping setups for Alternatives::Read at Alternatives::SymbolicOverlap IL_0050 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in Alternatives::SymbolicOverlap IL_0011, Alternatives::SymbolicOverlap IL_004a)
+ok   SymbolicOverlap (nint 64): fails, as it must: overlapping setups for Alternatives::Read with IL_0011 at Alternatives::SymbolicOverlap IL_004a when overlapping arguments = (-2147483648), n = -2147483648 (0x80000000)
+       overlapping setups for Alternatives::Read at Alternatives::SymbolicOverlap IL_0050 when n = -2147483648 (0x80000000) (conditional on the Prove.Setup in Alternatives::SymbolicOverlap IL_0011, Alternatives::SymbolicOverlap IL_004a)
+ok   Uncovered (nint 32): fails, as it must: no matching setup for Alternatives::Read at Alternatives::Uncovered IL_0073 when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::Uncovered IL_0034, Alternatives::Uncovered IL_006d)
+ok   Uncovered (nint 64): fails, as it must: no matching setup for Alternatives::Read at Alternatives::Uncovered IL_0073 when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::Uncovered IL_0034, Alternatives::Uncovered IL_006d)
+ok   InfeasibleRule (nint 32): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   InfeasibleRule (nint 64): skipped, as it must: no feasible call matched Prove.Setup at IL_001b
+ok   NoCall (nint 32): fails, as it must: unused Prove.Setup at Alternatives::NoCall IL_0011 when skip = true (conditional on the Prove.Setup in Alternatives::NoCall IL_0011, Alternatives::NoCall IL_0027)
+ok   NoCall (nint 64): fails, as it must: unused Prove.Setup at Alternatives::NoCall IL_0011 when skip = true (conditional on the Prove.Setup in Alternatives::NoCall IL_0011, Alternatives::NoCall IL_0027)
+ok   LateRule (nint 32): fails, as it must: declare all setups before the first call to Alternatives::Read at Alternatives::LateRule IL_002d (conditional on the Prove.Setup in Alternatives::LateRule IL_0011, Alternatives::LateRule IL_002d)
+ok   LateRule (nint 64): fails, as it must: declare all setups before the first call to Alternatives::Read at Alternatives::LateRule IL_002d (conditional on the Prove.Setup in Alternatives::LateRule IL_0011, Alternatives::LateRule IL_002d)
+ok   OverlappingTuple (nint 32): fails, as it must: overlapping setups for Alternatives::ReadFlag with IL_0017 at Alternatives::OverlappingTuple IL_0035 when overlapping arguments = (-5, true) (conditional on the Prove.Setup in Alternatives::OverlappingTuple IL_0017, Alternatives::OverlappingTuple IL_0035)
+ok   OverlappingTuple (nint 64): fails, as it must: overlapping setups for Alternatives::ReadFlag with IL_0017 at Alternatives::OverlappingTuple IL_0035 when overlapping arguments = (-5, true) (conditional on the Prove.Setup in Alternatives::OverlappingTuple IL_0017, Alternatives::OverlappingTuple IL_0035)
+ok   WrongStatus (nint 32): fails, as it must: returns false at Alternatives::WrongStatus when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::WrongStatus IL_0034, Alternatives::WrongStatus IL_006d)
+ok   WrongStatus (nint 64): fails, as it must: returns false at Alternatives::WrongStatus when n = 0 (0x0) (conditional on the Prove.Setup in Alternatives::WrongStatus IL_0034, Alternatives::WrongStatus IL_006d)
+ok   MixedSequence (nint 32): skipped, as it must: use one SetupSequence per target without other setups
+ok   MixedSequence (nint 64): skipped, as it must: use one SetupSequence per target without other setups
 ok   SendContract (nint 32): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   SendContract (nint 64): skipped, as it must: [AssumeContract] cannot match Client::Send without its namespace. Did you mean Shop.Orders.Client::Send?
 ok   Caller (nint 32): proved

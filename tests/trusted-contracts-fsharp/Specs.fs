@@ -702,3 +702,29 @@ module Streaming =
         let! sent = send chunk
         return sent = 200
     }
+
+    [<Prove>]
+    let readBySign (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Matching<int>(fun x -> x < 0)).Returns(-1))
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Between(0, System.Int32.MaxValue))
+            .Returns<int, int>(fun x -> x + 1))
+        let value = read n
+        if n < 0 then value = -1 else value = n + 1
+
+    [<Prove>]
+    let sendByChunk (chunk: int) = task {
+        Prove.Assume(chunk >= 0 && chunk <= 100)
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 0).Returns(200))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", 1).Returns(202))
+        Prove.Setup(Prove.Call("Orders/Streaming::send", Prove.Between(2, 100)).Throws<TimeoutException>())
+        try
+            let! status = send chunk
+            return (chunk = 0 && status = 200) || (chunk = 1 && status = 202)
+        with :? TimeoutException -> return chunk >= 2
+    }
+
+    [<ProveFails("overlapping setups")>]
+    let overlappingRules (n: int) =
+        Prove.Setup(Prove.Call("Orders/Streaming::read", Prove.Any<int>()).Returns(1))
+        Prove.Setup(Prove.Call("Orders/Streaming::read", 0).Returns(1))
+        read n = 1
