@@ -78,6 +78,10 @@ ok   genericNumber (nint 32): proved
 ok   genericNumber (nint 64): proved
 ok   openLabel (nint 32): skipped, as it must: generic parameter field in Interpolation::openLabel. Add a concrete type annotation or call it from a specialized spec
 ok   openLabel (nint 64): skipped, as it must: generic parameter field in Interpolation::openLabel. Add a concrete type annotation or call it from a specialized spec
+ok   exactDigit (nint 32): proved
+ok   exactDigit (nint 64): proved
+ok   wrongDigit (nint 32): fails, as it must: returns false at Interpolation::wrongDigit when n = 289967 (0x46CAF)
+ok   wrongDigit (nint 64): fails, as it must: returns false at Interpolation::wrongDigit when n = 289967 (0x46CAF)
 ok   listScore (nint 32): proved
 ok   listScore (nint 64): proved
 ok   arrayScore (nint 32): proved

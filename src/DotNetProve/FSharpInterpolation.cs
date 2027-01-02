@@ -295,14 +295,22 @@ sealed partial class Proof
     {
         RequireExactWitness("numeric formatting");
         if (_indices.Count != 0) throw new Unsupported("numeric formatting in a quantified predicate");
-        Val CheckedText(Val length)
+        bool csharp = !f.Method.M.IsFSharp;
+        var origin = new FormattedNumber(number, type, invariant);
+        Val CheckedText(Val length, string? bytes = null)
         {
             // A culture component can itself be a maximum-length string.
             // Check the completed number before restricting the success path.
-            if (!invariant)
+            if (!invariant && !csharp)
                 StringThrows(st, _s.Compare("bvule", length, Smt.Const(StorageLimits.ConcatLimit(nativeWidth), 32)),
                     "formats a number longer than .NET allows", f, pc);
-            return FormattedText(length, _s.FreshMem($"formattedBytes{_regions.Count}"));
+            return FormattedText(length, bytes ?? _s.FreshMem($"formattedBytes{_regions.Count}")) with { Formatted = origin };
+        }
+        void OrdinaryCulture(Cond when)
+        {
+            if (csharp && !invariant)
+                RuntimeContract(f, st.Fork(pc, _s.And(st.Path, when)), pc, "culture", "Current culture number format",
+                    $"Assumes the current culture writes a negative sign of 1 to {CultureSign} characters without digits or white space.");
         }
         Slot slot = SlotOf(type);
         if (slot.Number is NumberKind.Float or NumberKind.Decimal)
@@ -310,11 +318,14 @@ sealed partial class Proof
             // Invariant general format fits even a signed decimal with 29
             // digits or a round-trip double with an exponent. Cultures may
             // supply arbitrary separators and even empty NaN symbols.
+            OrdinaryCulture(Cond.True);
             Val size = _s.Fresh($"formattedLen{_regions.Count}", 32);
             if (invariant || slot.Number == NumberKind.Decimal)
                 _s.Defs.Append($"(assert (bvuge {size.Smt} (_ bv1 32)))\n");
             if (invariant)
                 _s.Defs.Append($"(assert (bvule {size.Smt} (_ bv32 32)))\n");
+            else if (csharp)
+                _s.Defs.Append($"(assert (bvule {size.Smt} (_ bv{CultureReal} 32)))\n");
             return CheckedText(size);
         }
         Val bits = _s.Resize(number, slot.Bits, false);
@@ -331,18 +342,24 @@ sealed partial class Proof
         }
         // Direct interpolation uses the current culture. Its negative
         // sign is a configurable string, including the empty string.
-        Val length = digits;
+        Val length = digits, signLength = ZeroIndex;
+        if (negative.K == false && bits.K is ulong known)
+        {
+            // The characters are known, but not which string object holds them.
+            string text = known.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var made = FormattedText(Smt.Const((ulong)text.Length, 32), _constantMem[LiteralString(text).Span!.Mem]);
+            _constantUnits[made.Span!.Mem] = text.Select(c => (char?)c).ToArray();
+            return made with { Formatted = origin };
+        }
         if (negative.K != false)
         {
             Val sign = OneIndex;
-            if (!invariant)
-            {
-                sign = _s.Fresh($"negativeSignLen{_regions.Count}", 32);
-                _s.Defs.Append($"(assert (bvule {sign.Smt} (_ bv{StorageLimits.ConcatLimit(nativeWidth)} 32)))\n");
-            }
+            OrdinaryCulture(negative);
+            if (!invariant) sign = NegativeSign(csharp).Length;
+            signLength = _s.Ite(negative, sign, ZeroIndex);
             length = _s.Ite(negative, _s.Binary("bvadd", digits, sign), digits);
         }
-        return CheckedText(length);
+        return CheckedText(length, IntegerBytes(magnitude, length, signLength, invariant, csharp));
     }
 
     Val FormattedText(Val length, string bytes, Val? id = null)

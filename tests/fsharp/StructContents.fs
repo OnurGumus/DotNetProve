@@ -175,7 +175,7 @@ type Slider() =
     val mutable Mark: Cursor
 
 /// An element's copy must not absorb the write.
-[<ProveFails("skipped: only direct field reads on reference array elements")>]
+[<ProveFails("returns false")>]
 let advanceInPlace (ss: Slider array) =
     Prove.Assume(ss.Length > 0 && not (isNull ss.[0]))
     let old = ss.[0].Mark.Pos

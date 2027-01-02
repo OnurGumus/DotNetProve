@@ -778,6 +778,7 @@ PYTHON
         done
         echo "ok   unsigned exception namesake"
         python3 "$root/tests/division-facts.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
+        python3 "$root/tests/product-facts.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         python3 "$root/tests/flat-grid.py" "$work/tool/DotNetProve.dll"
         python3 "$root/tests/object-limit.py" "$work/tool/DotNetProve.dll" "$out/Specs.dll"
         # Without CoreLib IL, the guard models must preserve untouched memory

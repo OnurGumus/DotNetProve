@@ -124,7 +124,7 @@ public static class RecordFields
         return r.People[0].Id == 3;
     }
 
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool EditAfterStore(Pilot p)
     {
         var r = new Roster();
@@ -134,7 +134,7 @@ public static class RecordFields
         return r.People[0].Id == before;
     }
 
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool EditPilot(Roster r, Pilot p)
     {
         if (r.People.Length == 0 || r.People[0] == null) return true;
@@ -143,7 +143,7 @@ public static class RecordFields
         return r.People[0]!.Id == before;
     }
 
-    [ProveFails("skipped: a write to an object that may appear in an array")]
+    [ProveFails("returns false")]
     static bool EditBeforeRead(Roster r, Pilot p)
     {
         p.Id = 1;

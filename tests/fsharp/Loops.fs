@@ -196,3 +196,24 @@ let guardedComparison (a: string) (b: string) =
 let guardedMismatch (a: string) (b: string) =
     Prove.Assume(a.Length = 1 && b.Length = 1 && a[0] <> b[0])
     sameText a b
+
+// The running total needs no written invariant.
+[<Prove>]
+let indexSum (n: int) =
+    Prove.Assume(n >= 0 && n <= 1000)
+    let mutable sum = 0
+    let mutable i = 1
+    while i <= n do
+        sum <- sum + i
+        i <- i + 1
+    sum = n * (n + 1) / 2
+
+[<ProveFails("returns false")>]
+let indexSumTooShort (n: int) =
+    Prove.Assume(n >= 0 && n <= 1000)
+    let mutable sum = 0
+    let mutable i = 1
+    while i < n do
+        sum <- sum + i
+        i <- i + 1
+    sum = n * (n + 1) / 2

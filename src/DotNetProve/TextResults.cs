@@ -32,7 +32,7 @@ sealed partial class Proof
         var expected = call.Key switch
         {
             EscapeData or UnescapeData => typeof(Uri),
-            ReplacePattern or TimedReplace => typeof(Regex),
+            ReplacePattern or TimedReplace or PatternMatch or PatternMatchWith => typeof(Regex),
             _ => typeof(JsonNamingPolicy)
         };
         var identity = expected.Assembly.GetName();
@@ -85,6 +85,8 @@ sealed partial class Proof
     bool FrameworkStringResult(Module m, EntityHandle target, Callee call, State st, Frame f, int pc)
     {
         bool casing = InvariantCasing(call);
+        if (call.Key is PatternMatch or PatternMatchWith && !UsesZeroCore() && TextReference(m, target, call))
+            return MatchesPattern(call, st, f, pc);
         if (!casing && (call.Key is not (EscapeData or UnescapeData or ReplacePattern or TimedReplace or CamelGetter or ConvertName)
             || UsesZeroCore() || !TextReference(m, target, call))) return false;
         var stack = st.Stack;

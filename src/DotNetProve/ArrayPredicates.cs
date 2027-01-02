@@ -12,7 +12,7 @@ sealed partial class Proof
     static bool LinqPredicate(Callee c) => c.ReferencedAssembly == "System.Linq" && !c.HasThis
         && c.Key is Linq + "All" + WithPredicate or Linq + "Any" + WithPredicate;
 
-    bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqSumSelector(c) || LinqAggregate(c) || AggregateSelector(c);
+    bool UsesLinqDelegate(Callee c) => LinqPredicate(c) || LinqStageCall(c) || LinqSumSelector(c) || LinqAggregate(c) || AggregateSelector(c);
 
     void RequireReadOnlyPredicate(MethodRef method, string writeDiagnostic, bool rangePredicate = false)
     {

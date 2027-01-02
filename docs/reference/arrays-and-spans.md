@@ -195,10 +195,11 @@ Null elements:
 
 Skipped or unsupported:
 
-- The prover represents a reference element by its field values and a null flag,
-  not by its identity. It therefore skips identity comparisons, writes that could
-  change a stored object's fields through an alias, and calls or loops that
-  could make the recorded values out of date.
+- The prover first represents a reference element by its field values and a null
+  flag. When a check needs identity, it tries
+  [shared objects](#writing-to-an-object-in-an-array) instead. That works for sealed
+  classes whose fields are all numbers, Booleans or enums. For other classes it
+  skips identity comparisons and writes that could change a stored object.
 - Reading a nested object reference, even just to compare identities, is
   skipped. Struct elements with object references, elements with string fields
   and arrays of classes with object invariants are unsupported. See
@@ -206,6 +207,45 @@ Skipped or unsupported:
 - Record arrays have a logical layout, meaning that the prover tracks fields and
   not bytes. Raw byte access, span views and replay of record array inputs are
   unsupported.
+
+### Writing to an object in an array
+
+Two slots can hold the same object, and so can a slot and a parameter. This spec
+from [SharedObjects.cs](../../tests/csharp/SharedObjects.cs) stops two cars:
+
+```csharp
+public sealed class Car { public bool On; public int Km; }
+
+static void Start(Car car)
+{
+    Requires(!car.On);
+    Ensures(car.On);
+    car.On = true;
+}
+
+[ProveFails("breaks the Requires of SharedObjects::Start")]
+static void StartTwice(Car[] cars)
+{
+    Requires(cars.Length == 2 && !cars[0].On && !cars[1].On);
+    Start(cars[0]);
+    Start(cars[1]);
+}
+```
+
+The second call fails because both slots can hold one car. The counterexample
+gives that car one number:
+
+```text
+breaks the Requires of SharedObjects::Start at SharedObjects::StartTwice IL_002e when cars = 2 items [Car#1 { On = false, Km = 0 }, Car#1]
+```
+
+Add `!ReferenceEquals(cars[0], cars[1])` to the precondition when the cars must
+differ. In a loop, write an invariant about the finished slots, such as
+`ForAll(0, i, j => cars[j].On)`. A precondition that says every pair of slots
+differs can leave a loop undecided.
+
+After a call, the prover forgets every field that the callee can write, even if its
+contract doesn't mention the field.
 
 ## Array predicates and invariants
 
@@ -225,6 +265,21 @@ An object invariant is a rule that a class promises to keep between calls. It ca
 use an array's length. Reading the array's elements in an invariant is
 unsupported, because another reference can change them without calling a method
 on the owner.
+
+### Filtered and mapped arrays
+
+In C#, `Where` and `Select` over an integral array can be followed by `All`, `Any`,
+`Count`, `LongCount` or `Sum`. See [LinqQueries.cs](../../tests/csharp/LinqQueries.cs).
+
+```csharp
+[Prove] static bool Filtered(int[] a) => a.Where(x => x > 0).All(x => x > 0);
+[ProveFails("divides by zero")] static bool UnguardedDivision(int[] a) => a.Select(x => 10 / x).All(x => x <= 10);
+```
+
+A query reads the array when the last call runs, so it sees writes made after the
+query was created. `All` and `Any` stop at the first answer and `Count` visits every
+element. Collecting the result with `ToArray` or `ToList` after `Where` is skipped
+here. [List pipelines](../topics/list-pipelines.md) shows comparisons of collected results.
 
 ### Empty inputs
 
