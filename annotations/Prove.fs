@@ -577,8 +577,34 @@ type Prove =
     static member Returns(call: string, value: 'T) = call
     [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Returns(call: string, predicate: Func<'T, bool>) = call
+    /// <summary>Compute each response from the actual arguments in declaration order.</summary>
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'T3, 'TResult>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member Returns(call: string, response: Func<'T1, 'T2, 'T3, 'T4, 'TResult>) = call
     [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Throws<'T when 'T :> Exception>(call: string) = call
+    /// <summary>Throw when the actual arguments satisfy the condition. Follow with Returns for other calls.</summary>
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException when 'TException :> Exception>(call: string, condition: Func<int, int, int, int, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1 when 'TException :> Exception>(call: string, condition: Func<'T1, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2, 'T3 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, 'T3, bool>) = call
+    [<Extension; Impure; MethodImpl(MethodImplOptions.NoInlining)>]
+    static member ThrowsWhen<'TException, 'T1, 'T2, 'T3, 'T4 when 'TException :> Exception>(call: string, condition: Func<'T1, 'T2, 'T3, 'T4, bool>) = call
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]
     static member Any<'T>() = Unchecked.defaultof<'T>
     [<Impure; MethodImpl(MethodImplOptions.NoInlining)>]

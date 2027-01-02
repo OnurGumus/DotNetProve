@@ -310,6 +310,23 @@ configured exceptions. Keep matchers and responses on a straight-line path.
 For synchronous retries, set up predicates before the `try` block and check
 that the configured exception reaches the handler. Include a failing input.
 Vary the value inside `.Returns(flag ? 1 : 2)` at a single setup site.
+
+To [compute a response from each call](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#compute-a-response-from-the-call-arguments),
+use `.Returns((int id) => id + 1)` or F# `.Returns<int, int>(fun id -> id + 1)`.
+Match every argument type in order, including arguments matched by wildcards.
+For a single argument and a Boolean result, use `.Returns<int, bool>(id => id > 0)`
+to distinguish it from a constraint on the result. Use pure scalar expressions.
+Try two different inputs and check that reusing the first result fails.
+
+To [throw on selected arguments](https://onurgumus.github.io/DotNetProve/topics/trusted-contracts.html#throw-on-selected-arguments),
+chain one `.ThrowsWhen<ArgumentException>(id => id < 0)` or F#
+`.ThrowsWhen<ArgumentException>(fun id -> id < 0)` directly before `.Returns(...)`.
+Use all the actual arguments in order. The short form takes one to four integers.
+For mixed types, specify each type after the exception type. Preconditions and
+matchers still apply. Both outcomes consume one sequence step. Check that
+the return constraint holds on success and the handler runs exactly when
+expected, including at `await` or `let!`. Try a mismatched handler.
+
 Async loop induction with call tracking, including in awaited helpers,
 and preconditions moved into the state machine (including guards before
 `EndContractBlock`) leave the check unresolved.
