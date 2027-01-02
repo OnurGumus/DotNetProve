@@ -19,7 +19,9 @@ sealed partial class Proof
         QueueType, StackType, DictionaryType, HashSetType, "System.Collections.Generic.List`1",
         "System.Collections.Generic.LinkedList`1", PriorityQueueType,
         "System.Collections.Generic.SortedDictionary`2", "System.Collections.Generic.SortedSet`1",
-        "System.Collections.Concurrent.ConcurrentDictionary`2", "System.Collections.Concurrent.ConcurrentQueue`1"
+        "System.Collections.Concurrent.ConcurrentDictionary`2", "System.Collections.Concurrent.ConcurrentQueue`1",
+        ImmutableListType, ImmutableMapType, ImmutableSetType, ImmutablePrefix + "ImmutableSortedDictionary`2", ImmutablePrefix + "ImmutableSortedSet`1",
+        ImmutablePrefix + "ImmutableQueue`1", ImmutablePrefix + "ImmutableStack`1"
     ];
 
     static bool Collection(string type) => type.IndexOf('<') is > 0 and int at && CollectionTypes.Contains(type[..at]);
@@ -64,13 +66,22 @@ sealed partial class Proof
     // also be of a class we read but can't lay out, such as HttpClient.
     Slot ConstructorSlot(MethodRef ctor, string type)
     {
+        // One kept in a field of this class is opaque there as well.
+        var kept = ctor.M.R.GetTypeDefinition(ctor.M.R.GetMethodDefinition(ctor.H).GetDeclaringType()).GetFields().Select(ctor.M.R.GetFieldDefinition);
+        if (IsImmutableTable(type) && kept.Any(x => (x.Attributes & FieldAttributes.Static) == 0 && x.DecodeSignature(new TypeText(ctor.M), null) == type))
+        {
+            _opaqueTypes.Add(type);
+            _keptParameters.Add(type);
+            return new(0, 0, false, 'r') { Type = type };
+        }
         try
         {
             var slot = SlotOf(type);
             if (slot is { Kind: 'r', Type: { } held } && !type.EndsWith('&')) LayoutOf(held);
             if (!HoldsFunction(type)) return slot;
         }
-        catch (Unsupported) { }
+        // Its items only need their objects shared.
+        catch (Unsupported e) when (!(IsImmutableSequence(type) && e.Message == RowList)) { }
         var structs = new HashSet<string>();
         ctor.M.R.GetMethodDefinition(ctor.H).DecodeSignature(new TypeText(ctor.M, structs: structs), null);
         // Asked again, so its own reason is reported.

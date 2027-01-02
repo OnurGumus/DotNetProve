@@ -46,6 +46,7 @@ sealed partial class Proof
     Cond ListElementsPresent(Val value, Slot slot, Cond active)
     {
         if (!slot.NonNullElements || value.IsNullLiteral) return Cond.True;
+        if (IsImmutableSequence(slot.Type)) return SequenceItemsPresent(value.List!, _s.And(active, _s.Not(Smt.NullOf(value))));
         string item = FunctionalTypes(slot.RequireType())[0];
         bool text = Primitive(item) == "String";
         if (!text && !ReferenceListElement(item)) return Cond.True;
@@ -198,6 +199,7 @@ sealed partial class Proof
     ListV DecodeListField(Val bits, Slot slot, string version, RefV? field, string fieldName, bool initial)
     {
         string type = slot.RequireType();
+        if (IsImmutableSequence(type)) return DecodeSequence(bits, slot, initial);
         string item = FunctionalTypes(type)[0];
         Val length = _s.Resize(CaseBits(bits, 0, 31), 32, false);
         Val key = CaseBits(bits, 32, 32);

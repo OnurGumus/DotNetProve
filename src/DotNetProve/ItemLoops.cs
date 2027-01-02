@@ -11,10 +11,10 @@ sealed partial class Proof
     const int IteratorPhase = 0, IteratorPosition = 4, IteratorDisposed = 8, IteratorStale = 12, IteratorBytes = 16;
 
     // Body first loads the current item. The code from Start on uses it.
-    internal sealed record ItemLoop(int Enumerator, int Body, int Start, int Item, int Test, int Exit, ExceptionRegion Region);
+    // Begin and End bound the code that uses the enumerator, after its store.
+    internal sealed record ItemLoop(int Enumerator, int Body, int Start, int Item, int Test, int Exit, int Begin, int End, int Cleanup);
 
-    static bool IterationCall(string? key) => key is GetIterator or GetListEnumerator or IteratorMove or ListNext
-        or IteratorCurrent or ListCurrent or DisposeObject;
+    static bool IterationCall(string? key) => key == GetIterator || DirectItems(key) || MovesItems(key) || CurrentItem(key) || key == DisposeObject;
 
     static bool ItemQuantifier(Callee c) => !c.HasThis && c.Key is ItemsHold or ItemsHave;
     const string ItemsHold = ContractType + "ForAll(" + EnumerableType + "<!!0>,System.Predicate`1<!!0>)Boolean`1";
@@ -23,8 +23,7 @@ sealed partial class Proof
     List<ItemLoop> FindItemLoops(Frame f)
     {
         var found = new List<ItemLoop>();
-        if (UsesZeroCore() || !f.Regions.Any(r => r.Kind == ExceptionRegionKind.Finally) ||
-            !f.LocalSlots.Any(s => s.Kind == 'I') ||
+        if (UsesZeroCore() || !f.LocalSlots.Any(s => s.Kind == 'I') ||
             Instructions(f, annotated: true, forwardSwitches: true) is not { } all) return found;
         var code = all.Where(x => x.Code != ILOpCode.Nop).ToList();
         int At(int pc) => code.FindIndex(x => x.Pc >= pc);
@@ -41,25 +40,37 @@ sealed partial class Proof
                 || dispose is [var b, { Code: ILOpCode.Brfalse or ILOpCode.Brfalse_s } skip, var c, { Call: DisposeObject }, { Code: ILOpCode.Endfinally } last]
                     && Loads(b, local) && Loads(c, local) && skip.Target <= last.Pc && skip.Target > dispose[3].Pc
                 || CastDisposes(dispose, local, code);
-            if (!disposes || code[start].Code is not (ILOpCode.Br or ILOpCode.Br_s)) continue;
-            int test = At(code[start].Target), body = start + 1;
-            if (test < 0 || test + 3 >= code.Count || body + 2 >= code.Count) continue;
-            if (!Loads(code[test], local) || code[test + 1].Call is not (IteratorMove or ListNext) ||
-                code[test + 2].Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s) ||
-                code[test + 2].Target > code[body].Pc || code[test + 2].Target < code[start].End ||
-                !Loads(code[body], local) || code[body + 1].Call is not (IteratorCurrent or ListCurrent) ||
-                code[test + 2].End > r.TryOffset + r.TryLength) continue;
-            // Leave any other use of the enumerator to the general rules.
-            int[] mine = [code[start - 1].Pc, code[test].Pc, code[body].Pc, .. dispose.Where(x => x.Local == local).Select(x => x.Pc)];
-            if (code.Any(x => x.Local == local && x.Pc >= code[start - 1].Pc && x.Pc < end && !mine.Contains(x.Pc))) continue;
-            // Optimized code can leave the item on the stack.
-            bool stored = code[body + 2].StoresLocal;
-            found.Add(new(local, code[test + 2].Target, code[stored ? body + 2 : body + 1].End, stored ? code[body + 2].Local : -1, code[test].Pc, code[test + 2].End, r));
+            if (!disposes) continue;
+            Add(local, start, r.TryOffset, r.TryOffset + r.TryLength, end, r.HandlerOffset, dispose);
         }
+        // The enumerator of an ImmutableArray<T> has nothing to dispose of.
+        for (int start = 1; start < code.Count; start++)
+            if (code[start - 1] is { StoresLocal: true, Local: var plain } && f.LocalSlots[plain] is { Kind: 'I', Type: { } type } &&
+                OpenName(type) == ImmutableArrayType + "/Enumerator")
+                Add(plain, start, code[start].Pc, int.MaxValue, -1, -1, []);
         // A compiler can use one local for several loops, never more.
-        bool Inside(ItemLoop l, int pc) => pc < l.Region.HandlerOffset + l.Region.HandlerLength && pc >= l.Region.TryOffset - 3;
+        bool Inside(ItemLoop l, int pc) => pc < l.End && pc >= l.Begin - 3;
         found.RemoveAll(l => code.Any(x => x.Local == l.Enumerator && !found.Any(o => o.Enumerator == l.Enumerator && Inside(o, x.Pc))));
         return found;
+
+        void Add(int local, int start, int begin, int limit, int end, int handler, Instruction[] dispose)
+        {
+            if (code[start].Code is not (ILOpCode.Br or ILOpCode.Br_s)) return;
+            int test = At(code[start].Target), body = start + 1;
+            if (test < 0 || test + 3 >= code.Count || body + 2 >= code.Count) return;
+            if (!Loads(code[test], local) || !MovesItems(code[test + 1].Call) ||
+                code[test + 2].Code is not (ILOpCode.Brtrue or ILOpCode.Brtrue_s) ||
+                code[test + 2].Target > code[body].Pc || code[test + 2].Target < code[start].End ||
+                !Loads(code[body], local) || !CurrentItem(code[body + 1].Call) ||
+                code[test + 2].End > limit) return;
+            if (end < 0) end = code[test + 2].End;
+            // Leave any other use of the enumerator to the general rules.
+            int[] mine = [code[start - 1].Pc, code[test].Pc, code[body].Pc, .. dispose.Where(x => x.Local == local).Select(x => x.Pc)];
+            if (code.Any(x => x.Local == local && x.Pc >= code[start - 1].Pc && x.Pc < end && !mine.Contains(x.Pc))) return;
+            // Optimized code can leave the item on the stack.
+            bool stored = code[body + 2].StoresLocal;
+            found.Add(new(local, code[test + 2].Target, code[stored ? body + 2 : body + 1].End, stored ? code[body + 2].Local : -1, code[test].Pc, code[test + 2].End, begin, end, handler));
+        }
     }
 
     // F# asks an interface enumerator whether it is disposable first. The
@@ -78,7 +89,7 @@ sealed partial class Proof
     {
         f.ItemLoops = FindItemLoops(f);
         if (f.ItemLoops.Count != 0)
-            f.Regions = f.Regions.RemoveAll(r => f.ItemLoops.Any(l => l.Region.HandlerOffset == r.HandlerOffset));
+            f.Regions = f.Regions.RemoveAll(r => r.Kind == ExceptionRegionKind.Finally && f.ItemLoops.Any(l => l.Cleanup == r.HandlerOffset));
     }
 
     // A number that outlives its loop is like any other local. Nothing
@@ -163,7 +174,7 @@ sealed partial class Proof
             : Feasible(_s.And(st.Path, _s.Compare("bvult", Smt.Const(ShortItems, 32), count)));
     }
 
-    bool KnownItems(Val v, string item) => v.Strings is { Length: null } ? item == "String" : WholeArray(v) is int array ? _regions[array].ArrayOf == ArrayElem(item)
+    bool KnownItems(Val v, string item) => v.List?.Raw is { } raw ? raw.Item == item : v.Strings is { Length: null } ? item == "String" : WholeArray(v) is int array ? _regions[array].ArrayOf == ArrayElem(item)
         : v is { Smt: "read-only list", Items: { } owner } ? KnownItems(owner.Peek(), item)
         : v.Ref is { Offset.K: 0 } at && _regions[at.Mem].Fields?.Type == ListPrefix + item + ">";
 
@@ -174,6 +185,8 @@ sealed partial class Proof
     {
         if (source is { Smt: "read-only list", Items: { } owner }) source = owner.Peek();
         CheckElementName(item);
+        if (source.List is { Raw: { } raw } list)
+            return raw.Item != item ? null : new(item, ZeroIndex, _s.Binary("bvsub", list.Length, OneIndex), OneIndex, list) { Current = (_, i) => list.At(i) };
         if (WholeArray(source) is int array && _regions[array].ArrayOf == ArrayElem(item) && !LogicalArray(item))
         {
             var slot = SlotOf(item);

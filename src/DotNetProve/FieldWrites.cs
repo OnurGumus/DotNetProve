@@ -24,7 +24,7 @@ sealed partial class Proof
 
     ImmutableDictionary<int, string>? LoopFieldFrame(Frame f, Loop loop, State entry)
     {
-        if (loop.Children.Count != 0 || loop.Frames.Count != 0 || AddressTaken(f.Il).Count != 0)
+        if (loop.Children.Count != 0 || loop.Frames.Count != 0 || AddressTaken(f.Il).Any(a => !HeldArray(f, a.IsArg, a.Index)))
             return null;
         try
         {
@@ -118,8 +118,10 @@ sealed partial class Proof
         }
         var changed = mem;
         foreach (int k in regions)
-            changed = changed.SetItem(k, _s.FreshMem($"havoc{_havocs++}"));
-        return RestrictWrites(frame, mem, changed);
+            changed = changed.SetItem(k, UnknownObject(k));
+        var kept = RestrictWrites(frame, mem, changed);
+        KeepSequences(mem, kept, summary);
+        return kept;
     }
 
     // Recursion, unsupported IL or an unknown write receiver leave the
@@ -261,6 +263,11 @@ sealed partial class Proof
                 values.RemoveRange(values.Count - count, count);
                 values.Add(WriteSource.Fresh(allocation));
             }
+            else if (i.Code is ILOpCode.Ldloca or ILOpCode.Ldloca_s && IsImmutableArray(localTypes[i.Operand]) ||
+                i.Code is ILOpCode.Ldarga or ILOpCode.Ldarga_s && i.Operand >= argc - sig.ParameterTypes.Length && IsImmutableArray(sig.ParameterTypes[i.Operand - argc + sig.ParameterTypes.Length]))
+                values.Add(default);
+            else if (i.Code == ILOpCode.Ldflda && values.Count > locals && IsImmutableArray(FieldTypeOf(m, i.Operand)))
+                values[^1] = default;
             else if (i.Code is ILOpCode.Call or ILOpCode.Callvirt)
             {
                 var call = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
@@ -279,6 +286,7 @@ sealed partial class Proof
                     }
                     else RequireFrameworkMember(call);
                 }
+                else if (ImmutableEffectFree(call)) { }
                 else if (ReadsFunctionalValue(call))
                 {
                     // Other reads (e.g. Length in a precondition) remain
@@ -339,7 +347,7 @@ sealed partial class Proof
                         if (ReadTrackedField(m, i.Operand) is not { } link ||
                             !StoreLink(new(values[^2], link, values[^1]))) return null;
                     }
-                    else if (layout.IsValueType || slot.Kind != 's' || IsStruct(slot) ||
+                    else if (layout.IsValueType || slot.Kind != 's' && !(slot.Kind == 'l' && IsImmutableSequence(slot.Type)) || IsStruct(slot) ||
                         !summary.Add(values[^2], new(default, layout.Type, offset, slot.Bits / 8), path)) return null;
                 }
                 values.RemoveRange(values.Count - pops, pops);

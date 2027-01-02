@@ -285,7 +285,8 @@ sealed partial class Proof
         // ReadOnlySpan itself cannot write. If this module can discard
         // readonly through a byref helper, even an ordinary array copy may
         // share that blob. Refuse it until the alias can be excluded.
-        bool exposesSpan = false, writable = false;
+        bool exposesSpan = false;
+        HashSet<EntityHandle> writable = [];
         foreach (var memberHandle in m.R.MemberReferences)
         {
             var member = m.R.GetMemberReference(memberHandle);
@@ -296,10 +297,10 @@ sealed partial class Proof
             exposesSpan |= name == "CreateSpan" && owner == "System.Runtime.CompilerServices.RuntimeHelpers"
                 || name == ".ctor" && owner.StartsWith("System.ReadOnlySpan`1<", StringComparison.Ordinal)
                 && member.DecodeMethodSignature(new TypeText(m), null).ParameterTypes is ["Void*", "Int32"];
-            writable |= name == "GetReference" && owner == "System.Runtime.InteropServices.MemoryMarshal"
-                || name == "AsRef" && owner == "System.Runtime.CompilerServices.Unsafe";
+            if (name == "GetReference" && owner == "System.Runtime.InteropServices.MemoryMarshal"
+                || name == "AsRef" && owner == "System.Runtime.CompilerServices.Unsafe") writable.Add(memberHandle);
         }
-        if (exposesSpan && writable)
+        if (exposesSpan && writable.Count != 0 && UsedOutsideBuffers(m, writable))
             throw new Unsupported("potentially writable array initializer data");
         foreach (var h in m.R.FieldDefinitions)
         {

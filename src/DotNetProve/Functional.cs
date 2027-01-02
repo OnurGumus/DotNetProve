@@ -21,6 +21,9 @@ sealed record ListV(Val Length, Func<Val, Val> At, Func<Val, Cond>? Keep = null,
     public bool DirectRecords { get; init; }
     public int[]? CopiedRows { get; init; }
     public Func<Val, Cond>? IsNullAt { get; init; }
+    // For System.Collections.Immutable: a function from an index to the
+    // bits of an item, and the item's type.
+    public (string Fn, string Item)? Raw { get; init; }
 }
 sealed record DecimalList(string Field, Val Owner)
 {
@@ -299,6 +302,8 @@ sealed partial class Proof
     ListV JoinListViews(Cond c, ListV a, ListV b)
     {
         if (ReferenceEquals(a, b)) return a;
+        if (a.Raw is { } left0 && b.Raw is { } right0 && left0.Item == right0.Item) return JoinItemFunctions(c, a, b);
+        if (a.Raw != null || b.Raw != null) throw new Unsupported("an immutable collection meets another list");
         // An optional cons has one shared tail. Select the offset before
         // reading it, otherwise each join doubles the earlier reads.
         var length = _s.Ite(c, a.Length, b.Length);

@@ -229,7 +229,14 @@ sealed partial class Proof
                 {
                     string field = FieldName(m, i.Operand), owner = FieldOwner(field);
                     if (ClosureModelled(owner)) continue;
-                    if (SharedOf(owner) is not { } c) return null;
+                    // A field of another class. Only a summary of the whole
+                    // method says which objects those stores can reach.
+                    if (SharedOf(owner) is not { } c)
+                    {
+                        if (OtherField(field, owner) is not { } other) return null;
+                        writes.Add(other);
+                        continue;
+                    }
                     string name = field[(field.LastIndexOf("::", StringComparison.Ordinal) + 2)..];
                     var at = c.Layout.Fields.Where(x => x.Name == name).ToList();
                     if (at.Count != 1) return null;
@@ -247,6 +254,7 @@ sealed partial class Proof
                     var callee = world.Resolve(m, MetadataTokens.EntityHandle(i.Operand));
                     if (callee.Key.StartsWith("System.Diagnostics.Contracts.Contract::", StringComparison.Ordinal) ||
                         callee.Key.StartsWith("Prove::", StringComparison.Ordinal)) continue;
+                    if (ImmutableEffectFree(callee)) continue;
                     // Execution refuses a receiver that isn't a known list.
                     if (IterationCall(callee.Key) || ListViewGetter(callee) || ConcreteListRead(callee))
                     {
@@ -269,6 +277,17 @@ sealed partial class Proof
                     return null;
             }
         return writes;
+    }
+
+    SharedWrite? OtherField(string field, string owner)
+    {
+        try
+        {
+            var layout = LayoutOf(owner);
+            var at = layout.Fields.Where(x => field.EndsWith("::" + x.Name, StringComparison.Ordinal)).ToList();
+            return layout.IsValueType || at.Count != 1 ? null : new(owner, at[0].Offset, at[0].Slot.Bits / 8);
+        }
+        catch (Unsupported) { return null; }
     }
 
     HashSet<SharedWrite>? MethodWrites(MethodRef method, int depth)
@@ -306,7 +325,7 @@ sealed partial class Proof
     ImmutableDictionary<int, string>? SharedLoopFrame(Frame f, Loop loop, State entry)
     {
         if (_shared.Count == 0 || loop.Children.Count != 0 || LoopAddresses(f)) return null;
-        return SharedWrites(f.Method.M, loop.Body, 0) is { } writes ? ForgetSharedFields(entry.Mem, writes) : null;
+        return SharedWrites(f.Method.M, loop.Body, 0) is { } writes && writes.All(w => SharedOf(w.Type) != null) ? ForgetSharedFields(entry.Mem, writes) : null;
     }
 
     // A call that stores to a field of its own arguments leaves the same
@@ -319,9 +338,8 @@ sealed partial class Proof
         try { summary = FieldWrites(callee, 0); }
         catch (Unsupported) { summary = null; }
         if (summary == null || summary.Writes.Keys.Any(w => w.Target is not { Path: null, Created: null, Position: null } target ||
-            target.Argument < 0 || target.Argument >= args.Length || SharedOf(w.Owner) is not { } c ||
-            args[target.Argument]?.Ref?.Mem != c.Region))
-            return ForgetSharedFields(mem, writes);
+            target.Argument < 0 || target.Argument >= args.Length || !WritesDirectly(args[target.Argument], w.Owner)))
+            return writes.All(w => SharedOf(w.Type) != null) ? ForgetSharedFields(mem, writes) : null;
         var frame = new WriteFrame(mem);
         var changed = mem;
         foreach (var write in summary.Writes.Keys)
@@ -330,10 +348,16 @@ sealed partial class Proof
             Val start = _s.Binary("bvadd", at.Offset, Smt.Const((ulong)write.Offset, 64));
             frame.Segments.Add(frame.Segments.Count, new(at.Mem, start, _s.Binary("bvadd", start, Smt.Const((ulong)write.Bytes, 64))));
             if (MemoryVersion(changed, at.Mem) == MemoryVersion(mem, at.Mem))
-                changed = changed.SetItem(at.Mem, _s.FreshMem($"havoc{_havocs++}"));
+                changed = changed.SetItem(at.Mem, UnknownObject(at.Mem));
         }
-        return RestrictWrites(frame, mem, changed);
+        var kept = RestrictWrites(frame, mem, changed);
+        KeepSequences(mem, kept, summary);
+        return kept;
     }
+
+    // One of the shared objects, or an object with a region of its own.
+    bool WritesDirectly(Val? target, string owner) => target?.Ref is { } at && (SharedOf(owner) is { } c ? at.Mem == c.Region
+        : at.Offset.K == 0 && target.Obj == null && !_constantMem.ContainsKey(at.Mem) && _regions[at.Mem] is { IsObject: true, Fields: { } layout } && layout.Type == owner);
 
     // ---- counterexamples
 

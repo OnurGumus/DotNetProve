@@ -18,7 +18,7 @@ sealed partial class Proof
     static bool MutableTable(string type) => type.StartsWith(DictionaryType + "<", StringComparison.Ordinal)
         || type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
     static bool IsTable(string type) => MutableTable(type) || type.StartsWith(MapType + "<", StringComparison.Ordinal)
-        || type.StartsWith(SetType + "<", StringComparison.Ordinal);
+        || type.StartsWith(SetType + "<", StringComparison.Ordinal) || IsImmutableTable(type);
 
     // One function per version. Bit 64 signals presence, independent of
     // the payload (including a stored zero). A write shadows just one key.
@@ -179,7 +179,7 @@ sealed partial class Proof
         if (requiredValue && types.Length == 2 && SharedOf(types[1]) != null) _presentTables.Add(version);
         if (OpenName(type) == MapType) _mapSources[version] = new(version);
         bool hashSet = type.StartsWith(HashSetType + "<", StringComparison.Ordinal);
-        if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal))
+        if (hashSet || type.StartsWith(SetType + "<", StringComparison.Ordinal) || OpenName(type) == ImmutableSetType)
             RegisterSetInput(types[0], version);
         return MakeTable(version, MutableTable(type), ref mem, hashSet ? types[0] : null,
             numericDictionary: MutableTable(type) && !hashSet && types.All(t => Primitive(t) != "String"),
@@ -191,7 +191,7 @@ sealed partial class Proof
     // An unobserved key may account for the rest of the count.
     void ConstrainTableCounts()
     {
-        var inputs = _tableInputs.Values.Select(t => (t.Version, t.KeyType))
+        var inputs = _tableInputs.Values.Select(t => (t.Version, t.KeyType)).Concat(_loopTables)
             .Concat(_initialMaps.Select(m => (Version: m.Value, KeyType: FunctionalTypes(m.Key.Type)[0])))
             .ToLookup(t => t.KeyType, t => t.Version);
         foreach (string key in inputs.Select(g => g.Key).Union(_setDomains.Keys))

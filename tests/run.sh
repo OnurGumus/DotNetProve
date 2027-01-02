@@ -1296,6 +1296,8 @@ if [ "$mode" != "--self" ]; then
     python3 "$root/tests/framework-calls/check.py" "$work"
     python3 "$root/tests/collection-interfaces/check.py" "$work"
     python3 "$root/tests/collection-models/check.py" "$work"
+    python3 "$root/tests/immutable-collections/check.py" "$work"
+    python3 "$root/tests/immutable-models/check.py" "$work"
     bash "$root/tests/solver.sh" "$work"
     dotnet build "$root/tests/body-retry" -c Release -o "$work/body-retry" -v quiet
     python3 "$root/tests/body-retry/check.py" "$work/tool/DotNetProve.dll" "$work/body-retry/Specs.dll"

@@ -17,6 +17,8 @@ sealed partial class Proof
     const string IteratorMove = "System.Collections.IEnumerator::MoveNext()Boolean";
     const string IteratorCurrent = IteratorType + "::get_Current()!0";
 
+    static bool ImmutableEnumerates(string key) => key.StartsWith(ImmutablePrefix, StringComparison.Ordinal);
+
     IteratorSource? KnownIterator(Val v) =>
         v.Ref is { Offset.K: 0 } at ? _regions[at.Mem].Iterator : null;
 
@@ -25,15 +27,15 @@ sealed partial class Proof
     bool IteratorCall(Callee call, State st, Frame f, int pc)
     {
         if (!IterationCall(call.Key)) return false;
-        var receiver = st.Stack[^1];
-        if (call.Key is GetIterator or GetListEnumerator)
+        var receiver = HeldValue(st, st.Stack[^1]);
+        if (call.Key == GetIterator || DirectItems(call.Key))
         {
             if (call.TypeArgs is not [var argument]) return false;
             var item = Subst(argument, f.TypeArgs);
             IteratorSource input;
             if (item == "Int32" && receiver.Sequence is { Text: null } range)
                 input = new(item, range.First, range.Last, range.Step);
-            else if (receiver.List is { Keep: null } list)
+            else if (receiver.List is { Keep: null, Raw: null } list)
             {
                 // The list is indexed lazily. An arbitrary IEnumerable
                 // could run user code in any of its iterator operations.
@@ -45,19 +47,20 @@ sealed partial class Proof
             }
             else
             {
-                if (receiver.IsNullLiteral || receiver.Ref == null && receiver.Span == null && receiver.Items == null && receiver.Strings == null) return false;
-                RequireFrameworkMember(call);
+                if (receiver.IsNullLiteral && !ImmutableEnumerates(call.Key) || receiver.Ref == null && receiver.Span == null && receiver.Items == null && receiver.Strings == null && receiver.List?.Raw == null &&
+                    !ImmutableEnumerates(call.Key)) return false;
+                if (!ImmutableEnumerates(call.Key)) RequireFrameworkMember(call);
                 NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "enumerates a null sequence", f, pc, "System.NullReferenceException");
                 if (st.Path.K == false)
                 {
                     PopNumber(st);
                     return true;
                 }
-                if (ItemsOf(st, receiver, item, f, pc, direct: call.Key == GetListEnumerator) is not { } known) return false;
-                input = known with { Private = f.ItemLoops.Any(l => l.Region.TryOffset > pc && l.Region.TryOffset <= pc + 12) };
+                if (ItemsOf(st, receiver, item, f, pc, direct: DirectItems(call.Key)) is not { } known) return false;
+                input = known with { Private = f.ItemLoops.Any(l => l.Begin > pc && l.Begin <= pc + 12) };
                 _iterates = true;
             }
-            RequireFrameworkMember(call);
+            if (!ImmutableEnumerates(call.Key)) RequireFrameworkMember(call);
             PopNumber(st);
             NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "enumerates a null sequence", f, pc, "System.NullReferenceException");
             if (st.Path.K == false) return true;
@@ -74,8 +77,8 @@ sealed partial class Proof
             return true;
         }
         if (KnownIterator(receiver) is not { } source ||
-            call.Key is IteratorCurrent or ListCurrent && (call.TypeArgs is not [var element] || Subst(element, f.TypeArgs) != source.Item)) return false;
-        RequireFrameworkMember(call);
+            CurrentItem(call.Key) && (call.TypeArgs is not [var element] || Subst(element, f.TypeArgs) != source.Item)) return false;
+        if (!ImmutableEnumerates(call.Key)) RequireFrameworkMember(call);
         PopNumber(st);
         NumericGuard(st, _s.Not(Smt.NullOf(receiver)), "calls a null sequence enumerator", f, pc, "System.NullReferenceException");
         if (st.Path.K == false) return true;
@@ -90,7 +93,7 @@ sealed partial class Proof
             Store(st, disposed, OneIndex, 4, f, pc);
             return true;
         }
-        bool reads = call.Key is IteratorCurrent or ListCurrent;
+        bool reads = CurrentItem(call.Key);
         if (!reads && source.Collection >= 0)
         {
             NumericGuard(st, _s.Not(_s.NonZero(LoadMem(st.Mem, IteratorField(status, IteratorStale), 4))),

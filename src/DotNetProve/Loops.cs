@@ -172,7 +172,7 @@ sealed partial class Proof
                     foreach (var candidate in ins.Where(x => x.Pc > back.Pc))
                     {
                         if (candidate.Code is ILOpCode.Br or ILOpCode.Br_s ||
-                            !ReadOnlyLoopExpression(m, candidate)) break;
+                            !ReadOnlyLoopExpression(m, candidate) && !ImmutableArrayAddress(f, candidate)) break;
                         if (candidate.Target == jump.End) back = candidate;
                         else if (candidate.Target >= 0 && candidate.Target <= candidate.Pc) break;
                     }
@@ -226,6 +226,7 @@ sealed partial class Proof
 
         _nestedLoops |= loops.Count > roots.Count;
         PredicateCaches(m, ins, loops);
+        var cached = CachedPredicates(f, ins);
         var temporaryRefs = TemporaryRefs(f, ins);
         temporaryRefs.UnionWith(IterationBindings(f, ins, loops));
         // Validate from the inside out. Each enclosing induction must forget
@@ -280,7 +281,7 @@ sealed partial class Proof
                         }
                         part = x.End;
                     }
-                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !ReadOnlyLoopExpression(m, x) &&
+                    else if (!loop.Skip.Any(s => x.Pc >= s.Key && x.Pc < s.Value) && !ReadOnlyLoopExpression(m, x) && !ImmutableArrayAddress(f, x) && !cached.Any(c => x.Pc >= c.Start && x.Pc < c.End) &&
                         !(x.Code == ILOpCode.Call && ReadOnlyArrayScan(m, x)))
                         throw new Unsupported($"loop annotations must come first and be read-only ({x.Code} at IL_{x.Pc:x4})");
                     continue;
@@ -299,7 +300,7 @@ sealed partial class Proof
                     throw new Unsupported("a misplaced loop annotation");
                 // Annotations precede the test in the proof but follow it
                 // at run time. A guard like i++ < n would change their reads.
-                if (x.Pc >= loop.Test && loop.Items == null && !ReadOnlyLoopExpression(m, x) && !TestTemporary(f, ins, loop, x))
+                if (x.Pc >= loop.Test && loop.Items == null && !ReadOnlyLoopExpression(m, x) && !ImmutableArrayAddress(f, x) && !TestTemporary(f, ins, loop, x))
                     throw new Unsupported($"a loop condition must be read-only ({x.Code} at IL_{x.Pc:x4})");
                 if (ControlFlow.ExtraBackEdge(x.Pc, x.End, x.Target, loop.Header, loop.Exit) &&
                     !(x.Pc >= loop.Test && x.Target == loop.Header && x.Code is not (ILOpCode.Br or ILOpCode.Br_s)))
@@ -484,9 +485,9 @@ sealed partial class Proof
         }
         // ListMember checks that the receiver is a list this proof knows.
         if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && x.Call != null &&
-            world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)) is var getter && (ListViewGetter(getter) || ConcreteListRead(getter)))
+            world.Resolve(m, MetadataTokens.EntityHandle(x.Operand)) is var getter && (ListViewGetter(getter) || ConcreteListRead(getter) || ImmutableRead(getter)))
         {
-            RequireFrameworkMember(getter);
+            if (!ImmutableRead(getter)) RequireFrameworkMember(getter);
             return true;
         }
         if (x.Code is ILOpCode.Call or ILOpCode.Callvirt && (x.Call?.StartsWith(DictionaryType + "::", StringComparison.Ordinal) == true || DictionaryViewRead(x.Call)))
@@ -500,7 +501,7 @@ sealed partial class Proof
     bool PlainItem(Frame f, ItemLoop loop) => loop.Item >= 0 && f.LocalSlots[loop.Item] is { Kind: 's' } slot &&
         !IsStruct(slot) && slot.Bits <= 64;
 
-    bool LoopAddresses(Frame f) => AddressTaken(f.Il).Any(a => a.IsArg || !f.ItemLoops.Any(l => l.Enumerator == a.Index));
+    bool LoopAddresses(Frame f) => AddressTaken(f.Il).Any(a => !HeldArray(f, a.IsArg, a.Index) && (a.IsArg || !f.ItemLoops.Any(l => l.Enumerator == a.Index)));
 
     void ProveLoop(Frame f, Loop loop, State initial, Action<State> exit, List<Return> rets)
     {
@@ -568,6 +569,12 @@ sealed partial class Proof
             if (slot.Kind == 'H' || !arg && slot.Kind == 'I' && f.ItemLoops.Any(l => l.Enumerator == index && l != loop.Items))
             {
                 arbitrary.Locals[index] = Zero(slot);
+                continue;
+            }
+            if (LoopImmutable(slot) is { } unknown)
+            {
+                if (!arg && StoresCollections(f, loop, index) && !Feasible(_s.And(initial.Path, Smt.NullOf(initial.Locals[index])))) unknown = unknown with { Null = Cond.False };
+                (arg ? arbitrary.Args : arbitrary.Locals)[index] = unknown;
                 continue;
             }
             if (slot.Kind != 's' || IsStruct(slot) || slot.Bits > 64)

@@ -71,6 +71,19 @@ sealed partial class Proof
         return true;
     }
 
+    // Where the code makes and keeps a lambda that captures nothing.
+    List<(int Start, int End)> CachedPredicates(Frame f, List<Instruction> code)
+    {
+        var found = new List<(int, int)>();
+        foreach (var x in code.Where(x => x.Code == ILOpCode.Ldsfld))
+        {
+            var rest = f.Il;
+            rest.Offset = x.End;
+            if (CachedDelegate(f.Method, x.Pc, x.Operand, ref rest, out _)) found.Add((x.Pc, rest.Offset));
+        }
+        return found;
+    }
+
     // Roslyn caches a non-capturing lambda or a static method group.
     // Every store must use a fixed target. Recognize the entire
     // initializer, including the use, without allowing general static writes.
